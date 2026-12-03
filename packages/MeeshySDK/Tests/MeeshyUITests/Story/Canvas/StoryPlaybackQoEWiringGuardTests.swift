@@ -24,6 +24,7 @@ final class StoryPlaybackQoEWiringGuardTests: XCTestCase {
 
     func test_dismantle_closesTheSession() throws {
         let layer = try source("Sources/MeeshyUI/Story/Canvas/Layers/StoryBackgroundLayer.swift")
+            + source("Sources/MeeshyUI/Story/Canvas/Layers/StoryBackgroundLayer+Configure.swift")
         XCTAssertTrue(layer.contains("releaseBackgroundPlayer()"))
         let playback = try source("Sources/MeeshyUI/Story/Canvas/Layers/StoryBackgroundLayer+Playback.swift")
         XCTAssertTrue(playback.contains("playbackQoE.finish(reason: .swiped)"))

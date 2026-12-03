@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "motion_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_automotive_for",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_call_anyway",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_call_cancel",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_call_warning_body",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_call_warning_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_cycling_for",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_duration_hours",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_duration_minutes",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_global_source",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_global_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_global_unavailable",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_global_what",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_global_who",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_global_withdraw",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_share_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_share_person",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_share_person_off",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_share_person_scope",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_stationary_for",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_stationary_since_clock",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_transit_for",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_walking_for",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

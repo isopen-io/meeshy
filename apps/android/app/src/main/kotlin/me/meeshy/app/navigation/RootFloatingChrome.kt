@@ -67,7 +67,6 @@ internal fun MeeshyFloatingChrome(
     val chromeViewModel: ChromeViewModel = hiltViewModel()
     val currentUser by chromeViewModel.currentUser.collectAsStateWithLifecycle()
     val unread by chromeViewModel.unreadNotifications.collectAsStateWithLifecycle()
-    val pendingFriendRequests by chromeViewModel.pendingFriendRequests.collectAsStateWithLifecycle()
     val gameHidden by chromeViewModel.gameHidden.collectAsStateWithLifecycle()
     val actsRing by chromeViewModel.actsRing.collectAsStateWithLifecycle()
     val gameAttention by chromeViewModel.gameAttention.collectAsStateWithLifecycle()
@@ -76,7 +75,7 @@ internal fun MeeshyFloatingChrome(
     val scope = rememberCoroutineScope()
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val feedOpen = currentRoute == Routes.FEED
-    val ladderItems = rememberMenuLadderItems(navController, unread, pendingFriendRequests, gameHidden, gameAttention)
+    val ladderItems = rememberMenuLadderItems(navController, unread, gameHidden, gameAttention)
     val navigateToProfile: () -> Unit = {
         floatingAvatarProfileRoute(currentUser?.id)?.let { route -> navController.navigateToTopLevel(route) }
     }
@@ -190,7 +189,6 @@ private fun RootMenuLadderEntry.label(): String = stringResource(
         RootMenuLadderEntry.LINKS -> R.string.menu_my_links
         RootMenuLadderEntry.NOTIFICATIONS -> R.string.menu_notifications
         RootMenuLadderEntry.CALLS -> R.string.tab_calls
-        RootMenuLadderEntry.DISCOVER -> R.string.menu_discover
         RootMenuLadderEntry.COMMUNITIES -> R.string.menu_communities
         RootMenuLadderEntry.CONTACTS -> R.string.menu_contacts
         RootMenuLadderEntry.SETTINGS -> R.string.menu_settings
@@ -212,7 +210,6 @@ private fun NavController.openLadderEntry(entry: RootMenuLadderEntry) {
         RootMenuLadderEntry.LINKS -> navigate(LinksRoutes.HUB)
         RootMenuLadderEntry.NOTIFICATIONS -> navigateToTopLevel(Routes.NOTIFICATIONS)
         RootMenuLadderEntry.CALLS -> navigateToTopLevel(Routes.CALLS)
-        RootMenuLadderEntry.DISCOVER -> navigate(Routes.CONTACTS_DISCOVER)
         RootMenuLadderEntry.COMMUNITIES -> navigate(CommunityRoutes.LIST)
         RootMenuLadderEntry.CONTACTS -> navigate(Routes.CONTACTS)
         RootMenuLadderEntry.SETTINGS -> navigateToTopLevel(Routes.SETTINGS)
@@ -224,19 +221,18 @@ private fun NavController.openLadderEntry(entry: RootMenuLadderEntry) {
 private fun rememberMenuLadderItems(
     navController: NavController,
     unreadNotifications: Int,
-    pendingFriendRequests: Int,
     gameHidden: Boolean,
     gameAttention: GameAttention,
 ): List<RadialMenuItem> {
     val entries = remember(gameHidden) { rootMenuLadderEntries(gameHidden = gameHidden) }
     val labels = entries.map { it.attentionLabel(gameAttention) ?: it.label() }
-    return remember(labels, unreadNotifications, pendingFriendRequests, gameAttention) {
+    return remember(labels, unreadNotifications, gameAttention) {
         entries.mapIndexed { index, entry ->
             RadialMenuItem(
                 icon = entry.icon(),
                 label = labels[index],
                 color = hexColor(entry.colorHex),
-                badgeCount = entry.badgeCount(unreadNotifications, pendingFriendRequests),
+                badgeCount = entry.badgeCount(unreadNotifications),
                 dot = entry.showsAttentionDot(gameAttention),
                 onSelect = { navController.openLadderEntry(entry) },
             )

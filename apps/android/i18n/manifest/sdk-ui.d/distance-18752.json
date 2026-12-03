@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "blood_distance_at",
+          "status": "android-only"
+        },
+        {
+          "androidName": "blood_distance_km",
+          "status": "android-only"
+        },
+        {
+          "androidName": "blood_distance_km_long",
+          "kind": "plurals",
+          "status": "android-only"
+        },
+        {
+          "androidName": "blood_distance_m",
+          "status": "android-only"
+        },
+        {
+          "androidName": "blood_distance_m_long",
+          "kind": "plurals",
+          "status": "android-only"
+        },
+        {
+          "androidName": "blood_distance_near",
+          "status": "android-only"
+        },
+        {
+          "androidName": "blood_distance_spoken",
+          "status": "android-only"
+        },
+        {
+          "androidName": "blood_distance_spoken_near",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

@@ -86,6 +86,8 @@ public data class BubbleContent(
     val replyToDeleted: Boolean = false,
     val replyToMediaKind: ReplyMediaKind = ReplyMediaKind.None,
     val replyToThumbnailUrl: String? = null,
+    /** Le contenu Meeshy que porte le message cité : la citation le montre en carte (`BubbleQuotedReply.contentLink`). */
+    val replyToContentLink: me.meeshy.sdk.model.deeplink.ContentLinkTarget? = null,
     val storyReply: BubbleStoryReply? = null,
     val isPending: Boolean = false,
     val clientMessageId: String? = null,

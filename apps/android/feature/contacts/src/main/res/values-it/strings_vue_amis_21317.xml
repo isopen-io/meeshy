@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_tab_friends">Amici</string>
+    <string name="contacts_friends_section_to_answer">Da rispondere</string>
+    <string name="contacts_friends_invite_a11y">Invita contatti</string>
+    <string name="contacts_friends_dismiss_a11y">Ignora %1$s</string>
+    <string name="contacts_friends_empty">Nessuno da mostrare per ora</string>
+</resources>

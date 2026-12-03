@@ -304,7 +304,6 @@ struct RootFloatingChrome: View {
     private func menuBadgeCount(_ badge: RootMenuBadge?) -> Int {
         switch badge {
         case .unreadNotifications: return unreadCount
-        case .pendingFriendRequests: return FriendshipCache.shared.pendingReceivedCount
         case nil: return 0
         }
     }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="conversations_title">Meeshy Chats</string>
+    <string name="conversations_title">Chats</string>
     <string name="conversations_no_messages">Aún no hay mensajes</string>
     <string name="conversations_preview_expired_content_description">último mensaje caducado</string>
     <string name="conversations_preview_hidden_content_description">último mensaje oculto</string>

@@ -59,8 +59,7 @@ class UserRepository @Inject constructor(
      * [searchUsers], but preserving the envelope's `pagination` block instead of
      * discarding it — for callers that need to offer "load more" (the "new
      * conversation" picker). A separate method rather than changing [searchUsers]'s
-     * return type: three other call sites (`SuggestionsRepository`, `MentionSearch`,
-     * `DiscoverViewModel`) only ever need the first page and have no use for
+     * return type: two other call sites (`MentionSearch`, `DiscoverViewModel`) only ever need the first page and have no use for
      * `hasMore`.
      */
     suspend fun searchUsersPaged(

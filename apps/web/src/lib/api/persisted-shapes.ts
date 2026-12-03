@@ -12,6 +12,7 @@ import type { conversationMembersQueryOptions } from './conversation-members';
 import type { conversationQuery, conversationsInfiniteOptions } from './conversations';
 import type { feedInfiniteOptions } from './feed';
 import type { friendRequestsQueryOptions } from './friend-requests';
+import type { friendSuggestionsQueryOptions } from './friend-suggestions';
 import type { hashtagInfiniteOptions } from './hashtag-posts';
 import type { messagesInfiniteOptions } from './messages';
 import type { notificationsInfiniteOptions } from './notifications';
@@ -67,6 +68,7 @@ export type PersistedShapes = {
   readonly 'notifications/:category': CachedBy<typeof notificationsInfiniteOptions>;
   readonly 'calls/history': CachedBy<typeof callHistoryQueryOptions>;
   readonly 'friend-requests/:bucket': CachedBy<typeof friendRequestsQueryOptions>;
+  readonly 'friend-suggestions': CachedBy<typeof friendSuggestionsQueryOptions>;
   readonly 'feed': CachedBy<typeof feedInfiniteOptions>;
   readonly 'reels': CachedBy<typeof reelsInfiniteOptions>;
   readonly 'posts/:id/comments': CachedBy<typeof commentsInfiniteOptions>;

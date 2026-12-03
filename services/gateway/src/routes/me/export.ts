@@ -639,12 +639,20 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
               // #18748 — l'accord explicite aux alertes de chute, et la version du texte accepté.
               fallAlertConsentedAt: true,
               fallAlertConsentVersion: true,
+              // #18740 — l'accord explicite PROPRE au partage du sommeil, et la version du texte accepté.
+              sleepSharingConsentedAt: true,
+              sleepSharingConsentVersion: true,
+              // #18742 — la coupure globale du partage du mode de déplacement.
+              motionSharingDisabledAt: true,
               avatar: true,
               banner: true,
               systemLanguage: true,
               regionalLanguage: true,
               customDestinationLanguage: true,
               timezone: true,
+              // #18739 — le fuseau rapporté par l'appareil, et la coupure de l'heure locale.
+              deviceTimeZone: true,
+              localTimeSharingDisabledAt: true,
               createdAt: true,
               lastActiveAt: true,
               // #20620 — les jours d'activité des trente premiers jours (rangs depuis l'inscription).

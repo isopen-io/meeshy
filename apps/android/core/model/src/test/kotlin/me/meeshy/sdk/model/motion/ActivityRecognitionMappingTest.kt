@@ -1,0 +1,39 @@
+package me.meeshy.sdk.model.motion
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+/** La lecture d'Activity Recognition (Play Services) en mode du contrat (#18742) : une ENTRÉE confirme un mode. */
+class ActivityRecognitionMappingTest {
+    private val map = ActivityRecognitionMapping
+
+    @Test
+    fun `chaque activite suivie a son mode, transit n'existe pas sur Android`() {
+        assertThat(map.modeOf(map.IN_VEHICLE)).isEqualTo(MotionMode.AUTOMOTIVE)
+        assertThat(map.modeOf(map.ON_BICYCLE)).isEqualTo(MotionMode.CYCLING)
+        assertThat(map.modeOf(map.WALKING)).isEqualTo(MotionMode.WALKING)
+        assertThat(map.modeOf(map.RUNNING)).isEqualTo(MotionMode.WALKING)
+        assertThat(map.modeOf(map.ON_FOOT)).isEqualTo(MotionMode.WALKING)
+        assertThat(map.modeOf(map.STILL)).isEqualTo(MotionMode.STATIONARY)
+        assertThat(map.modeOf(map.TILTING)).isNull()
+        assertThat(map.modeOf(map.UNKNOWN)).isNull()
+        assertThat(map.TRACKED.map(map::modeOf)).doesNotContain(MotionMode.TRANSIT)
+    }
+
+    @Test
+    fun `seule une entree confirme un mode, une sortie ne dit rien`() {
+        assertThat(map.readingOf(map.IN_VEHICLE, map.TRANSITION_ENTER, 42L)).isEqualTo(MotionReading(MotionMode.AUTOMOTIVE, 42L, confident = true))
+        assertThat(map.readingOf(map.IN_VEHICLE, map.TRANSITION_EXIT, 42L)).isNull()
+        assertThat(map.readingOf(map.TILTING, map.TRANSITION_ENTER, 42L)).isNull()
+    }
+
+    @Test
+    fun `l'autorisation ne se demande qu'avec le partage ouvert a quelqu'un, la lecture disponible, et a partir d'Android 10`() {
+        assertThat(MotionPermissionRule.shouldRequest(sdkInt = 29, granted = false, readerAvailable = true, sharingEnabled = true, openingForSomeone = true)).isTrue()
+        assertThat(MotionPermissionRule.shouldRequest(sdkInt = 28, granted = false, readerAvailable = true, sharingEnabled = true, openingForSomeone = true)).isFalse()
+        assertThat(MotionPermissionRule.shouldRequest(sdkInt = 34, granted = true, readerAvailable = true, sharingEnabled = true, openingForSomeone = true)).isFalse()
+        assertThat(MotionPermissionRule.shouldRequest(sdkInt = 34, granted = false, readerAvailable = false, sharingEnabled = true, openingForSomeone = true)).isFalse()
+        assertThat(MotionPermissionRule.shouldRequest(sdkInt = 34, granted = false, readerAvailable = true, sharingEnabled = false, openingForSomeone = true)).isFalse()
+        assertThat(MotionPermissionRule.shouldRequest(sdkInt = 34, granted = false, readerAvailable = true, sharingEnabled = true, openingForSomeone = false)).isFalse()
+    }
+}

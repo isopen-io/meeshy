@@ -7,7 +7,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 
-/* Chaque rangée garde son propre chunk, chargé à la demande (#13940, #13936, #16641, #17055, #18345, #14147, #18737, #18738, #18753). */
+/* Chaque rangée garde son propre chunk, chargé à la demande (#13940, #13936, #16641, #17055, #18345, #14147, #18737, #18738, #18753, #18740, #18742, #18752). */
 const ProfileCircleRow = lazy(() => import('@/routes/user-profile-circle').then((m) => ({ default: m.ProfileCircleRow })));
 const ProfileBringRow = lazy(() => import('@/routes/user-profile-bring').then((m) => ({ default: m.ProfileBringRow })));
 const ProfileTalkieRow = lazy(() => import('@/routes/user-profile-talkie').then((m) => ({ default: m.ProfileTalkieRow })));
@@ -22,6 +22,14 @@ const ProfileFallRow = lazy(() => import('@/components/fall-panel').then((m) => 
 const ProfileInactivityRow = lazy(() => import('@/components/inactivity-panel').then((m) => ({ default: m.ProfileInactivityRow })));
 /* « En appel » (#18753) se garde lui-même : rien hors Sang et équipe, sauf un état que le serveur m'a servi. */
 const ProfilePhoneCallRow = lazy(() => import('@/components/phone-call-panel').then((m) => ({ default: m.ProfilePhoneCallRow })));
+/* L'heure locale (#18739) se garde elle-même : rien sans fuseau servi, rien quand l'heure est la même. */
+const ProfileLocalTimeRow = lazy(() => import('@/components/local-time-panel').then((m) => ({ default: m.ProfileLocalTimeRow })));
+/* Le sommeil (#18740) se garde lui-même : rien sous Proche hors équipe, sauf un état que le serveur m'a servi. */
+const ProfileSleepRow = lazy(() => import('@/components/sleep-panel').then((m) => ({ default: m.ProfileSleepRow })));
+/* Le mode de déplacement (#18742) se garde lui-même : rien hors Sang hors équipe, sauf un état que le serveur m'a servi. */
+const ProfileMotionRow = lazy(() => import('@/components/motion-panel').then((m) => ({ default: m.ProfileMotionRow })));
+/* La distance (#18752) n'existe que servie : rien sans un état que le serveur m'a servi, aucun réglage. */
+const ProfileDistanceRow = lazy(() => import('@/components/blood-distance-panel').then((m) => ({ default: m.ProfileDistanceRow })));
 
 export type RelationRowPerson = PersonSummary;
 
@@ -78,6 +86,10 @@ export function ProfileRelationRows({
       <ProfileFallRow language={language} person={named} />
       <ProfileInactivityRow language={language} person={named} />
       <ProfilePhoneCallRow language={language} person={named} />
+      <ProfileLocalTimeRow language={language} person={named} />
+      <ProfileSleepRow language={language} person={named} />
+      <ProfileMotionRow language={language} person={named} />
+      <ProfileDistanceRow language={language} person={named} />
       {offered('unreachable') ? <ProfilePhoneReachabilityRow language={language} viewerId={viewerId} person={named} /> : null}
       {offered('battery') ? <ProfileBatteryRow language={language} viewerId={viewerId} person={named} /> : null}
       <ProfileShareLocationRow language={language} person={summary} offered={offered('location')} onNotice={(message) => announce(message, 'error')} />

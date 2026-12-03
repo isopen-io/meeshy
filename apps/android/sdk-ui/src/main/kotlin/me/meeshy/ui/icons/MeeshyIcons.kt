@@ -81,6 +81,7 @@ import androidx.compose.material.icons.filled.Devices as FiDevices
 import androidx.compose.material.icons.filled.Diamond as FiDiamond
 import androidx.compose.material.icons.filled.Directions as FiDirections
 import androidx.compose.material.icons.filled.DirectionsCar as FiDirectionsCar
+import androidx.compose.material.icons.filled.DirectionsTransit as FiDirectionsTransit
 import androidx.compose.material.icons.filled.Done as FiDone
 import androidx.compose.material.icons.filled.DoneAll as FiDoneAll
 import androidx.compose.material.icons.filled.Download as FiDownload
@@ -427,6 +428,7 @@ public object MeeshyIcons {
     public val DiamondFilled: ImageVector get() = Icons.Filled.FiDiamond
     public val Directions: ImageVector get() = Icons.Filled.FiDirections
     public val CarFilled: ImageVector get() = Icons.Filled.FiDirectionsCar
+    public val TransitFilled: ImageVector get() = Icons.Filled.FiDirectionsTransit
     public val Document: ImageVector get() = Icons.Filled.FiDescription
     public val Done: ImageVector get() = Icons.Filled.FiDone
     public val DoneAll: ImageVector get() = Icons.Filled.FiDoneAll

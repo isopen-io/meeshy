@@ -343,7 +343,22 @@ struct ConversationHeaderTagsRow: View {
         section != nil || !(conversation?.tags.isEmpty ?? true) || isEncrypted
     }
 
+    /// Sous le titre DÉPLIÉ d'une conversation directe, « Il est 03:10 chez Awa » (#18739) — rien quand son heure est la
+    /// mienne. Même garde que la pastille d'engagement : l'aperçu tiré d'une bannière ne la porte pas.
     var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            chips
+            if showsEngagement, let peer = LocalTimePeer.direct(in: conversation) {
+                LocalTimeHeaderLine(peer: peer)
+                SleepHeaderLine(userId: peer.userId)
+                MotionHeaderLine(userId: peer.userId)
+                BloodDistanceHeaderLine(userId: peer.userId, name: peer.name)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var chips: some View {
         if hasTags {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: MeeshySpacing.xs) {

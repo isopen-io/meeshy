@@ -29,7 +29,13 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case deviceBatterySettings
     case deviceCall
     case deviceCallSettings
+    case deviceMotion
+    case deviceMotionSettings
     case deviceReachabilitySettings
+    case deviceSleep
+    case deviceSleepSettings
+    case deviceTimeZone
+    case deviceTimeZoneSettings
     case engagement
     case export
     case gameChestClaim
@@ -116,7 +122,13 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .deviceBatterySettings: return "/api/v1/me/device/battery/settings"
         case .deviceCall: return "/api/v1/me/device/call"
         case .deviceCallSettings: return "/api/v1/me/device/call/settings"
+        case .deviceMotion: return "/api/v1/me/device/motion"
+        case .deviceMotionSettings: return "/api/v1/me/device/motion/settings"
         case .deviceReachabilitySettings: return "/api/v1/me/device/reachability/settings"
+        case .deviceSleep: return "/api/v1/me/device/sleep"
+        case .deviceSleepSettings: return "/api/v1/me/device/sleep/settings"
+        case .deviceTimeZone: return "/api/v1/me/device/time-zone"
+        case .deviceTimeZoneSettings: return "/api/v1/me/device/time-zone/settings"
         case .engagement: return "/api/v1/me/engagement"
         case .export: return "/api/v1/me/export"
         case .gameChestClaim: return "/api/v1/me/game/chest/claim"

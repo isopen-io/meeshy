@@ -1,7 +1,10 @@
 package me.meeshy.sdk.model.friend
 
+import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.ServedProfileDecor
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 
@@ -33,6 +36,16 @@ val FriendRequestUser.resolvedName: String
         if (full.isNotBlank()) return full
         return username
     }
+
+/**
+ * Le contour d'avatar que la personne a équipé, lu DÉFENSIVEMENT du décor brut servi avec la
+ * demande ([FriendRequestUser.profileDecor]) ; `null` quand rien n'est servi ou que le bloc est
+ * illisible — un décor malformé ne coûte jamais la ligne.
+ */
+val FriendRequestUser.avatarRing: ServedProfileDecorItem?
+    get() = profileDecor
+        ?.let { raw -> runCatching { Json.decodeFromJsonElement(ServedProfileDecor.serializer(), raw) }.getOrNull() }
+        ?.avatarRing
 
 /**
  * La présence que la ligne du carnet a SERVIE (`isOnline` + `lastActiveAt`), ou `null` quand elle

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 // MARK: - Le défi de groupe de la semaine (#17380, #21062, client iOS #21073)
@@ -245,4 +246,48 @@ public protocol GameGroupChallengeServiceProviding: Sendable {
     func fetchGroupChallengeWeek(conversationId: String) async throws -> GroupChallengeWeek
     /// Le `requestId` se génère UNE fois par intention ; rejouer le même choix rend le même état.
     func chooseGroupChallenge(conversationId: String, templateKey: String, requestId: String) async throws -> GroupChallengeWeek
+}
+
+// MARK: - L'avancée en direct (#21256, iso du web #21258 et d'Android #21257)
+
+/// Ce qui fait relire la semaine d'UNE conversation, et la façon de l'écouter. Aucun état, aucun singleton : l'écran
+/// passe son centre de notifications, son signal de reconnexion et ses deux lectures.
+public enum GroupChallengeLive {
+
+    /// L'annonce `group-challenge:progressed` de CETTE conversation, et chaque reconnexion de la socket — une avancée
+    /// faite pendant la coupure n'a été annoncée à personne, comme le rattrapage du web (`CATCH_UP_FAMILIES`).
+    /// L'annonce d'une autre conversation, ou un objet illisible, ne relit rien.
+    public static func signals(
+        conversationId: String,
+        center: NotificationCenter,
+        reconnect: AnyPublisher<Void, Never>
+    ) -> AnyPublisher<Void, Never> {
+        center.publisher(for: .groupChallengeProgressed)
+            .compactMap { $0.object as? GroupChallengeProgressedEvent }
+            .filter { $0.conversationId == conversationId }
+            .map { _ in () }
+            .merge(with: reconnect)
+            .eraseToAnyPublisher()
+    }
+
+    /// Écoute AVANT la lecture d'ouverture, pour qu'une annonce arrivée pendant celle-ci ne se perde pas ; les annonces
+    /// rapprochées se fondent en une relecture (le tampon garde la dernière). S'arrête avec la tâche qui l'appelle.
+    @MainActor
+    public static func follow(
+        _ signals: AnyPublisher<Void, Never>,
+        open: @MainActor () async -> Void,
+        refresh: @MainActor () async -> Void
+    ) async {
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let subscription = signals.sink { _ in continuation.yield(()) }
+        defer {
+            subscription.cancel()
+            continuation.finish()
+        }
+        await open()
+        for await _ in stream {
+            guard !Task.isCancelled else { return }
+            await refresh()
+        }
+    }
 }

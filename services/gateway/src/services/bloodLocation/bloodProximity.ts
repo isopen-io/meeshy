@@ -37,6 +37,7 @@ import {
 } from '@meeshy/shared/types/blood-location';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { RELATION_THRESHOLDS } from '@meeshy/shared/utils/relation-levels';
+import { greatCircleMeters } from '@meeshy/shared/utils/blood-distance';
 import { comptesAuMoins } from '../friendship';
 import { pairAccessAmong } from '../relations/pairAccess';
 import { pairConsentResolver, relationPairConsentAmong, relationPairConsentBy } from '../relations/relationConsent';
@@ -54,18 +55,10 @@ export const PROXIMITY_PAIR_EVALUATION_MINUTES = 15;
 /** Les paires qu'un compte peut évaluer dans une heure d'horloge. */
 export const PROXIMITY_EVALUATIONS_PER_HOUR = 60;
 const HOUR_MS = 3_600_000;
-const EARTH_RADIUS_METERS = 6_371_000;
 const DISTANCE_STEPS: readonly BloodProximityEventData['distanceMeters'][] = [100, 250, 500, 1000, 2500, 5000];
 
-const radians = (degrees: number): number => (degrees * Math.PI) / 180;
-
-/** Distance du grand cercle (haversine), en mètres. */
-export function distanceMeters(a: { readonly latitude: number; readonly longitude: number }, b: { readonly latitude: number; readonly longitude: number }): number {
-  const dLat = radians(b.latitude - a.latitude);
-  const dLon = radians(b.longitude - a.longitude);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.latitude)) * Math.cos(radians(b.latitude)) * Math.sin(dLon / 2) ** 2;
-  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
-}
+/** Distance du grand cercle (haversine), en mètres — le site unique est partagé (#18752). */
+export const distanceMeters = greatCircleMeters;
 
 const stepOf = (meters: number): BloodProximityEventData['distanceMeters'] =>
   DISTANCE_STEPS.find((step) => meters <= step) ?? DISTANCE_STEPS[DISTANCE_STEPS.length - 1];

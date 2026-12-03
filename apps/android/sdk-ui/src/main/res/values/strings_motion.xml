@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le mode de déplacement (#18742, TEL-06) et « peut-être au volant » (#18754, ACT-02) : android-only tant que les clés motion.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="motion_walking_for">On foot for %1$s</string>
+    <string name="motion_cycling_for">Cycling for %1$s</string>
+    <string name="motion_automotive_for">In a car for %1$s</string>
+    <string name="motion_transit_for">On public transport for %1$s</string>
+    <string name="motion_stationary_for">Not moving for %1$s</string>
+    <string name="motion_stationary_since_clock">Not moving since %1$s</string>
+    <string name="motion_duration_minutes">%1$d min</string>
+    <string name="motion_duration_hours">%1$d h %2$d min</string>
+    <string name="motion_a11y">%1$s: %2$s</string>
+    <string name="motion_share_person">Share my motion with %1$s</string>
+    <string name="motion_share_person_scope">On foot, cycling, in a car, on public transport or not moving, and since when.</string>
+    <string name="motion_share_person_off">Turned off for everyone in your profile.</string>
+    <string name="motion_share_failed">Couldn\'t save. Try again.</string>
+    <string name="motion_global_title">Share my motion</string>
+    <string name="motion_global_what">On foot, cycling, in a car, on public transport or not moving, and since when.</string>
+    <string name="motion_global_source">Read by your phone. Never where you are.</string>
+    <string name="motion_global_who">Only the Blood you open it to, one by one.</string>
+    <string name="motion_global_withdraw">Turn it off here: sharing stops right away, for everyone.</string>
+    <string name="motion_global_unavailable">This phone can\'t read your motion yet: nothing is shared from it.</string>
+    <string name="motion_call_warning_title">%1$s may be driving</string>
+    <string name="motion_call_warning_body">Their phone shows a car trip, without knowing who is at the wheel.</string>
+    <string name="motion_call_anyway">Call anyway</string>
+    <string name="motion_call_cancel">Cancel</string>
+</resources>

@@ -45,6 +45,9 @@ export const byUserIdLocationHistory = (userId: string): string => `/api/v1/rela
 /** POST /api/v1/relations/:userId/location/request */
 export const byUserIdLocationRequest = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/request`;
 
+/** GET · PUT /api/v1/relations/:userId/motion/settings */
+export const byUserIdMotionSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/motion/settings`;
+
 /** GET · PUT /api/v1/relations/:userId/phone-call/settings */
 export const byUserIdPhoneCallSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/phone-call/settings`;
 
@@ -60,8 +63,14 @@ export const byUserIdRitual = (userId: string): string => `/api/v1/relations/${e
 /** GET · PUT /api/v1/relations/:userId/settings */
 export const byUserIdSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/settings`;
 
+/** GET · PUT /api/v1/relations/:userId/sleep/settings */
+export const byUserIdSleepSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/sleep/settings`;
+
 /** GET /api/v1/relations/config */
 export const config = '/api/v1/relations/config';
+
+/** GET /api/v1/relations/distances */
+export const distances = '/api/v1/relations/distances';
 
 /** GET /api/v1/relations/falls */
 export const falls = '/api/v1/relations/falls';
@@ -69,11 +78,17 @@ export const falls = '/api/v1/relations/falls';
 /** GET /api/v1/relations/inactivity */
 export const inactivity = '/api/v1/relations/inactivity';
 
+/** GET /api/v1/relations/local-times */
+export const localTimes = '/api/v1/relations/local-times';
+
 /** GET /api/v1/relations/locations */
 export const locations = '/api/v1/relations/locations';
 
 /** GET /api/v1/relations/locations/mine */
 export const locationsMine = '/api/v1/relations/locations/mine';
+
+/** GET /api/v1/relations/motion */
+export const motion = '/api/v1/relations/motion';
 
 /** GET /api/v1/relations/now-playing */
 export const nowPlaying = '/api/v1/relations/now-playing';
@@ -86,6 +101,9 @@ export const phoneReachability = '/api/v1/relations/phone-reachability';
 
 /** GET /api/v1/relations */
 export const root = '/api/v1/relations';
+
+/** GET /api/v1/relations/sleep */
+export const sleep = '/api/v1/relations/sleep';
 
 /** GET /api/v1/relations/summary */
 export const summary = '/api/v1/relations/summary';

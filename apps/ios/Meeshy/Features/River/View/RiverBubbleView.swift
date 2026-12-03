@@ -592,6 +592,11 @@ struct RiverBubbleView: View, Equatable {
             if let media = reply.media {
                 quotedMediaRow(media)
             }
+            if let card = reply.contentCard {
+                QuotedContentLinkCard(match: card, accentColor: colorHex, isDark: isDark)
+                    .padding(.leading, FocalMetrics.Quote.railWidth + MeeshySpacing.sm)
+                    .padding(.top, MeeshySpacing.xs)
+            }
         }
         .captureShield(reply.capturesBlocked)
     }

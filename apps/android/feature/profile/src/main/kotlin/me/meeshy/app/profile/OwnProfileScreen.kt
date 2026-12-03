@@ -61,6 +61,8 @@ import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.CollapsibleHeaderPage
 import me.meeshy.ui.component.chrome.MeeshyBackground
+import me.meeshy.ui.component.sleep.SleepSharingSection
+import me.meeshy.ui.component.motion.MotionSharingSection
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.profile.ProfileFullscreenImage
@@ -74,6 +76,7 @@ import me.meeshy.sdk.model.composer.look.ComposerLookPerson
 import me.meeshy.ui.component.battery.BatterySharingSwitch
 import me.meeshy.ui.component.fall.FallSelfNotice
 import me.meeshy.ui.component.inactivity.InactivityDelaySetting
+import me.meeshy.ui.component.localtime.LocalTimeSharingSwitch
 import me.meeshy.ui.component.phonecall.PhoneCallSharingSwitch
 import me.meeshy.ui.component.phonereachability.PhoneReachabilitySharingSwitch
 import me.meeshy.ui.component.retouch.EntityImageRetouchHost
@@ -339,6 +342,12 @@ internal fun OwnProfileBody(
             InactivityDelaySetting()
             // Montrer à mes Sangs que je suis en appel (#18753) : la coupure globale, collecte comprise, dans MON profil.
             PhoneCallSharingSwitch()
+            // Partager mon heure locale avec mes Amis (#18739) : la coupure globale, dans MON profil.
+            LocalTimeSharingSwitch()
+            // Partager mon sommeil (#18740) : l'accord global, jamais coché d'avance, et la correction à la main.
+            SleepSharingSection()
+            // Partager mon mode de déplacement (#18742) : la coupure globale, ce qui part, à qui, comment l'arrêter.
+            MotionSharingSection()
             // Détection de chute (#18748) : elle n'existe pas sur Android, et la ligne le dit (Apple Watch + app iPhone).
             FallSelfNotice()
         }

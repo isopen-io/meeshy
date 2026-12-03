@@ -7,12 +7,11 @@ import '@/styles/floating-menus.css';
 import { Avatar } from './avatar';
 import { MenuActsRing } from './menu-acts-ring';
 import { MenuGlyph } from './menu-glyph';
-import { RungSignalDot, UnreadCornerBadge, UnreadRungBadge, unreadBadgeText } from './unread-badge';
+import { RungSignalDot, UnreadCornerBadge, UnreadRungBadge } from './unread-badge';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useNotificationCounts } from '@/lib/view/use-notification-counts';
-import { usePendingFriendRequestCount } from '@/lib/view/use-pending-friend-requests';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import {
@@ -109,19 +108,13 @@ function rungCount(destination: FloatingDestination, counts: RungCounts): number
 
 /**
  * Le nom qui dit un compte, par compteur. Les notifications disent le nombre
- * SERVI par la passerelle ; les demandes reçues sont comptées sur une page de
- * cent, donc « 99+ » au-delà, comme la pastille (#6321).
+ * SERVI par la passerelle.
  */
 const RUNG_LABELS = {
   unreadNotifications: {
     one: 'a11y.floating.rung.notifications.unread.one',
     other: 'a11y.floating.rung.notifications.unread.other',
     text: (count: number) => String(count),
-  },
-  pendingFriendRequests: {
-    one: 'a11y.floating.rung.discover.requests.one',
-    other: 'a11y.floating.rung.discover.requests.other',
-    text: unreadBadgeText,
   },
 } as const;
 
@@ -179,8 +172,7 @@ const ouvrirReels = () => navigate(href('reels'));
 export function FloatingMenus({ routeKey, contained = false }: { readonly routeKey: string; readonly contained?: boolean }) {
   const session = useStore(sessionStore, (s) => s.session);
   const unread = useNotificationCounts().data?.unread ?? 0;
-  const pendingFriendRequests = usePendingFriendRequestCount();
-  const counts: RungCounts = { unreadNotifications: unread, pendingFriendRequests };
+  const counts: RungCounts = { unreadNotifications: unread };
   /* LA BASCULE (#6456) : où le tap mène, lu sur la route que la coquille sert. */
   const disque = feedDiscDestination(routeKey);
   const indiceDisque = useId();

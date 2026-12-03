@@ -243,7 +243,7 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
                        (200 - 2 * ConversationPeekLayout.sideMargin) * ConversationPeekLayout.footprint,
                        "la carte tient dans un volet de 200 pt")
         XCTAssertTrue(header.contains("ViewThatFits(in: .horizontal) {"))
-        XCTAssertTrue(header.contains("headerActions(spacing: MeeshySpacing.xs)"))
+        XCTAssertTrue(header.contains("headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)"))
     }
 
     func test_storyNotificationScreens_closeThePanelOnIPad() throws {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversations_header_friends_map">Carte des amis</string>
+    <string name="conversations_header_friends">Amis</string>
+    <string name="conversations_header_friends_pending">Amis, demandes en attente : %1$d</string>
+    <string name="conversations_suggestions_title">Suggestions d\'amis</string>
+    <string name="conversations_suggestions_see_all">Voir tout</string>
+    <string name="conversations_suggestions_dismiss_a11y">Écarter %1$s</string>
+    <string name="conversations_suggestions_open_profile">Voir le profil</string>
+</resources>

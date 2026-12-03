@@ -85,7 +85,7 @@ extension CacheCoordinator {
         [
             conversations, messages, conversationMedia, notifications, feed, stories, participants, profiles,
             comments, statuses, communities, stats, profileStats, participantProfiles, engagementProgress, drafts,
-            callTranscripts, callNetworkJournals, friends, friendRequests, blockedUsers, relationLinks, sessions, userSearch,
+            callTranscripts, callNetworkJournals, friends, friendRequests, blockedUsers, relationLinks, sessions, userSearch, friendSuggestions,
             phonebook, affiliates, callHistory, timeline,
             affiliateTokens, shareLinks, trackingLinks, communityLinks, profileAddresses, profileInCommon,
             categories, userTags, userPreferences, conversationPreferences

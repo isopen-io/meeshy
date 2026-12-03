@@ -49,6 +49,11 @@ import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.summaryText
 import me.meeshy.ui.component.circles.tint
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
+import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
@@ -181,6 +186,20 @@ internal fun CircleLinkSheet(
                 name = name,
                 surface = PhoneCallPersonSurface.PERSON_FICHE,
             )
+            // Son sommeil (#18740) : son état, et « Partager mon sommeil avec X », jamais pré-coché.
+            SleepPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = SleepPersonSurface.PERSON_FICHE,
+            )
+            // Son mode de déplacement (#18742) : son état, et « Partager mon mode de déplacement avec X » au Sang, jamais pré-coché.
+            MotionPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = MotionPersonSurface.PERSON_FICHE,
+            )
+            // Sa distance (#18752) : « à 3,2 km » quand nos deux positions se partagent ; aucun réglage propre.
+            BloodDistancePersonLine(userId = link.userId, name = name)
             Spacer(Modifier.heightIn(min = 16.dp))
         }
     }

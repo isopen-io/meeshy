@@ -987,3 +987,38 @@ sur disque (`PendingAccountTap`, `commit` synchrone) qu'APRÈS la reprise réuss
 le compte qu'elle nomme, dans les cinq minutes ; bascule ratée ⇒ rien ne s'ouvre. Compte enregistré sans session ⇒
 connexion pré-remplie sur lui, qui survit elle aussi à la relance. La session active ne marque jamais lue la
 notification d'un autre compte : elle l'est sous le compte repris, au rejeu.
+
+## ADR-036 — Les amis s'ouvrent par les en-têtes ; les suggestions du jour ont UNE source (#21315, #21316, #21317)
+
+Les suggestions d'amis viennent de `GET /directory/suggestions` (contrat `packages/shared/types/friend-suggestions.ts`,
+miroir `core/model/.../friend/FriendSuggestion.kt`) : `SuggestionsRepository` n'appelle plus la recherche à requête
+vide, que la passerelle refuse (#12488). Une raison voyage à plat (`FriendSuggestionReasonWire`) et se lit en type somme
+par `toReason()` : une `kind` inconnue ou un champ requis manquant donne `null` et s'ignore, donc une raison ajoutée
+côté serveur ne casse jamais le décodage. La raison affichée est la plus forte (`FriendSuggestionReasons.primary`), et
+sa phrase a UN site, `friendSuggestionReasonText` (`:sdk-ui`), que partagent la bande et la vue Amis. Le cache Room
+(`discover_suggestions`) garde l'ordre servi ; écarter retire la ligne tout de suite et la remet si la passerelle refuse.
+
+Le barreau « Découvrir » a quitté l'échelle du menu flottant. La vue Amis s'ouvre par le bouton Amis des en-têtes Chats
+et Feed, qui porte la pastille des demandes reçues (`FriendRequestsBadge`) ; l'en-tête Chats ouvre aussi la carte des
+amis (`LocationMapDialog`, sans route), et le bouton « À proximité » du Feed est devenu le bouton carte, même
+destination. Les routes `contacts/discover` et `contacts/requests` restent servies et ouvrent l'onglet Amis.
+
+L'onglet Amis (`ContactsTab.Friends`) remplace Demandes et Découvrir par UNE liste, composée par `FriendsSections` à
+partir des deux modèles existants (`RequestsViewModel`, `DiscoverViewModel`) : aucun état n'est dupliqué. La bande de
+suggestions de la liste de conversations ne lit rien tant que la liste n'est pas celle d'un nouvel arrivant
+(`NewcomerSuggestionBand`, dix conversations au plus, ni recherche ni filtre) ; l'hôte `:app` la branche par
+`ConversationListFriendsEntry`, parce que deux modules `feature` ne se connaissent pas (ADR-033).
+
+**Le visage d'une suggestion (#21346, #21341).** Le contrat sert de quoi dessiner la personne : `languages`,
+`countryCode` (seulement s'il diffère du pays du lecteur), `bannerUrl`, `accentColor`, `profileDecor`, et la raison
+`close-circle-chain` (rang 4, avant la communauté partagée). Le miroir les lit absents comme vides, le décor par le
+sérialiseur tolérant des fiches (`ServedProfileDecor`). `FriendSuggestionFace` (`:core:model`) en est la projection
+PURE — deux langues au plus puis « +n », drapeau, bannière, accent servi — et se prouve en local ; `:sdk-ui` la peint
+par quatre briques partagées (`friendSuggestionAccent`, `FriendSuggestionBanner`, `FriendSuggestionLanguageBadges`,
+`FriendSuggestionCountryFlag`), que la carte de la bande et la ligne de la vue Amis posent sur `MeeshyGlassSurface`
+teintée de l'accent (flou dès l'API 31, repli translucide en dessous). L'avatar porte le contour équipé et aucune
+présence. Les lignes de demandes prennent le même verre, teinté de la couleur de la personne, et le contour que leur
+charge sert déjà. « Écrire » sur une suggestion passe par le `DirectConversationOpener` partagé
+(`SuggestionWriteViewModel`) ; l'hôte `:app` fournit l'ouverture de la conversation à `ContactsScreen`. Le design de
+bannière et le cadre de bannière équipés (`profileDecor.banner`, `bannerFrame`) ne sont pas peints sur ces surfaces :
+leur catalogue vit derrière `:feature:profile`.

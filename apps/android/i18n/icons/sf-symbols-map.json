@@ -1974,6 +1974,12 @@
    "reason": "Icons.Filled.Timer"
   },
   {
+   "symbol": "tram.fill",
+   "status": "mapped",
+   "role": "TransitFilled",
+   "reason": "Icons.Filled.DirectionsTransit (mode « en transport » du déplacement d'un Sang, #18742)"
+  },
+  {
    "symbol": "translate",
    "status": "mapped",
    "role": "Translate",
@@ -3406,6 +3412,10 @@
    "directional": true
   },
   "CarFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "TransitFilled": {
    "origin": "material",
    "directional": false
   }

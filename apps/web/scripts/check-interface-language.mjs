@@ -63,9 +63,9 @@ const GERMAN = {
      trois non lues, et son nom le porte dans la langue d'interface. */
   menu: 'Menü, 3 ungelesene Mitteilungen',
   ladder: 'Meeshy-Navigation',
-  /* Le barreau « Découvrir » DIT le compte des demandes reçues (#6321) : les
-     fixtures en servent trois. */
-  rungs: ['Meine Legende', 'Meine Links', 'Mitteilungen, 3 ungelesen', 'Anrufe', 'Entdecken, 3 Anfragen erhalten', 'Communitys', 'Einstellungen'],
+  /* « Découvrir » a quitté l'échelle (#21315) : six barreaux, et le compte des
+     demandes reçues est porté par la porte « Amis » des en-têtes. */
+  rungs: ['Meine Legende', 'Meine Links', 'Mitteilungen, 3 ungelesen', 'Anrufe', 'Communitys', 'Einstellungen'],
 };
 
 const ARABIC = {
@@ -76,7 +76,7 @@ const ARABIC = {
   back: 'العودة إلى المحادثات',
   menu: 'القائمة، 3 إشعارات غير مقروءة',
   ladder: 'التنقل في Meeshy',
-  rungs: ['أسطورتي', 'روابطي', 'الإشعارات، 3 غير مقروءة', 'المكالمات', 'اكتشاف، 3 طلبات واردة', 'المجتمعات', 'الإعدادات'],
+  rungs: ['أسطورتي', 'روابطي', 'الإشعارات، 3 غير مقروءة', 'المكالمات', 'المجتمعات', 'الإعدادات'],
 };
 
 const FRENCH = {
@@ -87,7 +87,7 @@ const FRENCH = {
   back: 'Revenir aux conversations',
   menu: 'Menu, 3 notifications non lues',
   ladder: 'Navigation Meeshy',
-  rungs: ['Ma Légende', 'Mes liens', 'Notifications, 3 non lues', 'Appels', 'Découvrir, 3 demandes reçues', 'Communautés', 'Réglages'],
+  rungs: ['Ma Légende', 'Mes liens', 'Notifications, 3 non lues', 'Appels', 'Communautés', 'Réglages'],
 };
 
 const CASES = [

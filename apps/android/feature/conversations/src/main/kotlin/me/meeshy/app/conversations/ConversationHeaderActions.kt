@@ -4,6 +4,8 @@ package me.meeshy.app.conversations
 enum class ConversationHeaderAction {
     UNLOCK_ALL,
     LOCK_SECURITY_MENU,
+    FRIENDS_MAP,
+    FRIENDS,
     CREATE_SHARE_LINK,
     NEW_CONVERSATION,
 }
@@ -11,9 +13,10 @@ enum class ConversationHeaderAction {
 /**
  * Composition pure du bandeau d'actions de l'en-tête Chats — source de vérité
  * unique de « quelle action, dans quel ordre ». Les deux verrous de sécurité
- * (Android sans équivalent iOS) mènent quand ils sont actifs ; le lien de
- * partage et la nouvelle conversation (parité iOS) sont TOUJOURS présents et
- * jamais réordonnés — [ConversationHeaderActionsTest] verrouille l'ordre.
+ * (Android sans équivalent iOS) mènent quand ils sont actifs ; la carte des
+ * amis, la vue Amis (#21316), le lien de partage et la nouvelle conversation
+ * (parité iOS) sont TOUJOURS présents et jamais réordonnés —
+ * [ConversationHeaderActionsTest] verrouille l'ordre.
  */
 fun conversationHeaderActions(
     canUnlockAll: Boolean,
@@ -21,6 +24,8 @@ fun conversationHeaderActions(
 ): List<ConversationHeaderAction> = buildList {
     if (canUnlockAll) add(ConversationHeaderAction.UNLOCK_ALL)
     if (hasMasterPin) add(ConversationHeaderAction.LOCK_SECURITY_MENU)
+    add(ConversationHeaderAction.FRIENDS_MAP)
+    add(ConversationHeaderAction.FRIENDS)
     add(ConversationHeaderAction.CREATE_SHARE_LINK)
     add(ConversationHeaderAction.NEW_CONVERSATION)
 }

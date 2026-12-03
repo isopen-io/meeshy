@@ -141,7 +141,7 @@
       "firstScreen": 83
     },
     "discover": {
-      "total": 70,
+      "total": 119,
       "firstScreen": 70
     },
     "download": {
@@ -205,7 +205,7 @@
       "firstScreen": 47
     },
     "me": {
-      "total": 164,
+      "total": 272,
       "firstScreen": 69
     },
     "me-bookmarks": {
@@ -392,14 +392,14 @@
     },
     "me": {
       "de": {
-        "total": 122,
-        "firstScreen": 69
-      },
-      "a": {
         "total": 164,
         "firstScreen": 69
       },
-      "motif": "L’avant-épure ne portait ni « Mes cercles » (la structure sociale de Meeshy, ses cinq niveaux et ce qui attend ma réponse), ni « Mon activité », ni « Mes contenus » : la directive porteur du 2026-11-15 les pose sur ma fiche, où ils remplacent les statistiques à part, « Membre depuis » et l’onglet Activité (#18593, iso #18590)",
+      "a": {
+        "total": 272,
+        "firstScreen": 69
+      },
+      "motif": "L’avant-épure ne portait ni « Mes cercles » (la structure sociale de Meeshy, ses cinq niveaux et ce qui attend ma réponse), ni « Mon activité », ni « Mes contenus » : la directive porteur du 2026-11-15 les pose sur ma fiche, où ils remplacent les statistiques à part, « Membre depuis » et l’onglet Activité (#18593, iso #18590) ; puis la carte « Mon téléphone » de la branche TEL/ACT (#18739, #18740, #18742, +108) : L’avant-épure ne portait aucun accord explicite : le texte d’un consentement (quoi, à qui, comment le retirer) doit se lire en entier avant l’interrupteur, jamais derrière un (i) ; le mode de déplacement (#18742, +50) dit de même quoi, à qui et comment l’arrêter avant sa coupure globale",
       "issue": 18593
     },
     "account-deletion": {
@@ -521,6 +521,7 @@
       },
       "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
       "issue": 21170
-    }
+    },
+    "discover": {"de": {"total": 70, "firstScreen": 70}, "a": {"total": 119, "firstScreen": 70}, "motif": "L'avant-épure montrait un onglet sur quatre ; la vue Amis est une liste qui porte les trois paniers à la fois (à répondre, suggestions, en attente) — ses lignes de personnes sont un contenu que l'avant-épure rangeait derrière des onglets, pas un retour du bavardage ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21317}
   }
 }

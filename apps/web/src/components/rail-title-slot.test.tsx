@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { LIST_HEADER_DOORS, LIST_TITLE } from './list-header';
 import { RailTitleSlot } from './rail-title-slot';
 import type { StoryRailProps } from './story-rail';
 
@@ -29,5 +30,53 @@ describe('le grand titre rétrécit plutôt que de se couper (#9221)', () => {
     const html = renderToStaticMarkup(<RailTitleSlot title="Meeshy Chats" pinned={false} railProps={UNREAD_RAIL} />);
     const estimate = Number(/var\(--title-chars\) \* ([\d.]+)\)/.exec(html)?.[1]);
     expect(estimate).toBeGreaterThanOrEqual(MEASURED_BOLD_EM_PER_CHAR);
+  });
+});
+
+/**
+ * **« CHATS » TIENT ENTIER À CÔTÉ DE CINQ PORTES, À 375 PX COMME À 320** (#21315).
+ *
+ * Le titre court a rendu la place de deux portes — la carte et les amis. Le
+ * témoin refait le calcul de la feuille (`clamp(55 %, 100cqi / (n × 0,6), 100 %)`)
+ * sur la géométrie DÉCLARÉE de l'en-tête de la liste (`px-4`, portes de 44,
+ * écarts de 4), puis mesure le titre à la chasse du gras le plus large relevé
+ * (0,582 em par caractère, #10101) : il doit tenir dans son créneau, sans
+ * troncature, à sa taille pleine sur un téléphone de 375 px.
+ */
+describe('« Chats » tient à côté des cinq portes de l’en-tête (#21315)', () => {
+  const LARGE_TITLE_PX = 28;
+  const MEASURED_BOLD_EM_PER_CHAR = 0.582;
+  const HEADER_PADDING_PX = 16 * 2;
+  const DOOR_PX = 44;
+  const GAP_PX = 4;
+
+  const slotWidth = (frame: number): number => frame - HEADER_PADDING_PX - LIST_HEADER_DOORS * (DOOR_PX + GAP_PX);
+  const fontSize = (slot: number, title: string, estimate: number): number =>
+    Math.min(LARGE_TITLE_PX, Math.max(LARGE_TITLE_PX * 0.55, slot / (title.length * estimate)));
+  const estimateOf = (title: string): number => {
+    const html = renderToStaticMarkup(<RailTitleSlot title={title} pinned={false} railProps={UNREAD_RAIL} />);
+    expect(html).toContain(`--title-chars:${title.length}`);
+    return Number(/var\(--title-chars\) \* ([\d.]+)\)/.exec(html)?.[1]);
+  };
+
+  test('l’en-tête de la liste porte bien cinq portes de 44 et le titre « Chats »', () => {
+    expect(LIST_TITLE).toBe('Chats');
+    expect(LIST_HEADER_DOORS).toBe(5);
+  });
+
+  test('à 375, 384 (la colonne de 24rem) et 320 px, le titre rendu tient dans son créneau', () => {
+    [375, 384, 320].forEach((frame) => {
+      const slot = slotWidth(frame);
+      const size = fontSize(slot, LIST_TITLE, estimateOf(LIST_TITLE));
+      expect({ frame, fits: LIST_TITLE.length * MEASURED_BOLD_EM_PER_CHAR * size <= slot }).toEqual({ frame, fits: true });
+    });
+  });
+
+  test('à 375 px, « Chats » garde sa taille pleine — l’ancien « Meeshy Chats » n’y tiendrait plus', () => {
+    const slot = slotWidth(375);
+    expect(slot).toBe(103);
+    expect(fontSize(slot, LIST_TITLE, estimateOf(LIST_TITLE))).toBe(LARGE_TITLE_PX);
+    const former = 'Meeshy Chats';
+    expect(former.length * MEASURED_BOLD_EM_PER_CHAR * fontSize(slot, former, estimateOf(former))).toBeGreaterThan(slot);
   });
 });

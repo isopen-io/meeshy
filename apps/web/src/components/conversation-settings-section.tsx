@@ -280,12 +280,14 @@ export function SwitchRow({
   checked,
   onChange,
   marker,
+  disabled = false,
 }: {
   readonly label: string;
   readonly hint?: string;
   readonly checked: boolean;
   readonly onChange: (on: boolean) => void;
   readonly marker: `data-${string}`;
+  readonly disabled?: boolean;
 }) {
   const hintId = useId();
   return (
@@ -307,8 +309,9 @@ export function SwitchRow({
         aria-label={label}
         {...(hint === undefined ? {} : { 'aria-describedby': hintId })}
         {...{ [marker]: '' }}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-50"
         style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--accent)' }}
       >
         <IosSwitch checked={checked} tint="var(--accent)" />

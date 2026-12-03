@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_tab_friends">Amis</string>
+    <string name="contacts_friends_section_to_answer">À répondre</string>
+    <string name="contacts_friends_invite_a11y">Inviter des contacts</string>
+    <string name="contacts_friends_dismiss_a11y">Écarter %1$s</string>
+    <string name="contacts_friends_empty">Personne à afficher pour le moment</string>
+</resources>

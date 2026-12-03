@@ -257,11 +257,14 @@ final class BubbleQuotedReplyThumbHashGuardTests: XCTestCase {
         let bubble = try anchored(Self.bubblePath, "struct BubbleQuotedReply", floor: 8_000)
         let bubbleRow = try slice(of: bubble, from: "HStack(spacing: 8) {", to: "quotedDetailsLine")
         XCTAssertTrue(
-            bubbleRow.contains("quotedThumbnail"),
+            // #21363 — la miniature voyage désormais dans `quotedFaces`, qui la pose à côté de la
+            // carte d'un contenu Meeshy cité ; l'ancre suit ce nouveau site, jamais `quotedThumbnail`
+            // directement, qui n'apparaît plus que dans la DÉCLARATION de `quotedFaces`.
+            bubbleRow.contains("quotedFaces"),
             "la bulle doit monter sa miniature DANS le bloc de l'auteur, sous la ligne du nom."
         )
         XCTAssertNil(
-            bubbleRow.range(of: #"HStack\(spacing: 8\) \{\s*quotedThumbnail"#, options: .regularExpression),
+            bubbleRow.range(of: #"HStack\(spacing: 8\) \{\s*quotedFaces"#, options: .regularExpression),
             "la miniature ne PRÉCÈDE plus le bloc titre + aperçu — elle le suit."
         )
 

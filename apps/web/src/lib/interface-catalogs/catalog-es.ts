@@ -8,6 +8,7 @@ import esVerifyEmail from './catalog-es-verify-email';
 import esDevicePush from './catalog-es-device-push';
 import esPassword from './catalog-es-password';
 import esAccounts from './catalog-es-accounts';
+import esFriends from './catalog-es-friends';
 import esSettingsStrata from './catalog-es-settings-strata';
 import esCall from './catalog-es-call';
 import esRowActions from './catalog-es-row-actions';
@@ -227,6 +228,7 @@ const es = {
   ...esPassword,
   ...esDevicePush,
   ...esAccounts,
+  ...esFriends,
   ...esSettingsStrata,
   ...esCall,
   ...esRowActions,
@@ -265,7 +267,6 @@ const es = {
   'root.menu.links': 'Mis enlaces',
   'root.menu.notifications': 'Notificaciones',
   'root.menu.calls': 'Llamadas',
-  'root.menu.discover': 'Descubrir',
   'root.menu.communities': 'Comunidades',
   'root.menu.settings': 'Ajustes',
   'root.menu.profile': 'Perfil',
@@ -590,13 +591,8 @@ const es = {
   'calls.loading': 'Cargando el registro de llamadas',
   'calls.allLoaded': 'Todas las llamadas de los últimos tres meses están cargadas',
 
-  'discover.tabs': 'Secciones de descubrir',
-  'discover.tab.discover': 'Descubrir',
-  'discover.tab.requests': 'Solicitudes',
   'discover.tab.blocked': 'Bloqueados',
   'discover.tab.circles': 'Círculos',
-  'discover.tab.requests.count.one': 'Solicitudes, {count} recibida',
-  'discover.tab.requests.count.other': 'Solicitudes, {count} recibidas',
   'discover.invite.title': 'Invitar por correo',
   'discover.invite.placeholder': 'Correo electrónico',
   'discover.invite.send': 'Enviar',
@@ -620,12 +616,7 @@ const es = {
   'discover.connection.blocked': 'Bloqueado',
   'discover.connection.acceptLabel': 'Aceptar la solicitud de {name}',
   'discover.connection.rejectLabel': 'Rechazar la solicitud de {name}',
-  'discover.requests.filters': 'Filtrar las solicitudes',
-  'discover.requests.received': 'Recibidas',
-  'discover.requests.sent': 'Enviadas',
   'discover.requests.cancel': 'Cancelar',
-  'discover.requests.empty.received.title': 'Ninguna solicitud recibida',
-  'discover.requests.empty.sent.title': 'Ninguna solicitud enviada',
   'discover.blocked.unblock': 'Desbloquear',
   'discover.blocked.unblockLabel': 'Desbloquear a {name}',
   'discover.blocked.confirm.title': '¿Desbloquear?',
@@ -653,8 +644,6 @@ const es = {
   'discover.announce.offline': 'Sin conexión: no se envió nada.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'Descubrir, {count} solicitud recibida',
-  'a11y.floating.rung.discover.requests.other': 'Descubrir, {count} solicitudes recibidas',
   'a11y.floating.rung.game.chest-ready': 'Mi Leyenda, Ofrenda lista',
   'a11y.floating.rung.game.flame-at-risk': 'Mi Leyenda, Llama en peligro',
   'a11y.floating.rung.game.both': 'Mi Leyenda, Ofrenda lista, Llama en peligro',

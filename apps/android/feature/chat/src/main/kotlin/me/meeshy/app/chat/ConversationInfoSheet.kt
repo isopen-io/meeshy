@@ -38,12 +38,18 @@ import me.meeshy.ui.component.fall.FallPersonSection
 import me.meeshy.ui.component.fall.FallPersonSurface
 import me.meeshy.ui.component.inactivity.InactivityPersonSection
 import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.localtime.LocalTimePersonLine
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
+import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
@@ -170,6 +176,31 @@ internal fun ConversationInfoSheet(
                         userId = peer,
                         name = title,
                         surface = PhoneCallPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son sommeil (#18740) : « Dort depuis 23:40 », rien sans état ou une fois expiré.
+                    SleepPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = SleepPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son mode de déplacement (#18742) : « À pied depuis 10 min », rien sans état ou une fois expiré.
+                    MotionPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = MotionPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Sa distance (#18752) : « à 3,2 km », rien sans état ou une fois expiré.
+                    BloodDistancePersonLine(
+                        userId = peer,
+                        name = title,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son heure locale (#18739) : « Heure locale · 3:10 (UTC+9) », seulement quand nos heures diffèrent.
+                    LocalTimePersonLine(
+                        userId = peer,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
                     )
                 }

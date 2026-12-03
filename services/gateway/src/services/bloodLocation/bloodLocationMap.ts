@@ -69,7 +69,7 @@ async function allowedOwners(deps: BloodLocationDeps, viewerId: string, ownerIds
 }
 
 /** Note la consultation de la carte pour chaque Sang que ce lecteur n'a pas déjà consulté dans la fenêtre — le journal lu en UNE requête. */
-async function noteMapConsultations(deps: BloodLocationDeps, observedIds: readonly string[], observerId: string): Promise<void> {
+export async function noteMapConsultations(deps: BloodLocationDeps, observedIds: readonly string[], observerId: string): Promise<void> {
   const since = new Date(deps.now() - BLOOD_MAP_CONSULTATION_WINDOW_MINUTES * 60_000);
   const recent = await deps.prisma.bloodLocationConsultation.findMany({
     where: { observerId, observedId: { in: [...observedIds] }, consultedAt: { gt: since } },
@@ -138,4 +138,20 @@ export async function bloodLastPointFor(deps: BloodLocationDeps, ownerId: string
   await noteMapConsultations(deps, [ownerId], viewerId);
   if ((await ghostedFor(deps, viewerId, [ownerId])).has(ownerId)) return null;
   return latestPointOf(deps, ownerId, viewerId);
+}
+
+/**
+ * Les émetteurs parmi `ownerIds` dont la position est OUVERTE à `viewerId` — drapeau des deux comptes,
+ * loi `location.history` et consentement relu, fantôme global et ciblé — jugés comme la carte, la
+ * coupure de réception du lecteur mise à part et SANS journal : pour ce qui DÉRIVE de la position sans
+ * la servir, la distance d'un Sang (#18752). La coupure se lit à côté (`bloodLocationMutedBy`).
+ */
+export async function bloodPositionOpenTo(deps: BloodLocationDeps, viewerId: string, ownerIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (!deps.enabledFor(viewerId)) return new Set();
+  const owners = ownerIds.filter((id) => id !== viewerId && deps.enabledFor(id));
+  if (owners.length === 0) return new Set();
+  const allowed = [...(await allowedOwners(deps, viewerId, owners)).keys()];
+  if (allowed.length === 0) return new Set();
+  const ghosted = await ghostedFor(deps, viewerId, allowed);
+  return new Set(allowed.filter((id) => !ghosted.has(id)));
 }

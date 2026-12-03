@@ -1,44 +1,46 @@
 #!/usr/bin/env node
 /**
- * DÉCOUVRIR DES PERSONNES SE LIT, SE MANIPULE ET S'ATTEINT (#6363, #6321).
+ * LA VUE AMIS SE LIT, SE MANIPULE ET S'ATTEINT (#6363, #6321, #21315, #21317).
  *
  * Les témoins `bun test` du lot prouvent les LOIS : la projection des charges
- * (aucune présence ne passe), les trois paniers, l'ordre de résolution d'une
- * relation, les gestes optimistes avec retour arrière et leur idempotence, ce
- * que chaque ligne annonce. Aucun ne traverse le CÂBLAGE ni la FEUILLE DE STYLE
- * — un disque flottant sur l'onglet « Demandes », une capsule illisible en
- * sombre, un compte d'onglet qui ne baisse qu'au retour du réseau, une
- * recherche qui ne voit pas la demande qu'on vient d'envoyer les laissent tous
- * verts. Ce gate les mesure dans un navigateur réel, sur le `dist` construit
- * (source fixtures : trois demandes reçues, une envoyée, un contact, un bloqué),
- * dans les DEUX schémas et aux deux gabarits de la charte (390 × 844, 320 × 568) :
+ * (aucune présence ne passe), les paniers, les suggestions décodées contre le
+ * contrat, l'ordre de résolution d'une relation, les gestes optimistes avec
+ * retour arrière et leur idempotence, ce que chaque ligne annonce. Aucun ne
+ * traverse le CÂBLAGE ni la FEUILLE DE STYLE. Ce gate les mesure dans un
+ * navigateur réel, sur le `dist` construit (source fixtures : trois demandes
+ * reçues, une envoyée, un contact, un bloqué, trois suggestions), dans les
+ * DEUX schémas et aux deux gabarits de la charte (390 × 844, 320 × 568) :
  *
- *  1. `/discover` rend la découverte — plus l'écran d'attente — sous le titre
- *     « Découvrir », quatre onglets — ceux d'iOS puis « Cercles » (#13938) —,
- *     « Découvrir » choisi ;
+ *  1. `/discover` rend la vue Amis sous le titre « Amis » : UNE liste, aucun
+ *     onglet, ses sections dans l'ordre — « À répondre », « Suggestions »,
+ *     « En attente » ;
+ *  1 bis. la porte « Amis » de l'en-tête de la liste porte le compte des
+ *     demandes reçues et l'annonce ; l'échelle flottante n'a plus de barreau
+ *     « Découvrir » ;
  *  2. AU REPOS, chaque contrôle et chaque texte visible retombe sur lui-même à
  *     son centre (`elementFromPoint`) — aucun disque flottant n'en vole un — et
  *     chaque contrôle fait au moins 44 de haut ;
- *  2 bis. le tablist des onglets répond aux flèches, Début et Fin (#6422) —
- *     ArrowRight/ArrowLeft déplacent le focus ET la sélection, et un seul
- *     onglet reste dans l'ordre de tabulation ;
  *  3. la recherche rend chaque relation par SON geste (Accepter/Refuser, En
  *     attente, Contact, Bloqué, Ajouter), et « Ajouter » passe « En attente » au
  *     geste, en moins de 300 ms ;
- *  4. l'onglet « Demandes » porte le compte des reçues et l'annonce ; refuser et
- *     accepter retirent la ligne ET font baisser le compte au geste ; la personne
- *     acceptée devient « Contact » dans la recherche (une seule source) ;
- *  5. « Envoyées » (`?demandes=sent`) montre la demande envoyée à l'étape 3, et
- *     « Annuler » la retire ;
- *  6. « Bloqués » : « Débloquer » ouvre une confirmation ; « Annuler » la ferme
- *     sans rien changer, confirmer retire la personne et dessine l'état vide ;
+ *  4. « À répondre » : refuser et accepter retirent la ligne au geste, et la
+ *     porte « Amis » suit ; la personne acceptée devient « Contact » dans la
+ *     recherche (une seule source) ;
+ *  4 ter. « Suggestions » : chaque ligne dit sa raison ; « Ajouter » la passe
+ *     « En attente » SUR PLACE, sans doublon plus bas ; la croix l'écarte ;
+ *  5. « En attente » montre la demande envoyée à l'étape 3, et « Annuler » la
+ *     retire ;
+ *  6. « Bloqués », par le lien de l'en-tête, à son adresse d'avant : « Débloquer »
+ *     ouvre une confirmation ; « Annuler » la ferme sans rien changer, confirmer
+ *     retire la personne et dessine l'état vide ; le retour ramène à la vue Amis ;
+ *  6 bis. les adresses d'avant (`?onglet=requests`, `&demandes=sent`) ouvrent
+ *     la liste, placée sur la section qu'elles visaient ;
  *  7. inviter par e-mail refuse une adresse invalide sous le champ, puis confirme
  *     l'envoi ;
- *  8. chaque texte tient AA dans les deux schémas — capsules et pastille
- *     d'onglet comprises ;
+ *  8. chaque texte tient AA dans les deux schémas ;
  *  9. AUCUN point de présence n'est peint, dans aucun état ;
  * 10. hors ligne, les demandes restent lisibles et le disent ; la pastille de
- *     synchronisation ne recouvre aucun onglet du barreau (#6401) ; aucune
+ *     synchronisation ne recouvre aucun lien de l'en-tête (#6401) ; aucune
  *     erreur de page.
  *
  * `CAPTURE_DIR=<dossier>` écrit les captures de recette.
@@ -113,31 +115,40 @@ const searchFor = async (page, query, userId) => {
 
 const relationshipOf = (page, userId) => attrOf(page, `[data-person="${userId}"]`, 'data-relationship');
 
-const DISCOVER_RUNG = '[role="menuitem"][href="/discover"]';
+const FRIENDS_DOOR = 'a[data-friends-door]';
 
-/** Ouvre l'échelle, lit le barreau « Découvrir » une fois la cascade jouée (#6321), puis la referme. */
-const discoverRung = async (page) => {
-  await page.click('[data-floating-menu]');
-  await page.waitForSelector(DISCOVER_RUNG);
-  /* La cascade des barreaux : 320 ms plus 40 ms par rang. */
-  await page.waitForTimeout(700);
+/** La porte « Amis » de l'écran courant : son compte, son nom, son encre, et si son centre lui revient. */
+const friendsDoor = async (page) => {
+  await page.waitForSelector(FRIENDS_DOOR);
   const state = await page.evaluate((selector) => {
-    const rung = document.querySelector(selector);
-    const badge = rung?.querySelector('[data-badge-pose="rung"]') ?? null;
-    const r = rung?.getBoundingClientRect();
+    const door = document.querySelector(selector);
+    const badge = door?.querySelector('[data-badge-pose="door"]') ?? null;
+    const r = door?.getBoundingClientRect();
     const hit = r === undefined ? null : document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return {
       count: badge?.getAttribute('data-unread') ?? null,
       text: badge?.textContent ?? null,
-      label: rung?.getAttribute('aria-label') ?? null,
-      reachable: hit !== null && rung !== null && (hit === rung || rung.contains(hit)),
+      label: door?.getAttribute('aria-label') ?? null,
+      href: door?.getAttribute('href') ?? null,
+      height: r?.height ?? 0,
+      reachable: hit !== null && door !== null && (hit === door || door.contains(hit)),
     };
-  }, DISCOVER_RUNG);
-  const ink = state.count === null ? null : await contrastOf(page, `${DISCOVER_RUNG} [data-badge-pose="rung"]`);
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+  }, FRIENDS_DOOR);
+  const ink = state.count === null ? null : await contrastOf(page, `${FRIENDS_DOOR} [data-badge-pose="door"]`);
   return { ...state, ink };
 };
+
+/** La suggestion `userId` prend la relation `kind` dans sa section, dans le délai d'un geste. */
+const suggestionBecomes = (page, userId, kind) =>
+  page
+    .waitForFunction(
+      ([id, expected]) => document.querySelector(`[data-friends-section="suggestions"] [data-suggestion="${id}"]`)?.dataset.relationship === expected,
+      [userId, kind],
+      { timeout: INSTANT_MS, polling: 16 },
+    )
+    .then(() => true, () => false);
+
+const sectionsOf = (page) => ids(page, '[data-friends-section]', 'data-friends-section');
 
 const within = (page, predicate, arg, ms) =>
   page.waitForFunction(predicate, arg, { timeout: ms, polling: 16 }).then(() => true, () => false);
@@ -176,60 +187,56 @@ try {
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
 
-      // ------------------------------------------------ 1. la découverte, et plus l'écran d'attente
-      await page.goto(`${BASE}/discover`, { waitUntil: 'load' });
-      await page.waitForSelector('[data-discover-tab]');
+      // ------------------------------------------------ 1 bis. la porte « Amis » de la liste porte les demandes reçues (#6321, #21315)
+      await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
+      await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
+      const doorAtStart = await friendsDoor(page);
+      check(
+        doorAtStart.count === '3' && doorAtStart.text === '3' && doorAtStart.label === 'Amis, 3 demandes reçues' && doorAtStart.href === '/discover',
+        `${label} : la porte « Amis » porte « 3 », l'annonce et mène à la vue Amis (${JSON.stringify(doorAtStart)})`,
+      );
+      check(doorAtStart.reachable && doorAtStart.height >= TAP_FLOOR, `${label} : la porte « Amis » fait 44 et sa pastille ne lui vole pas son centre`);
+      check(doorAtStart.ink !== null && doorAtStart.ink >= WCAG_AA, `${label} : le chiffre de la porte « Amis » tient AA (${doorAtStart.ink})`);
+      await page.waitForSelector('[data-floating-menu]');
+      await page.click('[data-floating-menu]');
+      await page.waitForSelector('[role="menu"] [role="menuitem"]');
+      check((await page.$('[role="menuitem"][href="/discover"]')) === null, `${label} : l'échelle n'a plus de barreau « Découvrir »`);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+
+      // ------------------------------------------------ 1. la vue Amis : une liste, sans onglets
+      await page.click(FRIENDS_DOOR);
+      await page.waitForSelector('[data-friends-section]');
+      check(new URL(page.url()).pathname === '/discover', `${label} : la porte ouvre /discover (${page.url()})`);
       const menus = await page.waitForSelector('.floating-menus', { timeout: 8000 }).then(() => true, () => false);
-      await page.waitForSelector('[data-discover-tab-count]');
+      await page.waitForSelector('[data-friends-section="suggestions"]');
       await page.waitForTimeout(300);
       check(menus, `${label} : les disques flottants sont posés — l'atteignabilité se mesure contre eux`);
-      check((await page.$('text=Cet écran arrive bientôt.')) === null, `${label} : l'écran d'attente a disparu`);
-      check((await textOf(page, 'header h1')) === 'Découvrir', `${label} : le titre de l'écran`);
-      const tabs = await ids(page, '[data-discover-tab]', 'data-discover-tab');
-      check(JSON.stringify(tabs) === JSON.stringify(['discover', 'requests', 'blocked', 'circles']), `${label} : quatre onglets, ceux d'iOS puis « Cercles » (${JSON.stringify(tabs)})`);
-      check((await attrOf(page, '[data-discover-tab="discover"]', 'aria-selected')) === 'true', `${label} : « Découvrir » est l'onglet du premier rendu`);
+      check((await textOf(page, 'header h1')) === 'Amis', `${label} : le titre de l'écran`);
+      check((await page.$('[role="tablist"], [role="tab"]')) === null, `${label} : aucun onglet`);
+      const sections = await sectionsOf(page);
+      check(JSON.stringify(sections) === JSON.stringify(['received', 'suggestions', 'sent']), `${label} : « À répondre », « Suggestions », « En attente », dans l'ordre (${JSON.stringify(sections)})`);
+      const searchFirst = await page.evaluate(() => {
+        const search = document.querySelector('[data-discover-search]');
+        const first = document.querySelector('[data-friends-section]');
+        return search !== null && first !== null && (search.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      });
+      check(searchFirst, `${label} : la recherche est en tête, avant les sections`);
+      const lists = await ids(page, 'header [data-friends-list]', 'data-friends-list');
+      check(JSON.stringify(lists) === JSON.stringify(['circles', 'blocked']), `${label} : « Cercles » et « Bloqués » restent atteignables depuis l'en-tête (${JSON.stringify(lists)})`);
       check((await presenceDots(page)) === 0, `${label} : aucun point de présence au premier rendu`);
-      await capture(page, `decouvrir-${slug}`);
-
-      // ------------------------------------------------ 1 bis. le barreau « Découvrir » porte les demandes reçues (#6321)
-      const rungAtStart = await discoverRung(page);
-      check(
-        rungAtStart.count === '3' && rungAtStart.text === '3' && rungAtStart.label === 'Découvrir, 3 demandes reçues',
-        `${label} : le barreau « Découvrir » porte « 3 » et l'annonce (${JSON.stringify(rungAtStart)})`,
-      );
-      check(rungAtStart.reachable, `${label} : la pastille ne vole pas le centre du barreau`);
-      check(rungAtStart.ink !== null && rungAtStart.ink >= WCAG_AA, `${label} : le chiffre du barreau « Découvrir » tient AA (${rungAtStart.ink})`);
+      await capture(page, `amis-${slug}`);
 
       // ------------------------------------------------ 2. atteignabilité au repos
       expectReach(
         label,
-        'Découvrir',
+        'Amis',
         await reachAtRest(page, {
-          controls: 'header a, [data-discover-tab], [data-discover-invite-email], [data-discover-invite-send], [data-discover-search]',
-          texts: 'header h1, [data-discover-tab-title], [data-discover-invite] label',
+          controls: 'header a, [data-discover-search], #contenu [data-request] button, #contenu [data-suggestion] button',
+          texts: 'header h1, [data-friends-section] h2, [data-request] [data-person-name]',
         }),
-        /* Sous le bandeau du haut (#9536), le formulaire d'invitation passe sous le pli à 320 × 568 :
-           ses contrôles sont écartés comme écrêtés, les quatre du chrome restent exigés. */
-        (await page.evaluate(() => (() => {
-            const hote = document.querySelector('[data-top-band-host]');
-            return hote === null ? 0 : Number.parseFloat(getComputedStyle(hote).getPropertyValue('--top-band')) || 0;
-          })())) > 0 ? 4 : 6,
+        4,
       );
-
-      // ------------------------------------------------ 2 bis. les flèches du tablist (#6422)
-      await page.focus('[data-discover-tab="discover"]');
-      await page.keyboard.press('ArrowRight');
-      const afterRight = await page.evaluate(() => document.activeElement?.getAttribute('data-discover-tab') ?? null);
-      check(afterRight === 'requests', `${label} : ArrowRight avance le focus sur « Demandes » (${afterRight})`);
-      check((await attrOf(page, '[data-discover-tab="requests"]', 'aria-selected')) === 'true', `${label} : ArrowRight sélectionne l'onglet, pas seulement son focus`);
-      await page.keyboard.press('End');
-      const afterEnd = await page.evaluate(() => document.activeElement?.getAttribute('data-discover-tab') ?? null);
-      check(afterEnd === 'circles', `${label} : End va au dernier onglet (${afterEnd})`);
-      await page.keyboard.press('Home');
-      const afterHome = await page.evaluate(() => document.activeElement?.getAttribute('data-discover-tab') ?? null);
-      check(afterHome === 'discover', `${label} : Home revient au premier onglet (${afterHome})`);
-      const tabIndices = await page.$$eval('[data-discover-tab]', (els) => els.map((el) => el.tabIndex));
-      check(JSON.stringify(tabIndices) === JSON.stringify([0, -1, -1, -1]), `${label} : un seul onglet — le sélectionné — reste dans l'ordre de tabulation (${JSON.stringify(tabIndices)})`);
 
       // ------------------------------------------------ 3. la recherche rend chaque relation par son geste
       const relations = {};
@@ -246,6 +253,7 @@ try {
         JSON.stringify(relations) === JSON.stringify({ 'u-amina': 'pendingReceived', 'u-chloe': 'pendingSent', 'u-bruno': 'friend', 'u-yann': 'blocked', 'u-lea': 'none' }),
         `${label} : chaque relation a SON geste dans la recherche — ${JSON.stringify(relations)}`,
       );
+      check((await page.$('[data-friends-section]')) === null, `${label} : pendant une recherche, ses résultats remplacent les sections`);
       check((await attrOf(page, '[data-person="u-lea"] [data-connection="none"]', 'aria-label')) === 'Ajouter Léa Martin', `${label} : « Ajouter » nomme la personne`);
       check((await presenceDots(page)) === 0, `${label} : la recherche ne peint aucun point de présence`);
       const addInk = await contrastOf(page, '[data-person="u-lea"] [data-connection="none"] span');
@@ -258,7 +266,9 @@ try {
       const friendInk = await contrastOf(page, '[data-person="u-bruno"] [data-connection="friend"]');
       await searchFor(page, 'yann', 'u-yann');
       const blockedInk = await contrastOf(page, '[data-person="u-yann"] [data-connection="blocked"]');
-      await capture(page, `decouvrir-recherche-${slug}`);
+      await capture(page, `amis-recherche-${slug}`);
+      await page.fill('[data-discover-search]', '');
+      await page.waitForSelector('[data-friends-section="received"]');
 
       // ------------------------------------------------ 7. inviter par e-mail
       await page.fill('[data-discover-invite-email]', 'pas-une-adresse');
@@ -268,50 +278,31 @@ try {
       await page.click('[data-discover-invite-send]');
       check((await page.waitForSelector('[data-discover-invite-feedback="sent"]', { timeout: 3000 }).then(() => true, () => false)), `${label} : l'invitation part et le dit`);
       const inviteInk = await contrastOf(page, '[data-discover-invite-feedback="sent"]');
+      await page.$eval('#contenu', (el) => el.scrollTo({ top: 0 }));
 
-      // ------------------------------------------------ 4. « Demandes » : le compte, et les gestes au tap
-      check((await attrOf(page, '[data-discover-tab="requests"]', 'aria-label')) === 'Demandes, 3 reçues', `${label} : l'onglet « Demandes » annonce ses trois reçues`);
-      const tabBadgeInk = await contrastOf(page, '[data-discover-tab-count]');
-      await page.click('[data-discover-tab="requests"]');
-      await page.waitForSelector('[data-request-list="received"]');
-      check(new URL(page.url()).search === '?onglet=requests', `${label} : l'onglet vit dans l'adresse (${new URL(page.url()).search})`);
+      // ------------------------------------------------ 4. « À répondre » : les gestes au tap
       const received = await ids(page, '[data-request-list="received"] [data-request]', 'data-request');
       check(JSON.stringify(received) === JSON.stringify(['fx-fr-amina', 'fx-fr-kwame', 'fx-fr-fatou']), `${label} : les trois demandes reçues, dans l'ordre servi (${JSON.stringify(received)})`);
       await page.waitForTimeout(200);
-      expectReach(
-        label,
-        'Demandes',
-        await reachAtRest(page, {
-          controls: 'header a, [data-discover-tab], [data-request-filter], #contenu [data-request] button',
-          texts: 'header h1, [data-request] [data-person-name], [data-request] [data-request-message]',
-        }),
-        8,
-      );
       const inks = {
-        'onglet actif': await contrastOf(page, '[data-discover-tab="requests"] [data-discover-tab-title]'),
-        'onglet libre': await contrastOf(page, '[data-discover-tab="blocked"] [data-discover-tab-title]'),
-        'pastille d’onglet': tabBadgeInk,
-        'filtre choisi': await contrastOf(page, '[data-request-filter="received"] span'),
-        'filtre libre': await contrastOf(page, '[data-request-filter="sent"] span'),
+        'lien d’en-tête': await contrastOf(page, 'header [data-friends-list="blocked"] span'),
+        'titre de section': await contrastOf(page, '[data-friends-section="received"] h2'),
         nom: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-name]'),
         identifiant: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-handle]'),
         message: await contrastOf(page, '[data-request="fx-fr-amina"] [data-request-message]'),
         heure: await contrastOf(page, '[data-request="fx-fr-amina"] time'),
+        'raison de suggestion': await contrastOf(page, '[data-suggestion="u-selma"] [data-suggestion-reason]'),
+        'Écrire': await contrastOf(page, '[data-suggestion="u-selma"] [data-suggestion-message] span'),
         'Ajouter': addInk,
         Contact: friendInk,
         'Bloqué': blockedInk,
         invitation: inviteInk,
       };
-      await capture(page, `decouvrir-demandes-${slug}`);
+      await capture(page, `amis-sections-${slug}`);
 
       await doubleTap(page, '[data-request="fx-fr-kwame"] [data-request-reject]');
-      const rejected = await within(
-        page,
-        () => document.querySelector('[data-request="fx-fr-kwame"]') === null && document.querySelector('[data-discover-tab-count]')?.getAttribute('data-discover-tab-count') === '2',
-        null,
-        INSTANT_MS,
-      );
-      check(rejected, `${label} : refuser retire la ligne ET fait baisser le compte à 2 au geste (< ${INSTANT_MS} ms)`);
+      const rejected = await within(page, () => document.querySelector('[data-request="fx-fr-kwame"]') === null, null, INSTANT_MS);
+      check(rejected, `${label} : refuser retire la ligne au geste (< ${INSTANT_MS} ms)`);
       await page.waitForTimeout(TAP_SETTLE_MS);
       const afterDoubleTap = await ids(page, '[data-request-list="received"] [data-request]', 'data-request');
       check(
@@ -319,47 +310,56 @@ try {
         `${label} : le second tap d'un double tap ne refuse pas la demande qui remonte sous le doigt (${JSON.stringify(afterDoubleTap)})`,
       );
       await page.click('[data-request="fx-fr-amina"] [data-request-accept]');
-      const acceptedTap = await within(
-        page,
-        () => document.querySelector('[data-request="fx-fr-amina"]') === null && document.querySelector('[data-discover-tab-count]')?.getAttribute('data-discover-tab-count') === '1',
-        null,
-        INSTANT_MS,
-      );
-      check(acceptedTap, `${label} : accepter retire la ligne ET fait baisser le compte à 1 au geste (< ${INSTANT_MS} ms)`);
-      const rungAfter = await discoverRung(page);
-      check(
-        rungAfter.count === '1' && rungAfter.label === 'Découvrir, 1 demande reçue',
-        `${label} : le barreau « Découvrir » a suivi les deux gestes — « 1 » (${JSON.stringify(rungAfter)})`,
-      );
+      const acceptedTap = await within(page, () => document.querySelector('[data-request="fx-fr-amina"]') === null, null, INSTANT_MS);
+      check(acceptedTap, `${label} : accepter retire la ligne au geste (< ${INSTANT_MS} ms)`);
       await page.waitForSelector('[data-discover-announce]:not(:empty)', { timeout: 2000 }).catch(() => null);
       check(((await textOf(page, '[data-discover-announce]')) ?? '').length > 0, `${label} : le geste s'annonce (« ${await textOf(page, '[data-discover-announce]')} »)`);
 
-      // ------------------------------------------------ 5. « Envoyées »
-      await page.click('[data-request-filter="sent"]');
-      await page.waitForSelector('[data-request-list="sent"]');
-      check(new URL(page.url()).searchParams.get('demandes') === 'sent', `${label} : le filtre vit dans l'adresse (${new URL(page.url()).search})`);
+      // ------------------------------------------------ 4 ter. « Suggestions »
+      const suggested = await ids(page, '[data-friends-section="suggestions"] [data-suggestion]', 'data-suggestion');
+      check(JSON.stringify(suggested) === JSON.stringify(['u-selma', 'u-tiago', 'u-nora']), `${label} : les trois suggestions du jour (${JSON.stringify(suggested)})`);
+      const reasons = await page.$$eval('[data-friends-section="suggestions"] [data-suggestion-reason]', (els) => els.map((el) => el.textContent));
+      check(
+        JSON.stringify(reasons) === JSON.stringify(['3 amis en commun', 'Aussi dans Dakar Tech', 'Dans les contacts de 2 amis']),
+        `${label} : chaque suggestion dit sa raison la plus forte (${JSON.stringify(reasons)})`,
+      );
+      await page.waitForTimeout(TAP_SETTLE_MS);
+      await page.click('[data-suggestion="u-selma"] [data-connection="none"]');
+      check(await suggestionBecomes(page, 'u-selma', 'pendingSent'), `${label} : « Ajouter » passe la suggestion « En attente » SUR PLACE, au geste (< ${INSTANT_MS} ms)`);
+      const sentNames =
+        (await waitForValueSettled(page, () => [...document.querySelectorAll('[data-request-list="sent"] [data-person-name]')].map((el) => el.textContent))) ?? ['(liste instable)'];
+      check(!sentNames.includes('Selma Okoye') && sentNames.length > 0, `${label} : la personne ajoutée depuis « Suggestions » n'est pas doublée dans « En attente » (${JSON.stringify(sentNames)})`);
+      await page.waitForTimeout(TAP_SETTLE_MS);
+      await page.click('[data-suggestion="u-tiago"] [data-suggestion-dismiss]');
+      check(await within(page, () => document.querySelector('[data-suggestion="u-tiago"]') === null, null, INSTANT_MS), `${label} : écarter retire la suggestion au geste`);
+
+      // ------------------------------------------------ 5. « En attente »
       const sent = await ids(page, '[data-request-list="sent"] [data-request]', 'data-request');
-      check(sent.includes('fx-fr-chloe') && sent.some((id) => id !== null && id.includes('u-lea')), `${label} : « Envoyées » porte Chloé et la demande envoyée à Léa depuis la recherche (${JSON.stringify(sent)})`);
+      check(sent.includes('fx-fr-chloe') && sent.some((id) => id !== null && id.includes('u-lea')), `${label} : « En attente » porte Chloé et la demande envoyée à Léa depuis la recherche (${JSON.stringify(sent)})`);
       const cancelInk = await contrastOf(page, '[data-request="fx-fr-chloe"] [data-request-cancel] span');
       const pendingInk = await contrastOf(page, '[data-request="fx-fr-chloe"] [data-connection="pendingSent"]');
+      await page.waitForTimeout(TAP_SETTLE_MS);
       await page.click('[data-request="fx-fr-chloe"] [data-request-cancel]');
       check(await within(page, () => document.querySelector('[data-request="fx-fr-chloe"]') === null, null, INSTANT_MS), `${label} : « Annuler » retire la demande envoyée au geste`);
 
       // ------------------------------------------------ 4 bis. une seule source : Amina est désormais un contact
-      await page.click('[data-discover-tab="discover"]');
       const amina = (await searchFor(page, 'amina', 'u-amina')) ? await relationshipOf(page, 'u-amina') : null;
       check(amina === 'friend', `${label} : la personne acceptée est « Contact » dans la recherche (${amina})`);
+      await page.fill('[data-discover-search]', '');
 
-      // ------------------------------------------------ 6. « Bloqués »
+      // ------------------------------------------------ 6. « Bloqués », par le lien de l'en-tête
       // Prise UNIQUE (revue-correction #6149, issue #7858) : `ConfirmDialog`,
       // partagée avec Réglages › Déconnexion et Mes liens › Supprimer.
-      await page.click('[data-discover-tab="blocked"]');
+      await page.click('header [data-friends-list="blocked"]');
       await page.waitForSelector('[data-blocked="u-yann"]');
+      check(new URL(page.url()).search === '?onglet=blocked', `${label} : « Bloqués » garde son adresse d'avant (${new URL(page.url()).search})`);
+      check((await textOf(page, 'header h1')) === 'Bloqués', `${label} : la liste des bloqués porte son titre`);
+      check((await attrOf(page, 'header [data-discover-back]', 'href')) === '/discover', `${label} : depuis « Bloqués », le retour ramène à la vue Amis`);
       const unblockInk = await contrastOf(page, '[data-blocked="u-yann"] [data-unblock] span');
       await page.click('[data-blocked="u-yann"] [data-unblock]');
       const dialogOpen = await page.waitForSelector('dialog[data-confirm-dialog="unblock"][open]', { timeout: 2000 }).then(() => true, () => false);
       check(dialogOpen, `${label} : « Débloquer » ouvre une confirmation modale`);
-      await capture(page, `decouvrir-debloquer-${slug}`);
+      await capture(page, `amis-debloquer-${slug}`);
       await page.click('[data-confirm-dialog="unblock"] [data-confirm="cancel"]');
       await page.waitForSelector('dialog[data-confirm-dialog="unblock"]', { state: 'detached', timeout: 2000 }).catch(() => null);
       check((await page.$('[data-blocked="u-yann"]')) !== null, `${label} : « Annuler » ferme la confirmation sans débloquer`);
@@ -368,32 +368,76 @@ try {
       check(await within(page, () => document.querySelector('[data-blocked="u-yann"]') === null, null, INSTANT_MS), `${label} : confirmer retire la personne au geste`);
       check((await page.waitForSelector('[data-discover-empty="blocked"]', { timeout: 2000 }).then(() => true, () => false)), `${label} : la liste vide se dessine`);
       const emptyInk = await contrastOf(page, '[data-discover-empty="blocked"] p');
+      await page.click('header [data-discover-back]');
+      await page.waitForSelector('[data-friends-section]');
+      check(new URL(page.url()).search === '', `${label} : le retour rend la vue Amis (${page.url()})`);
 
       // ------------------------------------------------ 8. contraste AA
       const allInks = { ...inks, 'En attente': pendingInk, Annuler: cancelInk, 'Débloquer': unblockInk, 'état vide': emptyInk };
       const faibles = Object.entries(allInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
-      check(faibles.length === 0, `${label} : chaque texte de la découverte tient AA — ${JSON.stringify(allInks)}`);
+      check(faibles.length === 0, `${label} : chaque texte de la vue Amis tient AA — ${JSON.stringify(allInks)}`);
+
+      // ------------------------------------------------ 1 ter. la porte « Amis » a suivi les gestes
+      /* Par le retour de l'en-tête, jamais par un rechargement : le port de
+         recette oublie ses gestes avec le processus de la page. */
+      await page.click('header [data-discover-back]');
+      await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
+      const doorAfter = await friendsDoor(page);
+      check(doorAfter.count === '1' && doorAfter.label === 'Amis, 1 demande reçue', `${label} : la porte « Amis » a suivi les deux gestes — « 1 » (${JSON.stringify(doorAfter)})`);
+
+      // ------------------------------------------------ 6 bis. les adresses d'avant
+      await page.goto(`${BASE}/discover?onglet=requests&demandes=sent`, { waitUntil: 'load' });
+      await page.waitForSelector('[data-friends-section="sent"]');
+      /* Le FAIT attendu, jamais un délai : la section visée entre dans le champ
+         (les sections du dessus arrivent après elle et la repoussent d'abord). */
+      await page
+        .waitForFunction(
+          () => {
+            const frameBox = document.getElementById('contenu')?.getBoundingClientRect();
+            const box = document.querySelector('[data-friends-section="sent"]')?.getBoundingClientRect();
+            return frameBox !== undefined && box !== undefined && document.querySelector('[data-friends-section="suggestions"]') !== null && box.top >= frameBox.top - 1 && box.top < frameBox.bottom;
+          },
+          null,
+          { timeout: 3000 },
+        )
+        .catch(() => null);
+      const oldAddress = await page.evaluate(() => {
+        const frame = document.getElementById('contenu');
+        const target = document.querySelector('[data-friends-section="sent"]');
+        const frameBox = frame?.getBoundingClientRect();
+        const box = target?.getBoundingClientRect();
+        return {
+          panel: frame?.getAttribute('data-discover-panel') ?? null,
+          tabs: document.querySelector('[role="tab"]') !== null,
+          visible: frameBox !== undefined && box !== undefined && box.top >= frameBox.top - 1 && box.top < frameBox.bottom,
+        };
+      });
+      check(
+        oldAddress.panel === 'friends' && !oldAddress.tabs && oldAddress.visible,
+        `${label} : l'ancienne adresse des demandes envoyées ouvre la liste, « En attente » dans le champ (${JSON.stringify(oldAddress)})`,
+      );
+      await page.goto(`${BASE}/discover?onglet=requests`, { waitUntil: 'load' });
+      await page.waitForSelector('[data-request="fx-fr-fatou"]');
+      await page.waitForLoadState('networkidle');
 
       // ------------------------------------------------ 10. hors ligne
-      await page.click('[data-discover-tab="requests"]');
-      await page.waitForSelector('[data-request-list="received"]');
       await context.setOffline(true);
       await page.waitForSelector('[data-discover-offline]');
-      check((await ids(page, '[data-request-list="received"] [data-request]', 'data-request')).length === 1, `${label} : hors ligne, les demandes restent lisibles et le disent`);
+      check((await ids(page, '[data-request-list="received"] [data-request]', 'data-request')).length >= 1, `${label} : hors ligne, les demandes restent lisibles et le disent`);
       await page.click('[data-request="fx-fr-fatou"] [data-request-reject]');
       await page.waitForTimeout(150);
       check((await page.$('[data-request="fx-fr-fatou"]')) !== null, `${label} : hors ligne, un geste ne retire rien — rien ne part`);
 
-      // -------------------------------- 10 bis. la pastille ne recouvre pas le barreau (#6401)
+      // -------------------------------- 10 bis. la pastille ne recouvre pas l'en-tête (#6401)
       await page.waitForSelector('.sync-pill');
-      const discoverOverlap = await syncPillOverlap(page, ['[data-discover-tab]']);
+      const discoverOverlap = await syncPillOverlap(page, ['header [data-friends-list]', 'header [data-discover-back]']);
       check(discoverOverlap.pill !== null, `${label} : hors ligne, la pastille de synchronisation est posée`);
       check(
         discoverOverlap.covers.length === 0,
-        `${label} : hors ligne, la pastille ne recouvre aucun onglet du barreau — ${JSON.stringify(discoverOverlap.covers)}`,
+        `${label} : hors ligne, la pastille ne recouvre aucun lien de l'en-tête — ${JSON.stringify(discoverOverlap.covers)}`,
       );
 
-      await capture(page, `decouvrir-hors-ligne-${slug}`);
+      await capture(page, `amis-hors-ligne-${slug}`);
       await context.setOffline(false);
 
       check((await presenceDots(page)) === 0, `${label} : aucun point de présence, dans aucun état`);
@@ -413,17 +457,16 @@ try {
          désormais le panier des bloqués (son menu dit « Bloquer » ou
          « Débloquer »), et le cache n'y serait plus froid. */
       await coldPage.goto(`${BASE}/feed`, { waitUntil: 'load' });
-      await coldPage.waitForSelector('[data-floating-menu]');
+      await coldPage.waitForSelector(FRIENDS_DOOR);
       const setNetwork = (online) =>
         coldPage.evaluate((value) => {
           Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => value });
           window.dispatchEvent(new Event(value ? 'online' : 'offline'));
         }, online);
       await setNetwork(false);
-      await coldPage.click('[data-floating-menu]');
-      await coldPage.click(DISCOVER_RUNG);
-      await coldPage.waitForSelector('[data-discover-tab="blocked"]');
-      await coldPage.click('[data-discover-tab="blocked"]');
+      await coldPage.click(FRIENDS_DOOR);
+      await coldPage.waitForSelector('header [data-friends-list="blocked"]');
+      await coldPage.click('header [data-friends-list="blocked"]');
       const saysOffline = await coldPage.waitForSelector('[data-discover-blocked] [data-discover-offline]', { timeout: 3000 }).then(() => true, () => false);
       const coldState = await coldPage.evaluate(() => ({
         squelette: document.querySelector('[data-discover-skeleton]') !== null,
@@ -435,7 +478,7 @@ try {
         coldCopy.includes('La liste se chargera dès le retour du réseau.') && !coldCopy.includes('dernier chargement'),
         `${label} : à cache froid, l'annonce ne promet aucune liste déjà chargée (« ${coldCopy} »)`,
       );
-      await capture(coldPage, `decouvrir-hors-ligne-froid-${slug}`);
+      await capture(coldPage, `amis-hors-ligne-froid-${slug}`);
       await setNetwork(true);
       const resumed = await coldPage.waitForSelector('[data-blocked="u-yann"]', { timeout: 5000 }).then(() => true, () => false);
       check(resumed, `${label} : au retour du réseau, les bloqués se chargent seuls`);
@@ -444,29 +487,34 @@ try {
     }
   }
 
-  /* LES NOMS D'ONGLET ENTIERS NE SE CHEVAUCHENT PAS (#18196) — l'épure a ôté la
-     troncature (règle 5) : à 320, « Solicitudes » et sa pastille, « Bloqueados »
-     débordaient sur l'onglet voisin. Chaque nom et sa pastille restent DANS leur
-     onglet, sans défilement horizontal de la page, dans les langues les plus longues. */
+  /* L'EN-TÊTE TIENT DANS SA LARGEUR (#18196, #21317) — le titre et les deux
+     liens « Cercles » et « Bloqués » restent dans l'en-tête à 320, sans
+     défilement horizontal de la page, dans les langues les plus longues. */
   for (const locale of ['es', 'pt', 'de', 'it', 'ar', 'fr']) {
     const context = await browser.newContext({ viewport: { width: 320, height: 568 }, locale });
     const page = await context.newPage();
     await page.goto(`${BASE}/discover`, { waitUntil: 'load' });
-    await page.waitForSelector('[data-discover-tab-count]');
+    await page.waitForSelector('header [data-friends-list]');
     await page.evaluate(() => document.fonts.ready);
-    const layout = await waitForValueSettled(page, () => ({
-      spill: [...document.querySelectorAll('[data-discover-tab]')].flatMap((tab) => {
-        const box = tab.getBoundingClientRect();
-        return [...tab.querySelectorAll('[data-discover-tab-title], [data-discover-tab-count]')]
-          .map((part) => ({ part, rect: part.getBoundingClientRect() }))
-          .filter(({ rect }) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5)
-          .map(({ part }) => part.textContent.trim());
-      }),
-      pageWidth: document.documentElement.scrollWidth,
-    }));
+    const layout = await waitForValueSettled(page, () => {
+      const header = document.querySelector('header');
+      const box = header?.getBoundingClientRect();
+      return {
+        spill:
+          box === undefined
+            ? ['(aucun en-tête)']
+            : [...document.querySelectorAll('header [data-friends-list], header [data-discover-back]')]
+                .map((part) => ({ part, rect: part.getBoundingClientRect() }))
+                .filter(({ rect }) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5)
+                .map(({ part }) => part.textContent.trim()),
+        titleWidth: document.querySelector('header h1')?.getBoundingClientRect().width ?? 0,
+        pageWidth: document.documentElement.scrollWidth,
+      };
+    });
     const spill = layout?.spill ?? ['(mise en page instable)'];
     const pageWidth = layout?.pageWidth ?? Number.POSITIVE_INFINITY;
-    check(spill.length === 0, `${locale} 320×568 : chaque nom d'onglet et sa pastille tiennent dans leur onglet (${JSON.stringify(spill)})`);
+    check(spill.length === 0, `${locale} 320×568 : les liens de l'en-tête tiennent dans l'en-tête (${JSON.stringify(spill)})`);
+    check((layout?.titleWidth ?? 0) >= 40, `${locale} 320×568 : le titre garde de la place (${layout?.titleWidth})`);
     check(pageWidth <= 320, `${locale} 320×568 : aucun défilement horizontal de la page (${pageWidth})`);
     await context.close();
   }
@@ -480,4 +528,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`    · ${f}`);
   process.exit(1);
 }
-console.log('\n  La découverte de personnes se lit, se manipule, s’atteint et tient AA.\n');
+console.log('\n  La vue Amis se lit, se manipule, s’atteint et tient AA.\n');
