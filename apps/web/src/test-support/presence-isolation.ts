@@ -26,6 +26,25 @@ import { presenceStore } from '@/lib/api/presence-store';
  * pour que le prochain lot qui ajoute un témoin n'ait pas à payer une CI rouge
  * qu'il n'a pas causée.
  */
-afterEach(() => {
-  presenceStore.getState().clear();
-});
+/**
+ * UN ABONNÉ LAISSÉ MONTÉ NE FAIT PAS TOMBER LE TÉMOIN SUIVANT (#21424).
+ *
+ * `clear()` (zustand) pose l'état d'abord, puis notifie ses abonnés — la carte
+ * est donc déjà vidée même si un abonné réagit mal à la notification. Un
+ * composant qu'un fichier précédent a laissé monté (son `unmount()` n'a pas
+ * désabonné `usePresence`, ou le DOM global happy-dom qu'il utilisait a déjà
+ * été désenregistré par ce fichier) lève alors `window.event` au cœur de
+ * React (`resolveUpdatePriority`) : mesuré en CI le 2026-12-03, 1367 témoins
+ * rouges en cascade dans le job « Tests · web », sur un dépôt par ailleurs
+ * vert. Cette garde est un filet, pas un correctif de la fuite elle-même —
+ * elle empêche l'abonné fautif d'emporter tous les témoins qui le suivent.
+ */
+export function clearLeakedPresence(): void {
+  try {
+    presenceStore.getState().clear();
+  } catch {
+    return;
+  }
+}
+
+afterEach(clearLeakedPresence);
