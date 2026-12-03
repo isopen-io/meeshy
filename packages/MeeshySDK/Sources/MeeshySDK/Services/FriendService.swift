@@ -52,6 +52,10 @@ public protocol FriendServiceProviding: Sendable {
     func respond(requestId: String, accepted: Bool) async throws -> FriendRequest
     func deleteRequest(requestId: String) async throws
     func sendEmailInvitation(email: String) async throws
+
+    /// Pose (`name`) ou vide (`nil`) le nom personnel que le lecteur donne à une personne (#21418).
+    /// Rend le nom que le serveur a retenu, `nil` s'il est vidé.
+    func setContactName(userId: String, name: String?) async throws -> String?
 }
 
 public extension FriendServiceProviding {
@@ -64,6 +68,12 @@ public extension FriendServiceProviding {
             throw MeeshyError.server(statusCode: 501, message: "Ce service ne porte pas la demande d'un cran")
         }
         return try await sendFriendRequest(receiverId: receiverId, message: message)
+    }
+
+    /// PONT des doubles, et d'eux seuls : un conformant qui ne sait pas renommer REFUSE plutôt
+    /// que de faire croire à un nom enregistré. `FriendService` le remplace.
+    func setContactName(userId: String, name: String?) async throws -> String? {
+        throw MeeshyError.server(statusCode: 501, message: "Ce service ne porte pas le nom personnel d'un contact")
     }
 
     /// PONT pour les conformants qui ne savent lire que par décalage — les
@@ -290,5 +300,17 @@ public final class FriendService: FriendServiceProviding, Sendable {
             InvitationsEndpoint.email,
             body: body
         )
+    }
+
+    // MARK: - Nom personnel d'un contact
+
+    /// `PUT /directory/people/{userId}/contact-name` — le corps porte toujours `name`,
+    /// `null` pour vider (#21418).
+    public func setContactName(userId: String, name: String?) async throws -> String? {
+        let response: APIResponse<ContactNameResult> = try await api.put(
+            DirectoryEndpoint.peopleByUserIdContactName(userId: userId),
+            body: ContactNameUpdate(name: name)
+        )
+        return response.data.contactName
     }
 }

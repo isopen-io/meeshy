@@ -89,7 +89,22 @@ export function relationshipOf(index: RelationshipIndex, userId: string): Relati
   return { kind: 'none' };
 }
 
-/** `sender?.name ?? "Inconnu"` d'iOS : nom affiché, sinon identifiant, sinon le repli fourni par l'appelant. */
+/** Le nom de PROFIL : nom affiché, sinon identifiant, sinon rien. */
+export function profileNameOf(person: PersonSummary | null): string | null {
+  if (person === null) return null;
+  return person.displayName ?? (person.username === '' ? null : person.username);
+}
+
+/**
+ * **LE NOM SOUS LEQUEL UNE PERSONNE S'AFFICHE** (#21417) — le site unique : le
+ * nom que le lecteur lui donne s'il n'est pas vide, sinon son nom de profil.
+ */
+export function shownNameOf(person: PersonSummary | null): string | null {
+  const given = person?.contactName?.trim() ?? '';
+  return given === '' ? profileNameOf(person) : given;
+}
+
+/** `sender?.name ?? "Inconnu"` d'iOS : le nom affiché, sinon le repli fourni par l'appelant. */
 export function personNameOf(person: PersonSummary | null, unknown: string): string {
-  return person?.displayName ?? (person === null || person.username === '' ? unknown : person.username);
+  return shownNameOf(person) ?? unknown;
 }
