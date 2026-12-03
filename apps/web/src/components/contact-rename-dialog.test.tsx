@@ -41,7 +41,7 @@ describe('ContactRenameDialog (#21417)', () => {
     expect(input?.value).toBe('Tata Ada');
     expect(input?.placeholder).toBe('Ada Lovelace');
     expect(input?.maxLength).toBe(80);
-    expect(host.textContent).toContain('Toi seul vois ce nom. Laisse vide pour retrouver son nom de profil.');
+    expect(host.textContent).toContain('Ce nom n’est visible que par toi. Laisse vide pour retrouver son nom de profil.');
   });
 
   test('un nom saisi part ROGNÉ', async () => {

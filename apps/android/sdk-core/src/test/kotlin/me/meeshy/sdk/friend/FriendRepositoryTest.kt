@@ -8,14 +8,17 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.JsonObject
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.ContactNameResult
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestActionBody
 import me.meeshy.sdk.model.FriendRequestActionResult
 import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.model.RespondFriendRequest
+import me.meeshy.sdk.model.friend.ContactName
 import me.meeshy.sdk.model.friend.FriendshipStatus
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
@@ -446,5 +449,34 @@ class FriendRepositoryTest {
         val result = repo().friendshipGraph(currentUserId = "me")
 
         assertThat(result).isInstanceOf(NetworkResult.Failure::class.java)
+    }
+
+    @Test
+    fun `renaming a contact sends the trimmed name and returns what the gateway kept`() = runTest {
+        coEvery { api.setContactName("alice", ContactName.body("Maman")) } returns
+            ApiResponse(success = true, data = ContactNameResult(userId = "alice", contactName = "Maman"))
+
+        val result = repo().setContactName("alice", "  Maman ")
+
+        assertThat((result as NetworkResult.Success).data.contactName).isEqualTo("Maman")
+        coVerify(exactly = 1) { api.setContactName("alice", ContactName.body("Maman")) }
+    }
+
+    @Test
+    fun `clearing a contact name sends an explicit null and succeeds with no name`() = runTest {
+        coEvery { api.setContactName("alice", ContactName.body(null)) } returns
+            ApiResponse(success = true, data = ContactNameResult(userId = "alice", contactName = null))
+
+        val result = repo().setContactName("alice", "   ")
+
+        assertThat((result as NetworkResult.Success).data.contactName).isNull()
+        assertThat(MeeshyApi.json.encodeToString(JsonObject.serializer(), ContactName.body("   "))).isEqualTo("""{"name":null}""")
+    }
+
+    @Test
+    fun `a rename the gateway refuses is a failure`() = runTest {
+        coEvery { api.setContactName(any(), any()) } throws IOException("offline")
+
+        assertThat(repo().setContactName("alice", "Maman")).isInstanceOf(NetworkResult.Failure::class.java)
     }
 }

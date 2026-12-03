@@ -274,12 +274,17 @@ export function CircleLinkSheet({
   person,
   now,
   onClose,
+  onRename,
+  renameNotice,
 }: {
   readonly language: InterfaceLanguage;
   readonly link: RelationLink;
   readonly person: PersonSummary | null;
   readonly now: Date;
   readonly onClose: () => void;
+  /** « Renommer » (#21417) — `null` là où le nom personnel n'est pas servi : rien à offrir. */
+  readonly onRename: (() => void) | null;
+  readonly renameNotice: string | null;
 }) {
   const name = circlePersonName(language, person);
   const line = progressText(language, progressSummary(link, now));
@@ -297,6 +302,22 @@ export function CircleLinkSheet({
         {line === null ? null : (
           <p className="text-body" style={{ color: INK_2 }}>
             {line}
+          </p>
+        )}
+        {onRename === null ? null : (
+          <button
+            type="button"
+            data-circle-rename
+            onClick={onRename}
+            className={`btn-press flex items-center gap-3 rounded-card px-4 text-start text-body font-semibold ${FOCUS}`}
+            style={{ minHeight: 44, color: INK, backgroundColor: FIELD_FILL, outlineColor: BRAND }}
+          >
+            {translateCircles(language, 'circles.rename.action')}
+          </button>
+        )}
+        {renameNotice === null ? null : (
+          <p role="alert" data-circle-rename-notice className="text-caption" style={{ color: 'var(--color-error)' }}>
+            {renameNotice}
           </p>
         )}
         <section aria-labelledby={`circle-settings-${link.userId}`} className="grid gap-1">
