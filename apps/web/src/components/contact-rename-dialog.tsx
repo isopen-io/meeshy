@@ -1,15 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
+import '@/styles/sheet-motion.css';
+
 import { CONTACT_NAME_MAX, cleanContactName } from '@/lib/api/contact-name';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { DIALOG_MOTION_STYLE, useDialogExit } from '@/lib/view/dialog-exit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 /**
  * RENOMMER QUELQU'UN — POUR SOI (#21417). Le champ s'ouvre sur le nom affiché ;
  * le nom de profil se lit en indice ; un champ vide rend ce nom de profil
- * (`null`). Même modale que `ConversationRenameDialog`.
+ * (`null`). Même modale que `ConfirmDialog`, sortie jouée comprise.
  */
 export function ContactRenameDialog({
   language,
@@ -30,6 +33,7 @@ export function ContactRenameDialog({
   const inputId = useId();
   const [draft, setDraft] = useState(shownName);
   useBackDismiss(onCancel);
+  const { leave } = useDialogExit(ref, { kind: 'confirm' });
 
   useEffect(() => {
     const dialog = ref.current;
@@ -47,7 +51,7 @@ export function ContactRenameDialog({
       aria-labelledby={titleId}
       onClose={onCancel}
       className="m-auto w-[min(26rem,calc(100%-2rem))] rounded-card p-0 backdrop:bg-veil"
-      style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: 0 }}
+      style={{ ...DIALOG_MOTION_STYLE, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: 0 }}
     >
       <form
         className="grid gap-3 p-5"
@@ -88,8 +92,8 @@ export function ContactRenameDialog({
           <button
             type="button"
             data-contact-rename="cancel"
-            onClick={onCancel}
-            className="grid flex-auto place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            onClick={leave}
+            className="btn-press grid flex-auto place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
               minHeight: 48,
               color: 'var(--color-ios-ink)',
@@ -102,7 +106,7 @@ export function ContactRenameDialog({
           <button
             type="submit"
             data-contact-rename="save"
-            className="grid flex-auto place-items-center rounded-chip px-3 text-body font-bold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press grid flex-auto place-items-center rounded-chip px-3 text-body font-bold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ minHeight: 48, backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
           >
             {translateCircles(language, 'circles.rename.save')}
