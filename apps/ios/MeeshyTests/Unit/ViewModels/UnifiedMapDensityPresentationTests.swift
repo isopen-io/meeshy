@@ -81,6 +81,35 @@ final class UnifiedMapDensityPresentationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(faint.alpha, UnifiedMapDensity.vividness(intensity: 0))
     }
 
+    // MARK: - Le dégradé diffus (#21420)
+
+    func test_diffusion_fadesToNothingAtItsEdge() {
+        let stops = UnifiedMapDensityDiffusion.stops(alpha: 0.8)
+
+        XCTAssertEqual(stops.first?.location, 0)
+        XCTAssertEqual(stops.first?.alpha ?? 0, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(stops.last?.location, 1)
+        XCTAssertEqual(stops.last?.alpha, 0, "un halo qui ne s'éteint pas à son bord dessine un disque net")
+    }
+
+    func test_diffusion_onlyEverFades_fromCentreToEdge() {
+        let alphas = UnifiedMapDensityDiffusion.stops(alpha: 0.6).map(\.alpha)
+
+        XCTAssertEqual(alphas, alphas.sorted(by: >))
+        XCTAssertGreaterThan(alphas.count, 2, "un seul palier ferait un cône, pas une nappe")
+    }
+
+    func test_diffusion_reachesPastTheCell_soNeighboursMerge() {
+        XCTAssertGreaterThan(UnifiedMapDensityDiffusion.reachInCells, 0.5,
+                             "à une demi-cellule, deux voisines se touchent sans se fondre : une mosaïque")
+        XCTAssertLessThanOrEqual(UnifiedMapDensityDiffusion.reachInCells, 1.5)
+    }
+
+    func test_diffusion_reach_scalesWithTheCell() {
+        XCTAssertEqual(UnifiedMapDensityDiffusion.reachDegrees(cellDegrees: 0.1),
+                       0.1 * UnifiedMapDensityDiffusion.reachInCells, accuracy: 0.000001)
+    }
+
     // MARK: - Les seaux
 
     func test_patches_manyCells_groupIntoABoundedNumberOfBuckets() {

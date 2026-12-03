@@ -1,0 +1,277 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// Un partage de MA position, tel que le registre le tient : avec qui, à quelle précision, jusqu'à quand (`nil` :
+/// jusqu'à ce que je l'arrête).
+nonisolated struct UnifiedMapSelfShare: Equatable, Sendable {
+    let userId: String
+    let precision: SharedLocationPrecision
+    let until: Date?
+}
+
+/// Une personne qui voit ma position, sur ma fiche.
+nonisolated struct UnifiedMapSelfViewer: Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let avatarURL: String?
+    let circle: RelationLevel?
+    let precision: SharedLocationPrecision
+    let until: Date?
+}
+
+/// MA FICHE (#21420), hors de la vue : qui me voit (du cercle le plus proche au plus lointain), à quelle précision au
+/// plus fin, jusqu'à quand au plus tôt, et ce qui part AVEC ma position (batterie, point choisi). Sans personne qui me
+/// voit, rien ne part : la fiche le dit et ne montre aucune donnée.
+nonisolated struct UnifiedMapSelfCardModel: Equatable, Sendable {
+    let viewers: [UnifiedMapSelfViewer]
+    let finestPrecision: SharedLocationPrecision?
+    let soonestEnd: Date?
+    let sharesBattery: Bool
+    let isFixedPoint: Bool
+
+    var isShared: Bool { !viewers.isEmpty }
+
+    static func make(shares: [UnifiedMapSelfShare], known: [ShareMyLocationRecipient], someone: String,
+                     sharesBattery: Bool, isFixedPoint: Bool, now: Date) -> UnifiedMapSelfCardModel {
+        let knownById = Dictionary(known.map { ($0.userId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        let live = shares.filter { share in share.until.map { $0 > now } ?? true }
+        let viewers = live.map { share -> UnifiedMapSelfViewer in
+            let person = knownById[share.userId.lowercased()]
+            return UnifiedMapSelfViewer(id: share.userId, name: person?.name ?? someone, avatarURL: person?.avatarURL,
+                                        circle: person?.circle, precision: share.precision, until: share.until)
+        }
+        .sorted { lhs, rhs in
+            let left = rank(lhs.circle), right = rank(rhs.circle)
+            return left == right ? (lhs.name, lhs.id) < (rhs.name, rhs.id) : left > right
+        }
+        let order = SharedLocationPrecision.allCases
+        return UnifiedMapSelfCardModel(
+            viewers: viewers,
+            finestPrecision: order.first { precision in viewers.contains { $0.precision == precision } },
+            soonestEnd: viewers.compactMap(\.until).min(),
+            sharesBattery: sharesBattery && !viewers.isEmpty,
+            isFixedPoint: isFixedPoint && !viewers.isEmpty
+        )
+    }
+
+    private static func rank(_ circle: RelationLevel?) -> Int {
+        circle.flatMap { RelationLevel.allCases.firstIndex(of: $0) } ?? -1
+    }
+}
+
+/// Les mots de ma fiche.
+enum UnifiedMapSelfCopy {
+    static var title: String {
+        String(localized: "unifiedMap.self.title", defaultValue: "Ma position", bundle: .main)
+    }
+
+    static var close: String {
+        String(localized: "unifiedMap.self.close", defaultValue: "Fermer ma fiche", bundle: .main)
+    }
+
+    static var open: String {
+        String(localized: "unifiedMap.self.open", defaultValue: "Ouvrir ma fiche", bundle: .main)
+    }
+
+    static var viewers: String {
+        String(localized: "unifiedMap.self.viewers", defaultValue: "Qui me voit", bundle: .main)
+    }
+
+    static var shown: String {
+        String(localized: "unifiedMap.self.shown", defaultValue: "Ce que je montre", bundle: .main)
+    }
+
+    static var fixedPoint: String {
+        String(localized: "unifiedMap.self.fixedPoint", defaultValue: "Un point choisi", bundle: .main)
+    }
+
+    static var battery: String {
+        String(localized: "unifiedMap.self.battery", defaultValue: "Batterie", bundle: .main)
+    }
+
+    static var untilStopped: String {
+        String(localized: "unifiedMap.self.untilStopped", defaultValue: "jusqu'à l'arrêt", bundle: .main)
+    }
+
+    static func until(_ date: Date, locale: Locale) -> String {
+        let hour = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
+        return String(format: String(localized: "unifiedMap.self.until", defaultValue: "jusqu'à %@", bundle: .main), hour)
+    }
+
+    static var manage: String {
+        String(localized: "unifiedMap.self.manage", defaultValue: "Gérer le partage", bundle: .main)
+    }
+
+    static var stopAll: String {
+        String(localized: "unifiedMap.self.stopAll", defaultValue: "Tout arrêter", bundle: .main)
+    }
+
+    static var settings: String {
+        String(localized: "unifiedMap.self.settings", defaultValue: "Réglages", bundle: .main)
+    }
+
+    /// La ligne sous le titre : à qui, à quelle précision, jusqu'à quand ; ou « visible par personne ».
+    static func status(_ model: UnifiedMapSelfCardModel, locale: Locale) -> String {
+        guard model.isShared else { return LocationMapCopy.nobodySeesMe }
+        let precision = model.finestPrecision.map { LocationMapCopy.precisionPill($0) }
+        let end = model.soonestEnd.map { until($0, locale: locale) } ?? untilStopped
+        return ([LocationMapCopy.seenBy(model.viewers.count)] + [precision].compactMap { $0 } + [end])
+            .joined(separator: " · ")
+    }
+
+    static func viewerDetail(_ viewer: UnifiedMapSelfViewer, locale: Locale) -> String {
+        let end = viewer.until.map { until($0, locale: locale) } ?? untilStopped
+        return "\(LocationMapCopy.precisionWord(viewer.precision)) · \(end)"
+    }
+}
+
+/// Ce que ma fiche sait faire : l'hôte fournit chaque geste.
+struct UnifiedMapSelfHandlers {
+    /// Partager, ou régler le partage en cours (précision, durée, arrêt) : la feuille de partage.
+    let onManage: () -> Void
+    /// Régler le partage avec UNE personne.
+    let onViewer: (String) -> Void
+    let onStopAll: () -> Void
+    let onSettings: () -> Void
+    let onClose: () -> Void
+}
+
+/// MA FICHE, posée en bas de la carte quand je touche ma position (#21420) : ce que je partage et avec qui, ce qui
+/// part avec, et les réglages sous le pouce. Elle n'a rien d'une fiche d'ami : ni distance, ni joindre.
+struct UnifiedMapSelfCard: View {
+    let model: UnifiedMapSelfCardModel
+    let userId: String
+    let face: UnifiedMapPersonFace
+    let faces: [String: UnifiedMapPersonFace]
+    let handlers: UnifiedMapSelfHandlers
+
+    @Environment(\.locale) private var locale
+
+    static let avatarSize: CGFloat = 48
+    static let viewerAvatarSize: CGFloat = 36
+    private var theme: ThemeManager { ThemeManager.shared }
+    private var tint: Color { MeeshyColors.brandPrimary }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            header
+            if model.isShared {
+                viewersRow
+                shownRow
+            }
+            actions
+        }
+        .padding(MeeshySpacing.lg)
+        .frame(maxWidth: CGFloat(UnifiedMapCardRow.maximumCardWidth))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+        .accessibilityIdentifier("unifiedMap.self.card")
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: MeeshySpacing.md) {
+            UnifiedMapPersonAvatar(userId: userId, face: face, size: Self.avatarSize)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                Text(verbatim: UnifiedMapSelfCopy.title)
+                    .font(.headline)
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                Text(verbatim: UnifiedMapSelfCopy.status(model, locale: locale))
+                    .font(.footnote)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s36,
+                              action: handlers.onClose)
+                .accessibilityIdentifier("unifiedMap.self.close")
+        }
+    }
+
+    private var viewersRow: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            sectionTitle(UnifiedMapSelfCopy.viewers)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: MeeshySpacing.md) {
+                    ForEach(model.viewers) { viewer in
+                        viewerCell(viewer)
+                    }
+                }
+            }
+        }
+    }
+
+    private func viewerCell(_ viewer: UnifiedMapSelfViewer) -> some View {
+        Button(action: { handlers.onViewer(viewer.id) }) {
+            HStack(spacing: MeeshySpacing.sm) {
+                UnifiedMapPersonAvatar(
+                    userId: viewer.id,
+                    face: faces[viewer.id] ?? UnifiedMapPersonFace(name: viewer.name, avatarURL: viewer.avatarURL),
+                    size: Self.viewerAvatarSize)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: viewer.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    Text(verbatim: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale))
+                        .font(.caption)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("unifiedMap.self.viewer.\(viewer.id)")
+    }
+
+    private var shownRow: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            sectionTitle(UnifiedMapSelfCopy.shown)
+            HStack(spacing: MeeshySpacing.sm) {
+                if let precision = model.finestPrecision {
+                    MeeshyBadge(.label(LocationMapCopy.precisionPill(precision)), leading: .systemImage("scope"),
+                                surface: .outline, tint: tint, size: .s28)
+                }
+                if model.isFixedPoint {
+                    MeeshyBadge(.label(UnifiedMapSelfCopy.fixedPoint), leading: .systemImage("mappin"),
+                                surface: .outline, tint: tint, size: .s28)
+                }
+                if model.sharesBattery {
+                    MeeshyBadge(.label(UnifiedMapSelfCopy.battery), leading: .systemImage("battery.50"),
+                                surface: .outline, tint: tint, size: .s28)
+                }
+            }
+        }
+    }
+
+    private var actions: some View {
+        HStack(alignment: .top, spacing: MeeshySpacing.sm) {
+            MeeshyLabeledAction(title: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
+                                systemImage: "mappin.and.ellipse", tint: tint, action: handlers.onManage)
+                .accessibilityIdentifier("unifiedMap.self.manage")
+            if model.isShared {
+                MeeshyLabeledAction(title: UnifiedMapSelfCopy.stopAll, systemImage: "stop.circle",
+                                    tint: MeeshyColors.error, action: handlers.onStopAll)
+                    .accessibilityIdentifier("unifiedMap.self.stopAll")
+            }
+            MeeshyLabeledAction(title: UnifiedMapSelfCopy.settings, systemImage: "gearshape", tint: tint,
+                                action: handlers.onSettings)
+                .accessibilityIdentifier("unifiedMap.self.settings")
+        }
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(theme.textSecondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
