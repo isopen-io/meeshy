@@ -125,6 +125,11 @@ final class UnifiedMapDensityCloudRenderer: MKOverlayRenderer {
     nonisolated private let components: [CGFloat]
     nonisolated private let locations: [CGFloat]
 
+    @available(*, unavailable)
+    nonisolated override init(overlay: any MKOverlay) {
+        fatalError("UnifiedMapDensityCloudRenderer se construit par init(cloud:)")
+    }
+
     init(cloud: UnifiedMapDensityCloud) {
         let stops = UnifiedMapDensityDiffusion.stops(alpha: cloud.tint.alpha)
         halos = cloud.halos
