@@ -91,6 +91,7 @@ function base() {
     bloodLocationConsultation: table([]),
     friendRequest: table([]),
     friendSuggestion: table([]),
+    contactAlias: table([]),
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: table([]),
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.

@@ -444,6 +444,109 @@ final class ContactsListViewModelTests: XCTestCase {
         watch.cancel()
     }
 
+    // MARK: - Nom personnel (#21418)
+
+    private func makeRenameSUT(
+        contactName: String? = nil
+    ) -> (sut: ContactsListViewModel, friendService: MockFriendService, seen: CurrentValueSubject<[String?], Never>, watch: AnyCancellable) {
+        let (sut, friendService) = makeSUT()
+        sut.friends = [
+            FriendRequestUser(id: "alice", username: "alice", displayName: "Alice W", contactName: contactName),
+            FriendRequestUser(id: "bob", username: "bob", displayName: "Bob"),
+        ]
+        let seen = CurrentValueSubject<[String?], Never>([])
+        let watch = sut.$friends.dropFirst().sink { friends in
+            seen.value.append(friends.first?.contactName)
+        }
+        return (sut, friendService, seen, watch)
+    }
+
+    func test_renameFriend_withName_showsItAtOnceAndSendsItToTheService() async {
+        let (sut, friendService, seen, watch) = makeRenameSUT()
+
+        let renamed = await sut.renameFriend(userId: "alice", to: "  Tata Alice ")
+
+        watch.cancel()
+        XCTAssertTrue(renamed)
+        XCTAssertEqual(seen.value, ["Tata Alice"], "une seule écriture : l'optimiste, que le serveur confirme")
+        XCTAssertEqual(sut.friends.map(\.shownName), ["Tata Alice", "Bob"])
+        XCTAssertEqual(friendService.setContactNameCallCount, 1)
+        XCTAssertEqual(friendService.lastSetContactNameUserId, "alice")
+        XCTAssertEqual(friendService.setContactNameNames, ["Tata Alice"])
+    }
+
+    func test_renameFriend_emptyInput_clearsTheNameAndShowsTheProfileName() async {
+        let (sut, friendService, _, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        await sut.renameFriend(userId: "alice", to: "   ")
+
+        watch.cancel()
+        XCTAssertNil(sut.friends.first?.contactName)
+        XCTAssertEqual(sut.friends.first?.shownName, "Alice W")
+        XCTAssertEqual(friendService.setContactNameNames, [nil], "vider part au serveur, à nil")
+    }
+
+    func test_renameFriend_profileNameAsInput_clearsInsteadOfFreezingTheProfileName() async {
+        let (sut, friendService, _, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        await sut.renameFriend(userId: "alice", to: "Alice W")
+
+        watch.cancel()
+        XCTAssertNil(sut.friends.first?.contactName)
+        XCTAssertEqual(friendService.setContactNameNames, [nil])
+    }
+
+    func test_renameFriend_unchangedName_sendsNothing() async {
+        let (sut, friendService, seen, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        await sut.renameFriend(userId: "alice", to: "Tata Alice")
+
+        watch.cancel()
+        XCTAssertEqual(friendService.setContactNameCallCount, 0)
+        XCTAssertEqual(seen.value, [], "aucune republication")
+    }
+
+    func test_renameFriend_serviceFailure_rollsBackToThePreviousName() async {
+        let (sut, friendService, seen, watch) = makeRenameSUT(contactName: "Tata Alice")
+        friendService.setContactNameResult = .failure(NSError(domain: "test", code: 500))
+
+        let renamed = await sut.renameFriend(userId: "alice", to: "Marraine")
+
+        watch.cancel()
+        XCTAssertFalse(renamed, "l'hôte doit savoir que le renommage a échoué pour le dire")
+        XCTAssertEqual(seen.value, ["Marraine", "Tata Alice"], "l'optimiste d'abord, le retour arrière ensuite")
+        XCTAssertEqual(sut.friends.first?.contactName, "Tata Alice")
+        XCTAssertEqual(friendService.setContactNameCallCount, 1)
+    }
+
+    func test_renameFriend_serverKeepsAnotherName_showsTheServedOne() async {
+        let (sut, friendService, _, watch) = makeRenameSUT()
+        friendService.setContactNameResult = .success("Tata A.")
+
+        await sut.renameFriend(userId: "alice", to: "Tata Alice")
+
+        watch.cancel()
+        XCTAssertEqual(sut.friends.first?.contactName, "Tata A.")
+    }
+
+    func test_renameFriend_strangerToTheList_sendsNothing() async {
+        let (sut, friendService, _, watch) = makeRenameSUT()
+
+        await sut.renameFriend(userId: "eve", to: "Eve")
+
+        watch.cancel()
+        XCTAssertEqual(friendService.setContactNameCallCount, 0)
+    }
+
+    func test_search_contactName_findsTheFriendByTheReadersName() async {
+        let (sut, _, _, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        sut.searchQuery = "tata"
+
+        watch.cancel()
+        XCTAssertEqual(sut.filteredFriends.map(\.id), ["alice"])
+    }
+
     // MARK: - Helper
 
     private func yieldMainActor() async {

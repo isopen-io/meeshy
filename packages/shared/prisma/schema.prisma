@@ -648,6 +648,8 @@ model User {
   // Répertoire (carnet d'adresses synchronisé depuis l'appareil)
   addressBookEntries UserContact[] @relation("AddressBookOwner")
   addressBookMatches UserContact[] @relation("AddressBookMatchedUser")
+  contactAliasesOwned   ContactAlias[] @relation("ContactAliasOwner")
+  contactAliasesBorne   ContactAlias[] @relation("ContactAliasTarget")
 
   // Séries d'engagement par acte (#10389)
   engagementActStreaks EngagementActStreak[]
@@ -736,6 +738,34 @@ model UserContact {
   /// Prod : l'entrypoint ne joue aucune migration — index à créer à la main.
   @@index([phoneNumbers])
   @@index([emails])
+}
+
+/// Le nom PERSONNEL qu'un compte donne à un autre (#21416).
+///
+/// Posé à la RÉCONCILIATION d'un contact du carnet avec un compte Meeshy : c'est
+/// le nom du carnet à cet instant, et aucune synchronisation ultérieure ne le
+/// réécrit. Son propriétaire le change ou le vide ; vidé (`name` nul, `source`
+/// `manual`), les clients affichent le nom de profil et la réconciliation ne le
+/// repose pas. Servi à son seul propriétaire. Toute conversation directe créée
+/// avec le compte visé le reprend en `UserConversationPreferences.customName`.
+model ContactAlias {
+  id           String @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId      String @db.ObjectId
+  owner        User   @relation("ContactAliasOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  targetUserId String @db.ObjectId
+  target       User   @relation("ContactAliasTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  /// Nul : vidé par son propriétaire, on affiche le nom de profil.
+  name String?
+  /// `address-book` (posé à la réconciliation) ou `manual` (choisi ou vidé à la main).
+  source String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Prod : l'entrypoint ne joue aucune migration — index à créer à la main.
+  @@unique([ownerId, targetUserId])
+  @@index([targetUserId])
 }
 
 /// Une annonce « X a rejoint Meeshy » déjà faite à un destinataire (#8105).

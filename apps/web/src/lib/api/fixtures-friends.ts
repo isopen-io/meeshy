@@ -62,8 +62,8 @@ const record = ({ id, other, incoming, status, message, minutes }: Seed): Friend
   status,
   message,
   createdAt: minutesAgo(minutes).toISOString(),
-  sender: incoming ? other : VIEWER_PARTY,
-  receiver: incoming ? VIEWER_PARTY : other,
+  sender: incoming ? { ...other, contactName: null } : VIEWER_PARTY,
+  receiver: incoming ? VIEWER_PARTY : { ...other, contactName: null },
 });
 
 type State = {
@@ -105,6 +105,16 @@ export function fixtureFriendRequests(bucket: FriendRequestBucket): readonly Fri
 
 export function fixtureBlockedUsers(): readonly PersonSummary[] {
   return state.blocked;
+}
+
+const fixtureRenamed = (person: PersonSummary | null, userId: string, contactName: string | null): PersonSummary | null =>
+  person === null || person.id !== userId ? person : { ...person, contactName };
+
+export function fixtureSetContactName(userId: string, contactName: string | null): ApiResult<null> {
+  const rename = (rows: readonly FriendRequestRecord[]): readonly FriendRequestRecord[] =>
+    rows.map((row) => ({ ...row, sender: fixtureRenamed(row.sender, userId, contactName), receiver: fixtureRenamed(row.receiver, userId, contactName) }));
+  state = { ...state, received: rename(state.received), sent: rename(state.sent), accepted: rename(state.accepted) };
+  return { ok: true, data: null };
 }
 
 const notFound = { ok: false, status: 404, error: 'Demande introuvable ou déjà traitée' } as const;

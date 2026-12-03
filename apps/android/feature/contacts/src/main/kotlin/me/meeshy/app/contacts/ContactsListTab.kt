@@ -1,7 +1,8 @@
 package me.meeshy.app.contacts
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.IconButton
@@ -53,6 +57,10 @@ import me.meeshy.sdk.model.friend.ContactPresenceCaption
 import me.meeshy.ui.component.MeeshySkeletonBox
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +79,9 @@ import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.sdk.model.friend.ConnectionActionRender
 import me.meeshy.ui.component.ConnectionActionChip
 import me.meeshy.ui.component.ConnectionFeedbackHost
+import me.meeshy.ui.component.FeedbackKind
+import me.meeshy.ui.component.FeedbackToastHost
+import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.theme.hexColor
@@ -100,6 +111,10 @@ fun ContactsListTab(
     connectionViewModel: ConnectionActionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val renameToasts = remember(viewModel) {
+        viewModel.renameFailures.map { FeedbackToastRequest(R.string.contacts_rename_failed, FeedbackKind.Error) }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         ContactsListContent(
             state = state,
@@ -115,8 +130,20 @@ fun ContactsListTab(
             affiliatesCount = affiliatesCount,
             phonebookContent = phonebookContent,
             affiliatesContent = affiliatesContent,
+            onRename = { renamingId = it },
         )
         ConnectionFeedbackHost(feedback = connectionViewModel.feedback)
+        FeedbackToastHost(toasts = renameToasts)
+    }
+    state.friends.firstOrNull { it.id == renamingId }?.let { friend ->
+        ContactNameDialog(
+            friend = friend,
+            onSave = { name ->
+                viewModel.rename(friend.id, name)
+                renamingId = null
+            },
+            onDismiss = { renamingId = null },
+        )
     }
 }
 
@@ -136,6 +163,7 @@ internal fun ContactsListContent(
     affiliatesCount: Int = 0,
     phonebookContent: (@Composable () -> Unit)? = null,
     affiliatesContent: (@Composable () -> Unit)? = null,
+    onRename: ((userId: String) -> Unit)? = null,
 ) {
     val haptics = rememberMeeshyHaptics()
     val counts = remember(state.friends, state.query, phonebookCount, affiliatesCount) {
@@ -188,6 +216,7 @@ internal fun ContactsListContent(
                     moodEmojiFor = state::moodEmojiFor,
                     onOpenProfile = onOpenProfile,
                     onOpenStatus = onOpenStatus,
+                    onRename = onRename,
                 )
             }
         }
@@ -289,6 +318,7 @@ private fun FriendList(
     moodEmojiFor: (String) -> String?,
     onOpenProfile: (String) -> Unit,
     onOpenStatus: (String) -> Unit,
+    onRename: ((userId: String) -> Unit)? = null,
 ) {
     LazyColumn(
         state = listState,
@@ -303,6 +333,7 @@ private fun FriendList(
                 onMoodClick = { onOpenStatus(friend.id) },
                 nowMillis = nowMillis,
                 modifier = Modifier.animateItem(),
+                onRename = onRename?.let { rename -> { rename(friend.id) } },
             )
         }
     }
@@ -311,8 +342,11 @@ private fun FriendList(
 /**
  * A contact row — iOS `ContactRow`: the row opens the profile, the mood emoji opens the
  * status, the caption says « En ligne » (green) or « Vu il y a… » (muted), a chevron ends it.
- * A presence the server did not serve draws no dot and no caption.
+ * A presence the server did not serve draws no dot and no caption. With [onRename], a long press
+ * opens the row menu and its « Renommer » (#21419) ; the name shown is the contact name when the
+ * reader gave one (`resolvedName`).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FriendRow(
     friend: FriendRequestUser,
@@ -321,7 +355,10 @@ internal fun FriendRow(
     modifier: Modifier = Modifier,
     onMoodClick: (() -> Unit)? = null,
     nowMillis: Long = System.currentTimeMillis(),
+    onRename: (() -> Unit)? = null,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val renameLabel = stringResource(R.string.contacts_rename_action)
     val name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } }
     val presence = rememberPresence(friend.id, friend.servedPresence())
     val caption = ContactList.caption(presence, friend.lastActiveAt, nowMillis)
@@ -332,55 +369,75 @@ internal fun FriendRow(
         friend.username,
         statusText ?: stringResource(R.string.contacts_list_offline_lower),
     )
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(enabled = friend.id.isNotBlank(), role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = a11y }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MeeshyAvatar(
-            name = name,
-            context = AvatarContext.UserListItem,
-            containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name })),
-            presence = presence,
-            moodEmoji = moodEmoji,
-            onMoodTap = onMoodClick,
-            imageUrl = friend.avatar,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    enabled = friend.id.isNotBlank(),
+                    role = Role.Button,
+                    onLongClickLabel = renameLabel.takeIf { onRename != null },
+                    onLongClick = onRename?.let { { menuOpen = true } },
+                    onClick = onClick,
+                )
+                .semantics(mergeDescendants = true) { contentDescription = a11y }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MeeshyAvatar(
+                name = name,
+                context = AvatarContext.UserListItem,
+                containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name })),
+                presence = presence,
+                moodEmoji = moodEmoji,
+                onMoodTap = onMoodClick,
+                imageUrl = friend.avatar,
             )
-            friend.username.takeIf { it.isNotBlank() }?.let {
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "@$it",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MeeshyTheme.tokens.textSecondary,
+                    text = name,
+                    style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                friend.username.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = "@$it",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MeeshyTheme.tokens.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                statusText?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (caption == ContactPresenceCaption.Online) MeeshyTheme.tokens.success
+                        else MeeshyTheme.tokens.textMuted,
+                        maxLines = 1,
+                    )
+                }
             }
-            statusText?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (caption == ContactPresenceCaption.Online) MeeshyTheme.tokens.success
-                    else MeeshyTheme.tokens.textMuted,
-                    maxLines = 1,
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MeeshyTheme.tokens.textSecondary,
+            )
+        }
+        if (onRename != null) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(renameLabel) },
+                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onRename()
+                    },
                 )
             }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MeeshyTheme.tokens.textSecondary,
-        )
     }
 }
 
