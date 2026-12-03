@@ -90,7 +90,9 @@ final class PushedMediaAutoSaveQueueTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Meeshy")
-        let delegate = try String(contentsOf: root.appendingPathComponent("AppDelegate.swift"), encoding: .utf8)
+        let delegate = try ["AppDelegate.swift", "AppDelegate+NotificationCenter.swift"]
+            .map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
         XCTAssertEqual(delegate.components(separatedBy: "PushedMediaAutoSaveQueue.shared.notePush(").count - 1, 2,
                        "le push silencieux ET la bannière au premier plan notent la conversation")
         let transition = try String(contentsOf: root.appendingPathComponent(
