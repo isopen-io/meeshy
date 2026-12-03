@@ -55578,53 +55578,6 @@
         }
       }
     },
-    "unifiedMap.rail.loading": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "جارٍ تحميل المواقع"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standorte werden geladen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading positions"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cargando posiciones"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chargement des positions"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Caricamento delle posizioni"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carregando posições"
-          }
-        }
-      }
-    },
     "unifiedMap.rail.me": {
       "extractionState": "manual",
       "localizations": {
@@ -391852,190 +391805,566 @@
         }
       }
     },
-    "unifiedMap.empty.kindsOff": {
+    "unifiedMap.self.title": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "كل الأنواع متوقفة · المس شارة لإعادة تشغيل أحدها"
+            "value": "موقعي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Typen sind aus · tippe auf einen Chip, um einen wieder einzuschalten"
+            "value": "Mein Standort"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All types are off · tap a chip to turn one back on"
+            "value": "My location"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos los tipos están desactivados · toca una etiqueta para volver a activar uno"
+            "value": "Mi ubicación"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tous les types sont éteints · touche une puce pour en rallumer un"
+            "value": "Ma position"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tutti i tipi sono spenti · tocca un'etichetta per riaccenderne uno"
+            "value": "La mia posizione"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos os tipos estão desligados · toque em uma etiqueta para religar um"
+            "value": "Minha localização"
           }
         }
       }
     },
-    "unifiedMap.empty.publications": {
+    "unifiedMap.self.close": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا منشورات هنا · حرّك الخريطة أو صغّرها"
+            "value": "إغلاق بطاقتي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine Beiträge hier · verschiebe die Karte oder zoome heraus"
+            "value": "Meine Karte schließen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No posts around here · move or zoom out the map"
+            "value": "Close my card"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay publicaciones por aquí · mueve el mapa o aleja el zoom"
+            "value": "Cerrar mi ficha"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune publication par ici · déplace ou dézoome la carte"
+            "value": "Fermer ma fiche"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessun contenuto qui · sposta la mappa o riduci lo zoom"
+            "value": "Chiudi la mia scheda"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nenhuma publicação por aqui · mova o mapa ou diminua o zoom"
+            "value": "Fechar meu cartão"
           }
         }
       }
     },
-    "unifiedMap.empty.zones": {
+    "unifiedMap.self.open": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا منطقة لفتحها في هذا الإطار"
+            "value": "فتح بطاقتي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Bereich in diesem Ausschnitt"
+            "value": "Meine Karte öffnen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No area to open in this view"
+            "value": "Open my card"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay ninguna zona que abrir en esta vista"
+            "value": "Abrir mi ficha"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune zone à ouvrir dans ce cadre"
+            "value": "Ouvrir ma fiche"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessuna zona da aprire in questa vista"
+            "value": "Apri la mia scheda"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nenhuma área para abrir nesta vista"
+            "value": "Abrir meu cartão"
           }
         }
       }
     },
-    "unifiedMap.empty.shareWithCircles": {
+    "unifiedMap.self.viewers": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اختر من دوائري"
+            "value": "من يراني"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus meinen Kreisen wählen"
+            "value": "Wer mich sieht"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose from my circles"
+            "value": "Who can see me"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elegir en mis círculos"
+            "value": "Quién me ve"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisir dans mes cercles"
+            "value": "Qui me voit"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scegli nelle mie cerchie"
+            "value": "Chi mi vede"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolher nos meus círculos"
+            "value": "Quem me vê"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.shown": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما أُظهره"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ich zeige"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What I share"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que muestro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce que je montre"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosa mostro"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que eu mostro"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.fixedPoint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نقطة مختارة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein gewählter Punkt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chosen spot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un punto elegido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un point choisi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un punto scelto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um ponto escolhido"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.battery": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البطارية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batterie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batteria"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bateria"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.untilStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حتى الإيقاف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis zum Stoppen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "until stopped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hasta detenerlo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jusqu'à l'arrêt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fino all'arresto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "até parar"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.until": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حتى %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "until %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hasta las %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jusqu'à %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fino alle %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "até %@"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.manage": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إدارة المشاركة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen verwalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage sharing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestionar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérer le partage"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestisci"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerenciar"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.stopAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف الكل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles stoppen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop all"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener todo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout arrêter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma tutto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar tudo"
+          }
+        }
+      }
+    },
+    "unifiedMap.self.settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإعدادات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes"
           }
         }
       }

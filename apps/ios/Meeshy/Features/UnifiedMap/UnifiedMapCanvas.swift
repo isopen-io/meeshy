@@ -16,9 +16,9 @@ nonisolated enum UnifiedMapCanvasTouch: Equatable, Sendable {
 /// choisi, sur un `MKMapView` (iOS 16). Il publie le même `LocationMapViewport` que `LocationMapCanvas` : les épingles
 /// de personnes (`LocationMapPinsLayer`) se posent au-dessus, en SwiftUI, sans rien doubler.
 ///
-/// - La densité n'est pas un calque par cellule : les cellules d'une même teinte de seau partagent UN
-///   `MKMultiPolygon`, rendu par le `MKMultiPolygonRenderer` de série. Le nombre de calques est borné par la palette,
-///   jamais par le nombre de cellules, et rien n'est dessiné à la main.
+/// - La densité est une NAPPE diffuse (#21420), pas une mosaïque : chaque cellule se peint en halo, plein au centre
+///   et éteint au bord, qui se fond dans ses voisines. Les cellules d'une même teinte de seau partagent UN calque
+///   (`UnifiedMapDensityCloud`) : leur nombre est borné par la palette, jamais par le nombre de cellules.
 /// - L'atténuation de la couche (focus côté amis) passe par l'`alpha` des renderers : aucun calque n'est reposé.
 /// - Les épingles ne nomment pas l'auteur ; MapKit regroupe les voisines en pastille comptée. Une épingle au point
 ///   arrondi porte le cercle de son grain ; une pastille d'épingles empilées rend la main (`.stack`) au lieu de zoomer.
@@ -78,6 +78,79 @@ final class UnifiedMapPublicationAnnotation: NSObject, MKAnnotation {
     }
 }
 
+/// Le centre d'un halo, en points de carte.
+nonisolated struct UnifiedMapDensityHalo: Equatable, Sendable {
+    let x: Double
+    let y: Double
+}
+
+/// UNE NAPPE DE DENSITÉ : les cellules d'une même teinte, chacune un halo de même portée. La projection de la carte
+/// est linéaire en longitude : la portée, comptée en degrés de longitude, vaut le même nombre de points partout.
+final class UnifiedMapDensityCloud: NSObject, MKOverlay {
+    nonisolated deinit {}
+
+    let tint: UnifiedMapDensityPalette.Tint
+    let halos: [UnifiedMapDensityHalo]
+    let reach: Double
+    let coordinate: CLLocationCoordinate2D
+    let boundingMapRect: MKMapRect
+
+    init?(patch: UnifiedMapDensityPatch, cellSize: NearbyDensityCellSize) {
+        let centres = patch.cells.map { cell in
+            MKMapPoint(CLLocationCoordinate2D(latitude: cell.latitude, longitude: cell.longitude))
+        }
+        guard let first = centres.first else { return nil }
+        let reach = MKMapSize.world.width / 360 * UnifiedMapDensityDiffusion.reachDegrees(cellDegrees: cellSize.degrees)
+        let bounds = centres.reduce(MKMapRect(x: first.x, y: first.y, width: 0, height: 0)) { rect, centre in
+            rect.union(MKMapRect(x: centre.x, y: centre.y, width: 0, height: 0))
+        }.insetBy(dx: -reach, dy: -reach)
+        self.tint = patch.tint
+        self.halos = centres.map { UnifiedMapDensityHalo(x: $0.x, y: $0.y) }
+        self.reach = reach
+        self.boundingMapRect = bounds
+        self.coordinate = MKMapPoint(x: bounds.midX, y: bounds.midY).coordinate
+        super.init()
+    }
+}
+
+/// Le dessin d'une nappe : un dégradé radial par halo, de la teinte du seau jusqu'à rien. MapKit appelle `draw` hors
+/// du fil principal, tuile par tuile : tout ce qu'il lit est figé à la création.
+final class UnifiedMapDensityCloudRenderer: MKOverlayRenderer {
+    nonisolated deinit {}
+
+    nonisolated private let halos: [UnifiedMapDensityHalo]
+    nonisolated private let reach: Double
+    nonisolated private let originX: Double
+    nonisolated private let originY: Double
+    nonisolated private let components: [CGFloat]
+    nonisolated private let locations: [CGFloat]
+
+    init(cloud: UnifiedMapDensityCloud) {
+        let stops = UnifiedMapDensityDiffusion.stops(alpha: cloud.tint.alpha)
+        halos = cloud.halos
+        reach = cloud.reach
+        originX = cloud.boundingMapRect.origin.x
+        originY = cloud.boundingMapRect.origin.y
+        components = stops.flatMap { stop in
+            [CGFloat(cloud.tint.red), CGFloat(cloud.tint.green), CGFloat(cloud.tint.blue), CGFloat(stop.alpha)]
+        }
+        locations = stops.map { CGFloat($0.location) }
+        super.init(overlay: cloud)
+    }
+
+    nonisolated override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
+        guard let gradient = CGGradient(colorSpace: CGColorSpaceCreateDeviceRGB(), colorComponents: components,
+                                        locations: locations, count: locations.count) else { return }
+        let minX = mapRect.origin.x - reach, maxX = mapRect.origin.x + mapRect.size.width + reach
+        let minY = mapRect.origin.y - reach, maxY = mapRect.origin.y + mapRect.size.height + reach
+        for halo in halos where halo.x >= minX && halo.x <= maxX && halo.y >= minY && halo.y <= maxY {
+            let centre = CGPoint(x: halo.x - originX, y: halo.y - originY)
+            context.drawRadialGradient(gradient, startCenter: centre, startRadius: 0, endCenter: centre,
+                                       endRadius: CGFloat(reach), options: [])
+        }
+    }
+}
+
 final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
     static let clusteringIdentifier = "unified-publication"
 
@@ -91,7 +164,6 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     private var appliedPins: [UnifiedMapPublicationPin] = []
     private var appliedStyle: UnifiedMapStyle?
     private var densityOpacity: Double = 1
-    private var tintsByOverlay: [ObjectIdentifier: UnifiedMapDensityPalette.Tint] = [:]
     private var densityOverlays: [MKOverlay] = []
     private var haloOverlays: [MKCircle] = []
     /// La pose de la région est celle de `LocationMapCanvas` : même jeton, même première pose sans animation.
@@ -143,22 +215,10 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         appliedCellSize = cellSize
         map.removeOverlays(densityOverlays)
         densityOverlays = []
-        tintsByOverlay = [:]
         guard let cellSize, !patches.isEmpty else { return }
-        let overlays = patches.map { patch -> MKMultiPolygon in
-            let overlay = MKMultiPolygon(patch.cells.map { Self.polygon(of: $0, cellSize: cellSize) })
-            tintsByOverlay[ObjectIdentifier(overlay)] = patch.tint
-            return overlay
-        }
+        let overlays = patches.compactMap { UnifiedMapDensityCloud(patch: $0, cellSize: cellSize) }
         densityOverlays = overlays
         map.addOverlays(overlays, level: .aboveRoads)
-    }
-
-    private static func polygon(of cell: UnifiedMapDensityCell, cellSize: NearbyDensityCellSize) -> MKPolygon {
-        let corners = UnifiedMapDensityLayout.corners(of: cell, cellSize: cellSize).map { corner in
-            CLLocationCoordinate2D(latitude: corner.latitude, longitude: corner.longitude)
-        }
-        return MKPolygon(coordinates: corners, count: corners.count)
     }
 
     private func applyOpacity(_ opacity: Double, to map: MKMapView) {
@@ -173,13 +233,8 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
         if let halo = overlay as? MKCircle { return Self.haloRenderer(halo) }
-        guard let patch = overlay as? MKMultiPolygon, let tint = tintsByOverlay[ObjectIdentifier(patch)] else {
-            return MKOverlayRenderer(overlay: overlay)
-        }
-        let renderer = MKMultiPolygonRenderer(multiPolygon: patch)
-        renderer.fillColor = UIColor(red: CGFloat(tint.red), green: CGFloat(tint.green), blue: CGFloat(tint.blue),
-                                     alpha: CGFloat(tint.alpha))
-        renderer.lineWidth = 0
+        guard let cloud = overlay as? UnifiedMapDensityCloud else { return MKOverlayRenderer(overlay: overlay) }
+        let renderer = UnifiedMapDensityCloudRenderer(cloud: cloud)
         renderer.alpha = CGFloat(densityOpacity)
         return renderer
     }
