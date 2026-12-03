@@ -77,6 +77,12 @@ struct LocationMapPinsLayer: View {
     var me: SharedLocationFix?
     /// Ce que dit mon épingle : ma position part-elle, et vers la personne regardée ?
     var meShare: LocationMapOwnShare = .notShared
+    /// Mon visage sur mon épingle (#21420) : `nil`, l'épingle de soi du kit ; servi, mon avatar complet.
+    var meFace: UnifiedMapPersonFace?
+    var meId: String?
+    var meIsSelected = false
+    /// Toucher mon épingle : l'hôte ouvre ma fiche.
+    var onSelectMe: (() -> Void)?
     var focusedName: String?
     /// Hors ligne, chaque épingle servie n'est plus que la dernière position connue.
     var isOffline = false
@@ -158,9 +164,20 @@ struct LocationMapPinsLayer: View {
             .allowsHitTesting(false)
     }
 
+    @ViewBuilder
     private var ownPin: some View {
-        MeeshyMapPin(label: LocationMapCopy.myPosition(meShare, name: focusedName), kind: .own) {
-            MeeshyMapPinOwnContent()
+        let label = LocationMapCopy.myPosition(meShare, name: focusedName)
+        let hint = onSelectMe == nil ? nil : UnifiedMapSelfCopy.open
+        if let meFace, let meId {
+            MeeshyMapPin(label: label, isLive: meShare != .notShared, isSelected: meIsSelected, hint: hint,
+                         onPress: onSelectMe) {
+                UnifiedMapPersonAvatar(userId: meId, face: meFace, size: CGFloat(Self.diameter(meIsSelected)))
+                    .accessibilityHidden(true)
+            }
+        } else {
+            MeeshyMapPin(label: label, kind: .own, isSelected: meIsSelected, hint: hint, onPress: onSelectMe) {
+                MeeshyMapPinOwnContent()
+            }
         }
     }
 

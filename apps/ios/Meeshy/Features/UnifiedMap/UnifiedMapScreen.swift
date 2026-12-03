@@ -43,7 +43,8 @@ private struct UnifiedMapCameraInputs: Equatable {
 
 /// L'ASSEMBLAGE : un seul `MKMapView` (`UnifiedMapCanvas`), les épingles des personnes au-dessus, puis les puces de
 /// type, la capsule « qui me voit », les bannières d'état, le rail (ou la colonne libellée sur grand écran), les trois
-/// boutons flottants, et en bas ce que le moment appelle : la rangée de fiches, la liste des zones, ou un état vide.
+/// boutons flottants, et en bas ce que le moment appelle : ma fiche, la rangée de fiches ou la liste des zones.
+/// Aucun état vide (#21420) : sans personne localisée, ni rail ni fiche — la carte, sa densité et ses publications.
 struct UnifiedMapStageView: View {
     let opening: UnifiedMapOpening
     let isPresented: Bool
@@ -60,7 +61,7 @@ struct UnifiedMapStageView: View {
     @StateObject private var actions = UnifiedMapScreenActions()
     @State private var viewport = UnifiedMapViewportHolder()
     @State private var camera = UnifiedMapCamera()
-    @State private var absentDismissed = false
+    @State private var selfIsOpen = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.routerCommands) private var router
 
@@ -71,12 +72,11 @@ struct UnifiedMapStageView: View {
         GeometryReader { proxy in
             let layout = UnifiedMapLayout.make(width: Double(proxy.size.width))
             HStack(spacing: 0) {
-                if layout == .column {
+                if layout == .column, mounted.showsRail {
                     UnifiedMapPeopleColumn(
                         rows: UnifiedMapColumnRow.rows(rail: model.rail, pins: people.pins, me: model.myPosition,
                                                        selected: model.selectedPersonId),
-                        faces: faces, emptyText: notices.showsEmptyFriends ? LocationMapCopy.emptyTitle : nil,
-                        onPerson: { choose($0, by: .rail) })
+                        faces: faces, onPerson: { choose($0, by: .rail) })
                         .frame(width: CGFloat(UnifiedMapLayout.columnWidth))
                         .background(.regularMaterial)
                     Divider()
@@ -98,7 +98,7 @@ struct UnifiedMapStageView: View {
             .background { map.ignoresSafeArea() }
             .overlay(alignment: .top) { topChrome.meeshyGlassTone(.onLight) }
             .overlay(alignment: .leading) {
-                if layout == .compact { railSide }
+                if layout == .compact, mounted.showsRail { railSide }
             }
             .overlay(alignment: .trailing) { buttons.meeshyGlassTone(.onLight) }
             .overlay(alignment: .bottom) { bottom }
@@ -107,14 +107,15 @@ struct UnifiedMapStageView: View {
     private var map: some View {
         ZStack {
             UnifiedMapCanvas(patches: model.densityPatches, cellSize: model.cellSize,
-                             densityOpacity: model.focus.densityOpacity, pins: model.publicationPins,
+                             densityOpacity: mounted.densityOpacity, pins: model.publicationPins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
                              onFrameSettled: { model.frameChanged($0) }, onTouch: { touched($0) })
             UnifiedMapPeoplePins(
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
-                isOffline: model.isOffline, dress: LocationMapPinDress(storyState: storyState, ring: { _ in nil }),
-                onSelect: { choose($0, by: .person) })
+                meFace: myFace, meId: myId, meIsSelected: mounted.showsSelfCard, isOffline: model.isOffline,
+                dress: LocationMapPinDress(storyState: storyState, ring: { _ in nil }),
+                onSelect: { choose($0, by: .person) }, onSelectMe: { openSelf() })
         }
     }
 
@@ -132,29 +133,22 @@ struct UnifiedMapStageView: View {
             }
             UnifiedMapKindChips(enabled: model.enabledKinds, onToggle: { model.toggle($0) })
             UnifiedMapNoticeStack(banners: notices.banners, onRetry: { layer in Task { await model.retry(layer) } })
-            if let emptiness = publicationsEmptiness, !mounted.showsZoneList {
-                MeeshyNote(UnifiedMapScreenCopy.emptyPublications(emptiness), kind: .info,
-                           lead: .systemImage(UnifiedMapScreenCopy.emptyPublicationsSymbol(emptiness)), announces: true)
-                    .accessibilityIdentifier("unifiedMap.empty.publications")
-            }
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
     }
 
-    @ViewBuilder
+    private var railEntries: [UnifiedMapRailEntry] {
+        UnifiedMapRailModel.entries(rail: model.rail, ended: people.ended.map(\.id), selected: model.selectedPersonId)
+    }
+
     private var railSide: some View {
-        if notices.showsRailSkeleton {
-            UnifiedMapRailSkeleton().padding(.leading, MeeshySpacing.sm)
-        } else {
-            let entries = UnifiedMapRailModel.entries(rail: model.rail, ended: people.ended.map(\.id),
-                                                      selected: model.selectedPersonId)
-            UnifiedMapPeopleRail(isExpanded: model.focus.expandsRail, entries: entries, faces: faces, me: nil,
-                                 onMe: { locate() }, onPerson: { choose($0, by: .rail) },
-                                 onEnded: { actions.ask($0, kind: .reask) }, onExpand: { model.touched(.rail) })
-                .frame(height: model.focus.expandsRail ? Self.railHeight(entries: entries.count) : nil)
-                .padding(.leading, MeeshySpacing.sm)
-        }
+        let entries = railEntries
+        return UnifiedMapPeopleRail(isExpanded: model.focus.expandsRail, entries: entries, faces: faces, me: myFace,
+                                    onMe: { openSelf() }, onPerson: { choose($0, by: .rail) },
+                                    onEnded: { actions.ask($0, kind: .reask) }, onExpand: { model.touched(.rail) })
+            .frame(height: model.focus.expandsRail ? Self.railHeight(entries: entries.count) : nil)
+            .padding(.leading, MeeshySpacing.sm)
     }
 
     private var buttons: some View {
@@ -172,19 +166,34 @@ struct UnifiedMapStageView: View {
         .padding(.trailing, MeeshySpacing.lg)
     }
 
-    // MARK: - Le bas : fiches, liste des zones, états vides
+    // MARK: - Le bas : ma fiche, les fiches, la liste des zones — ou rien
 
     @ViewBuilder
     private var bottom: some View {
-        if mounted.showsZoneList {
+        if mounted.showsSelfCard {
+            selfCard.padding(MeeshySpacing.lg)
+        } else if mounted.showsZoneList {
             zoneList
         } else if mounted.showsCards {
             cards
-        } else if let absent = mounted.absentPersonId {
-            absentCard(absent).padding(MeeshySpacing.lg)
-        } else if notices.showsEmptyFriends, model.focus == .friends {
-            emptyFriendsCard.padding(MeeshySpacing.lg)
         }
+    }
+
+    /// Ma fiche : ce que je partage et avec qui, ce qui part avec, et les réglages sous le pouce.
+    private var selfCard: some View {
+        let router = router
+        let openSettings = actions.leaving({ router.push(.settings) })
+        return UnifiedMapSelfCard(
+            model: selfModel, userId: myId ?? "", face: myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title),
+            faces: faces,
+            handlers: UnifiedMapSelfHandlers(
+                onManage: { openSharing() },
+                onViewer: { viewerId in
+                    actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
+                },
+                onStopAll: { stopSharingWithEveryone() },
+                onSettings: { openSettings?() },
+                onClose: { selfIsOpen = false }))
     }
 
     private var cards: some View {
@@ -201,71 +210,12 @@ struct UnifiedMapStageView: View {
     private var zoneList: some View {
         ScrollView {
             UnifiedMapZoneList(zones: model.zones, enabled: model.enabledKinds, me: model.myPosition,
-                               emptyText: zonesEmptyText, onOpen: { model.openZone($0) })
+                               onOpen: { model.openZone($0) })
                 .padding(MeeshySpacing.lg)
         }
         .frame(maxHeight: Self.zoneListMaximumHeight)
         .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
         .padding(MeeshySpacing.lg)
-    }
-
-    /// La personne attendue ne me partage pas sa position : le dire, et offrir de redemander ou de partager la mienne.
-    private func absentCard(_ personId: String) -> some View {
-        let name = opening.displayName.isEmpty ? LocationMapCopy.someone : opening.displayName
-        let shareMine = MeeshyStateBlockAction(title: LocationMapCopy.shareMine, systemImage: "mappin.and.ellipse") {
-            actions.sheet = .shareMine([ShareMyLocationRecipient(userId: personId, name: name, circle: nil)])
-        }
-        let reask = reaskAction(personId, title: SharedLocationAskWording.askHim)
-        return UnifiedMapEmptyCard(title: LocationMapCopy.notSharingTitle(name: name),
-                                   message: LocationMapCopy.notSharingMessage, primary: reask ?? shareMine,
-                                   secondary: reask == nil ? nil : shareMine, glyph: "location.slash",
-                                   onClose: { absentDismissed = true })
-    }
-
-    /// Personne ne me partage sa position (planche E1) : partager la mienne, ou redemander à qui vient d'arrêter.
-    private var emptyFriendsCard: some View {
-        let recent = people.ended
-        let shareMine: MeeshyStateBlockAction? = recent.isEmpty ? nil : MeeshyStateBlockAction(
-            title: LocationMapCopy.shareMine, systemImage: "mappin.and.ellipse"
-        ) {
-            actions.sheet = .shareMine(recent.map {
-                ShareMyLocationRecipient(userId: $0.id, name: $0.name, circle: $0.circle, avatarURL: $0.avatarURL)
-            })
-        }
-        let reask = recent.first { asks.canAsk($0.id) }.flatMap { person in
-            reaskAction(person.id, title: SharedLocationAskWording.ask(name: person.name))
-        }
-        let exits = UnifiedMapEmptyFriendsExits.resolve(shareMine: shareMine, reask: reask,
-                                                         circles: circlesAction)
-        return UnifiedMapEmptyCard(title: LocationMapCopy.emptyTitle, message: LocationMapCopy.emptyMessage,
-                                   primary: exits.primary, secondary: exits.secondary, glyph: "map", onClose: nil)
-    }
-
-    /// Personne à qui redemander ni avec qui partager depuis la carte (#21397) : mes cercles, où je choisis avec qui
-    /// partager ma position. E1 n'est jamais sans sortie.
-    private var circlesAction: MeeshyStateBlockAction {
-        let router = router
-        let open = actions.leaving({ router.push(.contacts(.circles)) })
-        return MeeshyStateBlockAction(title: UnifiedMapScreenCopy.shareWithCircles, systemImage: "person.2") { open?() }
-    }
-
-    /// Ce que dit la liste des zones vide : les types éteints d'abord, sinon un cadre sans zone.
-    private var zonesEmptyText: String {
-        model.enabledKinds.isEmpty ? UnifiedMapScreenCopy.emptyPublications(.everyKindOff)
-            : UnifiedMapScreenCopy.zonesEmpty
-    }
-
-    /// « Redemander » : seulement à qui a partagé avec moi il y a peu (la passerelle ne sert pas la demande sinon).
-    private func reaskAction(_ personId: String, title: String) -> MeeshyStateBlockAction? {
-        guard people.ended.contains(where: { $0.id.lowercased() == personId.lowercased() }), asks.canAsk(personId) else {
-            return nil
-        }
-        let asked = asks.hasAsked(personId)
-        return MeeshyStateBlockAction(title: asked ? SharedLocationAskWording.asked : title,
-                                      systemImage: asked ? "checkmark" : "hand.wave") {
-            guard !asked else { return }
-            actions.ask(personId, kind: .reask)
-        }
     }
 
     // MARK: - Les feuilles
@@ -319,11 +269,36 @@ struct UnifiedMapStageView: View {
     /// La capsule « N personnes voient ta position » ouvre le partage de CELLES-LÀ : une seule, et « Arrêter » est à
     /// un geste.
     private func openSharing() {
-        actions.sheet = .shareMine(UnifiedMapViewerRecipients.make(
-            viewerIds: recipientIds, pins: people.pins, ended: people.ended, someone: LocationMapCopy.someone))
+        actions.sheet = .shareMine(viewerRecipients)
+    }
+
+    /// Ceux qui me voient ; sans personne, les personnes de la carte, comme « Partager ma position ».
+    private var viewerRecipients: [ShareMyLocationRecipient] {
+        UnifiedMapViewerRecipients.make(viewerIds: recipientIds, pins: people.pins, ended: people.ended,
+                                        someone: LocationMapCopy.someone)
+    }
+
+    /// Toucher ma position (épingle ou tête du rail) : ma fiche, et la carte vient sur moi. Sans position connue, le
+    /// toucher la demande d'abord.
+    private func openSelf() {
+        guard let me = model.myPosition else {
+            locate()
+            return
+        }
+        model.deselect()
+        selfIsOpen = true
+        camera.located(me)
+    }
+
+    private func stopSharingWithEveryone() {
+        let viewerIds = recipientIds
+        Task {
+            for viewerId in viewerIds { _ = await sharing.stopSharing(with: viewerId) }
+        }
     }
 
     private func touched(_ touch: UnifiedMapCanvasTouch) {
+        selfIsOpen = false
         switch touch {
         case .map(let point):
             model.touchedMap(at: point)
@@ -336,6 +311,7 @@ struct UnifiedMapStageView: View {
     }
 
     private func choose(_ personId: String, by touch: UnifiedMapTouch) {
+        selfIsOpen = false
         model.touched(touch, personId: personId)
     }
 
@@ -387,20 +363,36 @@ struct UnifiedMapStageView: View {
 
     private var notices: UnifiedMapNotices {
         UnifiedMapNotices.make(peopleState: model.peopleState, publicationsState: model.publicationsState,
-                               isOffline: model.isOffline, isLocationRefused: model.isLocationRefused,
-                               railCount: model.rail.count)
-    }
-
-    private var publicationsEmptiness: UnifiedMapPublicationsEmptiness? {
-        UnifiedMapPublicationsEmptiness.resolve(
-            focus: model.focus, state: model.publicationsState, enabledKinds: model.enabledKinds,
-            hasPublications: !model.densityPatches.isEmpty || !model.publicationPins.isEmpty)
+                               isOffline: model.isOffline, isLocationRefused: model.isLocationRefused)
     }
 
     private var mounted: UnifiedMapStage {
         UnifiedMapStage.make(mode: model.publicationMode, focus: model.focus, selectedPersonId: model.selectedPersonId,
-                             rail: model.rail, opening: opening, peopleState: model.peopleState,
-                             absentDismissed: absentDismissed)
+                             rail: model.rail, railEntryCount: railEntries.filter { $0.kind != .me }.count,
+                             zoneCount: model.zones.count, selfIsOpen: selfIsOpen,
+                             hasMyPosition: model.myPosition != nil)
+    }
+
+    private var myId: String? { AuthManager.shared.currentUser?.id }
+
+    /// Mon visage, sur mon épingle, en tête du rail et sur ma fiche.
+    private var myFace: UnifiedMapPersonFace? {
+        guard let user = AuthManager.shared.currentUser else { return nil }
+        return UnifiedMapPersonFace(name: user.displayName ?? user.username, avatarURL: user.avatar,
+                                    storyState: storyState(user.id))
+    }
+
+    private var selfModel: UnifiedMapSelfCardModel {
+        let roster = sharing.roster.pruned(now: Date())
+        let shares = roster.recipients.compactMap { recipient -> UnifiedMapSelfShare? in
+            roster.entry(for: recipient.userId).map { entry in
+                UnifiedMapSelfShare(userId: recipient.userId, precision: entry.precision,
+                                    until: entry.isOpenEnded ? nil : entry.until)
+            }
+        }
+        return UnifiedMapSelfCardModel.make(shares: shares, known: viewerRecipients, someone: LocationMapCopy.someone,
+                                            sharesBattery: roster.sharesBattery, isFixedPoint: roster.isFixedPoint,
+                                            now: Date())
     }
 
     private var faces: [String: UnifiedMapPersonFace] {
