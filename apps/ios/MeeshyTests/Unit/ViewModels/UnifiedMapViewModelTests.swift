@@ -591,6 +591,8 @@ final class UnifiedMapViewModelTests: XCTestCase {
         await rig.sut.appeared()
         rig.sut.frameChanged(UnifiedMapFixtures.frame(10))
         _ = await waitUntil { rig.sut.publicationsState == .loaded }
+        _ = await waitUntil { rig.spy.requests == 2 }
+        let settled = rig.spy.requests
         let network = rig.network
 
         DispatchQueue.global(qos: .utility).async {
@@ -600,7 +602,8 @@ final class UnifiedMapViewModelTests: XCTestCase {
 
         let offline = await waitUntil { rig.sut.isOffline }
         XCTAssertTrue(offline)
-        XCTAssertEqual(rig.spy.requests, 1, "« en ligne » redit à l'ouverture ne rejoue pas le rattrapage")
+        XCTAssertEqual(settled, 2, "l'ouverture puis le cadre : un rattrapage chacun")
+        XCTAssertEqual(rig.spy.requests, settled, "« en ligne » redit à l'ouverture ne rejoue pas le rattrapage")
         XCTAssertEqual(rig.service.requestedLatitudes, [10], "ni la densité du cadre")
     }
 }
