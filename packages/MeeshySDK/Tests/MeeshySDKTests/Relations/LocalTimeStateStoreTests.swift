@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import MeeshySDK
 
 private final class MemoryLocalTimePersistence: LocalTimeStatePersisting, @unchecked Sendable {
