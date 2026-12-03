@@ -50,9 +50,10 @@ const PARTIE = {
 
 function prismaDouble(carnet: Record<string, string>) {
   return {
+    contactAlias: { findMany: jest.fn<any>(async () => []) },
     userContact: {
       findMany: jest.fn<any>(async (args: any) =>
-        carnet[args.where.ownerId] && args.where.matchedUserId !== args.where.ownerId ? [{ displayName: carnet[args.where.ownerId] }] : []
+        carnet[args.where.ownerId] ? [{ matchedUserId: args.where.matchedUserId.in[0], displayName: carnet[args.where.ownerId] }] : []
       ),
     },
     userConversationPreferences: {
@@ -106,6 +107,8 @@ function prismaDouble(carnet: Record<string, string>) {
   };
 }
 
+let dernierCorps: any = null;
+
 async function accepter(carnet: Record<string, string>) {
   const prisma = prismaDouble(carnet);
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
@@ -128,6 +131,7 @@ async function accepter(carnet: Record<string, string>) {
   await app.close();
 
   expect(res.statusCode).toBe(200);
+  dernierCorps = res.json();
   return prisma.userConversationPreferences.upsert.mock.calls.map(([args]: any[]) => ({
     userId: args.where.userId_conversationId.userId,
     conversationId: args.where.userId_conversationId.conversationId,
@@ -146,6 +150,14 @@ describe("#21414 — accepter une demande nomme la conversation d'après le carn
     const ecritures = await accepter({ [AUTRE]: 'Le voisin du 3e' });
 
     expect(ecritures).toEqual([{ userId: AUTRE, conversationId: 'convid00000000000000001', customName: 'Le voisin du 3e' }]);
+  });
+
+  it('sert au lecteur le nom personnel de chaque partie (`contactName`), et null sans nom', async () => {
+    await accepter({ [MOI]: 'Alice Boulangerie' });
+    expect(dernierCorps.data.sender.contactName).toBe('Alice Boulangerie');
+
+    await accepter({});
+    expect(dernierCorps.data.sender.contactName).toBeNull();
   });
 
   it("n'écrit aucune préférence quand aucun des deux n'a l'autre dans son carnet", async () => {

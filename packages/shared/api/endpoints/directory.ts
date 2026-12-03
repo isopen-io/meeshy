@@ -36,6 +36,9 @@ export const people = '/api/v1/directory/people';
 /** GET /api/v1/directory/people/:handle */
 export const peopleByHandle = (handle: string): string => `/api/v1/directory/people/${encodeURIComponent(handle)}`;
 
+/** PUT /api/v1/directory/people/:userId/contact-name */
+export const peopleByUserIdContactName = (userId: string): string => `/api/v1/directory/people/${encodeURIComponent(userId)}/contact-name`;
+
 /** GET /api/v1/directory/presence */
 export const presence = '/api/v1/directory/presence';
 

@@ -16,7 +16,8 @@ const broadcastToUser = jest.fn();
 jest.mock('../../../../utils/socket-broadcast', () => ({ broadcastToUser: (...args: unknown[]) => broadcastToUser(...args) }));
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 
-import { nommerDepuisLeCarnet, ADDRESS_BOOK_NAME_MAX } from '../../../../services/friendship/addressBookName';
+import { nommerDepuisLeCarnet } from '../../../../services/friendship/addressBookName';
+import { CONTACT_ALIAS_MAX } from '../../../../services/friendship/contactAlias';
 import { logError } from '../../../../utils/logger';
 
 const MOI = '507f1f77bcf86cd799439011';
@@ -27,6 +28,7 @@ type Carnets = Record<string, ReadonlyArray<{ matchedUserId: string; displayName
 
 type Monde = {
   readonly carnets?: Carnets;
+  readonly nomsPersonnels?: Record<string, string | null>;
   readonly nomsDejaChoisis?: Record<string, string | null>;
   readonly profils?: Record<string, { displayName: string | null; username: string }>;
   readonly upsertEchoue?: boolean;
@@ -41,11 +43,18 @@ function fastifyDouble(monde: Monde) {
     };
   });
   const prisma = {
+    contactAlias: {
+      findMany: jest.fn<any>(async (args: any) =>
+        args.where.ownerId in (monde.nomsPersonnels ?? {})
+          ? args.where.targetUserId.in.map((targetUserId: string) => ({ targetUserId, name: monde.nomsPersonnels?.[args.where.ownerId] }))
+          : []
+      ),
+    },
     userContact: {
       findMany: jest.fn<any>(async (args: any) =>
         (monde.carnets?.[args.where.ownerId] ?? [])
-          .filter((c) => c.matchedUserId === args.where.matchedUserId)
-          .map((c) => ({ displayName: c.displayName }))
+          .filter((c) => args.where.matchedUserId.in.includes(c.matchedUserId))
+          .map((c) => ({ matchedUserId: c.matchedUserId, displayName: c.displayName }))
       ),
     },
     userConversationPreferences: {
@@ -144,7 +153,44 @@ describe("#21414 — le nom du carnet d'adresses nomme la conversation d'un nouv
 
     const [ecrit] = ecrituresDe(upsert);
     expect(ecrit.customName.startsWith('Jean x')).toBe(true);
-    expect(ecrit.customName).toHaveLength(ADDRESS_BOOK_NAME_MAX);
+    expect(ecrit.customName).toHaveLength(CONTACT_ALIAS_MAX);
+  });
+
+  it("n'annonce rien à celui pour qui la conversation ne se voit pas encore, mais écrit son nom", async () => {
+    broadcastToUser.mockClear();
+    const { fastify, upsert } = fastifyDouble({
+      carnets: {
+        [MOI]: [{ matchedUserId: AMI, displayName: 'Jean Bureau' }],
+        [AMI]: [{ matchedUserId: MOI, displayName: 'Marie Voisine' }],
+      },
+    });
+
+    await nommerDepuisLeCarnet(fastify, { conversationId: CONV, userA: MOI, userB: AMI, notYetVisibleTo: [AMI] });
+
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(broadcastToUser.mock.calls.map((appel: any[]) => appel[1])).toEqual([MOI]);
+  });
+
+  it('le nom personnel CHOISI passe devant le carnet', async () => {
+    const { fastify, upsert } = fastifyDouble({
+      carnets: { [MOI]: [{ matchedUserId: AMI, displayName: 'Tonton Jean' }] },
+      nomsPersonnels: { [MOI]: 'Jeannot' },
+    });
+
+    await nommer(fastify);
+
+    expect(ecrituresDe(upsert)).toEqual([{ userId: MOI, conversationId: CONV, customName: 'Jeannot' }]);
+  });
+
+  it("un nom personnel VIDÉ ne nomme pas la conversation, même si le carnet porte un nom", async () => {
+    const { fastify, upsert } = fastifyDouble({
+      carnets: { [MOI]: [{ matchedUserId: AMI, displayName: 'Tonton Jean' }] },
+      nomsPersonnels: { [MOI]: null },
+    });
+
+    await nommer(fastify);
+
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it("n'écrit rien quand le nom du carnet est déjà le nom de profil de l'ami : la conversation suit alors son profil", async () => {
