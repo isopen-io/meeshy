@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { logError } from '../../utils/logger';
 import { writeConversationPreferences } from '../conversationPreferencesSync';
+import { directConversationIdsOf } from '../conversations/directPair';
 import { aliasOf, cleanAlias, sameName } from './contactAlias';
 
 type Paire = { readonly ownerId: string; readonly friendId: string; readonly conversationId: string; readonly unannounced: boolean };
@@ -47,4 +48,23 @@ export async function nommerDepuisLeCarnet(
     nommerPour(fastify, paire).catch((error: unknown) =>
       logError(fastify.log, 'Error naming a direct conversation from the contact alias:', error))
   ));
+}
+
+/**
+ * Un contact rapproché APRÈS l'amitié (#21416) : les tête-à-tête que le
+ * propriétaire du carnet a déjà avec lui prennent le nom qui vient d'être posé,
+ * sous les mêmes règles — un nom de conversation déjà choisi ne bouge pas.
+ */
+export async function nommerLesTeteATete(
+  fastify: FastifyInstance,
+  { ownerId, friendIds }: { readonly ownerId: string; readonly friendIds: readonly string[] }
+): Promise<void> {
+  await Promise.all(friendIds.map(async (friendId) => {
+    try {
+      const conversationIds = await directConversationIdsOf(fastify.prisma, { userId: ownerId, peerId: friendId });
+      await Promise.all(conversationIds.map((conversationId) => nommerPour(fastify, { ownerId, friendId, conversationId, unannounced: false })));
+    } catch (error) {
+      logError(fastify.log, 'Error naming existing direct conversations from the contact alias:', error);
+    }
+  }));
 }

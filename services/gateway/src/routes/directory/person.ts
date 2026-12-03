@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { aliasOf } from '../../services/friendship/contactAlias';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendInternalError } from '../../utils/response.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -209,6 +210,21 @@ async function relationAvec(
   }
 }
 
+/** #21416 — le nom personnel que le lecteur donne à la personne. Un indice d'affichage : une panne l'omet, la fiche part. */
+async function nomPersonnel(
+  fastify: FastifyInstance,
+  viewerId: string | undefined,
+  cibleId: string
+): Promise<{ readonly contactName?: string | null }> {
+  if (!viewerId || viewerId === cibleId) return { contactName: null };
+  try {
+    return { contactName: await aliasOf(fastify.prisma, viewerId, cibleId) };
+  } catch (error) {
+    logger.warn('contactName non résolu — champ omis', { error });
+    return {};
+  }
+}
+
 /**
  * `GET /directory/people/:handle` — LE profil public, à UNE adresse (#4161).
  *
@@ -365,6 +381,7 @@ export async function directoryPersonRoutes(fastify: FastifyInstance) {
                 // `nullable` parce que `null` est une RÉPONSE ici — « aucune
                 // demande à envoyer » — et non l'absence d'un champ.
                 relationRequestId: { type: 'string', nullable: true },
+                contactName: { type: 'string', nullable: true },
                 // #19362 — « accepter les demandes de connexion », pour CE lecteur.
                 acceptsRequests: { type: 'boolean' },
                 // #18861 : la fiche par cercle (`?expand=circle`) et le cercle de « Voir comme » (`?as=`).
@@ -454,7 +471,8 @@ export async function directoryPersonRoutes(fastify: FastifyInstance) {
       const lecteurReel = vue ? undefined : viewerId;
 
       if (demande.has('relation')) {
-        Object.assign(base, await relationAvec(fastify, lecteurReel, cibleId));
+        const [relation, nom] = await Promise.all([relationAvec(fastify, lecteurReel, cibleId), nomPersonnel(fastify, lecteurReel, cibleId)]);
+        Object.assign(base, relation, nom);
       }
 
       const cercleLu = demande.has('circle') && !vue && viewerId
@@ -546,7 +564,7 @@ export async function directoryPersonRoutes(fastify: FastifyInstance) {
 function epinglesServis(demande: ReadonlySet<Expansion>): readonly string[] {
   const epingles = ['id'];
   if (demande.has('stats')) epingles.push('stats');
-  if (demande.has('relation')) epingles.push('relation', 'isSelf', 'blockedByViewer', 'relationRequestId', 'acceptsRequests');
+  if (demande.has('relation')) epingles.push('relation', 'isSelf', 'blockedByViewer', 'relationRequestId', 'acceptsRequests', 'contactName');
   if (demande.has('circle')) epingles.push('circle');
   epingles.push('viewAs');
   return epingles;

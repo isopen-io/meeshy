@@ -56,7 +56,7 @@ describe('#21416 — la réconciliation pose le nom du carnet, une fois', () => 
 
     const ecrites = await seedAliasesAtReconciliation(prisma, [{ ownerId: MOI, targetUserId: JEAN, name: '  Tonton   Jean ' }]);
 
-    expect(ecrites).toBe(1);
+    expect(ecrites).toEqual([{ ownerId: MOI, targetUserId: JEAN }]);
     expect(lignes).toEqual([{ ownerId: MOI, targetUserId: JEAN, name: 'Tonton Jean', source: 'address-book' }]);
   });
 
@@ -65,7 +65,7 @@ describe('#21416 — la réconciliation pose le nom du carnet, une fois', () => 
 
     const ecrites = await seedAliasesAtReconciliation(prisma, [{ ownerId: MOI, targetUserId: JEAN, name: 'Jean Dupont (travail)' }]);
 
-    expect(ecrites).toBe(0);
+    expect(ecrites).toEqual([]);
     expect(lignes[0].name).toBe('Tonton Jean');
   });
 
@@ -87,7 +87,7 @@ describe('#21416 — la réconciliation pose le nom du carnet, une fois', () => 
       { ownerId: MOI, targetUserId: LEA, name: 'Léa pro' },
     ]);
 
-    expect(ecrites).toBe(1);
+    expect(ecrites).toHaveLength(1);
     expect(lignes.map((l) => l.targetUserId)).toEqual([LEA]);
   });
 

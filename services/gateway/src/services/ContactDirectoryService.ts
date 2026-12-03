@@ -303,7 +303,7 @@ export class ContactDirectoryService {
     isFinalBatch?: boolean;
     /** Horloge serveur prise à la réception de la requête, avant tout upsert. */
     receivedAt?: Date;
-  }): Promise<{ synced: number; matched: number; removed: number }> {
+  }): Promise<{ synced: number; matched: number; removed: number; named: readonly string[] }> {
     const { ownerId, contacts, mode = 'merge', syncStartedAt, isFinalBatch, receivedAt = new Date() } = options;
     const matches = await this.match({ contacts, excludeUserId: ownerId });
     const syncedAt = receivedAt;
@@ -332,11 +332,15 @@ export class ContactDirectoryService {
 
     // #21416 — le nom du carnet AU MOMENT du rapprochement devient le nom personnel
     // du contact ; une paire déjà nommée n'est pas réécrite.
-    await seedAliasesAtReconciliation(this.prisma, contacts.flatMap((contact) => {
+    const named = await seedAliasesAtReconciliation(this.prisma, contacts.flatMap((contact) => {
       const match = matches.get(contact.contactKey);
       return match ? [{ ownerId, targetUserId: match.user.id, name: contact.displayName }] : [];
     }))
-      .catch((error: unknown) => logger.warn('contact aliases not seeded at reconciliation', { ownerId, error: String(error) }));
+      .then((pairs) => pairs.map((pair) => pair.targetUserId))
+      .catch((error: unknown): readonly string[] => {
+        logger.warn('contact aliases not seeded at reconciliation', { ownerId, error: String(error) });
+        return [];
+      });
 
     const batched = syncStartedAt !== undefined || isFinalBatch !== undefined;
     let removed = 0;
@@ -373,7 +377,7 @@ export class ContactDirectoryService {
       mode: batched ? (isFinalBatch === true ? 'watermark-final' : 'watermark-batch') : mode,
     });
 
-    return { synced: contacts.length, matched: matches.size, removed };
+    return { synced: contacts.length, matched: matches.size, removed, named };
   }
 
   /**

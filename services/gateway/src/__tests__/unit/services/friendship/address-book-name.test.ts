@@ -16,7 +16,7 @@ const broadcastToUser = jest.fn();
 jest.mock('../../../../utils/socket-broadcast', () => ({ broadcastToUser: (...args: unknown[]) => broadcastToUser(...args) }));
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 
-import { nommerDepuisLeCarnet } from '../../../../services/friendship/addressBookName';
+import { nommerDepuisLeCarnet, nommerLesTeteATete } from '../../../../services/friendship/addressBookName';
 import { CONTACT_ALIAS_MAX } from '../../../../services/friendship/contactAlias';
 import { logError } from '../../../../utils/logger';
 
@@ -32,6 +32,7 @@ type Monde = {
   readonly nomsDejaChoisis?: Record<string, string | null>;
   readonly profils?: Record<string, { displayName: string | null; username: string }>;
   readonly upsertEchoue?: boolean;
+  readonly teteATete?: Record<string, readonly string[]>;
 };
 
 function fastifyDouble(monde: Monde) {
@@ -66,6 +67,12 @@ function fastifyDouble(monde: Monde) {
     },
     user: {
       findUnique: jest.fn<any>(async (args: any) => monde.profils?.[args.where.id] ?? { displayName: 'Profil', username: 'profil' }),
+    },
+    conversation: {
+      findMany: jest.fn<any>(async (args: any) => {
+        const pair = args.where.AND.flatMap((clause: any) => clause.participants?.some?.userId ?? []);
+        return (monde.teteATete?.[pair.join(':')] ?? []).map((id) => ({ id }));
+      }),
     },
     participant: { findFirst: jest.fn<any>(async () => ({ id: 'p1' })) },
     userConversationCategory: { findFirst: jest.fn<any>(async () => null) },
@@ -218,5 +225,53 @@ describe("#21414 — le nom du carnet d'adresses nomme la conversation d'un nouv
 
     expect(upsert).toHaveBeenCalledTimes(2);
     expect(logError).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("#21416 — un contact rapproché APRÈS l'amitié nomme les tête-à-tête qui existent déjà", () => {
+  const AUTRE = '507f1f77bcf86cd799439033';
+
+  it('nomme chaque tête-à-tête de la paire, pour le propriétaire du carnet seul, et le lui annonce', async () => {
+    broadcastToUser.mockClear();
+    const { fastify, upsert } = fastifyDouble({
+      nomsPersonnels: { [MOI]: 'Tonton Jean' },
+      teteATete: { [`${MOI}:${AMI}`]: [CONV, 'dddddddddddddddddddddddd'] },
+    });
+
+    await nommerLesTeteATete(fastify, { ownerId: MOI, friendIds: [AMI, AUTRE] });
+
+    expect(ecrituresDe(upsert)).toEqual(expect.arrayContaining([
+      { userId: MOI, conversationId: CONV, customName: 'Tonton Jean' },
+      { userId: MOI, conversationId: 'dddddddddddddddddddddddd', customName: 'Tonton Jean' },
+    ]));
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(broadcastToUser.mock.calls.map((appel: any[]) => appel[1])).toEqual([MOI, MOI]);
+  });
+
+  it("ne touche pas un nom de conversation déjà choisi, et n'écrit rien sans tête-à-tête", async () => {
+    const choisi = fastifyDouble({
+      nomsPersonnels: { [MOI]: 'Tonton Jean' },
+      nomsDejaChoisis: { [MOI]: 'Mon Jeannot' },
+      teteATete: { [`${MOI}:${AMI}`]: [CONV] },
+    });
+    await nommerLesTeteATete(choisi.fastify, { ownerId: MOI, friendIds: [AMI] });
+    expect(choisi.upsert).not.toHaveBeenCalled();
+
+    const sans = fastifyDouble({ nomsPersonnels: { [MOI]: 'Tonton Jean' } });
+    await nommerLesTeteATete(sans.fastify, { ownerId: MOI, friendIds: [AMI] });
+    expect(sans.upsert).not.toHaveBeenCalled();
+  });
+
+  it('une panne se journalise et ne lève pas', async () => {
+    (logError as jest.Mock).mockClear();
+    const { fastify } = fastifyDouble({
+      nomsPersonnels: { [MOI]: 'Tonton Jean' },
+      teteATete: { [`${MOI}:${AMI}`]: [CONV] },
+      upsertEchoue: true,
+    });
+
+    await expect(nommerLesTeteATete(fastify, { ownerId: MOI, friendIds: [AMI] })).resolves.toBeUndefined();
+
+    expect(logError).toHaveBeenCalledTimes(1);
   });
 });

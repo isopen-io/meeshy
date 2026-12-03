@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { nommerLesTeteATete } from '../../services/friendship/addressBookName';
 import { logError, logWarn } from '../../utils/logger';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendInternalError } from '../../utils/response.js';
 import { normalizeContacts, MAX_CONTACTS_PER_SYNC } from '../../utils/contact-identifiers';
@@ -100,6 +101,12 @@ export async function synchroniser(
       new EngagementService(fastify.prisma)
         .recordActivity(moi, 'social.contacts_synced')
         .catch((error: unknown) => logWarn(fastify.log, 'engagement social.contacts_synced failed', error));
+    }
+
+    // #21416 — les tête-à-tête déjà ouverts avec un contact tout juste nommé suivent son nom.
+    if (result.named.length > 0) {
+      void nommerLesTeteATete(fastify, { ownerId: moi, friendIds: result.named })
+        .catch((error: unknown) => logWarn(fastify.log, 'direct conversations not named after reconciliation', error));
     }
 
     return sendSuccess(reply, {

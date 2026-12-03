@@ -22,16 +22,19 @@ export type ReconciledContact = {
   readonly name: string | null | undefined;
 };
 
+export type SeededPair = { readonly ownerId: string; readonly targetUserId: string };
+
 /**
  * La RÉCONCILIATION pose le nom du carnet, une fois (#21416) : une paire qui a
  * déjà sa ligne — posée plus tôt, changée ou vidée à la main — n'est pas
  * réécrite. Deux réconciliations concurrentes de la même paire convergent :
- * la seconde se heurte à l'unicité et se tait.
+ * la seconde se heurte à l'unicité et se tait. Rend les paires qu'elle vient de
+ * nommer, pour que leurs tête-à-tête existants suivent.
  */
 export async function seedAliasesAtReconciliation(
   prisma: Pick<PrismaClient, 'contactAlias'>,
   contacts: readonly ReconciledContact[]
-): Promise<number> {
+): Promise<readonly SeededPair[]> {
   const pairKey = (ownerId: string, targetUserId: string): string => `${ownerId}:${targetUserId}`;
   const named = new Map(contacts.flatMap((contact) => {
     const name = cleanAlias(contact.name);
@@ -39,7 +42,7 @@ export async function seedAliasesAtReconciliation(
       ? []
       : [[pairKey(contact.ownerId, contact.targetUserId), { ownerId: contact.ownerId, targetUserId: contact.targetUserId, name }] as const];
   }));
-  if (named.size === 0) return 0;
+  if (named.size === 0) return [];
 
   const pairs = [...named.values()];
   const known = await prisma.contactAlias.findMany({
@@ -51,11 +54,13 @@ export async function seedAliasesAtReconciliation(
 
   const written = await Promise.all(pairs
     .filter((contact) => !taken.has(pairKey(contact.ownerId, contact.targetUserId)))
-    .map((contact) => prisma.contactAlias.create({ data: { ...contact, source } }).then(() => 1, (error: unknown) => {
-      if (isUniqueViolation(error)) return 0;
-      throw error;
-    })));
-  return written.reduce((sum, one) => sum + one, 0);
+    .map((contact) => prisma.contactAlias.create({ data: { ...contact, source } }).then(
+      (): readonly SeededPair[] => [{ ownerId: contact.ownerId, targetUserId: contact.targetUserId }],
+      (error: unknown): readonly SeededPair[] => {
+        if (isUniqueViolation(error)) return [];
+        throw error;
+      })));
+  return written.flat();
 }
 
 /**
