@@ -114,31 +114,33 @@ final class UnifiedMapDensityCloud: NSObject, MKOverlay {
 }
 
 /// Le dessin d'une nappe : un dégradé radial par halo, de la teinte du seau jusqu'à rien. MapKit appelle `draw` hors
-/// du fil principal, tuile par tuile : tout ce qu'il lit est figé à la création.
-final class UnifiedMapDensityCloudRenderer: MKOverlayRenderer {
+/// du fil principal, tuile par tuile : tout ce qu'il lit est figé à la création. `MKOverlayRenderer` n'est isolé à
+/// aucun acteur : sa sous-classe non plus, et elle ne reçoit que des valeurs.
+nonisolated final class UnifiedMapDensityCloudRenderer: MKOverlayRenderer {
     nonisolated deinit {}
 
-    nonisolated private let halos: [UnifiedMapDensityHalo]
-    nonisolated private let reach: Double
-    nonisolated private let originX: Double
-    nonisolated private let originY: Double
-    nonisolated private let components: [CGFloat]
-    nonisolated private let locations: [CGFloat]
+    private let halos: [UnifiedMapDensityHalo]
+    private let reach: Double
+    private let originX: Double
+    private let originY: Double
+    private let components: [CGFloat]
+    private let locations: [CGFloat]
 
-    init(cloud: UnifiedMapDensityCloud) {
-        let stops = UnifiedMapDensityDiffusion.stops(alpha: cloud.tint.alpha)
-        halos = cloud.halos
-        reach = cloud.reach
-        originX = cloud.boundingMapRect.origin.x
-        originY = cloud.boundingMapRect.origin.y
+    init(overlay: MKOverlay, tint: UnifiedMapDensityPalette.Tint, halos: [UnifiedMapDensityHalo], reach: Double,
+         originX: Double, originY: Double) {
+        let stops = UnifiedMapDensityDiffusion.stops(alpha: tint.alpha)
+        self.halos = halos
+        self.reach = reach
+        self.originX = originX
+        self.originY = originY
         components = stops.flatMap { stop in
-            [CGFloat(cloud.tint.red), CGFloat(cloud.tint.green), CGFloat(cloud.tint.blue), CGFloat(stop.alpha)]
+            [CGFloat(tint.red), CGFloat(tint.green), CGFloat(tint.blue), CGFloat(stop.alpha)]
         }
         locations = stops.map { CGFloat($0.location) }
-        super.init(overlay: cloud)
+        super.init(overlay: overlay)
     }
 
-    nonisolated override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
+    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         guard let gradient = CGGradient(colorSpace: CGColorSpaceCreateDeviceRGB(), colorComponents: components,
                                         locations: locations, count: locations.count) else { return }
         let minX = mapRect.origin.x - reach, maxX = mapRect.origin.x + mapRect.size.width + reach
@@ -234,7 +236,9 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
         if let halo = overlay as? MKCircle { return Self.haloRenderer(halo) }
         guard let cloud = overlay as? UnifiedMapDensityCloud else { return MKOverlayRenderer(overlay: overlay) }
-        let renderer = UnifiedMapDensityCloudRenderer(cloud: cloud)
+        let renderer = UnifiedMapDensityCloudRenderer(
+            overlay: cloud, tint: cloud.tint, halos: cloud.halos, reach: cloud.reach,
+            originX: cloud.boundingMapRect.origin.x, originY: cloud.boundingMapRect.origin.y)
         renderer.alpha = CGFloat(densityOpacity)
         return renderer
     }
