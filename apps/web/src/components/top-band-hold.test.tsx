@@ -52,8 +52,21 @@ const voice = { ...attachmentDefaults, id: 'a-voice', messageId: 'm-voice', mime
 describe('un audio arrive pendant que le mini-lecteur se charge', () => {
   test('la bannière reste dans la pile (pas en sortie) tant que le mini-lecteur n’est pas prêt, puis elle sort', async () => {
     const host = await mount(<TopBand routeKey="list" signedIn />);
-    // Le chunk de la bannière se charge à froid : on l'attend sur l'horloge, pas sur un nombre de tours de microtâches.
-    for (let attempt = 0; attempt < 150 && host.querySelector('[data-player-banner]') === null; attempt += 1) {
+    /**
+     * LE CHUNK SE CHARGE À FROID, ET CI N'EST PAS LE POSTE (#21432). 150
+     * tours de 20 ms (3 s) suffisaient en local mais pas sous charge CI :
+     * mesuré le 2026-12-03, le chunk n'était pas encore prêt à 3,2 s, le
+     * témoin échouait par expiration de budget — et l'import `lazy()` resté
+     * PENDANT au moment où le témoin abandonne continue de vivre (React le
+     * met en cache pour tout le processus) : sa résolution tardive, plus
+     * tard dans la suite, retombe hors de tout `act()` du témoin qui
+     * l'attendait, et peut corrompre `ReactSharedInternals` au prochain
+     * `act()` synchrone venu — la cascade de témoins sans rapport mesurée
+     * dans le même job CI. Le budget est élargi, pas seulement pour CE
+     * témoin : pour que l'import ait fini AVANT que quoi que ce soit ne
+     * l'abandonne.
+     */
+    for (let attempt = 0; attempt < 500 && host.querySelector('[data-player-banner]') === null; attempt += 1) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
@@ -71,5 +84,5 @@ describe('un audio arrive pendant que le mini-lecteur se charge', () => {
     }
     expect(host.querySelector('[data-player-slot]')).toBeNull();
     expect(host.querySelector('[data-top-bars]')?.getAttribute('data-top-band')).toBe('audio');
-  });
+  }, 20_000);
 });
