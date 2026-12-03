@@ -268,7 +268,7 @@ private struct FriendRenameAlert: ViewModifier {
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
         } message: { _ in
-            Text(String(localized: "contacts.list.rename.message", defaultValue: "Ce nom n'est visible que par toi. Laisse le champ vide pour retrouver son nom de profil.", bundle: .main))
+            Text(String(localized: "contacts.list.rename.message", defaultValue: "Toi seul le vois. Laisse vide pour afficher le nom de profil.", bundle: .main))
         }
     }
 }
