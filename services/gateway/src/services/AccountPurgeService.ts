@@ -52,6 +52,7 @@ export type AccountPurgeSummary = {
   readonly friendRequestsDeleted: number;
   /** Le journal des suggestions d'amis (#21314), comme lecteur et comme personne proposée. */
   readonly friendSuggestionsDeleted: number;
+  readonly contactAliasesDeleted: number;
   readonly contactJoinNoticesDeleted: number;
   readonly arrivalAnnouncementsDeleted: number;
   /** Les traductions PARTAGÉES (#9899) que les participants du compte avaient scellées pour les autres. */
@@ -156,7 +157,7 @@ export async function purgeAccountIsolatedData(
   options: AccountPurgeOptions = {},
 ): Promise<AccountPurgeSummary> {
   if (!isValidObjectId(userId)) throw new Error('INVALID_USER_ID');
-  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows] =
+  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, contactAliases, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows] =
     await Promise.all([
       prisma.userSession.deleteMany({ where: { userId } }),
       prisma.pushToken.deleteMany({ where: { userId } }),
@@ -166,6 +167,7 @@ export async function purgeAccountIsolatedData(
       prisma.relationFeatureSetting.deleteMany({ where: { OR: [{ ownerId: userId }, { otherId: userId }] } }),
       prisma.friendRequest.deleteMany({ where: { OR: [{ senderId: userId }, { receiverId: userId }] } }),
       prisma.friendSuggestion.deleteMany({ where: { OR: [{ userId }, { suggestedUserId: userId }] } }),
+      prisma.contactAlias.deleteMany({ where: { OR: [{ ownerId: userId }, { targetUserId: userId }] } }),
       // #10492 — les invités de ses liens sont révoqués AVANT la suppression :
       // la ligne emportait la marque d'une révocation différée, et ses invités
       // restaient actifs. Un lien dont la révocation échoue reste, fermé et
@@ -220,6 +222,7 @@ export async function purgeAccountIsolatedData(
     relationConsentsDeleted: relationConsents.count,
     friendRequestsDeleted: friendRequests.count,
     friendSuggestionsDeleted: friendSuggestions.count,
+    contactAliasesDeleted: contactAliases.count,
     shareLinksDeleted: shareLinks.count,
     notificationsDeleted: notifications.count,
     addressBookContactsDeleted: addressBook.contactsDeleted,
@@ -242,7 +245,7 @@ export async function purgeAccountIsolatedData(
 
   logger.info(
     `[AccountPurge] user=${userId} sessions=${summary.sessionsDeleted} pushTokens=${summary.pushTokensDeleted} voiceProfile=${summary.voiceProfileDeleted} ` +
-      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} friendSuggestions=${summary.friendSuggestionsDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
+      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} friendSuggestions=${summary.friendSuggestionsDeleted} contactAliases=${summary.contactAliasesDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
       `addressBook=${summary.addressBookContactsDeleted} joinNotices=${summary.contactJoinNoticesDeleted} ` +
       `arrivalAnnouncements=${summary.arrivalAnnouncementsDeleted} sharedTranslations=${summary.sharedTranslationsDeleted} ` +
       `gameDuos=${summary.game.duosDeleted} ` +

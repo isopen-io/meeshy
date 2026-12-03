@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 
-import { friendsDestinationFromSearch, personNameOf, relationshipIndexOf, relationshipOf } from './view';
+import { friendsDestinationFromSearch, personNameOf, profileNameOf, relationshipIndexOf, relationshipOf } from './view';
 
 /**
  * LES RÈGLES DE LA DÉCOUVERTE (#6363) — miroir `UserRelationshipResolver.resolve`
@@ -84,5 +84,29 @@ describe('le nom d’une personne', () => {
     expect(personNameOf(person('u-ada', 'Ada Lovelace'), 'Inconnu')).toBe('Ada Lovelace');
     expect(personNameOf(person('u-ada'), 'Inconnu')).toBe('ada');
     expect(personNameOf(null, 'Inconnu')).toBe('Inconnu');
+  });
+});
+
+describe('le nom que mon carnet donne à une personne (#21417)', () => {
+  const ada = person('u-ada', 'Ada Lovelace');
+
+  test('le nom personnel passe devant le nom de profil', () => {
+    expect(personNameOf({ ...ada, contactName: 'Tata Ada' }, 'Inconnu')).toBe('Tata Ada');
+    expect(personNameOf({ ...person('u-ada'), contactName: 'Tata Ada' }, 'Inconnu')).toBe('Tata Ada');
+  });
+
+  test('vidé, blanc ou absent, le nom de profil revient : nom affiché, sinon identifiant', () => {
+    expect(personNameOf({ ...ada, contactName: null }, 'Inconnu')).toBe('Ada Lovelace');
+    expect(personNameOf({ ...ada, contactName: '' }, 'Inconnu')).toBe('Ada Lovelace');
+    expect(personNameOf({ ...ada, contactName: '   ' }, 'Inconnu')).toBe('Ada Lovelace');
+    expect(personNameOf({ ...person('u-ada'), contactName: null }, 'Inconnu')).toBe('ada');
+    expect(personNameOf(ada, 'Inconnu')).toBe('Ada Lovelace');
+  });
+
+  test('le nom de profil ignore le nom personnel', () => {
+    expect(profileNameOf({ ...ada, contactName: 'Tata Ada' })).toBe('Ada Lovelace');
+    expect(profileNameOf({ ...person('u-ada'), contactName: 'Tata Ada' })).toBe('ada');
+    expect(profileNameOf({ ...person('u-ada'), username: '' })).toBeNull();
+    expect(profileNameOf(null)).toBeNull();
   });
 });

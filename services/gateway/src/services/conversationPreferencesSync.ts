@@ -92,6 +92,13 @@ export interface WriteConversationPreferencesParams {
   readonly userId: string;
   readonly conversationId: string;
   readonly data: ConversationPreferencesWrite;
+  /**
+   * #21416 — the conversation is not yet VISIBLE to this user (a direct
+   * conversation stays silent for the peer until its first message). The row
+   * is persisted and versioned, and reaches them with the conversation itself
+   * when it appears; announcing it now would tell them the conversation exists.
+   */
+  readonly unannounced?: boolean;
 }
 
 /**
@@ -153,7 +160,7 @@ const asJson = (appearance: ConversationAppearance): Prisma.InputJsonObject => (
  */
 export async function writeConversationPreferences(
   fastify: FastifyInstance,
-  { userId, conversationId, data }: WriteConversationPreferencesParams
+  { userId, conversationId, data, unannounced = false }: WriteConversationPreferencesParams
 ) {
   const membership = await fastify.prisma.participant.findFirst({
     where: { userId, conversationId, isActive: true },
@@ -190,7 +197,7 @@ export async function writeConversationPreferences(
     reset: false,
     preferences: toPreferencesPayload(row as unknown as ConversationPrefRow),
   };
-  broadcastToUser(fastify, userId, SERVER_EVENTS.USER_PREFERENCES_UPDATED, eventPayload);
+  if (!unannounced) broadcastToUser(fastify, userId, SERVER_EVENTS.USER_PREFERENCES_UPDATED, eventPayload);
 
   return row;
 }

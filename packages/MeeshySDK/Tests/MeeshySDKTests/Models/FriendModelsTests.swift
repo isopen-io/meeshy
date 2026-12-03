@@ -160,4 +160,99 @@ final class FriendModelsTests: XCTestCase {
 
         XCTAssertEqual(dict["status"] as? String, "rejected")
     }
+
+    // MARK: - Nom personnel d'un contact (#21418)
+
+    private func decodeParty(_ json: String) throws -> FriendRequestUser {
+        try makeDecoder().decode(FriendRequestUser.self, from: Data(json.utf8))
+    }
+
+    func test_friendRequestUser_decodeWithContactName_keepsTheReadersName() throws {
+        let party = try decodeParty(#"{"id":"u1","username":"alice","displayName":"Alice W","contactName":"Tata Alice"}"#)
+
+        XCTAssertEqual(party.contactName, "Tata Alice")
+        XCTAssertEqual(party.shownName, "Tata Alice")
+        XCTAssertEqual(party.name, "Alice W", "le nom de profil reste lisible à côté")
+    }
+
+    func test_friendRequestUser_decodeWithoutContactName_fallsBackToProfileName() throws {
+        let party = try decodeParty(#"{"id":"u1","username":"alice","displayName":"Alice W"}"#)
+
+        XCTAssertNil(party.contactName)
+        XCTAssertEqual(party.shownName, "Alice W")
+    }
+
+    func test_friendRequestUser_decodeWithNullContactName_fallsBackToProfileName() throws {
+        let party = try decodeParty(#"{"id":"u1","username":"alice","displayName":null,"contactName":null}"#)
+
+        XCTAssertNil(party.contactName)
+        XCTAssertEqual(party.shownName, "alice")
+    }
+
+    func test_friendRequestUser_encodeThenDecode_keepsContactName() throws {
+        let party = FriendRequestUser(id: "u1", username: "alice", contactName: "Tata Alice")
+
+        let decoded = try JSONDecoder().decode(FriendRequestUser.self, from: JSONEncoder().encode(party))
+
+        XCTAssertEqual(decoded.contactName, "Tata Alice")
+    }
+
+    func test_friendRequestUser_equality_differentContactName_isNotEqual() {
+        let party = FriendRequestUser(id: "u1", username: "alice")
+
+        XCTAssertNotEqual(party, party.withContactName("Tata Alice"))
+    }
+
+    func test_withContactName_nil_clearsOnlyTheContactName() {
+        let party = FriendRequestUser(
+            id: "u1", username: "alice", displayName: "Alice W", avatar: "https://img.test/a.png",
+            isOnline: true, contactName: "Tata Alice"
+        )
+
+        let cleared = party.withContactName(nil)
+
+        XCTAssertNil(cleared.contactName)
+        XCTAssertEqual(cleared.shownName, "Alice W")
+        XCTAssertEqual(cleared.avatar, "https://img.test/a.png")
+        XCTAssertEqual(cleared.isOnline, true)
+    }
+
+    func test_contactDisplayName_resolve_blankContactName_showsProfileName() {
+        XCTAssertEqual(ContactDisplayName.resolve(contactName: "  \n ", profileName: "Alice W"), "Alice W")
+        XCTAssertEqual(ContactDisplayName.resolve(contactName: "", profileName: "Alice W"), "Alice W")
+        XCTAssertEqual(ContactDisplayName.resolve(contactName: nil, profileName: "Alice W"), "Alice W")
+    }
+
+    func test_contactDisplayName_resolve_paddedContactName_showsItTrimmed() {
+        XCTAssertEqual(ContactDisplayName.resolve(contactName: "  Tata Alice ", profileName: "Alice W"), "Tata Alice")
+    }
+
+    func test_contactDisplayName_normalized_blankInput_isNil() {
+        XCTAssertNil(ContactDisplayName.normalized(""))
+        XCTAssertNil(ContactDisplayName.normalized("   \n"))
+    }
+
+    func test_contactDisplayName_normalized_overlongInput_isBoundedToTheServerLimit() throws {
+        let bounded = try XCTUnwrap(ContactDisplayName.normalized(String(repeating: "a", count: 120)))
+
+        XCTAssertEqual(bounded.utf16.count, ContactDisplayName.maxLength)
+    }
+
+    func test_contactNameUpdate_encodeWithNilName_sendsAnExplicitNull() throws {
+        let body = try JSONEncoder().encode(ContactNameUpdate(name: nil))
+
+        XCTAssertEqual(String(decoding: body, as: UTF8.self), #"{"name":null}"#)
+    }
+
+    func test_contactNameUpdate_encodeWithName_sendsTheName() throws {
+        let body = try JSONEncoder().encode(ContactNameUpdate(name: "X"))
+
+        XCTAssertEqual(String(decoding: body, as: UTF8.self), #"{"name":"X"}"#)
+    }
+
+    func test_contactNameResult_decodeWithNullContactName_isNil() throws {
+        let result = try JSONDecoder().decode(ContactNameResult.self, from: Data(#"{"userId":"u1","contactName":null}"#.utf8))
+
+        XCTAssertEqual(result, ContactNameResult(userId: "u1", contactName: nil))
+    }
 }

@@ -183,6 +183,50 @@ final class FriendServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "POST")
     }
 
+    // MARK: - setContactName (#21418)
+
+    func test_setContactName_withName_putsTheNameAndReturnsTheServedOne() async throws {
+        mock.stub(
+            "/directory/people/user-2/contact-name",
+            result: APIResponse<ContactNameResult>(
+                success: true, data: ContactNameResult(userId: "user-2", contactName: "Tata Alice"), error: nil
+            )
+        )
+
+        let served = try await service.setContactName(userId: "user-2", name: "Tata Alice")
+
+        XCTAssertEqual(served, "Tata Alice")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/directory/people/user-2/contact-name")
+        XCTAssertEqual(mock.lastRequest?.method, "PUT")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["name"] as? String, "Tata Alice")
+    }
+
+    func test_setContactName_withNil_putsAnExplicitNullAndReturnsNil() async throws {
+        mock.stub(
+            "/directory/people/user-2/contact-name",
+            result: APIResponse<ContactNameResult>(
+                success: true, data: ContactNameResult(userId: "user-2", contactName: nil), error: nil
+            )
+        )
+
+        let served = try await service.setContactName(userId: "user-2", name: nil)
+
+        XCTAssertNil(served)
+        XCTAssertEqual(mock.lastRequest?.method, "PUT")
+        XCTAssertTrue(mock.lastRequest?.bodyJSON?["name"] is NSNull, "la clé `name` part, à null")
+    }
+
+    func test_setContactName_networkError_throws() async {
+        mock.errorToThrow = MeeshyError.server(statusCode: 500, message: "boom")
+
+        do {
+            _ = try await service.setContactName(userId: "user-2", name: "Tata Alice")
+            XCTFail("un échec réseau doit remonter")
+        } catch {
+            XCTAssertEqual(mock.requestCount, 1)
+        }
+    }
+
     // MARK: - Error handling
 
     func test_sendFriendRequest_networkError_throws() async {

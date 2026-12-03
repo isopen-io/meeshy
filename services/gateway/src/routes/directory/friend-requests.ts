@@ -47,6 +47,7 @@ const partieAvecPresenceSchema = {
     ...userMinimalSchema.properties,
     firstName: { type: 'string', nullable: true, description: 'Given name' },
     lastName: { type: 'string', nullable: true, description: 'Family name' },
+    contactName: { type: 'string', nullable: true, description: 'The name the CALLER gives this person (address book at reconciliation, or chosen since) — null: show the profile name (#21416)' },
     lastActiveAt: {
       type: 'string',
       format: 'date-time',

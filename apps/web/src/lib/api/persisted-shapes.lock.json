@@ -2682,6 +2682,22 @@
       ]
      }
     },
+    "contactName": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "displayName": {
      "optional": false,
      "type": {

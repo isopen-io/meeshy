@@ -13,6 +13,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { createDirectConversation } from '@/lib/api/conversations';
 import {
   performDismissSuggestion,
+  performRenameContact,
   performRespondToRequest,
   performSendRequest,
   performUnblock,
@@ -268,6 +269,7 @@ export default function DiscoverScreen() {
     },
     [admitTap, deps, report],
   );
+  const onRename = useCallback((userId: string, name: string | null) => performRenameContact({ userId, name, deps }), [deps]);
   const circleHandlers: CircleRequestHandlers = useMemo(
     () => ({ onAccept, onDecline: onReject, onCancel, onRitual: openRitual }),
     [onAccept, onReject, onCancel, openRitual],
@@ -535,6 +537,7 @@ export default function DiscoverScreen() {
           requestHandlers={circleHandlers}
           onRaise={onRaise}
           onFindContacts={() => navigate(href('discover'))}
+          onRename={onRename}
         />
       </Suspense>
     ),

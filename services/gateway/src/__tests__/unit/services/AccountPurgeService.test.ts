@@ -41,6 +41,7 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     bloodLocationConsultation: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     friendRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     friendSuggestion: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    contactAlias: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.
