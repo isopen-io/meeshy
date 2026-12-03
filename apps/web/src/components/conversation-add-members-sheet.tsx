@@ -7,6 +7,7 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
 import { searchUsers } from '@/lib/api/users-search';
 import { candidatesFor, friendsOf } from '@/lib/conversation-new/candidates';
+import { personNameOf } from '@/lib/discover/view';
 import { manageText, type ConversationManageCatalogKey } from '@/lib/i18n-conversation-manage-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -115,7 +116,7 @@ export function AddMembersSheet({
   const row = (person: PersonSummary) => {
     const already = memberIds.has(person.id);
     const selected = chosen.has(person.id);
-    const name = person.displayName ?? person.username;
+    const name = personNameOf(person, person.username);
     return (
       <li key={person.id}>
         <button

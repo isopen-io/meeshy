@@ -166,6 +166,16 @@ final class UserProfileRepaintTests: XCTestCase {
         XCTAssertEqual(repainted.name, "Bobby")
     }
 
+    func test_repaintedFriend_withAvatarRing_keepsTheRing() throws {
+        let decor = ServedProfileDecor(avatarRing: ServedProfileDecorItem(pack: "meeshy", item: "aurora", origin: .builtin))
+        let friend = FriendRequestUser(id: "u-bob", username: "bob", displayName: "Bob", profileDecor: decor)
+
+        let repainted = try XCTUnwrap(try renamed().repainted(friend))
+
+        XCTAssertEqual(repainted.profileDecor, decor, "un renommage de profil ne retire pas le contour d'avatar")
+        XCTAssertEqual(repainted.name, "Bobby")
+    }
+
     func test_repaintedFriendRequest_repaintsTheDesignatedParty() throws {
         let request = FriendRequest(
             id: "fr1", senderId: "u-bob", receiverId: "u-me", status: "pending",

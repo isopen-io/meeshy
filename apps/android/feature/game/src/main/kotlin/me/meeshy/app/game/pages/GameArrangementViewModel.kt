@@ -19,7 +19,7 @@ import me.meeshy.sdk.friend.FriendListRepository
 import me.meeshy.sdk.game.GameDevicePrefsStore
 import me.meeshy.sdk.game.GamePagesRepository
 import me.meeshy.sdk.game.GameWriteOutcome
-import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.game.GameIntentIds
 import me.meeshy.sdk.model.game.GameRefusalLaw
 import me.meeshy.sdk.model.game.ShowcaseVisibility
@@ -113,7 +113,7 @@ class GameArrangementViewModel internal constructor(
     init {
         viewModelScope.launch {
             val roster = runCatching { friendList.cachedSnapshot() }.getOrNull().orEmpty()
-            friends.value = roster.take(FRIEND_LIMIT).map { DuoFriend(it.id, friendName(it)) }
+            friends.value = roster.take(FRIEND_LIMIT).map { DuoFriend(it.id, it.resolvedName) }
         }
     }
 
@@ -207,10 +207,6 @@ class GameArrangementViewModel internal constructor(
             // La progression se relira à la prochaine ouverture : l'écriture, elle, est prise.
         }
     }
-
-    private fun friendName(friend: FriendRequestUser): String =
-        friend.displayName?.takeIf { it.isNotBlank() }
-            ?: listOfNotNull(friend.firstName, friend.lastName).joinToString(" ").ifBlank { friend.username }
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

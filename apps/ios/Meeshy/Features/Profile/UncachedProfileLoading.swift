@@ -9,9 +9,10 @@ final class UncachedProfileLoading: ProfileLoading {
     func cachedProfile(for key: String) async -> CacheResult<[MeeshyUser]> { .empty }
 
     func fetchProfile(handle: String) async throws -> MeeshyUser {
-        let user = try await UserService.shared.getProfile(handle: handle, expand: [.presence]).user
-        UserDisplayNameCache.shared.trackFromUser(user)
-        return user
+        let served = try await UserService.shared.getProfile(handle: handle, expand: [.presence, .relation])
+        ContactNameBook.shared.record(served)
+        UserDisplayNameCache.shared.trackFromUser(served.user)
+        return served.user
     }
 
     func storeProfile(_ user: MeeshyUser, lookupKey: String) async {}

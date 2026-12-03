@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PresenceState
 import me.meeshy.sdk.model.UserPresence
+import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 
 /**
@@ -31,6 +32,8 @@ data class ProfileHeaderPresentation(
     val country: String?,
     val timezone: String?,
     val voiceSample: ProfileVoiceSample? = null,
+    /** Le nom de profil, lu sous le titre quand [displayName] est le nom personnel donné à la personne (#21419). */
+    val profileName: String? = null,
 )
 
 object ProfileHeaderBuilder {
@@ -42,12 +45,15 @@ object ProfileHeaderBuilder {
      * The completion rate is clamped into `0..100` so a malformed server value can
      * never over- or under-fill the ring; every optional text field degrades a
      * blank string to `null` so the UI shows nothing rather than an empty line.
+     *
+     * The title is the personal name the reader gave this person when there is one (#21419);
+     * the profile name then stays readable under it ([ProfileHeaderPresentation.profileName]).
      */
     fun build(user: MeeshyUser, nowEpochMillis: Long): ProfileHeaderPresentation {
         val presence = UserPresence(isOnline = user.isOnline == true, lastActiveAt = user.lastActiveAt)
             .state(nowEpochMillis)
         return ProfileHeaderPresentation(
-            displayName = user.effectiveDisplayName,
+            displayName = user.resolvedName,
             handle = user.username.takeIf { it.isNotBlank() }?.let { "@$it" },
             bio = user.bio?.takeIf { it.isNotBlank() },
             avatarUrl = user.avatar?.takeIf { it.isNotBlank() },
@@ -62,6 +68,7 @@ object ProfileHeaderBuilder {
             country = user.registrationCountry?.takeIf { it.isNotBlank() },
             timezone = user.timezone?.takeIf { it.isNotBlank() },
             voiceSample = ProfileVoiceVisibility.sample(user.voicePublic, user.voiceSampleUrl, user.voiceSampleDurationMs),
+            profileName = user.effectiveDisplayName.takeIf { it != user.resolvedName },
         )
     }
 }

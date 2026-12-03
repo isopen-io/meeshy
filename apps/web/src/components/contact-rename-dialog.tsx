@@ -10,19 +10,21 @@ import { DIALOG_MOTION_STYLE, useDialogExit } from '@/lib/view/dialog-exit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 /**
- * RENOMMER QUELQU'UN — POUR SOI (#21417). Le champ s'ouvre sur le nom affiché ;
- * le nom de profil se lit en indice ; un champ vide rend ce nom de profil
- * (`null`). Même modale que `ConfirmDialog`, sortie jouée comprise.
+ * RENOMMER QUELQU'UN — POUR SOI (#21417), la règle commune aux trois
+ * plateformes. Le champ s'ouvre sur le nom que je lui donne, VIDE s'il n'y en
+ * a pas ; le nom de profil se lit en indice ; un champ vide rend ce nom de
+ * profil (`null`) ; valider sans rien changer ferme sans rien écrire. Même
+ * modale que `ConfirmDialog`, sortie jouée comprise.
  */
 export function ContactRenameDialog({
   language,
-  shownName,
+  contactName,
   profileName,
   onSave,
   onCancel,
 }: {
   readonly language: InterfaceLanguage;
-  readonly shownName: string;
+  readonly contactName: string | null;
   readonly profileName: string | null;
   readonly onSave: (name: string | null) => void;
   readonly onCancel: () => void;
@@ -31,7 +33,8 @@ export function ContactRenameDialog({
   const titleId = useId();
   const hintId = useId();
   const inputId = useId();
-  const [draft, setDraft] = useState(shownName);
+  const current = cleanContactName(contactName);
+  const [draft, setDraft] = useState(current ?? '');
   useBackDismiss(onCancel);
   const { leave } = useDialogExit(ref, { kind: 'confirm' });
 
@@ -57,7 +60,9 @@ export function ContactRenameDialog({
         className="grid gap-3 p-5"
         onSubmit={(event) => {
           event.preventDefault();
-          onSave(cleanContactName(draft));
+          const name = cleanContactName(draft);
+          if (name === current) return onCancel();
+          onSave(name);
         }}
       >
         <h2 id={titleId} className="text-thread font-extrabold">

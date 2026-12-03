@@ -5,20 +5,26 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.friend.FriendRepository
+import me.meeshy.sdk.model.ContactNameResult
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.UserUpdatedEvent
 import me.meeshy.sdk.model.profile.ProfileLoadState
 import me.meeshy.sdk.model.profile.ProfileSheetUser
+import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.profile.ProfileCacheRepository
@@ -36,6 +42,7 @@ class UserProfileSheetViewModelTest {
     private val updates = MutableSharedFlow<UserUpdatedEvent>(extraBufferCapacity = 8)
     private val cache = mockk<ProfileCacheRepository>(relaxed = true)
     private val loader = mockk<ProfileSheetLoader>()
+    private val friends = mockk<FriendRepository>()
     private val bob = MeeshyUser(id = "64b7f0a1c2d3e4f5a6b7c8d9", username = "bob", displayName = "Bob")
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
@@ -56,7 +63,7 @@ class UserProfileSheetViewModelTest {
         every { loader.open(any(), any(), any()) } returns flowOf(*states)
         val socket = mockk<MessageSocketManager>()
         every { socket.userUpdated } returns updates
-        return UserProfileSheetViewModel(loader, cache, socket, session(me), network)
+        return UserProfileSheetViewModel(loader, cache, socket, session(me), network, friends)
     }
 
     @Test
@@ -254,7 +261,7 @@ class UserProfileSheetViewModelTest {
         }
         val socket = mockk<MessageSocketManager>()
         every { socket.userUpdated } returns updates
-        val vm = UserProfileSheetViewModel(loader, cache, socket, session(), InMemoryNetworkMonitor())
+        val vm = UserProfileSheetViewModel(loader, cache, socket, session(), InMemoryNetworkMonitor(), friends)
         val fromList = ProfileSheetUser(userId = bob.id, username = "bob", accentColor = "#112233")
         val fromThread = fromList.copy(accentColor = "#445566")
         vm.onEvent(UserProfileSheetEvent.Open(fromList))
@@ -262,5 +269,112 @@ class UserProfileSheetViewModelTest {
         vm.onEvent(UserProfileSheetEvent.Open(fromThread))
         advanceUntilIdle()
         assertThat(vm.state.value.presentedFor(fromThread).content).isEqualTo(ProfileSheetContent.Loaded)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.opened(
+        profile: MeeshyUser = bob,
+        me: MeeshyUser? = null,
+    ): UserProfileSheetViewModel {
+        coEvery { cache.ticket() } returns null
+        val vm = viewModel(ProfileLoadState(profile = profile), me = me)
+        vm.onEvent(UserProfileSheetEvent.Open(ProfileSheetUser(userId = profile.id, username = profile.username)))
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun `renommer repeint le titre tout de suite puis garde le nom de la passerelle et la fiche en cache`() = runTest(dispatcher) {
+        val answer = CompletableDeferred<NetworkResult<ContactNameResult>>()
+        coEvery { friends.setContactName(bob.id, "Papa") } coAnswers { answer.await() }
+        val vm = opened()
+
+        vm.onEvent(UserProfileSheetEvent.Rename("  Papa "))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.shownName).isEqualTo("Papa")
+        assertThat(vm.state.value.profile?.displayName).isEqualTo("Bob")
+        coVerify(exactly = 0) { cache.store(any(), any(), any()) }
+
+        answer.complete(NetworkResult.Success(ContactNameResult(userId = bob.id, contactName = "Papa chéri")))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.shownName).isEqualTo("Papa chéri")
+        coVerify(exactly = 1) { cache.store(bob.copy(contactName = "Papa chéri"), bob.id, null) }
+    }
+
+    @Test
+    fun `un renommage refuse remet le nom d'avant et le signale sans toucher au cache`() = runTest(dispatcher) {
+        coEvery { friends.setContactName(bob.id, "Papa") } returns NetworkResult.Failure(ApiError("offline"))
+        val vm = opened(profile = bob.copy(contactName = "Tonton"))
+        var failures = 0
+        val collecting = backgroundScope.launch(dispatcher) { vm.renameFailures.collect { failures++ } }
+        advanceUntilIdle()
+
+        vm.onEvent(UserProfileSheetEvent.Rename("Papa"))
+        assertThat(vm.state.value.shownName).isEqualTo("Papa")
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.shownName).isEqualTo("Tonton")
+        assertThat(failures).isEqualTo(1)
+        coVerify(exactly = 0) { cache.store(any(), any(), any()) }
+        collecting.cancel()
+    }
+
+    @Test
+    fun `valider le champ vide envoie null et rend le nom de profil`() = runTest(dispatcher) {
+        coEvery { friends.setContactName(bob.id, null) } returns
+            NetworkResult.Success(ContactNameResult(userId = bob.id, contactName = null))
+        val vm = opened(profile = bob.copy(contactName = "Papa"))
+
+        vm.onEvent(UserProfileSheetEvent.Rename("   "))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.shownName).isEqualTo("Bob")
+        assertThat(vm.state.value.profile?.contactName).isNull()
+        coVerify(exactly = 1) { friends.setContactName(bob.id, null) }
+    }
+
+    @Test
+    fun `valider sans rien changer n'envoie aucune requete`() = runTest(dispatcher) {
+        val named = opened(profile = bob.copy(contactName = "Papa"))
+        named.onEvent(UserProfileSheetEvent.Rename(" Papa "))
+        advanceUntilIdle()
+
+        val plain = opened()
+        plain.onEvent(UserProfileSheetEvent.Rename(""))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { friends.setContactName(any(), any()) }
+        assertThat(named.state.value.shownName).isEqualTo("Papa")
+        assertThat(plain.state.value.shownName).isEqualTo("Bob")
+    }
+
+    @Test
+    fun `on ne se renomme jamais soi-meme`() = runTest(dispatcher) {
+        val vm = opened(me = bob)
+
+        vm.onEvent(UserProfileSheetEvent.Rename("Moi"))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.isSelf).isTrue()
+        assertThat(vm.state.value.shownName).isEqualTo("Bob")
+        coVerify(exactly = 0) { friends.setContactName(any(), any()) }
+    }
+
+    @Test
+    fun `un refus tardif ne defait pas le renommage qui l'a suivi`() = runTest(dispatcher) {
+        val first = CompletableDeferred<NetworkResult<ContactNameResult>>()
+        coEvery { friends.setContactName(bob.id, "Papa") } coAnswers { first.await() }
+        coEvery { friends.setContactName(bob.id, "Papy") } returns
+            NetworkResult.Success(ContactNameResult(userId = bob.id, contactName = "Papy"))
+        val vm = opened()
+
+        vm.onEvent(UserProfileSheetEvent.Rename("Papa"))
+        vm.onEvent(UserProfileSheetEvent.Rename("Papy"))
+        advanceUntilIdle()
+        first.complete(NetworkResult.Failure(ApiError("offline")))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.shownName).isEqualTo("Papy")
     }
 }

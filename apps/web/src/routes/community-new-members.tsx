@@ -6,6 +6,7 @@ import type { CommunityActionDeps } from '@/lib/api/community-actions';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { usePeopleCandidates } from '@/lib/communities/use-people-candidates';
 import { communityAccent } from '@/lib/communities/view';
+import { personNameOf } from '@/lib/discover/view';
 import { translateMembership as t } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
@@ -40,7 +41,7 @@ export function CommunityNewMembers({
   const view = usePeopleCandidates({ deps, query });
   const typed = query.trim() !== '';
   const people = [...view.friends, ...view.others];
-  const nameOf = (person: PersonSummary) => person.displayName ?? person.username;
+  const nameOf = (person: PersonSummary) => personNameOf(person, person.username);
 
   return (
     <section aria-labelledby="community-new-members-title" className="grid gap-3" data-community-new-members>

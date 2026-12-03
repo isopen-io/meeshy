@@ -3,16 +3,21 @@ package me.meeshy.sdk.profile
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.ProfileExpansion
 import me.meeshy.sdk.model.PublicProfile
 import me.meeshy.sdk.model.UserStats
 import me.meeshy.sdk.model.profile.ProfileLoadState
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.user.ProfileStatsCacheRepository
+import me.meeshy.sdk.user.UserRepository
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -178,5 +183,20 @@ class ProfileSheetLoaderTest {
         val last = loader(FakeRemote(ok(), failure(null)), effects).states(id, "bob").last()
         assertThat(last.profile).isEqualTo(bob)
         assertThat(seen).containsExactly(id)
+    }
+
+    @Test
+    fun `la fiche demande la relation, qui sert le nom personnel, et le garde en cache`() = runTest {
+        val users = mockk<UserRepository>()
+        val asked = setOf(ProfileExpansion.STATS, ProfileExpansion.PRESENCE, ProfileExpansion.RELATION)
+        coEvery { users.getPublicProfile("bob", asked) } returns ok(bob.copy(contactName = "Bobby"))
+
+        val served = UserRepositoryProfileRemote(users).profile("bob")
+
+        coVerify(exactly = 1) { users.getPublicProfile("bob", asked) }
+        assertThat((served as NetworkResult.Success).data.user.contactName).isEqualTo("Bobby")
+
+        loader(FakeRemote(ok(bob.copy(contactName = "Bobby")), failure(null))).states(id, "bob")
+        assertThat(profiles.cachedProfile(id)?.contactName).isEqualTo("Bobby")
     }
 }

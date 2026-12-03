@@ -14,7 +14,8 @@ extension UserProfileDependencies {
         acquaintance: LiveProfileAcquaintance(),
         pendingQueue: LiveProfilePendingQueue(),
         reportMessages: LiveProfileReportMessages(),
-        directUnread: LiveProfileDirectUnread()
+        directUnread: LiveProfileDirectUnread(),
+        contactNames: ContactNameBook.shared
     )
 }
 

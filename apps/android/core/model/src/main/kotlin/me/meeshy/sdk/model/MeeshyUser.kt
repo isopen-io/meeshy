@@ -54,6 +54,8 @@ data class MeeshyUser(
     val profileDecor: ServedProfileDecor? = null,
     /** La date de désactivation du compte, servie pour SOI ; `null` = compte actif ou ancien serveur. */
     val deactivatedAt: String? = null,
+    /** Le nom personnel que le LECTEUR donne à cette personne (#21419), servi avec sa fiche ; `null` = aucun, ou soi. */
+    val contactName: String? = null,
 ) : LanguageResolver.ContentLanguagePreferences {
 
     val effectiveDisplayName: String

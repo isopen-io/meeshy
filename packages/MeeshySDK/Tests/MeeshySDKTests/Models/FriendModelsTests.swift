@@ -238,6 +238,66 @@ final class FriendModelsTests: XCTestCase {
         XCTAssertEqual(bounded.utf16.count, ContactDisplayName.maxLength)
     }
 
+    func test_contactDisplayName_draft_withoutContactName_isEmpty() {
+        XCTAssertEqual(ContactDisplayName.draft(contactName: nil), "")
+        XCTAssertEqual(ContactDisplayName.draft(contactName: "  "), "")
+    }
+
+    func test_contactDisplayName_draft_withContactName_isThatName() {
+        XCTAssertEqual(ContactDisplayName.draft(contactName: " Tata Alice "), "Tata Alice")
+    }
+
+    func test_contactDisplayName_submission_blankInputWithCurrentName_sendsNil() {
+        XCTAssertEqual(ContactDisplayName.submission(input: "  ", current: "Tata Alice"), .send(nil))
+    }
+
+    func test_contactDisplayName_submission_blankInputWithoutCurrentName_isUnchanged() {
+        XCTAssertEqual(ContactDisplayName.submission(input: "", current: nil), .unchanged)
+    }
+
+    func test_contactDisplayName_submission_sameNameOncePadded_isUnchanged() {
+        XCTAssertEqual(ContactDisplayName.submission(input: " Tata Alice ", current: "Tata Alice"), .unchanged)
+    }
+
+    func test_contactDisplayName_submission_newName_sendsItNormalized() {
+        XCTAssertEqual(ContactDisplayName.submission(input: " Alice W ", current: nil), .send("Alice W"))
+        XCTAssertEqual(ContactDisplayName.submission(input: "Tatie", current: "Tata Alice"), .send("Tatie"))
+    }
+
+    // MARK: - Le nom personnel servi avec la fiche (`?expand=relation`)
+
+    private func servedProfile(_ extra: String) throws -> PublicProfile {
+        try JSONDecoder().decode(PublicProfile.self, from: Data(#"{"id":"u1","username":"alice"\#(extra)}"#.utf8))
+    }
+
+    func test_publicProfile_decodeWithContactName_servesItTrimmed() throws {
+        let profile = try servedProfile(#","relation":"friend","contactName":" Tata Alice ""#)
+
+        XCTAssertEqual(profile.contactName, "Tata Alice")
+        XCTAssertTrue(profile.servesContactName)
+    }
+
+    func test_publicProfile_decodeWithNullContactName_servesNoName() throws {
+        let profile = try servedProfile(#","contactName":null"#)
+
+        XCTAssertNil(profile.contactName)
+        XCTAssertTrue(profile.servesContactName, "null est une réponse : aucun nom personnel")
+    }
+
+    func test_publicProfile_decodeWithoutContactNameKey_servesNothing() throws {
+        let profile = try servedProfile("")
+
+        XCTAssertNil(profile.contactName)
+        XCTAssertFalse(profile.servesContactName, "clé absente : le serveur n'a rien résolu")
+    }
+
+    func test_publicProfile_decodeWithUnreadableContactName_keepsTheProfile() throws {
+        let profile = try servedProfile(#","contactName":42"#)
+
+        XCTAssertNil(profile.contactName)
+        XCTAssertEqual(profile.user.id, "u1")
+    }
+
     func test_contactNameUpdate_encodeWithNilName_sendsAnExplicitNull() throws {
         let body = try JSONEncoder().encode(ContactNameUpdate(name: nil))
 

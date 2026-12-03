@@ -3,6 +3,7 @@ import type { SharePlan, ShareWithheldReason, ShareWithdrawReason } from '@meesh
 
 import { accentOf } from '@/lib/accent';
 import type { PersonSummary } from '@/lib/api/friend-requests';
+import { personNameOf } from '@/lib/discover/view';
 import type { Conversation } from '@/lib/api/types';
 import { candidatesFor } from '@/lib/conversation-new/candidates';
 import type { SendSheetCatalogKey } from '@/lib/i18n-send-sheet-catalog';
@@ -100,7 +101,7 @@ function conversationRow(conversation: Conversation, viewerId: string): Recipien
 }
 
 function personRow(person: PersonSummary, friend: boolean): RecipientRow {
-  const label = person.displayName ?? person.username;
+  const label = personNameOf(person, person.username);
   const avatarUrl = participantAvatarOf({ avatar: person.avatar ?? undefined });
   const target: RecipientTarget = { kind: 'contact', userId: person.id, label, ...avatarProp(avatarUrl) };
   return {

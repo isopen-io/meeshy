@@ -115,4 +115,29 @@ class PublicProfileDecodingTest {
 
         assertThat(again).isEqualTo(original)
     }
+
+    /** `GET /directory/people/:handle?expand=relation` : `contactName` est frère du profil (#21419). */
+    @Test
+    fun `the contact name the reader gave rides with the profile`() {
+        val profile = decode(""","displayName":"Alice Cooper","relation":"friend","isSelf":false,"contactName":"Maman"""")
+
+        assertThat(profile.user.contactName).isEqualTo("Maman")
+        assertThat(profile.user.displayName).isEqualTo("Alice Cooper")
+    }
+
+    @Test
+    fun `no contact name served, a null one or one's own profile is no contact name`() {
+        assertThat(decode().user.contactName).isNull()
+        assertThat(decode(""","relation":"self","isSelf":true,"contactName":null""").user.contactName).isNull()
+    }
+
+    @Test
+    fun `the contact name survives the cache round trip of the profile`() {
+        val named = decode(""","contactName":"Maman"""")
+
+        val restored = json.decodeFromString(PublicProfile.serializer(), json.encodeToString(PublicProfile.serializer(), named))
+
+        assertThat(restored).isEqualTo(named)
+        assertThat(restored.user.contactName).isEqualTo("Maman")
+    }
 }

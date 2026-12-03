@@ -43,6 +43,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import me.meeshy.app.contacts.ContactNameDialog
+import me.meeshy.feature.contacts.R as ContactsR
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
 import me.meeshy.sdk.model.profile.ProfileSheetUser
@@ -108,7 +110,14 @@ fun UserProfileSheet(
     val toasts = remember { MutableSharedFlow<FeedbackToastRequest>(extraBufferCapacity = 4) }
     var reportChoiceOpen by remember { mutableStateOf(false) }
     var blockConfirmOpen by remember { mutableStateOf(false) }
+    var renameOpen by remember { mutableStateOf(false) }
+    val openRename: () -> Unit = { renameOpen = true }
     ProfileSheetActionsBinding(state, actionsViewModel, environment, toasts)
+    LaunchedEffect(viewModel) {
+        viewModel.renameFailures.collect {
+            toasts.tryEmit(FeedbackToastRequest(ContactsR.string.contacts_rename_failed, FeedbackKind.Error))
+        }
+    }
     val sharedId = state.profile?.id?.takeIf { it.isNotBlank() && !state.isSelf }
     LaunchedEffect(sharedId) { sharedId?.let(sharedConversationsViewModel::load) }
     val servedDecor = state.profile?.servedDecor
@@ -129,15 +138,34 @@ fun UserProfileSheet(
                 isExpanded = sheetState.targetValue == SheetValue.Expanded,
                 onClose = close,
                 onRetry = { viewModel.onEvent(UserProfileSheetEvent.Retry) },
-                actions = actionsViewModel.callbacks(state, environment, onBlockRequest = { blockConfirmOpen = true }) { reportChoiceOpen = true },
+                actions = actionsViewModel.callbacks(
+                    state,
+                    environment,
+                    onBlockRequest = { blockConfirmOpen = true },
+                    onRename = openRename.takeIf { state.canRename },
+                    onReportChoice = { reportChoiceOpen = true },
+                ),
                 catalog = catalog,
                 sharedConversations = sharedConversations,
             )
             ConnectionFeedbackHost(feedback = actionsViewModel.connectionFeedback)
             FeedbackToastHost(toasts = toasts)
+            val renamed = state.profile
+            if (renameOpen && renamed != null && state.canRename) {
+                ContactNameDialog(
+                    personId = renamed.id,
+                    contactName = renamed.contactName,
+                    profileName = renamed.effectiveDisplayName,
+                    onSave = { name ->
+                        renameOpen = false
+                        viewModel.onEvent(UserProfileSheetEvent.Rename(name))
+                    },
+                    onDismiss = { renameOpen = false },
+                )
+            }
             if (blockConfirmOpen) {
                 BlockConfirmDialog(
-                    displayName = state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName,
+                    displayName = state.shownName,
                     fallbackName = stringResource(R.string.profile_block_fallback_name),
                     title = stringResource(R.string.profile_block_confirm_title),
                     message = { name -> stringResource(R.string.profile_block_confirm_message, name) },
@@ -152,7 +180,7 @@ fun UserProfileSheet(
             }
             if (reportChoiceOpen) {
                 ProfileReportSheet(
-                    displayName = state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName,
+                    displayName = state.shownName,
                     alreadyBlocked = actionsState.plan?.canBlock != true,
                     onSend = { submission ->
                         reportChoiceOpen = false
@@ -209,6 +237,7 @@ private fun ProfileActionsViewModel.callbacks(
     state: UserProfileSheetUiState,
     environment: ProfileSheetEnvironment,
     onBlockRequest: () -> Unit,
+    onRename: (() -> Unit)?,
     onReportChoice: () -> Unit,
 ): ProfileActionCallbacks = ProfileActionCallbacks(
     onSendMessage = this::sendMessage,
@@ -222,6 +251,7 @@ private fun ProfileActionsViewModel.callbacks(
     onRaise = this::requestRaise,
     onLower = this::lowerCircle,
     onReport = { if (state.profile != null) onReportChoice() },
+    onRename = onRename,
     onCall = { isVideo ->
         call(isVideo, state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName)
     },
@@ -249,7 +279,7 @@ internal fun UserProfileSheetBody(
     val title = if (state.content == ProfileSheetContent.Nobody) {
         stringResource(R.string.profile_state_nobody_title)
     } else {
-        state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName
+        state.shownName
     }
     Box(
         modifier = Modifier

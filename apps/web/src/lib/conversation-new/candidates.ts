@@ -1,4 +1,5 @@
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
+import { personNameOf } from '@/lib/discover/view';
 
 /**
  * LES AMIS D'ABORD (#6705) — ce que « Nouvelle conversation » propose, miroir
@@ -25,7 +26,7 @@ export type NewConversationCandidates = {
 const foldForSearch = (text: string): string =>
   text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
 
-const sortKeyOf = (person: PersonSummary): string => foldForSearch(person.displayName ?? person.username);
+const sortKeyOf = (person: PersonSummary): string => foldForSearch(personNameOf(person, person.username));
 
 function counterpartOf(request: FriendRequestRecord, viewerId: string): PersonSummary | null {
   if (request.senderId === viewerId) return request.receiver;
@@ -48,7 +49,7 @@ export function friendsOf(params: {
 }
 
 const matches = (person: PersonSummary, needle: string): boolean =>
-  [person.displayName, person.username].some((text) => text !== null && foldForSearch(text).includes(needle));
+  [person.contactName ?? null, person.displayName, person.username].some((text) => text !== null && foldForSearch(text).includes(needle));
 
 export function candidatesFor(params: {
   readonly friends: readonly PersonSummary[];

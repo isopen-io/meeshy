@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.ContactName
@@ -20,18 +22,21 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * « Renommer » un ami (#21419) : le champ porte le nom personnel déjà donné, le nom de profil se
- * lit en filigrane. Valider un texte le change, valider le champ vide le retire : le nom de profil
- * revient. Ce que le geste devient ([ContactName.normalized]) est décidé par le modèle.
+ * « Renommer » une personne (#21419), la même règle au carnet et sur sa fiche : le champ porte le
+ * nom personnel déjà donné, vide s'il n'y en a pas, et le nom de profil s'y lit en filigrane.
+ * Valider un texte le change, valider le champ vide le retire : le nom de profil revient. Ce que
+ * le geste devient ([ContactName.normalized], [ContactName.changes]) est décidé par le modèle.
  */
 @Composable
-internal fun ContactNameDialog(
-    friend: FriendRequestUser,
+fun ContactNameDialog(
+    personId: String,
+    contactName: String?,
+    profileName: String,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by rememberSaveable(friend.id) { mutableStateOf(ContactName.normalized(friend.contactName).orEmpty()) }
-    val profileName = friend.profileName.ifBlank { friend.username }
+    var text by rememberSaveable(personId) { mutableStateOf(ContactName.normalized(contactName).orEmpty()) }
+    val fieldName = stringResource(R.string.contacts_rename_field)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MeeshyTheme.tokens.backgroundSecondary,
@@ -41,9 +46,10 @@ internal fun ContactNameDialog(
                 value = text,
                 onValueChange = { text = it.take(ContactName.MAX_LENGTH) },
                 singleLine = true,
-                label = { Text(stringResource(R.string.contacts_rename_field)) },
                 placeholder = { Text(profileName) },
-                modifier = Modifier.testTag(CONTACT_NAME_FIELD_TAG),
+                modifier = Modifier
+                    .semantics { contentDescription = fieldName }
+                    .testTag(CONTACT_NAME_FIELD_TAG),
             )
         },
         confirmButton = {
@@ -59,4 +65,19 @@ internal fun ContactNameDialog(
     )
 }
 
-internal const val CONTACT_NAME_FIELD_TAG: String = "contact-name-field"
+@Composable
+internal fun ContactNameDialog(
+    friend: FriendRequestUser,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ContactNameDialog(
+        personId = friend.id,
+        contactName = friend.contactName,
+        profileName = friend.profileName.ifBlank { friend.username },
+        onSave = onSave,
+        onDismiss = onDismiss,
+    )
+}
+
+const val CONTACT_NAME_FIELD_TAG: String = "contact-name-field"

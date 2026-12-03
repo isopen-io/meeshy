@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import MeeshySDK
 @testable import MeeshyUI
@@ -30,6 +31,26 @@ final class UserProfileSheetRepaintTests: XCTestCase {
         XCTAssertNil(UserProfileSheet.repaintedProfile(loaded, with: try event(userId: "u-bob")))
     }
 
+    // MARK: - Nom personnel (#21418)
+
+    func test_shownContactName_otherPersonWithAName_isThatName() {
+        let names = ContactNamesStub(names: ["u-bob": " Tonton Bob "])
+        XCTAssertEqual(UserProfileSheet.shownContactName(userId: "u-bob", isCurrentUser: false, names: names), "Tonton Bob")
+    }
+
+    func test_shownContactName_ownSheet_isNilEvenWhenANameIsKept() {
+        let names = ContactNamesStub(names: ["u-me": "Moi"])
+        XCTAssertNil(UserProfileSheet.shownContactName(userId: "u-me", isCurrentUser: true, names: names))
+    }
+
+    func test_shownContactName_withoutANameOrAHost_isNil() {
+        XCTAssertNil(UserProfileSheet.shownContactName(userId: "u-bob", isCurrentUser: false,
+                                                       names: ContactNamesStub(names: ["u-bob": "  "])))
+        XCTAssertNil(UserProfileSheet.shownContactName(userId: "u-bob", isCurrentUser: false, names: nil))
+        XCTAssertNil(UserProfileSheet.shownContactName(userId: nil, isCurrentUser: false,
+                                                       names: ContactNamesStub(names: ["u-bob": "Bob"])))
+    }
+
     func test_repaintedProfile_notLoadedYet_isNil() throws {
         XCTAssertNil(UserProfileSheet.repaintedProfile(nil, with: try event(userId: "u-bob")))
     }
@@ -55,4 +76,19 @@ final class UserProfileSheetRepaintTests: XCTestCase {
         XCTAssertEqual(ProfileSheetUser.from(user: repainted).profileAccentColor, "#4ECDC4")
         XCTAssertNil(ProfileSheetUser.from(user: MeeshyUser(id: "u-bob", username: "bob", profileAccentColor: "#123456")).profileAccentColor)
     }
+}
+
+@MainActor
+private final class ContactNamesStub: ProfileContactNameProviding {
+    private let names: [String: String]
+
+    init(names: [String: String]) {
+        self.names = names
+    }
+
+    nonisolated deinit {}
+
+    var changes: AnyPublisher<Void, Never> { Empty<Void, Never>().eraseToAnyPublisher() }
+
+    func contactName(for userId: String) -> String? { names[userId] }
 }

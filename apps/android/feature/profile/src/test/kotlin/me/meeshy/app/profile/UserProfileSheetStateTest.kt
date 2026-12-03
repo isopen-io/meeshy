@@ -131,4 +131,25 @@ class UserProfileSheetStateTest {
         )
         assertThat(shown(load).copy(isOffline = true).showsOfflineCapsule).isFalse()
     }
+
+    @Test
+    fun `la fiche se titre par le nom personnel, sinon par le nom de profil, sinon par ce que l'origine savait`() {
+        val person = ProfileSheetUser(userId = bob.id, username = "bob", displayName = "Bobby d'avant")
+
+        assertThat(UserProfileSheetUiState(user = person, profile = bob.copy(contactName = "Papa")).shownName).isEqualTo("Papa")
+        assertThat(UserProfileSheetUiState(user = person, profile = bob).shownName).isEqualTo("Bob")
+        assertThat(UserProfileSheetUiState(user = person).shownName).isEqualTo("Bobby d'avant")
+    }
+
+    @Test
+    fun `renommer s'offre pour une personne peinte et inscrite, jamais pour soi`() {
+        val person = ProfileSheetUser(userId = bob.id, username = "bob")
+
+        assertThat(UserProfileSheetUiState(user = person, profile = bob).canRename).isTrue()
+        assertThat(UserProfileSheetUiState(user = person, profile = bob, isSelf = true).canRename).isFalse()
+        assertThat(UserProfileSheetUiState(user = person).canRename).isFalse()
+        assertThat(UserProfileSheetUiState(user = person, profile = bob, isBlockedByTarget = true).canRename).isFalse()
+        assertThat(UserProfileSheetUiState(user = person.copy(isAnonymous = true), profile = bob).canRename).isFalse()
+        assertThat(UserProfileSheetUiState(user = person, profile = bob.copy(isAnonymous = true)).canRename).isFalse()
+    }
 }

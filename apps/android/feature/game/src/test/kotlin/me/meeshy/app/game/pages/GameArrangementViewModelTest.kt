@@ -199,4 +199,14 @@ class GameArrangementViewModelTest {
         assertThat(ids).hasSize(2)
         assertThat(ids[0]).isNotEqualTo(ids[1])
     }
+
+    @Test
+    fun `un ami renomme est propose sous le nom que je lui donne`() = runTest {
+        coEvery { friends.cachedSnapshot() } returns
+            listOf(FriendRequestUser(id = "f1", username = "ami", displayName = "Aube", contactName = "Maman"))
+        val vm = GameArrangementViewModel(pages, progress, friends, prefs, network, GameIntentIds { "req-1-xxxxxxxx" })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { } }
+
+        assertThat(vm.state.value.friends).containsExactly(DuoFriend("f1", "Maman"))
+    }
 }

@@ -126,6 +126,7 @@ extension UserUpdatedEvent {
             displayName: hasNameGroup ? displayName : user.displayName,
             avatar: avatar.applied(to: user.avatar),
             isOnline: user.isOnline, lastActiveAt: user.lastActiveAt,
+            profileDecor: user.profileDecor,
             contactName: user.contactName
         )
         return repainted == user ? nil : repainted

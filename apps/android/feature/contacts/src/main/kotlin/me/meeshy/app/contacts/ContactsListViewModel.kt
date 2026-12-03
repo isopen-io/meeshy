@@ -137,6 +137,7 @@ class ContactsListViewModel @Inject constructor(
         observeFriendshipCache()
         observePresence()
         observeUserUpdates()
+        observeContactNames()
         load()
     }
 
@@ -154,9 +155,9 @@ class ContactsListViewModel @Inject constructor(
      */
     fun rename(userId: String, name: String?) {
         val friend = servedRoster.firstOrNull { it.id == userId } ?: return
+        if (!ContactName.changes(friend.contactName, name)) return
         val wanted = ContactName.normalized(name)
         val previous = ContactName.normalized(friend.contactName)
-        if (wanted == previous) return
         val ticket = servedTicket
         val generation = (renameGenerations[userId] ?: 0) + 1
         renameGenerations[userId] = generation
@@ -184,6 +185,22 @@ class ContactsListViewModel @Inject constructor(
         paintContactName(userId, name)
         if (ticket != friendListRepository.ticket()) return
         friendListRepository.persist(servedRoster, ticket)
+    }
+
+    /**
+     * Un nom personnel gardé depuis une AUTRE surface (la fiche de la personne) repeint sa ligne et
+     * le carnet en base ; le renommage parti d'ici est déjà peint par [rename], rien ne se rejoue.
+     */
+    private fun observeContactNames() {
+        viewModelScope.launch {
+            friendRepository.contactNames.collect { kept ->
+                val friend = servedRoster.firstOrNull { it.id == kept.userId } ?: return@collect
+                if (!ContactName.changes(friend.contactName, kept.contactName)) return@collect
+                paintContactName(kept.userId, kept.contactName)
+                val ticket = servedTicket
+                if (ticket == friendListRepository.ticket()) friendListRepository.persist(servedRoster, ticket)
+            }
+        }
     }
 
     fun load() {

@@ -38,6 +38,7 @@ import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { ProfileLinksFace } from '@/routes/user-profile-links-face';
 import { ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
+import { ProfileRenameRow } from '@/routes/user-profile-rename';
 import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 import {
@@ -158,6 +159,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
     stats,
     statsLoading,
     name,
+    profileName,
+    contactName,
+    onRename,
     accent,
     presence,
     mood,
@@ -260,7 +264,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
         title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name}
         {...(person === undefined || !signedIn || relation.kind === 'blocked'
           ? {}
-          : { onSend: () => openSendSheet(profileSendRequest({ id: person.id, username: person.username, name, avatar: person.avatar ?? null })) })}
+          : { onSend: () => openSendSheet(profileSendRequest({ id: person.id, username: person.username, name: profileName, avatar: person.avatar ?? null })) })}
       />
       <main id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-4 pb-safe">
         {person !== undefined ? (
@@ -269,6 +273,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
             <ProfileHero
               profile={person}
               name={name}
+              profileName={name === profileName ? undefined : profileName}
               accent={accent}
               presence={presence}
               mood={mood}
@@ -321,7 +326,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                     <ProfileLinksFace
                       language={language}
                       username={person.username}
-                      onSend={signedIn ? () => openSendSheet(profileSendRequest({ id: person.id, username: person.username, name, avatar: person.avatar ?? null })) : undefined}
+                      onSend={signedIn ? () => openSendSheet(profileSendRequest({ id: person.id, username: person.username, name: profileName, avatar: person.avatar ?? null })) : undefined}
                       onCopied={announce}
                     />
                   </ProfileFacePanel>
@@ -345,6 +350,10 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             <RelationLockedRows language={language} items={items} />
                           </>
                         )}
+                        {/* RENOMMER (#21417) — offert dès que la passerelle sert le nom que je donne ; absent, rien à deviner. */}
+                        {signedIn && contactName !== undefined ? (
+                          <ProfileRenameRow language={language} contactName={contactName} profileName={profileName} onRename={onRename} />
+                        ) : null}
                         <ProfileRelationSection
                           language={language}
                           relation={relation}

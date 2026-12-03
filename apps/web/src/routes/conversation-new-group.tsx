@@ -3,6 +3,7 @@ import { Field } from '@/components/field';
 import { Glyph } from '@/components/glyph';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { GROUP_TITLE_MAX, type GroupDraft, type GroupField } from '@/lib/conversation-new/group';
+import { personNameOf } from '@/lib/discover/view';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { translate } from '@/lib/i18n-catalog';
@@ -150,7 +151,7 @@ function ChosenPeople({
       </span>
       <ul data-group-chosen className="flex flex-wrap gap-2">
           {chosen.map((person) => {
-            const name = person.displayName ?? person.username;
+            const name = personNameOf(person, person.username);
             /* LA PHOTO (#6975) — même donnée, même loi que la liste d'où
                cette chip vient d'être choisie. */
             const photo = participantAvatarOf(person);

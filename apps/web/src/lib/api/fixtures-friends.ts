@@ -71,6 +71,7 @@ type State = {
   readonly sent: readonly FriendRequestRecord[];
   readonly accepted: readonly FriendRequestRecord[];
   readonly blocked: readonly PersonSummary[];
+  readonly contactNames: Readonly<Record<string, string>>;
 };
 
 const initialState = (): State => ({
@@ -91,6 +92,7 @@ const initialState = (): State => ({
     record({ id: 'fx-fr-bruno', other: FIXTURE_PEOPLE.bruno, incoming: true, status: 'accepted', message: null, minutes: 60 * 24 * 20 }),
   ],
   blocked: [FIXTURE_PEOPLE.yann],
+  contactNames: {},
 });
 
 let state: State = initialState();
@@ -113,9 +115,13 @@ const fixtureRenamed = (person: PersonSummary | null, userId: string, contactNam
 export function fixtureSetContactName(userId: string, contactName: string | null): ApiResult<null> {
   const rename = (rows: readonly FriendRequestRecord[]): readonly FriendRequestRecord[] =>
     rows.map((row) => ({ ...row, sender: fixtureRenamed(row.sender, userId, contactName), receiver: fixtureRenamed(row.receiver, userId, contactName) }));
-  state = { ...state, received: rename(state.received), sent: rename(state.sent), accepted: rename(state.accepted) };
+  const others = Object.fromEntries(Object.entries(state.contactNames).filter(([id]) => id !== userId));
+  const contactNames = contactName === null ? others : { ...others, [userId]: contactName };
+  state = { ...state, received: rename(state.received), sent: rename(state.sent), accepted: rename(state.accepted), contactNames };
   return { ok: true, data: null };
 }
+
+export const fixtureContactNameOf = (userId: string): string | null => state.contactNames[userId] ?? null;
 
 const notFound = { ok: false, status: 404, error: 'Demande introuvable ou déjà traitée' } as const;
 

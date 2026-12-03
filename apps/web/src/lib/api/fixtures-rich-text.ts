@@ -3,7 +3,7 @@ import { usernamePatternSource } from '@meeshy/shared/types/api-schemas';
 import { AUTHOR_POSTS_PAGE_SIZE } from './author-posts';
 import type { FeedAuthor, FeedPage, FeedPost } from './feed-pages';
 import { amina, conversationDefaults, kwame, message, portraitStandIn, threadMoment, translation, VIEWER_ID, viewer } from './fixtures-base';
-import { FIXTURE_PEOPLE, fixtureBlockedUsers, fixtureFriendRequests } from './fixtures-friends';
+import { FIXTURE_PEOPLE, fixtureBlockedUsers, fixtureContactNameOf, fixtureFriendRequests } from './fixtures-friends';
 import type { HashtagPage } from './hashtag-posts';
 import type { PublicProfile, PublicProfileStats, PublicProfileView, ServedRelation } from './public-profile';
 import type { Conversation, Message, Participant } from './types';
@@ -462,6 +462,7 @@ const viewOf = (profile: PublicProfile): PublicProfileView => {
     /* La loi du 2026-08-25, rejouée : la présence ne part qu'à un ami accepté
        (#9063) — jamais à un tiers, jamais sur sa propre fiche. */
     presence: !isSelf && relation === 'friend' ? { isOnline: true, lastActiveAt: null } : null,
+    contactName: isSelf ? null : fixtureContactNameOf(profile.id),
   };
 };
 

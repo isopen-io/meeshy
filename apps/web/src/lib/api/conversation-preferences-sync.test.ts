@@ -10,6 +10,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import { appearanceOf } from '@/lib/appearance/read';
 import { createConversationStore, effectiveFlagsOf } from '@/lib/conversation-store';
 import type { SocketClient, SocketHandler } from '@/lib/net/socket';
+import { titleOf } from '@/lib/view/conversation';
 import { localMessage, threadPages } from '@/test-support/thread-cache';
 
 import { bindPreferencesLive, createPreferencesSync } from './conversation-preferences-sync';
@@ -111,6 +112,26 @@ describe('user:preferences-updated (portée conversation) — TOUTE la charge, p
 
     expect(flagsOf(listRow(queryClient))).toEqual({ isPinned: true, isMuted: true, isArchived: false });
     expect(customNameOf(listRow(queryClient))).toBe('Les cousins');
+  });
+
+  test('renommer un contact (#21417) : le TITRE du tête-à-tête suit, dans la liste ET l’en-tête du fil ; vidé, le nom du pair revient', () => {
+    const direct = conversation({
+      type: 'direct',
+      participants: [
+        { id: 'p-me', userId: 'u-ada', displayName: 'Ada' },
+        { id: 'p-grace', userId: 'u-grace', displayName: 'Grace Hopper' },
+      ] as unknown as Conversation['participants'],
+    });
+    const queryClient = seeded(direct);
+    const { sync } = syncOn(queryClient);
+    const titles = () => [listRow(queryClient), detail(queryClient)].map((row) => titleOf(row, 'u-ada'));
+    expect(titles()).toEqual(['Grace Hopper', 'Grace Hopper']);
+
+    sync(event({ version: 2, preferences: preferences({ customName: 'Mamie Grace' }) }));
+    expect(titles()).toEqual(['Mamie Grace', 'Mamie Grace']);
+
+    sync(event({ version: 3, preferences: preferences({ customName: null }) }));
+    expect(titles()).toEqual(['Grace Hopper', 'Grace Hopper']);
   });
 
   test('les champs que la ligne déclare suivent, sur la ligne ET la fiche du fil, avec la version de la diffusion', () => {

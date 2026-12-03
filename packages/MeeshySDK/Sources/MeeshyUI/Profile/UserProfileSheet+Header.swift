@@ -79,11 +79,12 @@ extension UserProfileSheet {
     private func profileHero(progress: Double, voiceState: ProfileHeroVoiceState) -> some View {
         MeeshyCollapsingHero(
             progress: progress,
-            title: displayUser.resolvedDisplayName,
+            title: ContactDisplayName.resolve(contactName: contactName, profileName: displayUser.resolvedDisplayName),
             subtitle: ProfileHandleLine.text(
                 username: displayUser.username, memberSince: displayUser.createdAt,
                 locale: Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr"),
-                inBar: ProfileHeroPlan.barShowsRelation(progress: progress, topInset: heroTopInset)),
+                inBar: ProfileHeroPlan.barShowsRelation(progress: progress, topInset: heroTopInset),
+                profileName: contactName == nil ? nil : displayUser.resolvedDisplayName),
             alignment: .leading,
             expandedHeight: ProfileHeroPlan.expandedHeight,
             collapsedHeight: ProfileHeroPlan.collapsedHeight(topInset: heroTopInset),

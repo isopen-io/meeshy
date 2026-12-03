@@ -18,6 +18,9 @@ struct ProfileActionsPartContent: View {
             ProfileTogetherSection(request: request).id(request.userId)
         case .phone:
             ProfilePhoneSection(request: request).id(request.userId)
+        case .rename:
+            ProfileRenameRow(userId: request.userId, profileName: request.displayName, tint: request.tint)
+                .id(request.userId)
         case .newsNotify:
             ProfileNewsNotifyRow(userId: request.userId, tint: request.tint).id(request.userId)
         case .circle:

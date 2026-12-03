@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.meeshy.app.contacts.circles.ReceptionBlockSection
+import me.meeshy.feature.contacts.R as ContactsR
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.profile.ProfileActionAccess
@@ -100,7 +101,7 @@ internal fun ProfileActionsFace(
             callbacks = callbacks,
         )
         PhoneSections(input)
-        CardSection(input, onOpenCircle, onShareProfile)
+        CardSection(input, onOpenCircle, onShareProfile, callbacks.onRename)
         NotOpenSection(locked)
         DangerSection(plan, callbacks)
     }
@@ -238,12 +239,28 @@ private fun PhoneSections(input: ProfileActionsFaceInput) {
     PhoneReachabilityPersonSection(userId = input.userId, name = input.displayName, surface = PhoneReachabilityPersonSurface.PROFILE)
 }
 
+/** « Sa fiche » : renommer la personne pour soi, envoyer son profil, ouvrir le cercle commun. */
 @Composable
-private fun CardSection(input: ProfileActionsFaceInput, onOpenCircle: () -> Unit, onShareProfile: (() -> Unit)?) {
+internal fun CardSection(
+    input: ProfileActionsFaceInput,
+    onOpenCircle: () -> Unit,
+    onShareProfile: (() -> Unit)?,
+    onRename: (() -> Unit)? = null,
+) {
     val circle = input.circle
-    if (onShareProfile == null && circle == null) return
+    if (onShareProfile == null && circle == null && onRename == null) return
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         SectionHeading(stringResource(R.string.fiche_section_card))
+        onRename?.let { rename ->
+            MeeshyButton(
+                title = stringResource(ContactsR.string.contacts_rename_action),
+                onClick = rename,
+                icon = MeeshyIcons.Edit,
+                kind = MeeshyButtonKind.Tinted,
+                size = MeeshyButtonSize.S44,
+                width = MeeshyButtonWidth.Fill,
+            )
+        }
         onShareProfile?.let { share ->
             MeeshyButton(
                 title = stringResource(R.string.fiche_card_share),

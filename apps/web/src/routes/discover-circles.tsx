@@ -4,7 +4,6 @@ import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/rel
 import { useEffect, useMemo, useState } from 'react';
 
 import { apiDeps } from '@/lib/api/deps';
-import { cleanContactName } from '@/lib/api/contact-name';
 import type { FriendActionOutcome } from '@/lib/api/friend-actions';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import { FRIENDS_QUERY_PREFIX } from '@/lib/api/friends-keys';
@@ -144,7 +143,6 @@ export function CirclesPanel(props: CirclesPanelProps) {
   const saveName = (userId: string, name: string | null): void => {
     setRenaming(false);
     setRenameNotice(null);
-    if (name === cleanContactName(shownNameOf(openedPerson))) return;
     void onRename(userId, name).then((outcome) => {
       if (outcome !== 'done') setRenameNotice(translateCircles(language, outcome === 'offline' ? 'circles.rename.offline' : 'circles.rename.failed'));
     });
@@ -257,7 +255,7 @@ export function CirclesPanel(props: CirclesPanelProps) {
       {opened === null || !renaming ? null : (
         <ContactRenameDialog
           language={language}
-          shownName={shownNameOf(openedPerson) ?? ''}
+          contactName={openedPerson?.contactName ?? null}
           profileName={profileNameOf(openedPerson)}
           onSave={(name) => saveName(opened.userId, name)}
           onCancel={() => setRenaming(false)}

@@ -16,6 +16,8 @@ public nonisolated enum ProfileActionsPart: String, CaseIterable, Sendable, Hash
     case together
     /// « Son téléphone » : batterie, réseau, l'alerte, mes partages.
     case phone
+    /// « Renommer », rangée de « Sa fiche » : le nom personnel que je lui donne (#21418).
+    case rename
     /// « Notifications de ses nouveautés », rangée de « Sa fiche ».
     case newsNotify
     /// « Notre cercle », rangée de « Sa fiche » qui ouvre la feuille du cercle.
@@ -86,10 +88,10 @@ nonisolated enum ProfileActionsCardRow: Hashable, Sendable {
         return nil
     }
 
-    /// Sans pseudo, ni lien ni QR ; sans app, ni nouveautés ni cercle.
+    /// Sans pseudo, ni lien ni QR ; sans app, ni renommage, ni nouveautés, ni cercle.
     static func rows(hasLink: Bool, hasParts: Bool) -> [ProfileActionsCardRow] {
         let linkRows: [ProfileActionsCardRow] = hasLink ? [.sendProfile, .copyLink, .qr] : []
-        let appRows: [ProfileActionsCardRow] = hasParts ? [.part(.newsNotify), .part(.circle)] : []
+        let appRows: [ProfileActionsCardRow] = hasParts ? [.part(.rename), .part(.newsNotify), .part(.circle)] : []
         return linkRows + appRows
     }
 }

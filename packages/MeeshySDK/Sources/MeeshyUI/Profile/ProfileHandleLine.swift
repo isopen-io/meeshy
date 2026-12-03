@@ -7,8 +7,10 @@ import Foundation
 public enum ProfileHandleLine {
 
     /// Sans date servie, le pseudo seul : la ligne n'invente aucun mois.
-    @MainActor public static func text(username: String, memberSince: Date?, locale: Locale, inBar: Bool = false) -> String {
-        let handle = "@\(username)"
+    /// Sous un nom personnel (#21418), le nom de profil ouvre la ligne : « Alice W · @alice ».
+    @MainActor public static func text(username: String, memberSince: Date?, locale: Locale, inBar: Bool = false,
+                                       profileName: String? = nil) -> String {
+        let handle = [profileName, "@\(username)"].compactMap { $0 }.joined(separator: " · ")
         guard !inBar, let memberSince else { return handle }
         return String(format: format, handle, monthAndYear(of: memberSince, locale: locale))
     }

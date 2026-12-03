@@ -7,14 +7,22 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.friend.FriendRepository
+import me.meeshy.sdk.model.ContactNameResult
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.UserStats
 import me.meeshy.sdk.model.UserUpdatedEvent
+import me.meeshy.sdk.model.friend.ContactName
+import me.meeshy.sdk.model.friend.resolvedName
+import me.meeshy.sdk.model.friend.withContactName
 import me.meeshy.sdk.model.profile.ProfileAccentRules
 import me.meeshy.sdk.model.profile.ProfileLoadEvent
 import me.meeshy.sdk.model.profile.ProfileLoadReducer
@@ -23,6 +31,7 @@ import me.meeshy.sdk.model.profile.ProfileSelfRule
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.model.profile.from
 import me.meeshy.sdk.model.profile.repainted
+import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.profile.ProfileCacheRepository
 import me.meeshy.sdk.profile.ProfileSheetLoader
 import me.meeshy.sdk.network.NetworkMonitor
@@ -61,6 +70,13 @@ data class UserProfileSheetUiState(
     /** « Réessayer » n'est offert qu'à une panne : un refus (bloqué par la cible) ne se rejoue pas. */
     val canRetry: Boolean get() = loadFailed && !isBlockedByTarget
 
+    /** Le nom sous lequel la fiche se titre : le nom personnel donné à la personne, sinon son nom de profil. */
+    val shownName: String get() = profile?.resolvedName ?: user.resolvedDisplayName
+
+    /** « Renommer » (#21419) : une personne peinte, inscrite, et jamais soi. */
+    val canRename: Boolean
+        get() = profile != null && !isSelf && !isBlockedByTarget && !user.isAnonymous && profile.isAnonymous != true
+
     /** Gris neutre quand la cible nous bloque, sinon l'accent déjà dérivé de la fiche. */
     val accentHex: String get() = ProfileAccentRules.accentHex(isBlockedByTarget, user.accentColor)
 
@@ -96,6 +112,9 @@ sealed interface UserProfileSheetEvent {
     data class Open(val user: ProfileSheetUser) : UserProfileSheetEvent
     data object Retry : UserProfileSheetEvent
 
+    /** Le dialogue « Renommer » est validé avec [name] ; un texte vide retire le nom personnel. */
+    data class Rename(val name: String) : UserProfileSheetEvent
+
     /** La feuille a quitté l'écran : le retour du réseau ne rejoue plus rien pour elle. */
     data object Closed : UserProfileSheetEvent
 }
@@ -107,6 +126,7 @@ class UserProfileSheetViewModel @Inject constructor(
     socket: MessageSocketManager,
     private val session: SessionRepository,
     private val networkMonitor: NetworkMonitor,
+    private val friends: FriendRepository,
 ) : ViewModel() {
 
     /** Avant toute ouverture, le squelette : jamais un « Personne ici » d'une image le temps que l'ouverture arrive. */
@@ -115,9 +135,15 @@ class UserProfileSheetViewModel @Inject constructor(
     )
     val state: StateFlow<UserProfileSheetUiState> = _state.asStateFlow()
 
+    private val _renameFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Un renommage que la passerelle n'a pas gardé : la fiche est déjà revenue à son nom d'avant. */
+    val renameFailures: SharedFlow<Unit> = _renameFailures.asSharedFlow()
+
     private var load = ProfileLoadState()
     private var loadJob: Job? = null
     private var presented = false
+    private var renameGeneration = 0
 
     init {
         viewModelScope.launch {
@@ -153,6 +179,7 @@ class UserProfileSheetViewModel @Inject constructor(
                 open(event.user, retry = false)
             }
             UserProfileSheetEvent.Retry -> if (_state.value.canRetry) open(_state.value.user, retry = true)
+            is UserProfileSheetEvent.Rename -> rename(event.name)
             UserProfileSheetEvent.Closed -> presented = false
         }
     }
@@ -184,6 +211,44 @@ class UserProfileSheetViewModel @Inject constructor(
                 publish()
             }
         }
+    }
+
+    /**
+     * Change le nom personnel de la personne de la fiche (#21419) : le titre est repeint tout de suite,
+     * la réponse de la passerelle pose le nom qu'elle a gardé (et la fiche en cache le suit), un échec
+     * remet le nom d'avant puis le signale ([renameFailures]). Valider sans rien changer n'envoie rien.
+     */
+    private fun rename(name: String) {
+        val profile = load.profile ?: return
+        if (!_state.value.canRename) return
+        if (!ContactName.changes(profile.contactName, name)) return
+        val previous = profile.contactName
+        val generation = ++renameGeneration
+        paintContactName(profile.id, name)
+        viewModelScope.launch {
+            val ticket = quietly { cache.ticket() }
+            val kept = friends.setContactName(profile.id, ContactName.normalized(name)) as? NetworkResult.Success<ContactNameResult>
+            if (kept == null) _renameFailures.tryEmit(Unit)
+            if (generation != renameGeneration) return@launch
+            val settled = paintContactName(profile.id, if (kept != null) kept.data.contactName else previous)
+            if (kept != null && settled != null) quietly { cache.store(settled, settled.id, ticket) }
+        }
+    }
+
+    private suspend fun <T> quietly(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Repeint la fiche de [userId] sous le nom personnel [name] ; `null` quand elle n'est plus celle qui est peinte. */
+    private fun paintContactName(userId: String, name: String?): MeeshyUser? {
+        val named = load.profile?.takeIf { it.id == userId }?.withContactName(name) ?: return null
+        load = ProfileLoadReducer.reduce(load, ProfileLoadEvent.Repainted(named))
+        publish()
+        return named
     }
 
     private fun repaint(event: UserUpdatedEvent) {

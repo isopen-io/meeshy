@@ -1,6 +1,7 @@
 package me.meeshy.app.contacts
 
 import com.google.common.truth.Truth.assertThat
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -53,7 +54,10 @@ class ContactsListViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private val repository: FriendRepository = mockk(relaxed = true)
+    private val keptNames = MutableSharedFlow<ContactNameResult>(extraBufferCapacity = 4)
+    private val repository: FriendRepository = mockk(relaxed = true) {
+        every { contactNames } returns keptNames
+    }
     private val listRepository: FriendListRepository = mockk(relaxed = true) {
         coEvery { ticket() } returns null
     }
@@ -748,5 +752,34 @@ class ContactsListViewModelTest {
         first.complete(NetworkResult.Failure(ApiError("offline")))
 
         assertThat(vm.state.value.friends.single().contactName).isEqualTo("Mamie")
+    }
+
+    @Test
+    fun `a name kept from another surface repaints the row and the stored roster`() = runTest {
+        val vm = viewModel(received = listOf(accepted("r1", sender = user("alice", displayName = "Alice"))))
+
+        keptNames.tryEmit(ContactNameResult(userId = "alice", contactName = "Maman"))
+
+        assertThat(vm.state.value.friends.single().resolvedName).isEqualTo("Maman")
+        coVerify(exactly = 1) { listRepository.persist(match { it.single().contactName == "Maman" }, any()) }
+
+        keptNames.tryEmit(ContactNameResult(userId = "alice", contactName = null))
+
+        assertThat(vm.state.value.friends.single().resolvedName).isEqualTo("Alice")
+    }
+
+    @Test
+    fun `a kept name already shown, or naming a stranger, writes nothing`() = runTest {
+        val vm = viewModel(
+            received = listOf(accepted("r1", sender = user("alice", displayName = "Alice").copy(contactName = "Maman"))),
+        )
+
+        clearMocks(listRepository, answers = false)
+
+        keptNames.tryEmit(ContactNameResult(userId = "alice", contactName = "Maman"))
+        keptNames.tryEmit(ContactNameResult(userId = "nobody", contactName = "X"))
+
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Maman")
+        coVerify(exactly = 0) { listRepository.persist(any(), any()) }
     }
 }

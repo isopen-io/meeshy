@@ -13,14 +13,14 @@ final class ProfileActionsHierarchyTests: XCTestCase {
         ])
     }
 
-    func test_card_readsSendCopyQR_thenNews_thenOurCircle() {
+    func test_card_readsSendCopyQR_thenRename_thenNews_thenOurCircle() {
         XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: true), [
-            .sendProfile, .copyLink, .qr, .part(.newsNotify), .part(.circle),
+            .sendProfile, .copyLink, .qr, .part(.rename), .part(.newsNotify), .part(.circle),
         ])
     }
 
     func test_card_withoutAHandle_keepsOnlyWhatTheAppReads() {
-        XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: false, hasParts: true), [.part(.newsNotify), .part(.circle)])
+        XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: false, hasParts: true), [.part(.rename), .part(.newsNotify), .part(.circle)])
     }
 
     func test_card_withoutTheApp_keepsTheLinkRows() {

@@ -51,9 +51,15 @@ public struct PublicProfile: Decodable, Sendable {
     /// Les langues du Prisme que la fiche publique sert, dans leur ordre (`buildPublicProfile` retire les trois
     /// colonnes de rang et ne sert que cette liste). Absente ⇒ vide : rien n'est affirmé.
     public let languages: [String]
+    /// Le nom personnel que le LECTEUR donne à cette personne (#21418), servi sur `?expand=relation`.
+    /// Ne se lit qu'avec `servesContactName` : `nil` seul ne dit pas si le serveur a répondu.
+    public let contactName: String?
+    /// `true` quand la charge PORTE la clé `contactName` (`null` compris : aucun nom personnel).
+    /// Clé absente ⇒ le serveur n'a rien résolu, et le nom déjà connu du client se garde.
+    public let servesContactName: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case stats, relation, isSelf, circle, viewAs, languages
+        case stats, relation, isSelf, circle, viewAs, languages, contactName
     }
 
     public init(from decoder: Decoder) throws {
@@ -66,10 +72,16 @@ public struct PublicProfile: Decodable, Sendable {
         viewAs = (try? container.decodeIfPresent(String.self, forKey: .viewAs))
             .flatMap(RelationLevel.init(rawValue:))
         languages = ((try? container.decodeIfPresent([String].self, forKey: .languages)) ?? nil) ?? []
+        servesContactName = container.contains(.contactName)
+        contactName = ((try? container.decodeIfPresent(String.self, forKey: .contactName)) ?? nil)
+            .flatMap(ContactDisplayName.normalized)
     }
 
     public init(user: MeeshyUser, stats: UserStats? = nil, relation: String? = nil, isSelf: Bool = false,
-                circle: ProfileCircleView? = nil, viewAs: RelationLevel? = nil, languages: [String] = []) {
+                circle: ProfileCircleView? = nil, viewAs: RelationLevel? = nil, languages: [String] = [],
+                contactName: String? = nil, servesContactName: Bool = false) {
+        self.contactName = contactName
+        self.servesContactName = servesContactName
         self.user = user
         self.stats = stats
         self.relation = relation

@@ -351,12 +351,13 @@ describe('le nom que mon carnet donne à un ami (#21417)', () => {
     expect([...host.querySelectorAll('[data-circle-link]')].map((row) => row.getAttribute('data-circle-link'))).toEqual(['u-bob', 'u-ada']);
   });
 
-  test('le champ s’ouvre prérempli du nom affiché ; un texte le CHANGE', async () => {
+  test('sans nom personnel le champ s’ouvre vide, le nom de profil en indice ; un texte le CHANGE', async () => {
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
     const renames: Renames = [];
     const host = await mount(panel(acceptedWith(named(null)), renames));
     const input = await openRename(host);
-    expect(input?.value).toBe('Ada Lovelace');
+    expect(input?.value).toBe('');
+    expect(input?.placeholder).toBe('Ada Lovelace');
     typeInto(input, '  Tata Ada ');
     await submit(document.body);
     expect(renames).toEqual([['u-ada', 'Tata Ada']]);

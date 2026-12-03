@@ -247,4 +247,32 @@ class ConversationPreferencesSocketPayloadsTest {
         assertThat(conversation.resolvedPreferences.applyRemote(decode(fullBroadcast))?.version)
             .isEqualTo(4)
     }
+
+    /**
+     * Renommer un contact (#21419) : `PUT /directory/people/:userId/contact-name` écrit `customName`
+     * du tête-à-tête par `writeConversationPreferences`, qui diffuse cette charge. Le titre de la
+     * ligne suit le nom donné, puis revient au titre servi quand le nom est vidé.
+     */
+    @Test
+    fun `renaming a contact retitles the direct conversation, and clearing the name gives the title back`() {
+        fun broadcast(version: Int, customName: String) = decode(
+            """
+            {
+              "userId": "u1", "conversationId": "c1", "version": $version, "reset": false,
+              "preferences": {
+                "isPinned": false, "isMuted": false, "mentionsOnly": false, "isArchived": false,
+                "tags": [], "categoryId": null, "orderInCategory": null, "customName": $customName,
+                "reaction": null, "readingMode": "auto", "deletedForUserAt": null, "clearHistoryBefore": null
+              }
+            }
+            """.trimIndent(),
+        )
+        val direct = ApiConversation(id = "c1", type = "direct", title = "Alice Cooper")
+
+        val renamed = direct.copy(preferences = direct.resolvedPreferences.applyRemote(broadcast(1, "\"Maman\"")))
+        val cleared = renamed.copy(preferences = renamed.resolvedPreferences.applyRemote(broadcast(2, "null")))
+
+        assertThat(renamed.rowDisplayName()).isEqualTo("Maman")
+        assertThat(cleared.rowDisplayName()).isEqualTo("Alice Cooper")
+    }
 }

@@ -18,6 +18,8 @@ public struct UserProfileDependencies {
     public let reportMessages: (any ProfileReportMessagesProviding)?
     /// La pastille d'« Écrire » (#19646) : la liste des conversations du cache. Absente, aucune pastille.
     public let directUnread: (any ProfileDirectUnreadProviding)?
+    /// Le nom personnel donné à la personne (#21418). Absente, la fiche titre sur le nom de profil.
+    public let contactNames: (any ProfileContactNameProviding)?
 
     public init(
         currentUser: @escaping @MainActor () -> MeeshyUser?,
@@ -29,8 +31,10 @@ public struct UserProfileDependencies {
         acquaintance: (any ProfileAcquaintanceProviding)? = nil,
         pendingQueue: (any ProfilePendingQueueProviding)? = nil,
         reportMessages: (any ProfileReportMessagesProviding)? = nil,
-        directUnread: (any ProfileDirectUnreadProviding)? = nil
+        directUnread: (any ProfileDirectUnreadProviding)? = nil,
+        contactNames: (any ProfileContactNameProviding)? = nil
     ) {
+        self.contactNames = contactNames
         self.currentUser = currentUser
         self.relationships = relationships
         self.social = social

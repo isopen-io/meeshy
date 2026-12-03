@@ -27,9 +27,14 @@ final class ContactsListViewModelTests: XCTestCase {
         let sut = ContactsListViewModel(
             friendService: friendService,
             currentUserId: currentUserId,
-            friendshipCache: .shared
+            friendshipCache: .shared,
+            contactNames: makeContactNames(friendService)
         )
         return (sut, friendService)
+    }
+
+    private func makeContactNames(_ friendService: MockFriendService = MockFriendService()) -> ContactNameBook {
+        ContactNameBook(friendService: friendService, ownerId: { "me" })
     }
 
     // MARK: - Cache observation
@@ -412,7 +417,8 @@ final class ContactsListViewModelTests: XCTestCase {
         let updates = PassthroughSubject<UserUpdatedEvent, Never>()
         let mock = MockFriendService()
         let sut = ContactsListViewModel(friendService: mock, currentUserId: "me", friendshipCache: .shared,
-                                        profileUpdates: updates.eraseToAnyPublisher())
+                                        profileUpdates: updates.eraseToAnyPublisher(),
+                                        contactNames: makeContactNames(mock))
         sut.friends = [
             FriendRequestUser(id: "alice", username: "alice", displayName: "Alice"),
             FriendRequestUser(id: "bob", username: "bob", displayName: "Bob", avatar: "https://cdn/old.png"),
@@ -432,7 +438,8 @@ final class ContactsListViewModelTests: XCTestCase {
     func test_userUpdated_strangerToTheList_doesNotRepublish() async throws {
         let updates = PassthroughSubject<UserUpdatedEvent, Never>()
         let sut = ContactsListViewModel(friendService: MockFriendService(), currentUserId: "me",
-                                        friendshipCache: .shared, profileUpdates: updates.eraseToAnyPublisher())
+                                        friendshipCache: .shared, profileUpdates: updates.eraseToAnyPublisher(),
+                                        contactNames: makeContactNames())
         sut.friends = [FriendRequestUser(id: "alice", username: "alice", displayName: "Alice")]
         let republished = expectation(description: "aucune republication")
         republished.isInverted = true
@@ -447,9 +454,12 @@ final class ContactsListViewModelTests: XCTestCase {
     // MARK: - Nom personnel (#21418)
 
     private func makeRenameSUT(
-        contactName: String? = nil
+        contactName: String? = nil,
+        contactNames: ContactNameBook? = nil
     ) -> (sut: ContactsListViewModel, friendService: MockFriendService, seen: CurrentValueSubject<[String?], Never>, watch: AnyCancellable) {
-        let (sut, friendService) = makeSUT()
+        let friendService = MockFriendService()
+        let sut = ContactsListViewModel(friendService: friendService, currentUserId: "me", friendshipCache: .shared,
+                                        contactNames: contactNames ?? makeContactNames(friendService))
         sut.friends = [
             FriendRequestUser(id: "alice", username: "alice", displayName: "Alice W", contactName: contactName),
             FriendRequestUser(id: "bob", username: "bob", displayName: "Bob"),
@@ -486,14 +496,131 @@ final class ContactsListViewModelTests: XCTestCase {
         XCTAssertEqual(friendService.setContactNameNames, [nil], "vider part au serveur, à nil")
     }
 
-    func test_renameFriend_profileNameAsInput_clearsInsteadOfFreezingTheProfileName() async {
+    func test_renameFriend_profileNameAsInput_becomesThePersonalName() async {
         let (sut, friendService, _, watch) = makeRenameSUT(contactName: "Tata Alice")
 
         await sut.renameFriend(userId: "alice", to: "Alice W")
 
         watch.cancel()
-        XCTAssertNil(sut.friends.first?.contactName)
+        XCTAssertEqual(sut.friends.first?.contactName, "Alice W", "seul un champ vide vide le nom personnel")
+        XCTAssertEqual(friendService.setContactNameNames, ["Alice W"])
+    }
+
+    func test_renameFriend_emptyInputWithoutPersonalName_sendsNothing() async {
+        let (sut, friendService, seen, watch) = makeRenameSUT()
+
+        let renamed = await sut.renameFriend(userId: "alice", to: "  ")
+
+        watch.cancel()
+        XCTAssertTrue(renamed)
+        XCTAssertEqual(friendService.setContactNameCallCount, 0)
+        XCTAssertEqual(seen.value, [], "aucune republication")
+    }
+
+    func test_contactNames_renamedFromTheProfileSheet_repaintsTheRowAtOnce() async {
+        let names = makeContactNames()
+        let (sut, _, seen, watch) = makeRenameSUT(contactNames: names)
+
+        await names.rename(userId: "alice", to: "Tata Alice")
+
+        watch.cancel()
+        XCTAssertEqual(seen.value, ["Tata Alice"])
+        XCTAssertEqual(sut.friends.map(\.shownName), ["Tata Alice", "Bob"])
+    }
+
+    func test_contactNames_servedFriendsList_feedsTheSharedBook() async {
+        let names = makeContactNames()
+        let (_, _, _, watch) = makeRenameSUT(contactName: " Tata Alice ", contactNames: names)
+
+        watch.cancel()
+        XCTAssertEqual(names.contactName(for: "alice"), "Tata Alice")
+        XCTAssertNil(names.contactName(for: "bob"))
+    }
+
+    // MARK: - Le carnet des noms personnels (#21418)
+
+    func test_book_rename_showsTheNameAtOnce_thenKeepsTheServedOne() async {
+        let friendService = MockFriendService()
+        let names = makeContactNames(friendService)
+        let seen = CurrentValueSubject<[ContactNameChange], Never>([])
+        let watch = names.renames.sink { seen.value.append($0) }
+
+        let renamed = await names.rename(userId: "u-bob", to: " Tonton Bob ")
+
+        watch.cancel()
+        XCTAssertTrue(renamed)
+        XCTAssertEqual(seen.value, [ContactNameChange(userId: "u-bob", name: "Tonton Bob")])
+        XCTAssertEqual(names.contactName(for: "u-bob"), "Tonton Bob")
+        XCTAssertEqual(friendService.setContactNameNames, ["Tonton Bob"])
+    }
+
+    func test_book_rename_serviceFailure_rollsBackAndSaysSo() async {
+        let friendService = MockFriendService()
+        let names = makeContactNames(friendService)
+        names.record(PublicProfile(user: MeeshyUser(id: "u-bob", username: "bob"), contactName: "Tonton Bob",
+                                   servesContactName: true))
+        friendService.setContactNameResult = .failure(NSError(domain: "test", code: 500))
+        let seen = CurrentValueSubject<[String?], Never>([])
+        let watch = names.renames.sink { seen.value.append($0.name) }
+
+        let renamed = await names.rename(userId: "u-bob", to: "")
+
+        watch.cancel()
+        XCTAssertFalse(renamed)
+        XCTAssertEqual(seen.value, [nil, "Tonton Bob"], "vidé à l'instant, puis revenu")
+        XCTAssertEqual(names.contactName(for: "u-bob"), "Tonton Bob")
         XCTAssertEqual(friendService.setContactNameNames, [nil])
+    }
+
+    func test_book_rename_sameOrEmptyWithoutName_sendsNothing() async {
+        let friendService = MockFriendService()
+        let names = makeContactNames(friendService)
+
+        await names.rename(userId: "u-bob", to: "   ")
+        await names.rename(userId: "u-bob", to: "Bob")
+        await names.rename(userId: "u-bob", to: " Bob ")
+
+        XCTAssertEqual(friendService.setContactNameNames, ["Bob"])
+    }
+
+    func test_book_record_profileWithoutTheKey_keepsTheKnownName() {
+        let names = makeContactNames()
+        let bob = MeeshyUser(id: "u-bob", username: "bob")
+        names.record(PublicProfile(user: bob, contactName: "Tonton Bob", servesContactName: true))
+
+        names.record(PublicProfile(user: bob))
+
+        XCTAssertEqual(names.contactName(for: "u-bob"), "Tonton Bob", "clé absente : le serveur n'a rien résolu")
+    }
+
+    func test_book_record_servedNull_clearsTheName() {
+        let names = makeContactNames()
+        let bob = MeeshyUser(id: "u-bob", username: "bob")
+        names.record(PublicProfile(user: bob, contactName: "Tonton Bob", servesContactName: true))
+
+        names.record(PublicProfile(user: bob, servesContactName: true))
+
+        XCTAssertNil(names.contactName(for: "u-bob"))
+    }
+
+    func test_book_record_ownProfile_keepsNothing() {
+        let names = makeContactNames()
+
+        names.record(PublicProfile(user: MeeshyUser(id: "me", username: "me"), isSelf: true, contactName: "Moi",
+                                   servesContactName: true))
+
+        XCTAssertNil(names.contactName(for: "me"))
+    }
+
+    func test_book_accountChange_forgetsThePreviousAccountsNames() {
+        let owner = CurrentValueSubject<String?, Never>("me")
+        let names = ContactNameBook(friendService: MockFriendService(), ownerId: { owner.value })
+        names.record(PublicProfile(user: MeeshyUser(id: "u-bob", username: "bob"), contactName: "Tonton Bob",
+                                   servesContactName: true))
+
+        owner.value = "other"
+
+        XCTAssertNil(names.contactName(for: "u-bob"))
     }
 
     func test_renameFriend_unchangedName_sendsNothing() async {

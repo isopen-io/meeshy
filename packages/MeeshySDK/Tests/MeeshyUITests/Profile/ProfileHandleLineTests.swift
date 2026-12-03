@@ -33,6 +33,16 @@ struct ProfileHandleLineTests {
         #expect(ProfileHandleLine.text(username: "talkieun", memberSince: nil, locale: french) == "@talkieun")
     }
 
+    @Test("sous un nom personnel : le nom de profil ouvre la ligne, dépliée comme repliée")
+    func underAContactName_theProfileNameOpensTheLine() {
+        let expanded = ProfileHandleLine.text(username: "alice", memberSince: november, locale: french,
+                                              profileName: "Alice W")
+        #expect(expanded == String(format: ProfileHandleLine.format, "Alice W · @alice", "novembre 2026"))
+        let bar = ProfileHandleLine.text(username: "alice", memberSince: november, locale: french, inBar: true,
+                                         profileName: "Alice W")
+        #expect(bar == "Alice W · @alice")
+    }
+
     @Test("dans la barre repliée : le pseudo seul, quelle que soit la date")
     func inTheBar_isTheHandleAlone() {
         #expect(ProfileHandleLine.text(username: "talkieun", memberSince: november, locale: french, inBar: true)

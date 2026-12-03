@@ -11,6 +11,7 @@ import { PeerAvatar } from '@/components/peer-avatar';
 import { createDirectConversation, createGroupConversation, CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
+import { personNameOf } from '@/lib/discover/view';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { searchUsers } from '@/lib/api/users-search';
@@ -172,7 +173,7 @@ export default function ConversationNewScreen() {
       const outcome = creationOutcomeOf({ result, online });
       if (outcome.kind === 'participant-without-device') {
         const person = [...friends, ...(results.data ?? [])].find((candidate) => candidate.id === variables.participantId);
-        void creationRefusalText(currentInterfaceLanguage(), person?.displayName ?? person?.username ?? null).then(setCreationFailure, () => setCreationFailure(CREATION_FAILED));
+        void creationRefusalText(currentInterfaceLanguage(), person === undefined ? null : personNameOf(person, person.username)).then(setCreationFailure, () => setCreationFailure(CREATION_FAILED));
         return;
       }
       if (outcome.kind === 'failure') {
@@ -556,7 +557,7 @@ function PersonRow(props: {
   readonly selected?: boolean;
   readonly onPick: (participantId: string) => void;
 }) {
-  const name = props.person.displayName ?? props.person.username;
+  const name = personNameOf(props.person, props.person.username);
   /* LA PHOTO (#6975) — `PersonSummary.avatar` est servi, et la surface
      VOISINE la passait déjà (`discover-parts.tsx:222`) : deux listes de
      personnes, la même donnée, un visage d'un côté et des initiales de

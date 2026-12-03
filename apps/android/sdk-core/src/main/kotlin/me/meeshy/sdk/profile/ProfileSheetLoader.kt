@@ -27,9 +27,15 @@ interface ProfileRemote {
 
 class UserRepositoryProfileRemote @Inject constructor(private val users: UserRepository) : ProfileRemote {
     override suspend fun profile(handle: String): NetworkResult<PublicProfile> =
-        users.getPublicProfile(handle, setOf(ProfileExpansion.STATS, ProfileExpansion.PRESENCE))
+        users.getPublicProfile(handle, FICHE_EXPANSIONS)
 
     override suspend fun stats(userId: String): NetworkResult<UserStats> = users.getUserStats(userId)
+
+    companion object {
+        /** La relation voyage avec la fiche : c'est elle qui sert le nom personnel du lecteur (`contactName`, #21419). */
+        val FICHE_EXPANSIONS: Set<ProfileExpansion> =
+            setOf(ProfileExpansion.STATS, ProfileExpansion.PRESENCE, ProfileExpansion.RELATION)
+    }
 }
 
 /**

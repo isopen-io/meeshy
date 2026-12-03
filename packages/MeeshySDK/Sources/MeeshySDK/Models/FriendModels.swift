@@ -176,6 +176,25 @@ public enum ContactDisplayName {
         let bounded = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return bounded.isEmpty ? nil : bounded
     }
+
+    /// Ce que le champ du dialogue montre à l'ouverture : le nom personnel actuel, VIDE quand
+    /// il n'y en a pas — le nom de profil n'y est qu'un texte d'attente.
+    public static func draft(contactName: String?) -> String {
+        normalized(contactName ?? "") ?? ""
+    }
+
+    /// Ce qu'une validation du dialogue demande : rien quand la saisie redit le nom personnel
+    /// actuel, sinon l'envoi du nom — `nil` quand le champ est vide, ce qui vide le nom personnel.
+    public static func submission(input: String, current: String?) -> ContactNameSubmission {
+        let requested = normalized(input)
+        return requested == normalized(current ?? "") ? .unchanged : .send(requested)
+    }
+}
+
+/// La décision d'une validation du dialogue de renommage (#21418).
+public enum ContactNameSubmission: Sendable, Equatable {
+    case unchanged
+    case send(String?)
 }
 
 /// Le corps de `PUT /directory/people/{userId}/contact-name`. La clé `name` part TOUJOURS :

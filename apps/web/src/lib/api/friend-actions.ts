@@ -118,6 +118,12 @@ const patchProfileBlocked = (queryClient: QueryClient, userId: string, blockedBy
   });
 };
 
+const patchProfileContactName = (queryClient: QueryClient, userId: string, contactName: string | null): void => {
+  profileKeysFor(queryClient, userId).forEach((key) => {
+    queryClient.setQueryData<PublicProfileView>(key, (view) => (view === undefined ? view : { ...view, contactName }));
+  });
+};
+
 const snapshotOf = (queryClient: QueryClient, keys: readonly QueryKey[]): Snapshot =>
   keys.map((key) => [key, queryClient.getQueryData(key)] as const);
 
@@ -411,8 +417,8 @@ const withContactName = (data: FriendRequestsData | undefined, userId: string, c
 
 /**
  * **RENOMMER QUELQU'UN POUR SOI** (#21417) — le nom change au geste dans
- * chaque panier qui porte la personne ; un texte vide le VIDE et le nom de
- * profil revient. Un échec rend le nom d'avant.
+ * chaque panier qui porte la personne ET sur chaque fiche d'elle en cache ; un
+ * texte vide le VIDE et le nom de profil revient. Un échec rend le nom d'avant.
  */
 export function performRenameContact({
   userId,
@@ -426,8 +432,9 @@ export function performRenameContact({
   return once(`rename:${userId}`, async () => {
     if (!deps.isOnline()) return 'offline';
     const contactName = cleanContactName(name);
-    const snapshot = snapshotOf(deps.queryClient, FRIEND_REQUEST_BUCKETS.map(friendRequestsQueryKey));
+    const snapshot = relationalSnapshot(deps.queryClient, userId, FRIEND_REQUEST_BUCKETS.map(friendRequestsQueryKey));
     FRIEND_REQUEST_BUCKETS.forEach((bucket) => update(deps.queryClient, bucket, (data) => withContactName(data, userId, contactName)));
+    patchProfileContactName(deps.queryClient, userId, contactName);
 
     const result = await setContactName(deps, userId, contactName);
     if (!result.ok) {

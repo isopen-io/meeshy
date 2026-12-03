@@ -15,7 +15,7 @@ struct ContactsListTab: View {
     @Environment(\.routerCommands) private var router
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @Environment(\.colorScheme) private var colorScheme
-    @State private var renameTarget: FriendRequestUser?
+    @State private var renameTarget: ContactRenameTarget?
     @State private var renameText = ""
 
     var body: some View {
@@ -24,19 +24,19 @@ struct ContactsListTab: View {
             content
         }
         .task { await viewModel.loadFriends() }
-        .modifier(FriendRenameAlert(target: $renameTarget, text: $renameText) { friend, name in
-            Task { await rename(friend, to: name) }
+        .modifier(ContactRenameAlert(target: $renameTarget, text: $renameText) { person, name in
+            Task { await rename(person, to: name) }
         })
     }
 
-    private func rename(_ friend: FriendRequestUser, to name: String) async {
-        guard await !viewModel.renameFriend(userId: friend.id, to: name) else { return }
-        FeedbackToastManager.shared.showError(String(localized: "contacts.list.rename.error", defaultValue: "Impossible de renommer ce contact", bundle: .main))
+    private func rename(_ person: ContactRenameTarget, to name: String) async {
+        guard await !viewModel.renameFriend(userId: person.userId, to: name) else { return }
+        FeedbackToastManager.shared.showError(ContactRenameCopy.failure)
     }
 
     private func beginRename(_ friend: FriendRequestUser) {
-        renameText = friend.shownName
-        renameTarget = friend
+        renameText = ContactDisplayName.draft(contactName: friend.contactName)
+        renameTarget = ContactRenameTarget(userId: friend.id, profileName: friend.name)
     }
 
     // MARK: - Filter Chips
@@ -224,7 +224,7 @@ private struct ContactRow: View, Equatable {
         .buttonStyle(.plain)
         .contextMenu {
             Button(action: onRename) {
-                Label(String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main), systemImage: "pencil")
+                Label(ContactRenameCopy.action, systemImage: "pencil")
             }
         }
         .accessibilityElement(children: .combine)
@@ -241,34 +241,5 @@ private struct ContactRow: View, Equatable {
             parts.append(String(localized: "contacts.list.offline.lower", defaultValue: "hors ligne", bundle: .main))
         }
         return parts.joined(separator: ", ")
-    }
-}
-
-// MARK: - Renommer un ami
-
-/// L'alerte « Renommer » d'un ami (#21418) : le champ part du nom affiché ; valider un texte le
-/// change, valider un champ vide rend à la personne son nom de profil.
-private struct FriendRenameAlert: ViewModifier {
-    @Binding var target: FriendRequestUser?
-    @Binding var text: String
-    let onSubmit: (FriendRequestUser, String) -> Void
-
-    func body(content: Content) -> some View {
-        content.alert(
-            String(localized: "contacts.list.rename.title", defaultValue: "Renommer ce contact", bundle: .main),
-            isPresented: Binding(
-                get: { target != nil },
-                set: { if !$0 { target = nil } }
-            ),
-            presenting: target
-        ) { friend in
-            TextField(friend.name, text: $text)
-            Button(String(localized: "common.save", defaultValue: "Enregistrer", bundle: .main)) {
-                onSubmit(friend, text)
-            }
-            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
-        } message: { _ in
-            Text(String(localized: "contacts.list.rename.message", defaultValue: "Ce nom n'est visible que par toi. Laisse le champ vide pour retrouver son nom de profil.", bundle: .main))
-        }
     }
 }

@@ -82,4 +82,17 @@ class ShareRecipientDirectoryTest {
         val people = ShareRecipientDirectory.fromFriends(listOf(FriendRequestUser(id = "u1", username = "lea")), me)
         assertThat(people.single().title).isEqualTo("lea")
     }
+
+    @Test
+    fun `a friend the reader renamed is listed under that name, a blank one under the profile name`() {
+        val people = ShareRecipientDirectory.fromFriends(
+            friends = listOf(
+                FriendRequestUser(id = "u1", username = "lea", displayName = "Léa Dupont", contactName = "Maman"),
+                FriendRequestUser(id = "u2", username = "carl", firstName = "Carl", lastName = "Roy", contactName = "  "),
+            ),
+            currentUserId = me,
+        )
+
+        assertThat(people.map { it.title }).containsExactly("Maman", "Carl Roy").inOrder()
+    }
 }

@@ -42,6 +42,7 @@ import me.meeshy.app.game.progression.ProgressionNoticeView
 import me.meeshy.app.game.progression.ProgressionViewModel
 import me.meeshy.feature.game.R
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.game.DuoBlockStatus
 import me.meeshy.sdk.model.game.DuoActor
 import me.meeshy.sdk.model.game.GameBlock
@@ -377,7 +378,7 @@ private fun FriendRow(entry: LeagueFriendsEntry, friend: FriendRequestUser?, mod
     val me = stringResource(R.string.game2_league_me)
     val name = when {
         entry.isMe -> me
-        else -> friend?.let(::friendName) ?: stringResource(R.string.game2_league_friends_unknown)
+        else -> friend?.resolvedName ?: stringResource(R.string.game2_league_friends_unknown)
     }
     val total = points(entry.weekPoints)
     val rank = count(entry.rank)
@@ -413,10 +414,6 @@ private fun FriendRow(entry: LeagueFriendsEntry, friend: FriendRequestUser?, mod
         Text(total, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
     }
 }
-
-private fun friendName(friend: FriendRequestUser): String =
-    friend.displayName?.takeIf { it.isNotBlank() }
-        ?: listOfNotNull(friend.firstName, friend.lastName).joinToString(" ").ifBlank { friend.username }
 
 // MARK: - L'alliance (lecture)
 

@@ -12,6 +12,7 @@ import type { PersonSummary } from '@/lib/api/friend-requests';
 import { inviteStatusOf } from '@/lib/communities/invite-status';
 import { usePeopleCandidates } from '@/lib/communities/use-people-candidates';
 import { communityAccent } from '@/lib/communities/view';
+import { personNameOf } from '@/lib/discover/view';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -84,7 +85,7 @@ export default function CommunityInviteSheet({
   const row = (person: PersonSummary) => {
     const already = memberIds.has(person.id);
     const selected = chosen.has(person.id);
-    const name = person.displayName ?? person.username;
+    const name = personNameOf(person, person.username);
     return (
       <li key={person.id}>
         <button

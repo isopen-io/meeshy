@@ -49,6 +49,8 @@ public struct UserProfileSheet: View {
     @State var relationFailure: ProfileRelationMutation?
     /// Une demande est en route : un second appui ne repart pas, et la carte « Envoyée » attend son identifiant servi.
     @State var isSendingRequest = false
+    /// Le nom personnel que je lui donne (#21418) : il titre la fiche, le nom de profil passant dessous. Jamais pour moi.
+    @State var contactName: String?
 
     public let dependencies: UserProfileDependencies
 
@@ -229,7 +231,25 @@ public struct UserProfileSheet: View {
             guard let repainted = Self.repaintedProfile(loader.profile, with: event) else { return }
             loader.repaint(repainted)
         }
+        .task(id: resolvedUserId) {
+            resolveContactName()
+        }
+        .onReceive(dependencies.contactNames?.changes ?? Empty<Void, Never>().eraseToAnyPublisher()) { _ in
+            resolveContactName()
+        }
         .adaptiveWideSheet()
+    }
+
+    private func resolveContactName() {
+        contactName = Self.shownContactName(userId: resolvedUserId, isCurrentUser: isCurrentUser,
+                                            names: dependencies.contactNames)
+    }
+
+    /// Le nom personnel que la fiche titre : celui que l'app garde pour cette personne, rien pour ma propre fiche.
+    static func shownContactName(userId: String?, isCurrentUser: Bool,
+                                 names: (any ProfileContactNameProviding)?) -> String? {
+        guard !isCurrentUser, let userId else { return nil }
+        return ContactDisplayName.normalized(names?.contactName(for: userId) ?? "")
     }
 
     /// #9307 — la fiche OUVERTE d'un pair suit son renommage et sa nouvelle

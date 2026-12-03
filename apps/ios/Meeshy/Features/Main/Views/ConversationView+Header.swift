@@ -655,7 +655,7 @@ struct ConversationHeaderAvatarView: View {
 // MARK: - Le fond de la conversation, en type NOMINAL
 
 /// Le fond vit toute la vie de l'écran : c'est là qu'il écoute le pair d'un
-/// direct (#9359) et la bascule du chiffrement (#12522) — seule une annonce qui
+/// direct (#9359), le nom que je donne à la conversation (#21418) et la bascule du chiffrement (#12522) — seule une annonce qui
 /// CHANGE la conversation affichée écrit l'état —
 /// et l'accent personnel choisi ou rétabli (#10631), qui repeint le fil, ses
 /// bulles, son composeur et son en-tête sans relecture réseau. La traduction
@@ -681,6 +681,9 @@ struct ConversationBackgroundLayer: View {
         )
         .onReceive(MessageSocketManager.shared.userUpdated.receive(on: DispatchQueue.main)) { event in
             onRepaint { DirectPeerRepaint.repainted($0, by: event) }
+        }
+        .onReceive(MessageSocketManager.shared.userPreferencesConversationUpdated.receive(on: DispatchQueue.main)) { event in
+            onRepaint { ConversationNameRepaint.repainted($0, by: event) }
         }
         .onReceive(ConversationEncryptionChannel.shared.changed.receive(on: DispatchQueue.main)) { event in
             guard event.conversationId == conversationId else { return }

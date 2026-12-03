@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.ContactNameResult
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.MeeshyUser
 import org.junit.Test
 
 /**
@@ -131,5 +132,34 @@ class ContactNameTest {
         assertThat(ContactList.visible(friends, ContactFilter.All, "cooper")).hasSize(1)
         assertThat(ContactList.visible(friends, ContactFilter.All, "alice")).hasSize(1)
         assertThat(ContactList.visible(friends, ContactFilter.All, "zoe")).isEmpty()
+    }
+
+    @Test
+    fun `validating the dialogue writes only when the name really changes`() {
+        assertThat(ContactName.changes(current = null, input = "")).isFalse()
+        assertThat(ContactName.changes(current = null, input = "   ")).isFalse()
+        assertThat(ContactName.changes(current = "Maman", input = " Maman ")).isFalse()
+        assertThat(ContactName.changes(current = null, input = "Maman")).isTrue()
+        assertThat(ContactName.changes(current = "Maman", input = "Mamie")).isTrue()
+        assertThat(ContactName.changes(current = "Maman", input = "")).isTrue()
+        assertThat(ContactName.changes(current = "Maman", input = null)).isTrue()
+    }
+
+    @Test
+    fun `a profile card is titled by the contact name, else by the profile name`() {
+        val alice = MeeshyUser(id = "u1", username = "alice", displayName = "Alice Cooper")
+
+        assertThat(alice.copy(contactName = " Maman ").resolvedName).isEqualTo("Maman")
+        assertThat(alice.resolvedName).isEqualTo("Alice Cooper")
+        assertThat(alice.copy(contactName = "  ").resolvedName).isEqualTo("Alice Cooper")
+        assertThat(alice.copy(contactName = "Maman").effectiveDisplayName).isEqualTo("Alice Cooper")
+    }
+
+    @Test
+    fun `renaming a profile card changes only the contact name`() {
+        val alice = MeeshyUser(id = "u1", username = "alice", displayName = "Alice Cooper", bio = "hi")
+
+        assertThat(alice.withContactName(" Maman ")).isEqualTo(alice.copy(contactName = "Maman"))
+        assertThat(alice.copy(contactName = "Maman").withContactName("")).isEqualTo(alice)
     }
 }

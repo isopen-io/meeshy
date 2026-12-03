@@ -2,6 +2,7 @@ package me.meeshy.sdk.friend
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -478,5 +479,30 @@ class FriendRepositoryTest {
         coEvery { api.setContactName(any(), any()) } throws IOException("offline")
 
         assertThat(repo().setContactName("alice", "Maman")).isInstanceOf(NetworkResult.Failure::class.java)
+    }
+
+    @Test
+    fun `a name the gateway kept is announced with the person it names`() = runTest {
+        coEvery { api.setContactName("alice", ContactName.body("Maman")) } returns
+            ApiResponse(success = true, data = ContactNameResult(contactName = "Maman"))
+        val repository = repo()
+
+        repository.contactNames.test {
+            repository.setContactName("alice", "Maman")
+
+            assertThat(awaitItem()).isEqualTo(ContactNameResult(userId = "alice", contactName = "Maman"))
+        }
+    }
+
+    @Test
+    fun `a refused rename announces nothing`() = runTest {
+        coEvery { api.setContactName(any(), any()) } throws IOException("offline")
+        val repository = repo()
+
+        repository.contactNames.test {
+            repository.setContactName("alice", "Maman")
+
+            expectNoEvents()
+        }
     }
 }

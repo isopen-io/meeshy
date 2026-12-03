@@ -1,5 +1,8 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -9,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
@@ -85,6 +89,22 @@ class ContactNameRenameTest {
         }
 
         compose.onNodeWithTag(CONTACT_NAME_FIELD_TAG).performTextClearance()
+        compose.onNodeWithText(text(R.string.contacts_rename_save)).performClick()
+
+        assertThat(saved).containsExactly("")
+    }
+
+    @Test
+    fun `sans nom personnel, le champ est vide et le nom de profil s'y lit en filigrane`() {
+        val saved = mutableListOf<String>()
+        compose.setContent {
+            MeeshyTheme { ContactNameDialog(friend = friend(), onSave = { saved += it }, onDismiss = {}) }
+        }
+
+        compose.onNodeWithTag(CONTACT_NAME_FIELD_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        compose.onNodeWithText("Alice Cooper", useUnmergedTree = true).assertExists()
+
         compose.onNodeWithText(text(R.string.contacts_rename_save)).performClick()
 
         assertThat(saved).containsExactly("")

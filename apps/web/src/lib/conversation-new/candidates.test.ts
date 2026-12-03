@@ -102,3 +102,21 @@ describe('ce que l’écran propose pendant la frappe', () => {
     expect(view.others).toEqual([]);
   });
 });
+
+describe('le nom que je donne à un ami (#21417)', () => {
+  const tata: PersonSummary = { ...person('u-zoe'), contactName: 'Belle-sœur' };
+  const bare: PersonSummary = { ...person('u-emile'), contactName: null };
+
+  test('les amis se rangent par le nom AFFICHÉ : celui que je donne, sinon le nom de profil', () => {
+    const accepted = [friendship(ME, 'u-zoe', { ...PEOPLE, 'u-zoe': { ...PEOPLE['u-zoe'], contactName: 'Belle-sœur' } }), friendship(ME, 'u-emile', PEOPLE), friendship(ME, 'u-ada', PEOPLE)];
+    expect(ids(friendsOf({ accepted, viewerId: ME }))).toEqual(['u-ada', 'u-zoe', 'u-emile']);
+  });
+
+  test('la recherche trouve un ami par le nom que je lui donne, et toujours par son nom de profil ou son identifiant', () => {
+    const find = (query: string) => ids(candidatesFor({ friends: [tata, bare], query, searchResults: undefined, viewerId: ME }).friends);
+    expect(find('belle')).toEqual(['u-zoe']);
+    expect(find('martin')).toEqual(['u-zoe']);
+    expect(find('zoe')).toEqual(['u-zoe']);
+    expect(find('emi')).toEqual(['u-emile']);
+  });
+});

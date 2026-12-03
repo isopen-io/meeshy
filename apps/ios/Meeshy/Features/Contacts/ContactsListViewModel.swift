@@ -6,7 +6,10 @@ import MeeshyUI
 @MainActor
 final class ContactsListViewModel: ObservableObject {
     @Published var friends: [FriendRequestUser] = [] {
-        didSet { onlineCount = friends.filter { $0.isOnline == true }.count }
+        didSet {
+            onlineCount = friends.filter { $0.isOnline == true }.count
+            contactNames.adopt(friends)
+        }
     }
     /// Compte des amis `isOnline` pour la puce « En ligne » — dérivé une fois par
     /// changement de liste, pas à chaque rendu de la barre de filtres.
@@ -22,6 +25,8 @@ final class ContactsListViewModel: ObservableObject {
     private var lastObservedFriendIds: Set<String> = []
     private var reconcileTask: Task<Void, Never>?
     private var profileRepaintSubscription: AnyCancellable?
+    private let contactNames: ContactNameBook
+    private var contactNameSubscription: AnyCancellable?
     private let cacheKey = FriendshipCache.PersistenceKeys.friendsList
     /// Borne de sécurité : au-delà, on cesse de paginer plutôt que de suivre
     /// indéfiniment un `hasMore` qui ne retomberait jamais. Même sémantique
@@ -56,13 +61,22 @@ final class ContactsListViewModel: ObservableObject {
         friendService: FriendServiceProviding = FriendService.shared,
         currentUserId: String = AuthManager.shared.currentUser?.id ?? "",
         friendshipCache: FriendshipCache = .shared,
-        profileUpdates: AnyPublisher<UserUpdatedEvent, Never> = MessageSocketManager.shared.userUpdated.eraseToAnyPublisher()
+        profileUpdates: AnyPublisher<UserUpdatedEvent, Never> = MessageSocketManager.shared.userUpdated.eraseToAnyPublisher(),
+        contactNames: ContactNameBook? = nil
     ) {
         self.friendService = friendService
         self.currentUserId = currentUserId
         self.friendshipCache = friendshipCache
+        self.contactNames = contactNames ?? .shared
         observeFriendshipCache()
         observeProfileUpdates(profileUpdates)
+        observeContactNames()
+    }
+
+    /// Un ami renommé — d'ici ou depuis sa fiche — l'est sur sa ligne dans le même tour (#21418).
+    private func observeContactNames() {
+        contactNameSubscription = contactNames.renames
+            .sink { [weak self] change in self?.applyContactName(change.name, to: change.userId) }
     }
 
     /// #9307 — un ami renommé ou repeint l'est ici sans relecture. Le cache
@@ -220,30 +234,19 @@ final class ContactsListViewModel: ObservableObject {
 
     // MARK: - Nom personnel
 
-    /// Renomme un ami pour le lecteur seul (#21418). Une saisie vide, ou égale à son nom de
-    /// profil, vide le nom personnel : la ligne suit de nouveau le profil.
+    /// Renomme un ami pour le lecteur seul (#21418). Une saisie vide vide le nom personnel : la ligne suit de nouveau
+    /// le profil ; une saisie qui redit le nom personnel actuel n'envoie rien.
     /// La ligne change tout de suite ; le réseau confirme, ou elle revient à ce qu'elle était.
     /// - Returns: `false` quand le serveur a refusé et que la ligne est revenue en arrière.
     @discardableResult
     func renameFriend(userId: String, to input: String) async -> Bool {
-        guard let friend = friends.first(where: { $0.id == userId }) else { return true }
-        let previous = friend.contactName
-        let requested: String? = ContactDisplayName.normalized(input).flatMap { $0 == friend.name ? nil : $0 }
-        guard requested != ContactDisplayName.normalized(previous ?? "") else { return true }
-
-        applyContactName(requested, to: userId)
-        do {
-            let served = try await friendService.setContactName(userId: userId, name: requested)
-            if served != requested { applyContactName(served, to: userId) }
-            return true
-        } catch {
-            applyContactName(previous, to: userId)
-            return false
-        }
+        guard friends.contains(where: { $0.id == userId }) else { return true }
+        return await contactNames.rename(userId: userId, to: input)
     }
 
     private func applyContactName(_ name: String?, to userId: String) {
-        guard let index = friends.firstIndex(where: { $0.id == userId }) else { return }
+        guard let index = friends.firstIndex(where: { $0.id == userId }),
+              friends[index].contactName != name else { return }
         friends[index] = friends[index].withContactName(name)
         persistFriends()
     }

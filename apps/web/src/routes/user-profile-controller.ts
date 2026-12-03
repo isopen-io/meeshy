@@ -8,6 +8,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { createDirectConversation } from '@/lib/api/conversations';
 import {
   performBlock,
+  performRenameContact,
   performRespondToRequest,
   performSendRequest,
   performUnblock,
@@ -21,6 +22,7 @@ import { reportUser, type ReportReason } from '@/lib/api/reports';
 import { presenceStore } from '@/lib/api/presence-store';
 import { sessionStore } from '@/lib/api/session';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
+import { shownNameOf } from '@/lib/discover/view';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { KnownPerson } from '@/lib/profile/known-people';
@@ -191,7 +193,16 @@ export function useProfileController(username: string, language: InterfaceLangua
   const actions = actionsFor(relation);
 
   const shown = person ?? seed ?? undefined;
-  const name = shown?.displayName ?? shown?.username ?? `@${username}`;
+  const profileName = shown?.displayName ?? shown?.username ?? `@${username}`;
+  /* LE NOM QUE JE LUI DONNE TITRE SA FICHE (#21417) — `shownNameOf`, le site
+     unique. `undefined` = non servi (soi, ancien serveur, cache d'avant) :
+     rien à renommer. Ce qui PART vers un tiers (le profil envoyé) garde le
+     nom de profil : ce nom-là n'est servi qu'à moi. */
+  const contactName = person === undefined || view.data?.isSelf === true ? undefined : view.data?.contactName;
+  const name =
+    person === undefined
+      ? profileName
+      : (shownNameOf({ id: person.id, username: person.username, displayName: person.displayName, avatar: person.avatar, contactName: contactName ?? null }) ?? profileName);
   /* L'accent ne dépend que de l'identifiant (`authorAccentColor`) : connu par
      le cache, il est déjà le bon, et la bannière ne change pas de couleur à
      l'arrivée de la fiche. */
@@ -287,6 +298,13 @@ export function useProfileController(username: string, language: InterfaceLangua
     [busy, deps, pendingRequest, person, report],
   );
 
+  const personId = person?.id;
+  const onRename = useCallback(
+    (next: string | null): Promise<FriendActionOutcome> =>
+      personId === undefined ? Promise.resolve('failed') : performRenameContact({ userId: personId, name: next, deps }),
+    [deps, personId],
+  );
+
   /**
    * SIGNALER OUVRE UNE FEUILLE, IL N'ENVOIE PAS (#7187) — choisir un motif EST
    * la confirmation. L'issue `throttled` a son PROPRE message : dire « échoué »
@@ -318,6 +336,9 @@ export function useProfileController(username: string, language: InterfaceLangua
     stats,
     statsLoading,
     name,
+    profileName,
+    contactName,
+    onRename,
     accent,
     presence,
     relation,

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { fixtureSetContactName, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { HttpTransport } from '@/lib/api/http';
 import { handInviteStatus, inviteStatusOf, takeInviteStatus } from '@/lib/communities/invite-status';
@@ -97,3 +98,16 @@ describe('ce que la création remet au détail', () => {
   });
 });
 
+describe('le nom que je donne à un ami (#21417)', () => {
+  afterEach(() => resetFixtureFriendsForTests());
+
+  test('il se trouve par ce nom, et sa ligne comme sa pastille le portent', async () => {
+    fixtureSetContactName('u-bruno', 'Tonton Bruno');
+    const { host } = await mountHost();
+    typeInto(host.querySelector<HTMLInputElement>('[data-community-new-members-search]'), 'tonton');
+    await mounter.settle();
+    expect(candidate('u-bruno')?.textContent).toContain('Tonton Bruno');
+    await mounter.click(candidate('u-bruno'));
+    expect(chip('u-bruno')?.getAttribute('aria-label')).toBe('Retirer Tonton Bruno');
+  });
+});

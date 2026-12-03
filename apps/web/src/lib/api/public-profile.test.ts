@@ -130,6 +130,15 @@ describe('decodeServedRelation', () => {
 });
 
 describe('decodePublicProfileView', () => {
+  test('`contactName` — le nom que JE donne à la personne (#21417) — entre tel que servi ; absent, il reste absent', () => {
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, contactName: 'Tonton Kwame' })?.contactName).toBe('Tonton Kwame');
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, contactName: null })?.contactName).toBeNull();
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, contactName: '   ' })?.contactName).toBeNull();
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, contactName: 42 })?.contactName).toBeNull();
+    const old = decodePublicProfileView(WIRE_THIRD_PARTY);
+    expect(old !== null && 'contactName' in old).toBe(false);
+  });
+
   /**
    * **L'IDENTIFIANT DE LA DEMANDE VOYAGE AVEC LA RELATION** (#7122) — sans lui,
    * « Accepter » / « Refuser » / « Annuler » n'ont rien à envoyer à

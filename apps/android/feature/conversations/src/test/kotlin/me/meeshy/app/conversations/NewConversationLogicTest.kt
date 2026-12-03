@@ -3,6 +3,7 @@ package me.meeshy.app.conversations
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.CreationEncryptionMode
 import me.meeshy.sdk.model.CreationEncryptionUnavailability
+import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.directConversationRequest
 import me.meeshy.sdk.net.api.UserSearchResult
 import org.junit.Test
@@ -191,5 +192,20 @@ class NewConversationLogicTest {
         assertThat(NewConversationLogic.rowAccessibilityLabel(row, false, "Blocked", "online")).isEqualTo("Ann, @ann")
         assertThat(NewConversationLogic.rowAccessibilityLabel(row.copy(isBlocked = true), true, "Blocked", "online"))
             .isEqualTo("Ann, @ann, Blocked")
+    }
+
+    @Test
+    fun `a contact is offered under the name the reader gives them, else under their profile name`() {
+        val rows = NewConversationLogic.contactRows(
+            friends = listOf(
+                FriendRequestUser(id = "u1", username = "lea", displayName = "Léa Dupont", contactName = "Maman"),
+                FriendRequestUser(id = "u2", username = "carl", firstName = "Carl", lastName = "Roy"),
+                FriendRequestUser(id = "u3", username = "zed"),
+            ),
+            selectedIds = emptySet(),
+        )
+
+        assertThat(rows.map { it.displayName }).containsExactly("Maman", "Carl Roy", "zed").inOrder()
+        assertThat(rows.first().username).isEqualTo("lea")
     }
 }

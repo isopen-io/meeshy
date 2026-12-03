@@ -85,6 +85,8 @@ internal data class ProfileActionCallbacks(
     val onRaise: () -> Unit = {},
     /** Rétrograder d'un cran ou annuler le lien, après confirmation (#14910). */
     val onLower: () -> Unit = {},
+    /** Ouvrir « Renommer » (#21419) ; `null` quand la personne ne se renomme pas (soi, anonyme). */
+    val onRename: (() -> Unit)? = null,
 )
 
 /** Les blocages de réception que la fiche porte (#16643) : à qui, et ceux que le niveau d'outils servi ouvre au-delà du lien. */

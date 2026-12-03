@@ -55,6 +55,7 @@ import { BRAND, BRAND_FILL, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-
 export const ProfileHero = memo(function ProfileHero({
   profile,
   name,
+  profileName,
   accent,
   presence,
   mood,
@@ -62,6 +63,8 @@ export const ProfileHero = memo(function ProfileHero({
 }: {
   readonly profile: PublicProfile;
   readonly name: string;
+  /** Son nom de PROFIL, quand `name` est celui que je lui donne (#21417) : il reste lisible sous le titre. */
+  readonly profileName?: string | undefined;
   readonly accent: string;
   readonly presence: ProfilePresenceLine | null;
   /** L'humeur du moment, telle que le corpus servi la porte (#10528) —
@@ -130,6 +133,11 @@ export const ProfileHero = memo(function ProfileHero({
         <p className="max-w-full break-words text-screen font-bold" style={{ color: INK }}>
           {name}
         </p>
+        {profileName === undefined ? null : (
+          <p data-user-profile-name="" className="max-w-full break-words text-body" style={{ color: INK_2 }}>
+            {profileName}
+          </p>
+        )}
         {/* LE PSEUDO EST TEINTÉ PAR LA MARQUE, PAS PAR L'ACCENT — et c'est un
             écart ASSUMÉ avec iOS (`+Header.swift:134-137`). L'accent est
             DÉRIVÉ de l'identifiant (`authorAccentColor`) : il prend n'importe

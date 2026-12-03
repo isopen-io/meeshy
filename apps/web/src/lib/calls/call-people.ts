@@ -1,5 +1,6 @@
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { candidatesFor } from '@/lib/conversation-new/candidates';
+import { personNameOf } from '@/lib/discover/view';
 
 import type { DecodedPerson } from './call-decode';
 
@@ -19,4 +20,4 @@ export function invitableFriends(params: {
   return candidatesFor({ friends: open, query: params.query, searchResults: undefined, viewerId: null }).friends;
 }
 
-export const personOf = (person: PersonSummary): DecodedPerson => ({ userId: person.id, name: person.displayName ?? person.username, avatar: person.avatar });
+export const personOf = (person: PersonSummary): DecodedPerson => ({ userId: person.id, name: personNameOf(person, person.username), avatar: person.avatar });

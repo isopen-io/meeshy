@@ -13,6 +13,7 @@ import { sharedConversationsQueryKey } from '@/lib/api/shared-conversations';
 import { presenceStore } from '@/lib/api/presence-store';
 import { sessionStore } from '@/lib/api/session';
 import { appQueryClient } from '@/lib/api/query-client';
+import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { sendSheetStore } from '@/lib/send/send-sheet-store';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -701,3 +702,85 @@ describe('se connecter depuis une vitrine publique', () => {
     expect(nextOf(visitorSignInHref({ pathname: '//evil.example', search: '' }))).toBeNull();
   });
 });
+
+/**
+ * **RENOMMER DEPUIS LA FICHE** (#21417) — le nom que JE donne à la personne
+ * titre sa fiche, son nom de profil reste lisible dessous, et « Renommer »
+ * ouvre la même modale que « Mes cercles ».
+ */
+describe('le nom que je donne à la personne', () => {
+  const hero = (el: Element) => text(el.querySelector('[data-user-hero] p'));
+  const profileName = (el: Element) => el.querySelector('[data-user-profile-name]');
+  const openRename = async (el: Element) => {
+    act(() => (el.querySelector('[data-profile-rename]') as HTMLButtonElement).click());
+    await settle();
+    return document.querySelector<HTMLInputElement>('[data-contact-rename-dialog] input');
+  };
+  const validate = async (input: HTMLInputElement | null, value: string) => {
+    act(() => {
+      if (input === null) return;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      document.querySelector('[data-contact-rename-dialog] form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await settle();
+    await settle();
+  };
+
+  test('« Renommer » s’offre sur la fiche d’un autre ; le champ s’ouvre vide, le nom de profil en indice', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('bruno.laurent', 'actions');
+    expect(hero(el)).toBe('Bruno Laurent');
+    expect(profileName(el)).toBeNull();
+    expect(text(el.querySelector('[data-profile-rename]'))).toBe('Renommer');
+    const input = await openRename(el);
+    expect(input?.value).toBe('');
+    expect(input?.placeholder).toBe('Bruno Laurent');
+  });
+
+  test('le nom saisi titre la fiche AU GESTE, le nom de profil se lit dessous ; vidé, le nom de profil revient', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('bruno.laurent', 'actions');
+    await validate(await openRename(el), '  Tonton Bruno ');
+    expect(document.querySelector('[data-contact-rename-dialog]')).toBeNull();
+    expect(hero(el)).toBe('Tonton Bruno');
+    expect(text(el.querySelector('h1'))).toBe('Tonton Bruno');
+    expect(text(profileName(el))).toBe('Bruno Laurent');
+    expect(text(el.querySelector('[data-user-hero]'))).toContain('@bruno.laurent');
+
+    const input = await openRename(el);
+    expect(input?.value).toBe('Tonton Bruno');
+    await validate(input, '');
+    expect(hero(el)).toBe('Bruno Laurent');
+    expect(profileName(el)).toBeNull();
+  });
+
+  test('le nom donné survit à la relecture de la fiche', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('bruno.laurent', 'actions');
+    await validate(await openRename(el), 'Tonton Bruno');
+    act(() => mounted?.root.unmount());
+    mounted?.container.remove();
+    appQueryClient.clear();
+    const again = await mount('bruno.laurent');
+    expect(hero(again)).toBe('Tonton Bruno');
+  });
+
+  test('hors ligne, rien ne change et la fiche le dit', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('bruno.laurent', 'actions');
+    await act(async () => setOnline(false));
+    await validate(await openRename(el), 'Tonton Bruno');
+    expect(hero(el)).toBe('Bruno Laurent');
+    expect(text(el.querySelector('[data-profile-rename-notice]'))).toBe('Tu es hors ligne. Le nom n’a pas changé.');
+  });
+
+  test('sur SA PROPRE fiche, rien à renommer', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('vous', 'actions');
+    expect(el.querySelector('[data-profile-rename]')).toBeNull();
+  });
+});
+

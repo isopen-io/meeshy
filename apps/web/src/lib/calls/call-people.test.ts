@@ -33,3 +33,10 @@ describe('qui l’on peut ajouter à un appel', () => {
     expect(personOf(person('u-x', null, 'xavier'))).toEqual({ userId: 'u-x', name: 'xavier', avatar: null });
   });
 });
+
+describe('le nom que je donne à un ami (#21417)', () => {
+  test('la personne à ajouter porte le nom que je lui donne', () => {
+    expect(personOf({ ...person('u-bruno', 'Bruno'), contactName: 'Tonton Bruno' }).name).toBe('Tonton Bruno');
+    expect(personOf({ ...person('u-bruno', 'Bruno'), contactName: null }).name).toBe('Bruno');
+  });
+});

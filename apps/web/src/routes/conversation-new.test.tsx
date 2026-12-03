@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { fixtureSetContactName, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
+import { friendRequestsQueryKey } from '@/lib/api/friend-requests';
 import { appQueryClient } from '@/lib/api/query-client';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -338,5 +340,27 @@ describe('la photo des personnes (#6975)', () => {
     const chip = chosen(el);
     expect(chip).not.toBeNull();
     expect(chip?.querySelector('.avatar-root img')).not.toBeNull();
+  });
+});
+
+describe('le nom que je donne à un ami (#21417)', () => {
+  const renamed = async () => {
+    fixtureSetContactName('u-bruno', 'Tonton Bruno');
+    appQueryClient.removeQueries({ queryKey: friendRequestsQueryKey('accepted') });
+    return mount();
+  };
+  afterEach(() => {
+    resetFixtureFriendsForTests();
+    appQueryClient.removeQueries({ queryKey: friendRequestsQueryKey('accepted') });
+  });
+
+  test('sa ligne, puis sa chip de groupe, se lisent sous ce nom', async () => {
+    const el = await renamed();
+    const row = people(el).find((candidate) => candidate.getAttribute('data-person') === 'u-bruno');
+    expect(text(row)).toContain('Tonton Bruno');
+    expect(text(row)).not.toContain('Bruno Laurent');
+    await click(groupToggle(el));
+    await click(people(el).find((candidate) => candidate.getAttribute('data-person') === 'u-bruno'));
+    expect(text(chosen(el))).toContain('Tonton Bruno');
   });
 });

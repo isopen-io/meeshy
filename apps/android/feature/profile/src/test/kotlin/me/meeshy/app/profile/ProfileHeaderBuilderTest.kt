@@ -283,4 +283,22 @@ class ProfileHeaderBuilderTest {
         assertThat(ProfileHeaderBuilder.build(user(createdAt = "not-a-date"), now).memberSinceEpochMillis)
             .isNull()
     }
+
+    // ---- contact name (#21419) -------------------------------------------
+
+    @Test
+    fun `the personal name the reader gave titles the header, the profile name stays readable under it`() {
+        val header = ProfileHeaderBuilder.build(user(displayName = "Alice A.").copy(contactName = " Maman "), now)
+
+        assertThat(header.displayName).isEqualTo("Maman")
+        assertThat(header.profileName).isEqualTo("Alice A.")
+        assertThat(header.handle).isEqualTo("@alice")
+    }
+
+    @Test
+    fun `without a personal name, or with the very name of the profile, no second name line is shown`() {
+        assertThat(ProfileHeaderBuilder.build(user(displayName = "Alice A."), now).profileName).isNull()
+        assertThat(ProfileHeaderBuilder.build(user(displayName = "Alice A.").copy(contactName = "  "), now).profileName).isNull()
+        assertThat(ProfileHeaderBuilder.build(user(displayName = "Alice A.").copy(contactName = "Alice A."), now).profileName).isNull()
+    }
 }

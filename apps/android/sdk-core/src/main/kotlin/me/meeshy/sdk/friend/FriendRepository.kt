@@ -26,6 +26,9 @@ import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.encodeToString
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,12 +71,22 @@ class FriendRepository @Inject constructor(
             )
         }
 
+    private val _contactNames = MutableSharedFlow<ContactNameResult>(extraBufferCapacity = CONTACT_NAME_BUFFER)
+
+    /**
+     * Chaque nom personnel que la passerelle vient de garder, d'où que parte le geste (carnet,
+     * fiche) : une surface qui montre déjà la personne se repeint sans relire le carnet.
+     */
+    val contactNames: SharedFlow<ContactNameResult> = _contactNames.asSharedFlow()
+
     /**
      * Le nom personnel que le lecteur donne à [userId] (#21419) : un texte le change, `null` ou
-     * un texte vide le retire (le nom de profil revient). Rend le nom que la passerelle a gardé.
+     * un texte vide le retire (le nom de profil revient). Rend le nom que la passerelle a gardé,
+     * et l'annonce sur [contactNames].
      */
     suspend fun setContactName(userId: String, name: String?): NetworkResult<ContactNameResult> =
         apiCall { friendApi.setContactName(userId, ContactName.body(name)) }
+            .also { if (it is NetworkResult.Success) _contactNames.tryEmit(it.data.copy(userId = userId)) }
 
     /**
      * Queues a friend-request send durably (ARCHITECTURE.md §5; ADR-006) instead
@@ -304,6 +317,7 @@ class FriendRepository @Inject constructor(
         /** Rows asked per page of the Requests tab. */
         const val PENDING_PAGE_SIZE: Int = 30
 
+        private const val CONTACT_NAME_BUFFER = 8
         private const val STATUS_ACCEPTED = "accepted"
         private const val STATUS_REJECTED = "rejected"
         private const val STATUS_PENDING = "pending"

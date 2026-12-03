@@ -62,6 +62,37 @@ final class PeerRepaintOpenSurfacesTests: XCTestCase {
         XCTAssertNil(DirectPeerRepaint.repainted(nil, by: try renamedBob()))
     }
 
+    // MARK: - Nom que je donne à la conversation (#21418)
+
+    private func preferences(customName: String?, conversationId: String = "d1",
+                             reset: Bool = false) throws -> UserPreferencesConversationUpdatedSocketEvent {
+        let name = customName.map { #""\#($0)""# } ?? "null"
+        let served = #"{"isPinned":false,"isMuted":false,"mentionsOnly":false,"isArchived":false,"tags":[],"customName":\#(name),"readingMode":"auto"}"#
+        let json = #"{"userId":"u-me","conversationId":"\#(conversationId)","version":2,"reset":\#(reset),"preferences":\#(reset ? "null" : served)}"#
+        return try JSONDecoder().decode(UserPreferencesConversationUpdatedSocketEvent.self, from: Data(json.utf8))
+    }
+
+    func test_nameRepaint_renamedPeer_titlesTheOpenConversation() throws {
+        let live = try XCTUnwrap(ConversationNameRepaint.repainted(direct(), by: try preferences(customName: "Mon frère")))
+        XCTAssertEqual(live.displayName, "Mon frère", "le titre de l'en-tête lit ce nom")
+        XCTAssertEqual(live.title, "Bob", "le nom de profil reste dessous")
+    }
+
+    func test_nameRepaint_nameClearedOrReset_fallsBackToTheProfileName() throws {
+        let named = try XCTUnwrap(ConversationNameRepaint.repainted(direct(), by: try preferences(customName: "Mon frère")))
+        let cleared = try XCTUnwrap(ConversationNameRepaint.repainted(named, by: try preferences(customName: nil)))
+        XCTAssertEqual(cleared.displayName, "Bob")
+        let reset = try XCTUnwrap(ConversationNameRepaint.repainted(named, by: try preferences(customName: nil, reset: true)))
+        XCTAssertEqual(reset.displayName, "Bob")
+    }
+
+    func test_nameRepaint_anotherConversationOrSameName_writesNothing() throws {
+        XCTAssertNil(ConversationNameRepaint.repainted(direct(), by: try preferences(customName: "Mon frère", conversationId: "d2")))
+        XCTAssertNil(ConversationNameRepaint.repainted(direct(), by: try preferences(customName: nil)),
+                     "une annonce qui ne change pas le nom ne redessine pas l'écran")
+        XCTAssertNil(ConversationNameRepaint.repainted(nil, by: try preferences(customName: "Mon frère")))
+    }
+
     // MARK: - Fiche d'un participant
 
     /// Décodée comme la passerelle la sert : l'initialiseur du modèle est

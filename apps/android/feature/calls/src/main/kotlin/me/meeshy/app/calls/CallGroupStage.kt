@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.camera.CallCameraZoom
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.call.CallInvitedUser
 import me.meeshy.sdk.model.call.GroupStageTapOutcome
 import me.meeshy.sdk.model.call.GroupStageTapRule
@@ -357,7 +358,7 @@ internal fun CallAddPeopleSheet(
 
 @Composable
 private fun CallInviteRow(friend: FriendRequestUser, onClick: () -> Unit) {
-    val name = friend.displayName?.takeIf { it.isNotBlank() } ?: friend.username
+    val name = friend.resolvedName
     Row(
         modifier = Modifier
             .fillMaxWidth()

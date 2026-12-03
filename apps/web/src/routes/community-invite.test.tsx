@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { QueryClient, type InfiniteData } from '@tanstack/react-query';
 
 import { fixtureCommunity } from '@/lib/api/fixtures-communities';
+import { fixtureSetContactName, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { communityMembersQueryKey, type CommunityMember, type CommunityMemberPage } from '@/lib/api/community-members';
 import type { HttpTransport } from '@/lib/api/http';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -79,5 +80,16 @@ describe('CommunityInviteSheet', () => {
     await mounter.settle();
     expect(rows().map((member) => member.userId)).toEqual(['u-bruno']);
     expect(done).toEqual(['1 personne a rejoint la communauté.']);
+  });
+});
+
+describe('le nom que je donne à un ami (#21417)', () => {
+  afterEach(() => resetFixtureFriendsForTests());
+
+  test('sa ligne se lit sous ce nom', async () => {
+    fixtureSetContactName('u-bruno', 'Tonton Bruno');
+    await mountSheet({ members: [] });
+    expect(candidate('u-bruno')?.textContent).toContain('Tonton Bruno');
+    expect(candidate('u-bruno')?.textContent).not.toContain('Bruno Laurent');
   });
 });

@@ -137,6 +137,13 @@ export type PublicProfileView = {
   /** `null` = le serveur n'a rien servi (non-ami, présence masquée, passerelle
    * plus ancienne) : la fiche ne peint alors ni pastille ni date. */
   readonly presence: ServedPresence | null;
+  /**
+   * **LE NOM QUE JE DONNE À CETTE PERSONNE** (#21417) — servi avec
+   * `expand=relation`, à moi seul. `null` = je ne lui en donne pas (ou c'est
+   * moi) ; ABSENT = une passerelle ou un cache d'avant : la fiche n'offre
+   * alors pas « Renommer », elle ne devine rien.
+   */
+  readonly contactName?: string | null;
 };
 
 export type ServedPresence = {
@@ -241,6 +248,7 @@ export function decodePublicProfileView(raw: unknown): PublicProfileView | null 
        dans le vide. `null` ⇒ le geste n'est pas offert, il n'est pas grisé. */
     relationRequestId: typeof wire.relationRequestId === 'string' ? textOrNull(wire.relationRequestId) : null,
     presence: decodeServedPresence(wire),
+    ...('contactName' in wire ? { contactName: typeof wire.contactName === 'string' ? textOrNull(wire.contactName) : null } : {}),
   };
 }
 

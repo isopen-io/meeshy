@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.CreationEncryptionMode
 import me.meeshy.sdk.model.CreationEncryptionOffer
 import me.meeshy.sdk.model.DIRECT_CONVERSATION_TYPE
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.sdk.model.directConversationRequest
 import me.meeshy.sdk.net.api.UserSearchResult
@@ -143,7 +144,8 @@ object NewConversationLogic {
 
     /**
      * The « Your contacts » rows the picker opens on (iOS `NewConversationView.contactsSection`):
-     * the accepted friends, in the roster's order, the signed-in user never offered.
+     * the accepted friends, in the roster's order, the signed-in user never offered. Each is named as
+     * the reader names them (`resolvedName`, #21419).
      */
     fun contactRows(
         friends: List<FriendRequestUser>,
@@ -155,9 +157,7 @@ object NewConversationLogic {
         .map { friend ->
             SelectableUser(
                 id = friend.id,
-                displayName = friend.displayName?.takeIf { it.isNotBlank() }
-                    ?: listOfNotNull(friend.firstName, friend.lastName).joinToString(" ").takeIf { it.isNotBlank() }
-                    ?: friend.username,
+                displayName = friend.resolvedName,
                 username = friend.username,
                 avatarUrl = friend.avatar,
                 isOnline = friend.isOnline == true,

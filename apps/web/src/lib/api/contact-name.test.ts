@@ -5,6 +5,7 @@ import { CONTACT_NAME_MAX, cleanContactName } from './contact-name';
 import { performRenameContact, type FriendActionDeps } from './friend-actions';
 import { friendRequestsQueryKey, type FriendRequestBucket, type FriendRequestRecord, type FriendRequestsData, type PersonSummary } from './friend-requests';
 import { createHttpTransport } from './http';
+import { publicProfileQueryKey, type PublicProfileView } from './public-profile';
 
 const ada: PersonSummary = { id: 'u-ada', username: 'ada', displayName: 'Ada Lovelace', avatar: null, contactName: null };
 const grace: PersonSummary = { id: 'u-grace', username: 'grace', displayName: 'Grace Hopper', avatar: null, contactName: 'Mamie Grace' };
@@ -136,3 +137,43 @@ describe('renommer un ami', () => {
     expect(h.calls).toHaveLength(1);
   });
 });
+
+describe('renommer depuis la fiche', () => {
+  const fiche = (contactName: string | null): PublicProfileView => ({
+    profile: { id: 'u-grace', username: 'grace', displayName: 'Grace Hopper', avatar: null, banner: null, bio: null, createdAt: null },
+    stats: null,
+    relation: 'friend',
+    isSelf: false,
+    blockedByViewer: false,
+    relationRequestId: null,
+    presence: null,
+    contactName,
+  });
+  const ficheName = (h: ReturnType<typeof harness>, handle: string) => h.queryClient.getQueryData<PublicProfileView>(publicProfileQueryKey(handle))?.contactName;
+
+  test('chaque fiche en cache de la personne porte le nom AU GESTE — par pseudo comme par identifiant — et pas celle d’un autre', async () => {
+    const h = harness(ok({ userId: 'u-grace', contactName: 'Amiral' }));
+    h.queryClient.setQueryData(publicProfileQueryKey('grace'), fiche('Mamie Grace'));
+    h.queryClient.setQueryData(publicProfileQueryKey('u-grace'), fiche('Mamie Grace'));
+    h.queryClient.setQueryData(publicProfileQueryKey('ada'), { ...fiche(null), profile: { ...fiche(null).profile, id: 'u-ada', username: 'ada' } });
+
+    const outcome = performRenameContact({ userId: 'u-grace', name: 'Amiral', deps: h.deps });
+    expect(ficheName(h, 'grace')).toBe('Amiral');
+    expect(ficheName(h, 'u-grace')).toBe('Amiral');
+    expect(ficheName(h, 'ada')).toBeNull();
+    h.release();
+    expect(await outcome).toBe('done');
+    expect(ficheName(h, 'grace')).toBe('Amiral');
+  });
+
+  test('un refus REND à la fiche le nom d’avant', async () => {
+    const h = harness(refused);
+    h.queryClient.setQueryData(publicProfileQueryKey('grace'), fiche('Mamie Grace'));
+    const outcome = performRenameContact({ userId: 'u-grace', name: null, deps: h.deps });
+    expect(ficheName(h, 'grace')).toBeNull();
+    h.release();
+    expect(await outcome).toBe('failed');
+    expect(ficheName(h, 'grace')).toBe('Mamie Grace');
+  });
+});
+

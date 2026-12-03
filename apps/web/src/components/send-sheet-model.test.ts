@@ -276,3 +276,16 @@ describe('statusViewOf — le refus du serveur est une explication', () => {
     expect(refused('autre chose')).toEqual({ tone: 'failed', label: 'sendSheet.failure.refused', retry: true });
   });
 });
+
+describe('le nom que je donne à un ami (#21417)', () => {
+  test('un ami sans conversation se lit sous le nom que je lui donne', () => {
+    const rows = recipientRows({
+      conversations: [],
+      friends: [{ ...person('u-noah', 'Noah'), contactName: 'Petit frère' }, { ...person('u-lea', 'Léa'), contactName: null }],
+      searchResults: undefined,
+      viewerId: VIEWER,
+      query: '',
+    });
+    expect(rows.people.map((row) => row.label)).toEqual(['Petit frère', 'Léa']);
+  });
+});

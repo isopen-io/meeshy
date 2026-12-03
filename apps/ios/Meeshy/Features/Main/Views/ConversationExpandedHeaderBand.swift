@@ -507,6 +507,25 @@ enum DirectPeerRepaint {
     }
 }
 
+/// **L'en-tête d'une conversation ouverte suit le nom que je lui donne** (#21418).
+///
+/// Renommer une personne fait suivre son tête-à-tête : la passerelle écrit le nom de la conversation et l'annonce par
+/// `user:preferences-updated`. La liste le prend par le store ; la conversation de l'écran est une valeur figée, et
+/// c'est ici qu'elle prend le nom annoncé — rien d'autre de la charge.
+enum ConversationNameRepaint {
+
+    /// `nil` quand l'annonce vise une autre conversation, ou ne change pas le nom affiché.
+    static func repainted(_ displayed: Conversation?,
+                          by event: UserPreferencesConversationUpdatedSocketEvent) -> Conversation? {
+        guard var repainted = displayed, repainted.id == event.conversationId,
+              event.reset || event.preferences != nil else { return nil }
+        let name = event.reset ? nil : event.preferences?.customName
+        guard name != repainted.userState.customName else { return nil }
+        repainted.userState.customName = name
+        return repainted
+    }
+}
+
 private extension ConversationEncryptionBadge {
     /// Le libellé du catalogue de l'application, une clé LITTÉRALE par régime.
     var localizedLabel: String {

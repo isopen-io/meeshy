@@ -69,6 +69,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.profile.ProfileBanner as SharedProfileBanner
 
 internal const val PROFILE_HEADER_IDENTITY_TAG = "profile-header-identity"
+internal const val PROFILE_HEADER_PROFILE_NAME_TAG = "profile-header-profile-name"
 
 /** Le chevauchement de l'avatar sur la bannière (`padding(.top, -40)` iOS). */
 private val AVATAR_OVERLAP = 40.dp
@@ -191,6 +192,15 @@ internal fun ProfileCollapsibleHeader(
                 color = MeeshyTheme.tokens.textPrimary,
                 textAlign = TextAlign.Center,
             )
+            header.profileName?.let { profileName ->
+                Text(
+                    text = profileName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MeeshyTheme.tokens.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag(PROFILE_HEADER_PROFILE_NAME_TAG),
+                )
+            }
             ProfileHandleLine(handle = header.handle, accent = accent, line = signs.presenceLine)
         }
     }
