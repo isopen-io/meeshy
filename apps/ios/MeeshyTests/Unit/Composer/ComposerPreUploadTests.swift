@@ -106,7 +106,9 @@ final class ComposerPreUploadTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift")
-        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        let updateURL = url.deletingLastPathComponent().appendingPathComponent("StoryViewModel+PublicationUpdate.swift")
+        let code = AppSourceGuard.stripComments(
+            try String(contentsOf: url, encoding: .utf8) + String(contentsOf: updateURL, encoding: .utf8))
             .components(separatedBy: .whitespacesAndNewlines).joined()
         XCTAssertTrue(code.contains("whereStoryPublicationLookBake.needsUpload(mediaObjects[i])"),
                       "c'est cette clause, et elle seule, qui rend le repli automatique")
