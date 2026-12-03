@@ -163,6 +163,9 @@ function makePrisma(overrides: {
     userContact: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
+    contactAlias: {
+      deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+    },
     contactJoinNotice: {
       findMany: jest.fn<any>().mockResolvedValue([]),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
