@@ -119,7 +119,6 @@ final class MessageAuthorRingTests: XCTestCase {
     private static let avatarsWithoutRing: [String: (count: Int, reason: String)] = [
         "Bring/BringRingView.swift": (1, "Bring qui sonne — `bring:ring` et le push ne portent que l'identifiant, ni nom ni contour (#10957)"),
         "Contacts/BlockedTab.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
-        "Contacts/FriendSuggestionCard.swift": (1, "suggestion d'ami — `FriendSuggestion` servie ne porte pas le contour (#21314, #10957)"),
         "Settings/Views/BlockedUsersView.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
         "Contacts/CallDetailSheet.swift": (2, "journal d'appel — la charge de l'appel ne sert pas le contour (#10957)"),
         "Contacts/CallLinkConfirmation.swift": (1, "lien d'appel — la cible résolue ne sert pas le contour (#10957)"),
