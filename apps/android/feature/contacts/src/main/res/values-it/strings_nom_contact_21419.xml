@@ -3,7 +3,6 @@
     <string name="contacts_rename_action">Rinomina</string>
     <string name="contacts_rename_title">Rinomina contatto</string>
     <string name="contacts_rename_field">Nome</string>
-    <string name="contacts_rename_hint">Lascia il campo vuoto per tornare al nome del profilo.</string>
     <string name="contacts_rename_save">Salva</string>
     <string name="contacts_rename_cancel">Annulla</string>
     <string name="contacts_rename_failed">Impossibile salvare il nome.</string>

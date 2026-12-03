@@ -114828,43 +114828,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هذا الاسم لا يراه أحد غيرك. اترك الحقل فارغًا للعودة إلى اسم ملفه الشخصي."
+            "value": "يظهر لك وحدك. اتركه فارغًا لعرض اسم ملفه الشخصي."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diesen Namen siehst nur du. Lass das Feld leer, um wieder den Profilnamen zu sehen."
+            "value": "Nur du siehst ihn. Leer lassen zeigt wieder den Profilnamen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only you can see this name. Leave the field empty to go back to their profile name."
+            "value": "Only you see it. Leave it empty to show the profile name."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo tú ves este nombre. Deja el campo vacío para volver a su nombre de perfil."
+            "value": "Solo tú lo ves. Déjalo vacío para ver el nombre de perfil."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce nom n'est visible que par toi. Laisse le champ vide pour retrouver son nom de profil."
+            "value": "Toi seul le vois. Laisse vide pour afficher le nom de profil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo nome lo vedi solo tu. Lascia il campo vuoto per tornare al suo nome del profilo."
+            "value": "Lo vedi solo tu. Lascia vuoto per mostrare il nome del profilo."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só você vê este nome. Deixe o campo vazio para voltar ao nome de perfil."
+            "value": "Só você vê. Deixe vazio para mostrar o nome de perfil."
           }
         }
       }

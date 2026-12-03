@@ -43,7 +43,6 @@ internal fun ContactNameDialog(
                 singleLine = true,
                 label = { Text(stringResource(R.string.contacts_rename_field)) },
                 placeholder = { Text(profileName) },
-                supportingText = { Text(stringResource(R.string.contacts_rename_hint)) },
                 modifier = Modifier.testTag(CONTACT_NAME_FIELD_TAG),
             )
         },
