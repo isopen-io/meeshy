@@ -128,7 +128,7 @@ struct UnifiedMapZoneSheet: View {
                     avatar: {
                         MeeshyAvatar(name: row.name, context: .custom(44),
                                      accentColor: DynamicColorGenerator.colorForName(row.name),
-                                     avatarURL: row.avatarURL)
+                                     avatarURL: row.avatarURL, presenceState: row.presence)
                     },
                     trailing: { EmptyView() }
                 )
