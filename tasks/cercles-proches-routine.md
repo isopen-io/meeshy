@@ -2816,3 +2816,13 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   ne relance pas la story, même un instant (harnais qui bascule vraiment `paused`, rouge sur la version à deux gels),
   et deux voix chevauchées ne la relancent qu'à la fin de la dernière ; plus un témoin de comportement sur la route
   entière (`story-languages.test.tsx` : la story se fige pendant `mediaCoordinator.interrupt()` et repart).
+
+## 2026-12-04 — réveil de 17 h 13 UTC : #21451 (témoins du gel de story pendant la voix d'un talkie) menée à la fusion
+
+- Reprise : trois PR de la routine ouvertes (#21451, #21443, #21434), aucune touchée depuis près d'une heure. #21434 a
+  déjà sa CI lancée par un autre réveil ; #21451 avait la sienne (`ci.yml` 47344324731 sur 57b34217d) verte sur tous
+  les jobs sauf « Cadres de gloire · empiètement », encore en file, sans lien avec le lot. Ce réveil prend #21451.
+- `dev` (57faa96c8, iOS des communautés seulement) fusionnée sans conflit. Gates rejoués sur l'arbre fusionné :
+  `src/lib/view` + `src/lib/talkie` + les deux fichiers du lot, 4 694/4 694 verts ; `tsc` web 0.
+- Prochain lot : mener #21434 et #21443 à la fusion quand leur CI répond, puis #21442, sinon le jalon 2 (position
+  temporaire #14109).
