@@ -1327,6 +1327,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `CommunitySettingsViewModelTests` (+4), `CommunityDetailViewModelTests` (+2). iOS ne compile pas en conteneur : preuve par la CI de la PR #21437. Gardes de texte iOS vertes (house rules, cohésion, inscription des tests, couleur d'accent).
 - Constat en passant, porté sur #20683 : aucun client (web, iOS, Android) n'envoie `communityId` à la création d'une publication — l'onglet Publications ne peut se remplir que par la passerelle ; « publier dans une communauté » est la feature manquante, avant le direct.
 
+## 2026-12-04 — réveil 13:01 UTC (reprise automatique après l'erreur d'API du 2026-12-01)
+
+- Début du run : aucune PR de la routine ouverte au relevé ; #19343 réservée ailleurs, #19811 et #20854 attendent une décision du porteur. Trois runs parallèles ouverts depuis (#21436, #21437, #21445) : aucun ne touche la passerelle.
+- Lot : #19497, partie communautés (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule. La partie liens de suivi (`dailyClicks`, `countryCount`) reste ouverte sur l'issue.
+- Constat : `APICommunityMini` (SDK iOS) EXIGE `isActive` et `createdAt`, que `GET /communities/mine` ne servait pas — la famille « Communauté » de « Liens créés » ne se décodait jamais.
+- `GET /communities/mine` sert `isActive`, `createdAt`, `memberCount` (effectif ACTIF, un seul `groupBy` pour la page) et, sur une ligne d'intendant (admin, modérateur) seulement, `memberPreviews` : au plus trois membres actifs les plus récents, `{ id, name, avatar }`. Un simple membre n'en reçoit aucun et la route ne les lit pas. Site : `routes/communities/mine-faces.ts`.
+- Témoins : `mine-faces-19497.test.ts` (6) ; rouges prouvés : 5 avant le code, 1 sous mutation du filtre d'intendant, 1 sous mutation du filtre `isActive`. Cinq doubles Prisma reçoivent `groupBy`.
+- Revue adversariale non lancée : aucune garde changée ; le lecteur est membre actif de chaque communauté listée et la liste des membres lui est déjà lisible.
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/security`, `route-manifest`, `src/routes/__tests__`, `src/__tests__/unit/routes`, `src/__tests__/*.test.ts` : 1 173 suites, 16 704 témoins verts.
+- Fin du run (18:55 UTC) : PR #21447 ouverte, **non fusionnée**. Dispatch `ci.yml` 47375515061 sur `448eda2a1` : tout vert sauf « Tests · web » (200 rouges, rejoué une fois, même verdict) — la cascade du témoin `top-band-hold.test.tsx` (#21465, #21472), rouge aussi sur `dev` (`23019f832`, run 47367891011) ; la PR ne touche aucun fichier web. En local (bun 1.4.4, sans couverture), la suite web entière passe ce témoin. Prochain run : fusionner `dev` dès que #21472 est réparée, relancer la CI, fusionner.
 ## 2026-12-04 — réveil 11:37 UTC (repris à 13:05 après une limite d'usage, quatrième fil)
 
 - Début du run : aucune PR de la routine ouverte. #19343 (deux branches) et #20683 réservés par des fils parallèles : cédés.
