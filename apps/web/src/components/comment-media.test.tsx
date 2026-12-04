@@ -128,7 +128,7 @@ describe('CommentMedia — une photo ou une vidéo s’ouvre en plein écran (#1
 });
 
 describe('CommentMediaViewer — « Imager » compose la pièce et referme la couche (#13881)', () => {
-  test('« … » offre Partager et Imager ; Imager ouvre l’ATELIER DE CARTE avec CETTE pièce et ferme la visionneuse (#16393)', async () => {
+  test('le rail offre Imager et Partager, une fois chacun, sans menu « … » ; Imager ouvre l’ATELIER DE CARTE avec CETTE pièce et ferme la visionneuse (#16393, #21530)', async () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -151,13 +151,11 @@ describe('CommentMediaViewer — « Imager » compose la pièce et referme la co
       );
     });
     await settle();
+    expect(document.querySelector('[data-media-viewer] [data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
+    const keys = Array.from(document.querySelectorAll('[data-media-viewer] [data-viewer-rail] [data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'));
+    expect(keys).toEqual(['imager', 'share']);
     act(() => {
-      document.querySelector<HTMLButtonElement>('[data-media-viewer] [data-viewer-menu-button]')!.click();
-    });
-    const keys = Array.from(document.querySelectorAll('[data-media-viewer] [role="menuitem"]')).map((el) => el.getAttribute('data-viewer-menu-item'));
-    expect(keys).toEqual(['share', 'imager']);
-    act(() => {
-      document.querySelector<HTMLElement>('[data-viewer-menu-item="imager"]')!.click();
+      document.querySelector<HTMLElement>('[data-media-viewer] [data-viewer-action="imager"]')!.click();
     });
     await settle();
     expect(closed).toBe(1);

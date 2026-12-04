@@ -26,16 +26,19 @@ import { ViewerMenu, ViewerReactionTray } from './viewer-chrome-menu';
  * action (`mediaPageOffers`) : une visionneuse ouverte depuis l'écran des
  * médias sur une pièce protégée n'en paie rien.
  *
- * Disposition demandée par le porteur le 2026-10-23 (#12424, jumelles iOS
- * #12420 et #12421) : le rail vertical à droite de la légende porte, de haut
+ * UNE ACTION N'EST DITE QU'UNE FOIS (#21530, directive porteur du 2026-12-04,
+ * qui supplante le doublon voulu par #12424). Le rail vertical porte, de haut
  * en bas et dans l'ordre d'iOS (`cadreActionColumn`), Réagir · Répondre ·
- * Créer avec ce média · Imager (#16333) · Enregistrer · Transférer, 40 de verre dans 44 de cible
- * (`viewer-chrome.tsx`, #8879) ; une vidéo y ajoute dessous le son et « … ». Enregistrer et
- * Transférer restent AUSSI dans le menu « … » de la barre haute. Transférer
- * ouvre la feuille d'envoi commune (`openSendSheet`), que l'hôte a déjà
- * remplie (`page.share`) ; il s'appelle « Partager » quand la pièce n'est pas
- * celle d'un message (publication, média nu). « Réagir » est une ACTION, pas un
- * ornement : il ouvre la traînée d'émojis, un choix la referme.
+ * Créer avec ce média · Imager (#16333) · Enregistrer · Transférer, 40 de verre
+ * dans 44 de cible (`viewer-chrome.tsx`, #8879) ; une vidéo y ajoute dessous le
+ * son et « ⋯ ». Au repos, la barre haute n'a pas de menu. Sur un plateau COURT
+ * (`folded`, un téléphone en paysage), le rail ne garde que Réagir, Répondre et
+ * Transférer ; Créer, Imager et Enregistrer se replient derrière le « … » de
+ * la barre haute, qui n'existe que dans ce mode. Transférer ouvre la feuille
+ * d'envoi commune (`openSendSheet`), que l'hôte a déjà remplie (`page.share`) ;
+ * il s'appelle « Partager » quand la pièce n'est pas celle d'un message.
+ * « Réagir » est une ACTION : il ouvre la traînée d'émojis, un choix la referme
+ * et laisse son contour d'accent sur le disque.
  *
  * Chaque geste dit son issue dans la région vivante UNIQUE de la visionneuse
  * (`announce`) : enregistrer, réagir ou composer peut échouer hors ligne, et un
@@ -47,17 +50,65 @@ export type { NoticeKey } from '@/lib/media/save-piece';
 const sendVerbOf = (language: InterfaceLanguage, share: SendSheetRequest): string =>
   translate(language, share.intent === 'forward' ? 'message.menu.forward' : 'story.action.share');
 
-/** Enregistrer, une fois à la fois — le rail et le menu partagent le même geste. */
-function useSavePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void): (() => void) | undefined {
-  const saving = useRef(false);
-  if (!page.offers.save) return undefined;
-  return () => {
-    if (saving.current) return;
-    saving.current = true;
-    void savePiece(page.attachment).then((key) => {
-      saving.current = false;
-      announce(key);
-    });
+type PieceGesture = { readonly run: (() => void) | undefined; readonly busy: boolean };
+
+function useMounted(): { readonly current: boolean } {
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  return mounted;
+}
+
+/** Enregistrer, une fois à la fois — et le disque le montre tant que le fichier descend. */
+function useSavePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void): PieceGesture {
+  const [saving, setSaving] = useState(false);
+  const mounted = useMounted();
+  if (!page.offers.save) return { run: undefined, busy: false };
+  return {
+    busy: saving,
+    run: () => {
+      if (saving) return;
+      setSaving(true);
+      void savePiece(page.attachment).then((key) => {
+        if (mounted.current) setSaving(false);
+        announce(key);
+      });
+    },
+  };
+}
+
+/** Créer avec ce média : la pièce part au studio de story, la visionneuse se ferme. */
+function useComposePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void, onClose: () => void): PieceGesture {
+  const [composing, setComposing] = useState(false);
+  const mounted = useMounted();
+  if (!page.offers.compose) return { run: undefined, busy: false };
+  const settle = (): void => {
+    if (mounted.current) setComposing(false);
+  };
+  return {
+    busy: composing,
+    run: () => {
+      setComposing(true);
+      void fetchPiece(page.attachment)
+        .then((fetched) => {
+          settle();
+          if (fetched.status === 'failed') {
+            announce(fetched.notice === 'media.viewer.offline' ? fetched.notice : 'media.viewer.compose_failed');
+            return;
+          }
+          offerStudioSeed(servedMediaFile(fetched.blob, fetched.fileName, { type: page.attachment.mimeType }));
+          onClose();
+          navigate(href('storyCompose'));
+        })
+        .catch(() => {
+          settle();
+          announce('media.viewer.offline');
+        });
+    },
   };
 }
 
@@ -68,41 +119,44 @@ const sendOf = (page: MediaViewerPage): (() => void) | undefined => {
   return () => openSendSheet(page.offers.save ? { ...share, save: () => savePiece(page.attachment) } : share);
 };
 
-function SaveMenu({
+/** Ce que le rail a REPLIÉ sur un plateau court — jamais ce qu'il rend encore. */
+function FoldedMenu({
   page,
   language,
+  onClose,
   announce,
   onOverlayChange,
 }: {
   readonly page: MediaViewerPage;
   readonly language: InterfaceLanguage;
+  readonly onClose: () => void;
   readonly announce: (key: NoticeKey) => void;
   readonly onOverlayChange?: ((open: boolean) => void) | undefined;
 }) {
   const save = useSavePiece(page, announce);
-  const send = sendOf(page);
+  const compose = useComposePiece(page, announce, onClose);
   return (
     <ViewerMenu
       label={translate(language, 'feed.post.more_options')}
       onOpenChange={onOverlayChange}
       items={[
         {
-          key: 'save',
-          label: translate(language, 'media.viewer.save'),
-          glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.md} />,
-          onSelect: save,
-        },
-        {
-          key: 'share',
-          label: page.share === undefined ? '' : sendVerbOf(language, page.share),
-          glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.arrowBendUpRight} size={GLYPH_SIZE.md} />,
-          onSelect: send,
+          key: 'compose',
+          label: translate(language, 'media.viewer.compose'),
+          glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={GLYPH_SIZE.md} />,
+          onSelect: compose.busy ? undefined : compose.run,
         },
         {
           key: 'imager',
           label: translate(language, 'media.viewer.imager'),
           glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={GLYPH_SIZE.md} />,
           onSelect: page.imager,
+        },
+        {
+          key: 'save',
+          label: translate(language, 'media.viewer.save'),
+          glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.md} />,
+          onSelect: save.run,
         },
       ]}
     />
@@ -117,6 +171,7 @@ function ActionRail({
   onClose,
   announce,
   hidden,
+  folded,
   onOverlayChange,
 }: {
   readonly page: MediaViewerPage;
@@ -124,6 +179,7 @@ function ActionRail({
   readonly onClose: () => void;
   readonly announce: (key: NoticeKey) => void;
   readonly hidden: boolean;
+  readonly folded: boolean;
   readonly onOverlayChange?: ((open: boolean) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -137,7 +193,6 @@ function ActionRail({
   }, [open]);
   const [mine, setMine] = useState<readonly string[]>(page.attachment.currentUserReactions ?? []);
   const [reactions, setReactions] = useState(rankedReactions);
-  const [composing, setComposing] = useState(false);
   const reactButton = useRef<HTMLButtonElement | null>(null);
   const { offers } = page;
 
@@ -168,25 +223,7 @@ function ActionRail({
     setOpen(!open);
   };
 
-  const compose = (): void => {
-    setComposing(true);
-    void fetchPiece(page.attachment)
-      .then((fetched) => {
-        setComposing(false);
-        if (fetched.status === 'failed') {
-          announce(fetched.notice === 'media.viewer.offline' ? fetched.notice : 'media.viewer.compose_failed');
-          return;
-        }
-        offerStudioSeed(servedMediaFile(fetched.blob, fetched.fileName, { type: page.attachment.mimeType }));
-        onClose();
-        navigate(href('storyCompose'));
-      })
-      .catch(() => {
-        setComposing(false);
-        announce('media.viewer.offline');
-      });
-  };
-
+  const compose = useComposePiece(page, announce, onClose);
   const save = useSavePiece(page, announce);
   const { share } = page;
   const forwards = share?.intent === 'forward';
@@ -196,6 +233,7 @@ function ActionRail({
       label: translate(language, 'media.viewer.react'),
       glyph: <Glyph name="smiley" size={GLYPH_SIZE.lg} />,
       pressed: open,
+      contour: mine.length > 0 ? 'var(--accent, var(--color-ios-brand))' : undefined,
       onPress: offers.react ? toggleTray : undefined,
       buttonRef: reactButton,
     },
@@ -209,23 +247,24 @@ function ActionRail({
       action: 'compose',
       label: translate(language, 'media.viewer.compose'),
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={GLYPH_SIZE.lg} />,
-      busy: composing,
-      onPress: offers.compose ? compose : undefined,
+      busy: compose.busy,
+      onPress: folded ? undefined : compose.run,
     },
     /* LA BAGUETTE IMAGE LA PIÈCE (#16333) : le message et sa pièce, ou le média
-       nu, en carte image — le même geste que l'entrée « Imager » du menu « … »,
-       qui garde, elle, son icône d'image. */
+       nu, en carte image. Repliée sur un plateau court, elle garde dans le
+       menu « … » son icône d'image. */
     {
       action: 'imager',
       label: translate(language, 'media.viewer.imager'),
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
-      onPress: page.imager,
+      onPress: folded ? undefined : page.imager,
     },
     {
       action: 'save',
       label: translate(language, 'media.viewer.save'),
       glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.lg} />,
-      onPress: save,
+      busy: save.busy,
+      onPress: folded ? undefined : save.run,
     },
     {
       action: 'share',
@@ -267,6 +306,7 @@ export default function ViewerMediaActions({
   onClose,
   announce,
   hidden = false,
+  folded = false,
   onOverlayChange,
 }: {
   readonly slot: 'menu' | 'rail';
@@ -276,12 +316,14 @@ export default function ViewerMediaActions({
   /** La région vivante UNIQUE de la visionneuse — chaque issue s'y dit. */
   readonly announce: (key: NoticeKey) => void;
   readonly hidden?: boolean;
+  /** Plateau court : le rail replie Créer, Imager et Enregistrer derrière le menu de la barre haute. */
+  readonly folded?: boolean;
   /** Une ouverture (traînée d'émojis, menu « … ») : l'hôte garde son chrome à l'écran tant qu'elle vit. */
   readonly onOverlayChange?: (open: boolean) => void;
 }) {
   return slot === 'menu' ? (
-    <SaveMenu page={page} language={language} announce={announce} onOverlayChange={onOverlayChange} />
+    <FoldedMenu page={page} language={language} onClose={onClose} announce={announce} onOverlayChange={onOverlayChange} />
   ) : (
-    <ActionRail page={page} language={language} onClose={onClose} announce={announce} hidden={hidden} onOverlayChange={onOverlayChange} />
+    <ActionRail page={page} language={language} onClose={onClose} announce={announce} hidden={hidden} folded={folded} onOverlayChange={onOverlayChange} />
   );
 }
