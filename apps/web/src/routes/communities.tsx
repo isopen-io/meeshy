@@ -139,7 +139,7 @@ export default function CommunitiesScreen() {
                   data-community-search-clear
                   aria-label={translate(language, 'community.list.search.clear')}
                   onClick={() => setTyped(EMPTY_SEARCH)}
-                  className="-me-3 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+                  className="transition-transform active:scale-95 motion-reduce:transition-none -me-3 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
                   style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
                 >
                   <ScreenGlyph name="xCircle" size={18} />

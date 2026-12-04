@@ -76,7 +76,7 @@ export function CommunityNewMembers({
                 onClick={() => onToggle(person)}
                 aria-label={t(language, 'community.create.members.remove', { name: nameOf(person) })}
                 data-community-new-members-chosen={person.id}
-                className="flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="transition-transform active:scale-95 motion-reduce:transition-none flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
               >
                 <span className="max-w-40 truncate">{nameOf(person)}</span>
@@ -98,7 +98,7 @@ export function CommunityNewMembers({
                   aria-checked={selected}
                   onClick={() => onToggle(person)}
                   data-community-new-members-candidate={person.id}
-                  className="flex w-full items-center gap-3 px-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  className="transition-opacity active:opacity-80 motion-reduce:transition-none flex w-full items-center gap-3 px-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
                   style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--color-ios-brand)' }}
                 >
                   <PeerAvatar presenceKey={person.id} ringRef={person.ring ?? null} initials={initialsOf(nameOf(person))} color={communityAccent(nameOf(person))} size={40} {...(person.avatar === null ? {} : { src: person.avatar })} />

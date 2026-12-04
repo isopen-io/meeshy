@@ -66,7 +66,7 @@ export function CommunityDetailTabs({
             tabIndex={isSelected ? 0 : -1}
             data-community-tab={tab}
             onClick={() => onSelect(tab)}
-            className="rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="transition-transform active:scale-95 motion-reduce:transition-none rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
               minHeight: 44,
               color: isSelected ? 'var(--color-ios-on-brand)' : SECTION_INK,

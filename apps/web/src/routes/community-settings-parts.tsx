@@ -69,7 +69,7 @@ export function SettingsImages({
           disabled={disabled || bannerBusy}
           aria-disabled={disabled || bannerBusy}
           onClick={() => onPick('banner')}
-          className="absolute bottom-0 end-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4"
+          className="transition-transform enabled:active:scale-95 motion-reduce:transition-none absolute bottom-0 end-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4"
           style={{ minWidth: 44, minHeight: 44, padding: 8, color: ON_MEDIA, outlineColor: ON_MEDIA, opacity: disabled || bannerBusy ? 0.55 : 1 }}
         >
           <span className="flex items-center gap-1.5 rounded-chip px-2.5 py-1.5 text-chip font-semibold" style={{ backgroundColor: 'var(--color-scrim-strong)' }}>
@@ -90,7 +90,7 @@ export function SettingsImages({
           disabled={disabled || avatarBusy}
           aria-disabled={disabled || avatarBusy}
           onClick={() => onPick('avatar')}
-          className="absolute grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="transition-transform enabled:active:scale-95 motion-reduce:transition-none absolute grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ insetInlineEnd: -14, bottom: -14, width: 44, height: 44, color: BRAND, outlineColor: BRAND, opacity: disabled || avatarBusy ? 0.55 : 1 }}
         >
           <span
@@ -125,7 +125,7 @@ export function SettingsSaveButton({
       disabled={disabled}
       aria-disabled={disabled}
       aria-busy={saving}
-      className="flex w-full items-center justify-center rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="transition-transform enabled:active:scale-[0.98] motion-reduce:transition-none flex w-full items-center justify-center rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
         minHeight: 50,
         backgroundColor: 'var(--ios-indigo-600)',
@@ -156,7 +156,7 @@ export function SettingsDangerZone({
         disabled={disabled}
         aria-disabled={disabled}
         onClick={onDelete}
-        className="flex items-center gap-3 px-3.5 text-start text-body font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="transition-opacity enabled:active:opacity-80 motion-reduce:transition-none flex items-center gap-3 px-3.5 text-start text-body font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2"
         style={{ minHeight: 52, color: ERROR_INK, outlineColor: ERROR_INK, opacity: disabled ? 0.55 : 1 }}
       >
         <span aria-hidden="true">

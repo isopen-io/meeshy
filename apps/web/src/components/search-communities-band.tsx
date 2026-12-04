@@ -50,7 +50,7 @@ export function SearchCommunitiesStrip({ language, communities, className = '' }
         <Link
           to="communities"
           aria-label={translate(language, 'list.search.communities.all.label')}
-          className="grid min-h-11 place-items-center px-2 text-secondary font-semibold"
+          className="transition-opacity active:opacity-80 motion-reduce:transition-none grid min-h-11 place-items-center px-2 text-secondary font-semibold"
           style={{ color: 'var(--color-brand)' }}
         >
           {translate(language, 'list.search.communities.all')}
@@ -63,7 +63,7 @@ export function SearchCommunitiesStrip({ language, communities, className = '' }
               to="community"
               params={{ community: community.id }}
               data-search-community={community.id}
-              className="relative block overflow-hidden rounded-lg"
+              className="transition-transform active:scale-[0.98] motion-reduce:transition-none relative block overflow-hidden rounded-lg"
               style={{ width: CARD_WIDTH, height: CARD_HEIGHT, background: bannerBackground(communityAccent(community.name)) }}
             >
               {community.banner === null ? null : (

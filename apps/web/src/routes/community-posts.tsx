@@ -155,7 +155,7 @@ export function CommunityPostsFailure({ language, online, onRetry }: { readonly 
         type="button"
         data-community-posts-retry
         onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="transition-transform active:scale-95 motion-reduce:transition-none grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
         {translateMembership(language, 'community.posts.retry')}
