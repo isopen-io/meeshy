@@ -17,6 +17,7 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { Link } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES PIÈCES DES ÉCRANS DE COMMUNAUTÉ** (#6364) — miroir de
@@ -89,7 +90,7 @@ export function BackLink({
       to={to}
       aria-label={label}
       data-community-back
-      className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+      className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ color: overMedia ? 'var(--color-on-media)' : BRAND, outlineColor: BRAND }}
     >
       {overMedia ? (
@@ -119,7 +120,7 @@ export function CommunitiesHeader({ language }: { readonly language: InterfaceLa
         to="communityNew"
         aria-label={translate(language, 'community.list.create.accessibilityLabel')}
         data-community-create
-        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+        className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: BRAND, outlineColor: BRAND }}
       >
         <ChromeActionDisc>
@@ -171,7 +172,7 @@ export function CommunityCard({ language, community }: { readonly language: Inte
       to="community"
       params={{ community: community.id }}
       data-community-card={community.id}
-      className="relative block overflow-hidden rounded-hero focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`${PRESS_FEEDBACK} relative block overflow-hidden rounded-hero focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ height: COMMUNITY_CARD_HEIGHT, outlineColor: BRAND, boxShadow: `0 4px 8px color-mix(in srgb, ${accent} 30%, transparent)` }}
     >
       <CommunityBanner accent={accent} banner={community.banner} />
@@ -231,7 +232,7 @@ export function CommunitiesEmpty({ language }: { readonly language: InterfaceLan
       <Link
         to="communityNew"
         data-community-empty-create
-        className="flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         <ScreenGlyph name="plusCircle" size={18} />
@@ -273,7 +274,7 @@ export function CommunitiesLoadError({
         type="button"
         data-community-retry
         onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         {translate(language, 'community.retry')}
@@ -410,7 +411,7 @@ export function CommunityConversationRow({
       to="thread"
       params={{ conversation: conversation.id }}
       data-community-conversation={conversation.id}
-      className="flex items-center gap-3 px-3.5 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
+      className={`${PRESS_FEEDBACK} flex items-center gap-3 px-3.5 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2`}
       style={{ minHeight: 60, outlineColor: BRAND }}
     >
       <span aria-hidden="true" className="shrink-0">
@@ -480,7 +481,7 @@ export function CommunityRefused({ language }: { readonly language: InterfaceLan
       </p>
       <Link
         to="communities"
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         {translate(language, 'community.detail.back')}
@@ -555,7 +556,7 @@ export function PrivacyToggle({
         aria-describedby={captionId}
         data-community-privacy-toggle
         onClick={() => onToggle(!isPrivate)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+        className={`${PRESS_FEEDBACK} grid shrink-0 place-items-center rounded-chip focus-visible:outline-2`}
         style={{ minWidth: 56, minHeight: 44, outlineColor: BRAND }}
       >
         <IosSwitch checked={isPrivate} />
@@ -571,7 +572,7 @@ export function SubmitButton({ language, submitting, disabled }: { readonly lang
       data-community-submit
       disabled={disabled}
       aria-disabled={disabled}
-      className="flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled ? 0.55 : 1 }}
     >
       <ScreenGlyph name="plusCircle" size={18} />

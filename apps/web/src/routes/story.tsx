@@ -64,7 +64,7 @@ import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
 import { useStoryActionRail } from '@/lib/view/use-story-action-rail';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
-import { useCallFreezesStory } from '@/lib/view/use-call-freezes-story';
+import { useInterruptionsFreezeStory } from '@/lib/view/use-interruptions-freeze-story';
 import { useStoryHiddenTabPause } from '@/lib/view/use-story-hidden-tab-pause';
 import { useStoryLanguage } from '@/lib/view/use-story-language';
 import { useStoryKeyboardShortcuts } from '@/lib/view/use-story-keyboard-shortcuts';
@@ -470,8 +470,8 @@ export default function StoryScreen() {
      `use-story-hidden-tab-pause.ts` (§ budget de la spécification #7116),
      comportement INCHANGÉ. */
   useStoryHiddenTabPause({ paused, pause, resume });
-  /* UN APPEL GÈLE LA STORY (#8727) — elle reprend en place à la fin de l'appel. */
-  useCallFreezesStory({ paused, pause, resume });
+  /* UN APPEL OU LA VOIX D'UN TALKIE GÈLE LA STORY (#8727, #21129) — elle reprend en place à la fin. */
+  useInterruptionsFreezeStory({ paused, pause, resume });
 
   /**
    * **CE QUE LE GESTE DE RÉACTION APPREND DOIT S'ENTENDRE** (#7112, revue).
