@@ -9,6 +9,7 @@ import type { MembershipAction } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateMembership, type CommunityMembershipCatalogKey } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **REJOINDRE OU QUITTER, SOUS LES COMPTEURS** (#6378) — miroir
@@ -104,7 +105,7 @@ export function CommunityMembershipAction({
           aria-disabled={inert}
           aria-busy={pending}
           onClick={onJoin}
-          className="flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ ...JOIN_STYLE, opacity: inert ? 0.55 : 1 }}
         >
           <GlyphSvg glyph={COMMUNITIES_GLYPHS.plusCircle} size={18} />
@@ -140,7 +141,7 @@ export function CommunityMembershipAction({
           aria-disabled={inert}
           aria-busy={pending}
           onClick={() => setConfirming(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-chip text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-chip text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ ...LEAVE_STYLE, opacity: inert ? 0.55 : 1 }}
         >
           <GlyphSvg glyph={ROW_MENU_GLYPHS.signOut} size={18} className="rtl:-scale-x-100" />
