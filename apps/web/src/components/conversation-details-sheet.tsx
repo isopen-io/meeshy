@@ -77,6 +77,7 @@ const ConversationMotionSection = lazy(() => import('./motion-panel').then((m) =
 /** LA DISTANCE D'UN SANG (#18752) — dans un direct avec un Sang : « à 3,2 km » tant que le serveur la sert ; aucun réglage. */
 const ConversationDistanceSection = lazy(() => import('./blood-distance-panel').then((m) => ({ default: m.ConversationDistanceSection })));
 /** « JE NE ME SENS PAS BIEN » D'UN SANG (#18749) — dans un direct : l'état servi, et « Le prévenir quand je ne me sens pas bien ». */
+const ConversationCallAvailabilitySection = lazy(() => import('./call-availability-panel').then((m) => ({ default: m.ConversationCallAvailabilitySection })));
 const ConversationUnwellSection = lazy(() => import('./unwell-panel').then((m) => ({ default: m.ConversationUnwellSection })));
 /** LES PAS DU JOUR D'UN SANG (#18750) — dans un direct : « 6 400 pas · 4,2 km aujourd'hui », et « Partager mes pas du jour avec … ». */
 const ConversationStepsSection = lazy(() => import('./steps-panel').then((m) => ({ default: m.ConversationStepsSection })));
@@ -317,6 +318,7 @@ export function ConversationDetailsSheet({
             <ConversationFallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationUnwellSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationInactivitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationCallAvailabilitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationPhoneCallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationLocalTimeSection userId={batteryPeerId} language={language} />
             <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={deps} />
