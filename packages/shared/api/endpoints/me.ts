@@ -48,6 +48,12 @@ export const deleteAccountConfirm = '/api/v1/me/delete-account/confirm';
 /** GET /api/v1/me/delete-account/delete-now */
 export const deleteAccountDeleteNow = '/api/v1/me/delete-account/delete-now';
 
+/** POST /api/v1/me/device/activity */
+export const deviceActivity = '/api/v1/me/device/activity';
+
+/** GET · PUT /api/v1/me/device/activity/settings */
+export const deviceActivitySettings = '/api/v1/me/device/activity/settings';
+
 /** POST /api/v1/me/device/alive */
 export const deviceAlive = '/api/v1/me/device/alive';
 
@@ -186,6 +192,12 @@ export const healthFallOk = '/api/v1/me/health/fall/ok';
 
 /** GET · PUT /api/v1/me/health/fall/settings */
 export const healthFallSettings = '/api/v1/me/health/fall/settings';
+
+/** POST · DELETE /api/v1/me/health/unwell */
+export const healthUnwell = '/api/v1/me/health/unwell';
+
+/** GET · PUT /api/v1/me/health/unwell/settings */
+export const healthUnwellSettings = '/api/v1/me/health/unwell/settings';
 
 /** GET /api/v1/me/kernel */
 export const kernel = '/api/v1/me/kernel';

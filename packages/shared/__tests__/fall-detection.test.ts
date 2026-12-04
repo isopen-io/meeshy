@@ -71,8 +71,9 @@ describe('la chute dans la matrice des cercles (#18748)', () => {
     expect(resolveRelationAccessWithStoredConsent({ ...pair({ grantedByViewer: 'CLOSE', grantedByTarget: 'CLOSE' }), storedConsent: true, legallyBlocked: false }).allowed).toBe(false);
   });
 
-  it('entre deux comptes de l\'équipe, le niveau rendu est Sang (#16623) ; un administrateur face à un utilisateur : rien', () => {
-    expect(resolveRelationAccessWithStoredConsent({ ...pair({ viewerRole: 'ANALYST', targetRole: 'ADMIN' }), storedConsent: null, legallyBlocked: false }).allowed).toBe(true);
+  it('entre deux comptes de l\'équipe SANS lien, seul un accord stocké ouvre (G2, #18749) ; un administrateur face à un utilisateur : rien', () => {
+    expect(resolveRelationAccessWithStoredConsent({ ...pair({ viewerRole: 'ANALYST', targetRole: 'ADMIN' }), storedConsent: null, legallyBlocked: false }).allowed).toBe(false);
+    expect(resolveRelationAccessWithStoredConsent({ ...pair({ viewerRole: 'ANALYST', targetRole: 'ADMIN' }), storedConsent: true, legallyBlocked: false }).allowed).toBe(true);
     expect(resolveRelationAccessWithStoredConsent({ ...pair({ viewerRole: 'ADMIN', targetRole: 'USER' }), storedConsent: null, legallyBlocked: false }).allowed).toBe(false);
   });
 });

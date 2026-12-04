@@ -12,8 +12,10 @@
 import Foundation
 
 public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
+    case activity
     case battery
     case byUserId(userId: String)
+    case byUserIdActivitySettings(userId: String)
     case byUserIdBattery(userId: String)
     case byUserIdBatteryPull(userId: String)
     case byUserIdBatterySettings(userId: String)
@@ -30,6 +32,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdRitual(userId: String)
     case byUserIdSettings(userId: String)
     case byUserIdSleepSettings(userId: String)
+    case byUserIdUnwellSettings(userId: String)
     case config
     case distances
     case falls
@@ -44,11 +47,14 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case root
     case sleep
     case summary
+    case unwell
 
     public var path: String {
         switch self {
+        case .activity: return "/api/v1/relations/activity"
         case .battery: return "/api/v1/relations/battery"
         case .byUserId(let userId): return "/api/v1/relations/\(userId)"
+        case .byUserIdActivitySettings(let userId): return "/api/v1/relations/\(userId)/activity/settings"
         case .byUserIdBattery(let userId): return "/api/v1/relations/\(userId)/battery"
         case .byUserIdBatteryPull(let userId): return "/api/v1/relations/\(userId)/battery/pull"
         case .byUserIdBatterySettings(let userId): return "/api/v1/relations/\(userId)/battery/settings"
@@ -65,6 +71,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdRitual(let userId): return "/api/v1/relations/\(userId)/ritual"
         case .byUserIdSettings(let userId): return "/api/v1/relations/\(userId)/settings"
         case .byUserIdSleepSettings(let userId): return "/api/v1/relations/\(userId)/sleep/settings"
+        case .byUserIdUnwellSettings(let userId): return "/api/v1/relations/\(userId)/unwell/settings"
         case .config: return "/api/v1/relations/config"
         case .distances: return "/api/v1/relations/distances"
         case .falls: return "/api/v1/relations/falls"
@@ -79,6 +86,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .root: return "/api/v1/relations"
         case .sleep: return "/api/v1/relations/sleep"
         case .summary: return "/api/v1/relations/summary"
+        case .unwell: return "/api/v1/relations/unwell"
         }
     }
 }

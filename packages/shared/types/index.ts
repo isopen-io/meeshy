@@ -902,6 +902,12 @@ export type {
   SleepStateValue,
   SleepUpdatedEventData,
 } from './sleep.js';
+export { CIRCLE_SIGNAL_CLEARED_PUSH_TYPE, CIRCLE_SIGNAL_PUSH_TYPE, UNWELL_CLEARED_REASONS, UNWELL_CONFIG, UNWELL_CONSENT_MINIMUM_AGE, UNWELL_CONSENT_VERSION } from './unwell.js';
+export type { UnwellAnnouncement, UnwellClearAck, UnwellClearedEventData, UnwellClearedReason, UnwellConfig, UnwellConsentSettings, UnwellConsentUpdate } from './unwell.js';
+export type { UnwellDeclare, UnwellDeclareAck, UnwellDeclaredEventData, UnwellPersonSettings, UnwellSnapshot, UnwellState } from './unwell.js';
+export { ACTIVITY_CONFIG, ACTIVITY_CONSENT_MINIMUM_AGE, ACTIVITY_CONSENT_VERSION } from './activity.js';
+export type { ActivityClearedEventData, ActivityConfig, ActivityConsentSettings, ActivityConsentUpdate, ActivityPersonSettings, ActivityReport, ActivityReportAck } from './activity.js';
+export type { ActivitySnapshot, ActivityState, ActivityUpdatedEventData } from './activity.js';
 export { MOTION_CONFIG, MOTION_MODES } from './motion.js';
 export type {
   MotionClearedEventData,
