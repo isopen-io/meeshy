@@ -7,6 +7,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
 import { baseCall } from '@/lib/calls/engine-session';
 import { navigate } from '@/lib/router';
+import { mediaCoordinator } from '@/lib/view/media-coordinator';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Router } from './route-table';
@@ -142,6 +143,20 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     const ringing = baseCall({ conversationId: 'c1', media: 'audio', title: 'Grace', avatar: null, isGroup: false }, 'incoming', { kind: 'incoming' });
     await act(async () => callStore.setState({ call: ringing }));
     expect(host.querySelector('[data-story-scene]')?.getAttribute('data-story-hold')).toBe('pause');
+  });
+
+  /* #21129 : la voix d'un talkie reçu fige la story, qui repart en place à la fin de la voix. */
+  test('la voix d’un talkie ⇒ la story se FIGE ; sa fin la fait repartir', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    const scene = () => host.querySelector('[data-story-scene]');
+    expect(scene()?.hasAttribute('data-story-paused')).toBe(false);
+    let end: () => void = () => undefined;
+    await act(async () => {
+      end = mediaCoordinator.interrupt();
+    });
+    expect(scene()?.getAttribute('data-story-paused')).toBe('true');
+    await act(async () => end());
+    expect(scene()?.hasAttribute('data-story-paused')).toBe(false);
   });
 
   test('clic sur le chip "en" ⇒ légende "Hello from the park!" lang="en", barre fermée, reprise, badge "EN", focus rendu', async () => {
