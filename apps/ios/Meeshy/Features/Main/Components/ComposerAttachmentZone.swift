@@ -285,7 +285,7 @@ struct ComposerLocationTileArt: View {
                 .frame(width: ComposerAttachmentTileMetrics.side, height: ComposerAttachmentTileMetrics.side)
 
             VStack(spacing: MeeshySpacing.xxs) {
-                Image(systemName: "mappin.circle.fill")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     // Doctrine 86i : glyphe décoratif borné par la tuile fixe 56×56 → figé + masqué.
                     .font(.system(size: 22))
                     .foregroundStyle(.white, .white.opacity(MeeshyOpacity.medium))

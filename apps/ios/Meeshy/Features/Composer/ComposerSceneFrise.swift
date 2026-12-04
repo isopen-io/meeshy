@@ -160,7 +160,7 @@ struct ComposerSceneFrise: View {
 
     private func glyphe(_ symbole: String, libelle: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbole)
+            Image(meeshySymbol: symbole)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: true))
                 .frame(width: 32, height: 32)
@@ -371,7 +371,7 @@ struct ComposerSceneFrise: View {
     /// direction de l'interface.
     private func nomDePiste(_ piste: SceneFriseTrack) -> some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: ComposerSceneFriseMetrics.familySymbol(kind: piste.kind))
+            Image(meeshySymbol: ComposerSceneFriseMetrics.familySymbol(kind: piste.kind))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                 .foregroundStyle(ComposerSceneFriseMetrics.familyColor(kind: piste.kind))
                 .frame(width: 16)

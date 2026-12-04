@@ -151,7 +151,7 @@ struct ProfileWhereCard: View {
         if showsShareRow {
             let share = LocationMapOwnShare.resolve(recipientIds: sharing.roster.pruned(now: Date()).recipients.map(\.userId),
                                                     focusedUserId: userId)
-            MeeshyToggleRow(LocationMapCopy.shareMineWith(displayName), systemImage: "mappin.and.ellipse",
+            MeeshyToggleRow(LocationMapCopy.shareMineWith(displayName), systemImage: MeeshySymbol.pin,
                             subtitle: LocationMapCopy.myPosition(share, name: displayName), accessory: .chevron,
                             tint: LocationMapTint.color(for: pin?.circle), action: { sharesMine = true })
                 .accessibilityIdentifier("profile.where.shareMine")

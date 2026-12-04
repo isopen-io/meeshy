@@ -654,7 +654,7 @@ struct EditPostSheet: View {
                     showEditLocationPicker = true
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {
-                        Image(systemName: "mappin.and.ellipse")
+                        Image(meeshySymbol: MeeshySymbol.pin)
                             .font(.footnote.weight(.semibold))
                         Text(String(localized: "feed.post.edit.location.add", defaultValue: "Ajouter une position", bundle: .main))
                             .font(.footnote.weight(.semibold))
