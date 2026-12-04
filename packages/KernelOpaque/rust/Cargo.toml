@@ -1,0 +1,39 @@
+[package]
+name = "kernel-opaque-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "My Kernel — client OPAQUE (RFC 9807) pour iOS et Android, compatible fil à fil avec @serenity-kit/opaque côté passerelle."
+publish = false
+
+[lib]
+name = "kernel_opaque_ffi"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[[bin]]
+name = "kernel-opaque-interop"
+path = "src/bin/interop.rs"
+
+[dependencies]
+# MÊME version majeure, MÊME suite et MÊMES paramètres Argon2id que
+# @serenity-kit/opaque 1.1.0 (passerelle) : Ristretto255, TripleDH/SHA-512,
+# Argon2id t=3 m=65536 p=4 (« memory-constrained », RFC 9106 § 4).
+opaque-ke = { version = "=4.0.1", features = ["argon2"] }
+argon2 = "0.5"
+sha2 = "0.10"
+rand = "0.8"
+base64 = "0.22"
+generic-array = "=0.14.7"
+uniffi = { version = "0.29", features = ["cli"] }
+thiserror = "2"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
