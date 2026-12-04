@@ -147,7 +147,7 @@ describe('useInterruptionsFreezeStory — la voix d’un talkie reçu (#21129)',
 });
 
 /* La story réelle bascule `paused` : ce harnais aussi, pour qu'une reprise d'un instant entre deux causes se voie. */
-function LiveHarness({ paused: initial, pause, resume, coordinator }: Props) {
+function LiveHarness({ paused: initial, pause, resume, coordinator }: Props & { readonly coordinator: MediaCoordinator }) {
   const [paused, setPaused] = useState(initial);
   useInterruptionsFreezeStory({
     paused,
@@ -164,7 +164,7 @@ function LiveHarness({ paused: initial, pause, resume, coordinator }: Props) {
   return null;
 }
 
-function mountLive(props: Props): void {
+function mountLive(props: Props & { readonly coordinator: MediaCoordinator }): void {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
