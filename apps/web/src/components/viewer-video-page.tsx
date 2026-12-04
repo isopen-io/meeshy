@@ -23,6 +23,7 @@ import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { MediaUnavailable } from './media-unavailable';
 import { ViewerInfoLine } from './viewer-info-line';
+import { viewerVideoMenu, type ViewerVideoMenuModel } from './viewer-video-menu';
 
 /**
  * LA BARRE DE LECTURE EST UN CHUNK À PART (#6359) — elle ne sert qu'une
@@ -119,6 +120,7 @@ export default function ViewerVideoPage({
   language,
   stageTap,
   onMenuOpenChange,
+  onMenuModel,
 }: {
   readonly attachment: Attachment;
   readonly isActive: boolean;
@@ -134,6 +136,8 @@ export default function ViewerVideoPage({
   readonly stageTap?: ViewerStageTap | undefined;
   /** Le menu « ⋯ » de la vidéo s'ouvre ou se ferme : l'hôte tient son chrome. */
   readonly onMenuOpenChange?: ((open: boolean) => void) | undefined;
+  /** Présent ⇒ l'hôte rend le « ⋯ » unique de la colonne (plateau court) : la page lui remet ses entrées et ne rend que le muet. */
+  readonly onMenuModel?: ((model: ViewerVideoMenuModel | null) => void) | undefined;
 }) {
   /** `report` (#7225, W6) — la visionneuse est l'écran où une vidéo se
    * REGARDE vraiment : c'est là que la reprise se voit et que la progression
@@ -200,6 +204,16 @@ export default function ViewerVideoPage({
   useEffect(() => {
     if (isActive && pausedOnEntry && statusRef.current === 'playing') toggleRef.current();
   }, [isActive, pausedOnEntry]);
+
+  const menuModelRef = useRef(onMenuModel);
+  menuModelRef.current = onMenuModel;
+  const lendsMenu = onMenuModel !== undefined && isActive;
+  const { rate, pictureInPicture, setRate, togglePictureInPicture } = playback;
+  useEffect(() => {
+    if (!lendsMenu) return undefined;
+    menuModelRef.current?.(viewerVideoMenu({ rate, pictureInPicture, setRate, togglePictureInPicture }, language));
+    return () => menuModelRef.current?.(null);
+  }, [lendsMenu, rate, pictureInPicture, setRate, togglePictureInPicture, language]);
 
   const posterUrl = attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== '' ? attachmentSrc(attachment.thumbnailUrl) : undefined;
   const paused = showsPausedBadge(presentation, true, playing);
@@ -357,7 +371,7 @@ export default function ViewerVideoPage({
         ? createPortal(
             <OffStage>
               <Suspense fallback={null}>
-                <VideoRailControls playback={playback} language={language} onMenuOpenChange={onMenuOpenChange} />
+                <VideoRailControls playback={playback} language={language} onMenuOpenChange={onMenuOpenChange} menu={onMenuModel === undefined} />
               </Suspense>
             </OffStage>,
             slots.rail,

@@ -20,6 +20,7 @@ import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 import { GLYPH_SIZE } from './ui-chrome';
 import { ViewerActionRail, type ViewerAction } from './viewer-chrome';
 import { ViewerMenu, ViewerReactionTray } from './viewer-chrome-menu';
+import type { ViewerVideoMenuModel } from './viewer-video-menu';
 
 /**
  * LES ACTIONS DE LA VISIONNEUSE (#6303) — chunk À LA DEMANDE, chargé par
@@ -34,8 +35,9 @@ import { ViewerMenu, ViewerReactionTray } from './viewer-chrome-menu';
  * dans 44 de cible (`viewer-chrome.tsx`, #8879) ; une vidéo y ajoute dessous le
  * son et « ⋯ ». Au repos, la barre haute n'a pas de menu. Sur un plateau COURT
  * (`folded`, un téléphone en paysage), le rail ne garde que Réagir, Répondre et
- * Transférer ; Créer, Imager et Enregistrer se replient derrière le « … » de
- * la barre haute, qui n'existe que dans ce mode. Transférer ouvre la feuille
+ * Transférer ; Créer, Imager et Enregistrer se replient derrière UN menu : le
+ * « … » de la barre haute pour une image, le « ⋯ » de la colonne pour une vidéo
+ * (`videoMenu`), qui porte déjà la vitesse — jamais deux menus à l'écran. Transférer ouvre la feuille
  * d'envoi commune (`openSendSheet`), que l'hôte a déjà remplie (`page.share`) ;
  * il s'appelle « Partager » quand la pièce n'est pas celle d'un message.
  * « Réagir » est une ACTION : il ouvre la traînée d'émojis, un choix la referme
@@ -127,20 +129,26 @@ function FoldedMenu({
   onClose,
   announce,
   onOverlayChange,
+  videoMenu,
 }: {
   readonly page: MediaViewerPage;
   readonly language: InterfaceLanguage;
   readonly onClose: () => void;
   readonly announce: (key: NoticeKey) => void;
   readonly onOverlayChange?: ((open: boolean) => void) | undefined;
+  readonly videoMenu?: ViewerVideoMenuModel | null | undefined;
 }) {
   const save = useSavePiece(page, announce);
   const compose = useComposePiece(page, announce, onClose);
+  const inColumn = videoMenu !== undefined;
   return (
     <ViewerMenu
-      label={translate(language, 'feed.post.more_options')}
+      label={videoMenu?.label ?? translate(language, 'feed.post.more_options')}
       onOpenChange={onOverlayChange}
+      busy={compose.busy || save.busy}
+      {...(inColumn ? { placement: 'beside' as const, probe: { 'data-viewer-action': 'more' }, badge: videoMenu?.badge ?? null } : {})}
       items={[
+        ...(videoMenu?.items ?? []),
         {
           key: 'compose',
           label: translate(language, 'media.viewer.compose'),
@@ -311,6 +319,7 @@ export default function ViewerMediaActions({
   hidden = false,
   folded = false,
   onOverlayChange,
+  videoMenu,
 }: {
   readonly slot: 'menu' | 'rail';
   readonly page: MediaViewerPage;
@@ -323,9 +332,11 @@ export default function ViewerMediaActions({
   readonly folded?: boolean;
   /** Une ouverture (traînée d'émojis, menu « … ») : l'hôte garde son chrome à l'écran tant qu'elle vit. */
   readonly onOverlayChange?: (open: boolean) => void;
+  /** Présent (même `null`, le temps que la page vidéo le remette) ⇒ le menu est le « ⋯ » UNIQUE de la colonne d'une vidéo : ses entrées d'abord, puis ce que le rail a replié. */
+  readonly videoMenu?: ViewerVideoMenuModel | null;
 }) {
   return slot === 'menu' ? (
-    <FoldedMenu page={page} language={language} onClose={onClose} announce={announce} onOverlayChange={onOverlayChange} />
+    <FoldedMenu page={page} language={language} onClose={onClose} announce={announce} onOverlayChange={onOverlayChange} videoMenu={videoMenu} />
   ) : (
     <ActionRail page={page} language={language} onClose={onClose} announce={announce} hidden={hidden} folded={folded} onOverlayChange={onOverlayChange} />
   );

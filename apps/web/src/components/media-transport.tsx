@@ -4,7 +4,7 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { translate } from '@/lib/i18n-catalog';
 import { impact } from '@/lib/view/haptics';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { PLAYBACK_SPEEDS, formatMediaTime, keyboardSeekTarget, seekFraction, speedLabel } from '@/lib/view/media-transport';
+import { formatMediaTime, keyboardSeekTarget, seekFraction } from '@/lib/view/media-transport';
 import type { MediaPlayback } from '@/lib/view/use-media-playback';
 
 import '@/styles/kit-motion.css';
@@ -15,6 +15,7 @@ import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { ViewerActionButton } from './viewer-chrome';
 import { ViewerMenu } from './viewer-chrome-menu';
+import { viewerVideoMenu } from './viewer-video-menu';
 
 export type MediaTransportProps = {
   readonly playback: MediaPlayback;
@@ -147,9 +148,18 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
  * commun (Échap, toucher extérieur et retour le referment seul), ouvert du
  * côté de la scène. La vitesse choisie reste dite sur son disque.
  */
-export function VideoRailControls({ playback, language, onMenuOpenChange }: MediaTransportProps & { readonly onMenuOpenChange?: ((open: boolean) => void) | undefined }) {
-  const { muted, rate, pictureInPicture } = playback;
-  const speed = translate(language, 'media.video.speed');
+export function VideoRailControls({
+  playback,
+  language,
+  onMenuOpenChange,
+  menu = true,
+}: MediaTransportProps & {
+  readonly onMenuOpenChange?: ((open: boolean) => void) | undefined;
+  /** Faux sur un plateau court : l'hôte rend le « ⋯ » unique de la colonne, qui porte aussi ces entrées. */
+  readonly menu?: boolean | undefined;
+}) {
+  const { muted } = playback;
+  const model = viewerVideoMenu(playback, language);
 
   return (
     <>
@@ -166,29 +176,9 @@ export function VideoRailControls({ playback, language, onMenuOpenChange }: Medi
           },
         }}
       />
-      <ViewerMenu
-        label={translate(language, 'media.video.more_options')}
-        placement="beside"
-        probe={{ 'data-viewer-action': 'more' }}
-        badge={rate === 1 ? null : speedLabel(rate, language)}
-        onOpenChange={onMenuOpenChange}
-        items={[
-          ...PLAYBACK_SPEEDS.map((value) => ({
-            key: `speed-${value}`,
-            label: speedLabel(value, language),
-            glyph: null,
-            checked: rate === value,
-            group: speed,
-            onSelect: () => playback.setRate(value),
-          })),
-          {
-            key: 'pip',
-            label: translate(language, pictureInPicture === 'active' ? 'media.video.pip.exit' : 'media.video.pip.enter'),
-            glyph: <GlyphSvg glyph={MEDIA_TRANSPORT_GLYPHS.pictureInPicture} size={18} />,
-            onSelect: pictureInPicture === 'unsupported' ? undefined : playback.togglePictureInPicture,
-          },
-        ]}
-      />
+      {menu ? (
+        <ViewerMenu label={model.label} placement="beside" probe={{ 'data-viewer-action': 'more' }} badge={model.badge} onOpenChange={onMenuOpenChange} items={model.items} />
+      ) : null}
     </>
   );
 }

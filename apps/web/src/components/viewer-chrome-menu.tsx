@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { safeAreaInsets } from '@/lib/view/safe-area';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { viewerMenuShift } from '@/lib/view/viewer-menu-placement';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
@@ -55,6 +57,7 @@ export function ViewerMenu({
   probe,
   placement = 'below',
   badge,
+  busy = false,
 }: {
   readonly label: string;
   readonly items: readonly ViewerMenuItem[];
@@ -62,6 +65,8 @@ export function ViewerMenu({
   readonly placement?: ViewerMenuPlacement;
   /** Une capsule posée sur le disque (la vitesse choisie), `aria-hidden`. */
   readonly badge?: string | null | undefined;
+  /** Un geste choisi ici travaille encore : le disque le dit, les autres entrées restent atteignables. */
+  readonly busy?: boolean | undefined;
   /** L'hôte met sa lecture en pause tant que le menu est ouvert. */
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
@@ -106,8 +111,22 @@ export function ViewerMenu({
   }, [open]);
 
   const menu = useLayerPresence(open ? true : null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [shift, setShift] = useState(0);
+  /* IL TIENT DANS LA FENÊTRE (#21530) — mesuré sans la transformation d'entrée : la boîte du bouton et la hauteur posée. */
+  useLayoutEffect(() => {
+    const box = menuRef.current;
+    const button = buttonRef.current;
+    if (!open || box === null || button === null) return;
+    const anchor = button.getBoundingClientRect();
+    const height = box.offsetHeight;
+    const top = placement === 'beside' ? anchor.bottom - height : anchor.bottom + 4;
+    const insets = safeAreaInsets();
+    setShift(viewerMenuShift({ top, bottom: top + height, viewportHeight: window.innerHeight, insetTop: insets.top, insetBottom: insets.bottom }));
+  }, [open, placement, items.length]);
   const shown = items.filter((item) => item.onSelect !== undefined);
   if (shown.length === 0) return null;
+  const shifted: CSSProperties = shift === 0 ? {} : placement === 'beside' ? { bottom: `${-shift}px` } : { top: `calc(100% + ${shift}px)` };
 
   return (
     <div ref={rootRef} className="pointer-events-auto relative shrink-0" onPointerDown={(event) => event.stopPropagation()}>
@@ -119,13 +138,14 @@ export function ViewerMenu({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        {...(busy ? { 'aria-busy': true } : {})}
         onClick={(event) => {
           event.stopPropagation();
           change(!open);
         }}
         className="grid size-11 place-items-center rounded-full"
       >
-        <span className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full`}>
+        <span className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full`} {...(busy ? { style: { opacity: 0.5 } } : {})}>
           <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={18} />
           {badge === undefined || badge === null ? null : (
             <span
@@ -141,10 +161,13 @@ export function ViewerMenu({
       </button>
       {menu.value !== null ? (
         <div
+          ref={menuRef}
           role="menu"
           aria-label={label}
-          className={`absolute z-50 grid min-w-48 overflow-hidden rounded-card py-1 shadow-cast ${MENU_PLACED[placement].className}`}
+          data-viewer-menu=""
+          className={`viewer-menu absolute z-50 grid min-w-48 rounded-card py-1 shadow-cast ${MENU_PLACED[placement].className}`}
           {...layerMotion(menu.leaving, {
+            ...shifted,
             backgroundColor: 'var(--color-ios-card)',
             border: '1px solid var(--color-edge)',
             colorScheme: 'light dark',

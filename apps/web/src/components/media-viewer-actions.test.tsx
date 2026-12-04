@@ -227,6 +227,70 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       expect(imaged).toEqual(['a']);
     });
 
+    const clip = (id: string): Attachment => ({ ...photo(id), fileName: `${id}.mp4`, mimeType: 'video/mp4', fileUrl: `/uploads/${id}.mp4`, duration: 42_000 }) as unknown as Attachment;
+    const settleVideo = async (): Promise<void> => {
+      await act(async () => {
+        await import('./viewer-video-page');
+        await import('./media-transport');
+        await import('./viewer-media-actions');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    const menuButtons = (): readonly HTMLElement[] => Array.from(dialog().querySelectorAll<HTMLElement>('[data-viewer-menu-button]'));
+
+    test('sur une vidéo, un seul « ⋯ », dans la colonne : vitesses, image dans l’image, puis Créer, Imager, Enregistrer', async () => {
+      shorten();
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+      HTMLMediaElement.prototype.pause = () => {};
+      try {
+        const items = [clip('v')];
+        mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, ALL, () => {}), imager: () => {} }) });
+        await settleVideo();
+        expect(menuButtons()).toHaveLength(1);
+        expect(topMenu()).toBeNull();
+        const only = menuButtons()[0]!;
+        expect(only.closest('[data-viewer-stage-rail]')).not.toBeNull();
+        expect(only.getAttribute('data-viewer-action')).toBe('more');
+        const rail = Array.from(dialog().querySelectorAll('[data-viewer-stage-rail] [data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'));
+        expect(rail).toEqual(['react', 'reply', 'mute', 'more']);
+        act(() => only.click());
+        const keys = Array.from(dialog().querySelectorAll('[data-viewer-menu-item]')).map((el) => el.getAttribute('data-viewer-menu-item'));
+        expect(keys).toEqual(['speed-1', 'speed-1.25', 'speed-1.5', 'speed-1.75', 'speed-2', 'compose', 'imager', 'save']);
+        act(() => dialog().querySelector<HTMLElement>('[data-viewer-menu-item="speed-1.5"]')!.click());
+        expect(menuButtons()[0]!.querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
+      } finally {
+        HTMLMediaElement.prototype.play = play;
+        HTMLMediaElement.prototype.pause = pause;
+      }
+    });
+
+    test('« Enregistrer » choisi dans le menu replié : son disque dit qu’il travaille, puis se tait', async () => {
+      shorten();
+      const original = globalThis.fetch;
+      let release: (response: Response) => void = () => {};
+      globalThis.fetch = (() => new Promise<Response>((resolve) => (release = resolve))) as unknown as typeof fetch;
+      try {
+        const items = photos(['a']);
+        mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, save: true }) });
+        await settle();
+        act(() => topMenu()!.click());
+        await act(async () => {
+          dialog().querySelector<HTMLElement>('[data-viewer-menu-item="save"]')!.click();
+          await Promise.resolve();
+        });
+        expect(topMenu()!.getAttribute('aria-busy')).toBe('true');
+        expect(topMenu()!.hasAttribute('disabled')).toBe(false);
+        await act(async () => {
+          release(new Response(new Blob(['x']), { status: 200 }));
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(topMenu()!.hasAttribute('aria-busy')).toBe(false);
+      } finally {
+        globalThis.fetch = original;
+      }
+    });
+
     test('une page qui n’offre que Réagir et Répondre n’a pas de menu « … » : rien n’a été replié', async () => {
       shorten();
       const items = photos(['a']);

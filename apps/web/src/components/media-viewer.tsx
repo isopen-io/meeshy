@@ -56,6 +56,7 @@ import { GLYPH_SIZE } from './ui-chrome';
 import { ViewerCaption } from './viewer-caption';
 import { ViewerInfoLine } from './viewer-info-line';
 import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from './viewer-chrome';
+import type { ViewerVideoMenuModel } from './viewer-video-menu';
 import { VIEWER_PAGE_PX, useViewerSwipe } from './viewer-chrome-gestures';
 import type { NoticeKey } from './viewer-media-actions';
 import { ViewerScenePage } from './viewer-scene-page';
@@ -481,6 +482,7 @@ export default function MediaViewer({
   const [transportSlot, setTransportSlot] = useState<HTMLElement | null>(null);
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   const [infoSlot, setInfoSlot] = useState<HTMLElement | null>(null);
+  const [videoMenu, setVideoMenu] = useState<{ readonly attachmentId: string; readonly model: ViewerVideoMenuModel } | null>(null);
   const [notice, announce] = useNotice();
   const shownNotice = useLayerPresence(notice);
   const shortStage = useShortStage();
@@ -759,11 +761,14 @@ export default function MediaViewer({
      (#21530). Sur un plateau court, la colonne flottante replie Créer, Imager et Enregistrer derrière « … ». */
   const railOffered = page !== null && (page.offers.reply || page.offers.react || page.offers.compose || page.offers.share || page.offers.save || page.imager !== undefined);
   const folded = shortStage && currentSceneEntry === undefined && !audioPage;
-  const menuOffered = folded && page !== null && (page.offers.save || page.offers.compose || page.imager !== undefined);
+  const foldsActions = folded && page !== null && (page.offers.save || page.offers.compose || page.imager !== undefined);
   /* UNE VIDÉO QUI SE LIT (#9577) — sa page pose, par portail, le muet et « ⋯ »
      dans la colonne d'actions et la durée dans la ligne d'informations. Une
      scène n'a ni cotes ni poids ; une pièce masquée ne se lit pas. */
   const playsVideo = currentSceneEntry === undefined && kindOf(current) === 'video' && !maskedAttachment(current);
+  /* UN SEUL « ⋯ » À L'ÉCRAN (#21530) : sur une vidéo, ce que le rail replie rejoint le menu de la colonne. */
+  const mergesMenus = foldsActions && playsVideo;
+  const menuOffered = foldsActions && !playsVideo;
   const showsFacts = currentCarrier !== undefined && currentSceneEntry === undefined;
   const rail =
     railOffered || playsVideo ? (
@@ -784,6 +789,20 @@ export default function MediaViewer({
           </Suspense>
         ) : null}
         {playsVideo ? <div ref={setRailSlot} data-viewer-video-controls="" className="flex flex-col items-center gap-2" /> : null}
+        {page !== null && mergesMenus ? (
+          <Suspense fallback={null}>
+            <ViewerMediaActions
+              key={`menu:${current.id}`}
+              slot="menu"
+              page={page}
+              language={language}
+              onClose={onClose}
+              announce={announce}
+              onOverlayChange={overlayChange('menu', current.id)}
+              videoMenu={videoMenu !== null && videoMenu.attachmentId === current.id ? videoMenu.model : null}
+            />
+          </Suspense>
+        ) : null}
       </div>
     ) : undefined;
   /* LA COLONNE FLOTTE SUR LA SCÈNE (#9578), miroir `cadreActionColumn` : posée
@@ -977,6 +996,7 @@ export default function MediaViewer({
                       language={language}
                       stageTap={{ allowed: stageTapAllowed, toggle: toggleStage }}
                       onMenuOpenChange={overlayChange('menu', attachment.id)}
+                      {...(mergesMenus && i === index ? { onMenuModel: (model: ViewerVideoMenuModel | null) => setVideoMenu(model === null ? null : { attachmentId: attachment.id, model }) } : {})}
                     />
                   </Suspense>
                 ) : (

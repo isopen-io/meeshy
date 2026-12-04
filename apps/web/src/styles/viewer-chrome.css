@@ -165,3 +165,12 @@ button:active .viewer-disc {
     transform: none;
   }
 }
+
+/* LE MENU TIENT DANS LA FENÊTRE (#21530) — sa hauteur est bornée à la zone
+   sûre et il défile ; son décalage est posé par `ViewerMenu`. */
+.viewer-menu {
+  max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
