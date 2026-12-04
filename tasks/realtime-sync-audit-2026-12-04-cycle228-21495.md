@@ -79,11 +79,31 @@ En cherchant à prouver le lot, trois faits sur l'état de `dev` :
    Kernel émet `/kernel/destroy`, que `apps/web` ne sert pas. Non réparé, et c'est
    une décision : servir la page ou cesser d'émettre l'adresse sont deux produits
    différents, et ce choix appartient au lot du coffre. Issue : **#21509**.
-3. **`dev` ne sait pas où elle en est.** Onze runs de CI consécutifs y sont
-   `cancelled` : les fusions arrivent plus vite que la CI ne tourne, et le groupe
-   de concurrence annule chaque run précédent. Le dernier run TERMINÉ datait de
-   17:55 et était en échec (`Tests · web`, 200 témoins — #21472, « 1 rouge réel,
-   199 de cascade ») ; le dernier VERT de 13:21.
+3. **`dev` ne sait pas où elle en est.** Mesuré à 21:05 sur ses quinze derniers
+   runs `CI` : **12 annulés, 1 abouti** (un échec, à 20:06). Un run inspecté de
+   près a été annulé **sans qu'aucun job lui soit alloué**, une seconde après la
+   création du run suivant.
+
+   **CORRECTION — j'ai d'abord écrit que le groupe de concurrence annulait chaque
+   run précédent. C'est FAUX, et #20232 le réfute depuis le 2026-11-21** :
+   `ci.yml` exempte explicitement `dev` et `main`
+   (`cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && … }}`), et cette
+   issue a mesuré onze annulations réparties sur sept refs et quatre workflows
+   dans la même minute — ce qu'un groupe keyé par ref ne peut pas produire.
+
+   > L'explication par la concurrence est celle qu'on trouve en premier et la
+   > seule qui tienne sans rien mesurer : des runs annulés dans l'ordre des
+   > poussées RESSEMBLENT à une annulation par concurrence. Il faut lire la
+   > condition pour voir qu'elle les exempte, et compter les jobs pour voir
+   > qu'aucun n'avait démarré. C'est la forme d'un faux coupable évident — et
+   > j'ai posé le mien dans un corps de PR avant de lire l'issue qui le
+   > réfutait.
+
+   Le mécanisme réel reste à nommer : c'est #20232. **Son coût s'est mesuré ce
+   soir** — sans verdict sur `dev`, un rouge d'intégration n'est pas découvert
+   par la CI de `dev` mais par la prochaine branche qui tente de prouver quelque
+   chose, et il lui est d'abord imputé. Les quatre rouges ci-dessus ont chacun
+   demandé une mesure d'attribution avant de pouvoir être renvoyés à leur lot.
 
 ## Preuve
 

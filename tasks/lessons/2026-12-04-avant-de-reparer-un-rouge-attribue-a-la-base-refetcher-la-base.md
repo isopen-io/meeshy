@@ -51,3 +51,22 @@ depuis un bun non épinglé sans dire comment en obtenir un ; le même jour, une
 session avait réécrit le lockfile en format 3 et cassé Docker (`597086f606`).
 **Un interdit sans mode d'emploi se contourne par accident**, et c'est cela qui
 est maintenant dans `CLAUDE.md`.
+
+### Un second faux coupable du même soir, et la même racine
+
+J'ai expliqué douze runs annulés sur `dev` par le groupe de concurrence, dans un
+corps de PR et dans un journal — **alors que `ci.yml` exempte explicitement `dev`
+et `main`, et que l'issue #20232 réfute cette explication depuis le
+2026-11-21.**
+
+> L'explication par la concurrence est celle qu'on trouve en premier et la seule
+> qui tienne sans rien mesurer : des runs annulés dans l'ordre des poussées
+> RESSEMBLENT à une annulation par concurrence. Il faut lire la condition pour
+> voir qu'elle les exempte, et compter les jobs pour voir qu'aucun n'avait
+> démarré.
+
+La racine est la même que celle de cette leçon : **j'ai expliqué avant de
+mesurer, parce que l'explication coûtait zéro commande et semblait suffire.** Le
+remède est le même aussi, et il tient en une question — *qu'est-ce que je saurais
+si je mesurais ceci ?* Deux commandes, ce soir, auraient évité les deux erreurs :
+un `git fetch` et un décompte de jobs.
