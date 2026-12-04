@@ -1307,6 +1307,13 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `CommunitySettingsViewModelTests` (+4), `CommunityDetailViewModelTests` (+2). iOS ne compile pas en conteneur : preuve par la CI de la PR #21437. Gardes de texte iOS vertes (house rules, cohésion, inscription des tests, couleur d'accent).
 - Constat en passant, porté sur #20683 : aucun client (web, iOS, Android) n'envoie `communityId` à la création d'une publication — l'onglet Publications ne peut se remplir que par la passerelle ; « publier dans une communauté » est la feature manquante, avant le direct.
 
+## 2026-12-04 — réveil 11:37 UTC (repris à 13:05 après une limite d'usage, quatrième fil)
+
+- Début du run : aucune PR de la routine ouverte. #19343 (deux branches) et #20683 réservés par des fils parallèles : cédés.
+- Lot pris : #18318. Le constat N6 (état pressé) avait été écrit ici aussi (`claude/communautes-18318-boutons-retour-mouvement`, 29 boutons, cliquet 894 → 865) ; un fil parallèle l'a ouvert en PR #21445 avec sa CI lancée : N6 lui est cédé, la branche reste sans PR.
+- Ce lot : N3, web seul. Le chevron du détail, de la création, des Membres et des Réglages revient à l'écran d'origine. `returnToOrigin` (`apps/web/src/lib/view/header-back.ts`) recule l'historique quand l'entrée précédente est dans Meeshy (même lecture que la sortie des Réels, `navigation.canGoBack`, `lib/reels/exit.ts`) ; sinon le `<Link replace>` remplace l'adresse par le parent, sans empiler d'entrée. Le lien garde son `href`.
+- Témoins : `apps/web/src/routes/community-back.test.tsx` (5 ; 4 rouges prouvés sur l'arbre d'avant : recul, remplacement sans empilement, Membres et Réglages).
+- Reste de #18318 : N5 (invitation en route ou décision D-n) et les fondus M1.
 ## 2026-12-04 — réveil 13:36 UTC
 
 - Début du run : sept PR de la routine ouvertes (#21436, #21437, #21445, #21447, #21448, #21449, #21450), toutes créées ou poussées dans la demi-heure par des réveils parallèles qui les mènent eux-mêmes : ce run n'y touche pas (« celui qui n'a rien écrit cède »). #20751 (état vide Android) écarté : `CommunityDetailScreen.kt` est écrit par #21448.
