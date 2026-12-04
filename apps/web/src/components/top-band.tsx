@@ -1,5 +1,3 @@
-import '@/styles/kit-motion.css';
-import '@/styles/top-band-audio.css';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 

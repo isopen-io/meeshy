@@ -1,3 +1,4 @@
+import '@/styles/top-band-audio.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
