@@ -264,7 +264,7 @@ struct ContactCardFieldRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.md) {
-            Image(systemName: field.kind.systemImage)
+            Image(meeshySymbol: field.kind.systemImage)
                 .font(.body.weight(.medium))
                 .foregroundColor(accent)
                 .frame(width: 24, height: 24)
