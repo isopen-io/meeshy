@@ -10,6 +10,9 @@
  * l'heure dans SON fuseau. Une alerte qui PERCE traverse « Ne pas déranger » et part
  * `time-sensitive` ; au-delà du plafond quotidien (`fallUrgencyStep`), elle part sans percer.
  * `pushEnabled: false` la coupe.
+ *
+ * Elle ne compte comme LIVRÉE que si un appareil l'a reçue : retenue par les préférences, elle n'a laissé
+ * aucune bannière, et la levée qui perce ne doit pas partir vers elle.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { FALL_DETECTION_CONFIG, SAFETY_ALERT_CLEARED_PUSH_TYPE, SAFETY_ALERT_PUSH_TYPE } from '@meeshy/shared/types/fall-detection';
@@ -21,7 +24,8 @@ import { sealedPseudonym } from '../../utils/secret-at-rest';
 import type { FallPush, FallRelayDeps } from './fallRelay';
 
 export type FallPushDb = Pick<PrismaClient, 'user'>;
-export type FallPushSend = (options: SendPushOptions) => Promise<unknown>;
+/** Le transport rend un résultat par appareil ; une liste VIDE dit que les préférences du destinataire l'ont retenu. */
+export type FallPushSend = (options: SendPushOptions) => Promise<ReadonlyArray<{ readonly success: boolean }>>;
 
 type Emitter = { readonly id: string; readonly username: string; readonly displayName: string | null };
 type Reader = RecipientLanguagePrefs & { readonly id: string; readonly timezone?: string | null };
@@ -64,7 +68,7 @@ export function fallPusherOf(params: { readonly prisma: FallPushDb; readonly sen
     const detected = push.kind === 'detected';
     const piercing = detected && push.urgent !== false;
     const thread = safetyAlertThreadOf(emitter.id);
-    await params.send({
+    const delivered = await params.send({
       userId: push.readerId,
       bypassDnd: !detected || piercing,
       types: ['apns', 'fcm'],
@@ -78,6 +82,6 @@ export function fallPusherOf(params: { readonly prisma: FallPushDb; readonly sen
         data: { type: detected ? SAFETY_ALERT_PUSH_TYPE : SAFETY_ALERT_CLEARED_PUSH_TYPE, userId: emitter.id },
       },
     });
-    return true;
+    return delivered.some((result) => result.success);
   };
 }

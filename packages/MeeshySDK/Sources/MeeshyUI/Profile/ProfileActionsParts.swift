@@ -166,9 +166,8 @@ struct ProfileActionsCardSection: View {
                             systemImage: ProfileRelationAction.sendProfile.systemImage,
                             accessory: .chevron, showsDivider: showsDivider, tint: tint, action: onSend)
         case .shareOutside:
-            MeeshyToggleRow(RelationFaceAccessory.shareLabel,
+            MeeshyToggleRow(ProfileActionsCardCopy.shareOutside,
                             systemImage: RelationFaceAccessory.share.systemImage,
-                            subtitle: ProfileActionsCardCopy.shareOutsideSubtitle,
                             accessory: .chevron, showsDivider: showsDivider, tint: tint, action: onShareOutside)
                 .accessibilityIdentifier("profile.actions.card.shareOutside")
         case .copyLink:
@@ -213,9 +212,8 @@ enum ProfileActionsCardCopy {
         String(localized: "profile.relation.action.copyLink", defaultValue: "Copier son lien", bundle: .module)
     }
 
-    static var shareOutsideSubtitle: String {
-        String(localized: "profile.relation.action.shareOutside.subtitle", defaultValue: "Hors de Meeshy : messages, AirDrop, e-mail…",
-               bundle: .module)
+    static var shareOutside: String {
+        String(localized: "profile.relation.action.shareOutside", defaultValue: "Partager hors de Meeshy", bundle: .module)
     }
 
     static var theirQR: String {

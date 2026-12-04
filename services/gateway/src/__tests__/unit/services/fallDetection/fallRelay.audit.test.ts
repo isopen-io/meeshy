@@ -38,7 +38,7 @@ describe('B1 — qui perd l\'accès perd la bannière', () => {
   });
 
   it('la perte du rôle d\'équipe remplace la bannière du collègue', async () => {
-    const m = monde({ role: 'ANALYST' });
+    const m = monde({ role: 'ANALYST', accordsStockes: [ADMIN] });
     await m.rapporter();
     m.changerRole(ADMIN, 'USER');
     await reconcileFallOfAccount(m.deps, ADMIN);
@@ -191,5 +191,46 @@ describe('constat B (2026-11-23) — l\'accord au palier ne lève pas un refus d
     const allowed = await audience(m);
     expect(allowed.has(SANG_REFUSE)).toBe(false);
     expect(allowed.has(SANG)).toBe(true);
+  });
+});
+
+describe('M1 — une chute rangée et poussée ne remonte jamais une erreur, et la levée suit toujours la bannière', () => {
+  it('le verrou reste pris après le push : le rapport répond rangé, et « je vais bien » prévient quand même le Sang alerté', async () => {
+    const m = monde();
+    m.verrouPrisApresLePush();
+    expect(await m.rapporter()).toEqual({ kind: 'recorded' });
+    m.libererVerrou();
+    expect(await m.repondre()).toBe(true);
+    expect(m.poussesA(SANG)).toEqual(['detected', 'responded']);
+  });
+
+  it('le verrou reste pris après le push : le retrait de l\'accord lève quand même la bannière', async () => {
+    const m = monde();
+    m.verrouPrisApresLePush();
+    await m.rapporter();
+    m.libererVerrou();
+    await m.retirerEtPurger();
+    expect(m.poussesA(SANG)).toEqual(['detected', 'lifted']);
+  });
+});
+
+describe('M2 — une alerte que les préférences ont retenue n\'appelle ni réponse ni levée par push', () => {
+  it('« je vais bien » : l\'effacement part, pas le push « a répondu », vers qui n\'a jamais eu la bannière', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.rapporter();
+    await m.repondre();
+    expect(m.poussesA(SANG)).toEqual(['detected']);
+    expect(m.vers(SANG).at(-1)?.data).toEqual({ userId: PERSONNE, reason: 'responded' });
+  });
+
+  it('le retrait par personne : l\'effacement part, pas la levée qui perce', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.rapporter();
+    m.retirerA(SANG);
+    await refreshFallBetween(m.deps, { userA: PERSONNE, userB: SANG });
+    expect(m.poussesA(SANG)).toEqual(['detected']);
+    expect(m.vers(SANG).at(-1)?.data).toEqual({ userId: PERSONNE, reason: 'withdrawn' });
   });
 });
