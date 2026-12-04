@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Alertes et destruction</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;box-sizing:border-box;border-radius:44px;background:#0E0E1A;border:1px solid #2A2A40;padding:20px 16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;position:relative}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#1A1A2E;border-radius:12px;padding:3px;gap:2px}
+.seg span{font-size:12px;font-weight:600;text-align:center;padding:8px 0;border-radius:9px;color:#B4B4C8}
+.seg span.on{background:#4F46E5;color:#fff}
+.chip{font-size:12px;padding:6px 10px;border-radius:999px;background:#1A1A2E;color:#C8C8DA}
+.chip.on{background:#E0E7FF;color:#1E1B4B;font-weight:600}
+.tile{border-radius:10px;position:relative;background:#2A2A44}
+.badge{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:600;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.62);color:#fff}
+.sel{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#4F46E5;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box}
+.lbl{font-size:13px;color:#A1A1B5}
+.btn{border:0;border-radius:14px;padding:14px;font:600 15px Inter,sans-serif;background:#4F46E5;color:#fff;cursor:pointer}
+.ghost{background:#1A1A2E;color:#E5E5F0}
+</style>
+</helmet>
+<div style="width:1760px;height:1040px;box-sizing:border-box;padding:40px;background:#07070F;font-family:Inter,sans-serif;color:#F5F5FA;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:baseline;gap:16px">
+<h1 style="margin:0;font-size:32px;font-weight:700">E · Alertes, journal et destruction</h1>
+<p style="margin:0;font-size:15px;color:#A1A1B5">Courriels E1 à E5 (3e, 5e, 7e–8e, 9e échec, destruction) · page W1 · journal N13 · état N6</p>
+</div>
+<div style="display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">E2</b> · Courriel du 5e échec</div>
+<div class="ph" style="background:#F7F7FB;color:#1F2033;border-color:#D4D4E0;gap:14px">
+<div style="font-size:12px;color:#4B4B63">De : Meeshy Sécurité · 4 déc. 13:21</div>
+<b style="font-size:19px;line-height:1.3">5 essais ratés pour ouvrir ton Kernel</b>
+<p style="margin:0;font-size:14px;line-height:1.5;color:#33344A">Quelqu'un a saisi un mauvais code 5 fois de suite. Ton Kernel est en pause pendant 12 heures.</p>
+<div style="background:#fff;border:1px solid #DCDCE8;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:7px;font-size:13px">
+<div style="display:flex;justify-content:space-between"><span style="color:#55566E">Heure</span><b>4 déc. 2026, 13:21 (Paris)</b></div>
+<div style="display:flex;justify-content:space-between"><span style="color:#55566E">Lieu</span><b>Lyon, France (d'après l'IP)</b></div>
+<div style="display:flex;justify-content:space-between"><span style="color:#55566E">Appareil</span><b>iPhone 15 · iOS 26.1</b></div>
+<div style="display:flex;justify-content:space-between"><span style="color:#55566E">Application</span><b>Meeshy 4.12.0</b></div>
+<div style="display:flex;justify-content:space-between"><span style="color:#55566E">IP</span><b>90.12.xx.xx</b></div>
+<div style="display:flex;justify-content:space-between"><span style="color:#55566E">Prochain essai</span><b>5 déc. 01:21</b></div>
+</div>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#33344A"><b>Ce n'était pas toi ?</b> Nous te conseillons de tout supprimer maintenant. Au 10e échec, le Kernel sera détruit de toute façon.</p>
+<a href="#" style="display:block;text-align:center;background:#B91C1C;color:#fff;border-radius:12px;padding:13px;font-weight:600;font-size:15px;text-decoration:none">Tout supprimer maintenant</a>
+<a href="#" style="text-align:center;font-size:13px;color:#3730A3">C'était moi, voir mon journal</a>
+<div style="font-size:11px;color:#55566E;line-height:1.4">Le lien demande ta connexion à Meeshy : il ne détruit rien à lui seul. E1 (3e échec) porte les mêmes détails sans ce bouton.</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">W1</b> · Page « Tout supprimer maintenant »</div>
+<div class="ph" style="gap:14px">
+<b style="font-size:20px">Détruire ton Kernel</b>
+<p style="margin:0;font-size:14px;line-height:1.5;color:#C8C8DA">Tout son contenu sera effacé sur tous tes appareils. Les clés sont effacées d'abord : même une copie des fichiers devient illisible.</p>
+<div style="background:#1A1A2E;border-radius:14px;padding:12px;font-size:13px;line-height:1.6;color:#C8C8DA">5 échecs depuis le 4 déc. 12:58<br>Lyon, France · iPhone 15<br>Ton dernier accès réussi : 2 déc., Paris</div>
+<label style="font-size:13px;color:#C8C8DA;display:flex;flex-direction:column;gap:6px">Tape SUPPRIMER pour confirmer<input value="SUPPRIMER" style="background:#1A1A2E;border:1px solid #4A4A62;border-radius:12px;padding:12px;font:600 15px Inter,sans-serif;color:#fff"></label>
+<label style="font-size:13px;color:#C8C8DA;display:flex;flex-direction:column;gap:6px">Mot de passe Meeshy<input type="password" value="motdepasse" style="background:#1A1A2E;border:1px solid #4A4A62;border-radius:12px;padding:12px;font:15px Inter,sans-serif;color:#fff"></label>
+<div style="flex:1"></div>
+<button class="btn" style="background:#B91C1C">Détruire définitivement</button>
+<button class="btn ghost">Annuler</button>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N13</b> · Journal des tentatives</div>
+<div class="ph" style="gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#A5B4FC">‹ Réglages</span><b style="font-size:17px">Journal</b><span style="width:70px"></span></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="background:#2A1416;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:14px"><b style="color:#FCA5A5">Échec · pause 12 h</b><span style="color:#A1A1B5;font-size:12px">4 déc. 13:21</span></div><span style="font-size:12px;color:#C8C8DA">Lyon · iPhone 15 · 90.12.xx.xx</span></div>
+<div style="background:#1A1A2E;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:14px"><b style="color:#FCA5A5">Échec</b><span style="color:#A1A1B5;font-size:12px">4 déc. 13:20</span></div><span style="font-size:12px;color:#C8C8DA">Lyon · iPhone 15</span></div>
+<div style="background:#2A1416;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:14px"><b style="color:#FCA5A5">Échec · pause 1 h</b><span style="color:#A1A1B5;font-size:12px">4 déc. 12:15</span></div><span style="font-size:12px;color:#C8C8DA">Lyon · iPhone 15</span></div>
+<div style="background:#1A1A2E;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:14px"><b style="color:#FCA5A5">Échec</b><span style="color:#A1A1B5;font-size:12px">4 déc. 12:14</span></div><span style="font-size:12px;color:#C8C8DA">Lyon · iPhone 15</span></div>
+<div style="background:#1A1A2E;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:14px"><b style="color:#FCA5A5">Échec</b><span style="color:#A1A1B5;font-size:12px">4 déc. 12:13</span></div><span style="font-size:12px;color:#C8C8DA">Lyon · iPhone 15</span></div>
+<div style="background:#14321F;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:14px"><b style="color:#86EFAC">Ouverture réussie</b><span style="color:#A1A1B5;font-size:12px">2 déc. 21:40</span></div><span style="font-size:12px;color:#C8C8DA">Paris · iPhone 16 Pro (cet appareil)</span></div>
+</div>
+<div style="font-size:11px;color:#A1A1B5">Source : SecurityEvent (KERNEL_UNLOCK_*), gardé côté serveur ; aucun contenu du Kernel n'y figure.</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N6</b> · Kernel détruit et remis à zéro</div>
+<div class="ph" style="justify-content:center;gap:16px;text-align:center">
+<div style="align-self:center;width:64px;height:64px;border-radius:32px;background:#2A1416;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FCA5A5" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></div>
+<b style="font-size:21px">Ton Kernel a été détruit</b>
+<p style="margin:0;font-size:14px;line-height:1.5;color:#C8C8DA;padding:0 10px">Le 11 déc. 2026 à 09:02, après 10 essais ratés de suite. Son contenu a été effacé sur tous tes appareils. Un courriel te l'a confirmé.</p>
+<p style="margin:0;font-size:13px;color:#A1A1B5;padding:0 10px">Tes Scènes, ta pellicule et tes conversations ne sont pas touchées.</p>
+<button class="btn" style="margin-top:12px">Recréer un Kernel vide</button>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

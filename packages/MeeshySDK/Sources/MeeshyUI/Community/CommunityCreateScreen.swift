@@ -372,7 +372,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
             )
         )
         .clipShape(Capsule())
-        .transition(.scale.combined(with: .opacity))
+        .meeshyPopTransition()
     }
 
     private func searchResultRow(_ user: UserSearchResult) -> some View {
@@ -410,7 +410,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     Image(systemName: "checkmark.circle.fill")
                         .meeshyScaledFont(MeeshyIconSize.xl)
                         .foregroundStyle(MeeshyColors.successDeep)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 }
             }
             .padding(.horizontal, MeeshySpacing.md)

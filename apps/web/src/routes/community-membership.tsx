@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { leavingCommunityKeepsItsConversations, type CommunitySalonState } from '@meeshy/shared/utils/community-salons';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { GlyphSvg } from '@/components/glyph';
@@ -74,6 +75,7 @@ export function CommunityMembershipAction({
   online,
   failure,
   retryAt,
+  community,
   onJoin,
   onLeave,
 }: {
@@ -83,6 +85,8 @@ export function CommunityMembershipAction({
   readonly online: boolean;
   readonly failure: MembershipFailure | null;
   readonly retryAt?: string | null;
+  /** Ce que le départ fait de ses conversations dépend de la communauté (#18139, `communityGuardsItsSalons`). */
+  readonly community: CommunitySalonState;
   readonly onJoin: () => void;
   readonly onLeave: () => void;
 }) {
@@ -153,7 +157,7 @@ export function CommunityMembershipAction({
         <ConfirmDialog
           name="community-leave"
           title={translateMembership(language, 'community.membership.leave.confirm.title')}
-          body={translateMembership(language, 'community.membership.leave.confirm.body')}
+          body={translateMembership(language, leavingCommunityKeepsItsConversations(community) ? 'community.membership.leave.confirm.bodyKeeps' : 'community.membership.leave.confirm.body')}
           cancelLabel={translate(language, 'common.cancel')}
           confirmLabel={translateMembership(language, 'community.membership.leave.confirm.action')}
           tone="destructive"
