@@ -8,7 +8,7 @@ import MeeshySDK
 // appeler, la vidéo et la carte en actions libellées (K32 ; écrire vit au bouton « Parler » de la Vitrine), Talkie et « Ensemble » (lus par l'app), « Où il est », la demande de
 // connexion tant qu'aucun lien n'est servi, « Son téléphone » (lu par l'app), « Pour aller plus loin » — le chemin vers
 // le cercle suivant, jamais ce qu'il tient fermé (#19674) —, « Sa fiche » en rangées (K06 : envoyer
-// son profil, le partager hors de Meeshy — l'ancien bouton rond de cette face, 2026-12-04 —, copier son lien, son QR, ses nouveautés, notre cercle), et en bas, séparés, bloquer et signaler (K40
+// son profil, le partager hors de Meeshy — l'ancien bouton rond de cette face —, copier son lien, son QR, ses nouveautés, notre cercle), et en bas, séparés, bloquer et signaler (K40
 // destructif). Chaque section porte son propre espace : une section que l'app ne montre pas ne laisse aucun trou.
 // Rien de ce que l'ancien onglet Détails permettait ne disparaît (loi 11).
 

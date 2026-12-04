@@ -199,7 +199,7 @@ struct ProfileActionsFace: View {
 
 // MARK: - Montrer
 
-/// « Montrer » (#19469) : Scanner et Mon statut. « Ma carte » en est sortie le 2026-12-04 : elle ouvrait la même carte
+/// « Montrer » (#19469) : Scanner et Mon statut. « Ma carte » en est sortie : elle ouvrait la même carte
 /// de mes proches que la rangée « Ma position » de la même face — une action en double. Posée entre le billet de mon lien et mes liens créés
 /// (#21396) : ce que je montre vient avant la liste de ce que j'ai créé, qui peut compter des centaines de liens.
 /// Scanner rejoue les présentations des liens, jamais redessinées ; la carte de mes proches s'ouvre par « Ma position ».

@@ -89,7 +89,7 @@ struct AvatarCircleEnvironment: ViewModifier {
     }
 }
 
-// MARK: - La pastille de cercle ouvre « Notre cercle » (2026-12-04)
+// MARK: - La pastille de cercle ouvre « Notre cercle »
 
 /// Toucher la pastille de cercle d'un avatar — en bas à gauche, partout où elle se peint (listes, conversations, Feed,
 /// fiche) — ouvre « Notre cercle » avec cette personne : la vue du lien d'amitié, la même que la pilule de sa fiche.

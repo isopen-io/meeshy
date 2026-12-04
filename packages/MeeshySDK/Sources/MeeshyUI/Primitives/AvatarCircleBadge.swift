@@ -104,7 +104,7 @@ public extension EnvironmentValues {
     }
 }
 
-// MARK: - Toucher la pastille (2026-12-04)
+// MARK: - Toucher la pastille
 //
 // Toucher la pastille de cercle ouvre le lien avec la personne — « Notre cercle » côté app : les deux accords, ce que
 // le cercle commun ouvre, monter ou descendre d'un cran. Le SDK ne sait pas dessiner ce lien : l'app remet l'action

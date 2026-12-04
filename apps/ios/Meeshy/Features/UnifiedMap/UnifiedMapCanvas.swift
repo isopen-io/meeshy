@@ -92,7 +92,7 @@ nonisolated struct UnifiedMapDensityHalo: Equatable, Sendable {
 /// N'EST ISOLÉE À AUCUN ACTEUR : VectorKit lit `boundingMapRect`, `coordinate` et `intersects(_:)` depuis ses files de
 /// tuiles, hors du fil principal — surtout au dézoom, quand les tuiles se recalculent en masse. Héritant l'isolation
 /// MainActor par défaut de la cible, chaque lecture passait par la vérification d'isolation de Swift, qui arrêtait
-/// l'app (SIGTRAP `dispatch_assert_queue`, rapport MetricKit du 2026-12-04, build 1998, iOS 27.0.1). Tout ce qu'elle
+/// l'app (SIGTRAP `dispatch_assert_queue`, rapport MetricKit, build 1998, iOS 27.0.1). Tout ce qu'elle
 /// expose est figé à la création.
 nonisolated final class UnifiedMapDensityCloud: NSObject, MKOverlay {
     nonisolated deinit {}

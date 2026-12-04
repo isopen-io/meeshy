@@ -256,7 +256,7 @@ extension UserProfileSheet {
     }
 
     /// La pilule de relation de l'app (loi 3) : le cercle commun, DIT. « Notre cercle » s'ouvre à la pastille de cercle
-    /// de l'avatar (2026-12-04) : la pilule ne double plus ce geste.
+    /// de l'avatar : la pilule ne double plus ce geste.
     @ViewBuilder
     var relationPillSlot: some View {
         if RelationFace.showsRelationPill(isCurrentUser: isCurrentUser, isBlocked: isBlocked || isBlockedByTarget),

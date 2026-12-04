@@ -13,7 +13,7 @@ private func filledCircleGlyph(_ level: RelationLevel) -> String {
 /// Rien tant qu'aucun lien d'au moins Connaissance n'est servi : la pilule n'invente aucun niveau. Cache d'abord : le
 /// même store que « Mes cercles » la peint avant le réseau.
 ///
-/// Elle DIT le cercle, elle n'ouvre plus rien (2026-12-04) : « Notre cercle » s'ouvre au toucher de la pastille de
+/// Elle DIT le cercle, elle n'ouvre plus rien : « Notre cercle » s'ouvre au toucher de la pastille de
 /// cercle de l'avatar, juste au-dessus (`OurCircleChipPresenter`), et depuis la rangée « Notre cercle » de la face
 /// Actions. Deux boutons voisins pour la même feuille faisaient une action en double sur l'en-tête.
 struct ProfileRelationPillView: View {
