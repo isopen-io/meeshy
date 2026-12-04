@@ -8,7 +8,7 @@ import MeeshySDK
 /// dans le sens horaire ; son pourcentage se pose à midi et ouvre le plein
 /// écran. La loi de la puce reste l'unique loi : elle reçoit ici l'angle et le
 /// pourcentage, que tout lecteur du dépôt consomme au lieu de les reformater.
-public extension AudioWaveformChipLaw {
+public nonisolated extension AudioWaveformChipLaw {
     /// Midi, en degrés du repère de dessin (0° pointe vers la fin de ligne).
     static let ringStartDegrees: Double = -90
 

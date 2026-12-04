@@ -216,26 +216,25 @@ struct StatusBubbleOverlay: View {
 
     // MARK: - Audio Player
 
+    /// L'humeur audio : le glyphe dans son anneau d'avancement (#21526). La
+    /// barre linéaire qui le doublait est partie ; la cible s'étend en largeur
+    /// seulement, la rangée de réactions étant juste dessous.
     private func audioPlayerRow(urlString: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Button {
-                audioPlayer.togglePlayPause()
-            } label: {
-                // Glyphe dans un cercle de dimension fixe 18×18 : figé (déborderait s'il scalait, doctrine 86i) ; le bouton porte le libellé
-                Image(systemName: audioPlayer.isPlaying ? "stop.fill" : "play.fill")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(avatarTint))
-            }
-            .accessibilityLabel(audioToggleLabel)
-
-            ProgressView(value: audioPlayer.progress)
-                .progressViewStyle(.linear)
-                .tint(avatarTint)
-                .frame(maxWidth: .infinity)
-                .scaleEffect(y: 0.6, anchor: .center)
+        Button {
+            audioPlayer.togglePlayPause()
+        } label: {
+            StatusAudioPlayGlyph(
+                isPlaying: audioPlayer.isPlaying,
+                progress: MiniAudioPlayerProgressRule.quantized(audioPlayer.progress),
+                tint: avatarTint
+            )
+            .equatable()
+            .frame(minWidth: MeeshyControlSize.tapTarget, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(audioToggleLabel)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             audioPlayer.play(urlString: urlString)
         }
@@ -268,7 +267,7 @@ struct StatusBubbleOverlay: View {
     /// Vide pour une humeur texte (pas de valeur d'état à annoncer).
     private var bubbleAccessibilityValue: String {
         guard hasAudio else { return "" }
-        return audioPlayer.progress.formatted(.percent.precision(.fractionLength(0)))
+        return AudioWaveformChipLaw.spokenPercent(fraction: audioPlayer.progress)
     }
 
     private var audioToggleLabel: String {
@@ -339,6 +338,33 @@ struct StatusBubbleOverlay: View {
         appearAnimation = false
         delayed.run(after: .milliseconds(300)) {
             isPresented = false
+        }
+    }
+}
+
+/// Le glyphe d'une humeur audio dans son anneau d'avancement (K09) : un disque
+/// de 18 pt à la teinte de l'auteur, l'anneau autour. Une feuille : elle ne se
+/// redessine qu'au changement d'état ou au franchissement d'un pas.
+struct StatusAudioPlayGlyph: View, Equatable {
+    static let discDiameter: CGFloat = 18
+
+    let isPlaying: Bool
+    let progress: Double
+    let tint: Color
+
+    var body: some View {
+        let ring = AudioProgressRingRecipe.resolve(discDiameter: Double(Self.discDiameter))
+        ZStack {
+            MeeshyProgressRing(
+                progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
+                tint: .solid(tint), showsPercent: false, tone: .theme
+            )
+            // Glyphe dans un disque de dimension fixe : figé (déborderait s'il scalait, doctrine 86i) ; le bouton porte le libellé
+            Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: Self.discDiameter, height: Self.discDiameter)
+                .background(Circle().fill(tint))
         }
     }
 }

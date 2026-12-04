@@ -190,7 +190,6 @@ struct AudioMediaView: View, Equatable {
     /// `nil` tant que la résolution du `.task` n'a pas rendu : la disponibilité
     /// se lit alors sur le disque, sans attendre (`availableOnDeviceAtFirstRender`).
     @State private var resolvedAvailability: AudioAvailability?
-    @State private var isAudioPlaying = false
     @State private var showAudioFullscreen = false
     @State private var selectedAudioLangCode: String? = nil
     @StateObject private var downloader = AttachmentDownloader()
@@ -636,9 +635,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -671,9 +667,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -704,9 +697,6 @@ struct AudioMediaView: View, Equatable {
                             attachmentId: attachment.id, force: true
                         )
                     }
-                },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
                 },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
