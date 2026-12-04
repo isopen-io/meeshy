@@ -15,7 +15,7 @@ import { performJoinCommunity, performLeaveCommunity } from '@/lib/api/community
 import { canEditSettingsOf } from '@/lib/api/community-settings';
 import { sessionStore } from '@/lib/api/session';
 import { takeInviteStatus } from '@/lib/communities/invite-status';
-import { arrivesThroughLink, canInviteOf, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
+import { arrivesThroughLink, canInviteOf, canPublishIn, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -223,7 +223,7 @@ export default function CommunityScreen() {
               ) : (
                 <section id={communityPanelId('posts')} role="tabpanel" aria-labelledby={communityTabId('posts')}>
                   <Suspense fallback={null}>
-                    <CommunityPostsPanel language={language} communityId={community.id} online={online} scroller={scroller} />
+                    <CommunityPostsPanel language={language} communityId={community.id} online={online} scroller={scroller} canPublish={canPublishIn(community, viewerId)} />
                   </Suspense>
                 </section>
               )}

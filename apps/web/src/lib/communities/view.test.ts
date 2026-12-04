@@ -3,7 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 
 import type { CommunityPage, CommunitySummary } from '@/lib/api/communities';
 
-import { cachedSearchPlaceholder, communityAccent, compactCount, conversationTitleOf, findCachedCommunity, membershipActionOf } from './view';
+import { cachedSearchPlaceholder, canPublishIn, communityAccent, compactCount, conversationTitleOf, findCachedCommunity, membershipActionOf } from './view';
 
 /**
  * LES RÈGLES PURES DES ÉCRANS DE COMMUNAUTÉ (#6364) — ce que les cartes, le
@@ -130,5 +130,23 @@ describe('membershipActionOf — miroir `CommunityDetailView.actionsSection` (#6
 
   test('un membre d’une communauté qui valide chaque entrée la QUITTE (#19868)', () => {
     expect(membershipActionOf(summary({ viewerRole: 'member', createdBy: 'u-owner', requiresJoinApproval: true }), 'u-me')).toBe('leave');
+  });
+});
+
+describe('canPublishIn — qui publie dans une communauté (#21454, `mayPublishInCommunity`)', () => {
+  test('un membre, un modérateur, un administrateur publient', () => {
+    expect(canPublishIn(summary({ viewerRole: 'member' }), 'u1')).toBe(true);
+    expect(canPublishIn(summary({ viewerRole: 'moderator', isPrivate: true }), 'u1')).toBe(true);
+    expect(canPublishIn(summary({ viewerRole: 'admin' }), 'u1')).toBe(true);
+  });
+
+  test('le créateur publie, même si son rôle n’est pas servi', () => {
+    expect(canPublishIn(summary({ createdBy: 'u1' }), 'u1')).toBe(true);
+  });
+
+  test('un non-membre, un visiteur sans compte, ou un rôle inconnu ne publient pas (fail-closed)', () => {
+    expect(canPublishIn(summary({ viewerRole: null }), 'u1')).toBe(false);
+    expect(canPublishIn(summary({ viewerRole: 'member' }), null)).toBe(false);
+    expect(canPublishIn(summary(), 'u1')).toBe(false);
   });
 });

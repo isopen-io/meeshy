@@ -148,7 +148,7 @@ struct ConversationRowAvatar: View {
                             .fill(Color.black.opacity(MeeshyOpacity.heavy))
                     )
                     .offset(x: 0, y: -34)
-                    .transition(.scale.combined(with: .opacity))
+                    .meeshyPopTransition()
                     .accessibilityHidden(true)
             }
         }

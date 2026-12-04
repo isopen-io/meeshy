@@ -72,11 +72,14 @@ import me.meeshy.sdk.model.CommunityCreateForm
 import me.meeshy.sdk.model.IdentifierCheck
 import me.meeshy.sdk.net.api.UserSearchResult
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -331,7 +334,11 @@ private fun MembersSection(state: CommunityCreateUiState, viewModel: CommunityCr
                 )
             }
         }
-        AnimatedVisibility(visible = state.selected.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        AnimatedVisibility(
+            visible = state.selected.isNotEmpty(),
+            enter = meeshyPopIn(LocalReduceMotion.current),
+            exit = meeshyPopOut(LocalReduceMotion.current),
+        ) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.selected, key = { it.id }) { user -> SelectedChip(user, onRemove = { onToggle(user) }) }
             }

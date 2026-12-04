@@ -42,7 +42,7 @@ extension UniversalComposerBar {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(String(localized: "composer.a11y.startRecording", defaultValue: "Enregistrer un message vocal", bundle: .main))
-                .transition(.scale.combined(with: .opacity))
+                .meeshyPopTransition()
             }
 
             ZStack(alignment: .leading) {
