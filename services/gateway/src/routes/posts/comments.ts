@@ -227,6 +227,11 @@ export function registerCommentRoutes(
       if (admission.refusal === 'COMMENTS_DISABLED') {
         return sendForbidden(reply, 'Comments are disabled on this post', { code: 'COMMENTS_DISABLED' });
       }
+      // Forme EXACTE du refus d'un `parentId` inexistant, servi plus bas par
+      // `PostCommentService` : les deux sont indiscernables (#21497).
+      if (admission.refusal === 'PARENT_NOT_FOUND') {
+        return sendNotFound(reply, 'Parent comment not found', { code: 'COMMENT_NOT_FOUND' });
+      }
       if (admission.refusal) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
