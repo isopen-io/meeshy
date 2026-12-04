@@ -2754,3 +2754,9 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : une story se fige pendant la voix d'un talkie reçu, sur le web (#21129)
+
+- Reprise : aucune PR de la routine ouverte ; les réveils du 2026-11-30 après 09 h 13 n'ont rien laissé (coupés).
+  Aucune branche vivante sur `apps/web/src/lib/view/` ni `apps/web/src/routes/story.tsx`.
+- Lot : #21129 (en cours).
