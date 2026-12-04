@@ -9,6 +9,7 @@ const frCommunityMembership = {
   'community.membership.leave': 'Quitter la communauté',
   'community.membership.leave.confirm.title': 'Quitter la communauté ?',
   'community.membership.leave.confirm.body': 'Vous ne pourrez plus accéder aux conversations de cette communauté.',
+  'community.membership.leave.confirm.bodyKeeps': 'Vous ne serez plus membre de cette communauté. Les conversations que vous avez rejointes restent dans votre liste.',
   'community.membership.leave.confirm.action': 'Quitter',
   'community.membership.offline': 'Hors ligne.',
   'community.membership.error': 'Échec. Réessayez.',

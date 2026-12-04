@@ -11,6 +11,7 @@ const ptCommunityMembership = {
   'community.membership.leave': 'Sair da comunidade',
   'community.membership.leave.confirm.title': 'Sair da comunidade?',
   'community.membership.leave.confirm.body': 'Você não poderá mais acessar as conversas desta comunidade.',
+  'community.membership.leave.confirm.bodyKeeps': 'Você deixará de ser membro desta comunidade. As conversas em que você entrou continuam na sua lista.',
   'community.membership.leave.confirm.action': 'Sair',
   'community.membership.offline': 'Offline.',
   'community.membership.error': 'Falhou. Tente novamente.',

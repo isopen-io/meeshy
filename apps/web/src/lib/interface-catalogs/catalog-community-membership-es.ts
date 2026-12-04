@@ -11,6 +11,7 @@ const esCommunityMembership = {
   'community.membership.leave': 'Salir de la comunidad',
   'community.membership.leave.confirm.title': '¿Salir de la comunidad?',
   'community.membership.leave.confirm.body': 'Ya no podrás acceder a las conversaciones de esta comunidad.',
+  'community.membership.leave.confirm.bodyKeeps': 'Dejarás de ser miembro de esta comunidad. Las conversaciones a las que te uniste siguen en tu lista.',
   'community.membership.leave.confirm.action': 'Salir',
   'community.membership.offline': 'Sin conexión.',
   'community.membership.error': 'Error. Inténtalo de nuevo.',

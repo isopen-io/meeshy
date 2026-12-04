@@ -211,6 +211,7 @@ export default function CommunityScreen() {
                 online={online}
                 failure={membershipNoticeOf({ action: membershipAction, throughLink, community, failure: membershipFailure })}
                 retryAt={community.viewerJoinRetryAt ?? null}
+                community={community}
                 onJoin={() => void changeMembership('join')}
                 onLeave={() => void changeMembership('leave')}
               />
