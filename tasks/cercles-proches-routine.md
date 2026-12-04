@@ -2754,3 +2754,15 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : sur le web, la voix d'un talkie reçu fige la story (#21129)
+
+- Reprise : le run du 2026-12-01 a été coupé avant d'écrire ; aucune PR de la routine ouverte, aucune branche
+  vivante sur le lecteur de story web.
+- Lot : #21129, jumelle web de `PlaybackInterruption` (#18820). `useCallFreezesStory` devient `useStoryFreezes` :
+  la minuterie de la story se fige tant qu'un appel vit OU que le bandeau du talkie interrompt le coordinateur de
+  média (`interrupted()`, #18822), et ne reprend qu'à la fin de la DERNIÈRE cause ; une pause voulue survit.
+- Gates : 3 témoins rouges sur le code d'avant (gel pendant la voix, story ouverte pendant la voix, fin d'appel sans
+  reprise tant que la voix parle) ; suites coordinateur, réclamation de story et gel 18/18 ; `tsc` web 0.
+- PR #21428 vers `dev`.
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21097.
