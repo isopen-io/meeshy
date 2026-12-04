@@ -27,6 +27,7 @@ import {
 import { kernelAttemptContextFrom, partialIp, processKernelEffects } from '../../services/kernel/kernel-effects';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 import type { MediaObjectStore } from '../../services/storage/objects/MediaObjectStore';
+import { validatePagination } from '../../utils/pagination';
 import { verifyPassword } from '../../utils/password-hash.js';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -218,7 +219,12 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   fastify.get('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
     const q = (request.query ?? {}) as Record<string, unknown>;
     if (!isKernelCategory(q.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
-    const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 100);
+    /* #21606 — le décodage passe par le SSOT (`utils/pagination.ts`), jamais par
+       un `Number()` recopié : `Number('0') || 50` confondait zéro et « absent »
+       (une page PLEINE pour `?limit=0`) et `Number('30.7')` faisait atteindre
+       Prisma par un `take` FRACTIONNAIRE. L'`offset` ne sert pas ici — cette
+       page se parcourt au curseur — et c'est pourquoi seule la borne est lue. */
+    const { limit } = validatePagination('0', typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 50, maxLimit: 100 });
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
     const page = await service.listItems(userId, session, q.category, cursor, limit);
     return sendSuccess(reply, page.items, { pagination: { limit, hasMore: page.hasMore, nextCursor: page.nextCursor } });

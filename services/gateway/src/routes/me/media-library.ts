@@ -9,6 +9,7 @@
  */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
+import { validatePagination } from '../../utils/pagination';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
@@ -28,7 +29,10 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
     const q = (request.query ?? {}) as Record<string, unknown>;
     const kind = mediaLibraryKind(q.kind);
     if (!kind) return sendError(reply, 400, 'kind must be story, reel or post', { code: 'INVALID_KIND' });
-    const limit = Math.min(Math.max(Number(q.limit) || 30, 1), 60);
+    /* #21606 — même SSOT, mêmes deux défauts refermés que sur `me/kernel.ts` :
+       `?limit=0` rendait une page pleine, et `?limit=30.7` un `take`
+       fractionnaire. Page au curseur, donc l'`offset` du SSOT ne sert pas. */
+    const { limit } = validatePagination('0', typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 30, maxLimit: 60 });
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
     try {
       const posts = await fastify.prisma.post.findMany({
