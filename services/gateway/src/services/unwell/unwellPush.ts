@@ -8,6 +8,9 @@
  * OPAQUE (pseudonyme HMAC de l'émetteur) que le transport ne journalise pas. Cadré dans la langue du
  * destinataire (`utils/recipient-language.ts`). La déclaration part `time-sensitive` SANS traverser
  * « Ne pas déranger » ; la levée, elle, le traverse pour ne jamais laisser une bannière périmée.
+ *
+ * Il ne compte comme LIVRÉ que si un appareil l'a reçu : une déclaration retenue par « Ne pas déranger »
+ * ou par un push coupé n'a laissé aucune bannière, et la levée qui perce ne doit pas partir vers elle.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CIRCLE_SIGNAL_CLEARED_PUSH_TYPE, CIRCLE_SIGNAL_PUSH_TYPE, UNWELL_CONFIG } from '@meeshy/shared/types/unwell';
@@ -19,7 +22,8 @@ import { sealedPseudonym } from '../../utils/secret-at-rest';
 import type { UnwellPush, UnwellRelayDeps } from './unwellRelay';
 
 export type UnwellPushDb = Pick<PrismaClient, 'user'>;
-export type UnwellPushSend = (options: SendPushOptions) => Promise<unknown>;
+/** Le transport rend un résultat par appareil ; une liste VIDE dit que les préférences du destinataire l'ont retenu. */
+export type UnwellPushSend = (options: SendPushOptions) => Promise<ReadonlyArray<{ readonly success: boolean }>>;
 
 type Emitter = { readonly id: string; readonly username: string; readonly displayName: string | null };
 type Reader = RecipientLanguagePrefs & { readonly id: string };
@@ -43,7 +47,7 @@ export function unwellPusherOf(params: { readonly prisma: UnwellPushDb; readonly
     if (reader === null || emitter === null) return false;
     const declared = push.kind === 'declared';
     const thread = circleSignalThreadOf(emitter.id);
-    await params.send({
+    const delivered = await params.send({
       userId: push.readerId,
       bypassDnd: !declared,
       types: ['apns', 'fcm'],
@@ -57,6 +61,6 @@ export function unwellPusherOf(params: { readonly prisma: UnwellPushDb; readonly
         data: { type: declared ? CIRCLE_SIGNAL_PUSH_TYPE : CIRCLE_SIGNAL_CLEARED_PUSH_TYPE, userId: emitter.id },
       },
     });
-    return true;
+    return delivered.some((result) => result.success);
   };
 }

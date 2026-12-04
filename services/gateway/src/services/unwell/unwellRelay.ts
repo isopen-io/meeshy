@@ -26,6 +26,9 @@ import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilitySto
 import { unwellAllowedAmong, unwellConsentGiven, type UnwellDb } from './unwellAccess';
 import {
   clearUnwell as clearStoredUnwell,
+  forgetUnwellBanner,
+  hasUnwellBanner,
+  markUnwellBanner,
   readUnwell,
   readUnwellOpenings,
   storeUnwell,
@@ -83,8 +86,16 @@ const sameState = (a: StoredUnwell | null, b: StoredUnwell): boolean => a !== nu
 
 const stateOf = (deps: UnwellRelayDeps, emitterId: string, stored: StoredUnwell): UnwellState | null => servedUnwell(emitterId, stored, iso(deps));
 
-const departuresOf = (stored: StoredUnwell | null, leaving: (readerId: string) => boolean): readonly Departure[] =>
-  (stored?.servedTo ?? []).filter(leaving).map((readerId) => ({ readerId, pushed: stored?.pushedTo.includes(readerId) ?? false }));
+/** La bannière de cette déclaration a-t-elle été livrée à ce lecteur ? Le registre, ou la marque posée sans verrou juste après le push. */
+async function bannerDelivered(deps: UnwellRelayDeps, emitterId: string, stored: StoredUnwell, readerId: string): Promise<boolean> {
+  if (stored.pushedTo.includes(readerId)) return true;
+  return hasUnwellBanner(deps.cache, { emitterId, readerId, record: stored }).catch(() => false);
+}
+
+async function departuresOf(deps: UnwellRelayDeps, emitterId: string, stored: StoredUnwell | null, leaving: (readerId: string) => boolean): Promise<readonly Departure[]> {
+  if (stored === null) return [];
+  return Promise.all(stored.servedTo.filter(leaving).map(async (readerId) => ({ readerId, pushed: await bannerDelivered(deps, emitterId, stored, readerId) })));
+}
 
 const pushSafely = (deps: UnwellRelayDeps, push: UnwellPush): Promise<boolean> => deps.push(push).catch(() => false);
 
@@ -115,6 +126,7 @@ async function sendDepartures(deps: UnwellRelayDeps, emitterId: string, departur
   for (const { readerId, pushed } of departures) {
     emitCleared(deps, readerId, emitterId, reason);
     if (pushed) await pushSafely(deps, { readerId, emitterId, kind: 'lifted' });
+    await forgetUnwellBanner(deps.cache, emitterId, readerId).catch(() => undefined);
   }
 }
 
@@ -138,7 +150,7 @@ export async function declareUnwell(deps: UnwellRelayDeps, params: { readonly us
   const at = iso(deps);
   const step = await withUnwellLock<DeclareStep>(deps.cache, params.userId, async () => {
     if (!(await unwellConsentGiven(deps.prisma, params.userId, nowDate(deps)))) {
-      return { kind: 'consent-required', departed: departuresOf(await closeLocked(deps, params.userId), () => true) };
+      return { kind: 'consent-required', departed: await departuresOf(deps, params.userId, await closeLocked(deps, params.userId), () => true) };
     }
     const previous = liveOrNull(deps, await readUnwell(deps.cache, params.userId));
     if (previous) return { kind: 'deduplicated', stored: previous };
@@ -160,20 +172,26 @@ export async function declareUnwell(deps: UnwellRelayDeps, params: { readonly us
 }
 
 /**
- * L'éventail, HORS verrou et un lecteur après l'autre, chacun relu juste avant. Les lecteurs poussés sont
- * rangés ensuite sous le verrou ; si l'état a été effacé ou un lecteur retiré PENDANT, il est corrigé chez
- * qui a été atteint.
+ * L'éventail, HORS verrou et un lecteur après l'autre, chacun relu juste avant. Chaque bannière livrée est
+ * MARQUÉE aussitôt, sans verrou (`markUnwellBanner`) : la levée la retrouve quoi qu'il arrive ensuite. Les
+ * lecteurs poussés sont rangés ensuite sous le verrou ; si l'état a été effacé ou un lecteur retiré PENDANT,
+ * il est corrigé chez qui a été atteint. Un verrou resté pris ne fait JAMAIS échouer une déclaration déjà
+ * rangée et poussée : les marques tiennent le registre, et la correction de l'ordre se tait.
  */
 async function fanOutDeclared(deps: UnwellRelayDeps, userId: string, stored: StoredUnwell, state: UnwellState, push: boolean): Promise<void> {
   const pill = await conversing(deps, userId, stored.servedTo);
   const announcement = unwellAnnouncementOf(stored);
   const reached: string[] = [];
   const pushed: string[] = [];
+  const marked = new Set<string>();
   for (const readerId of stored.servedTo) {
     if (!(await stillServed(deps, userId, readerId, stored))) continue;
     emitDeclared(deps, readerId, state, pill.has(readerId) ? announcement : undefined);
     reached.push(readerId);
-    if (push && (await pushSafely(deps, { readerId, emitterId: userId, kind: 'declared' }))) pushed.push(readerId);
+    if (!push || !(await pushSafely(deps, { readerId, emitterId: userId, kind: 'declared' }))) continue;
+    pushed.push(readerId);
+    const mark = await markUnwellBanner(deps.cache, { emitterId: userId, readerId, record: stored, now: deps.now() }).then(() => true, () => false);
+    if (mark) marked.add(readerId);
   }
   if (reached.length === 0) return;
   const after = await withUnwellLock(deps.cache, userId, async () => {
@@ -182,17 +200,23 @@ async function fanOutDeclared(deps: UnwellRelayDeps, userId: string, stored: Sto
     const kept = pushed.filter((id) => current.servedTo.includes(id));
     if (kept.length > 0) await storeUnwell(deps.cache, userId, { ...current, pushedTo: [...new Set([...current.pushedTo, ...kept])] }, deps.now());
     return { current, gone: reached.filter((id) => !current.servedTo.includes(id)) };
+  }).catch((error: unknown) => {
+    if (error instanceof ReachabilityBusyError) return null;
+    throw error;
   });
-  if (after.gone.length === 0) return;
+  if (after === null || after.gone.length === 0) return;
   const reason: UnwellClearedReason = after.current === null && (await unwellConsentGiven(deps.prisma, userId, nowDate(deps)).catch(() => false)) ? 'better' : 'withdrawn';
-  await sendDepartures(deps, userId, after.gone.map((readerId) => ({ readerId, pushed: pushed.includes(readerId) })), reason);
+  const stillMarked = async (readerId: string): Promise<boolean> =>
+    marked.has(readerId) ? hasUnwellBanner(deps.cache, { emitterId: userId, readerId, record: stored }).catch(() => true) : pushed.includes(readerId);
+  const departures = await Promise.all(after.gone.map(async (readerId) => ({ readerId, pushed: await stillMarked(readerId) })));
+  await sendDepartures(deps, userId, departures, reason);
 }
 
 /** « Ça va mieux » : l'état disparaît chez tous ceux qui le voyaient (`better`), la bannière livrée est levée. `false` sans état. */
 export async function clearUnwell(deps: UnwellRelayDeps, userId: string): Promise<boolean> {
   const previous = await withUnwellLock(deps.cache, userId, () => closeLocked(deps, userId));
   if (!previous) return false;
-  await sendDepartures(deps, userId, departuresOf(previous, () => true), 'better');
+  await sendDepartures(deps, userId, await departuresOf(deps, userId, previous, () => true), 'better');
   return true;
 }
 
@@ -204,7 +228,7 @@ export async function clearUnwell(deps: UnwellRelayDeps, userId: string): Promis
 export async function withdrawUnwellConsent(deps: UnwellRelayDeps, emitterId: string, write: () => Promise<void>): Promise<void> {
   await write();
   const previous = await withUnwellLock(deps.cache, emitterId, () => closeLocked(deps, emitterId));
-  await sendDepartures(deps, emitterId, departuresOf(previous, () => true), 'withdrawn');
+  await sendDepartures(deps, emitterId, await departuresOf(deps, emitterId, previous, () => true), 'withdrawn');
 }
 
 type PairChange = { readonly kind: 'gained'; readonly stored: StoredUnwell } | { readonly kind: 'lost'; readonly departure: Departure };
@@ -218,7 +242,7 @@ async function rejudgeReader(deps: UnwellRelayDeps, emitterId: string, readerId:
   const change = await withUnwellLock<PairChange | { readonly kind: 'dropped'; readonly departed: readonly Departure[] } | null>(deps.cache, emitterId, async () => {
     const stored = liveOrNull(deps, await readUnwell(deps.cache, emitterId));
     if (!stored) return null;
-    if (!(await unwellConsentGiven(deps.prisma, emitterId, nowDate(deps)))) return { kind: 'dropped', departed: departuresOf(await closeLocked(deps, emitterId), () => true) };
+    if (!(await unwellConsentGiven(deps.prisma, emitterId, nowDate(deps)))) return { kind: 'dropped', departed: await departuresOf(deps, emitterId, await closeLocked(deps, emitterId), () => true) };
     const after = await sees(deps, emitterId, readerId);
     const before = stored.servedTo.includes(readerId);
     if (after && !before) {
@@ -228,7 +252,7 @@ async function rejudgeReader(deps: UnwellRelayDeps, emitterId: string, readerId:
     }
     if (!after && before) {
       await storeUnwell(deps.cache, emitterId, { ...stored, servedTo: stored.servedTo.filter((id) => id !== readerId), pushedTo: stored.pushedTo.filter((id) => id !== readerId) }, deps.now());
-      return { kind: 'lost', departure: { readerId, pushed: stored.pushedTo.includes(readerId) } };
+      return { kind: 'lost', departure: { readerId, pushed: await bannerDelivered(deps, emitterId, stored, readerId) } };
     }
     return null;
   });

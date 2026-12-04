@@ -30,7 +30,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 
 const pushes: Array<{ readonly userId: string; readonly payload: { readonly title: string; readonly data: Record<string, string> } }> = [];
 jest.mock('../../../../services/PushNotificationService', () => ({
-  getPushNotificationService: () => ({ sendToUser: async (options: never) => { pushes.push(options); return []; } }),
+  getPushNotificationService: () => ({ sendToUser: async (options: never) => { pushes.push(options); return [{ success: true }]; } }),
 }));
 
 import { UNWELL_CONSENT_VERSION } from '@meeshy/shared/types/unwell';

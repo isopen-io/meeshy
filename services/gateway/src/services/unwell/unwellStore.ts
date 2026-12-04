@@ -25,6 +25,8 @@ const nameOf = (userId: string): string => sealedPseudonym('unwell.key', userId)
 const stateKey = (userId: string): string => `unwell:state:${nameOf(userId)}`;
 const openingsKey = (userId: string): string => `unwell:pushed:${nameOf(userId)}`;
 const lockKey = (userId: string): string => `unwell:lock:${nameOf(userId)}`;
+const bannerKey = (emitterId: string, readerId: string): string => `unwell:banner:${nameOf(emitterId)}:${nameOf(readerId)}`;
+const bannerContextOf = (emitterId: string, readerId: string): string => `Unwell.banner:${id(emitterId)}:${id(readerId)}`;
 const contextOf = (userId: string): string => `Unwell.state:${id(userId)}`;
 const openingsContextOf = (userId: string): string => `Unwell.pushed:${id(userId)}`;
 const DAY_SECONDS = 24 * 60 * 60;
@@ -70,6 +72,31 @@ export async function readUnwellOpenings(cache: UnwellCache, userId: string): Pr
 
 export async function storeUnwellOpenings(cache: UnwellCache, userId: string, openings: readonly string[]): Promise<void> {
   await cache.set(openingsKey(userId), sealSecret(JSON.stringify(openings), openingsContextOf(userId)), DAY_SECONDS);
+}
+
+/**
+ * La BANNIÈRE livrée à un lecteur pour une déclaration, rangée SANS verrou juste après le push : la levée
+ * la retrouve même quand l'inscription sous verrou n'a pas pu se faire. Scellée, nommée par pseudonymes,
+ * elle vit au plus autant que l'état et s'efface avec la levée.
+ */
+export async function markUnwellBanner(cache: UnwellCache, params: { readonly emitterId: string; readonly readerId: string; readonly record: UnwellRecord; readonly now: number }): Promise<void> {
+  const value = sealSecret(params.record.declaredAt, bannerContextOf(params.emitterId, params.readerId));
+  await cache.set(bannerKey(params.emitterId, params.readerId), value, ttlSeconds(params.record, params.now));
+}
+
+/** La bannière livrée pour CETTE déclaration ? Une marque d'une déclaration antérieure ne compte pas. */
+export async function hasUnwellBanner(cache: UnwellCache, params: { readonly emitterId: string; readonly readerId: string; readonly record: UnwellRecord }): Promise<boolean> {
+  const stored = await cache.get(bannerKey(params.emitterId, params.readerId));
+  if (stored === null) return false;
+  try {
+    return openSecret(stored, bannerContextOf(params.emitterId, params.readerId)) === params.record.declaredAt;
+  } catch {
+    return false;
+  }
+}
+
+export async function forgetUnwellBanner(cache: UnwellCache, emitterId: string, readerId: string): Promise<void> {
+  await cache.del(bannerKey(emitterId, readerId));
 }
 
 export function withUnwellLock<T>(cache: UnwellCache, userId: string, run: () => Promise<T>): Promise<T> {

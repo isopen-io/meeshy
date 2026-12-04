@@ -8,7 +8,7 @@ import { readUnwellConsentSettings, writeUnwellConsent } from '../../services/un
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
-import { errorResponses, relationLimiter } from '../relations/shared';
+import { errorResponses, sealedRelationLimiter } from '../relations/shared';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const consentSchema = {
@@ -30,8 +30,8 @@ const busy = (error: unknown): boolean => error instanceof ReachabilityBusyError
  * journal ne porte l'instant d'un malaise. Jamais un message de conversation.
  */
 export default async function healthUnwellMeRoutes(fastify: FastifyInstance): Promise<void> {
-  const declarations = relationLimiter(fastify, 'me:unwell:d', 20);
-  const settingsLimiter = relationLimiter(fastify, 'me:unwell:s', 30);
+  const declarations = sealedRelationLimiter(fastify, 'me:hs2:d', 20);
+  const settingsLimiter = sealedRelationLimiter(fastify, 'me:hs2:s', 30);
   const relayOf = () => unwellRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/health/unwell', {

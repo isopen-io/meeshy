@@ -56,6 +56,8 @@ export function monde(options: { readonly role?: string; readonly consenti?: boo
   let pendantLaPosition: (() => Promise<unknown>) | null = null;
   let positionServie = true;
   let verrouPris = false;
+  let verrouApresLePush = false;
+  const nonLivres = new Set<string>();
   const deps: FallRelayDeps = {
     prisma: { ...world.prisma, relationFeatureSetting: settings } as unknown as PrismaClient,
     cache: { ...cache, setnx: (key: string, value: string, ttl?: number) => (verrouPris ? Promise.resolve(false) : cache.setnx(key, value, ttl)) },
@@ -66,7 +68,8 @@ export function monde(options: { readonly role?: string; readonly consenti?: boo
       const during = pendantLePush;
       pendantLePush = null;
       await during?.();
-      return true;
+      if (verrouApresLePush) verrouPris = true;
+      return !nonLivres.has(push.readerId);
     },
     lastPositionFor: async (_emitterId, readerId) => {
       const during = pendantLaPosition;
@@ -104,6 +107,16 @@ export function monde(options: { readonly role?: string; readonly consenti?: boo
     },
     verrouPris: () => {
       verrouPris = true;
+    },
+    verrouPrisApresLePush: () => {
+      verrouApresLePush = true;
+    },
+    libererVerrou: () => {
+      verrouPris = false;
+      verrouApresLePush = false;
+    },
+    nonLivreA: (readerId: string) => {
+      nonLivres.add(readerId);
     },
     retirerAccord,
     retirerEtPurger: () => withdrawFallConsent(deps, PERSONNE, async () => retirerAccord()),

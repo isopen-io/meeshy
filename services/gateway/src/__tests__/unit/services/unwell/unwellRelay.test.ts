@@ -78,14 +78,16 @@ function monde(options: Options = {}) {
   const conversing = new Set(options.enConversation ?? []);
   const cache = batteryCacheInMemory();
   const clock = { now: T0 };
+  const verrou = { pris: false, prisApresLePush: false };
   const deps: UnwellRelayDeps = {
     prisma: { ...world.prisma, relationFeatureSetting: settings } as unknown as PrismaClient,
-    cache,
+    cache: { ...cache, setnx: (key: string, value: string, ttl?: number) => (verrou.pris ? Promise.resolve(false) : cache.setnx(key, value, ttl)) },
     io: { to: (room: string) => ({ emit: (event: string, data: Record<string, unknown>) => emissions.push({ room, event, data }) }) } as unknown as UnwellRelayDeps['io'],
     now: () => clock.now,
     inConversation: async ({ readerIds }) => new Set(readerIds.filter((id) => conversing.has(id))),
     push: async (push) => {
       pushes.push(push);
+      if (verrou.prisApresLePush) verrou.pris = true;
       return true;
     },
   };
@@ -96,6 +98,13 @@ function monde(options: Options = {}) {
     emissions,
     pushes,
     declarer: () => declareUnwell(deps, { userId: PERSONNE }),
+    verrouPrisApresLePush: () => {
+      verrou.prisApresLePush = true;
+    },
+    libererVerrou: () => {
+      verrou.pris = false;
+      verrou.prisApresLePush = false;
+    },
     allerMieux: () => clearUnwell(deps, PERSONNE),
     avancer: (ms: number) => {
       clock.now += ms;
@@ -198,6 +207,27 @@ describe('la déclaration', () => {
     await m.declarer();
     expect([...m.cache.entries.keys()].some((key) => key.includes(PERSONNE))).toBe(false);
     expect([...m.cache.entries.values()].some((entry) => entry.value.includes('2026-11-30T14:10'))).toBe(false);
+  });
+});
+
+describe('M1 — un état rangé et poussé ne remonte jamais une erreur, et la levée suit toujours la bannière', () => {
+  it('le verrou reste pris après les pushes : la déclaration répond rangée, et « ça va mieux » lève quand même chaque bannière livrée', async () => {
+    const m = monde();
+    m.verrouPrisApresLePush();
+    expect(await m.declarer()).toEqual({ kind: 'recorded', state: ETAT, servedCount: 2 });
+    m.libererVerrou();
+    expect(await m.allerMieux()).toBe(true);
+    for (const id of [SANG, SANG_2]) expect(m.poussesA(id)).toEqual(['declared', 'lifted']);
+  });
+
+  it('le verrou reste pris après les pushes : le retrait de l\'accord lève aussi chaque bannière livrée, et rien ne reste au repos', async () => {
+    const m = monde();
+    m.verrouPrisApresLePush();
+    await m.declarer();
+    m.libererVerrou();
+    await m.retirerAccord();
+    for (const id of [SANG, SANG_2]) expect(m.poussesA(id)).toEqual(['declared', 'lifted']);
+    expect([...m.cache.entries.keys()].filter((key) => !key.startsWith('unwell:pushed:'))).toEqual([]);
   });
 });
 

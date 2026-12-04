@@ -15,7 +15,7 @@ import { table } from '../../../helpers/messaging-circle-world';
 const PERSONNE = '6800000000000000000000e1';
 const SANG = '6800000000000000000000b1';
 
-function monde(reader: Record<string, string | null> = { systemLanguage: 'fr' }) {
+function monde(reader: Record<string, string | null> = { systemLanguage: 'fr' }, delivered: Awaited<ReturnType<UnwellPushSend>> = [{ success: true }]) {
   const sent: Array<Parameters<UnwellPushSend>[0]> = [];
   const langs = { regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null };
   const prisma = {
@@ -24,7 +24,10 @@ function monde(reader: Record<string, string | null> = { systemLanguage: 'fr' })
       { id: SANG, username: 'sang', displayName: null, ...langs, ...reader },
     ]),
   };
-  const push = unwellPusherOf({ prisma: prisma as never, send: async (options) => void sent.push(options) });
+  const push = unwellPusherOf({ prisma: prisma as never, send: async (options) => {
+    sent.push(options);
+    return delivered;
+  } });
   return { push, sent };
 }
 
@@ -73,6 +76,15 @@ describe('le push du malaise déclaré', () => {
     await m.push({ readerId: SANG, emitterId: PERSONNE, kind: 'lifted' });
     expect(m.sent[0]).toMatchObject({ bypassDnd: true, payload: { title: 'Signal lifted', body: 'Awa', data: { type: 'circle_signal_cleared', userId: PERSONNE } } });
     expect(m.sent[0]?.payload.interruptionLevel).toBeUndefined();
+  });
+
+  it('un push que les préférences du destinataire retiennent (Ne pas déranger, push coupé) n\'est PAS livré : la levée, qui perce Ne pas déranger, ne partira pas vers une bannière qui n\'existe pas', async () => {
+    const retenu = monde({ systemLanguage: 'fr' }, []);
+    expect(await retenu.push({ readerId: SANG, emitterId: PERSONNE, kind: 'declared' })).toBe(false);
+    const refuse = monde({ systemLanguage: 'fr' }, [{ success: false }, { success: false }]);
+    expect(await refuse.push({ readerId: SANG, emitterId: PERSONNE, kind: 'declared' })).toBe(false);
+    const unAppareil = monde({ systemLanguage: 'fr' }, [{ success: false }, { success: true }]);
+    expect(await unAppareil.push({ readerId: SANG, emitterId: PERSONNE, kind: 'declared' })).toBe(true);
   });
 
   it('un destinataire inconnu ne reçoit rien', async () => {
