@@ -78,6 +78,8 @@ const ConversationMotionSection = lazy(() => import('./motion-panel').then((m) =
 const ConversationDistanceSection = lazy(() => import('./blood-distance-panel').then((m) => ({ default: m.ConversationDistanceSection })));
 /** « JE NE ME SENS PAS BIEN » D'UN SANG (#18749) — dans un direct : l'état servi, et « Le prévenir quand je ne me sens pas bien ». */
 const ConversationUnwellSection = lazy(() => import('./unwell-panel').then((m) => ({ default: m.ConversationUnwellSection })));
+/** LES PAS DU JOUR D'UN SANG (#18750) — dans un direct : « 6 400 pas · 4,2 km aujourd'hui », et « Partager mes pas du jour avec … ». */
+const ConversationStepsSection = lazy(() => import('./steps-panel').then((m) => ({ default: m.ConversationStepsSection })));
 
 /**
  * **LES DÉTAILS D'UNE CONVERSATION** (#7829) — premier incrément de
@@ -319,6 +321,7 @@ export function ConversationDetailsSheet({
             <ConversationLocalTimeSection userId={batteryPeerId} language={language} />
             <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationMotionSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationStepsSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationDistanceSection userId={batteryPeerId} name={title} language={language} />
             <ConversationPhoneReachabilitySection userId={batteryPeerId} language={language} />
             <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={deps} />

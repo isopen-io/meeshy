@@ -135,6 +135,20 @@ public enum class RelationFeature(
         hasLegalGuard = true,
         isMinorStoredOnly = true,
     ),
+
+    /**
+     * Mes pas du jour (#18750, SAN-04) : au Sang, servis PAR DÉFAUT une fois l'accord GLOBAL propre de l'émetteur donné
+     * (garde légale, santé par inférence), retirables pour UN Sang (hors pacte, jamais verrouillés). Le défaut se juge sur
+     * le lien RÉEL (G2) et ne vaut pas pour un émetteur mineur protégé (C7).
+     */
+    HEALTH_ACTIVITY(
+        "health.activity",
+        RelationLevel.BLOOD,
+        requiresConsent = true,
+        emitterConsentDefaultLevel = RelationLevel.BLOOD,
+        hasLegalGuard = true,
+        isMinorStoredOnly = true,
+    ),
     ACQUAINTANCE_AUTO("acquaintance.auto", RelationLevel.PUBLIC, isDirected = true, isClosedToTeam = true),
     ;
 

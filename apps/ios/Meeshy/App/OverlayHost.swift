@@ -25,6 +25,7 @@ struct OverlayHost: ViewModifier {
                 BloodDistanceCenter.start()
                 FallDetectionCenter.start()
                 UnwellCenter.start()
+                DailyActivityCenter.start()
             }
             .sheet(isPresented: $isCrashSheetPresented) {
                 CrashReportSheet(reports: crashReports)

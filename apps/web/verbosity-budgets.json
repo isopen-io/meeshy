@@ -205,7 +205,7 @@
       "firstScreen": 48
     },
     "me": {
-      "total": 394,
+      "total": 524,
       "firstScreen": 56
     },
     "me-bookmarks": {
@@ -632,11 +632,11 @@
         "firstScreen": 56
       },
       "a": {
-        "total": 394,
+        "total": 524,
         "firstScreen": 56
       },
-      "motif": "La section « Je ne me sens pas bien » (#18749, +122, hors du premier écran) : l’accord à une donnée de santé (art. 9 RGPD) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (un état, jamais un symptôme), à qui (mes Sangs, présents et à venir), combien de temps, que le serveur le voit (pas de bout en bout), qu’en urgence on appelle le 112 et comment le retirer — puis le geste « Je ne me sens pas bien ». Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu",
-      "issue": 18749
+      "motif": "La section « Je ne me sens pas bien » (#18749, +122, hors du premier écran) : l’accord à une donnée de santé (art. 9 RGPD) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (un état, jamais un symptôme), à qui (mes Sangs, présents et à venir), combien de temps, que le serveur le voit (pas de bout en bout), qu’en urgence on appelle le 112 et comment le retirer — puis le geste « Je ne me sens pas bien ». Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Partager mes pas du jour » (#18750, +130, hors du premier écran) : un accord PROPRE à une donnée de santé par inférence (art. 9 RGPD, analyse de conformité du 2026-11-30 § 2.3 et § 3.1) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (pas et distance du jour, arrondis, jamais un trajet), à qui (tous mes Sangs, présents et à venir, chacun excluable), combien de temps (la journée), que le serveur les voit, que le téléphone les compte et non le navigateur, et comment l’arrêter. Le replier sous un (i) ferait donner un consentement sans l’avoir lu",
+      "issue": 18750
     },
     "settings": {
       "de": {

@@ -105,6 +105,9 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // (`MeEndpoint.deviceMotion`, CoreMotion) et Android le lisent ; le web REÇOIT et n'émet aucun relevé (aucune API
   // de navigateur ne lit l'activité de façon fiable).
   'me.deviceMotion',
+  // `POST /api/v1/me/device/activity` — les pas du jour ne partent que d'un TÉLÉPHONE (#18750) : iOS (`CMPedometer`) et
+  // Android (`TYPE_STEP_COUNTER`) les lisent ; le web REÇOIT et règle l'accord, il ne compte aucun pas.
+  'me.deviceActivity',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';

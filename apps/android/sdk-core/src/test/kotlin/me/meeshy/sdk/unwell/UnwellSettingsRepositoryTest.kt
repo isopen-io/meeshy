@@ -13,6 +13,7 @@ import me.meeshy.sdk.model.unwell.UnwellDeclareAckWire
 import me.meeshy.sdk.model.unwell.UnwellDeclareBody
 import me.meeshy.sdk.model.unwell.UnwellPersonSettingsBody
 import me.meeshy.sdk.model.unwell.UnwellPersonSettingsWire
+import me.meeshy.sdk.model.unwell.UnwellShareOutcome
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import org.junit.Test
@@ -51,6 +52,9 @@ class UnwellSettingsRepositoryTest {
         clear: () -> NetworkResult<UnwellClearAckWire> = { NetworkResult.Success(UnwellClearAckWire(true)) },
         shared: Boolean = true,
         level: String? = "BLOOD",
+        setPerson: (String, UnwellPersonSettingsBody) -> NetworkResult<UnwellPersonSettingsWire> = { id, body ->
+            NetworkResult.Success(UnwellPersonSettingsWire(id, body.shared))
+        },
     ) = UnwellSettingsRepository(
         UnwellSettingsCalls(
             read = { NetworkResult.Success(served()) },
@@ -59,7 +63,7 @@ class UnwellSettingsRepositoryTest {
             declare = { body -> sent.declarations += body; declare() },
             clear = { sent.clears++; clear() },
             person = { NetworkResult.Success(UnwellPersonSettingsWire("u2", shared)) },
-            setPerson = { id, body -> sent.shares += id to body; NetworkResult.Success(UnwellPersonSettingsWire(id, body.shared)) },
+            setPerson = { id, body -> sent.shares += id to body; setPerson(id, body) },
             level = { level },
             viewerId = { "me" },
             cache = cache,
@@ -144,8 +148,16 @@ class UnwellSettingsRepositoryTest {
         val sent = Sent()
         val repo = repository(sent, shared = true)
         assertThat(repo.personSettings("u2")).isEqualTo(UnwellPersonSettings(RelationLevel.BLOOD, true))
-        assertThat(repo.setShared("u2", false)).isTrue()
+        assertThat(repo.setShared("u2", false)).isEqualTo(UnwellShareOutcome.SAVED)
         assertThat(sent.shares).containsExactly("u2" to UnwellPersonSettingsBody(shared = false))
+    }
+
+    @Test
+    fun `une exclusion occupee est deja ecrite : se retente, sans revenir en arriere`() = runTest {
+        val repo = repository(setPerson = { _, _ -> refused("UNWELL_BUSY", 503) })
+        assertThat(repo.setShared("u2", false)).isEqualTo(UnwellShareOutcome.BUSY)
+        val down = repository(setPerson = { _, _ -> NetworkResult.Failure(ApiError("réseau")) })
+        assertThat(down.setShared("u2", false)).isEqualTo(UnwellShareOutcome.FAILED)
     }
 
     @Test

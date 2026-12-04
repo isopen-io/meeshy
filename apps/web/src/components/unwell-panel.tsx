@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 import type { UnwellConsentSettings } from '@meeshy/shared/types/unwell';
 
@@ -48,7 +48,10 @@ import { UnwellGlyph } from './unwell-glyph';
  * Chaque geste est OPTIMISTE : il bascule tout de suite, revient en arrière si le serveur refuse, et le dit.
  */
 
-type PanelDeps = { readonly deps?: UnwellDeps; readonly client?: QueryClient };
+type PanelDeps = { readonly deps?: UnwellDeps; readonly client?: QueryClient; readonly retryMs?: number };
+
+/** Une exclusion écrite dont le relais n'a pas fini (`503 UNWELL_BUSY`) se rejoue après ce délai, sans retour arrière. */
+const RETRY_MS = 3_000;
 
 /** L'échéance du signal OPTIMISTE, avant l'accusé ; celle que la passerelle sert la remplace aussitôt. */
 const OPTIMISTIC_TTL_MS = 12 * 3_600_000;
@@ -66,19 +69,35 @@ function useUnwellConsent(deps: UnwellDeps, client: QueryClient, enabled = true)
   return query.data ?? null;
 }
 
-function usePersonSettings(userId: string, deps: UnwellDeps, client: QueryClient, enabled: boolean) {
+function usePersonSettings(userId: string, deps: UnwellDeps, client: QueryClient, enabled: boolean, retryMs: number) {
   const queryKey = unwellPersonSettingsQueryKey(userId);
   const query = useQuery({ queryKey, enabled, queryFn: async ({ signal }) => unwrap(await loadUnwellPersonSettings(deps, userId, signal)) }, client);
   const [problem, setProblem] = useState<UnwellProblemKey | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+  }, []);
+  const send = async (shared: boolean, before: UnwellPersonShare): Promise<void> => {
+    const result = await saveUnwellPersonSettings(deps, userId, shared);
+    if (result.ok) {
+      setProblem(null);
+      return void client.setQueryData<UnwellPersonShare>(queryKey, result.data);
+    }
+    const key = unwellFailure(result);
+    setProblem(key);
+    if (key !== 'unwell.problem.busy') return void client.setQueryData<UnwellPersonShare>(queryKey, before);
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void send(shared, before);
+    }, retryMs);
+  };
   const save = async (shared: boolean): Promise<void> => {
     const before = client.getQueryData<UnwellPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
     client.setQueryData<UnwellPersonShare>(queryKey, { shared });
-    const result = await saveUnwellPersonSettings(deps, userId, shared);
-    if (result.ok) return void client.setQueryData<UnwellPersonShare>(queryKey, result.data);
-    client.setQueryData<UnwellPersonShare>(queryKey, before);
-    setProblem(unwellFailure(result));
+    await send(shared, before);
   };
   return { settings: query.data ?? null, problem, save };
 }
@@ -105,12 +124,12 @@ export const UnwellDetailCard = memo(function UnwellDetailCard({ headline }: { r
 });
 
 /** L'état servi d'un Sang et l'interrupteur au Sang RÉEL : le corps commun de la fiche et du profil. */
-function usePersonUnwell(userId: string, language: InterfaceLanguage, deps: UnwellDeps, client: QueryClient) {
+function usePersonUnwell(userId: string, language: InterfaceLanguage, deps: UnwellDeps, client: QueryClient, retryMs: number) {
   const now = useUnwellClock();
   const state = useUnwellState(userId, now, client);
   const blood = isBlood(useRealLevel(userId, deps, client));
   const ready = useUnwellCatalog(language, state !== null || blood);
-  const person = usePersonSettings(userId, deps, client, blood);
+  const person = usePersonSettings(userId, deps, client, blood, retryMs);
   const consent = useUnwellConsent(deps, client, blood);
   return { shown: ready && (state !== null || blood), headline: state === null || !ready ? null : unwellHeadline(state, language, { now }), blood, consent, ...person };
 }
@@ -147,8 +166,9 @@ export function ConversationUnwellSection({
   language,
   deps = apiDeps,
   client = appQueryClient,
+  retryMs = RETRY_MS,
 }: { readonly userId: string; readonly name: string; readonly language: InterfaceLanguage } & PanelDeps) {
-  const person = usePersonUnwell(userId, language, deps, client);
+  const person = usePersonUnwell(userId, language, deps, client, retryMs);
   if (!person.shown) return null;
   return (
     <div className="px-4 pb-6" data-conversation-unwell="">
@@ -165,11 +185,12 @@ export function ProfileUnwellRow({
   person,
   deps = apiDeps,
   client = appQueryClient,
+  retryMs = RETRY_MS,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: { readonly id: string; readonly username: string; readonly displayName?: string | null };
 } & PanelDeps) {
-  const state = usePersonUnwell(person.id, language, deps, client);
+  const state = usePersonUnwell(person.id, language, deps, client, retryMs);
   if (!state.shown) return null;
   return (
     <div data-profile-unwell="" className="grid gap-1 rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>

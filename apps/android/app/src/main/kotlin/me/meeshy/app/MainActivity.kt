@@ -71,6 +71,10 @@ import me.meeshy.sdk.sleep.SleepSettingsGateway
 import me.meeshy.sdk.sleep.SleepStore
 import me.meeshy.sdk.unwell.UnwellSettingsGateway
 import me.meeshy.sdk.unwell.UnwellStore
+import me.meeshy.sdk.dailyactivity.DailyActivitySettingsGateway
+import me.meeshy.sdk.dailyactivity.DailyActivityStore
+import me.meeshy.sdk.dailyactivity.DailyStepsReporting
+import me.meeshy.sdk.dailyactivity.StepCounterSource
 import me.meeshy.sdk.motion.MotionActivitySource
 import me.meeshy.sdk.motion.MotionSettingsGateway
 import me.meeshy.sdk.motion.MotionStore
@@ -106,6 +110,10 @@ import me.meeshy.ui.component.sleep.LocalSleepSettings
 import me.meeshy.ui.component.sleep.LocalSleepStore
 import me.meeshy.ui.component.unwell.LocalUnwellSettings
 import me.meeshy.ui.component.unwell.LocalUnwellStore
+import me.meeshy.ui.component.dailyactivity.LocalDailyActivitySettings
+import me.meeshy.ui.component.dailyactivity.LocalDailyActivityStore
+import me.meeshy.ui.component.dailyactivity.LocalDailyStepsReporting
+import me.meeshy.ui.component.dailyactivity.LocalStepCounterSource
 import me.meeshy.ui.component.motion.LocalMotionActivitySource
 import me.meeshy.ui.component.motion.LocalMotionSettings
 import me.meeshy.ui.component.motion.LocalMotionStore
@@ -231,6 +239,20 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var unwellSettings: UnwellSettingsGateway
+
+    /** Les pas du jour des Sangs (#18750) : [LocalDailyActivityStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var dailyActivityStore: DailyActivityStore
+
+    @Inject
+    lateinit var dailyActivitySettings: DailyActivitySettingsGateway
+
+    /** Le podomètre et le rapporteur, pour la section de « Moi » (#18750). */
+    @Inject
+    lateinit var stepCounterSource: StepCounterSource
+
+    @Inject
+    lateinit var dailyStepsReporting: DailyStepsReporting
 
     /** Le toucher d'un `circle_signal` ouvre le direct en cache, sinon le profil (#18749). */
     @Inject
@@ -391,6 +413,10 @@ class MainActivity : ComponentActivity() {
                         LocalFallSettings provides fallSettings,
                         LocalUnwellStore provides unwellStore,
                         LocalUnwellSettings provides unwellSettings,
+                        LocalDailyActivityStore provides dailyActivityStore,
+                        LocalDailyActivitySettings provides dailyActivitySettings,
+                        LocalStepCounterSource provides stepCounterSource,
+                        LocalDailyStepsReporting provides dailyStepsReporting,
                         LocalConversationViewers provides conversationViewing.viewers,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,

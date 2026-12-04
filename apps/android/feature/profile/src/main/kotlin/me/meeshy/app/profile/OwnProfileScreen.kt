@@ -83,6 +83,7 @@ import me.meeshy.ui.component.retouch.EntityImageRetouchHost
 import me.meeshy.ui.component.retouch.rememberEntityImageRetouch
 import me.meeshy.ui.component.retouch.rememberEntityImagePicker
 import me.meeshy.ui.component.unwell.UnwellSelfSection
+import me.meeshy.ui.component.dailyactivity.DailyActivitySelfSection
 
 /** Durée d'affichage de la capsule d'erreur (iOS : 3 s). */
 private const val ERROR_CAPSULE_MILLIS = 3_000L
@@ -351,6 +352,8 @@ internal fun OwnProfileBody(
             MotionSharingSection()
             // Prévenir mes Sangs si je ne me sens pas bien (#18749) : le geste en un tap, et l'accord global jamais coché d'avance.
             UnwellSelfSection()
+            // Partager mes pas du jour (#18750) : l'accord global jamais coché d'avance, ce qui part, à qui, combien de temps.
+            DailyActivitySelfSection()
             // Détection de chute (#18748) : elle n'existe pas sur Android, et la ligne le dit (Apple Watch + app iPhone).
             FallSelfNotice()
         }

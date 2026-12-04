@@ -16,6 +16,7 @@ const MeFallRow = lazy(() => import('./fall-panel').then((m) => ({ default: m.Me
 const MeSleepSection = lazy(() => import('./sleep-panel').then((m) => ({ default: m.MeSleepSection })));
 const MeMotionSection = lazy(() => import('./motion-panel').then((m) => ({ default: m.MeMotionSection })));
 const MeUnwellSection = lazy(() => import('./unwell-panel').then((m) => ({ default: m.MeUnwellSection })));
+const MeStepsSection = lazy(() => import('./steps-panel').then((m) => ({ default: m.MeStepsSection })));
 
 export function MeDeviceSections({ language }: { readonly language: InterfaceLanguage }) {
   return (
@@ -32,6 +33,7 @@ export function MeDeviceSections({ language }: { readonly language: InterfaceLan
       <MeUnwellSection language={language} />
       <MeSleepSection language={language} />
       <MeMotionSection language={language} />
+      <MeStepsSection language={language} />
     </Suspense>
   );
 }

@@ -53,6 +53,10 @@ extension ConversationInfoSheet {
                 UnwellDetailSection(userId: peer)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.sm)
+                // « 6 400 pas · 4,2 km aujourd'hui » (#18750) : rien sans état, passé son jour ou son expiration.
+                DailyActivityDetailSection(userId: peer, name: conversation.displayName)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
                 // En appel (#18753) : depuis quand, jamais avec qui ; rien hors appel.
                 PhoneCallDetailSection(userId: peer)
                     .padding(.horizontal, MeeshySpacing.xl)

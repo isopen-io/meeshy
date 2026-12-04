@@ -154,6 +154,7 @@ nonisolated enum VitrineSeenAsCopy {
         case .deviceSleep: return String(localized: "profile.seenAs.feature.deviceSleep", defaultValue: "ton sommeil", bundle: .main)
         case .deviceMotion: return String(localized: "profile.seenAs.feature.deviceMotion", defaultValue: "ton mode de déplacement", bundle: .main)
         case .healthUnwell: return String(localized: "profile.seenAs.feature.healthUnwell", defaultValue: "ton signal « je ne me sens pas bien »", bundle: .main)
+        case .healthActivity: return String(localized: "profile.seenAs.feature.healthActivity", defaultValue: "tes pas du jour", bundle: .main)
         case .presenceDetailed: return String(localized: "profile.seenAs.feature.presenceFull", defaultValue: "présence détaillée", bundle: .main)
         case .gameSparksGlory: return String(localized: "profile.seenAs.feature.gameSparksGlory", defaultValue: "étincelles", bundle: .main)
         case .listeningCategory: return String(localized: "profile.seenAs.feature.listeningCategory", defaultValue: "ce que tu écoutes", bundle: .main)

@@ -267,6 +267,17 @@
 		1AC2E3D852EB9AA14EB67512 /* CircleSignalNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D97DAB21DC037C998ABAD05 /* CircleSignalNotification.swift */; };
 		28CEF8E92E5A1CF37E70E9C2 /* ProfileUnwellRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4751420A82688A01B6725FFB /* ProfileUnwellRow.swift */; };
 		3A5905C8DEC88E19E5CBE58E /* UnwellCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C4614CB613B7872213693E9 /* UnwellCenterTests.swift */; };
+		EA9FC94B75FE9C8FB51E74F7 /* DailyActivityCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B720DED27E0EDC1354342B /* DailyActivityCenter.swift */; };
+		C5728AC0C199720A561E43B1 /* DailyActivityReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C629C7B6E64A5DEEF9D2D85 /* DailyActivityReporter.swift */; };
+		FD10230AD6B8FFC3F980AC71 /* DailyActivityWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726AF74D6EFB38D3076459C4 /* DailyActivityWording.swift */; };
+		A5544E251171EDBA0B7E047D /* DailyActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFBED28596EE8355525CAC04 /* DailyActivityViews.swift */; };
+		3C08C022A7C3E7363F3D9220 /* DailyActivitySettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A027241A25BFBDF0452108D8 /* DailyActivitySettingsViewModel.swift */; };
+		C13A8E058E2DD3EBF013F324 /* DailyActivitySettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774D3CAFF7F0ED9E2ED28AC4 /* DailyActivitySettingsSection.swift */; };
+		BBC8AC8E3107D27857BC15F8 /* ProfileDailyActivityRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39978528756D4FE7A4040D53 /* ProfileDailyActivityRow.swift */; };
+		3D1C4CDF824C947980E6D36A /* DailyActivityCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E98D14C8984A685F07611AAE /* DailyActivityCenterTests.swift */; };
+		7995551C55A8F4DF82C4B822 /* DailyActivityDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 730994F3B26B4DCFE2166D2E /* DailyActivityDisplayTests.swift */; };
+		565B1C4D9B9092CDD6ACDE1D /* DailyActivitySettingsViewModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC96046DB550CD17DBF931E /* DailyActivitySettingsViewModelsTests.swift */; };
+		9C2C59BC2DBCC47E4F779252 /* MockDailyActivityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75B85C5E8301C355A46E6B2 /* MockDailyActivityService.swift */; };
 		3BCF8E0B4C4A5ABFB14AB6F0 /* UnwellSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 646A26871180FB2D042EAAC7 /* UnwellSettingsSection.swift */; };
 		50BC6BD3FE41D987B525B20D /* QuotedReplyPresentation+ContentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7AD0C9B2DD41558876EBF45 /* QuotedReplyPresentation+ContentCard.swift */; };
 		0BCA33047EDEEF64D18F2A55 /* ConversationViewModelReplyReferenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F336D679B6D974858F1AE3A4 /* ConversationViewModelReplyReferenceTests.swift */; };
@@ -5819,6 +5830,17 @@
 		1C30585A9BD6B8138B28083F /* StoryRecompositionSeeding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryRecompositionSeeding.swift; sourceTree = "<group>"; };
 		1C44F61C53AC45EAE2C42AD8 /* ConversationViewModelLiveEphemeralExpiryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationViewModelLiveEphemeralExpiryTests.swift; sourceTree = "<group>"; };
 		1C4614CB613B7872213693E9 /* UnwellCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnwellCenterTests.swift; sourceTree = "<group>"; };
+		19B720DED27E0EDC1354342B /* DailyActivityCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivityCenter.swift; sourceTree = "<group>"; };
+		1C629C7B6E64A5DEEF9D2D85 /* DailyActivityReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivityReporter.swift; sourceTree = "<group>"; };
+		726AF74D6EFB38D3076459C4 /* DailyActivityWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivityWording.swift; sourceTree = "<group>"; };
+		CFBED28596EE8355525CAC04 /* DailyActivityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivityViews.swift; sourceTree = "<group>"; };
+		A027241A25BFBDF0452108D8 /* DailyActivitySettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivitySettingsViewModel.swift; sourceTree = "<group>"; };
+		774D3CAFF7F0ED9E2ED28AC4 /* DailyActivitySettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivitySettingsSection.swift; sourceTree = "<group>"; };
+		39978528756D4FE7A4040D53 /* ProfileDailyActivityRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileDailyActivityRow.swift; sourceTree = "<group>"; };
+		E98D14C8984A685F07611AAE /* DailyActivityCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivityCenterTests.swift; sourceTree = "<group>"; };
+		730994F3B26B4DCFE2166D2E /* DailyActivityDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivityDisplayTests.swift; sourceTree = "<group>"; };
+		8AC96046DB550CD17DBF931E /* DailyActivitySettingsViewModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyActivitySettingsViewModelsTests.swift; sourceTree = "<group>"; };
+		F75B85C5E8301C355A46E6B2 /* MockDailyActivityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockDailyActivityService.swift; sourceTree = "<group>"; };
 		1C673527D191F4B0AE3056E4 /* ProfilePublicationGenre.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePublicationGenre.swift; sourceTree = "<group>"; };
 		1C8EC49CB4FA91FDAA1EDDE5 /* StoryPublishFixtureCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryPublishFixtureCleanup.swift; sourceTree = "<group>"; };
 		1C96A1E2F865CF17071D43B4 /* ReadingModeChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingModeChip.swift; sourceTree = "<group>"; };
@@ -11146,6 +11168,16 @@
 			path = WebRTC;
 			sourceTree = "<group>";
 		};
+		98EAC0B35045B9C628E69F23 /* DailyActivity */ = {
+			isa = PBXGroup;
+			children = (
+				E98D14C8984A685F07611AAE /* DailyActivityCenterTests.swift */,
+				730994F3B26B4DCFE2166D2E /* DailyActivityDisplayTests.swift */,
+				8AC96046DB550CD17DBF931E /* DailyActivitySettingsViewModelsTests.swift */,
+			);
+			path = DailyActivity;
+			sourceTree = "<group>";
+		};
 		11C041B0CADA8CD127D361E7 /* Unwell */ = {
 			isa = PBXGroup;
 			children = (
@@ -12129,6 +12161,7 @@
 				F6E42477E5E276F0EDD42BCA /* MockTranslationService.swift */,
 				C917CC032F4520D0A9DBC81D /* MockTwoFactorService.swift */,
 				F86511E82E683EB7CD9DDFC7 /* MockUnwellService.swift */,
+				F75B85C5E8301C355A46E6B2 /* MockDailyActivityService.swift */,
 				26A5F625C4594441D10FA4D1 /* MockUserDirectorySearch.swift */,
 				EF8A66CA1FA5141095888311 /* MockUserService.swift */,
 				8B582A84AEFB2ADD2C520139 /* MockVoiceProfileService.swift */,
@@ -12236,6 +12269,7 @@
 				A00FE5D56417810B3F37B4B2 /* Stores */,
 				5083FD9E2F80799FCBA54364 /* Talkie */,
 				9CE28E7A3DAB38C782F36782 /* Together */,
+				98EAC0B35045B9C628E69F23 /* DailyActivity */,
 				11C041B0CADA8CD127D361E7 /* Unwell */,
 				D431B818D9A1056ACF67B1B1 /* ViewModels */,
 				0D84F8ADB66F6FE7CE49623D /* Views */,
@@ -15723,6 +15757,20 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		FBD290B34111D3E521ACE9F1 /* DailyActivity */ = {
+			isa = PBXGroup;
+			children = (
+				19B720DED27E0EDC1354342B /* DailyActivityCenter.swift */,
+				1C629C7B6E64A5DEEF9D2D85 /* DailyActivityReporter.swift */,
+				774D3CAFF7F0ED9E2ED28AC4 /* DailyActivitySettingsSection.swift */,
+				A027241A25BFBDF0452108D8 /* DailyActivitySettingsViewModel.swift */,
+				CFBED28596EE8355525CAC04 /* DailyActivityViews.swift */,
+				726AF74D6EFB38D3076459C4 /* DailyActivityWording.swift */,
+				39978528756D4FE7A4040D53 /* ProfileDailyActivityRow.swift */,
+			);
+			path = DailyActivity;
+			sourceTree = "<group>";
+		};
 		BDD53981BA1D64FF9E08EF1B /* Unwell */ = {
 			isa = PBXGroup;
 			children = (
@@ -16484,6 +16532,7 @@
 				F552DBECFB54A3B826E8BFC3 /* Stories */,
 				77BBE684E16E8A4194338C58 /* Talkie */,
 				75F09EE5158A5DD0059DBD2C /* Together */,
+				FBD290B34111D3E521ACE9F1 /* DailyActivity */,
 				BDD53981BA1D64FF9E08EF1B /* Unwell */,
 				B1536A9573605CB0DCE03FE4 /* Vitrine */,
 			);
@@ -18943,6 +18992,13 @@
 				526F6C637A2CA1BAEB6B9C02 /* UnwellSettingsViewModel.swift in Sources */,
 				3BCF8E0B4C4A5ABFB14AB6F0 /* UnwellSettingsSection.swift in Sources */,
 				796015B5A0B05B69C2DF361E /* UnwellCenter.swift in Sources */,
+				EA9FC94B75FE9C8FB51E74F7 /* DailyActivityCenter.swift in Sources */,
+				C5728AC0C199720A561E43B1 /* DailyActivityReporter.swift in Sources */,
+				FD10230AD6B8FFC3F980AC71 /* DailyActivityWording.swift in Sources */,
+				A5544E251171EDBA0B7E047D /* DailyActivityViews.swift in Sources */,
+				3C08C022A7C3E7363F3D9220 /* DailyActivitySettingsViewModel.swift in Sources */,
+				C13A8E058E2DD3EBF013F324 /* DailyActivitySettingsSection.swift in Sources */,
+				BBC8AC8E3107D27857BC15F8 /* ProfileDailyActivityRow.swift in Sources */,
 				133550FB0CE3669000DDCDB4 /* UnwellAnnouncementFeed.swift in Sources */,
 				3DD671ED59DC2A60FCABA152 /* FallDetectionWording.swift in Sources */,
 				209368312381C020D1E3B292 /* FallViews.swift in Sources */,
@@ -21369,6 +21425,10 @@
 				F1A71098951D2F31C8B63F62 /* UnwellSettingsViewModelsTests.swift in Sources */,
 				8E8E4F4FA5B6B3BD84E8FC74 /* UnwellDisplayTests.swift in Sources */,
 				3A5905C8DEC88E19E5CBE58E /* UnwellCenterTests.swift in Sources */,
+				3D1C4CDF824C947980E6D36A /* DailyActivityCenterTests.swift in Sources */,
+				7995551C55A8F4DF82C4B822 /* DailyActivityDisplayTests.swift in Sources */,
+				565B1C4D9B9092CDD6ACDE1D /* DailyActivitySettingsViewModelsTests.swift in Sources */,
+				9C2C59BC2DBCC47E4F779252 /* MockDailyActivityService.swift in Sources */,
 				ED9EF75B897853F08904FB45 /* FeatureFlagGateTests.swift in Sources */,
 				BDE0C161B26D8DAC65AC0F1D /* FeedButtonAnchorTests.swift in Sources */,
 				84DB1E7A027B74661C274E0E /* FeedInlineComposerGuardTests.swift in Sources */,

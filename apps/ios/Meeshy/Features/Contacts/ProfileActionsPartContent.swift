@@ -204,6 +204,7 @@ private struct ProfilePhoneSection: View {
             MeeshySectionHeader(title: ProfileActionsWording.phone)
             FallDetailSection(userId: request.userId)
             UnwellDetailSection(userId: request.userId)
+            DailyActivityDetailSection(userId: request.userId, name: request.displayName)
             InactivityAlertDetailSection(userId: request.userId)
             PhoneCallDetailSection(userId: request.userId)
             LocalTimeDetailSection(userId: request.userId)
@@ -247,6 +248,9 @@ private struct ProfilePhoneSection: View {
             }
             if circle.offersUnwell {
                 ProfileUnwellRow(userId: request.userId, tint: request.tint)
+            }
+            if circle.offersDailyActivity {
+                ProfileDailyActivityRow(userId: request.userId, name: request.displayName, tint: request.tint)
             }
             if circle.offersPhoneCall {
                 ProfilePhoneCallRow(userId: request.userId, tint: request.tint)

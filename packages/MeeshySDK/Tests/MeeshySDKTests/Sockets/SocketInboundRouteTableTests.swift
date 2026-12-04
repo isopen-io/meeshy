@@ -22,6 +22,7 @@ private final class FakeRegistrar: SocketEventRegistering {
 final class SocketInboundRouteTableTests: XCTestCase {
 
     private static let messageEventsOfDev: Set<String> = [
+        "activity:cleared", "activity:updated",
         "attachment-status:updated", "attachment:deleted", "attachment:reaction-added", "attachment:reaction-removed",
         "audio:transcription-failed", "audio:transcription-ready", "audio:translation-failed",
         "audio:translation-ready", "audio:translations-completed", "audio:translations-progressive",

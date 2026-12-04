@@ -207,6 +207,26 @@ describe('chez un Sang', () => {
     expect(calls.some((call) => call.method === 'PUT')).toBe(false);
   });
 
+  test('une exclusion écrite mais au relais inachevé (`UNWELL_BUSY`) garde l’interrupteur, le dit, et se rejoue', async () => {
+    let puts = 0;
+    const { deps, calls } = gateway({
+      extra: (request) => {
+        if (request.method !== 'PUT') return undefined;
+        puts += 1;
+        return puts === 1 ? { ok: false, status: 503, error: 'occupé', code: 'UNWELL_BUSY' } : { ok: true, data: { userId: AWA, shared: false, lockedByLevel: false } };
+      },
+    });
+    const host = await mount(<ProfileUnwellRow language="fr" person={AWA_PERSON} deps={deps} client={new QueryClient()} retryMs={10} />);
+    await until(() => host.querySelector('[data-unwell-share]:not([disabled])') !== null);
+    await click(host, '[data-unwell-share]');
+    expect(host.querySelector('[data-unwell-share]')?.getAttribute('aria-checked')).toBe('false');
+    expect(host.querySelector('[data-unwell-problem]')?.textContent).toBe('Réessayez dans un instant.');
+    await until(() => calls.filter((call) => call.method === 'PUT').length === 2);
+    await until(() => host.querySelector('[data-unwell-problem]')?.textContent === '');
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([{ shared: false }, { shared: false }]);
+    expect(host.querySelector('[data-unwell-share]')?.getAttribute('aria-checked')).toBe('false');
+  });
+
   test('exclure une personne bascule au geste ; un refus le ramène et le dit', async () => {
     const { deps, calls } = gateway({ extra: (request) => (request.method === 'PUT' ? { ok: false, status: 0, error: 'hors ligne' } : undefined) });
     const host = await mount(<ProfileUnwellRow language="fr" person={AWA_PERSON} deps={deps} client={new QueryClient()} />);

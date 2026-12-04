@@ -28,6 +28,7 @@ import me.meeshy.sdk.model.unwell.UnwellDeclareBody
 import me.meeshy.sdk.model.unwell.UnwellPersonSettingsBody
 import me.meeshy.sdk.model.unwell.UnwellPersonSettingsWire
 import me.meeshy.sdk.model.unwell.UnwellRefusal
+import me.meeshy.sdk.model.unwell.UnwellShareOutcome
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.RelationsApi
@@ -96,7 +97,8 @@ interface UnwellSettingsGateway {
 
     suspend fun personSettings(userId: String): UnwellPersonSettings?
 
-    suspend fun setShared(userId: String, shared: Boolean): Boolean
+    /** `BUSY` : l'exclusion est déjà écrite, l'interrupteur ne revient pas ; réessayer. */
+    suspend fun setShared(userId: String, shared: Boolean): UnwellShareOutcome
 }
 
 internal class UnwellSettingsCalls(
@@ -207,8 +209,11 @@ class UnwellSettingsRepository internal constructor(
         return UnwellPersonSettings(RelationLevel.of(calls.level(userId)), wire.shared)
     }
 
-    override suspend fun setShared(userId: String, shared: Boolean): Boolean =
-        calls.setPerson(userId, UnwellPersonSettingsBody(shared = shared)).isSuccess
+    override suspend fun setShared(userId: String, shared: Boolean): UnwellShareOutcome =
+        when (val result = calls.setPerson(userId, UnwellPersonSettingsBody(shared = shared))) {
+            is NetworkResult.Success -> UnwellShareOutcome.SAVED
+            is NetworkResult.Failure -> UnwellShareOutcome.of(succeeded = false, refusal = UnwellRefusal.of(result.error.code))
+        }
 
     override suspend fun clear() {
         _consent.value = null

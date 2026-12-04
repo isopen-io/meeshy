@@ -32,6 +32,8 @@ const ProfileMotionRow = lazy(() => import('@/components/motion-panel').then((m)
 const ProfileDistanceRow = lazy(() => import('@/components/blood-distance-panel').then((m) => ({ default: m.ProfileDistanceRow })));
 /* « Je ne me sens pas bien » (#18749) se garde lui-même : l'interrupteur au seul Sang, l'état seulement servi. */
 const ProfileUnwellRow = lazy(() => import('@/components/unwell-panel').then((m) => ({ default: m.ProfileUnwellRow })));
+/* Les pas du jour (#18750) se gardent eux-mêmes : l'interrupteur au seul Sang, l'état seulement servi. */
+const ProfileStepsRow = lazy(() => import('@/components/steps-panel').then((m) => ({ default: m.ProfileStepsRow })));
 
 export type RelationRowPerson = PersonSummary;
 
@@ -92,6 +94,7 @@ export function ProfileRelationRows({
       <ProfileLocalTimeRow language={language} person={named} />
       <ProfileSleepRow language={language} person={named} />
       <ProfileMotionRow language={language} person={named} />
+      <ProfileStepsRow language={language} person={named} />
       <ProfileDistanceRow language={language} person={named} />
       {offered('unreachable') ? <ProfilePhoneReachabilityRow language={language} viewerId={viewerId} person={named} /> : null}
       {offered('battery') ? <ProfileBatteryRow language={language} viewerId={viewerId} person={named} /> : null}

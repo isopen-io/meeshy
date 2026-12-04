@@ -154,4 +154,13 @@ class UnwellContractTest {
         assertThat(UnwellContract.clearedUserId(mapOf("type" to "circle_signal_cleared"))).isNull()
         assertThat(UnwellContract.PUSH_TYPES).containsExactly("circle_signal", "circle_signal_cleared")
     }
+
+    @Test
+    fun `une exclusion du malaise occupee est deja ecrite, elle se retente sans revenir en arriere`() {
+        assertThat(UnwellShareOutcome.of(succeeded = true, refusal = null)).isEqualTo(UnwellShareOutcome.SAVED)
+        assertThat(UnwellShareOutcome.of(false, UnwellRefusal.BUSY)).isEqualTo(UnwellShareOutcome.BUSY)
+        assertThat(UnwellShareOutcome.BUSY.keepsSwitch).isTrue()
+        assertThat(UnwellShareOutcome.of(false, null)).isEqualTo(UnwellShareOutcome.FAILED)
+        assertThat(UnwellShareOutcome.FAILED.keepsSwitch).isFalse()
+    }
 }

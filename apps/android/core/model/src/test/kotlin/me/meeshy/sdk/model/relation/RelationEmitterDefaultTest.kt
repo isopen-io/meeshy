@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * LE DÉFAUT DE L'ÉMETTEUR pour une feature à garde LÉGALE (#18749, règle G2 et `MINOR_STORED_ONLY_FEATURES`), miroir de
  * `resolveEmitterConsent` (`packages/shared/utils/relation-emitter-consent.ts`) : le défaut se juge sur le LIEN RÉEL,
- * jamais sur le privilège d'équipe ; un émetteur mineur n'est servi que par un accord stocké. Les cas `unwell-*` et
+ * jamais sur le privilège d'équipe ; un émetteur mineur n'est servi que par un accord stocké. Les cas `unwell-*`, `activity-*` et
  * `fall-team-no-link-no-stored-consent-refused` du fichier commun sont rejoués à travers ce défaut.
  */
 class RelationEmitterDefaultTest {
@@ -27,7 +27,9 @@ class RelationEmitterDefaultTest {
         const val CONSENT_PATH = "packages/shared/utils/relation-emitter-consent.ts"
         const val WORKFLOW_PATH = ".github/workflows/android.yml"
         const val NO_STORED_CASES = "unwell-blood-served-by-default|unwell-team-no-link-no-stored-consent-refused|" +
-            "fall-team-no-link-no-stored-consent-refused|unwell-emitter-minor-protected-default-refused|unwell-close-gets-nothing"
+            "fall-team-no-link-no-stored-consent-refused|unwell-emitter-minor-protected-default-refused|unwell-close-gets-nothing|" +
+            "activity-blood-served-by-default|activity-team-no-link-no-stored-consent-refused|" +
+            "activity-emitter-minor-protected-default-refused|activity-close-gets-nothing"
     }
 
     private fun sharedText(path: String): String {

@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.unwell
 
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.unwell.UnwellPersonRules
 import me.meeshy.sdk.model.unwell.UnwellPresentation
+import me.meeshy.sdk.model.unwell.UnwellShareOutcome
 import me.meeshy.sdk.model.unwell.UnwellState
 import me.meeshy.sdk.unwell.UnwellPersonSettings
 import me.meeshy.sdk.unwell.UnwellSettingsGateway
@@ -133,6 +135,9 @@ fun UnwellPersonSection(userId: String, name: String, surface: UnwellPersonSurfa
 @Composable
 private fun SharePart(userId: String, name: String, gateway: UnwellSettingsGateway) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val failed = stringResource(R.string.unwell_failed)
+    val busy = stringResource(R.string.unwell_busy)
     var settings by remember(userId) { mutableStateOf<UnwellPersonSettings?>(null) }
     val consent by gateway.consent.collectAsStateWithLifecycle()
     LaunchedEffect(gateway, userId) {
@@ -150,7 +155,15 @@ private fun SharePart(userId: String, name: String, gateway: UnwellSettingsGatew
         onChange = { shared ->
             val before = loaded
             settings = loaded.copy(shared = shared)
-            scope.launch { if (!gateway.setShared(userId, shared)) settings = before }
+            scope.launch {
+                val outcome = gateway.setShared(userId, shared)
+                if (!outcome.keepsSwitch) settings = before
+                when (outcome) {
+                    UnwellShareOutcome.BUSY -> Toast.makeText(context, busy, Toast.LENGTH_SHORT).show()
+                    UnwellShareOutcome.FAILED -> Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                    UnwellShareOutcome.SAVED -> Unit
+                }
+            }
         },
     )
 }

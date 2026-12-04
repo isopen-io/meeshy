@@ -313,4 +313,18 @@ final class UnwellSettingsViewModelsTests: XCTestCase {
         XCTAssertTrue(sut.isOn)
         XCTAssertEqual(sut.notice, UnwellWording.saveFailed)
     }
+
+    func test_person_exclusionBusy_keepsTheToggle_andReplaysOnce_silently() async {
+        let service = MockUnwellService()
+        service.consentSettingsResult = .success(consented)
+        service.updatePersonSettingsResult = .failure(MeeshyError.server(statusCode: 503, message: "UNWELL_BUSY"))
+        let sut = ProfileUnwellViewModel(userId: "peer", service: service)
+        await sut.load()
+
+        await sut.setShared(false)
+
+        XCTAssertFalse(sut.isOn, "l'exclusion est déjà écrite : l'interrupteur ne revient pas en arrière")
+        XCTAssertEqual(service.updatePersonSettingsCalls, [false, false])
+        XCTAssertNil(sut.notice)
+    }
 }

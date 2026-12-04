@@ -40,10 +40,19 @@ final class ProfileUnwellViewModel: ObservableObject {
         settings = UnwellPersonSettings(userId: userId, isShared: shared, lockedByLevel: previous?.lockedByLevel)
         do {
             settings = try await service.updatePersonSettings(userId: userId, isShared: shared)
+        } catch MeeshyError.server(let status, _) where status == 503 {
+            await replay(shared)
         } catch {
             settings = previous
             notice = UnwellWording.saveFailed
         }
+    }
+
+    /// 503 `UNWELL_BUSY` : le réglage est DÉJÀ écrit côté serveur. L'interrupteur reste où la personne l'a mis, et
+    /// l'écriture se rejoue une fois, en silence.
+    private func replay(_ shared: Bool) async {
+        guard let served = try? await service.updatePersonSettings(userId: userId, isShared: shared) else { return }
+        settings = served
     }
 }
 

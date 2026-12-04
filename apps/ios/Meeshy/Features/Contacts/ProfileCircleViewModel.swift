@@ -174,6 +174,12 @@ final class ProfileCircleViewModel: ObservableObject {
         effectiveToolLevel >= RelationFeature.healthUnwell.minimumLevel
     }
 
+    /// « Partager mes pas du jour avec {nom} » (#18750) : entre Sangs (`health.activity`), coché par défaut une fois mon
+    /// accord donné, retirable, jamais verrouillé.
+    var offersDailyActivity: Bool {
+        effectiveToolLevel >= RelationFeature.healthActivity.minimumLevel
+    }
+
     private var effectiveToolLevel: RelationLevel {
         max(shownLevel ?? .public, toolLevel ?? .public)
     }

@@ -29,4 +29,5 @@
     <string name="media_permission_contacts_denied_title">Acceso a los contactos denegado</string>
     <string name="media_permission_contacts_denied_body">Para encontrar a los amigos que ya están en Meeshy, activa «Contactos» para Meeshy en Ajustes &gt; Permisos.</string>
     <string name="media_permission_contacts_denied_message">Contactos denegados: permítelos en Ajustes</string>
+    <string name="media_permission_activity_rationale_body">Meeshy cuenta tus pasos y lee tu desplazamiento para tu Sangre, si lo activas.</string>
 </resources>

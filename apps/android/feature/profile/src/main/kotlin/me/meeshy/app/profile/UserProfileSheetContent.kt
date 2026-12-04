@@ -75,6 +75,8 @@ import me.meeshy.ui.component.motion.MotionPersonSurface
 import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
 import me.meeshy.ui.component.unwell.UnwellPersonSection
 import me.meeshy.ui.component.unwell.UnwellPersonSurface
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSection
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSurface
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
 import me.meeshy.ui.theme.MeeshyMotion
@@ -263,6 +265,12 @@ internal fun ProfileSheetLoadedContent(
                                 userId = profile.id,
                                 name = header.displayName,
                                 surface = UnwellPersonSurface.PROFILE,
+                            )
+                            // Ses pas du jour (#18750) : son état, et « Partager mes pas du jour avec X » au Sang.
+                            DailyActivityPersonSection(
+                                userId = profile.id,
+                                name = header.displayName,
+                                surface = DailyActivityPersonSurface.PROFILE,
                             )
                             // Son mode de déplacement (#18742) : son état, et le partage au Sang, jamais pré-coché.
                             MotionPersonSection(

@@ -205,7 +205,7 @@
       "firstScreen": 47
     },
     "me": {
-      "total": 394,
+      "total": 524,
       "firstScreen": 69
     },
     "me-bookmarks": {
@@ -396,11 +396,11 @@
         "firstScreen": 69
       },
       "a": {
-        "total": 394,
+        "total": 524,
         "firstScreen": 69
       },
-      "motif": "L’avant-épure ne portait aucun accord à une donnée de santé : « Je ne me sens pas bien » (#18749, +122) doit dire en entier, avant l’interrupteur, ce qui part, à qui, combien de temps, que le serveur le voit, le 112 et comment le retirer — jamais derrière un (i)",
-      "issue": 18749
+      "motif": "L’avant-épure ne portait aucun accord à une donnée de santé : « Je ne me sens pas bien » (#18749, +122) doit dire en entier, avant l’interrupteur, ce qui part, à qui, combien de temps, que le serveur le voit, le 112 et comment le retirer — jamais derrière un (i) ; et « Partager mes pas du jour » (#18750, +130) doit dire de même, en entier et avant l’interrupteur, ce qui part, à qui, combien de temps, que le serveur le voit, d’où viennent les pas et comment l’arrêter",
+      "issue": 18750
     },
     "account-deletion": {
       "de": {

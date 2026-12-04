@@ -222,3 +222,22 @@ public enum class UnwellRefusal(public val code: String) {
         public fun of(code: String?): UnwellRefusal? = entries.firstOrNull { it.code == code }
     }
 }
+
+/**
+ * L'issue d'une exclusion par personne (`PUT /relations/:userId/unwell/settings`). `UNWELL_BUSY` (503) arrive
+ * l'exclusion DÉJÀ écrite : l'interrupteur garde la valeur choisie et l'écran invite à réessayer — jamais de retour arrière.
+ */
+public enum class UnwellShareOutcome(public val keepsSwitch: Boolean) {
+    SAVED(keepsSwitch = true),
+    BUSY(keepsSwitch = true),
+    FAILED(keepsSwitch = false),
+    ;
+
+    public companion object {
+        public fun of(succeeded: Boolean, refusal: UnwellRefusal?): UnwellShareOutcome = when {
+            succeeded -> SAVED
+            refusal == UnwellRefusal.BUSY -> BUSY
+            else -> FAILED
+        }
+    }
+}
