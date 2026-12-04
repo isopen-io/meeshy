@@ -2754,3 +2754,14 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : la story se fige pendant la voix d'un talkie reçu, sur le web (#21129)
+
+- Reprise : aucune PR de la routine ouverte ; le journal s'arrêtait au 2026-11-30 09 h (#21130 fusionnée) ; aucune
+  branche vivante sur `apps/web/src/lib/view/use-call-freezes-story.ts`.
+- Lot : #21129, suivi de #18822. `useCallFreezesStory` (le gel par un appel, #8727) gèle aussi pendant une
+  interruption du coordinateur de média (`subscribeInterruption` / `interrupted`, posés par #18822) : la minuterie
+  s'arrête tant que la voix du talkie joue, et repart à sa place à la fin de la dernière des deux causes ; une pause
+  voulue survit. Un seul gel, pas une jumelle : l'appel et la voix sont deux raisons du même arrêt, comme
+  `PlaybackInterruption` iOS.
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie, prouvé par la CI `android.yml`).

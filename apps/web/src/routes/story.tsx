@@ -470,7 +470,7 @@ export default function StoryScreen() {
      `use-story-hidden-tab-pause.ts` (§ budget de la spécification #7116),
      comportement INCHANGÉ. */
   useStoryHiddenTabPause({ paused, pause, resume });
-  /* UN APPEL GÈLE LA STORY (#8727) — elle reprend en place à la fin de l'appel. */
+  /* UN APPEL OU LA VOIX D'UN TALKIE GÈLE LA STORY (#8727, #21129) — elle reprend en place à la fin. */
   useCallFreezesStory({ paused, pause, resume });
 
   /**
