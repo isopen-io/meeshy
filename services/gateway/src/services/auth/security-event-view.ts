@@ -77,6 +77,32 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   PHONE_TRANSFERRED_OUT: 'third_party',
   // Revendication d'adresse e-mail (services/auth/email-claim.ts)
   EMAIL_RELEASED_BY_CLAIM: 'third_party',
+  /**
+   * Coffre My Kernel (`services/kernel/KernelVaultService.ts`, #21480, #21562).
+   *
+   * Le registre classe l'ACTEUR, jamais le SUJET : servir au titulaire
+   * l'adresse d'un essai raté lui livrerait celle d'un tiers. Les quatre
+   * gestes qui exigent une preuve — la création sous session, l'ouverture par
+   * la preuve OPAQUE, et les deux changements de code, qui exigent une session
+   * de coffre ouverte — portent le titulaire ; la pause et l'essai raté
+   * portent celui qui a essayé.
+   */
+  KERNEL_CREATED: 'holder',
+  KERNEL_UNLOCKED: 'holder',
+  KERNEL_CODE_CHANGED: 'holder',
+  KERNEL_CATEGORY_CODE_CHANGED: 'holder',
+  KERNEL_UNLOCK_FAILED: 'unproven',
+  KERNEL_LOCKED: 'unproven',
+  /**
+   * TROIS raisons, DEUX acteurs : `USER_REQUEST` et `EMAIL_LINK` portent le
+   * titulaire, `FAILURES` porte l'essayeur (`destroy(userId, 'FAILURES',
+   * context, failures)`). **Un type dont l'acteur VARIE se classe au plus
+   * FAIBLE de ses acteurs** — sans quoi le classement du cas le plus fréquent
+   * sert la trace du cas le plus dangereux. S'il faut rendre au titulaire la
+   * trace d'une destruction qu'il a demandée, le type se SCINDE ; il ne
+   * devient pas `holder`.
+   */
+  KERNEL_DESTROYED: 'unproven',
   // Système et équipe
   ACCOUNT_UNLOCKED: 'system',
   SESSION_CLOSED_BY_TEAM: 'system',
