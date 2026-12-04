@@ -91,7 +91,12 @@ export type SharedLocationsMapViewProps = {
   readonly layers?: ReactNode;
   /** Ce qui se pose PAR-DESSUS les personnes (#21568) : ma position. */
   readonly overlays?: ReactNode;
+  /** Un toucher BREF de la carte, sans glisser, hors épingle : le pixel touché, depuis le coin haut-gauche (#21598). */
+  readonly onTap?: (at: { readonly x: number; readonly y: number }) => void;
 };
+
+/** Au-delà de ce déplacement, le geste est un glisser, jamais un toucher. */
+const TAP_SLOP_PX = 8;
 
 /** Ce qu'une épingle demande au talkie de l'hôte : parler à quelqu'un, se taire. `schedule` : le minuteur du seuil. */
 export type SharedLocationsMapTalkie = {
@@ -104,7 +109,7 @@ export type SharedLocationsMapTalkie = {
 
 const TILE_URL = (z: number, x: number, y: number): string => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 /** Les libellés SANS paramètre : `translateCircles` exige les siens, et une union de clés ne les lui donne pas. */
-type PlainKey = 'positions.failed' | 'positions.retry' | 'positions.offline' | 'positions.map.a11y' | 'positions.zoomIn' | 'positions.zoomOut' | 'positions.attribution' | 'positions.empty' | 'positions.list.title' | 'positions.list.fold' | 'positions.list.show' | 'positions.cannotEmit';
+type PlainKey = 'positions.failed' | 'positions.retry' | 'positions.offline' | 'positions.map.a11y' | 'positions.zoomIn' | 'positions.zoomOut' | 'positions.attribution' | 'positions.empty' | 'positions.list.title' | 'positions.list.fold' | 'positions.list.show';
 const PIN_SIZE = 56;
 const PIN_AVATAR = 48;
 /** Sous ce diamètre le cercle ne se voit pas : l'épingle suffit (position exacte). */
@@ -316,11 +321,12 @@ function Row({ userId, text, language, client }: { readonly userId: string; read
   );
 }
 
-export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null, client = appQueryClient, talkie, listFolded = false, onToggleList, layers = null, overlays = null }: SharedLocationsMapViewProps) {
+export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null, client = appQueryClient, talkie, listFolded = false, onToggleList, layers = null, overlays = null, onTap }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
   const listId = useId();
   const folded = onToggleList !== undefined && listFolded;
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const tap = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const rows = locations.map((location) => ({ location, person: personOf(location.userId) })).map((row) => ({ ...row, text: rowText({ language, ...row, formatTime }) }));
   const placed = spreadPins(
     rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view)),
@@ -367,16 +373,29 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           drag.current = { x: event.clientX, y: event.clientY };
+          tap.current = { x: event.clientX, y: event.clientY };
           event.currentTarget.setPointerCapture?.(event.pointerId);
         }}
         onPointerMove={(event) => {
           const from = drag.current;
           if (from === null) return;
           drag.current = { x: event.clientX, y: event.clientY };
+          const start = tap.current;
+          if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) tap.current = null;
           onPan(from.x - event.clientX, from.y - event.clientY);
         }}
-        onPointerUp={() => void (drag.current = null)}
-        onPointerCancel={() => void (drag.current = null)}
+        onPointerUp={(event) => {
+          const start = tap.current;
+          drag.current = null;
+          tap.current = null;
+          if (start === null || onTap === undefined || Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          onTap({ x: event.clientX - box.left, y: event.clientY - box.top });
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          tap.current = null;
+        }}
         className="relative overflow-hidden rounded-card focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ width: view.width, height: view.height, maxWidth: '100%', backgroundColor: 'var(--color-bg-sunken)', touchAction: 'none' }}
       >
@@ -455,9 +474,6 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
           </ul>
         </div>
       )}
-      <p className="text-caption" style={{ color: 'var(--color-ink-muted)' }}>
-        {t('positions.cannotEmit')}
-      </p>
     </section>
   );
 }

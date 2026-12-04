@@ -40,3 +40,18 @@
   font-size: 13px;
   line-height: 1;
 }
+
+.map-zone-pin__dot {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-ios-surface);
+  box-shadow: 0 1px 3px var(--ios-scrim-soft);
+  color: var(--ios-on-media);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}

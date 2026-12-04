@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { MAX_ZOOM, MIN_ZOOM, TILE_SIZE, bboxQuery, fitView, metersToPixels, panView, screenPoint, tilesCovering, viewBbox, worldPixel, zoomView } from './slippy';
+import { MAX_ZOOM, MIN_ZOOM, TILE_SIZE, bboxQuery, fitView, geoAt, metersToPixels, panView, screenPoint, tilesCovering, viewBbox, worldPixel, zoomView } from './slippy';
 
 /**
  * **LA CARTE À TUILES, SES MATHS (#16984)** — miroir de `SlippyMap.kt` (Android,
@@ -121,5 +121,16 @@ describe('panView et zoomView', () => {
     expect(zoomView({ ...view, zoom: MAX_ZOOM }, 1).zoom).toBe(MAX_ZOOM);
     expect(zoomView({ ...view, zoom: MIN_ZOOM }, -1).zoom).toBe(MIN_ZOOM);
     expect(zoomView(view, 1).zoom).toBe(11);
+  });
+});
+
+describe('le point touché (#21598)', () => {
+  test('un pixel de l’écran redevient le point du globe que la vue y pose', () => {
+    const view = { center: { latitude: 48.85, longitude: 2.35 }, zoom: 13, width: 360, height: 480 };
+    const point = { latitude: 48.86, longitude: 2.33 };
+    const back = geoAt(screenPoint(point, view), view);
+    expect(back.latitude).toBeCloseTo(point.latitude, 6);
+    expect(back.longitude).toBeCloseTo(point.longitude, 6);
+    expect(geoAt({ x: 180, y: 240 }, view).latitude).toBeCloseTo(48.85, 6);
   });
 });

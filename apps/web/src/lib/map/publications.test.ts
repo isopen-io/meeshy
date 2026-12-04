@@ -14,6 +14,11 @@ import {
   publicationsNearestFirst,
   showsDensity,
   showsPublicationPins,
+  showsZonePins,
+  zoneAt,
+  zoneFrame,
+  zonePins,
+  zonePublications,
   viewRadiusKm,
   type MapPublication,
 } from './publications';
@@ -38,25 +43,71 @@ describe('quand les épingles de publication se montrent', () => {
 
   test('vue serrée (≤ 5 km) en densité : les épingles paraissent PAR-DESSUS la densité', () => {
     expect(showsPublicationPins('density', 5)).toBe(true);
-    expect(showsDensity('density', 5)).toBe(true);
+    expect(showsDensity('density')).toBe(true);
+    expect(loadsPublications('density', 5)).toBe(true);
   });
 
-  test('vue large (> 5 km) : la densité seule, aucune épingle, aucune page demandée', () => {
+  test('vue large (> 5 km) en densité : la nappe seule, aucune épingle, aucune page demandée', () => {
     expect(showsPublicationPins('density', 5.01)).toBe(false);
-    expect(showsPublicationPins('pins', 12)).toBe(false);
-    expect(showsDensity('pins', 12)).toBe(true);
-    expect(loadsPublications(5.01)).toBe(false);
+    expect(showsZonePins('density', 5.01)).toBe(false);
+    expect(loadsPublications('density', 5.01)).toBe(false);
   });
 
-  test('mode épingles sur une vue serrée : les épingles sans la densité', () => {
+  test('mode épingles (#21599) : jamais de nappe ; une à une jusqu’à 5 km, une par zone au-delà', () => {
+    expect(showsDensity('pins')).toBe(false);
     expect(showsPublicationPins('pins', 2)).toBe(true);
-    expect(showsDensity('pins', 2)).toBe(false);
+    expect(showsZonePins('pins', 2)).toBe(false);
+    expect(showsPublicationPins('pins', 12)).toBe(false);
+    expect(showsZonePins('pins', 12)).toBe(true);
+    expect(loadsPublications('pins', 12)).toBe(false);
   });
 
-  test('mode liste : jamais d’épingle, mais les publications se demandent pour la liste', () => {
+  test('mode liste (#21600) : jamais d’épingle, et les publications du cadre se demandent à TOUTE échelle', () => {
     expect(showsPublicationPins('list', 1)).toBe(false);
-    expect(showsDensity('list', 1)).toBe(true);
-    expect(loadsPublications(1)).toBe(true);
+    expect(showsZonePins('list', 900)).toBe(false);
+    expect(showsDensity('list')).toBe(true);
+    expect(loadsPublications('list', 1)).toBe(true);
+    expect(loadsPublications('list', 9_000)).toBe(true);
+  });
+});
+
+describe('les épingles de zone (#21599)', () => {
+  test('une par cellule peinte, avec le nombre de ses publications, de la plus fournie à la moins fournie', () => {
+    const pins = zonePins([
+      { cellLat: 1, cellLng: 1, count: 2, byType: { POST: 2, REEL: 0, STORY: 0 } },
+      { cellLat: 2, cellLng: 2, count: 1 },
+      { cellLat: 3, cellLng: 3, count: 9, byType: { POST: 1, REEL: 4, STORY: 3 } },
+      { cellLat: 4, cellLng: 4, count: 2, byType: { POST: 0, REEL: 0, STORY: 0 } },
+    ]);
+    expect(pins.map((pin) => [pin.cell.cellLat, pin.count])).toEqual([
+      [3, 8],
+      [1, 2],
+      [2, null],
+    ]);
+  });
+});
+
+describe('une zone touchée (#21598)', () => {
+  const cell = { cellLat: 48.85, cellLng: 2.35, count: 1 };
+
+  test('toute cellule peinte s’ouvre, même servie sans compte', () => {
+    const cells = [cell];
+    expect(zoneAt({ latitude: 48.852, longitude: 2.348 }, cells, 0.01)).toEqual(cell);
+    expect(zoneAt({ latitude: 48.87, longitude: 2.35 }, cells, 0.01)).toBeNull();
+  });
+
+  test('une cellule que rien ne peint ne s’ouvre pas', () => {
+    expect(zoneAt({ latitude: 48.85, longitude: 2.35 }, [{ ...cell, count: 2, byType: { POST: 0, REEL: 0, STORY: 0 } }], 0.01)).toBeNull();
+  });
+
+  test('elle se demande sur un cadre qui couvre sa cellule, et ne liste que ce qui tombe DEDANS, du plus proche au plus loin', () => {
+    const zone = { cell, degrees: 0.01 };
+    const frame = zoneFrame(zone);
+    expect(frame.latitude).toBe(48.85);
+    expect(frame.longitude).toBe(2.35);
+    expect(frame.radiusKm).toBeGreaterThan(0.78);
+    const listed = zonePublications([publication('dedans-loin', 48.854, 2.35), publication('dehors', 48.86, 2.35), publication('dedans-pres', 48.8501, 2.35)], zone);
+    expect(listed.map((row) => row.id)).toEqual(['dedans-pres', 'dedans-loin']);
   });
 });
 

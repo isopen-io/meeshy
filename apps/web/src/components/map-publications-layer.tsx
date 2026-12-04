@@ -8,12 +8,14 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { spreadPins } from '@/lib/map/fan';
 import {
   DENSITY_REACH_IN_CELLS,
-  densityCellSize,
   densityHaloBackground,
+  densityTint,
   densityPaint,
   densityPeak,
   showsDensity,
   showsPublicationPins,
+  showsZonePins,
+  zonePins,
   type MapPublication,
   type PublicationKind,
   type PublicationMode,
@@ -25,11 +27,13 @@ import type { GlyphName } from './glyphs';
 
 /**
  * **LA COUCHE DES PUBLICATIONS, SUR LA CARTE** (#21566, iso `UnifiedMapScreenLayers` d'iOS) — les zones de
- * densité en halos, et par-dessus, sur une vue serrée, les épingles des publications du cadre. Pure : la vue,
- * les cellules et les publications viennent de l'hôte ; toucher une épingle ouvre sa publication.
+ * densité en halos, et par-dessus, sur une vue serrée, les épingles des publications du cadre. En mode épingles,
+ * jamais de nappe : une épingle par zone sur une vue large, qui porte le nombre de ses publications (#21599). Pure :
+ * la vue, les cellules et les publications viennent de l'hôte ; toucher une épingle ouvre sa publication, toucher une
+ * épingle de zone ouvre sa liste.
  *
- * Les halos sont muets (la liste dit la même chose au lecteur d'écran) et ne prennent aucun toucher : glisser
- * la carte part d'eux. Une épingle garde son toucher (la carte capture le pointeur pour glisser).
+ * Les halos sont muets et ne prennent aucun toucher : glisser la carte part d'eux, et le toucher bref de la carte
+ * ouvre la zone dessous (l'hôte le résout, #21598). Une épingle garde son toucher (la carte capture le pointeur).
  */
 
 const PIN_SPREAD = 30;
@@ -56,9 +60,9 @@ export function kindLabel(language: InterfaceLanguage, kind: PublicationKind): s
 const isNear = (at: { readonly x: number; readonly y: number }, view: MapView, margin: number): boolean =>
   at.x >= -margin && at.y >= -margin && at.x <= view.width + margin && at.y <= view.height + margin;
 
-function DensityHalos({ cells, view, radiusKm }: { readonly cells: readonly NearbyDensityCell[]; readonly view: MapView; readonly radiusKm: number }) {
+function DensityHalos({ cells, view, cellDegrees }: { readonly cells: readonly NearbyDensityCell[]; readonly view: MapView; readonly cellDegrees: number }) {
   const peak = densityPeak(cells);
-  const reach = densityCellSize(radiusKm).degrees * DENSITY_REACH_IN_CELLS;
+  const reach = cellDegrees * DENSITY_REACH_IN_CELLS;
   return (
     <>
       {cells.map((cell) => {
@@ -83,22 +87,63 @@ function DensityHalos({ cells, view, radiusKm }: { readonly cells: readonly Near
   );
 }
 
+const ZONE_PLURAL = { one: 'map.zone.pin.one', other: 'map.zone.pin.other' } as const;
+
+export function zonePinLabel(language: InterfaceLanguage, count: number | null): string {
+  if (count === null) return translateCircles(language, 'map.zone.pin.some');
+  const form = new Intl.PluralRules(language).select(count) === 'one' ? 'one' : 'other';
+  return translateCircles(language, ZONE_PLURAL[form], { count: String(count) });
+}
+
+function ZonePins({ language, cells, view, onZone }: { readonly language: InterfaceLanguage; readonly cells: readonly NearbyDensityCell[]; readonly view: MapView; readonly onZone: (cell: NearbyDensityCell) => void }) {
+  return (
+    <>
+      {zonePins(cells).map(({ cell, count }) => {
+        const at = screenPoint({ latitude: cell.cellLat, longitude: cell.cellLng }, view);
+        if (!isNear(at, view, 0)) return null;
+        const paint = densityPaint(cell, 0);
+        return (
+          <button
+            key={`${cell.cellLat},${cell.cellLng}`}
+            type="button"
+            data-map-zone-pin={`${cell.cellLat},${cell.cellLng}`}
+            aria-label={zonePinLabel(language, count)}
+            onPointerDown={keepsItsTouch}
+            onClick={() => onZone(cell)}
+            className="map-publication-pin focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ left: at.x, top: at.y }}
+          >
+            <span aria-hidden="true" className="map-zone-pin__dot" style={paint === null ? undefined : { backgroundColor: densityTint(paint) }}>
+              {count === null ? '' : String(count)}
+            </span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
 export const MapPublicationsLayer = memo(function MapPublicationsLayer({
   language,
   view,
   radiusKm,
+  cellDegrees,
   mode,
   cells,
   publications,
   onOpen,
+  onZone,
 }: {
   readonly language: InterfaceLanguage;
   readonly view: MapView;
   readonly radiusKm: number;
+  /** La maille des cellules servies, en degrés : celle du cadre DEMANDÉ, pas celle de la vue. */
+  readonly cellDegrees: number;
   readonly mode: PublicationMode;
   readonly cells: readonly NearbyDensityCell[];
   readonly publications: readonly MapPublication[];
   readonly onOpen: (publication: MapPublication) => void;
+  readonly onZone: (cell: NearbyDensityCell) => void;
 }) {
   const pins = showsPublicationPins(mode, radiusKm) ? publications : [];
   const placed = spreadPins(
@@ -107,7 +152,8 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
   );
   return (
     <>
-      {showsDensity(mode, radiusKm) ? <DensityHalos cells={cells} view={view} radiusKm={radiusKm} /> : null}
+      {showsDensity(mode) ? <DensityHalos cells={cells} view={view} cellDegrees={cellDegrees} /> : null}
+      {showsZonePins(mode, radiusKm) ? <ZonePins language={language} cells={cells} view={view} onZone={onZone} /> : null}
       {pins.map((publication) => {
         const at = placed.get(publication.id);
         if (at === undefined) return null;

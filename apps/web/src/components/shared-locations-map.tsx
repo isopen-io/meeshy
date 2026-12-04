@@ -14,7 +14,7 @@ import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { bboxQuery, fitView, panView, viewBbox, zoomView, type GeoBbox, type MapSize, type MapView } from '@/lib/map/slippy';
+import { bboxQuery, fitView, geoAt, panView, viewBbox, zoomView, type GeoBbox, type MapSize, type MapView } from '@/lib/map/slippy';
 import { useOnline } from '@/lib/net/online';
 import { knownPersonByIdInConversations, servedPresenceByIdInConversations } from '@/lib/profile/known-people-cache';
 import { relationActionsOf } from '@/lib/profile/relation-face';
@@ -23,7 +23,7 @@ import { navigate } from '@/lib/router';
 import { relationLinksQueryOptions } from '@/lib/api/relations';
 import type { NearbyDeps } from '@/lib/api/nearby-publications';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
-import { publicationHref, type MapPublication } from '@/lib/map/publications';
+import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
 import type { OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { selfViewersOf, shareCandidates, SHARE_CANDIDATE_FLOOR, type ShareCandidate, type SharingPerson } from '@/lib/shared-locations/share-candidates';
 import { EMPTY_ROSTER } from '@/lib/shared-locations/shared-location-roster';
@@ -43,6 +43,7 @@ import { MapPublicationsLayer } from './map-publications-layer';
 import { MapPublicationModeSwitch, MapPublicationsList } from './map-publications-list';
 import { MapSelfCard, type ViewerFace } from './map-self-card';
 import { MapSelfSettingsSheet, MapShareSheet } from './map-share-sheet';
+import { MapZoneSheet } from './map-zone-sheet';
 import { MapSelfPin, useMapPublications, useOwnPosition, usePublicationMode } from './shared-locations-map-layers';
 
 /**
@@ -70,8 +71,9 @@ import { MapSelfPin, useMapPublications, useOwnPosition, usePublicationMode } fr
  * - **Les feuilles se rangent** (#19888, iso iOS #19885) : la liste se range et revient ; la fiche fermée d'une personne
  *   qui partage encore se rappelle par un bouton qui la nomme.
  * - **Le talkie** (#19888) : un émetteur pour toute la carte, emprunté par l'appui long sur un Proche ou un Sang.
- * - **Les publications** (#21566) : la densité en halos, par-dessus, sur une vue serrée (≤ 5 km), les épingles du
- *   cadre ; en mode liste, ces mêmes publications de la plus proche à la plus lointaine. Toucher l'une l'ouvre.
+ * - **Les publications** (#21566, #21598–#21600) : la densité en halos, par-dessus, sur une vue serrée (≤ 5 km), les
+ *   épingles du cadre ; toucher une zone ouvre la liste de ses publications. Le mode épingles ne peint jamais de
+ *   nappe (une épingle par zone au-delà de 5 km) ; le mode liste lit le cadre à toute échelle. Toucher l'une l'ouvre.
  * - **Moi** (#21567, #21568, #21569) : toucher ma position ouvre ma fiche (« Qui me voit », la roue des réglages de
  *   ce qui part avec elle, par-dessus la carte) ; ouverte depuis mon profil (`?share=1`), la carte vient sur moi et
  *   la feuille de partage s'ouvre, mes cercles d'Ami au Sang quand personne ne me voit encore.
@@ -221,6 +223,7 @@ export function SharedLocationsMap({
   const [selfOpen, setSelfOpen] = useState(false);
   const [shareSheet, setShareSheet] = useState<ShareSheetRequest | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [zone, setZone] = useState<MapZone | null>(null);
   const links = useQuery({ ...relationLinksQueryOptions(aroundDeps), enabled: viewer !== null }, appQueryClient);
   const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: 60_000, enabled: viewer !== null }, appQueryClient);
   const circleLinks = useMemo(() => (links.data ?? []).filter((link) => RELATION_LEVELS.indexOf(link.effectiveLevel) >= RELATION_LEVELS.indexOf(SHARE_CANDIDATE_FLOOR)), [links.data]);
@@ -349,7 +352,24 @@ export function SharedLocationsMap({
         }}
         listFolded={listFolded}
         onToggleList={() => setListFolded((folded) => !folded)}
-        layers={<MapPublicationsLayer language={language} view={{ ...view, ...size }} radiusKm={nearby.radiusKm} mode={mode} cells={nearby.cells} publications={nearby.publications} onOpen={openPublication} />}
+        layers={
+          <MapPublicationsLayer
+            language={language}
+            view={{ ...view, ...size }}
+            radiusKm={nearby.radiusKm}
+            cellDegrees={nearby.cellDegrees}
+            mode={mode}
+            cells={nearby.cells}
+            publications={nearby.publications}
+            onOpen={openPublication}
+            onZone={(cell) => setZone({ cell, degrees: nearby.cellDegrees })}
+          />
+        }
+        onTap={(at) => {
+          if (!showsDensity(mode)) return;
+          const cell = zoneAt(geoAt(at, { ...view, ...size }), nearby.cells, nearby.cellDegrees);
+          if (cell !== null) setZone({ cell, degrees: nearby.cellDegrees });
+        }}
         overlays={
           own.position === null ? null : (
             <MapSelfPin
@@ -379,13 +399,14 @@ export function SharedLocationsMap({
               personDetail
             )}
             {mode === 'list' ? (
-              <MapPublicationsList language={language} rows={nearby.rows} loads={nearby.loads} failed={nearby.failed} preferredLanguages={readerLanguages} onOpen={openPublication} />
+              <MapPublicationsList language={language} rows={nearby.rows} settled={nearby.settled} failed={nearby.failed} preferredLanguages={readerLanguages} onOpen={openPublication} />
             ) : null}
           </>
         }
       />
       {mapTalkie.banner((userId) => personOf(userId).name ?? someone)}
       {shareSheet === null ? null : <MapShareSheet language={language} candidates={candidatesOf(shareSheet)} faceOf={faceOf} {...(sharing === undefined ? {} : { sharing })} onClose={() => setShareSheet(null)} />}
+      {zone === null ? null : <MapZoneSheet language={language} zone={zone} deps={aroundDeps} preferredLanguages={readerLanguages} onOpen={openPublication} onClose={() => setZone(null)} />}
       {settingsOpen ? <MapSelfSettingsSheet language={language} onClose={() => setSettingsOpen(false)} /> : null}
     </div>
   );

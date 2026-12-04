@@ -7,6 +7,7 @@ import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import {
   DEFAULT_PUBLICATION_MODE,
+  densityCellSize,
   loadsPublications,
   publicationsNearestFirst,
   viewRadiusKm,
@@ -25,7 +26,9 @@ import { MeeshyMapPin } from './kit/meeshy-map-pin';
  * liste) et ma position. L'état vit ici, la peinture dans `map-publications-layer.tsx` / `map-publications-list.tsx`.
  *
  * - Les deux requêtes partent sur la vue CALME (l'hôte la passe déjà apaisée) et sur un cadre quantifié : un glisser
- *   ne fait pas une requête par pixel, et la page des publications ne part que sur une vue assez serrée.
+ *   ne fait pas une requête par pixel. La page des publications part en mode liste à toute échelle (#21600), ailleurs
+ *   sur une vue assez serrée pour les épingles une à une.
+ * - La maille des cellules est celle du cadre DEMANDÉ (`cellDegrees`) : c'est sous elle que la passerelle les a servies.
  * - Ma position : celle que le navigateur connaît SANS rien demander (permission déjà accordée) ; sans elle, aucun
  *   point « moi » n'est fabriqué.
  */
@@ -33,12 +36,12 @@ import { MeeshyMapPin } from './kit/meeshy-map-pin';
 export function useMapPublications({ deps, calmView, mode, enabled }: { readonly deps: NearbyDeps; readonly calmView: MapView; readonly mode: PublicationMode; readonly enabled: boolean }) {
   const radiusKm = viewRadiusKm(calmView);
   const frame = nearbyRequestFrame(calmView.center, radiusKm);
-  const loads = loadsPublications(radiusKm);
+  const loads = loadsPublications(mode, radiusKm);
   const density = useQuery({ ...nearbyDensityQueryOptions(deps, frame), enabled, placeholderData: (previous) => previous }, appQueryClient);
   const page = useQuery({ ...nearbyPublicationsQueryOptions(deps, frame), enabled: enabled && loads, placeholderData: (previous) => previous }, appQueryClient);
   const publications = loads ? (page.data ?? []) : [];
   const rows = useMemo<readonly PublicationRow[]>(() => (mode === 'list' ? publicationsNearestFirst(publications, calmView.center) : []), [mode, publications, calmView.center.latitude, calmView.center.longitude]);
-  return { radiusKm, loads, cells: density.data ?? [], publications, rows, failed: page.isError };
+  return { radiusKm, cellDegrees: densityCellSize(frame.radiusKm).degrees, cells: density.data ?? [], publications, rows, settled: page.isSuccess || page.isError, failed: page.isError };
 }
 
 export function usePublicationMode(): readonly [PublicationMode, (mode: PublicationMode) => void] {

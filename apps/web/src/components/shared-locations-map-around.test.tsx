@@ -10,6 +10,7 @@ import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { EMPTY_ROSTER, type SharedLocationRoster } from '@/lib/shared-locations/shared-location-roster';
 import type { SharedLocationSharingCenter, SharedLocationSharingState } from '@/lib/shared-locations/shared-location-sharing';
 import { createSharedLocationsStore } from '@/lib/shared-locations/shared-locations-live';
+import { screenPoint } from '@/lib/map/slippy';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -174,11 +175,95 @@ describe('les publications sur la carte (#21566)', () => {
     expect(opened).toEqual(['/post/loin']);
   });
 
-  test('en mode liste sur une vue large, la liste dit de rapprocher la carte plutôt que de rester vide', async () => {
-    const node = await mount(map({ view: wide }));
+  test('en mode liste sur une vue large (#21600), les publications du cadre se chargent quand même, la plus proche d’abord', async () => {
+    const { deps, requests } = aroundDeps({ posts: [publication('loin', 'POST', 2.9, 40_000), publication('pres', 'REEL', 2.36, 700)] });
+    const node = await mount(map({ view: wide, around: deps }));
     await settle();
     await click(node.querySelector('[data-map-publication-mode-option="list"]'));
-    expect(node.querySelector('[data-map-publications-zoom-in]')).not.toBeNull();
+    await settle();
+    expect(requests.some((request) => request.path.includes('scope=nearby'))).toBe(true);
+    expect([...node.querySelectorAll('[data-map-publication-row]')].map((row) => row.getAttribute('data-map-publication-row'))).toEqual(['pres', 'loin']);
+  });
+});
+
+const tapAt = (node: Element, at: { readonly x: number; readonly y: number }) =>
+  act(async () => {
+    const surface = node.querySelector('[role="application"]');
+    surface?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: at.x, clientY: at.y, pointerId: 1 }));
+    surface?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: at.x, clientY: at.y, pointerId: 1 }));
+  });
+
+const sheetRows = () => [...document.querySelectorAll('[data-map-zone-sheet] [data-map-publication-row]')].map((row) => row.getAttribute('data-map-publication-row'));
+
+describe('une zone de densité se touche (#21598)', () => {
+  test('toucher une zone servie SANS compte ouvre quand même la liste de ses publications, celles de sa cellule seulement', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 1 }], posts: [publication('dedans', 'POST', 2.41, 900), publication('dehors', 'POST', 2.7, 9_000)] });
+    const node = await mount(map({ view: { center: { latitude: 48.9, longitude: 2.4 }, zoom: 12 }, around: deps }));
+    await settle();
+    const at = screenPoint({ latitude: 48.88, longitude: 2.4 }, { center: { latitude: 48.9, longitude: 2.4 }, zoom: 12, width: 360, height: 480 });
+    await tapAt(node, at);
+    await settle();
+    expect(document.querySelector('[data-map-zone-sheet]')).not.toBeNull();
+    expect(sheetRows()).toEqual(['dedans']);
+  });
+
+  test('toucher la carte hors de toute zone n’ouvre rien', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 1 }] });
+    const node = await mount(map({ view: { center: { latitude: 48.9, longitude: 2.4 }, zoom: 12 }, around: deps }));
+    await settle();
+    await tapAt(node, { x: 2, y: 2 });
+    expect(document.querySelector('[data-map-zone-sheet]')).toBeNull();
+  });
+});
+
+describe('le mode épingles (#21599)', () => {
+  const cells = [
+    { cellLat: 49, cellLng: 2, count: 1 },
+    { cellLat: 48, cellLng: 2, count: 7, byType: { POST: 2, REEL: 4, STORY: 1 } },
+    { cellLat: 48, cellLng: 3, count: 2, byType: { POST: 2, REEL: 0, STORY: 0 } },
+  ];
+
+  test('vue large : jamais de nappe, une épingle par zone avec son nombre, la plus fournie d’abord', async () => {
+    const { deps } = aroundDeps({ cells });
+    const node = await mount(map({ view: { center: { latitude: 48.5, longitude: 2.5 }, zoom: 7 }, around: deps }));
+    await settle();
+    await click(node.querySelector('[data-map-publication-mode-option="pins"]'));
+    await settle();
+    expect(node.querySelector('[data-map-density-cell]')).toBeNull();
+    const pins = [...node.querySelectorAll('[data-map-zone-pin]')];
+    expect(pins.map((pin) => pin.textContent)).toEqual(['7', '2', '']);
+    expect(pins[0]?.getAttribute('aria-label')).toBe('7 publications dans cette zone');
+    expect(pins[2]?.getAttribute('aria-label')).toBe('Des publications dans cette zone');
+  });
+
+  test('toucher une épingle de zone ouvre la liste de la zone', async () => {
+    const { deps } = aroundDeps({ cells, posts: [publication('ici', 'REEL', 2.1, 500)] });
+    const node = await mount(map({ view: { center: { latitude: 48.5, longitude: 2.5 }, zoom: 7 }, around: deps }));
+    await settle();
+    await click(node.querySelector('[data-map-publication-mode-option="pins"]'));
+    await settle();
+    await click(node.querySelector('[data-map-zone-pin="48,2"]'));
+    await settle();
+    expect(document.querySelector('[data-map-zone-sheet]')).not.toBeNull();
+  });
+
+  test('vue serrée : les épingles une à une, et toujours aucune nappe', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.85, cellLng: 2.35, count: 1 }], posts: [publication('p1', 'POST', 2.35, 10)] });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await click(node.querySelector('[data-map-publication-mode-option="pins"]'));
+    await settle();
+    expect(node.querySelector('[data-map-density-cell]')).toBeNull();
+    expect(node.querySelector('[data-map-publication-pin="p1"]')).not.toBeNull();
+    expect(node.querySelector('[data-map-zone-pin]')).toBeNull();
+  });
+});
+
+describe('le libellé de partage (#21624)', () => {
+  test('la carte ne prétend plus que le web ne partage pas la position : il l’émet, la feuille le fait', async () => {
+    const node = await mount(map({}));
+    await settle();
+    expect(node.textContent).not.toContain('ne partage pas votre position');
   });
 });
 

@@ -11,14 +11,18 @@ import { viewBbox, type GeoPoint, type MapView } from './slippy';
  * (iOS, `apps/ios/Meeshy/Features/UnifiedMap/`, SDK `UnifiedMapRules.swift`).
  *
  * - La passerelle sert au plus une page des publications les plus proches du centre :
- *   sur une vue large, des épingles n'en montreraient qu'une poignée là où la densité
- *   en compte des centaines. Au-delà de 5 km de rayon, la densité seule ; en deçà, la
- *   densité (le mode par défaut) laisse paraître ses épingles au-dessus d'elle, et la
- *   liste lit ces mêmes publications.
+ *   sur une vue large, des épingles une à une n'en montreraient qu'une poignée là où la
+ *   densité en compte des centaines. La densité (mode par défaut) laisse paraître ses
+ *   épingles au-dessus d'elle jusqu'à 5 km de rayon, et peint seule au-delà.
+ * - Le mode épingles ne peint jamais de nappe (#21599) : une à une jusqu'à 5 km, une
+ *   épingle PAR ZONE au-delà, qui porte le nombre de ses publications.
+ * - La liste lit les publications du cadre à toute échelle (#21600), la plus proche d'abord.
  * - Une zone se peint en halo : le cœur garde sa teinte, la portée reste sous la cellule,
- *   chaque zone se lit comme un lieu, jamais comme un voile uniforme.
- * - Une cellule sous le seuil d'effectif n'a pas de types (`byType` absent) : elle se
- *   peint en gris neutre, elle ne se réclame d'aucun type.
+ *   chaque zone se lit comme un lieu, jamais comme un voile uniforme. Toucher une zone
+ *   peinte l'ouvre TOUJOURS sur la liste de ses publications (#21598).
+ * - Une cellule que la passerelle sert sans types (`byType` absent, sous
+ *   `NEARBY_DENSITY_MIN_CELL_COUNT` ou de STATUS seuls) se peint en gris neutre, ne se
+ *   réclame d'aucun type et ne dit aucun nombre.
  *
  * Pur : aucune horloge, aucun DOM. Les couleurs sont des jetons (`map-publications.css`).
  */
@@ -40,11 +44,17 @@ export type MapPublication = {
   readonly post: FeedPost;
 };
 
-export const loadsPublications = (radiusKm: number): boolean => radiusKm <= PUBLICATION_PINS_MAX_RADIUS_KM;
+/** Les publications du cadre se demandent en mode liste à toute échelle, ailleurs sur une vue assez serrée. */
+export const loadsPublications = (mode: PublicationMode, radiusKm: number): boolean => mode === 'list' || radiusKm <= PUBLICATION_PINS_MAX_RADIUS_KM;
 
-export const showsPublicationPins = (mode: PublicationMode, radiusKm: number): boolean => mode !== 'list' && loadsPublications(radiusKm);
+/** Les épingles une à une : hors du mode liste, sur une vue assez serrée pour les montrer toutes. */
+export const showsPublicationPins = (mode: PublicationMode, radiusKm: number): boolean => mode !== 'list' && radiusKm <= PUBLICATION_PINS_MAX_RADIUS_KM;
 
-export const showsDensity = (mode: PublicationMode, radiusKm: number): boolean => mode !== 'pins' || radiusKm > PUBLICATION_PINS_MAX_RADIUS_KM;
+/** Une épingle par zone, avec son nombre : le mode épingles sur une vue large. */
+export const showsZonePins = (mode: PublicationMode, radiusKm: number): boolean => mode === 'pins' && radiusKm > PUBLICATION_PINS_MAX_RADIUS_KM;
+
+/** La nappe se peint hors du mode épingles, qui pose ses épingles à toute échelle. */
+export const showsDensity = (mode: PublicationMode): boolean => mode !== 'pins';
 
 const KILOMETERS_PER_DEGREE = 111.32;
 
@@ -121,13 +131,47 @@ function mixedTint(shares: DensityShares): string {
   return `color-mix(in srgb, ${TOKEN[head]} ${percent(shares[head])}, ${restTint})`;
 }
 
+/** La teinte d'une zone : le mélange de ses types, ou le neutre d'une zone servie sans types. */
+export const densityTint = (paint: DensityPaint): string => (paint.kind === 'neutral' ? TOKEN.neutral : mixedTint(paint.shares));
+
 /** Le fond d'un halo : un dégradé radial, sa teinte au cœur, éteint au bord. */
 export function densityHaloBackground(paint: DensityPaint): string {
-  const tint = paint.kind === 'neutral' ? TOKEN.neutral : mixedTint(paint.shares);
+  const tint = densityTint(paint);
   const alpha = paint.kind === 'neutral' ? NEUTRAL_ALPHA : vividness(paint.intensity);
   const stops = diffusionStops(alpha).map((stop) => `color-mix(in srgb, ${tint} ${percent(stop.alpha)}, transparent) ${percent(stop.at)}`);
   return `radial-gradient(closest-side, ${stops.join(', ')})`;
 }
+
+/** Une épingle de zone : `count` nul pour une cellule servie sans compte — « quelque chose ici », sans chiffre inventé. */
+export type ZonePin = { readonly cell: NearbyDensityCell; readonly count: number | null };
+
+export const zonePins = (cells: readonly NearbyDensityCell[]): readonly ZonePin[] =>
+  cells
+    .filter((cell) => densityPaint(cell, 0) !== null)
+    .map((cell) => ({ cell, count: cell.byType === undefined ? null : typedSum(cell) }))
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+
+/** Une zone : la cellule servie (centrée sur `cellLat`/`cellLng`, la passerelle arrondit) et sa maille, en degrés. */
+export type MapZone = { readonly cell: NearbyDensityCell; readonly degrees: number };
+
+export const cellContains = (point: GeoPoint, cell: NearbyDensityCell, degrees: number): boolean => {
+  const half = degrees / 2;
+  return point.latitude >= cell.cellLat - half && point.latitude < cell.cellLat + half && point.longitude >= cell.cellLng - half && point.longitude < cell.cellLng + half;
+};
+
+/** La zone qu'un toucher ouvre : toute cellule peinte, y compris servie sans compte. */
+export const zoneAt = (point: GeoPoint, cells: readonly NearbyDensityCell[], degrees: number): NearbyDensityCell | null =>
+  cells.find((cell) => densityPaint(cell, 0) !== null && cellContains(point, cell, degrees)) ?? null;
+
+/** La demi-diagonale d'une maille d'un degré, là où elle est la plus large (l'équateur), avec une marge (iso `UnifiedMapZone`). */
+const ZONE_RADIUS_KM_PER_DEGREE = ((KILOMETERS_PER_DEGREE * Math.SQRT2) / 2) * 1.02;
+
+/** Le cadre demandé pour lister une zone : il couvre sa cellule ; la liste, elle, ne déborde pas. */
+export const zoneFrame = (zone: MapZone): { readonly latitude: number; readonly longitude: number; readonly radiusKm: number } => ({
+  latitude: zone.cell.cellLat,
+  longitude: zone.cell.cellLng,
+  radiusKm: zone.degrees * ZONE_RADIUS_KM_PER_DEGREE,
+});
 
 export type PublicationRow = MapPublication & { readonly distanceMeters: number };
 
@@ -147,3 +191,10 @@ export function formatDistance(language: string, meters: number): string {
   const km = meters / 1_000;
   return new Intl.NumberFormat(language, { style: 'unit', unit: 'kilometer', maximumFractionDigits: km < 10 ? 1 : 0 }).format(km);
 }
+
+/** Les publications servies qui tombent DANS la cellule de la zone, de la plus proche de son centre à la plus lointaine. */
+export const zonePublications = (publications: readonly MapPublication[], zone: MapZone): readonly PublicationRow[] =>
+  publicationsNearestFirst(
+    publications.filter((item) => cellContains(item.point, zone.cell, zone.degrees)),
+    { latitude: zone.cell.cellLat, longitude: zone.cell.cellLng },
+  );
