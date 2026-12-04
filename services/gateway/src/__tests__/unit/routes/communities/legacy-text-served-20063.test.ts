@@ -64,6 +64,7 @@ const fakePrisma = (row = legacyRow()) => ({
   communityMember: {
     findMany: jest.fn(async () => [{ role: 'admin', community: { id: row.id, name: row.name, identifier: row.identifier, avatar: null, isPrivate: false } }]),
     count: jest.fn(async () => 0),
+    groupBy: jest.fn(async () => []),
   },
   communityJoinRequest: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
   friendRequest: { findMany: jest.fn(async () => []) },

@@ -1967,7 +1967,22 @@ jobs:
       # #12290 — l'AVIF HDR d'une photo à carte de gain s'écrit par avifenc
       # RÉEL (libavif-bin). #11263 et #12268 — un HEIC se convertit, et la carte
       # de gain d'un vrai HEIC d'iPhone se prouve, par heif-convert RÉEL.
-      - name: Install ffmpeg, jpegtran, avifenc and heif-convert (gateway)
+      #
+      # #21126 — redis-server. DEUX suites montent deux instances Socket.IO
+      # INDÉPENDANTES sur un Redis RÉEL, parce qu'aucun double ne peut prouver
+      # ce que l'adaptateur fait chez le VOISIN : la fan-out inter-instances
+      # (#3723) et, surtout, l'EXCLUSION à travers les nœuds (#21081, #16800),
+      # qui est une propriété de SÉCURITÉ — un lecteur que la loi des cercles
+      # refuse ne doit pas recevoir la frappe depuis un autre nœud. Elles
+      # spawnent leur propre redis jetable sur un port libre ; ce qu'il faut
+      # ici n'est que le BINAIRE. Sans lui, elles se sautaient elles-mêmes, et
+      # une suite sautée est VERTE : mesuré sur le run 47342959710 (dev à
+      # 76ba07bb3), les tranches 2/3 et 3/3 rendaient chacune
+      # « Test Suites: 1 skipped ». La propriété n'était gardée par personne et
+      # aucun rouge ne le disait. Depuis #21126 elles ROUGISSENT sous CI quand
+      # le binaire manque, ce qui fait de cette ligne une dépendance de gate,
+      # pas une commodité.
+      - name: Install ffmpeg, jpegtran, avifenc, heif-convert and redis-server (gateway)
         if: ${{ matrix.package.path == 'services/gateway' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         run: |
           # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
@@ -1978,7 +1993,7 @@ jobs:
           APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
           for i in 1 2 3; do
             sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 \
+              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 redis-server \
               && break
             [ "$i" = 3 ] && exit 1
             echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
@@ -1992,6 +2007,23 @@ jobs:
           jpegtran -version 2>&1 | head -1
           command -v heif-convert
           avifenc --version | head -1
+          # Les deux suites spawnent LEUR redis sur un port libre : seul le
+          # BINAIRE est requis, et c'est lui qu'on vérifie.
+          command -v redis-server
+          redis-server --version | head -1
+          # Et le service qu'apt démarre, on l'ARRÊTE. Les témoins de ce lot ont
+          # été prouvés dans un conteneur qui a le binaire et RIEN à l'écoute ;
+          # laisser 6379 ouvert ici ferait diverger la CI de l'environnement où
+          # la preuve a été faite, pour toute suite qui se branche pour de vrai
+          # au lieu de doubler ioredis. Le test est sans dépendance (pas de
+          # redis-cli) pour ne pas troquer une hypothèse contre une autre.
+          sudo systemctl disable --now redis-server 2>/dev/null \
+            || sudo service redis-server stop 2>/dev/null \
+            || true
+          if timeout 2 bash -c '</dev/tcp/127.0.0.1/6379' 2>/dev/null; then
+            echo "redis-server ÉCOUTE sur 6379 : les suites de ce job attendent le port LIBRE (#21126)" >&2
+            exit 1
+          fi
 
       - name: Run tests with coverage (bun)
         if: ${{ env.PACKAGE_MANAGER == 'bun' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
@@ -2770,7 +2802,7 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: Upload results
-        uses: github/codeql-action/upload-sarif@v4.39.3
+        uses: github/codeql-action/upload-sarif@v4.39.5
         if: always()
         continue-on-error: true
         with:

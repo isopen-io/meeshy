@@ -91,6 +91,18 @@ export function canInviteOf(community: CommunitySummary): boolean {
   return !community.isPrivate || role === 'admin' || role === 'moderator';
 }
 
+/**
+ * Qui publie DANS une communauté (#21454) — la règle de `mayPublishInCommunity`
+ * (passerelle) : un membre actif, quel que soit son rôle, ou le créateur. Un
+ * rôle non servi vaut « pas membre » : l'action ne s'offre qu'à qui la
+ * passerelle acceptera, et la passerelle reste juge (403).
+ */
+export function canPublishIn(community: CommunitySummary, viewerId: string | null): boolean {
+  if (viewerId === null) return false;
+  if (community.createdBy === viewerId) return true;
+  return community.viewerRole !== null && community.viewerRole !== undefined;
+}
+
 /** Une arrivée par l'adresse PARTAGÉE de la communauté (`?via=link`, #20330) — toute autre ouverture est directe. */
 export function arrivesThroughLink(search: URLSearchParams): boolean {
   return search.get('via') === 'link';

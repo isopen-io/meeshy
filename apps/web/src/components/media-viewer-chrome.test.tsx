@@ -387,15 +387,11 @@ describe('MediaViewer — le chrome commun des plein écrans (#8879)', () => {
     expect(rail.getAttribute('aria-label')).toBe('Réagir');
   });
 
-  test('« Enregistrer » vit DANS le menu « … » de la barre haute', async () => {
+  test('« Enregistrer » n’est dit qu’une fois : dans le rail, sans menu « … » dans la barre haute (#21530)', async () => {
     const dialog = await mount({ offers: ALL, onReply: () => {} });
-    const top = dialog.querySelector('[data-viewer-top-bar]')!;
-    expect(top.querySelector('[data-viewer-menu-item="save"]')).toBeNull();
-    act(() => {
-      top.querySelector<HTMLButtonElement>('[data-viewer-menu-button]')!.click();
-    });
-    const item = top.querySelector('[data-viewer-menu-item="save"]')!;
-    expect(item.textContent).toContain('Enregistrer');
+    expect(dialog.querySelector('[data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
+    expect(dialog.querySelectorAll('[data-viewer-action="save"]')).toHaveLength(1);
+    expect(dialog.querySelector('[data-viewer-action="save"]')!.getAttribute('aria-label')).toBe('Enregistrer');
   });
 
   test('une page qui n’offre rien n’a ni menu, ni rail, ni capsule', async () => {

@@ -25,6 +25,7 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
 
     let communityId: String
     let isCreator: Bool
+    let leavingKeepsConversations: Bool
 
     private let originalName: String
     private let originalDescription: String
@@ -65,6 +66,7 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
         self.myCommunities = myCommunities
         self.communityId = community.id
         self.isCreator = community.createdBy == currentUserId()
+        self.leavingKeepsConversations = CommunityLeaveCopy.keepsConversations(of: community)
 
         self.name = community.name
         self.descriptionText = community.description ?? ""

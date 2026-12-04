@@ -1,0 +1,131 @@
+/**
+ * Les effets de bord de My Kernel, branchés sur la passerelle réelle :
+ * journal `SecurityEvent`, courriels E1 à E5, événement socket `kernel:state`
+ * et effacement des blobs. Le service (`KernelVaultService`) ne connaît que
+ * l'interface `KernelSideEffects` : les tests la remplacent.
+ */
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { getRequestContext } from '../GeoIPService';
+import type { EmailService } from '../EmailService';
+import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
+import { broadcastToUser } from '../../utils/socket-broadcast';
+import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { emailSecretLink } from '../../utils/email-secret-link';
+import type { KernelAlertRequest, KernelAttemptContext, KernelSideEffects } from './KernelVaultService';
+
+const logger = enhancedLogger.child({ module: 'KernelEffects' });
+
+/** L'IP montrée à l'utilisateur dans le journal N13 : jamais entière (deux derniers octets masqués). */
+export function partialIp(ip: string | null): string | null {
+  if (!ip) return null;
+  if (ip.includes('.')) {
+    const parts = ip.split('.');
+    return parts.length === 4 ? `${parts[0]}.${parts[1]}.x.x` : null;
+  }
+  const groups = ip.split(':').filter(Boolean);
+  return groups.length >= 2 ? `${groups[0]}:${groups[1]}:…` : null;
+}
+
+/**
+ * Le contexte d'un essai : IP, lieu DÉDUIT DE L'IP (L6 : jamais de GPS sans
+ * consentement), appareil (modèle, système, app ou navigateur), fuseau déclaré.
+ */
+export async function kernelAttemptContextFrom(request: FastifyRequest): Promise<KernelAttemptContext> {
+  try {
+    const ctx = await getRequestContext(request, { geoTimeoutMs: 800 });
+    const d = ctx.deviceInfo;
+    const deviceLabel = [
+      ctx.client?.deviceModel || [d?.vendor, d?.model].filter(Boolean).join(' ') || null,
+      [d?.os, ctx.client?.osVersion ?? d?.osVersion].filter(Boolean).join(' ') || null,
+      ctx.client?.appVersion ? `Meeshy ${ctx.client.appVersion}` : d?.browser ? [d.browser, d.browserVersion].filter(Boolean).join(' ') : null,
+    ].filter(Boolean).join(' · ') || null;
+    const fingerprint = request.headers['x-device-fingerprint'];
+    return {
+      ip: ctx.ip ?? null,
+      userAgent: ctx.userAgent,
+      deviceFingerprint: typeof fingerprint === 'string' ? fingerprint.slice(0, 128) : null,
+      location: ctx.geoData?.location ?? null,
+      deviceLabel,
+      timezone: ctx.client?.timezone ?? ctx.geoData?.timezone ?? null,
+    };
+  } catch (error) {
+    logger.warn('kernel attempt context unavailable', { error: error instanceof Error ? error.message : String(error) });
+    return { ip: null, userAgent: null, deviceFingerprint: null, location: null, deviceLabel: null, timezone: null };
+  }
+}
+
+export function processKernelEffects(fastify: FastifyInstance, store: MediaObjectStore): KernelSideEffects {
+  const emailService = (fastify as unknown as { emailService?: EmailService }).emailService;
+  const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
+
+  return {
+    async recordSecurityEvent(event) {
+      try {
+        await fastify.prisma.securityEvent.create({
+          data: {
+            userId: event.userId,
+            eventType: event.eventType,
+            severity: event.severity,
+            status: event.status,
+            description: event.description,
+            metadata: (event.metadata ?? undefined) as never,
+            ipAddress: event.context?.ip ?? null,
+            userAgent: event.context?.userAgent ?? null,
+            deviceFingerprint: event.context?.deviceFingerprint ?? null,
+            geoLocation: event.context?.location ?? null,
+          },
+        });
+      } catch (error) {
+        logger.error('kernel security event not recorded', error);
+      }
+    },
+
+    async sendAlert(request: KernelAlertRequest) {
+      if (!emailService) return;
+      try {
+        const user = await fastify.prisma.user.findUnique({
+          where: { id: request.userId },
+          select: { email: true, firstName: true, displayName: true, systemLanguage: true, timezone: true },
+        });
+        if (!user?.email) return;
+        const language = user.systemLanguage === 'fr' ? 'fr' : 'en';
+        const locale = language === 'fr' ? 'fr-FR' : 'en-US';
+        const tz = safeTimeZone(user.timezone ?? request.context?.timezone ?? null);
+        const fmt = (d: Date) => `${formatInTimeZone(d, locale, tz, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`;
+        await emailService.sendKernelAlertEmail({
+          to: user.email,
+          name: user.displayName || user.firstName,
+          language,
+          kind: request.email,
+          consecutiveFailures: request.consecutiveFailures,
+          destroyAt: request.destroyAt,
+          when: fmt(request.at),
+          lockedUntil: request.lockedUntil ? fmt(request.lockedUntil) : null,
+          location: request.context?.location ?? null,
+          device: request.context?.deviceLabel ?? null,
+          ip: request.context?.ip ?? null,
+          // Le jeton voyage dans le FRAGMENT (#10859) : jamais journalisé, jamais dans un Referer.
+          destroyUrl: request.destroyToken ? emailSecretLink({ base: frontendUrl, path: '/kernel/destroy', secret: { token: request.destroyToken } }) : null,
+        });
+      } catch (error) {
+        logger.error('kernel alert email failed', error);
+      }
+    },
+
+    emitState(userId, reason, epoch) {
+      broadcastToUser(fastify, userId, SERVER_EVENTS.KERNEL_STATE, { reason, epoch, at: new Date().toISOString() });
+    },
+
+    async removeBlobs(keys) {
+      for (const key of keys) {
+        try {
+          await store.remove(key);
+        } catch (error) {
+          logger.warn('kernel blob not removed', { key, error: error instanceof Error ? error.message : String(error) });
+        }
+      }
+    },
+  };
+}

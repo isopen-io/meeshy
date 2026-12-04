@@ -68,7 +68,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 }
             }
         } message: {
-            Text(String(localized: "community.detail.leave.confirm.message", defaultValue: "Vous n'aurez plus accès aux conversations de cette communauté.", bundle: .module))
+            Text(CommunityLeaveCopy.detailMessage(keepsConversations: viewModel.community.map(CommunityLeaveCopy.keepsConversations(of:)) ?? false))
         }
         .sheet(isPresented: $showAddChannel) {
             addChannelSheet { Task { await viewModel.load() } }

@@ -14,11 +14,13 @@ final class CommunityPostsViewModelTests: XCTestCase {
     private func makeSUT(
         communityId: String = "c1",
         service: MockPostService = MockPostService(),
-        cache: InMemoryFeedPostsCache = InMemoryFeedPostsCache()
+        cache: InMemoryFeedPostsCache = InMemoryFeedPostsCache(),
+        socket: MockSocialSocket = MockSocialSocket()
     ) -> (sut: CommunityPostsViewModel, service: MockPostService, cache: InMemoryFeedPostsCache) {
         let sut = CommunityPostsViewModel(
             communityId: communityId,
             service: service,
+            socialSocket: socket,
             languageProvider: MockLanguageProvider(preferredLanguages: ["fr"]),
             cacheProvider: { cache }
         )
@@ -38,6 +40,72 @@ final class CommunityPostsViewModelTests: XCTestCase {
 
     private static func cachedPosts(_ ids: [String]) -> [FeedPost] {
         page(ids).data.map { $0.toFeedPost(preferredLanguages: ["fr"]) }
+    }
+
+    // MARK: - Arrivées en direct (#20683)
+
+    private static func arrival(
+        id: String,
+        communityId: String? = "c1",
+        visibility: String = "COMMUNITY",
+        type: String = "POST",
+        cmid: String? = nil
+    ) -> SocketPostCreatedData {
+        let community = communityId.map { #""communityId":"\#($0)","# } ?? ""
+        return SocketPostCreatedData(post: JSONStub.decode(
+            #"{"id":"\#(id)","type":"\#(type)","visibility":"\#(visibility)",\#(community)"content":"neuf","createdAt":"2026-11-02T00:00:00.000Z","author":{"id":"a2","username":"bob"}}"#
+        ), clientMutationId: cmid)
+    }
+
+    func test_postCreated_inThisCommunity_entersAtTheTop_andIsCached() async throws {
+        let socket = MockSocialSocket()
+        let (sut, service, cache) = makeSUT(socket: socket)
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+
+        socket.postCreated.send(Self.arrival(id: "neuf"))
+        socket.postCreated.send(Self.arrival(id: "public", visibility: "PUBLIC"))
+
+        try await waitForCondition { sut.posts.count == 3 }
+        XCTAssertEqual(sut.posts.map(\.id), ["public", "neuf", "p1"])
+        XCTAssertEqual(socket.subscribeFeedCallCount, 1, "la feed room du lecteur, où part post:created")
+        let key = CommunityPostsViewModel.cacheKey(communityId: "c1")
+        var attempts = 0
+        while await cache.stored(for: key)?.count != 3, attempts < 50 {
+            attempts += 1
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let stored = await cache.stored(for: key)
+        XCTAssertEqual(stored?.map(\.id), ["public", "neuf", "p1"])
+    }
+
+    func test_postCreated_replayed_orReconcilingTheAuthorsCard_neverDoubles() async throws {
+        let socket = MockSocialSocket()
+        let (sut, service, _) = makeSUT(socket: socket)
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["cmid_abc", "p1"]))]
+        await sut.load()
+
+        socket.postCreated.send(Self.arrival(id: "serveur", cmid: "cmid_abc"))
+        socket.postCreated.send(Self.arrival(id: "serveur", cmid: "cmid_abc"))
+
+        try await waitForCondition { sut.posts.first?.id == "serveur" }
+        XCTAssertEqual(sut.posts.map(\.id), ["serveur", "p1"])
+    }
+
+    func test_postCreated_elsewhere_orOutsideWhatTheTabServes_staysOut() async throws {
+        let socket = MockSocialSocket()
+        let (sut, service, _) = makeSUT(socket: socket)
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+
+        socket.postCreated.send(Self.arrival(id: "ailleurs", communityId: "c2"))
+        socket.postCreated.send(Self.arrival(id: "sans", communityId: nil))
+        socket.postCreated.send(Self.arrival(id: "amis", visibility: "FRIENDS"))
+        socket.postCreated.send(Self.arrival(id: "story", type: "STORY"))
+        socket.postCreated.send(Self.arrival(id: "temoin"))
+
+        try await waitForCondition { sut.posts.first?.id == "temoin" }
+        XCTAssertEqual(sut.posts.map(\.id), ["temoin", "p1"])
     }
 
     // MARK: - Cache vide : le réseau, puis le cache

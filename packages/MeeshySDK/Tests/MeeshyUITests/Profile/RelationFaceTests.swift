@@ -55,10 +55,12 @@ final class RelationFaceTests: XCTestCase {
         XCTAssertNil(RelationFace.vitrine.accessory(isInteractionDisabled: false, canTalk: false, hasLink: true))
     }
 
-    func test_accessory_onTheActions_isShareTheProfile_whenItHasALink() {
-        XCTAssertEqual(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: true, hasLink: true), .share)
-        XCTAssertEqual(RelationFace.actions.accessory(isInteractionDisabled: true, canTalk: false, hasLink: true), .share)
+    /// 2026-12-04 — plus de bouton rond sur les Actions : partager le profil est une rangée de « Sa fiche ».
+    func test_accessory_onTheActions_isAbsent_sharingLivesInTheCard() {
+        XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: true, hasLink: true))
+        XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: true, canTalk: false, hasLink: true))
         XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: true, hasLink: false))
+        XCTAssertTrue(ProfileActionsCardRow.rows(hasLink: true, hasParts: false).contains(.shareOutside))
     }
 
     func test_accessories_sayTalkAndShare_withTheirOwnGlyphs() {

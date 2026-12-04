@@ -161,7 +161,7 @@ fun CommunityDetailScreen(
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text(stringResource(R.string.community_detail_leave_confirm_title)) },
-            text = { Text(stringResource(R.string.community_detail_leave_confirm_message)) },
+            text = { Text(stringResource(if (state.community?.leavingKeepsConversations == true) R.string.community_leave_confirm_keeps_conversations else R.string.community_detail_leave_confirm_message)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLeave = false

@@ -4,6 +4,7 @@ import type { MessageMutationManager } from './broadcastMessageMutation';
 import type { QueuedPayloadFor } from './queuedEventContract';
 import type { ServerEmitTarget } from './serverEmit';
 import { conversationAudienceRooms, filterLiveAudience, loadLiveAudience } from './conversationAudienceRooms';
+import { enqueueViewOnceOpenedMark } from './enqueuePersonalMessageMark';
 
 type ViewOnceFact =
   | { eventType: 'consumed'; payload: QueuedPayloadFor<'consumed'> }
@@ -64,14 +65,69 @@ function queuedFact(fact: ViewOnceFact, messageId: string): ViewOnceFact & { ded
  * une ouverture nominative est un accusé de lecture, et elle partait sans la
  * garde `showReadReceipts` ni l'exclusion des comptes bloqués. Ce qui n'est pas
  * émis n'a pas de garde à tenir.
+ *
+ * **ET LE FAIT NOMINATIF ENTRE DANS LA FILE DE L'OUVREUR** (#20306). Les deux
+ * enfilages de ce module servent deux audiences, par deux portes, avec deux
+ * charges :
+ *
+ * | audience | porte | charge | comment l'audience est décidée |
+ * |---|---|---|---|
+ * | les PARTICIPANTS absents | `enqueueOfflineMessageMutation` | anonymisée | `connectedUsers.has(queueKey)` |
+ * | les autres APPAREILS de l'ouvreur | `enqueueViewOnceOpenedMark` | nominative | inconditionnel |
+ *
+ * La première ne POUVAIT pas servir la seconde, et c'est structurel : sa clé de
+ * file est le COMPTE, et l'appareil qui vient d'ouvrir en fournit une — le
+ * prédicat répondait donc toujours « joignable » pour l'ouvreur, en mesurant la
+ * présence de l'ÉMETTEUR. Sa tablette éteinte n'apprenait rien, et la bulle y
+ * annonçait encore « non ouverte » jusqu'à une relecture complète du fil.
+ *
+ * **Le web n'en était pas seulement privé : son drain était un no-op GARANTI.**
+ * `applyMessageConsumed` sort sur `data.userId !== viewerId`, parce que la vue
+ * unique se consomme PAR PERSONNE (#7578) et que lire le compteur GLOBAL comme
+ * « ouvert par moi » est exactement le défaut que #7578 a retiré. L'entrée
+ * anonymisée est donc inerte sur le web PAR DÉCISION, non par oubli — iOS et
+ * Android y lisent bien `viewOnceCount`. C'est le fait nominatif, et lui seul,
+ * qui scelle la rangée (`sealViewOnceIn`) ; il fallait l'écrire, pas rendre
+ * l'autre lisible.
+ *
+ * **ET CE QUE L'APPAREIL ABSENT GARDAIT N'EST PAS UN BADGE PÉRIMÉ.**
+ * `sealViewOnce` ne pose pas seulement `consumedByMe` : il vide `content`,
+ * `translations` et `attachments`, et le cache de fil web est PERSISTÉ sur
+ * disque (`persisted-shapes`, forme `conversations/:id/messages`, #18923).
+ * L'appareil qui n'apprenait pas l'ouverture gardait donc le TEXTE et les URL
+ * d'une vue unique déjà consommée, jusqu'à ce qu'il rouvre ce fil et que la
+ * revalidation lui rende cette page — fenêtre bornée, et dimension SÉCURITÉ.
+ *
+ * C'est ce qui sépare cette famille de sa quasi-jumelle
+ * `message:countdown-started`, dont le relais s'en remet DÉLIBÉRÉMENT au pull
+ * (« l'échéance est durable, l'annonce ne l'est pas ») : là-bas le pull corrige
+ * une DATE, ici le pull est ce qui ÉVINCE un contenu. Ne pas transposer ce lot
+ * au décompte par rote.
  */
 export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise<void> {
   const { prisma, manager, conversationId, messageId, onError } = params;
-  if (!manager) return;
   const fact: ViewOnceFact =
     params.eventType === 'consumed'
       ? { eventType: 'consumed', payload: params.payload }
       : { eventType: 'view-once-purged', payload: params.payload };
+
+  // L'OUVREUR D'ABORD, ET AVANT LE REFUS SUR `manager` — la porte des marques
+  // personnelles résout sa file par le REGISTRE, elle n'a aucun besoin du
+  // transport vivant. Posée après le `return` ci-dessous, elle aurait fait
+  // dépendre le seul recours DURABLE de la disponibilité de l'ANNONCE : un
+  // manager absent (démarrage, arrêt, Socket.IO non monté) privait l'appareil
+  // éteint de l'entrée qui existe précisément pour lui. C'est l'inverse de
+  // l'arbitrage que ce chemin tient partout ailleurs — « l'échéance est
+  // durable, l'annonce ne l'est pas ».
+  if (fact.eventType === 'consumed') {
+    try {
+      await enqueueViewOnceOpenedMark({ userId: fact.payload.userId, state: fact.payload });
+    } catch (error) {
+      onError?.(error);
+    }
+  }
+
+  if (!manager) return;
 
   // #20007 — le plafond TRONQUE au lieu de JETER : au-delà de 2 000 vivants, un
   // fait de vue unique n'est plus perdu pour qui est resté sur la liste.
