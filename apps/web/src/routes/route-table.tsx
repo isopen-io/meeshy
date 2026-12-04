@@ -475,6 +475,9 @@ export const ROUTES = {
      fragment ; PUBLIC, comme la suppression de compte. */
   revokeSessions: { pattern: '/auth/revoke-sessions', screen: () => withRevokeSessionsCatalog(import('@/routes/revoke-sessions')) },
   verifyEmailChange: { pattern: '/settings/verify-email-change', screen: () => import('@/routes/verify-email-change') },
+  /* MY KERNEL (#21480) — le lien des alertes d'échecs de code
+     (`kernel-effects.ts`), jeton dans le fragment ; sous session, au clic. */
+  kernelDestroy: { pattern: '/kernel/destroy', screen: () => import('@/routes/kernel-destroy') },
   settingsNotifications: { pattern: '/settings/notifications', screen: () => import('@/routes/settings-notifications') },
   /* L'EXPORT DE DONNÉES (#6725) — la rangée « Exporter mes données » des
      réglages, masquée depuis la décommission du legacy (#6335, #6702) et qui

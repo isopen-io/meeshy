@@ -170,8 +170,13 @@ export async function clauseHorsBlocage(
   fastify: FastifyInstance,
   acteurId: string
 ): Promise<ClauseHorsBlocage> {
-  const lies = [...(await getBlockRelatedUserIds(fastify.prisma, acteurId))];
-  return lies.length === 0 ? {} : { senderId: { notIn: lies }, receiverId: { notIn: lies } };
+  return clauseDepuisLiens(await getBlockRelatedUserIds(fastify.prisma, acteurId));
+}
+
+/** La même clause, depuis un ensemble de liens de blocage déjà lu. */
+export function clauseDepuisLiens(lies: ReadonlySet<string>): ClauseHorsBlocage {
+  const ids = [...lies];
+  return ids.length === 0 ? {} : { senderId: { notIn: ids }, receiverId: { notIn: ids } };
 }
 
 export type Refus = { code: number; message: string; codeMetier?: string };

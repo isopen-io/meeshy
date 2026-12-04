@@ -100,7 +100,7 @@ describe('chaque chemin de départ efface les alertes', () => {
 
   it('suppression demandée par la personne (fin de grâce ou « supprimer maintenant ») : la purge du compte', async () => {
     const store = notificationRawStore(lignesDeDepart());
-    const vide = () => ({ deleteMany: async () => ({ count: 0 }), findMany: async () => [], updateMany: async () => ({ count: 0 }), count: async () => 0, findFirst: async () => null, update: async () => ({}) });
+    const vide = () => ({ deleteMany: async () => ({ count: 0 }), findMany: async () => [], updateMany: async () => ({ count: 0 }), count: async () => 0, findFirst: async () => null, findUnique: async () => null, update: async () => ({}) });
     const prisma = new Proxy({ ...store.prisma } as Record<string | symbol, unknown>, {
       get: (target, key) => (key in target ? target[key] : typeof key === 'string' && !key.startsWith('$') ? vide() : undefined),
     });

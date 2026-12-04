@@ -167,7 +167,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : `/mnt/project-files/frames/01-spec-frames-et-packs.md` (éléments lieu), #9347.
 
 ## OPUS-14 — Le lissage et les effets de visage s'éteignent probablement dans l'aperçu quand l'iPhone est couché
-- Statut : à faire (recette d'abord)
+- Statut : en cours (#21483) — la tenue de l'appareil passe au suivi du visage de l'aperçu (`ComposerFaceUprightRule`) ; reste la recette sur iPhone dans les quatre tenues
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § R2
 - Constat : les trames de l'aperçu sont redressées pour un appareil debout (`Features/Composer/ComposerLiveLook.swift:74-76`) et le visage y est cherché avec `rotation: 0` et `orientation: .up` (`Features/Composer/ComposerFaceEffects.swift:61`, `:75`). En paysage, le visage est de travers dans la trame ; la photo, redressée à l'horizon, reçoit l'effet. L'aperçu ne montrerait plus ce qui part.

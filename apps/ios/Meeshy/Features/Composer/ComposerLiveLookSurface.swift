@@ -150,7 +150,8 @@ final class ComposerLiveLookRenderer: NSObject, MTKViewDelegate {
         // repeint qu'à un changement, le suivi n'aurait pas de trame suivante.
         let peinte = ComposerLookPainter.paint(frame, look: lookPeint, framing: framing, scene: scene,
                                                canvas: canvas, declared: source.declaredSpace,
-                                               still: source is ComposerStillSource, overlay: overlay)
+                                               still: source is ComposerStillSource, overlay: overlay,
+                                               faceRotation: source.faceRotation)
         let bounds = CGRect(origin: .zero, size: view.drawableSize)
         let ecran = ComposerLookPainter.onScreen(peinte, canvas: canvas, drawable: view.drawableSize)
         let opaque = ecran.composited(over: CIImage(color: .black).cropped(to: bounds))

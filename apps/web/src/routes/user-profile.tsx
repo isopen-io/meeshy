@@ -15,6 +15,7 @@ import { ProfileFacePanel, ProfileFaces, useProfileFace } from '@/components/pro
 import { CircleLadderCard, RelationLockedRows, RelationWriteAction } from '@/components/profile-relation-face';
 import { ReportSheet } from '@/components/report-sheet';
 import { apiDeps } from '@/lib/api/deps';
+import { inCommonQueryOptions } from '@/lib/api/in-common';
 import { sharedConversationsQueryOptions } from '@/lib/api/shared-conversations';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
@@ -25,6 +26,7 @@ import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
 import { safeNextPath } from '@/lib/session-guard';
 import { userProfileTabs } from '@/lib/profile/tabs';
+import { inCommonDigestOf } from '@/lib/profile/in-common';
 import { circleLadderOf, relationActionsOf } from '@/lib/profile/relation-face';
 import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
@@ -36,6 +38,7 @@ import { ProfileCall } from '@/routes/user-profile-call';
 import { ProfileConversationsSection } from '@/routes/user-profile-conversations';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
+import { ProfileInCommonSection } from '@/routes/user-profile-in-common';
 import { ProfileLinksFace } from '@/routes/user-profile-links-face';
 import { ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
 import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
@@ -223,6 +226,23 @@ export function UserProfileView({ username }: { readonly username: string }) {
   );
 
   /**
+   * **CE QUE NOUS AVONS EN COMMUN** (#19343) — communautés, amis et médias, chacun jugé par la loi d'accès côté
+   * passerelle. Même garde que les conversations partagées, et partie dans le même tour qu'elles : le résumé
+   * « 6 conversations · 3 communautés » se compose des deux.
+   */
+  const inCommon = useQuery(
+    {
+      ...inCommonQueryOptions({ ...apiDeps, userId: subjectId }),
+      enabled: subjectId !== '' && showsContent && signedIn && !isSelf,
+    },
+    appQueryClient,
+  );
+  const inCommonDigest = useMemo(
+    () => inCommonDigestOf({ conversations: shared.data?.length ?? (shared.isError ? 0 : null), served: inCommon.data ?? (inCommon.isError ? { communities: null, friends: null, media: null } : null) }),
+    [shared.data, shared.isError, inCommon.data, inCommon.isError],
+  );
+
+  /**
    * **LE CERCLE COMMUN, JUGÉ PAR LA PASSERELLE** (#18879) — jamais sans compte, ni sur soi-même, ni sur
    * un compte bloqué ; une passerelle plus ancienne ne le sert pas : `items` reste `null` et la face
    * Actions garde son comportement d'avant. Relu dès qu'un geste réglé fait bouger la relation.
@@ -293,6 +313,13 @@ export function UserProfileView({ username }: { readonly username: string }) {
                     {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                     {isSelf ? <ProfileSelfSection language={language} /> : null}
                     <ProfileStatsSection language={language} stats={stats} createdAt={person.createdAt} loading={statsLoading} />
+                    {isSelf || !signedIn ? null : (
+                      <ProfileInCommonSection
+                        language={language}
+                        digest={inCommonDigest}
+                        onFirstMessage={online && actions.includes('write') ? () => onAction('write') : undefined}
+                      />
+                    )}
                     <ProfileTabs language={language} tabs={offered} active={tab} onChange={selectTab} idBase={tabBase} accent={accent} />
                     <ProfileTabPanel idBase={tabBase} tab={tab}>
                       {tab === 'conversations' ? (

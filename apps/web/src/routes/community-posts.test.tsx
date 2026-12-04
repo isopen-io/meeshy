@@ -92,6 +92,29 @@ describe('l’onglet Publications', () => {
     expect(html).toContain('Aucune publication pour l’instant');
   });
 
+  test('un membre trouve « Créer une publication » sur l’état vide, qui ouvre le studio DANS la communauté (#21454)', () => {
+    seed('c-empty-member', { posts: [], pagination: { limit: 20, hasMore: false, nextCursor: null } });
+    const html = renderToStaticMarkup(<CommunityPostsPanel language="fr" communityId="c-empty-member" online scroller={scroller} canPublish />);
+    expect(html).toContain('data-community-posts-create');
+    expect(html).toContain('Créer une publication');
+    expect(html).toContain('href="/posts/new?community=c-empty-member"');
+  });
+
+  test('un membre trouve aussi l’action au-dessus d’une liste servie (#21454)', () => {
+    seed('c-list-member', { posts: [POST_IMAGE_FR], pagination: { limit: 20, hasMore: false, nextCursor: null } });
+    const html = renderToStaticMarkup(<CommunityPostsPanel language="en" communityId="c-list-member" online scroller={scroller} canPublish />);
+    expect(html).toContain('data-community-posts-create');
+    expect(html).toContain('Create a post');
+    expect(html.indexOf('data-community-posts-create')).toBeLessThan(html.indexOf(`data-feed-card-id="${POST_IMAGE_FR.id}"`));
+  });
+
+  test('qui ne peut pas publier ne voit aucune action (#21454)', () => {
+    seed('c-visitor', { posts: [], pagination: { limit: 20, hasMore: false, nextCursor: null } });
+    const html = renderToStaticMarkup(<CommunityPostsPanel language="fr" communityId="c-visitor" online scroller={scroller} canPublish={false} />);
+    expect(html).toContain('data-community-posts-empty');
+    expect(html).not.toContain('data-community-posts-create');
+  });
+
   test('un échec se dit, offre « Réessayer », et distingue le hors-ligne', () => {
     const online = renderToStaticMarkup(<CommunityPostsFailure language="en" online onRetry={noop} />);
     expect(online).toContain('role="alert"');

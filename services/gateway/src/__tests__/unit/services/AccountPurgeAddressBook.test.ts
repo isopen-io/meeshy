@@ -98,6 +98,10 @@ function base() {
     profileAddress: table([]),
     storyHighlight: table([]),
     communityJoinRequest: table([]),
+    // Le coffre My Kernel (#21482) : un compte qui n'en a pas ouvert.
+    kernelVault: table([]),
+    kernelSession: table([]),
+    kernelDestroyToken: table([]),
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, table([])])),
     trackingLink: table([]),
     trackingLinkClick: table([]),

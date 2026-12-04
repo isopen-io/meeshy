@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { withoutBookmark } from '@/lib/feed/bookmark-membership';
 import { togglePost, withServedCount } from '@/lib/feed/interactions';
@@ -108,24 +108,41 @@ const prependAndCount = (queryClient: QueryClient, data: FeedInfiniteData, incom
 export function applyPostCreated(queryClient: QueryClient, payload: unknown): void {
   const incoming = postOf(payload);
   if (incoming === null) return;
+  const cmid = mutationIdOf(payload);
 
   const data = queryClient.getQueryData<FeedInfiniteData>(FEED_QUERY_KEY);
-  if (data === undefined) return;
+  if (data !== undefined && enter(queryClient, FEED_QUERY_KEY, data, incoming, cmid)) bumpNewPostCount(queryClient);
 
-  const ids = idsOf(data);
-  if (ids.includes(incoming.id)) return;
-
-  const cmid = mutationIdOf(payload);
-  if (cmid !== null && ids.includes(cmid)) {
-    queryClient.setQueryData<FeedInfiniteData>(
-      FEED_QUERY_KEY,
-      mapPosts(data, (posts) => posts.map((held) => (held.id === cmid ? mergeServedPost(incoming, held) : held))),
-    );
-    return;
-  }
-
-  prependAndCount(queryClient, data, incoming);
+  const communityKey = communityTabOf(payload);
+  const tab = communityKey === null ? undefined : queryClient.getQueryData<FeedInfiniteData>(communityKey);
+  if (communityKey !== null && tab !== undefined) enter(queryClient, communityKey, tab, incoming, cmid);
 }
+
+/** Réconcilier par cmid, ignorer un id tenu, sinon insérer en tête : `true`
+ *  quand la carte est NOUVELLE pour ce lecteur (le Flux la compte alors). */
+const enter = (queryClient: QueryClient, key: QueryKey, data: FeedInfiniteData, incoming: FeedPost, cmid: string | null): boolean => {
+  const ids = idsOf(data);
+  if (ids.includes(incoming.id)) return false;
+  if (cmid !== null && ids.includes(cmid)) {
+    queryClient.setQueryData<FeedInfiniteData>(key, mapPosts(data, (posts) => posts.map((held) => (held.id === cmid ? mergeServedPost(incoming, held) : held))));
+    return false;
+  }
+  queryClient.setQueryData<FeedInfiniteData>(key, mapPosts(data, (posts, index) => (index === 0 ? [incoming, ...posts] : posts)));
+  return true;
+};
+
+/**
+ * L'ONGLET PUBLICATIONS de la communauté où la publication est posée (#20683,
+ * miroir de `CommunityPostsViewModel` iOS) : il ne sert que les POST et REEL
+ * PUBLIC ou COMMUNITY (`communityFeed.ts`), rien d'autre n'y entre. Racine
+ * recopiée de `communityPostsQueryKey` pour la même raison que `card-caches.ts`.
+ */
+const communityTabOf = (payload: unknown): QueryKey | null => {
+  const raw = objectOf(objectOf(payload)?.post);
+  const communityId = raw?.communityId;
+  const shown = (raw?.visibility === 'PUBLIC' || raw?.visibility === 'COMMUNITY') && (raw?.type === 'POST' || raw?.type === 'REEL');
+  return shown && typeof communityId === 'string' && communityId !== '' ? ['community-posts', communityId] : null;
+};
 
 /**
  * `post:updated` — REMPLACER, jamais insérer. Une publication hors d'un écran
