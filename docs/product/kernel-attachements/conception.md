@@ -2,7 +2,7 @@
 
 Brouillon de design, relevé sur `origin/dev` `2579c8cb` le 2026-12-04. Statut : **à valider par le porteur**. Aucune ligne de code de feature n'est écrite avant l'ouverture des issues listées au § 12 (règle « aucune feature sans issue »).
 
-Planche des vues : sources dans `docs/product/kernel-attachements/planche/` (quatre planches de 4 écrans : S, N accès, N ouvert, E), rendu publié en artifact : https://claude.ai/artifact/TFn5HL1MV9qXWaHKVYeXE4
+Planche des vues : sources dans `docs/product/kernel-attachements/planche/` (cinq planches de 4 écrans : S, N accès, N ouvert, E, D), rendu publié en artifact : https://claude.ai/artifact/TFn5HL1MV9qXWaHKVYeXE4
 
 ## 0. Ce qui est demandé, en une phrase
 
@@ -244,5 +244,45 @@ Partage d'un dossier du Kernel avec un proche, sauvegarde ou export du Kernel, b
 - L'utilisateur reçoit les alertes E1 à E5 et peut tout supprimer depuis le mail.
 - Pièces du kit K56 à K61 (une issue par pièce et par plateforme).
 - Décisions produit L1 à L6 (`décision-produit`).
+
+## 13. Destinations : publier, envoyer, enregistrer (ajout du 2026-12-04)
+
+Le sélecteur dit **d'où** vient un média ; il faut le même soin pour **où il part**. Une sélection faite dans la feuille Sources (S2) se termine par une barre de quatre destinations, toujours dans le même ordre, chacune avec sa couleur :
+
+| Destination | Couleur | Ce qui existe déjà | Ce qui change |
+|---|---|---|---|
+| **Envoyer** | indigo (accent de marque) | Transférer : `MessageForwardService`, `Features/Share/ShareSheet*` (« Ce qui part », pièce n sur m) ; web `send-sheet*.tsx` | La feuille d'envoi reçoit une sélection multi-sources, pas seulement des messages ; chaque pièce garde sa pastille d'origine (K60). |
+| **Publier** | corail | « Créer » depuis un message (`MediaComposerDoor`, origine `.transmitted`) ; publier une pièce reçue d'une autre app (`ShareComposeDoor`, vue 2a : Story, Publication, Réel quand la composition qualifie) | La même porte s'ouvre depuis la feuille Sources, avec toute la sélection en graine. Le composer de publication gagne les sources Scènes, Conversations et Kernel (aujourd'hui : photothèque système, 10 éléments, et caméra). Le web n'a pas encore « Créer » depuis une pièce. |
+| **Garder** (Kernel) | violet | rien | Nouveau (§ 3.2, N11, N15, N16). |
+| **Enregistrer** | sarcelle | `MediaSaveFlowHost` + `MediaSaveCoordinator` : une seule feuille Photos, Fichiers, Partager ; enregistrement auto des médias reçus (`ReceivedMediaAutoSaver`) ; web `media.viewer.save` ; Android `GalleryImageSaver` | Enregistrement **en lot** depuis la sélection et depuis l'écran Médias d'une conversation (aujourd'hui une pièce à la fois) ; « Kernel » apparaît comme destination de la même feuille ; un seul retour (toast) pour le lot : « 12 éléments enregistrés dans Photos ». |
+
+Règles :
+- **Une destination n'apparaît que si elle peut agir** (Loi 4) : pas de Publier pour un document seul, pas d'Enregistrer dans Photos pour un PDF, pas d'Envoyer pour un contenu protégé (vue unique, éphémère).
+- **Les droits d'origine suivent le média** : un média reçu en vue unique ne s'enregistre, ne se publie et ne se garde jamais ; une Scène d'un ami ne se publie pas comme la sienne (elle se partage en référence).
+- **Le chemin nominal tient en deux gestes** : choisir, puis toucher la destination. Les options (format, audience, dossier) ont des défauts justes et restent repliées.
+
+### Design : sobre et coloré
+
+Fond clair neutre (ou sombre du thème), cartes blanches, texte noir doux, et **la couleur réservée aux quatre destinations** : une pastille pleine par destination, un liseré de la même couleur sur ce qui est sélectionné pour elle, rien d'autre de coloré. Pas de dégradé, pas d'ombre lourde. Les couleurs diffèrent aussi en luminosité (lisibles en daltonisme) et passent 4,5:1 avec leur texte. Planche D (artboard « Destinations »).
+
+## 14. Ce qui manque encore (relevé du 2026-12-04)
+
+**Dans l'application actuelle**
+1. Une porte unique vers les sources : la pellicule est dans le composer, mes Scènes dans la fiche d'un proche, les médias de conversation dans la fiche de la conversation.
+2. Choisir dans les médias de **toutes** ses conversations depuis le composer (la route `GET /attachments/search` existe, aucune vue ne l'emploie dans le composer).
+3. Envoyer le **média** d'une Scène avec sa référence (on n'envoie que la carte-lien).
+4. Composer une publication à partir de médias de conversations, de Scènes ou du Kernel (seulement photothèque et caméra aujourd'hui).
+5. Enregistrer en lot (une pièce à la fois aujourd'hui).
+6. Web : « Créer » une publication depuis une pièce de conversation (présent sur iOS, absent du web).
+7. Un coffre privé : rien n'existe.
+
+**Dans ce premier jet**
+1. Les décisions L1 à L6 (§ 0) et les questions du § 11 (quota, biométrie).
+2. La revue cryptographique (agents `crypto-e2ee` puis `auditeur-adversarial`), puis un audit tiers avant la production.
+3. Les fiches détaillées K56 à K61 (API, états, vecteurs) au format du kit.
+4. Les textes dans les 7 langues et les gabarits HTML des courriels E1 à E5.
+5. La politique de rétention des sauvegardes (effet de la destruction sur les sauvegardes, § 5.4).
+6. Le chemin Android et web détaillé (ce jet décrit iOS en premier).
+7. La migration : aucune, tout est nouveau ; à confirmer par le relevé `schema-drift`.
 
 Sources externes : [RFC 9807, OPAQUE](https://www.rfc-editor.org/rfc/rfc9807.html) (juillet 2025) ; [opaque-ke](https://github.com/facebook/opaque-ke) ; [serenity-kit/opaque](https://github.com/serenity-kit/opaque) ; [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) (Argon2id).
