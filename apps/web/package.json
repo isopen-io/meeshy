@@ -108,7 +108,7 @@
     "@happy-dom/global-registrator": "^20.14.5",
     "@meeshy/design-tokens": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "fflate": "0.8.3",
     "fontkit": "2.0.4",
@@ -117,13 +117,13 @@
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",
     "typescript": "^6.0.3",
-    "vite": "8.3.8",
+    "vite": "8.4.0",
     "vite-plugin-pwa": "2.0.0"
   },
   "optionalDependencies": {
-    "@capacitor/android": "8.6.2",
-    "@capacitor/cli": "8.6.2",
-    "@capacitor/core": "8.6.2",
-    "@capacitor/ios": "8.6.2"
+    "@capacitor/android": "8.6.3",
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3"
   }
 }

@@ -45,6 +45,7 @@ nonisolated enum EmailLinkSecret {
         page("reset-password"),
         page("account", "deletion"),
         page("settings", "verify-email-change"),
+        page("kernel", "destroy"),
     ]
 
     private static let secretPrefixes: [String] = Array(paths) + [page("auth", "email-link"), page("auth", "reset-password")]

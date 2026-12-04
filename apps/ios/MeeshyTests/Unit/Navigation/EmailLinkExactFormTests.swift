@@ -110,7 +110,7 @@ final class EmailLinkExactFormTests: XCTestCase {
     func test_pathRule_mirrorsTheSharedRule() {
         [
             "/auth/magic-link", "/auth/magic-link/validate", "/auth/verify-email", "/auth/revoke-sessions",
-            "/reset-password", "/account/deletion", "/settings/verify-email-change",
+            "/reset-password", "/account/deletion", "/settings/verify-email-change", "/kernel/destroy",
             "/auth/email-link/magic-link", "/auth/email-link/whatever", "/auth/reset-password",
             "/AUTH/Magic-Link", "//auth///magic-link", "/auth/magic-link/", "/auth%2Fmagic-link",
             "/%61uth/magic-link", "/x/../auth/magic-link", "/auth\\magic-link", "/auth/magic-link%20",
