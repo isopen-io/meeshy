@@ -34,6 +34,8 @@ struct ComposerCaptureBottomRow: View {
     @State private var lockSeal = ComposerLockSeal()
     /// Le tri de la bande ouverte (#17267), partagé par la bande et ses puces.
     @State private var lookFilter = ComposerLookStripFilter()
+    /// Le réglage de l'ambiance est ouvert : il prend une place du bas (#21475).
+    @State private var tuningOpen = false
 
     private var capture: ComposerSceneCameraBar.Capture { session.barCapture }
 
@@ -88,13 +90,25 @@ struct ComposerCaptureBottomRow: View {
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.openFamily)
         .adaptiveOnChange(of: session.openFamily) { avant, apres in
             lookFilter = lookFilter.following(open: avant, to: apres)
+            tuningOpen = false
         }
+        .adaptiveOnChange(of: recording) { _, filme in
+            if filme { tuningOpen = false }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: tuningOpen)
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.editPanels)
     }
 
     private var captureRow: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            if !recording { zoom }
+            if tuningPlacement == .inPlaceOfZoom {
+                tuningPanel
+                    .padding(.leading, ComposerEditScene.railColumnWidth)
+                    .padding(.trailing, MeeshySpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else if ComposerLookTuningPlacement.showsZoom(recording: recording, placement: tuningPlacement) {
+                zoom
+            }
             ZStack {
                 ComposerLookStrip(session: session, source: source, context: context,
                                   recordingTime: session.camera.recordingDuration, filter: lookFilter)
@@ -137,8 +151,34 @@ struct ComposerCaptureBottomRow: View {
     /// **Les puces qui trient la bande ouverte, juste sous elle** (#17267) :
     /// Tout · Filtres · Cadres · Effets image · Effets visage, puis les ambiances.
     private var lookChips: some View {
-        ComposerLookFilterChips(filter: lookFilter) { lookFilter = $0 }
-            .transition(.opacity)
+        HStack(spacing: 0) {
+            ComposerLookFilterChips(filter: lookFilter) { lookFilter = $0 }
+            if ComposerLookTuningPlacement.offersToggle(recording: recording, familyOpen: session.openFamily != nil) {
+                ComposerLookTuningToggle(open: tuningOpen, tuned: session.look.tuning != .neutral) {
+                    HapticFeedback.light()
+                    tuningOpen.toggle()
+                }
+                .padding(.trailing, MeeshySpacing.mdPlus)
+            }
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: - Le réglage de l'ambiance (OPUS-2, #21475)
+
+    private var tuningPlacement: ComposerLookTuningPlacement {
+        ComposerLookTuningPlacement.placement(open: tuningOpen, editing: editing, recording: recording,
+                                              familyOpen: session.openFamily != nil)
+    }
+
+    /// Chaque mouvement repeint le viseur : il est l'aperçu du réglage.
+    private var tuningPanel: some View {
+        ComposerLookTuningPanel(look: session.look) { reglage in
+            var look = session.look
+            look.tuning = reglage
+            session.look = look
+        }
+        .transition(.opacity)
     }
 
     /// **Au bas de la retouche : la colonne des outils, puis les panneaux** (#18638,
@@ -217,8 +257,14 @@ struct ComposerCaptureBottomRow: View {
                 }
                 .padding(.leading, MeeshySpacing.mdPlus)
                 .padding(.top, ComposerTriggerOutline.outset)
-                ComposerLookStrip(session: session, source: source, context: context, recordingTime: 0,
-                                  filter: lookFilter)
+                if tuningPlacement == .inPlaceOfBand {
+                    tuningPanel
+                        .padding(.trailing, MeeshySpacing.md)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ComposerLookStrip(session: session, source: source, context: context, recordingTime: 0,
+                                      filter: lookFilter)
+                }
             }
             lookChips
         }
