@@ -59,9 +59,20 @@ export function withoutSeparatedAuthors(separated: readonly string[]) {
  * défait ce que le lecteur avait posé avant le blocage. L'y poser enfermerait
  * donc une réaction qu'on ne pourrait plus défaire.
  *
- * Elle vit ici, dans la loi des auteurs du FIL, que seuls les chemins d'AJOUT
- * et de LECTURE interrogent. Les deux emplacements rendent le même verdict sur
- * le cas nominal et divergent exactement sur le retrait.
+ * Elle vit ici, dans la loi des auteurs du FIL. Les deux emplacements rendent le
+ * même verdict sur le cas nominal et divergent exactement sur le retrait.
+ *
+ * **Les chemins qui l'interrogent, et l'énumération ne se recopie pas :** AJOUT
+ * — `POST …/comments/:id/like`, `comment:reaction-add` ; LECTURE — `POST
+ * …/comments/:id/translate`, `comment:reaction-request-sync`, et
+ * `GET …/comments/:id/replies` (ajouté par #21498, que la première rédaction de
+ * cette phrase avait manqué en affirmant une exhaustivité qu'elle n'avait pas
+ * vérifiée). Les deux chemins de RETRAIT ne l'interrogent pas, par décision.
+ *
+ * > Une énumération de chemins porte DEUX affirmations : « ces chemins
+ * > appliquent la règle » — vérifiable — et « ce sont les chemins où elle
+ * > s'applique » — presque jamais vérifiée. Avant de se fier à celle-ci,
+ * > demander : quel autre GESTE prend ce commentaire pour argument ?
  *
  * Le coût est d'au plus deux lectures indexées EN PARALLÈLE
  * (`@@index([blockedUserIds])`), une seule quand l'auteur commente son propre

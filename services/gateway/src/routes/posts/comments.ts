@@ -29,6 +29,8 @@ import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
 import { hoistCommentCarriers } from './commentCarriers';
+import { idleCommentRemovalSeparated } from './separationGates';
+import { registerCommentRepliesRoute } from './comments-replies';
 import { threadContentAuthorsSeparatedFrom } from '../../services/posts/separatedCommentAuthors';
 import {
   loadCommentPostAcl,
@@ -138,57 +140,11 @@ export function registerCommentRoutes(
     }
   });
 
-  // GET /posts/:postId/comments/:commentId/replies — Replies to a comment
-  fastify.get('/posts/:postId/comments/:commentId/replies', {
-    preValidation: [requiredAuth],
-  }, async (request: FastifyRequest<{ Params: CommentParams }>, reply: FastifyReply) => {
-    try {
-      const { commentId } = request.params;
-      const query = FeedQuerySchema.safeParse(request.query);
-      // Une requête malformée est REFUSÉE, jamais remplacée par des défauts
-      // (#4339, dette nommée par `no-silent-query-fallback-guard`). Le repli
-      // silencieux rendait la première page à qui demandait `?limit=abc` ou
-      // `?cursor=<expiré>` : l'appelant croyait paginer, et recevait
-      // indéfiniment le même début de fil sans qu'aucune erreur ne le dise.
-      if (!query.success) {
-        return sendBadRequest(reply, 'Invalid query parameters', { code: 'VALIDATION_ERROR' });
-      }
-      const { cursor, limit } = query.data;
-
-      const authContext = (request as UnifiedAuthRequest).authContext;
-      const currentUserId = authContext.type === 'user' && !authContext.isAnonymous ? authContext.userId : undefined;
-
-      // Le post est résolu DEPUIS le commentaire : cette route n'adresse la
-      // cible que par `commentId`, donc le `:postId` du chemin peut nommer
-      // n'importe quel post public tout en visant le fil d'un post privé.
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserConsumeThread(prisma, thread, currentUserId))) {
-        return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
-      }
-
-      const result = await commentService.getReplies(commentId, cursor, limit, currentUserId);
-
-      const replyContents = result.items
-        .map((c: any) => c.content as string)
-        .filter(Boolean);
-      const replyMentionedUsers = replyContents.length > 0
-        ? await resolveMentionedUsers(prisma, replyContents)
-        : [];
-
-      reply.header('Cache-Control', 'private, no-cache');
-      const reponsesServies = await serveCitedPostMedia(
-        prisma,
-        result.items.map((r) => hoistCommentCarriers(r as unknown as Record<string, unknown>)),
-      );
-      return sendSuccess(reply, reponsesServies, {
-        pagination: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
-        meta: { mentionedUsers: replyMentionedUsers },
-      });
-    } catch (error) {
-      enhancedLogger.error('[GET comments/:commentId/replies]', error);
-      return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
-    }
-  });
+  // LA LISTE DES RÉPONSES vit dans `comments-replies.ts` — extraite le
+  // 2026-12-04 parce que ce fichier était à 999 lignes, une sous le plafond du
+  // cliquet #4426, et que la règle du dépôt est d'EXTRAIRE avant d'ajouter.
+  // Lister les réponses d'un commentaire est une surface, pas une tranche.
+  registerCommentRepliesRoute(fastify, prisma, commentService, requiredAuth);
 
   // POST /posts/:postId/comments — Add a comment
   fastify.post('/posts/:postId/comments', {
@@ -227,6 +183,10 @@ export function registerCommentRoutes(
       });
       if (admission.refusal === 'COMMENTS_DISABLED') {
         return sendForbidden(reply, 'Comments are disabled on this post', { code: 'COMMENTS_DISABLED' });
+      }
+      /* #21497 — un parent séparé répond comme un parent INEXISTANT (`commentHome.ts`). */
+      if (admission.refusal === 'PARENT_NOT_FOUND') {
+        return sendNotFound(reply, 'Parent comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
       if (admission.refusal) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
@@ -793,13 +753,19 @@ export function registerCommentRoutes(
       }
 
       /* Comme à la pose (#20236) — et c'est CE chemin qui rend l'exclusion de
-         l'AUTEUR nécessaire : il n'a pas de porte `threadContentAuthorsSeparatedFrom`. */
+         l'AUTEUR nécessaire : sa porte ne vaut que sur un retrait SANS EFFET (#21495). */
       const separated = fastify.socialEvents
         ? await fastify.socialEvents.commentActivitySeparation(authContext.registeredUser.id, thread.authorId)
         : null;
 
       const result = await commentService.unlikeComment(commentId, authContext.registeredUser.id, emoji);
       if (!result) {
+        return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
+      }
+
+      // L'exemption du retrait n'est pas une exemption d'oracle (#21495) :
+      // `separationGates.ts` § `idleCommentRemovalSeparated`.
+      if (await idleCommentRemovalSeparated(prisma, thread, authContext.registeredUser.id, result.removedEmoji)) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
@@ -810,8 +776,10 @@ export function registerCommentRoutes(
       // `thread.postId` et non `:postId`, pour la même raison qu'à la pose : la
       // garde d'audience a déjà résolu le post DEPUIS le commentaire, et c'est
       // cette valeur qui adresse la room et sert de clé de cache aux clients.
+      // `removedEmoji` conditionne la diffusion depuis #21495 : alignement sur le
+      // jumeau au niveau POST, qui écrit « Rien retiré ⇒ rien annoncé ».
       const socialEvents = fastify.socialEvents;
-      if (socialEvents && result.authorId) {
+      if (socialEvents && result.authorId && result.removedEmoji) {
         safeBroadcast('comment:unliked', () => {
           socialEvents.broadcastCommentUnliked({
             postId: thread.postId,

@@ -104,10 +104,10 @@ const fauxIo = () => {
 
 type Geste = 'add' | 'remove';
 
-async function reagir(blocage: Blocage, geste: Geste) {
+async function reagir(blocage: Blocage, geste: Geste, options: { rienARetirer?: boolean } = {}) {
   const service = {
     addReaction: jest.fn(async () => ({ id: 'r-1', emoji: '👍' })),
-    removeReaction: jest.fn(async () => true),
+    removeReaction: jest.fn(async () => options.rienARetirer !== true),
     getCommentReactions: jest.fn(async () => []),
     createUpdateEvent: jest.fn(async () => ({
       commentId: COMMENT_ID,
@@ -168,5 +168,54 @@ describe('#20721 — réagir à un commentaire lit les DEUX auteurs du fil', () 
     const { service, ack } = await reagir(blocage, 'remove');
     expect(ack).toMatchObject({ success: true });
     expect(service.removeReaction).toHaveBeenCalled();
+  });
+});
+
+/**
+ * **#21496 — L'EXEMPTION DU RETRAIT N'EST PAS UNE EXEMPTION D'ORACLE.**
+ *
+ * Le retrait est permis parce qu'il DÉFAIT quelque chose. Quand il n'y a RIEN à
+ * défaire, il ne défait rien — et ses deux accusés distinguaient alors deux
+ * mondes que #20205 et #20216 ont posés comme devant être indiscernables :
+ *
+ *     fil absent ou hors audience  → { success: false, error: 'Comment not found' }
+ *     rien à retirer               → { success: true }
+ *
+ * Un lecteur séparé qui tient un `commentId` y lisait donc **1 bit par
+ * requête** : « ce commentaire existe et vit sur un post qui m'est ouvert ».
+ * Pas une énumération d'ObjectId — une CONFIRMATION et une SURVEILLANCE d'un
+ * identifiant détenu : existe-t-il encore ? vient-il d'être supprimé ?
+ *
+ * > La décision du porteur dit « retirer SA réaction reste permis ». Elle ne dit
+ * > pas « répondre à qui n'a rien posé reste permis ». La garde se pose donc sur
+ * > la seule branche où il n'y a rien à enfermer, et la décision reste intacte :
+ * > ces témoins le vérifient côte à côte, dans le même fichier, parce que c'est
+ * > leur ÉCART qui porte la règle.
+ */
+describe('#21496 — « rien à retirer » et « introuvable » sont indiscernables pour un lecteur séparé', () => {
+  beforeEach(() => {
+    resetSeparationCacheForTests();
+  });
+
+  it.each(SEPARATIONS)('refuse comme un commentaire ABSENT quand il n’y a rien à retirer : %s', async (blocage) => {
+    const { ack } = await reagir(blocage, 'remove', { rienARetirer: true });
+    expect(ack).toEqual({ success: false, error: 'Comment not found' });
+  });
+
+  /**
+   * Contrôle POSITIF, et il porte la décision du porteur : une réaction
+   * RÉELLEMENT posée se retire, blocage ou non. Sans lui, une garde posée trop
+   * haut passerait les témoins ci-dessus en enfermant la réaction.
+   */
+  it.each(SEPARATIONS.filter((b) => b !== 'panne'))('retire la réaction RÉELLEMENT posée : %s', async (blocage) => {
+    const { service, ack } = await reagir(blocage, 'remove');
+    expect(ack).toMatchObject({ success: true });
+    expect(service.removeReaction).toHaveBeenCalled();
+  });
+
+  /** Sans blocage, « rien à retirer » garde son accusé idempotent — c'est son seul lecteur légitime. */
+  it('sans blocage, « rien à retirer » reste un succès idempotent', async () => {
+    const { ack } = await reagir('aucun', 'remove', { rienARetirer: true });
+    expect(ack).toEqual({ success: true });
   });
 });

@@ -94,7 +94,8 @@ export class CommentReactionHandler {
    * qui la taire.
    *
    * Seul l'ACTEUR s'exempte (`keep`). Exempter aussi l'auteur rouvrait la
-   * fuite sur le chemin de RETRAIT, qui n'a pas de porte
+   * fuite sur le chemin de RETRAIT, qui n'a de porte que sur sa branche SANS
+   * EFFET (#21496) et aucune sur un retrait réel —
    * `threadContentAuthorsSeparatedFrom` — retirer sa réaction reste permis après un
    * blocage, par décision écrite.
    *
@@ -262,7 +263,8 @@ export class CommentReactionHandler {
    * réagir à un commentaire dont le roster nomme un compte qu'il a bloqué —
    * `canUserInteractWithThread` garde l'ACL du post et
    * `threadContentAuthorsSeparatedFrom` n'interroge que les deux AUTEURS du
-   * fil, jamais les réacteurs ; et le chemin de RETRAIT n'a même pas cette porte.
+   * fil, jamais les réacteurs ; et le chemin de RETRAIT ne l'interroge que sur sa
+   * branche SANS EFFET (#21496), jamais sur un retrait réel.
    *
    * L'ACK n'ayant qu'un destinataire, il se filtre par lui — le seul endroit de
    * ce chemin où un filtrage par lecteur soit possible. L'acteur ne perd jamais
@@ -631,6 +633,26 @@ export class CommentReactionHandler {
         // que déclenche exactement le double-tap qu'un accusé idempotent existe
         // pour absorber. Les deux autres familles portaient la même, recopiée du
         // même endroit ; c'est la porte typée (`AckOf<…>`) qui les a nommées.
+        //
+        // **MAIS L'EXEMPTION DU RETRAIT N'EST PAS UNE EXEMPTION D'ORACLE**
+        // (#21496). Ce chemin n'a pas de porte de séparation, par décision du
+        // porteur : « retirer SA réaction reste permis ». Elle ne dit pas
+        // « répondre à qui n'a rien posé reste permis ». Or les deux accusés
+        // distinguaient « fil absent ou hors audience » (`success: false`) de
+        // « rien à retirer » (`success: true`) : un lecteur séparé y lisait UN
+        // BIT par requête — ce commentaire existe-t-il encore, sur un post qui
+        // m'est ouvert ?
+        //
+        // La garde se pose donc ICI, sur la seule branche où il n'y a RIEN à
+        // enfermer ; la branche du dessous — une réaction réellement retirée —
+        // ne l'interroge pas, et la décision du porteur reste intacte. Le coût
+        // est une lecture sur un chemin qui ne mute rien, jamais sur le chemin
+        // chaud.
+        if (await threadContentAuthorsSeparatedFrom(this.prisma, thread, userId)) {
+          this.logger.warn('[CommentReactionHandler] comment:reaction-remove denied (séparation, rien à retirer)', { userId, commentId: validated.commentId });
+          if (callback) callback({ success: false, error: 'Comment not found' });
+          return;
+        }
         if (callback) callback({ success: true });
         return;
       }
@@ -653,7 +675,8 @@ export class CommentReactionHandler {
       if (callback) callback(successResponse);
 
       /* C'est CE chemin qui rend l'exclusion de l'AUTEUR nécessaire (#20236) :
-         il n'a pas de porte `threadContentAuthorsSeparatedFrom` — retirer sa réaction
+         sa porte `threadContentAuthorsSeparatedFrom` ne vaut que sur sa branche SANS
+         EFFET (#21496) et jamais sur un retrait réel — retirer sa réaction
          reste permis après un blocage, par décision écrite — donc l'auteur se
          voyait annoncer l'activité de qui il a bloqué. Et le ROSTER rejoint les
          sujets (#20337), ce qui impose de lire APRÈS `createUpdateEvent`. */

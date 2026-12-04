@@ -353,7 +353,11 @@ describe('DELETE /posts/:postId/comments/:commentId/like (authenticated)', () =>
 
 describe('DELETE /posts/:postId/comments/:commentId/like — diffusion', () => {
   const REAL_POST_ID = '507f1f77bcf86cd7994390aa';
-  const UNLIKE_RESULT = { likeCount: 0, reactionSummary: {}, authorId: 'other-user' };
+  /* `removedEmoji` fait partie de ce que `unlikeComment` rend quand il a
+     RETIRÉ quelque chose (`PostCommentService`), et la diffusion le lit depuis
+     #21495 : un fixture qui l'omet décrit un retrait SANS EFFET, donc un geste
+     qui n'annonce rien — pas celui que ces témoins éprouvent. */
+  const UNLIKE_RESULT = { likeCount: 0, reactionSummary: {}, authorId: 'other-user', removedEmoji: '❤️' };
   let app: FastifyInstance;
   let broadcastCommentUnliked: jest.Mock;
 
@@ -370,6 +374,10 @@ describe('DELETE /posts/:postId/comments/:commentId/like — diffusion', () => {
         findUnique: jest.fn().mockResolvedValue({ type: 'REEL' }),
         findFirst: jest.fn().mockResolvedValue(publicAcl),
       },
+      /* La porte du retrait SANS EFFET lit le blocage depuis #21495, et ferme sur
+         l'échec : sans délégué, un retrait qui ne retire rien répondrait 404 —
+         le verdict que ces témoins cherchent à ne PAS obtenir. */
+      user: noBlockUserDelegate(),
     } as any;
     broadcastCommentUnliked = jest.fn() as jest.Mock;
     app.decorate('prisma', prisma);
