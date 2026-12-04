@@ -53,6 +53,8 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
  * **Le rail d'actions du plein écran audio** (iOS `AudioFullscreenPage.actionRail`) : des disques de verre adaptatifs,
@@ -127,7 +129,11 @@ internal fun AudioFullscreenActionRailSlot(
 ) {
     val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions)
     val replyOpen = chrome.isOpen(FullscreenOverlay.Reply)
-    val lift by animateDpAsState(targetValue = if (reactionsOpen) REACTION_STRIP_LIFT else 0.dp, label = "audioFullscreenRailLift")
+    val lift by animateDpAsState(
+        targetValue = if (reactionsOpen) REACTION_STRIP_LIFT else 0.dp,
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = LocalReduceMotion.current),
+        label = "audioFullscreenRailLift",
+    )
     if (replyOpen) return
     AudioFullscreenActionRail(
         offer = actions.offer(source),
