@@ -101,7 +101,8 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 183 le 2026-11-30 : `blood-distance:updated` et `blood-distance:cleared` (#18752), iOS lit la distance d'un Sang.
 // 184 le 2026-12-02 : `group-challenge:progressed` (#21256), iOS relit la semaine du défi de groupe en direct.
 // 186 le 2026-12-04 : `unwell:declared` et `unwell:cleared` (#18749), iOS lit le signal « je ne me sens pas bien » d'un Sang.
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 186;
+// 187 le 2026-12-04 : `kernel:state` (#21480, PR #21482), iOS lit l'état du coffre My Kernel.
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 187;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

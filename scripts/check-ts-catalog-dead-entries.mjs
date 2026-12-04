@@ -538,6 +538,25 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // My Kernel, le coffre chiffré (#21480, PR #21482 et #21484) : iOS seul l'ouvre aujourd'hui ; le web et
+  // Android liront le coffre et la feuille Sources (médiathèque) avec leurs propres lots.
+  'me.kernel': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelAttempts': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelCodeFinish': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelCodeStart': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelDestroy': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelDestroyConfirm': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelItems': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelItemsById': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelItemsByIdCommit': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelItemsByIdPartsByN': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelLock': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelSetupFinish': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelSetupStart': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelUnlockAbort': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelUnlockFinish': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.kernelUnlockStart': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
+  'me.mediaLibrary': { issue: 21480, reason: 'My Kernel — coffre chiffré et feuille Sources, appelés par iOS seul (web et Android à venir)' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },
