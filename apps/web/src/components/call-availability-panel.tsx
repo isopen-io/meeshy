@@ -26,6 +26,7 @@ import {
   callAvailabilityOfferedAt,
   liveMyCallAvailability,
   myCallAvailabilityText,
+  eveningOffered,
   optimisticCallAvailability,
 } from '@/lib/call-availability/call-availability-view';
 import { useCallAvailabilityClock, useCallAvailabilityState } from '@/lib/call-availability/use-call-availability';
@@ -185,7 +186,7 @@ export function ProfileCallAvailabilityRow({
 }
 
 /** Mon statut : relu au montage, servi par le cache d'abord ; la pose et l'extinction, avec leurs retours arrière. */
-function useMeCallAvailability(deps: CallAvailabilityDeps, client: QueryClient) {
+function useMeCallAvailability(deps: CallAvailabilityDeps, client: QueryClient, timeZone: string) {
   const query = useQuery({ queryKey: CALL_AVAILABILITY_MINE_QUERY_KEY, queryFn: async ({ signal }) => unwrap(await loadMyCallAvailability(deps, signal)) }, client);
   const [problem, setProblem] = useState<CallAvailabilityProblemKey | null>(null);
   const [stopped, setStopped] = useState(false);
@@ -197,7 +198,6 @@ function useMeCallAvailability(deps: CallAvailabilityDeps, client: QueryClient) 
   };
   const pose = async (duration: CallAvailabilityDuration): Promise<void> => {
     const before = begin();
-    const timeZone = deviceTimeZone() ?? FALLBACK_TIME_ZONE;
     write(optimisticCallAvailability({ duration, timeZone, now: Date.now() }));
     const result = await setCallAvailability(deps, { until: duration, timezone: timeZone });
     if (result.ok) return write({ since: result.data.since, until: result.data.availableUntil });
@@ -222,10 +222,18 @@ const POSES = [
 
 const PRESS_BUTTON = 'btn-press inline-flex items-center justify-center gap-2 rounded-chip px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2';
 
-/** « Dispo pour un appel » (`/me`) : deux choix d'un tap, puis « Dispo jusqu'à … » et « Plus dispo ». */
-export function MeCallAvailabilitySection({ language, deps = apiDeps, client = appQueryClient }: { readonly language: InterfaceLanguage } & PanelDeps) {
+/**
+ * « Dispo pour un appel » (`/me`) : « 1 heure », et « Ce soir » seulement s'il finit vraiment à minuit (#21597), puis
+ * « Dispo jusqu'à … » et « Plus dispo ».
+ */
+export function MeCallAvailabilitySection({
+  language,
+  deps = apiDeps,
+  client = appQueryClient,
+  timeZone = deviceTimeZone() ?? FALLBACK_TIME_ZONE,
+}: { readonly language: InterfaceLanguage; readonly timeZone?: string } & PanelDeps) {
   const ready = useCallAvailabilityCatalog(language);
-  const me = useMeCallAvailability(deps, client);
+  const me = useMeCallAvailability(deps, client, timeZone);
   const now = useCallAvailabilityClock();
   if (!ready) return null;
   const mine = liveMyCallAvailability(me.mine, now);
@@ -237,7 +245,7 @@ export function MeCallAvailabilitySection({ language, deps = apiDeps, client = a
         </p>
         {mine === null ? (
           <div className="flex flex-wrap gap-2">
-            {POSES.map((pose) => (
+            {POSES.filter((pose) => pose.duration === 'hour' || eveningOffered({ timeZone, now })).map((pose) => (
               <button
                 key={pose.duration}
                 type="button"

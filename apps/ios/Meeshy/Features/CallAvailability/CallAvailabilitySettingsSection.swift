@@ -40,7 +40,7 @@ struct CallAvailabilitySettingsSection: View {
     }
 }
 
-/// Le geste : « 1 heure » et « Ce soir », ou, une fois posé, « Dispo jusqu'à 18:30 » et « Plus dispo » à leur place.
+/// Le geste : « 1 heure » et, s'il finit à minuit, « Ce soir » (#21597) ; ou, une fois posé, « Dispo jusqu'à 18:30 » et « Plus dispo » à leur place.
 /// Feuille sans singleton : elle ne reçoit que des valeurs et deux actions.
 private struct CallAvailabilityGestureRow: View {
     let openUntil: Date?
@@ -78,8 +78,10 @@ private struct CallAvailabilityGestureRow: View {
     private var choices: some View {
         gestureButton(CallAvailabilityWording.hour, systemImage: "clock", hint: CallAvailabilityWording.hourHint,
                       identifier: "callAvailability.choice.hour", prominent: true, action: { choose(.hour) })
-        gestureButton(CallAvailabilityWording.evening, systemImage: "moon", hint: CallAvailabilityWording.eveningHint,
-                      identifier: "callAvailability.choice.evening", prominent: true, action: { choose(.evening) })
+        if CallAvailabilityDisplay.offersEvening(now: now, timeZone: .current) {
+            gestureButton(CallAvailabilityWording.evening, systemImage: "moon", hint: CallAvailabilityWording.eveningHint,
+                          identifier: "callAvailability.choice.evening", prominent: true, action: { choose(.evening) })
+        }
     }
 
     @ViewBuilder

@@ -27,6 +27,7 @@ import { SERVER_EVENTS } from '../types/socketio-events';
 import {
   callAvailabilityAnnouncementOf,
   callAvailabilityEndsAt,
+  callAvailabilityEveningOffered,
   callAvailabilityPushStep,
   isCallAvailabilityLive,
   servedCallAvailability,
@@ -138,6 +139,26 @@ describe('la durée : « 1 h » ou « ce soir »', () => {
         .filter(({ now, end }) => end <= now || end - now > 12 * 60 * 60_000),
     );
     expect(bad).toEqual([]);
+  });
+});
+
+describe('« ce soir » n\'est proposé que s\'il finit vraiment à minuit (#21597)', () => {
+  it('l\'après-midi et le soir : proposé', () => {
+    expect(callAvailabilityEveningOffered({ timeZone: PARIS, now: utc('2026-12-04T11:00:00.000Z') })).toBe(true);
+    expect(callAvailabilityEveningOffered({ timeZone: PARIS, now: utc('2026-12-04T22:30:00.000Z') })).toBe(true);
+  });
+
+  it('la nuit et le matin : masqué, il finirait avant minuit', () => {
+    expect(callAvailabilityEveningOffered({ timeZone: PARIS, now: utc('2026-12-04T23:05:00.000Z') })).toBe(false);
+    expect(callAvailabilityEveningOffered({ timeZone: PARIS, now: utc('2026-12-04T08:00:00.000Z') })).toBe(false);
+  });
+
+  it('proposé ⇔ sa fin est le minuit local', () => {
+    const start = utc('2026-12-04T00:15:00.000Z');
+    Array.from({ length: 48 }, (_, i) => start + i * 30 * 60_000).forEach((now) => {
+      const end = callAvailabilityEndsAt({ duration: 'evening', timeZone: PARIS, now });
+      expect(callAvailabilityEveningOffered({ timeZone: PARIS, now })).toBe(end - now < CALL_AVAILABILITY_CONFIG.eveningMaxMinutes * 60_000);
+    });
   });
 });
 

@@ -70,10 +70,17 @@ const click = async (host: HTMLElement, selector: string): Promise<void> => {
 
 const inOneHour = () => new Date(Date.now() + 3_600_000).toISOString();
 
+/** Un fuseau fixe où il est, maintenant, `hour` heures locales (Etc/GMT inverse le signe). */
+const zoneAtLocalHour = (hour: number): string => {
+  const offset = ((((hour - new Date().getUTCHours()) % 24) + 36) % 24) - 12;
+  return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+};
+const EVENING_ZONE = zoneAtLocalHour(19);
+
 describe('« Moi » : poser', () => {
   test('deux choix d’un tap, nommés en entier, et la phrase qui dit qui le voit', async () => {
     const { deps } = gateway();
-    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} />);
+    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} timeZone={EVENING_ZONE} />);
     await until(() => host.querySelector('[data-call-availability-pose="hour"]') !== null);
     expect(host.querySelector('[data-call-availability-pose="hour"]')?.textContent).toBe('1 heure');
     expect(host.querySelector('[data-call-availability-pose="hour"]')?.getAttribute('aria-label')).toBe('Dispo pour un appel pendant 1 heure');
@@ -90,7 +97,7 @@ describe('« Moi » : poser', () => {
     const transport = deps.transport as unknown as { request: (request: HttpRequest) => Promise<ApiResult<unknown>> };
     const base = transport.request;
     transport.request = async (request) => (request.method === 'PUT' ? (calls.push(request), pending) : base(request));
-    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} />);
+    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} timeZone={EVENING_ZONE} />);
     await until(() => host.querySelector('[data-call-availability-pose="hour"]') !== null);
     await click(host, '[data-call-availability-pose="hour"]');
     expect(host.querySelector('[data-call-availability-mine]')?.textContent?.startsWith('Dispo jusqu’à ')).toBe(true);
@@ -106,13 +113,29 @@ describe('« Moi » : poser', () => {
 
   test('un refus ramène les deux choix, et le dit', async () => {
     const { deps } = gateway({ extra: (request) => (request.method === 'PUT' ? { ok: false, status: 0, error: 'hors ligne' } : undefined) });
-    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} />);
+    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} timeZone={EVENING_ZONE} />);
     await until(() => host.querySelector('[data-call-availability-pose="evening"]') !== null);
     await click(host, '[data-call-availability-pose="evening"]');
     await until(() => host.querySelector('[data-call-availability-problem]')?.textContent !== '');
     expect(host.querySelector('[data-call-availability-problem]')?.textContent).toBe('Hors ligne : rien n’a été enregistré.');
     expect(host.querySelector('[data-call-availability-pose="evening"]')).not.toBeNull();
     expect(host.querySelector('[data-call-availability-mine]')).toBeNull();
+  });
+});
+
+describe('« Moi » : « Ce soir » seulement s’il finit à minuit (#21597)', () => {
+  test('la nuit, seul « 1 heure » est proposé', async () => {
+    const { deps } = gateway();
+    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} timeZone={zoneAtLocalHour(2)} />);
+    await until(() => host.querySelector('[data-call-availability-pose="hour"]') !== null);
+    expect(host.querySelector('[data-call-availability-pose="evening"]')).toBeNull();
+  });
+
+  test('le matin aussi : « Ce soir » finirait avant minuit', async () => {
+    const { deps } = gateway();
+    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} timeZone={zoneAtLocalHour(8)} />);
+    await until(() => host.querySelector('[data-call-availability-pose="hour"]') !== null);
+    expect(host.querySelector('[data-call-availability-pose="evening"]')).toBeNull();
   });
 });
 
@@ -149,7 +172,7 @@ describe('« Moi » : relire et éteindre', () => {
       mine: { available: true, since: new Date().toISOString(), availableUntil: inOneHour() },
       extra: (request) => (request.method === 'DELETE' ? { ok: false, status: 500, error: 'x' } : undefined),
     });
-    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} />);
+    const host = await mount(<MeCallAvailabilitySection language="fr" deps={deps} client={new QueryClient()} timeZone={EVENING_ZONE} />);
     await until(() => host.querySelector('[data-call-availability-stop]') !== null);
     await click(host, '[data-call-availability-stop]');
     await until(() => host.querySelector('[data-call-availability-problem]')?.textContent !== '');

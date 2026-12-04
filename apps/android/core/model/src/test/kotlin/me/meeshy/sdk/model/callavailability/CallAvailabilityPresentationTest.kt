@@ -65,6 +65,15 @@ class CallAvailabilityPresentationTest {
     }
 
     @Test
+    fun `ce soir ne se propose que s'il finit vraiment a minuit local`() {
+        fun offered(at: String) = CallAvailabilityPresentation.eveningOffered(Instant.parse(at).toEpochMilli(), paris)
+        assertThat(offered("2026-12-04T11:00:00Z")).isTrue()
+        assertThat(offered("2026-12-04T22:30:00Z")).isTrue()
+        assertThat(offered("2026-12-04T23:05:00Z")).isFalse()
+        assertThat(offered("2026-12-04T08:00:00Z")).isFalse()
+    }
+
+    @Test
     fun `l'annonce defile, disparait, et ne revient jamais pour le meme evenement`() {
         val id = CallAvailabilityPillAnnouncements.availableId("awa", 1_000L)
         val shown = CallAvailabilityPillAnnouncements().announce(id, "awa", "Awa est dispo pour un appel", nowMs = 0L)

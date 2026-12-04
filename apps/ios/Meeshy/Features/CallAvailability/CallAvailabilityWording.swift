@@ -121,10 +121,19 @@ nonisolated enum CallAvailabilityDisplay {
         case .hour:
             return CallAvailabilityWindow(since: now, until: now.addingTimeInterval(CallAvailabilityContract.hour))
         case .evening:
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = timeZone
-            let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-            return CallAvailabilityWindow(since: now, until: min(midnight, now.addingTimeInterval(CallAvailabilityContract.eveningMax)))
+            return CallAvailabilityWindow(since: now, until: min(nextMidnight(after: now, timeZone: timeZone), now.addingTimeInterval(CallAvailabilityContract.eveningMax)))
         }
+    }
+
+    /// « Ce soir » n'est proposé que s'il finit vraiment à minuit local (miroir de `callAvailabilityEveningOffered`,
+    /// #21597) : la nuit et le matin, il finirait avant et son libellé mentirait.
+    static func offersEvening(now: Date, timeZone: TimeZone) -> Bool {
+        nextMidnight(after: now, timeZone: timeZone).timeIntervalSince(now) <= CallAvailabilityContract.eveningMax
+    }
+
+    private static func nextMidnight(after now: Date, timeZone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
     }
 }

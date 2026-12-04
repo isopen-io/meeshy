@@ -61,6 +61,16 @@ final class CallAvailabilityDisplayTests: XCTestCase {
         XCTAssertEqual(window.until, now.addingTimeInterval(CallAvailabilityContract.eveningMax))
     }
 
+    func test_offersEvening_afternoonAndEvening_offered() {
+        XCTAssertTrue(CallAvailabilityDisplay.offersEvening(now: instant("2026-12-04T11:00:00.000Z"), timeZone: paris))
+        XCTAssertTrue(CallAvailabilityDisplay.offersEvening(now: instant("2026-12-04T22:30:00.000Z"), timeZone: paris))
+    }
+
+    func test_offersEvening_nightAndMorning_hidden() {
+        XCTAssertFalse(CallAvailabilityDisplay.offersEvening(now: instant("2026-12-04T23:05:00.000Z"), timeZone: paris))
+        XCTAssertFalse(CallAvailabilityDisplay.offersEvening(now: instant("2026-12-04T07:00:00.000Z"), timeZone: paris))
+    }
+
     func test_ownLine_and_readerLine_carryTheClock() {
         let until = instant("2026-12-04T17:30:00.000Z")
         let now = instant("2026-12-04T16:30:00.000Z")

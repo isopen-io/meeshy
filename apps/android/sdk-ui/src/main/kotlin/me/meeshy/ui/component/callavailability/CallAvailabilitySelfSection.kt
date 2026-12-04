@@ -24,11 +24,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.callavailability.CallAvailabilityGestureOutcome
 import me.meeshy.sdk.callavailability.CallAvailabilitySettingsGateway
 import me.meeshy.sdk.model.callavailability.CallAvailabilityDuration
 import me.meeshy.sdk.model.callavailability.CallAvailabilityGesture
+import me.meeshy.sdk.model.callavailability.CallAvailabilityPresentation
 import me.meeshy.sdk.model.callavailability.OwnCallAvailability
 import me.meeshy.ui.R
 
@@ -96,7 +98,9 @@ private fun GesturePart(gateway: CallAvailabilitySettingsGateway, gesture: CallA
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DurationButton(R.string.call_availability_hour, Modifier.weight(1f)) { scope.launch { report(gateway.set(CallAvailabilityDuration.HOUR)) } }
-        DurationButton(R.string.call_availability_evening, Modifier.weight(1f)) { scope.launch { report(gateway.set(CallAvailabilityDuration.EVENING)) } }
+        if (CallAvailabilityPresentation.eveningOffered(System.currentTimeMillis(), ZoneId.systemDefault())) {
+            DurationButton(R.string.call_availability_evening, Modifier.weight(1f)) { scope.launch { report(gateway.set(CallAvailabilityDuration.EVENING)) } }
+        }
     }
     if (gesture == CallAvailabilityGesture.END) {
         OutlinedButton(onClick = { scope.launch { report(gateway.end()) } }, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouch)) {

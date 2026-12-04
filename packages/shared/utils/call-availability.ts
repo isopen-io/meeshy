@@ -32,6 +32,15 @@ export const callAvailabilityEndsAt = (
   return Math.min(midnight, params.now + config.eveningMaxMinutes * MINUTE_MS);
 };
 
+/**
+ * « Ce soir » n'est proposé que lorsqu'il finit VRAIMENT à minuit local, donc à au plus `eveningMaxMinutes` de minuit :
+ * la nuit et le matin, il finirait avant (au plafond) et son libellé mentirait (#21597). Seul « 1 heure » reste alors.
+ */
+export const callAvailabilityEveningOffered = (
+  params: { readonly timeZone: string; readonly now: number },
+  config: CallAvailabilityConfig = CALL_AVAILABILITY_CONFIG,
+): boolean => midnightAfter(localDayOf(params.timeZone, params.now), params.timeZone) - params.now <= config.eveningMaxMinutes * MINUTE_MS;
+
 export const isCallAvailabilityLive = (record: CallAvailabilityRecord | null, now: string): record is CallAvailabilityRecord =>
   record !== null && ms(now) < ms(record.until);
 

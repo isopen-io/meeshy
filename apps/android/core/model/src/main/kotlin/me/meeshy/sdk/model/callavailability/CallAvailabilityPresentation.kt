@@ -36,11 +36,16 @@ public object CallAvailabilityPresentation {
      */
     public fun provisionalEnd(duration: CallAvailabilityDuration, nowMillis: Long, zone: ZoneId): Long = when (duration) {
         CallAvailabilityDuration.HOUR -> nowMillis + HOUR_MINUTES * MINUTE_MS
-        CallAvailabilityDuration.EVENING -> {
-            val midnight = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            minOf(midnight, nowMillis + EVENING_MAX_MINUTES * MINUTE_MS)
-        }
+        CallAvailabilityDuration.EVENING -> minOf(nextMidnight(nowMillis, zone), nowMillis + EVENING_MAX_MINUTES * MINUTE_MS)
     }
+
+    /** « Ce soir » ne se propose que s'il finit vraiment à minuit local (miroir de `callAvailabilityEveningOffered`, #21597). */
+    public fun eveningOffered(nowMillis: Long, zone: ZoneId): Boolean =
+        nextMidnight(nowMillis, zone) - nowMillis <= EVENING_MAX_MINUTES * MINUTE_MS
+
+    /** Le premier instant du lendemain local ; `atStartOfDay` prend l'instant du saut quand l'heure d'été saute minuit. */
+    private fun nextMidnight(nowMillis: Long, zone: ZoneId): Long =
+        Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 }
 
 /**

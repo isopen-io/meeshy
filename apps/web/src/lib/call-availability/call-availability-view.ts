@@ -57,6 +57,10 @@ function optimisticEnd({ duration, timeZone, now }: { readonly duration: CallAva
   return Math.min(localMidnightAfter(timeZone, now), now + EVENING_MAX_MINUTES * MINUTE_MS);
 }
 
+/** « Ce soir » n'est proposé que s'il finit vraiment à minuit local (miroir de `callAvailabilityEveningOffered`, #21597). */
+export const eveningOffered = ({ timeZone, now }: { readonly timeZone: string; readonly now: number }): boolean =>
+  localMidnightAfter(timeZone, now) - now <= EVENING_MAX_MINUTES * MINUTE_MS;
+
 /** Le statut affiché avant l'accusé ; celui que la passerelle sert le remplace aussitôt. */
 export function optimisticCallAvailability(params: { readonly duration: CallAvailabilityDuration; readonly timeZone: string; readonly now: number }): MyCallAvailability {
   return {

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
-import { callAvailabilityEndsAt } from '@meeshy/shared/utils/call-availability';
+import { callAvailabilityEndsAt, callAvailabilityEveningOffered } from '@meeshy/shared/utils/call-availability';
 
 import { loadCallAvailabilityCatalog } from '@/lib/i18n-call-availability-catalog';
 
@@ -8,6 +8,7 @@ import {
   callAvailabilityAnnouncementText,
   callAvailabilityHeadline,
   callAvailabilityOfferedAt,
+  eveningOffered,
   liveMyCallAvailability,
   myCallAvailabilityText,
   optimisticCallAvailability,
@@ -83,6 +84,18 @@ describe('mon statut vivant', () => {
         new Date(callAvailabilityEndsAt({ duration: 'evening', timeZone, now })).toISOString(),
       );
     });
+  });
+});
+
+describe('« ce soir » proposé seulement s’il finit à minuit (#21597)', () => {
+  test('même verdict que la loi partagée, à toute heure et dans des fuseaux lointains', () => {
+    const zones = ['Europe/Paris', 'America/Santiago', 'Asia/Kolkata', 'Pacific/Kiritimati'];
+    const start = Date.parse('2026-09-05T00:10:00.000Z');
+    zones.forEach((timeZone) =>
+      Array.from({ length: 96 }, (_, i) => start + i * 30 * 60_000).forEach((now) =>
+        expect({ timeZone, now, offered: eveningOffered({ timeZone, now }) }).toEqual({ timeZone, now, offered: callAvailabilityEveningOffered({ timeZone, now }) }),
+      ),
+    );
   });
 });
 
