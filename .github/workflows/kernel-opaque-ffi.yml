@@ -1,0 +1,80 @@
+name: Kernel OPAQUE FFI
+
+# My Kernel — construit KernelOpaqueFFI.xcframework depuis packages/KernelOpaque/rust
+# (client OPAQUE natif, opaque-ke 4.0.1) avec le MÊME Xcode que les builds de l'app,
+# rejoue les tests Rust et l'interopérabilité contre le serveur de la passerelle
+# (@serenity-kit/opaque), puis publie l'archive en release. Une release publiée
+# n'est JAMAIS remplacée : Package.swift référence sa somme de contrôle.
+# Changer le crate = un nouveau KERNEL_OPAQUE_VERSION, donc une nouvelle release.
+
+on:
+  push:
+    paths:
+      - 'packages/KernelOpaque/**'
+      - '.github/workflows/kernel-opaque-ffi.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kernel-opaque-ffi-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  interop:
+    name: Tests Rust et interopérabilité avec la passerelle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter @meeshy/gateway --frozen-lockfile --ignore-scripts
+      - run: cargo test --release --manifest-path packages/KernelOpaque/rust/Cargo.toml
+      - run: cargo build --release --manifest-path packages/KernelOpaque/rust/Cargo.toml
+      - run: node packages/KernelOpaque/scripts/interop.mjs
+
+  build:
+    name: Construire et publier KernelOpaqueFFI.xcframework
+    needs: interop
+    if: github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: echo "tag=v$(tr -d '[:space:]' < packages/KernelOpaque/KERNEL_OPAQUE_VERSION)" >> "$GITHUB_OUTPUT"
+      - id: existing
+        name: La release existe-t-elle déjà ?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "kernel-opaque-ffi-${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Xcode des builds de l'app
+        if: steps.existing.outputs.published == 'false'
+        run: sudo xcode-select -s /Applications/Xcode_26.1.1.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode_26.1.app/Contents/Developer
+      - name: Chaîne Rust
+        if: steps.existing.outputs.published == 'false'
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - name: Construire
+        if: steps.existing.outputs.published == 'false'
+        run: bash packages/KernelOpaque/scripts/build-kernel-opaque-xcframework.sh "$RUNNER_TEMP/out" | tee "$RUNNER_TEMP/build.log"
+      - name: Publier la release
+        if: steps.existing.outputs.published == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          checksum=$(grep '^checksum: ' "$RUNNER_TEMP/build.log" | cut -d' ' -f2)
+          gh release create "kernel-opaque-ffi-${{ steps.version.outputs.tag }}" "$RUNNER_TEMP/out/KernelOpaqueFFI.xcframework.zip" \
+            --target "${{ github.sha }}" \
+            --title "Kernel OPAQUE FFI ${{ steps.version.outputs.tag }}" \
+            --notes "KernelOpaqueFFI.xcframework (opaque-ke 4.0.1, MIT/Apache-2.0) construit par ce workflow. Somme de contrôle SwiftPM : ${checksum}"
+          echo "Somme de contrôle à reporter dans packages/KernelOpaque/Package.swift : ${checksum}" >> "$GITHUB_STEP_SUMMARY"

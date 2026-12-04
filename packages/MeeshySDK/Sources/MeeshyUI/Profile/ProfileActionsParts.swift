@@ -77,6 +77,8 @@ nonisolated enum ProfileActionsSection: Hashable, Sendable {
 /// Les rangées de « Sa fiche », dans l'ordre de la planche.
 nonisolated enum ProfileActionsCardRow: Hashable, Sendable {
     case sendProfile
+    /// Partager son profil HORS de Meeshy (la feuille du système) : l'ancien bouton rond de la face Actions.
+    case shareOutside
     case copyLink
     case qr
     case part(ProfileActionsPart)
@@ -88,7 +90,7 @@ nonisolated enum ProfileActionsCardRow: Hashable, Sendable {
 
     /// Sans pseudo, ni lien ni QR ; sans app, ni nouveautés ni cercle.
     static func rows(hasLink: Bool, hasParts: Bool) -> [ProfileActionsCardRow] {
-        let linkRows: [ProfileActionsCardRow] = hasLink ? [.sendProfile, .copyLink, .qr] : []
+        let linkRows: [ProfileActionsCardRow] = hasLink ? [.sendProfile, .shareOutside, .copyLink, .qr] : []
         let appRows: [ProfileActionsCardRow] = hasParts ? [.part(.newsNotify), .part(.circle)] : []
         return linkRows + appRows
     }
@@ -133,6 +135,7 @@ struct ProfileActionsCardSection: View {
     let parts: ProfileActionsParts?
     let request: ProfileLiveRequest?
     let onSend: () -> Void
+    let onShareOutside: () -> Void
     let onCopy: (ProfileLink) -> Void
 
     @State private var showsQR = false
@@ -162,6 +165,12 @@ struct ProfileActionsCardSection: View {
             MeeshyToggleRow(ProfileRelationAction.sendProfile.title,
                             systemImage: ProfileRelationAction.sendProfile.systemImage,
                             accessory: .chevron, showsDivider: showsDivider, tint: tint, action: onSend)
+        case .shareOutside:
+            MeeshyToggleRow(RelationFaceAccessory.shareLabel,
+                            systemImage: RelationFaceAccessory.share.systemImage,
+                            subtitle: ProfileActionsCardCopy.shareOutsideSubtitle,
+                            accessory: .chevron, showsDivider: showsDivider, tint: tint, action: onShareOutside)
+                .accessibilityIdentifier("profile.actions.card.shareOutside")
         case .copyLink:
             if let link {
                 MeeshyToggleRow(ProfileActionsCardCopy.copyLink, systemImage: "doc.on.doc", subtitle: link.displayText,
@@ -186,6 +195,7 @@ struct ProfileActionsCardSection: View {
                 rows: rows, link: link, name: sheet.displayUser.resolvedDisplayName, tint: sheet.accentTint,
                 parts: sheet.actionsParts, request: request,
                 onSend: { sheet.sharesProfile = true },
+                onShareOutside: { sheet.sharesOutside = true },
                 onCopy: { sheet.copyProfileLink($0) }
             )
             .padding(.bottom, MeeshySpacing.xxl)
@@ -201,6 +211,11 @@ enum ProfileActionsCardCopy {
 
     static var copyLink: String {
         String(localized: "profile.relation.action.copyLink", defaultValue: "Copier son lien", bundle: .module)
+    }
+
+    static var shareOutsideSubtitle: String {
+        String(localized: "profile.relation.action.shareOutside.subtitle", defaultValue: "Hors de Meeshy : messages, AirDrop, e-mail…",
+               bundle: .module)
     }
 
     static var theirQR: String {

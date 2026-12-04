@@ -135,6 +135,8 @@ struct ConversationComposerState {
 
     // Misc Pickers
     var showContactPicker = false
+    /// Feuille « Sources » : Scènes, Pellicule, Conversations et My Kernel.
+    var showSourcesSheet = false
     var showTextEmojiPicker = false
     var emojiToInject = ""
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile

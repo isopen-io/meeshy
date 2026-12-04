@@ -59,7 +59,7 @@ extension ConversationView {
     /// La porte « Fichier » : le sélecteur libre, ou la feuille de l'invité.
     func openFileDoor() {
         guard guestAttachmentAllowance.isRestricted else {
-            composerState.showFilePicker = true
+            composerState.showSourcesSheet = true
             return
         }
         composerState.showGuestAttachmentSheet = true
