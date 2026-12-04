@@ -11,6 +11,7 @@ const deCommunityMembership = {
   'community.membership.leave': 'Community verlassen',
   'community.membership.leave.confirm.title': 'Community verlassen?',
   'community.membership.leave.confirm.body': 'Du hast dann keinen Zugriff mehr auf die Unterhaltungen dieser Community.',
+  'community.membership.leave.confirm.bodyKeeps': 'Deine Unterhaltungen dieser Community bleiben in deiner Liste.',
   'community.membership.leave.confirm.action': 'Verlassen',
   'community.membership.offline': 'Offline.',
   'community.membership.error': 'Fehlgeschlagen. Versuche es erneut.',

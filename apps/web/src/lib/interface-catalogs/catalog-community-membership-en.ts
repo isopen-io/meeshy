@@ -11,6 +11,7 @@ const enCommunityMembership = {
   'community.membership.leave': 'Leave community',
   'community.membership.leave.confirm.title': 'Leave this community?',
   'community.membership.leave.confirm.body': 'You will no longer have access to this community’s conversations.',
+  'community.membership.leave.confirm.bodyKeeps': 'Your conversations from this community stay in your list.',
   'community.membership.leave.confirm.action': 'Leave',
   'community.membership.offline': 'Offline.',
   'community.membership.error': 'Failed. Try again.',

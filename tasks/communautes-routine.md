@@ -1308,6 +1308,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Reste de #18318 (issue ouverte) : N3 (retour par l'historique), N5 (invitation en route ou décision D-n), les M1 (fondus de la feuille, des confirmations, du panneau des gestes d'un membre, des lignes retirées, des pastilles de création, des messages d'état, des onglets).
 - Prochain lot recommandé : la suite de #18318 (N3 puis les fondus du détail), ou #21108 sur staging.
 
+## 2026-12-04 — réveil 13:01 UTC
+
+- Début du run : aucune PR de la routine ouverte. Ce run avait d'abord pris #19343 (web « En commun ») ; le push de `claude/communautes-en-commun-web` a été refusé, une session parallèle l'ayant réservée la première : cédé, rien de poussé, correction commentée sur #19343.
+- Lot : #18139 — la confirmation « Quitter la communauté » promettait, sur les trois clients, la perte des conversations rejointes. Mesuré sur la passerelle : `POST /communities/:id/leave` ne fait sortir des salons que si `communityGuardsItsSalons` (privée ou désactivée) ; une communauté publique et active les laisse.
+- La loi déménage dans `@meeshy/shared/utils/community-salons` (la passerelle la réexporte, aucun appelant ne change) avec sa lecture client `leavingCommunityKeepsItsConversations` ; état inconnu ⇒ ancien texte (on ne promet jamais ce que le serveur pourrait démentir).
+- Web : `community.membership.leave.confirm.bodyKeeps` (7 langues). iOS : `CommunityLeaveCopy` (MeeshyUI) + clé `community.leave.confirm.keepsConversations` (7 langues, insérée sans retrier le catalogue). Android : `Community.leavingKeepsConversations`, `CommunitySettingsDraft.leavingKeepsConversations` (lu sur l'ORIGINAL), manifeste `community.d/depart-dit-vrai-18139.json`, chaînes régénérées (`--check` vert).
+- Gates locales sur l'arbre fusionné avec `dev` (`6a8868142`) : shared `community-salons.test.ts` 5/5 ; web `community-membership.test.tsx` 13/13, `tsc --noEmit` 0 ; passerelle `tsc --noEmit` 0, `jest src/services/conversations` 86/86. iOS et Android prouvés par les `workflow_dispatch` de `ci.yml`, `ios.yml`, `sdk-tests.yml`, `android.yml` (CI des PR gelée).
+- PR #21448 vers `dev`.
+- Prochain lot recommandé : #19414 (Android « En commun ») une fois le client web de #19343 fusionné, ou #21108 sur staging ; #20704 attend le porteur.
+
 ## 2026-12-04 — réveil 13:02 UTC (session parallèle)
 
 - Début du run : aucune PR de la routine ouverte ; #19343 réservée à 13:02 par une session parallèle (`claude/communautes-en-commun-web`) : je cède.
