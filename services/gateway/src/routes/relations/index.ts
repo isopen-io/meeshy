@@ -14,6 +14,8 @@ import { registerRelationInactivity } from './inactivity';
 import { registerRelationPhoneCall } from './phone-call';
 import { registerRelationFall } from './fall';
 import { registerRelationSleep } from './sleep';
+import { registerRelationUnwell } from './unwell';
+import { registerRelationActivity } from './activity';
 import { registerRelationMotion } from './motion';
 import { registerRelationDistances } from './distances';
 import { registerRelationLocalTime } from './local-time';
@@ -34,6 +36,8 @@ export async function relationsRoutes(fastify: FastifyInstance): Promise<void> {
   registerRelationPhoneCall(fastify);
   registerRelationFall(fastify);
   registerRelationSleep(fastify);
+  registerRelationUnwell(fastify);
+  registerRelationActivity(fastify);
   registerRelationMotion(fastify);
   registerRelationDistances(fastify);
   registerRelationLocalTime(fastify);

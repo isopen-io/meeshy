@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Je ne me sens pas bien » (#18749, SAN-02) : android-only tant que les clés unwell.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="unwell_since">في حالة غير جيدة منذ %1$s</string>
+    <string name="unwell_a11y">%1$s: %2$s</string>
+    <string name="unwell_pill">%1$s في حالة غير جيدة</string>
+    <string name="unwell_someone">أحد أفراد دمك</string>
+    <string name="unwell_share_person">إبلاغ %1$s إذا لم أكن بخير</string>
+    <string name="unwell_share_person_scope">إشارة «بحاجة إليك» ومنذ متى، 12 ساعة كحد أقصى.</string>
+    <string name="unwell_share_person_needs_consent">فعّل أولاً «إبلاغ دمي» في «أنا».</string>
+    <string name="unwell_consent_title">إبلاغ دمي إذا لم أكن بخير</string>
+    <string name="unwell_consent_what">ما يُرسَل: «بحاجة إليك» و«في حالة غير جيدة منذ 14:10».</string>
+    <string name="unwell_consent_who">لمن: لكل أفراد دمك، الحاليين والقادمين.</string>
+    <string name="unwell_consent_duration">المدة: 12 ساعة كحد أقصى، وتُمحى فور النقر على «أنا أفضل الآن».</string>
+    <string name="unwell_consent_withdraw">للإيقاف: عطّله هنا. يتوقف فوراً وتُمحى الحالة لدى الجميع.</string>
+    <string name="unwell_consent_minor">غير متاح قبل سن 15.</string>
+    <string name="unwell_consent_stale">تغيّر النص. أعد قراءته ثم فعّله.</string>
+    <string name="unwell_consent_first">اقرأ الموافقة أدناه ثم فعّلها.</string>
+    <string name="unwell_failed">تعذّر الحفظ. حاول مجدداً.</string>
+    <string name="unwell_busy">لحظة، ثم حاول مجدداً.</string>
+    <string name="unwell_declare">لست بخير</string>
+    <string name="unwell_better">أنا أفضل الآن</string>
+    <string name="unwell_own_since">أُبلغ دمك منذ %1$s</string>
+    <string name="unwell_consent_never">لا نص حر ولا قياس أبداً.</string>
+    <string name="unwell_consent_exclude">يمكنك استثناء أي شخص من ملفه الشخصي.</string>
+</resources>

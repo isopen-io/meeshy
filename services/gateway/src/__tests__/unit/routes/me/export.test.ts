@@ -444,3 +444,37 @@ describe('GET /export — mes invitations par e-mail (#19207)', () => {
     await app.close();
   });
 });
+
+describe('GET /export — accord « je ne me sens pas bien » (#18749)', () => {
+  it('lit et rend la date et la version de l’accord propre au malaise dans la section profile', async () => {
+    const consentedAt = new Date('2026-11-30T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, unwellAlertConsentedAt: consentedAt, unwellAlertConsentVersion: '2026-11-30' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ unwellAlertConsentedAt: true, unwellAlertConsentVersion: true });
+    expect(res.json().data.profile).toMatchObject({ unwellAlertConsentedAt: consentedAt.toISOString(), unwellAlertConsentVersion: '2026-11-30' });
+    await app.close();
+  });
+});
+
+describe('GET /export — accord au partage des pas du jour (#18750)', () => {
+  it('lit et rend la date et la version de l’accord propre à l’activité dans la section profile', async () => {
+    const consentedAt = new Date('2026-12-04T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, activitySharingConsentedAt: consentedAt, activitySharingConsentVersion: '2026-12-04' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ activitySharingConsentedAt: true, activitySharingConsentVersion: true });
+    expect(res.json().data.profile).toMatchObject({ activitySharingConsentedAt: consentedAt.toISOString(), activitySharingConsentVersion: '2026-12-04' });
+    await app.close();
+  });
+});

@@ -44,6 +44,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'unreachable.action', 'unreachable.reachableAction', 'unreachable.sinceBody', 'unreachable.batteryBody', 'unreachable.reachableBody',
   'inactivity.wellnessTitle', 'inactivity.wellnessBody', 'inactivity.alertAction', 'inactivity.alertBody', 'inactivity.respondedAction', 'inactivity.respondedBody',
   'fall.alertTitle', 'fall.alertBody', 'fall.respondedTitle', 'fall.respondedBody',
+  'unwell.alertTitle', 'unwell.alertBody', 'unwell.liftedTitle', 'unwell.liftedBody',
   'location.startedAction', 'location.startedBody', 'location.startedBodyMinutes', 'location.extendAction', 'location.reaskAction', 'location.requestBody',
   'location.proximityAction', 'location.proximityBody',
   'game.duoInvitedAction', 'game.duoInvitedBody', 'game.duoAcceptedAction', 'game.duoAcceptedBody',
