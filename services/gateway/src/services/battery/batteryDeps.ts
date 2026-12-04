@@ -288,7 +288,8 @@ export async function refreshBatteryAfter(
     await refreshActivityBetween(activityRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
   } catch (error) {
     params.report(error);
-  }  try {
+  }
+  try {
     await refreshCallAvailabilityBetween(callAvailabilityRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
   } catch (error) {
     params.report(error);

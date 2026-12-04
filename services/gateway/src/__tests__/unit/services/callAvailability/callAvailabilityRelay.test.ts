@@ -270,6 +270,18 @@ describe('le retrait de l\'accès', () => {
 });
 
 describe('le rattrapage', () => {
+  it('un lecteur qui se reconnecte ne prend pas le verrou d\'un émetteur SANS statut : ses poses ne s\'en trouvent pas ralenties', async () => {
+    const m = monde();
+    const verrous: string[] = [];
+    const setnx = m.cache.setnx.bind(m.cache);
+    m.cache.setnx = async (key: string, value: string, seconds: number) => {
+      verrous.push(key);
+      return setnx(key, value, seconds);
+    };
+    expect(await callAvailabilitySnapshotFor(m.deps, AMI)).toEqual({ items: [] });
+    expect(verrous).toEqual([]);
+  });
+
   it('à la connexion, un Ami relit le statut en cours ; il recevra ensuite son effacement', async () => {
     const m = monde();
     await m.poser();

@@ -40,10 +40,16 @@ const EVENING_MAX_MINUTES = 720;
 
 const offsetMs = (timeZone: string, at: number): number => (timeZoneOffsetMinutes(timeZone, new Date(at)) ?? 0) * MINUTE_MS;
 
+const localDay = (timeZone: string, at: number): string => new Date(at + offsetMs(timeZone, at)).toISOString().slice(0, 10);
+
+/** Le premier instant du lendemain local ; quand le passage à l'heure d'été saute minuit, l'instant du saut. */
 function localMidnightAfter(timeZone: string, now: number): number {
+  const today = localDay(timeZone, now);
   const local = new Date(now + offsetMs(timeZone, now));
   const guess = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1);
-  return guess - offsetMs(timeZone, guess - offsetMs(timeZone, guess));
+  const first = guess - offsetMs(timeZone, guess);
+  const candidates = [first, guess - offsetMs(timeZone, first)].sort((a, b) => a - b);
+  return candidates.find((at) => localDay(timeZone, at) !== today) ?? Math.max(...candidates);
 }
 
 function optimisticEnd({ duration, timeZone, now }: { readonly duration: CallAvailabilityDuration; readonly timeZone: string; readonly now: number }): number {

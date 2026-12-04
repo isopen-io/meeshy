@@ -70,6 +70,20 @@ describe('mon statut vivant', () => {
       ),
     );
   });
+
+  test('la pose optimiste suit la passerelle quand le passage à l’heure d’été saute minuit', () => {
+    const cases = [
+      ['America/Santiago', '2026-09-06T03:30:00.000Z'],
+      ['Atlantic/Azores', '2026-03-29T00:30:00.000Z'],
+      ['America/Havana', '2026-03-08T04:30:00.000Z'],
+    ] as const;
+    cases.forEach(([timeZone, at]) => {
+      const now = Date.parse(at);
+      expect(optimisticCallAvailability({ duration: 'evening', timeZone, now }).until).toBe(
+        new Date(callAvailabilityEndsAt({ duration: 'evening', timeZone, now })).toISOString(),
+      );
+    });
+  });
 });
 
 describe('l’annonce de la pastille', () => {

@@ -121,6 +121,24 @@ describe('la durée : « 1 h » ou « ce soir »', () => {
   it('« ce soir » suit le passage à l\'heure d\'été du fuseau', () => {
     expect(callAvailabilityEndsAt({ duration: 'evening', timeZone: PARIS, now: utc('2026-03-29T18:00:00.000Z') })).toBe(utc('2026-03-29T22:00:00.000Z'));
   });
+
+  it('« ce soir » finit au premier instant du lendemain quand le passage à l\'heure d\'été SAUTE minuit', () => {
+    expect(callAvailabilityEndsAt({ duration: 'evening', timeZone: 'America/Santiago', now: utc('2026-09-06T03:30:00.000Z') })).toBe(utc('2026-09-06T04:00:00.000Z'));
+    expect(callAvailabilityEndsAt({ duration: 'evening', timeZone: 'Atlantic/Azores', now: utc('2026-03-29T00:30:00.000Z') })).toBe(utc('2026-03-29T01:00:00.000Z'));
+    expect(callAvailabilityEndsAt({ duration: 'evening', timeZone: 'America/Havana', now: utc('2026-03-08T04:30:00.000Z') })).toBe(utc('2026-03-08T05:00:00.000Z'));
+  });
+
+  it('« ce soir » finit toujours APRÈS la pose et au plus 12 h plus tard, toute l\'année et dans les fuseaux à saut de minuit', { timeout: 30_000 }, () => {
+    const zones = ['America/Santiago', 'Atlantic/Azores', 'America/Havana', PARIS];
+    const start = utc('2026-01-01T00:30:00.000Z');
+    const instants = Array.from({ length: 365 * 24 }, (_, i) => start + i * 60 * 60_000);
+    const bad = zones.flatMap((timeZone) =>
+      instants
+        .map((now) => ({ timeZone, now, end: callAvailabilityEndsAt({ duration: 'evening', timeZone, now }) }))
+        .filter(({ now, end }) => end <= now || end - now > 12 * 60 * 60_000),
+    );
+    expect(bad).toEqual([]);
+  });
 });
 
 describe('l\'état servi', () => {

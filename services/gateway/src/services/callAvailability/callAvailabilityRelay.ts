@@ -317,7 +317,8 @@ export async function reconcileCallAvailabilityOfAccount(deps: CallAvailabilityR
 }
 
 /**
- * Ce que `readerId` voit, à la connexion (`GET /relations/call-availability`). Chaque émetteur autorisé est
+ * Ce que `readerId` voit, à la connexion (`GET /relations/call-availability`). Un émetteur sans statut est écarté
+ * SANS verrou (une reconnexion de masse ne ralentit pas ses poses) ; un émetteur autorisé dont le statut vit est
  * relu sous son verrou et ne range le lecteur à son registre que s'il lui sert un statut ; un verrou resté
  * pris le tait.
  */
@@ -326,6 +327,7 @@ export async function callAvailabilitySnapshotFor(deps: CallAvailabilityRelayDep
   if (candidates.length === 0) return { items: [] };
   const allowed = [...(await callAvailabilityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
   const items = await Promise.all(allowed.map(async (emitterId): Promise<CallAvailabilityState | null> => {
+    if ((await readLive(deps, emitterId)) === null) return null;
     try {
       return await withCallAvailabilityLock(deps.cache, emitterId, async () => {
         const stored = await readLive(deps, emitterId);
