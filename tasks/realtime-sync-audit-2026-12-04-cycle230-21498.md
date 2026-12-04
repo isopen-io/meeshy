@@ -122,16 +122,52 @@ fail-CLOSED de cette loi répondait « séparé ».
 > positif vert sur un refus, c'est-à-dire un témoin qui atteste la fermeture
 > d'une porte qu'il croit ouverte.
 
+
+## Les deux lots que la question du lot a rendus
+
+#21498 corrigé, la question de la table (« quels sont tous les gestes dont ce
+commentaire est l'ARGUMENT ? ») désignait #21497 sans détour : **répondre**.
+C'est un chemin d'AJOUT, son argument est un `parentId`, et `admitCommentHome`
+ne lisait pas l'auteur du parent. La ligne était écrite, `replyCount`
+incrémenté, la réponse affichée sous un commentaire que son autrice ne peut pas
+voir. Le refus emprunte la forme d'un parent ABSENT, indiscernable d'un
+`parentId` inexistant — échanger une fuite de contenu contre un oracle
+d'existence (#21496) n'aurait pas été une réparation.
+
+**La garde était gratuite**, et c'est la règle du dépôt qui l'a dit : les deux
+colonnes — le post du parent (qui décide du rangement) et son auteur (qui décide
+de l'admission) — viennent de la MÊME lecture que le site faisait déjà.
+
+#21562 est le **troisième rouge de `dev`** que ce cycle a trouvé, et le seul
+qu'aucune issue ne suivait : `KernelVaultService` (#21480) écrit sept types
+d'événements de sécurité qu'aucune ligne du registre des acteurs ne classait.
+
+> **Ce rouge n'était pas une fuite** — le registre est fermé par défaut, un
+> type non classé est masqué. C'est exactement le témoin qui existe pour forcer
+> un producteur neuf à se classer, et il a fonctionné. La leçon n'est pas sur le
+> défaut mais sur la LECTURE du rouge : devant un cliquet d'inventaire qui
+> tombe, la question est « que garde-t-il, et de quel côté échoue-t-il ? »
+> avant « quel est le dégât ? ».
+
+Ce qu'il a fallu décider, et qui n'était pas dans le rouge : **un type dont
+l'acteur VARIE se classe au plus FAIBLE de ses acteurs.** `KERNEL_DESTROYED` a
+trois raisons — deux portent le titulaire, `FAILURES` porte celui qui a essayé.
+Le classer sur le cas le plus fréquent aurait servi la trace du cas le plus
+dangereux. Le prix est assumé et écrit : le titulaire ne voit plus la trace
+d'une destruction qu'il a lui-même demandée, et s'il faut la lui rendre, le type
+se SCINDE.
+
 ## Suivis ouverts
 
-- **#21497** — répondre sous le commentaire d'un auteur qui vous a bloqué reste
-  permis : c'est un chemin d'AJOUT, et `admitCommentHome` ne lit pas l'auteur du
-  commentaire PARENT. Même forme, autre unité.
 - **#21472** — le second rouge de la suite `apps/web` relevé par ce cycle
   (`act-leak-guard`, la garde anti-cascade) est déjà suivi par son issue ; il
   n'appartient pas à cette branche.
-- **#21496, #21495, #21501, #21499, #21498 bis** — le reste de la famille de
-  l'audit adversarial de #20718.
+- **#21496, #21495, #21501, #21499** — le reste de la famille de l'audit
+  adversarial de #20718, dont les deux oracles d'existence sur un retrait de
+  réaction jamais posée.
+- **Scinder `KERNEL_DESTROYED`** si la trace d'une destruction demandée par le
+  titulaire doit lui être servie (#21562). À ouvrir si le besoin est réel ; ne
+  pas le deviner.
 
 ## Preuve
 
