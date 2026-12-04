@@ -3,6 +3,7 @@ import { useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { SECTION_CARD_STYLE, SECTION_INK } from '@/components/grouped-section';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES DEUX ONGLETS DU DÉTAIL** (#6379) — miroir du `Picker(.segmented)` de
@@ -66,7 +67,7 @@ export function CommunityDetailTabs({
             tabIndex={isSelected ? 0 : -1}
             data-community-tab={tab}
             onClick={() => onSelect(tab)}
-            className="rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            className={`${PRESS_FEEDBACK} rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
             style={{
               minHeight: 44,
               color: isSelected ? 'var(--color-ios-on-brand)' : SECTION_INK,
