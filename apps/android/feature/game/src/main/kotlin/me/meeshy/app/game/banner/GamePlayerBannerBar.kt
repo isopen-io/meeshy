@@ -19,9 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +55,7 @@ import me.meeshy.ui.component.game.LevelRing
 import me.meeshy.ui.component.game.LevelTierPalette
 import me.meeshy.ui.component.game.MeeshCoin
 import me.meeshy.ui.component.game.RankBlason
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -235,9 +233,8 @@ private fun BannerScope.Emblem(piece: Piece, side: Dp) {
         Piece.League -> banner.league?.let { LeagueGemView(league = it.league, modifier = iconModifier) }
         Piece.Mission -> banner.dailyMission?.let { ActDots(it.done, it.total, ink, if (side > 18.dp) 9.dp else 7.dp) }
         Piece.Offering -> ChestView(openProgress = 0f, modifier = Modifier.width(side + 4.dp).height(side))
-        Piece.Trophies -> Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = ink, modifier = iconModifier)
-        Piece.Season -> Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = ink, modifier = iconModifier)
-        Piece.Rank, Piece.Level, Piece.Sparks -> Unit
+        Piece.Trophies -> Icon(MeeshyIcons.Trophy, contentDescription = null, tint = ink, modifier = iconModifier)
+        Piece.Season, Piece.Rank, Piece.Level, Piece.Sparks -> Unit
     }
     figure(piece)?.let { Label(it, bold = true) }
 }

@@ -1,6 +1,5 @@
 package me.meeshy.app.navigation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -14,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
@@ -28,9 +28,9 @@ import me.meeshy.app.game.banner.GamePlayerBannerBar
 import me.meeshy.app.game.banner.GamePlayerBannerViewModel
 import me.meeshy.app.game.banner.PLAYER_BANNER_TAG
 import me.meeshy.app.navigation.graph.GameRoutes
-import me.meeshy.sdk.model.game.GamePlayerBanner
 import me.meeshy.sdk.model.game.GamePlayerBannerOpening
 import me.meeshy.sdk.model.game.GamePlayerBannerPlacement
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 
 /** Le temps du fondu simple qui remplace la sortie lente sous « Supprimer les animations » (iOS `reducedFade`). */
 private const val REDUCED_FADE_MS: Int = 600
@@ -41,7 +41,11 @@ private const val REDUCED_FADE_MS: Int = 600
  * le lit pour savoir si la destination dessous rend l'encart de la barre d'état.
  */
 @Composable
-internal fun rememberPlayerBannerShown(viewModel: GamePlayerBannerViewModel, hosted: Boolean, free: Boolean): Boolean {
+internal fun rememberPlayerBannerShown(
+    hosted: Boolean,
+    free: Boolean,
+    viewModel: GamePlayerBannerViewModel = hiltViewModel(),
+): Boolean {
     val wants by remember(viewModel) { viewModel.state.map { it.wantsToShow }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = viewModel.state.value.wantsToShow)
     return GamePlayerBannerPlacement.shows(hosted = hosted, free = free, hidden = false, lingering = wants)
@@ -50,7 +54,8 @@ internal fun rememberPlayerBannerShown(viewModel: GamePlayerBannerViewModel, hos
 /**
  * **Le bandeau du joueur, dans la colonne de la racine** (#18230, #21581) — l'emplacement que `PlayerBannerSlot` iOS
  * tient dans la pile du haut : sous la pastille d'appel et le mini-lecteur, qu'il laisse passer devant lui, et AU-DESSUS
- * de la destination, qu'il pousse au lieu de la couvrir.
+ * de la destination, qu'il pousse au lieu de la couvrir. Son magasin est celui de l'activité (`hiltViewModel` hors du
+ * `NavHost`) : changer d'onglet ou ouvrir un fil ne le recrée pas.
  *
  * - Il arrive par le ressort des barres du haut ; à la fin de son ouverture il s'en va LENTEMENT en remontant
  *   ([GamePlayerBannerOpening.EXIT_MS]), par un fondu simple sous « Supprimer les animations ».
@@ -60,7 +65,11 @@ internal fun rememberPlayerBannerShown(viewModel: GamePlayerBannerViewModel, hos
  * - Chaque pièce ouvre sa fiche (`GameRoutes.concept`) ; l'Offrande prête ouvre celle du Rêve qui la porte.
  */
 @Composable
-internal fun GamePlayerBannerSlot(visible: Boolean, viewModel: GamePlayerBannerViewModel, navController: NavHostController) {
+internal fun GamePlayerBannerSlot(
+    visible: Boolean,
+    navController: NavHostController,
+    viewModel: GamePlayerBannerViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel, state.generation) {
         val remaining = viewModel.remainingMs()
@@ -68,29 +77,19 @@ internal fun GamePlayerBannerSlot(visible: Boolean, viewModel: GamePlayerBannerV
         viewModel.closeIfDue()
     }
     ObserveAppPresence(viewModel)
-    val shown = rememberLastBanner(state.banner)
     val reduceMotion = FeedOverlayTransition.reduceMotion
-    AnimatedVisibility(
-        visible = visible && state.banner != null,
+    MeeshyAnimatedVisibility(
+        value = state.banner?.takeIf { visible },
         enter = playerBannerEnter(reduceMotion),
         exit = playerBannerExit(reduceMotion, endOfOpening = !state.lingering),
-    ) {
-        shown?.let { banner ->
-            GamePlayerBannerBar(
-                banner = banner,
-                onSelect = { piece -> navController.navigateSingleTop(GameRoutes.concept(piece.concept)) },
-                modifier = Modifier.statusBarsPadding().testTag(PLAYER_BANNER_TAG),
-            )
-        }
+        label = "playerBanner",
+    ) { banner ->
+        GamePlayerBannerBar(
+            banner = banner,
+            onSelect = { piece -> navController.navigateSingleTop(GameRoutes.concept(piece.concept)) },
+            modifier = Modifier.statusBarsPadding().testTag(PLAYER_BANNER_TAG),
+        )
     }
-}
-
-/** Le dernier bandeau montré : il reste peint pendant sa sortie, même quand le magasin n'a plus rien à dire. */
-@Composable
-private fun rememberLastBanner(current: GamePlayerBanner?): GamePlayerBanner? {
-    val last = remember { arrayOfNulls<GamePlayerBanner>(1) }
-    if (current != null) last[0] = current
-    return last[0]
 }
 
 /** L'activité passe à l'arrière-plan et revient : le magasin le sait, et rouvre le bandeau après une vraie absence. */
