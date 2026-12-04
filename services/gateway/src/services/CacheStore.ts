@@ -81,7 +81,7 @@ export class RedisCacheStore implements CacheStore {
       });
 
       this.redis.on('error', (error) => {
-        const suppressedErrors = ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT'];
+        const suppressedErrors = ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH'];
         if (!suppressedErrors.some(code => error.message.includes(code))) {
           logger.warn('Redis error', { error: error.message });
         }
@@ -181,6 +181,7 @@ export class RedisCacheStore implements CacheStore {
   }
 
   async del(key: string): Promise<void> {
+    this.memoryCache.delete(key);
     if (this.redis) {
       try {
         await this.circuitBreaker.execute(() => this.redis!.del(key));
@@ -189,7 +190,6 @@ export class RedisCacheStore implements CacheStore {
         // fall through to memory
       }
     }
-    this.memoryCache.delete(key);
   }
 
   async keys(pattern: string): Promise<string[]> {
@@ -212,7 +212,12 @@ export class RedisCacheStore implements CacheStore {
     return matching;
   }
 
+  /**
+   * Une clé prise en mémoire pendant une panne reste prise au retour de Redis (#21442) : sans cette garde, le même
+   * processus détiendrait deux fois le verrou, une fois en mémoire et une fois dans Redis, jusqu'à l'expiration.
+   */
   async setnx(key: string, value: string, ttlSeconds?: number): Promise<boolean> {
+    if (this.getMemory(key) !== null) return false;
     if (this.redis) {
       try {
         if (ttlSeconds) {
@@ -228,10 +233,6 @@ export class RedisCacheStore implements CacheStore {
       }
     }
 
-    const existing = this.getMemory(key);
-    if (existing !== null) {
-      return false;
-    }
     this.setMemory(key, value, ttlSeconds);
     return true;
   }

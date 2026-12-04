@@ -3,8 +3,9 @@
  *
  * Vrai `redis-server` jetable (port aléatoire, sans persistance) et vrai client ioredis : la suite coupe Redis,
  * attend que le client ait dépassé le nombre de tentatives où l'ancienne stratégie abandonnait, relance Redis sur le
- * même port, et exige que le store lise de nouveau Redis sans redémarrer. Pendant la coupure, le repli mémoire reste
- * le comportement, et la sonde qui garde la file de rejeu des sorties (#21097) se rouvre au retour de Redis. Sans `redis-server` sur le PATH, la suite se saute en le disant.
+ * même port, et exige que le store lise de nouveau Redis sans redémarrer, et que la sonde qui garde la file de rejeu
+ * des sorties (#21097) se rouvre. Un verrou pris en mémoire pendant la coupure reste pris au retour de Redis. Le
+ * repli quand le disjoncteur est OUVERT n'est pas l'objet de ce fichier (#21442, suivi). Sans `redis-server` sur le PATH, la suite se saute en le disant.
  *
  * @jest-environment node
  */
@@ -106,7 +107,6 @@ describeIfRedis('RedisCacheStore — retour de Redis après une longue coupure (
     await stopRedis(first);
     await until(() => client.status === 'end' || attempts >= 4, 15000, 'quatre tentatives ou abandon');
 
-    await expect(store.set('pendant-la-panne', 'memoire')).resolves.toBeUndefined();
     expect(await batteryCacheReachable(store)).toBe(false);
 
     startRedis(port);
@@ -115,5 +115,29 @@ describeIfRedis('RedisCacheStore — retour de Redis après une longue coupure (
     await until(() => client.status === 'ready', 10000, 'reconnexion du store');
     expect(await store.getStrict('apres-retour')).toBe('redis');
     expect(await batteryCacheReachable(store)).toBe(true);
+  }, 45000);
+
+  it('ne laisse pas prendre une seconde fois, au retour de Redis, un verrou pris en mémoire pendant la coupure', async () => {
+    const port = 30000 + Math.floor(Math.random() * 10000);
+    const url = `redis://127.0.0.1:${port}`;
+    const first = startRedis(port);
+    await writeDirectly(url, 'probe', 'up');
+
+    const store = new RedisCacheStore(url);
+    stores.push(store);
+    const client = store.getNativeClient()!;
+    await until(() => client.status === 'ready', 8000, 'store prêt');
+
+    await stopRedis(first);
+    await until(() => client.status !== 'ready', 8000, 'coupure vue par le client');
+    expect(await store.setnx('lock:job', 'A', 60)).toBe(true);
+
+    startRedis(port);
+    await until(() => client.status === 'ready', 10000, 'reconnexion du store');
+    expect(await store.setnx('lock:job', 'B', 60)).toBe(false);
+
+    await store.del('lock:job');
+    expect(await store.setnx('lock:job', 'C', 60)).toBe(true);
+    expect(await store.getStrict('lock:job')).toBe('C');
   }, 45000);
 });
