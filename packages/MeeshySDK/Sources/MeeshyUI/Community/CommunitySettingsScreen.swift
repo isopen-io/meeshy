@@ -90,7 +90,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .module), role: .cancel) {}
         } message: {
-            Text(String(localized: "community.settings.leave.confirm.message", defaultValue: "Vous n'aurez plus accès aux conversations de cette communauté.", bundle: .module))
+            Text(CommunityLeaveCopy.settingsMessage(keepsConversations: viewModel.leavingKeepsConversations))
         }
         .entityImagePickerFlow(pickerItem: $avatarItem, format: .avatar, maxSizeKB: 500) { data in
             Task { await viewModel.uploadCompressedAvatar(data) }

@@ -73,4 +73,14 @@ final class CommunitySettingsViewModelTests: XCTestCase {
     func test_showPrivacyConfirm_fermeParDefaut() {
         XCTAssertFalse(makeSUT(isPrivate: false).showPrivacyConfirm)
     }
+
+    // MARK: - Quitter une communauté publique garde ses conversations (#18139)
+
+    func test_leavingKeepsConversations_publique_vrai() {
+        XCTAssertTrue(makeSUT(isPrivate: false).leavingKeepsConversations)
+    }
+
+    func test_leavingKeepsConversations_privee_faux() {
+        XCTAssertFalse(makeSUT(isPrivate: true).leavingKeepsConversations)
+    }
 }
