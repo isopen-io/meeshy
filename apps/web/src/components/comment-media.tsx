@@ -2,33 +2,43 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 
 import type { FeedMedia } from '@/lib/api/feed-pages';
 import { attachmentSrc } from '@/lib/api/media-url';
-import { viewableCommentMedia } from '@/lib/comments/comment-media-viewer';
+import { commentMediaAttachment, viewableCommentMedia } from '@/lib/comments/comment-media-viewer';
 import { servedCommentAudio } from '@/lib/comments/comment-prism';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { MediaCarrier } from '@/lib/view/media';
+import { soloVideoSlot } from '@/lib/view/media-grid-layout';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 
-import { GlyphSvg } from './glyph';
-import { MEDIA_GLYPHS } from './glyphs-media';
+import { VideoTile } from './video-tile';
 
-/* À LA DEMANDE : le plein écran ne se charge qu'au toucher d'une photo ou au bouton d'une vidéo. */
+/* À LA DEMANDE : le plein écran ne se charge qu'au toucher d'une photo ou de la surface d'une vidéo. */
 const CommentMediaViewer = lazy(() => import('./comment-media-viewer'));
 
 /**
  * **LES PHOTOS, VIDÉOS ET SONS D'UN COMMENTAIRE** (#9167, #9318, miroir
  * `CommentMediaView` iOS) — sous le texte, chacune à sa forme, sans
  * recadrage : une photo se voit entière (un GIF s'y anime), une vidéo se lit
- * sur place, un son aussi — par le lecteur natif, comme la vidéo voisine et
- * comme l'aperçu d'un son en attente au plateau (`composer-tray.tsx`). L'image d'un sticker n'en fait pas
+ * sur place par la TUILE DU FIL (`VideoTile`, #21530, miroir du lecteur du kit
+ * d'iOS et de son `onExpand`) — ▶︎, son, plein écran, muet partagé, reprise à
+ * la position —, un son par le lecteur natif, comme l'aperçu d'un son en
+ * attente au plateau (`composer-tray.tsx`). L'image d'un sticker n'en fait pas
  * partie (l'hôte la retire : le sticker la peint déjà).
  *
- * Le lecteur natif entre au coordinateur (#9575, `coordinateNativeMedia`) :
- * un seul média joue à la fois, ici comme dans le fil.
+ * Un seul média joue à la fois, ici comme dans le fil (#9575) : la tuile par
+ * son moteur, le son natif par `coordinateNativeMedia`.
  *
- * Une photo se TOUCHE et une vidéo porte son bouton plein écran (#13881) :
- * la visionneuse commune s'ouvre sur la pièce, avec Partager et Imager.
+ * Une photo se TOUCHE, la surface d'une vidéo aussi (#13881) : la visionneuse
+ * commune s'ouvre sur la pièce, avec Partager et Imager.
  */
 const MEDIA_MAX_HEIGHT = 220;
+
+/** La largeur qui borne la tuile à `MEDIA_MAX_HEIGHT` : sa boîte garde le ratio de `soloVideoSlot`. */
+const videoWidth = (piece: FeedMedia): number => {
+  const ratio = typeof piece.width === 'number' && typeof piece.height === 'number' && piece.width > 0 && piece.height > 0 ? piece.width / piece.height : undefined;
+  const slot = soloVideoSlot(ratio);
+  return Math.min(slot.width, (MEDIA_MAX_HEIGHT * slot.width) / slot.height);
+};
 
 const isVideo = (media: FeedMedia) => media.mimeType?.startsWith('video/') === true;
 const isImage = (media: FeedMedia) => media.mimeType?.startsWith('image/') === true;
@@ -38,6 +48,7 @@ export function CommentMedia({
   media,
   commentId,
   authorUsername,
+  carrier,
   prism,
   fallbackLanguage = '',
 }: {
@@ -45,6 +56,8 @@ export function CommentMedia({
   readonly commentId: string;
   /** L'auteur du commentaire — son @ filigrane ce qu'« Imager » compose. */
   readonly authorUsername?: string | null | undefined;
+  /** Ce que le plein écran dit de la pièce : l'auteur, la date et le texte servi du commentaire. */
+  readonly carrier?: MediaCarrier | undefined;
   /** LE PRISME DE LA RANGÉE (#16541) — la langue explorée en tête : un vocal
    * joue la piste de sa transcription servie. Absent ⇒ l'original. */
   readonly prism?: readonly string[] | undefined;
@@ -74,26 +87,8 @@ export function CommentMedia({
             className="w-full max-w-xs"
           />
         ) : isVideo(piece) ? (
-          <div key={piece.id} className="relative max-w-full">
-            <video
-              ref={coordinateNativeMedia}
-              src={attachmentSrc(piece.fileUrl)}
-              controls
-              playsInline
-              preload="metadata"
-              className="block max-w-full rounded-[12px]"
-              style={{ maxHeight: MEDIA_MAX_HEIGHT, background: 'var(--color-ios-card)' }}
-            />
-            <button
-              type="button"
-              data-comment-media-open={piece.id}
-              onClick={open(piece)}
-              aria-label={openLabel}
-              className="tap-target-34 absolute start-1.5 top-1.5 grid place-items-center rounded-full text-on-media"
-              style={{ width: 28, height: 28, backgroundColor: 'var(--color-scrim)' }}
-            >
-              <GlyphSvg glyph={MEDIA_GLYPHS.arrowsOutSimple} size={13} />
-            </button>
+          <div key={piece.id} data-comment-video={piece.id} className="max-w-full" style={{ width: videoWidth(piece) }}>
+            <VideoTile attachment={commentMediaAttachment(piece, commentId)} solo onExpand={open(piece)} />
           </div>
         ) : (
           <button
@@ -118,7 +113,7 @@ export function CommentMedia({
       )}
       {opened !== null && opened >= 0 ? (
         <Suspense fallback={null}>
-          <CommentMediaViewer media={viewable} startIndex={opened} commentId={commentId} authorUsername={authorUsername} onClose={() => setOpened(null)} />
+          <CommentMediaViewer media={viewable} startIndex={opened} commentId={commentId} authorUsername={authorUsername} carrier={carrier} onClose={() => setOpened(null)} />
         </Suspense>
       ) : null}
     </div>
