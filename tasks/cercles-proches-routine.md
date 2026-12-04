@@ -2774,7 +2774,7 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #21129 (story figée par la voix du talkie, web) : une session sœur l'a réservée à 13 h 02 UTC
   (`claude/cercles-story-talkie-gel`) pendant que ce run l'écrivait ; ce run lui a cédé le lot et a poussé sa
   version complète sur `claude/cercles-story-talkie-gel-propose` (hook `useInterruptionsFreezeStory`, 7 témoins dont
-  3 rouges sans le talkie), à reprendre par cherry-pick.
+  3 rouges sans le talkie) ; la session sœur a fusionné sa propre version (entrée ci-dessus).
 - Lot : #21097 point 2. Un verrou d'émetteur resté pris (disjoncteur Redis ouvert : `setnx` rend `false`) faisait
   tomber le volet lecteur d'une sortie dans le repli, qui effaçait sans réécrire le registre et ne demandait aucun
   rejeu. `clearReaderFrom` rend désormais un `RefreshOutcome` : le repli demande toujours un rejeu sous le verrou.
