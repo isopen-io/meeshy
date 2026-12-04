@@ -7,6 +7,8 @@ const esFriends = {
   'friends.title': 'Amigos',
   'friends.door.requests.one': 'Amigos, {count} solicitud recibida',
   'friends.door.requests.other': 'Amigos, {count} solicitudes recibidas',
+  'friends.door.duo.invited': ', una invitación a dúo',
+  'friends.door.duo.play': ', tu dúo te espera',
   'list.header.map': 'Mapa de amigos',
   'friends.back': 'Volver a amigos',
   'friends.section.toAnswer': 'Por responder',
