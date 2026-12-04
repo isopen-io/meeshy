@@ -2766,4 +2766,14 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   (`pairAccessAmong`, #20679), et un témoin le dit audience par audience.
 - Gates (arbre fusionné avec `dev` c9ac33229e) : 7 témoins rouges sur le code d'avant ; 736 suites posts, notifications, social,
   mentions, stories, fil, commentaires, réactions, entourage, relations, 10 188/10 188 ; `tsc` passerelle 0.
+- Audit adversarial : un bloquant, corrigé dans le lot. Le verdict unitaire (`canUserViewPost` / `canUserConsumePost`,
+  `postVisibility.ts`) ne jugeait pas l'état du compte pour Amis et Sauf : le lot faisait diverger l'admission d'un lot
+  et le verdict d'un lecteur. `matchesPostAudience` lit désormais les deux comptes sous la même clause, et deux témoins
+  de parité le gardent (rouges sur le code d'avant). Un témoin évalue aussi `USABLE_ACCOUNT_WHERE` sur un document où
+  `deletedAt` et `deactivatedAt` sont absents. Douze doubles Prisma reçoivent `usableAccountsFindMany`
+  (`__tests__/helpers/usable-accounts.ts`). Reste noté par l'audit : ONLY et COMMUNITY ne jugent l'état du compte dans
+  aucune des deux formes (cohérent, antérieur au lot).
+- Suite passerelle entière : 3 274/3 282 suites ; les rouges sont les six suites des binaires absents du conteneur
+  (`heif-convert`, `avifenc`, `jpegtran`), le budget de taille (corrigé, deux doubles en ligne) et le cliquet `tsc` des
+  tests, qui tombe sous la charge de la suite entière et passe seul.
 - Prochain lot : ce qui reste libre du jalon 2 (#21129, #18821, #21097 sont pris par d'autres sessions).

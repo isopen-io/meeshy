@@ -201,6 +201,30 @@ describe('filterPostConsumers — l\'admission d\'un lot suit le niveau effectif
       expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility: 'FRIENDS', candidateUserIds: [FRI, CLS] })).toEqual([CLS]);
     });
 
+    it.each(['FRIENDS', 'EXCEPT'])('%s : le lot et le verdict unitaire refusent ensemble un ami au compte parti', async (visibility) => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([FRI])));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility, candidateUserIds: [FRI] })).toEqual([]);
+      expect(await canUserConsumePost(prisma, record(visibility), FRI)).toBe(false);
+      expect(await canUserViewPost(prisma, record(visibility), FRI)).toBe(false);
+    });
+
+    it.each(['FRIENDS', 'EXCEPT'])('%s : le lot et le verdict unitaire refusent ensemble les amis d\'un auteur parti', async (visibility) => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([AUTHOR])));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility, candidateUserIds: [FRI, DM] })).toEqual([]);
+      expect(await canUserConsumePost(prisma, record(visibility), FRI)).toBe(false);
+      expect(await canUserConsumePost(prisma, record(visibility), DM)).toBe(false);
+    });
+
+    it('USABLE_ACCOUNT_WHERE admet un compte dont deletedAt et deactivatedAt sont ABSENTS du document', () => {
+      const where = { id: { in: [FRI] }, ...USABLE_ACCOUNT_WHERE };
+      expect(matchesMongoWhere({ id: FRI, isActive: true }, where as never)).toBe(true);
+      expect(matchesMongoWhere({ id: FRI, isActive: true, deletedAt: null, deactivatedAt: null }, where as never)).toBe(true);
+      expect(matchesMongoWhere({ id: FRI, isActive: true, deactivatedAt: NOW }, where as never)).toBe(false);
+      expect(matchesMongoWhere({ id: FRI, isActive: false }, where as never)).toBe(false);
+    });
+
     it('les cercles et Amis rendent le même verdict pour un Proche au compte parti', async () => {
       const { prisma } = world();
       prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([CLS])));

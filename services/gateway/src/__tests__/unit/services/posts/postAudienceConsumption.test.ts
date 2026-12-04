@@ -389,6 +389,7 @@ describe('canUserViewPost — branche référence', () => {
   function makeReferencePrisma(reference: unknown) {
     return {
       userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+      user: usableAccounts,
       friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       participant: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       postMention: { findUnique: jest.fn<any>().mockResolvedValue(reference) },
