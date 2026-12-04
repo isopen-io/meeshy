@@ -105,7 +105,7 @@ class DailyActivitySettingsRepositoryTest {
     }
 
     @Test
-    fun `une exclusion occupee est deja ecrite : se retente, sans revenir en arriere`() = runTest {
+    fun `une exclusion occupee est deja ecrite, se retente sans revenir en arriere`() = runTest {
         val repo = repository(setPerson = { _, _ -> refused("ACTIVITY_BUSY", 503) })
         assertThat(repo.setShared("u2", false)).isEqualTo(DailyActivityShareOutcome.BUSY)
         val down = repository(setPerson = { _, _ -> NetworkResult.Failure(ApiError("réseau")) })

@@ -153,7 +153,7 @@ class UnwellSettingsRepositoryTest {
     }
 
     @Test
-    fun `une exclusion occupee est deja ecrite : se retente, sans revenir en arriere`() = runTest {
+    fun `une exclusion occupee est deja ecrite, se retente sans revenir en arriere`() = runTest {
         val repo = repository(setPerson = { _, _ -> refused("UNWELL_BUSY", 503) })
         assertThat(repo.setShared("u2", false)).isEqualTo(UnwellShareOutcome.BUSY)
         val down = repository(setPerson = { _, _ -> NetworkResult.Failure(ApiError("réseau")) })
