@@ -53,9 +53,14 @@ const sourcesOfTree = () =>
  * Au #18318, les écrans de communauté répondent au toucher (`PRESS_FEEDBACK`) :
  * 865 sur l'arbre fusionné avec dev (c9ac33229e). Au #21530, les disques de la
  * visionneuse répondent au toucher et le menu de la vidéo est celui du chrome
- * commun : 861 sur l'arbre fusionné avec dev (b408c8d91a).
+ * commun : 861 sur l'arbre fusionné avec dev (b408c8d91a). Au #21529, les
+ * lecteurs audio lisent par l'anneau du kit, dont chaque geste répond à
+ * l'appui : 851 sur l'arbre fusionné avec dev (de3e69cd7e) ; puis les puces du
+ * plein écran audio passent au verre du kit, la bannière vocale à la pastille
+ * de vitesse partagée et le corps du mini-lecteur répond à l'appui : 846 sur
+ * l'arbre fusionné avec dev (0c05d8a863).
  */
-const PLAFOND = { mute: 861, durations: 17 } as const;
+const PLAFOND = { mute: 846, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

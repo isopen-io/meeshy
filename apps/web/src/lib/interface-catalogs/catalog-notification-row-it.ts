@@ -31,6 +31,7 @@ const itNotificationRow = {
   'notifications.banner.play': 'Riproduci',
   'notifications.banner.pause': 'Metti in pausa',
   'notifications.banner.speed': 'Velocità di riproduzione',
+  'notifications.banner.position': 'Posizione di riproduzione',
   'notifications.preview.label': 'Anteprima della conversazione',
   'notifications.preview.close': 'Chiudi l’anteprima',
   'notifications.preview.open': 'Apri la conversazione',
