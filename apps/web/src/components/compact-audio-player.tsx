@@ -4,13 +4,13 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import type { MediaCoordinator } from '@/lib/view/media-coordinator';
-import { waveformOf } from '@/lib/view/message';
+import { waveformOf } from '@/lib/view/voice-wave';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { useElementPlayback } from '@/lib/view/use-element-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
-import { AudioSpeedPill } from './audio-speed-pill';
+import { AudioSpeedSlot } from './audio-speed-slot';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 
 const WAVE_BARS = 32;
@@ -126,11 +126,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         ))}
         <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} {...(counterStroke === undefined ? {} : { stroke: counterStroke })} />
       </span>
-      {showsSpeed && (isPlaying || position > 0 || rate !== 1) ? (
-        <span className="grid shrink-0 place-items-center" style={{ height: DIAL }}>
-          <AudioSpeedPill rate={rate} onRate={setRate} language={language} />
-        </span>
-      ) : null}
+      {showsSpeed ? <AudioSpeedSlot shown={isPlaying || position > 0 || rate !== 1} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
     </div>
   );
 }

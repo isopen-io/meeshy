@@ -9,8 +9,8 @@ import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
 /**
  * LES PIÈCES DE LA BULLE AUDIO — le nom du fichier (tronqué au milieu, masqué
  * pour un vocal enregistré), le titre d'un audio qui n'est pas un vocal
- * (#21179 : fichier, talkie, messagerie), la barre de lecture d'un fichier
- * audio, et la zone « Transcrire », qui
+ * (#21179 : fichier, talkie, messagerie), le rail neutre d'un fichier audio
+ * (l'anneau dit seul l'avancement, #21529), et la zone « Transcrire », qui
  * demande la transcription à la demande (`useAudioOnDemand`) avec son état en
  * cours et son échec. Extraites de `attachment-blocks.tsx` pour le garder
  * sous budget.
@@ -61,12 +61,8 @@ export function VoiceKindHeading({
   );
 }
 
-export function VoiceProgressBar({ fraction }: { readonly fraction: number }) {
-  return (
-    <span data-voice-progress className="relative block h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }}>
-      <span data-voice-progress-fill className="voice-progress-fill absolute inset-0 block rounded-full" style={{ transform: `scaleX(${Math.min(1, Math.max(0, fraction))})`, backgroundColor: 'currentColor' }} />
-    </span>
-  );
+export function VoiceRail() {
+  return <span data-voice-progress aria-hidden="true" className="block h-1 w-full rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }} />;
 }
 
 export function VoiceTranscribeZone({

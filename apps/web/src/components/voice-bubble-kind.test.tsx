@@ -50,6 +50,14 @@ describe('un audio dit ce qu’il est avant qu’on l’écoute (#21179)', () =>
     expect(markup).not.toContain('data-voice-wave');
   });
 
+  test('un fichier audio dit son avancement une fois : l’anneau ; le rail reste neutre et porte le temps à contour', () => {
+    const markup = html(audio({ audioKind: 'file', originalName: 'cours.mp3', duration: 75_000 }));
+    expect(markup).not.toContain('data-voice-progress-fill');
+    expect(markup).toMatch(/data-voice-progress[\s\S]*kit-wave-counter[^>]*data-voice-time[^>]*>1:15</);
+    expect(markup.match(/data-voice-time/g)?.length).toBe(1);
+    expect(markup.match(/>1:15</g)?.length).toBe(1);
+  });
+
   test('au repos, ni fichier audio ni vocal ne montre la vitesse : elle vient avec l’écoute', () => {
     expect(html(audio({ audioKind: 'file', originalName: 'cours.mp3' }))).not.toContain('data-audio-speed');
     expect(html(audio({ audioKind: 'voice' }))).not.toContain('data-audio-speed');

@@ -254,6 +254,49 @@ describe('les deux zones sont EXCLUSIVES (#8320)', () => {
     expect(resting).not.toBe('0:07');
   });
 
+  test('pendant que le fichier charge, l’anneau balaie et la capsule se dit occupée (#21529)', async () => {
+    const el = mountQuote(() => {});
+    const play = el.querySelector<HTMLButtonElement>('[data-quote-play]')!;
+    const audio = el.querySelector('audio')!;
+    audio.play = () => {
+      Object.defineProperty(audio, 'paused', { value: false, configurable: true });
+      audio.dispatchEvent(new Event('play'));
+      return Promise.resolve();
+    };
+    expect(play.hasAttribute('aria-busy')).toBe(false);
+    await act(async () => {
+      play.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+      audio.dispatchEvent(new Event('waiting'));
+    });
+    expect(play.querySelector('[data-kit-play-ring-sweep]')).not.toBeNull();
+    expect(play.getAttribute('aria-busy')).toBe('true');
+    await act(async () => {
+      audio.dispatchEvent(new Event('playing'));
+    });
+    expect(play.querySelector('[data-kit-play-ring-sweep]')).toBeNull();
+    expect(play.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  test('la capsule dit l’avancement dans son nom dès que l’écoute a avancé (#21529)', async () => {
+    const el = mountQuote(() => {});
+    const play = el.querySelector<HTMLButtonElement>('[data-quote-play]')!;
+    const audio = el.querySelector('audio')!;
+    stubAudio(audio);
+    Object.defineProperty(audio, 'duration', { value: 20, configurable: true });
+    Object.defineProperty(audio, 'currentTime', { value: 0, configurable: true, writable: true });
+    expect(play.getAttribute('aria-label')).toBe('Écouter le message cité');
+    await act(async () => {
+      play.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      audio.currentTime = 10;
+      audio.dispatchEvent(new Event('timeupdate'));
+    });
+    expect(play.getAttribute('aria-label')).toMatch(/^Mettre en pause le message cité, 50\s?%$/);
+  });
+
   test('dans ma bulle, le contour de la durée prend la couleur de la bulle : l’encre claire reste lisible (#21529)', () => {
     container = document.createElement('div');
     document.body.appendChild(container);

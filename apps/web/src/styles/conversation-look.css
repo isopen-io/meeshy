@@ -71,12 +71,6 @@
   font-weight: 800;
 }
 
-.voice-progress-fill {
-  transform-origin: left center;
-}
-[dir='rtl'] .voice-progress-fill {
-  transform-origin: right center;
-}
 .voice-card {
   --kit-wave-counter-stroke: var(--ios-surface-card);
 }

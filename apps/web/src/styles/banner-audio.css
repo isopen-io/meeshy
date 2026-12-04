@@ -1,7 +1,0 @@
-.banner-audio-played {
-  transform-origin: left center;
-}
-
-[dir='rtl'] .banner-audio-played {
-  transform-origin: right center;
-}

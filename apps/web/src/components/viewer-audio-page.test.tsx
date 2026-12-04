@@ -218,6 +218,28 @@ describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', (
     expect(ring?.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
   });
 
+  test('une pièce seule ne garde aucune place pour le compteur de pages (#21529)', async () => {
+    await openViewer([voice()]);
+    expect(page()?.querySelector('[data-viewer-audio-counter]')).toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-wave]')?.parentElement?.previousElementSibling).toBeNull();
+  });
+
+  test('les langues sont des puces du verre du kit : 44 px, pressées quand elles jouent, teintées à l’accent (#21529)', async () => {
+    await openViewer([voice()]);
+    const chips = [...(page()?.querySelectorAll<HTMLButtonElement>('[data-viewer-audio-language]') ?? [])];
+    expect(chips.length).toBeGreaterThan(1);
+    for (const chip of chips) {
+      expect(chip.tagName).toBe('BUTTON');
+      expect(chip.hasAttribute('data-glass-tone')).toBe(true);
+      expect(chip.className).toContain('glass-touch');
+      expect(chip.className).toContain('min-h-11');
+      expect(chip.style.backgroundColor).toBe('');
+    }
+    const playing = chips.find((chip) => chip.getAttribute('aria-pressed') === 'true');
+    expect(playing?.getAttribute('data-glass-tint')).toBe('accent');
+    expect(chips.find((chip) => chip.getAttribute('aria-pressed') === 'false')?.hasAttribute('data-glass-tint')).toBe(false);
+  });
+
   test('la vitesse est une pastille qui avance d’un palier par toucher, dans la rangée de transport', async () => {
     await openViewer([voice()]);
     const pills = (): readonly HTMLButtonElement[] => [...(page()?.querySelectorAll<HTMLButtonElement>('[data-viewer-audio-speed]') ?? [])];

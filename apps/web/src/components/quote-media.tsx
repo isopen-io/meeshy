@@ -11,6 +11,7 @@ import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 
 import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { meeshyProgressRingPercentText } from './kit/meeshy-progress-ring-recipe';
 
 const QuoteMediaViewer = lazy(() => import('./quote-media-viewer'));
 
@@ -99,9 +100,9 @@ const QUOTE_AUDIO_TARGET_PX = 44;
 /**
  * L'APERÇU COMPACT D'UN VOCAL CITÉ (#8233, miroir `QuotedAudioPreview` iOS) —
  * une capsule : lecture, onde (déterministe par pièce, `waveformOf`, la même
- * que la bulle du vocal), durée. Le web n'a pas de lecteur audio plein
- * écran : la capsule LIT le vocal depuis la citation, sur le coordinateur
- * partagé (un seul média joue à la fois).
+ * que la bulle du vocal), durée. La capsule LIT le vocal depuis la citation,
+ * sur le coordinateur partagé (un seul média joue à la fois) ; le plein écran
+ * s'ouvre depuis la bulle du vocal, où mène le reste de la citation.
  *
  * #8320 (directive porteur du 2026-09-27) — la zone lecture joue SUR PLACE,
  * un second toucher met en pause, et elle n'ouvre rien : le reste de la
@@ -127,7 +128,7 @@ export function QuoteAudioPreview({
   readonly isMine: boolean;
 }) {
   const attachment = media.openable;
-  const { status, progress, toggle, bind } = useMediaPlayback({ attachmentId: `quote:${citingId}:${attachment.id}` });
+  const { status, progress, toggle, bind, buffering } = useMediaPlayback({ attachmentId: `quote:${citingId}:${attachment.id}` });
   const [element, setElement] = useState<HTMLMediaElement | null>(null);
   const bindAudio = useCallback(
     (next: HTMLAudioElement | null) => {
@@ -139,6 +140,9 @@ export function QuoteAudioPreview({
   const waves = useMemo(() => waveformOf(attachment, WAVE_BARS), [attachment]);
   const isPlaying = status === 'playing';
   const language = currentInterfaceLanguage();
+  const isWaiting = buffering && isPlaying;
+  const action = translate(language, isPlaying ? 'quote.audio.pause' : 'quote.audio.listen');
+  const percent = Math.round(progress * 100);
   const ink = isMine ? 'var(--color-ios-on-brand)' : 'var(--accent)';
 
   return (
@@ -160,8 +164,9 @@ export function QuoteAudioPreview({
           event.stopPropagation();
           toggle();
         }}
-        aria-label={translate(language, isPlaying ? 'quote.audio.pause' : 'quote.audio.listen')}
+        aria-label={percent > 0 ? `${action}, ${meeshyProgressRingPercentText(percent, language)}` : action}
         aria-pressed={isPlaying}
+        {...(isWaiting ? { 'aria-busy': 'true' as const } : {})}
         className="btn-press flex items-end gap-1.5 rounded-full px-1.5 pb-0.5"
         style={{
           width: QUOTED_CARD_WIDTH,
@@ -176,6 +181,7 @@ export function QuoteAudioPreview({
           progress={progress}
           fallbackDuration={(attachment.duration ?? 0) / 1000}
           size="compact"
+          phase={isWaiting ? 'buffering' : 'ready'}
           {...(isMine ? { surface: 'ink' as const } : {})}
           tint={ink}
           toggleLabel=""

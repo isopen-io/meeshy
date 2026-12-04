@@ -24,7 +24,7 @@ import { takeVideoHandoff } from '@/lib/view/video-handoff';
 import { AudioSpeedPill } from './audio-speed-pill';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
-import { OnDemandNotice, TranscribeAction, TranslateOffers } from './viewer-audio-tools';
+import { OnDemandNotice, TranscribeAction, TranslateOffers, ViewerAudioChip } from './viewer-audio-tools';
 
 /**
  * LA PAGE AUDIO DE LA VISIONNEUSE (#8333) — miroir d'`AudioFullscreenPage`
@@ -85,12 +85,6 @@ const contain = (event: SyntheticEvent): void => event.stopPropagation();
 const containKeys = (event: ReactKeyboardEvent): void => {
   if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
 };
-
-const pillStyle = (selected: boolean): CSSProperties => ({
-  minHeight: 44,
-  backgroundColor: selected ? 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 70%, transparent)' : 'color-mix(in srgb, var(--color-on-media) 10%, transparent)',
-  opacity: selected ? 1 : 0.8,
-});
 
 export default function ViewerAudioPage({
   attachment: received,
@@ -290,13 +284,13 @@ export default function ViewerAudioPage({
       />
 
       <div className="flex w-full flex-1 flex-col justify-center gap-5" style={{ maxWidth: COLUMN_MAX_PX }}>
-        <div className="flex items-center justify-center gap-2 text-mini tabular-nums opacity-70">
-          {pageCount > 1 ? (
+        {pageCount > 1 ? (
+          <div className="flex items-center justify-center gap-2 text-mini tabular-nums opacity-70">
             <span data-viewer-audio-counter className="rounded-full bg-scrim px-3 py-1 font-semibold">
               {pageIndex + 1} / {pageCount}
             </span>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-1" onClick={contain} onKeyDown={containKeys}>
           <div
@@ -433,19 +427,10 @@ export default function ViewerAudioPage({
             onKeyDown={containKeys}
           >
             {versions.map((code) => (
-              <button
-                key={code}
-                type="button"
-                lang={code}
-                data-viewer-audio-language={code}
-                aria-pressed={code === track.language}
-                className="flex items-center gap-1 rounded-full px-3 text-mini font-semibold"
-                style={pillStyle(code === track.language)}
-                onClick={() => listenIn(code)}
-              >
+              <ViewerAudioChip key={code} lang={code} data-viewer-audio-language={code} aria-pressed={code === track.language} selected={code === track.language} onClick={() => listenIn(code)}>
                 <span aria-hidden>{flag(code)}</span>
                 <span>{spokenLanguageName(code)}</span>
-              </button>
+              </ViewerAudioChip>
             ))}
           </div>
         ) : null}

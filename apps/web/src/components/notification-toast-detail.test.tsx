@@ -87,15 +87,16 @@ describe('la bannière in-app montre le détail par type', () => {
     );
     expect(html).toContain('data-banner-audio');
     expect(html).toContain('aria-label="Écouter"');
-    expect(html).toContain('aria-label="Vitesse de lecture, 1×"');
+    expect(html).not.toContain('data-audio-speed=');
+    expect(html).toContain('data-speed-slot="resting"');
     expect(html).toMatch(/role="slider"[^>]*aria-label="Position de lecture"/);
     expect(html).toMatch(/aria-valuetext="0:00 \/ 0:12"/);
     expect(html).toMatch(/data-kit-play-ring[\s\S]*role="progressbar"[\s\S]*<button[^>]*data-banner-audio-toggle/);
     expect(html).toMatch(/<span[^>]*data-kit-play-ring-percent[^>]*>0/);
-    expect(html).not.toContain('>0:00<');
-    expect(html).not.toContain('>0:12<');
-    expect(html).toMatch(/data-banner-audio-played[^>]*transform:scaleX\(0\)/);
-    expect(html).not.toMatch(/data-banner-audio-played[^>]*width:\d/);
+    expect(html).not.toContain('data-banner-audio-played');
+    expect(html).not.toContain('data-banner-audio-knob');
+    expect(html).toMatch(/data-banner-audio-wave[\s\S]*kit-wave-counter[^>]*>0:12</);
+    expect(html.match(/>0:12</g)?.length).toBe(html.match(/data-banner-audio-wave/g)?.length);
   });
 });
 

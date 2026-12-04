@@ -93,7 +93,7 @@ describe('CommentRow — les médias joints (#9167)', () => {
     expect(player?.querySelector('[role="slider"] .kit-wave-counter')).not.toBeNull();
   });
 
-  test('toucher le pourcentage d’un son ouvre le plein écran, à la seconde écoutée, lecture en pause (#21529)', async () => {
+  test('toucher le pourcentage d’un son met en pause et ouvre le plein écran, qui reprend la seconde confiée (#21529)', async () => {
     const { takeVideoHandoff } = await import('@/lib/view/video-handoff');
     const el = await mount(comment({ content: '', media: [{ id: 'pm-son', mimeType: 'audio/webm', fileUrl: 'https://cdn.meeshy.me/c/voix.webm', duration: 40_000 }] }));
     const audio = el.querySelector('[data-comment-media] audio') as HTMLAudioElement;
@@ -108,7 +108,14 @@ describe('CommentRow — les médias joints (#9167)', () => {
     expect(percent.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
     act(() => percent.click());
     expect(pauses).toBe(1);
-    expect(takeVideoHandoff('pm-son')).toBe(12_000);
+    const page = (): Element | null => document.body.querySelector('[data-viewer-audio="pm-son"]');
+    for (let attempt = 0; attempt < 60 && page() === null; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    expect(page()).not.toBeNull();
+    expect(takeVideoHandoff('pm-son')).toBeNull();
   });
 
   test('un GIF reste une image : il s’anime tel quel (#9318)', async () => {

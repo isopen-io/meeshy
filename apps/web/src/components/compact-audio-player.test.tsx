@@ -86,17 +86,34 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
     act(() => percent.click());
     expect(opened).toEqual([1]);
     expect(container.querySelector('[data-audio-speed]')).toBeNull();
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('resting');
     await act(async () => {
       (container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement).click();
       await Promise.resolve();
     });
     const speed = container.querySelector('[data-audio-speed]') as HTMLButtonElement;
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('shown');
     await act(async () => {
       speed.click();
       audio.dispatchEvent(new Event('ratechange'));
     });
     expect(audio.playbackRate).toBeGreaterThan(1);
     expect(container.querySelector('[data-audio-speed]')?.getAttribute('aria-label')).toContain(String(audio.playbackRate).replace('.', ','));
+  });
+
+  test('ouvrir le plein écran met en pause et confie la seconde écoutée', async () => {
+    const { takeVideoHandoff } = await import('@/lib/view/video-handoff');
+    const opened: number[] = [];
+    const { container, audio, calls } = await player({ onExpand: () => opened.push(1), handOffId: 'piece-1' });
+    await act(async () => {
+      (container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    audio.currentTime = 12;
+    act(() => (container.querySelector('[data-kit-play-ring-percent]') as HTMLButtonElement).click());
+    expect(calls.pauses).toBe(1);
+    expect(opened).toEqual([1]);
+    expect(takeVideoHandoff('piece-1')).toBe(12_000);
   });
 
   test('sans vitesse demandée, aucune pastille ; l’attente se dit sur l’anneau', async () => {

@@ -45,9 +45,9 @@ import { TRANSCRIPT_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
 import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
-import { AudioSpeedPill } from './audio-speed-pill';
+import { AudioSpeedSlot } from './audio-speed-slot';
 import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
-import { VoiceFileName, VoiceKindHeading, VoiceProgressBar, VoiceTranscribeZone } from './voice-bubble-parts';
+import { VoiceFileName, VoiceKindHeading, VoiceRail, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 
@@ -405,34 +405,23 @@ function VoiceAttachment({
           }}
         >
           {presentation.track === 'progress' ? (
-            <VoiceProgressBar fraction={tintFraction} />
+            <VoiceRail />
           ) : (
-            <>
-              {waves.map((h, i) => (
-                <span
-                  key={i}
-                  className="flex-1 rounded-full"
-                  style={{
-                    height: `${Math.max(12, h * 2.2)}%`,
-                    backgroundColor: 'currentColor',
-                    opacity: i / waves.length < tintFraction ? 1 : 0.45,
-                  }}
-                />
-              ))}
-              <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
-            </>
+            waves.map((h, i) => (
+              <span
+                key={i}
+                className="flex-1 rounded-full"
+                style={{
+                  height: `${Math.max(12, h * 2.2)}%`,
+                  backgroundColor: 'currentColor',
+                  opacity: i / waves.length < tintFraction ? 1 : 0.45,
+                }}
+              />
+            ))
           )}
+          <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
         </span>
-        {presentation.track === 'progress' ? (
-          <span data-voice-time className="grid h-11 shrink-0 place-items-center text-time tabular-nums">
-            {formatAudioTime(status === 'playing' || status === 'paused' ? position : seconds)}
-          </span>
-        ) : null}
-        {status === 'playing' || status === 'paused' || rate !== 1 ? (
-          <span className="grid h-11 shrink-0 place-items-center">
-            <AudioSpeedPill rate={rate} onRate={setRate} language={uiLanguage} />
-          </span>
-        ) : null}
+        <AudioSpeedSlot shown={status === 'playing' || status === 'paused' || rate !== 1} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
