@@ -429,9 +429,11 @@ function VoiceAttachment({
             {formatAudioTime(status === 'playing' || status === 'paused' ? position : seconds)}
           </span>
         ) : null}
-        <span className="grid h-11 shrink-0 place-items-center">
-          <AudioSpeedPill rate={rate} onRate={setRate} language={uiLanguage} />
-        </span>
+        {status === 'playing' || status === 'paused' || rate !== 1 ? (
+          <span className="grid h-11 shrink-0 place-items-center">
+            <AudioSpeedPill rate={rate} onRate={setRate} language={uiLanguage} />
+          </span>
+        ) : null}
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}

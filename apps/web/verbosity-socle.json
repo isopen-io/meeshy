@@ -105,8 +105,8 @@
       "firstScreen": 29
     },
     "c-conversation": {
-      "total": 136,
-      "firstScreen": 103
+      "total": 137,
+      "firstScreen": 104
     },
     "calls": {
       "total": 79,
@@ -354,6 +354,7 @@
     }
   },
   "releves": {
+    "c-conversation": {"de": {"total": 136, "firstScreen": 103}, "a": {"total": 137, "firstScreen": 104}, "motif": "L'avant-épure ne portait ni le pourcentage d'avancement d'un vocal (« 0 % » à 12 h de l'anneau, le geste qui ouvre le plein écran), ni la citation d'un média sur une ligne (#18392, dont le budget dépassait déjà ce plafond d'un mot au premier écran) : deux repères, pas un retour du bavardage", "issue": 21529},
     "login": {
       "de": {
         "total": 37,

@@ -635,10 +635,12 @@ describe('Attachments — le vocal RAPPORTE sa consommation (#7225)', () => {
     Object.defineProperty(audio, 'duration', { value: 12, configurable: true });
     Object.defineProperty(audio, 'currentTime', { value: 11.9, configurable: true, writable: true });
 
+    expect(container.querySelector('[data-audio-speed]')).toBeNull();
     await act(async () => {
       (container.querySelector('button[aria-label="Lire l’audio"]') as HTMLButtonElement).click();
       await new Promise((resolve) => setTimeout(resolve, 40));
     });
+    expect(container.querySelector('[data-audio-speed]')).not.toBeNull();
 
     const active = [...container.querySelectorAll<HTMLElement>('[data-karaoke="active"]')];
     expect(active).toHaveLength(1);

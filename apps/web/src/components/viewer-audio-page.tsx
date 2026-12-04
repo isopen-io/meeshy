@@ -366,7 +366,7 @@ export default function ViewerAudioPage({
             fallbackDuration={totalSeconds}
             phase={waiting && isPlaying ? 'buffering' : 'ready'}
             size="large"
-            surface="glass"
+            surface="frosted"
             toggleLabel={translate(language, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
             progressLabel={translate(language, 'media.audio.position')}
             onToggle={toggle}

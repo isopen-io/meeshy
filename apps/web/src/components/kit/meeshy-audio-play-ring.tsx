@@ -135,7 +135,7 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
       <span className="kit-play-ring__disc" data-kit-play-ring-toggle="" data-surface={surface} {...toggleData}>
         <Glyph isPlaying={isPlaying} morphs={morphs} />
       </span>
-    ) : surface === 'glass' ? (
+    ) : surface === 'frosted' ? (
       <MeeshyGlassButton
         label={toggleLabel}
         glyph={<Glyph isPlaying={isPlaying} morphs={morphs} />}

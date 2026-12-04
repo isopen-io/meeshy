@@ -118,7 +118,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         ))}
         <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} />
       </span>
-      {showsSpeed ? (
+      {showsSpeed && (isPlaying || position > 0 || rate !== 1) ? (
         <span className="grid shrink-0 place-items-center" style={{ height: DIAL }}>
           <AudioSpeedPill rate={rate} onRate={setRate} language={language} />
         </span>

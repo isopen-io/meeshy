@@ -50,8 +50,9 @@ describe('un audio dit ce qu’il est avant qu’on l’écoute (#21179)', () =>
     expect(markup).not.toContain('data-voice-wave');
   });
 
-  test('un fichier audio garde sa vitesse de lecture', () => {
-    expect(html(audio({ audioKind: 'file', originalName: 'cours.mp3' }))).toContain('aria-label="Vitesse de lecture, 1×"');
+  test('au repos, ni fichier audio ni vocal ne montre la vitesse : elle vient avec l’écoute', () => {
+    expect(html(audio({ audioKind: 'file', originalName: 'cours.mp3' }))).not.toContain('data-audio-speed');
+    expect(html(audio({ audioKind: 'voice' }))).not.toContain('data-audio-speed');
   });
 
   test('un fichier de deux heures dit sa durée en heures', () => {

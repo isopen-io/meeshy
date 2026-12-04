@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 
 export type MeeshyAudioPlayRingSize = 'compact' | 'row' | 'large';
-export type MeeshyAudioPlayRingSurface = 'tint' | 'ink' | 'glass';
+export type MeeshyAudioPlayRingSurface = 'tint' | 'ink' | 'frosted';
 export type MeeshyAudioPlayRingPhase = 'ready' | 'buffering';
 
 export const MEESHY_AUDIO_PLAY_RING = {

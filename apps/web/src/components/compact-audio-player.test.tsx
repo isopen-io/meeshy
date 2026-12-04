@@ -85,6 +85,11 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
     expect(percent.tagName).toBe('BUTTON');
     act(() => percent.click());
     expect(opened).toEqual([1]);
+    expect(container.querySelector('[data-audio-speed]')).toBeNull();
+    await act(async () => {
+      (container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
     const speed = container.querySelector('[data-audio-speed]') as HTMLButtonElement;
     await act(async () => {
       speed.click();
