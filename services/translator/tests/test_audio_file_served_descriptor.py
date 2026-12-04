@@ -5,7 +5,6 @@ symbolique, un lien dur, un fichier spécial ou une plateforme sans `O_NOFOLLOW`
 rendent le même 404 qu'un fichier absent, et aucun descripteur ne fuit.
 """
 
-import asyncio
 import os
 import sys
 
@@ -142,12 +141,12 @@ class TestNoDescriptorLeaks:
             client.get(f"/v1/audio/{name}")
         assert _open_fds() == before
 
-    def test_when_the_client_disconnects_mid_body(self, tmp_path, monkeypatch):
+    async def test_when_the_client_disconnects_mid_body(self, tmp_path, monkeypatch):
         app, output_dir = _app(tmp_path, monkeypatch)
         (output_dir / "translated" / "cut_fr.mp3").write_bytes(os.urandom(1_000_000))
         before = _open_fds()
         for _ in range(5):
-            asyncio.run(_get_and_disconnect(app, "/v1/audio/cut_fr.mp3"))
+            await _get_and_disconnect(app, "/v1/audio/cut_fr.mp3")
         assert _open_fds() == before
 
 
