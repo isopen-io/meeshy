@@ -1298,3 +1298,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - iOS : `APIPost.communityId` (SDK, `decodeIfPresent`) ; `CommunityPostsViewModel` rejoint la feed room et admet l'arrivée (mêmes filtres), réconciliée par `cmid`, persistée. Le socket est injecté par `CommunityPostsTab` (règle maison `viewmodel-shared`).
 - Témoins : `communityScopedEmissions.test.ts` (+4, 2 rouges prouvés avant le code), `feed-realtime.test.ts` (+5, 3 rouges prouvés), `CommunityPostsViewModelTests.swift` (+3, prouvés par la CI iOS).
 - Limite écrite : un j'aime ou un commentaire sur une publication PUBLIC d'une communauté ne relit pas sa communauté et ne part qu'aux amis de l'auteur.
+
+## 2026-12-04 — réveil 13:01 UTC (troisième fil)
+
+- Début du run : aucune PR de la routine ouverte. Ce run avait écrit #20683 (publication en direct, web + témoin passerelle) sans l'avoir poussé quand un run parallèle l'a réservé (`claude/communautes-publication-en-direct`, 13:04) : cédé, travail local jeté. #19343 était réservé par deux autres branches.
+- Lot : #18318, constat N6 (état pressé), web seul. `PRESS_FEEDBACK` (`apps/web/src/lib/view/press-feedback.ts`) : échelle 0,97 sur `transform` en 100 ms ; sous « Réduire les animations », ni échelle ni transition, un voile d'opacité. Posé sur les 33 boutons et liens sans réponse au toucher de 12 fichiers (liste, bande de recherche, détail, onglets, adhésion, membres, invitation, création, réglages, publications, lien).
+- Garde : `apps/web/src/routes/community-press-feedback.test.ts`, inventaire AST de tout `<button>`, `<Link>`, `<a>` des écrans de communauté (rouge prouvé : 33 sites avant le code). Elle ne juge pas l'amplitude.
+- Reste de #18318 (issue ouverte) : N3 (retour par l'historique), N5 (invitation en route ou décision D-n), les M1 (fondus de la feuille, des confirmations, du panneau des gestes d'un membre, des lignes retirées, des pastilles de création, des messages d'état, des onglets).
+- Prochain lot recommandé : la suite de #18318 (N3 puis les fondus du détail), ou #21108 sur staging.
