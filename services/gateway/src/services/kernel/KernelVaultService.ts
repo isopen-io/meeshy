@@ -771,7 +771,7 @@ export class KernelVaultService {
       where: { vaultId: session.vaultId, category, state: 'COMMITTED', epoch: session.epoch, ...(cursor ? { id: { lt: cursor } } : {}) },
       orderBy: { id: 'desc' },
       take: limit + 1,
-      select: { id: true, category: true, cipherSize: true, partCount: true, encryptedManifest: true, wrappedDek: true, createdAt: true },
+      select: { id: true, clientItemId: true, category: true, cipherSize: true, partCount: true, encryptedManifest: true, wrappedDek: true, createdAt: true },
     });
     const hasMore = rows.length > limit;
     const items = rows.slice(0, limit);
