@@ -44,8 +44,8 @@ export const activityDayVerdict = (
   return days.includes(params.day) ? 'accepted' : 'wrong-day';
 };
 
-/** L'instant UTC de minuit local qui TERMINE `day` dans ce fuseau (passage d'heure compris). */
-const midnightAfter = (day: string, timeZone: string): number => {
+/** L'instant UTC de minuit local qui TERMINE `day` dans ce fuseau (passage d'heure compris). Lu aussi par « ce soir » (#18743). */
+export const midnightAfter = (day: string, timeZone: string): number => {
   const [year, month, date] = day.split('-').map(Number);
   const guess = Date.UTC(year ?? 1970, (month ?? 1) - 1, (date ?? 1) + 1);
   const first = guess - (timeZoneOffsetMinutes(timeZone, new Date(guess)) ?? 0) * MINUTE_MS;
