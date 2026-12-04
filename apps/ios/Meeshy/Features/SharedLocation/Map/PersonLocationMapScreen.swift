@@ -234,7 +234,7 @@ struct PersonLocationMapScreen: View {
                 .padding(.horizontal, MeeshySpacing.lg)
                 .padding(.bottom, MeeshySpacing.lg)
         } else {
-            let shareMine = MeeshyStateBlockAction(title: LocationMapCopy.shareMine, systemImage: "mappin.and.ellipse") {
+            let shareMine = MeeshyStateBlockAction(title: LocationMapCopy.shareMine, systemImage: MeeshySymbol.pin) {
                 sharesMine = true
             }
             MeeshyStateBlock(

@@ -419,7 +419,7 @@ extension ConversationView {
                 )
 
             VStack(spacing: 1) {
-                Image(systemName: "mappin.circle.fill")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     // Doctrine 86i : glyphe décoratif borné par la vignette fixe 40×40 → figé + masqué.
                     .font(.system(size: 18))
                     .foregroundStyle(MeeshyColors.success, MeeshyColors.success.opacity(MeeshyOpacity.light))

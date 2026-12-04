@@ -137,7 +137,7 @@ nonisolated enum ComposerSceneFriseMetrics {
         case .image: return "photo"
         case .video: return "video.fill"
         case .audio: return "waveform"
-        case .place: return "mappin.and.ellipse"
+        case .place: return MeeshySymbol.pin
         }
     }
 

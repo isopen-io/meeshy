@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import MeeshyUI
 
 /// LES COMPOSANTS REBONDISSENT EN APPARAISSANT ET EN DISPARAISSANT.

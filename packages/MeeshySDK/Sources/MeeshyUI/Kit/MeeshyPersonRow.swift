@@ -138,7 +138,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
             if recipe.isAvatarGhost {
                 Circle()
                     .strokeBorder(MeeshyColors.textMuted(isDark: isDark), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    .overlay(Image(systemName: ghostGlyph).font(MeeshyKitFont.exact(recipe.avatarSize * 0.4))
+                    .overlay(Image(meeshySymbol: ghostGlyph).font(MeeshyKitFont.exact(recipe.avatarSize * 0.4))
                         .foregroundStyle(MeeshyColors.textMuted(isDark: isDark)))
             } else {
                 avatar.opacity(recipe.avatarOpacity)
@@ -152,7 +152,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
     private func subtitleLine(_ subtitle: String, recipe: MeeshyPersonRowRecipe, isDark: Bool) -> some View {
         HStack(spacing: 5) {
             if let subtitleImage {
-                Image(systemName: subtitleImage)
+                Image(meeshySymbol: subtitleImage)
                     .font(MeeshyFont.relative(CGFloat(recipe.subtitleFontSize)))
                     .accessibilityHidden(true)
             }
@@ -170,7 +170,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
                 .foregroundStyle(recipe.isMutedText ? MeeshyColors.textMuted(isDark: isDark) : MeeshyColors.textPrimary(isDark: isDark))
                 .lineLimit(1)
             if let levelImage {
-                Image(systemName: levelImage)
+                Image(meeshySymbol: levelImage)
                     .font(MeeshyKitFont.exact(recipe.titleAccessorySize * 0.8))
                     .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
                     .frame(width: CGFloat(recipe.titleAccessorySize), height: CGFloat(recipe.titleAccessorySize))
@@ -202,7 +202,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
     private func selectionMark(recipe: MeeshyPersonRowRecipe) -> some View {
         if let shape = recipe.selectionShape {
             let on = recipe.isSelected
-            Image(systemName: shape == .check ? (on ? "checkmark.circle.fill" : "circle") : (on ? "largecircle.fill.circle" : "circle"))
+            Image(meeshySymbol: shape == .check ? (on ? "checkmark.circle.fill" : "circle") : (on ? "largecircle.fill.circle" : "circle"))
                 .font(MeeshyKitFont.exact(22))
                 .foregroundStyle(on ? Color.accentColor : MeeshyColors.textMuted(isDark: colorScheme == .dark))
                 .accessibilityHidden(true)

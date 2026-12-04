@@ -176,7 +176,7 @@ struct ComposerLabeledRailRow: View {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Image(systemName: symbol)
+            Image(meeshySymbol: symbol)
                 .font(.body.weight(.semibold))
                 .frame(width: 22)
                 .accessibilityHidden(true)

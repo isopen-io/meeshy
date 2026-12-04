@@ -513,7 +513,7 @@ public struct ConversationScrollControlsView: View {
         } else if let label = unreadAttachmentTypeLabel {
             HStack(spacing: MeeshySpacing.xs) {
                 if let symbol = unreadAttachmentSymbol {
-                    Image(systemName: symbol)
+                    Image(meeshySymbol: symbol)
                         .meeshyScaledFont(MeeshyIconSize.xxs, weight: .semibold)
                 }
                 Text(label)

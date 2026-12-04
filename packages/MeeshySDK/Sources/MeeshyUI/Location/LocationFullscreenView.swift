@@ -85,7 +85,7 @@ public struct LocationFullscreenView: View {
             }
 
             HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: "mappin.and.ellipse")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     .meeshyScaledFont(MeeshyIconSize.md, weight: .medium)
                     .foregroundStyle(Color(hex: accentColor))
 
