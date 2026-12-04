@@ -67,9 +67,11 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  translate: -50% 0;
   opacity: 0;
-  transform: translateY(4px);
+  /* Le centrage vit DANS `transform` : `translate` posé à côté d'un `transform`
+     dans la même règle est retiré par le minifieur, et la bulle partait du
+     bord de la pastille. */
+  transform: translate(-50%, 4px);
   transition:
     opacity var(--motion-reduced-duration) var(--motion-reduced),
     transform var(--motion-reduced-duration) var(--motion-reduced);
@@ -77,7 +79,7 @@
 
 .media-transport-scrub[data-shown='true'] {
   opacity: 1;
-  transform: none;
+  transform: translate(-50%, 0);
 }
 
 /**

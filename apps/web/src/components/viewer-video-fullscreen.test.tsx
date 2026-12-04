@@ -134,6 +134,28 @@ describe('La page vidéo — appui long', () => {
   });
 });
 
+describe('La page vidéo — appui long en plein cadre', () => {
+  const hold = async (frame: HTMLElement): Promise<void> => {
+    fire(frame, pointer('pointerdown'));
+    await wait(560);
+    fire(frame, pointer('pointerup'));
+  };
+
+  test('un second appui long relance la lecture sans quitter le plein cadre, un troisième la remet en pause', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const frame = frameOf(dialog);
+    await hold(frame);
+    expect(playing(dialog)).toBe(false);
+    await hold(frame);
+    expect(playing(dialog)).toBe(true);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('hidden');
+    expect(dialog.querySelector('[data-viewer-paused-badge]')).toBeNull();
+    await hold(frame);
+    expect(playing(dialog)).toBe(false);
+    expect(dialog.querySelector('[data-viewer-paused-badge]')).not.toBeNull();
+  });
+});
+
 describe('La page vidéo — tampon', () => {
   test("une lecture qui attend ses données montre l'anneau du kit et garde le bouton central", async () => {
     const dialog = await mount([clip('v')]);
@@ -195,6 +217,18 @@ describe('La page vidéo — double tap latéral', () => {
     expect(video.currentTime).toBe(30);
     expect(cues).toEqual(['light']);
     expect(dialog.querySelector('[data-viewer-seek-pulse="forward"]')).not.toBeNull();
+    await wait(320);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
+  });
+
+  test('un troisième tap dans la foulée saute encore, sans basculer le plateau', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const video = withDuration(dialog, 20);
+    const stage = stageOf(dialog);
+    tapAt(stage, 280);
+    tapAt(stage, 280);
+    tapAt(stage, 280);
+    expect(video.currentTime).toBe(40);
     await wait(320);
     expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
   });
@@ -322,6 +356,8 @@ describe('La visionneuse — la page suit le doigt', () => {
     expect(frame.style.transform).toBe('translateY(60px)');
     fire(frame, at('pointerup', 200, 360, 400));
     expect(frame.style.transform).toBe('');
+    expect(frame.style.transition).toContain('--motion-morph');
+    fire(pages(dialog)[0]!, new Event('transitionend', { bubbles: true }));
     expect(frame.style.transition).toContain('--motion-morph');
     fire(frame, new Event('transitionend'));
     expect(frame.style.transition).toBe('');

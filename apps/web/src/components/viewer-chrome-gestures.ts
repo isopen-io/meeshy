@@ -121,7 +121,12 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
     if (follow === null || follow === undefined) return;
     if (follow.style.transform !== '' && !prefersReducedMotion()) {
       follow.style.transition = SETTLE_TRANSITION;
-      follow.addEventListener('transitionend', () => follow.style.removeProperty('transition'), { once: true });
+      const done = (event: Event): void => {
+        if (event.target !== follow) return;
+        follow.removeEventListener('transitionend', done);
+        follow.style.removeProperty('transition');
+      };
+      follow.addEventListener('transitionend', done);
     }
     follow.style.transform = '';
   };

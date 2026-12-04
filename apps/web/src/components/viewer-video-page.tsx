@@ -217,7 +217,8 @@ export default function ViewerVideoPage({
 
   /* LES DEUX TIERS LATÉRAUX ATTENDENT LE SECOND TAP (`+Seek.swift` d'iOS) : le
      tap simple y bascule le plateau après la fenêtre du double tap, jamais
-     deux fois pendant un saut. Le centre garde son tap immédiat : `lateralSeek`
+     deux fois pendant un saut ; un tap de plus dans la foulée d'un saut saute
+     encore. Le centre garde son tap immédiat : `lateralSeek`
      y rend `null` et l'événement remonte à la scène tel quel. */
   const jumpOf = (event: ReactMouseEvent<HTMLDivElement>): LateralSeekJump | null => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -239,7 +240,7 @@ export default function ViewerVideoPage({
     const target = jumpOf(event);
     if (target === null || stageTap === undefined) return;
     event.stopPropagation();
-    if (dropPendingTap()) {
+    if (dropPendingTap() || performance.now() - jumpedAt.current < LATERAL_TAP_DELAY_MS * 2) {
       leap(target);
       return;
     }

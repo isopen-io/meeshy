@@ -643,7 +643,11 @@ export default function MediaViewer({
     onOpen: () => {
       heldOpenAtRef.current = performance.now();
       if (audioPage) return false;
-      setPresentation(() => stageAfter(CARDED_STAGE, 'longPress'));
+      /* Y INSISTER BASCULE (`StagePresentation.transportIntent` d'iOS) : entré
+         par l'appui long, un autre appui long reprend ou arrête la lecture
+         sans quitter le plein cadre. */
+      if (presentation.kind === 'full' && presentation.pausedOnEntry) activePlayToggleRef.current?.();
+      else setPresentation(() => stageAfter(CARDED_STAGE, 'longPress'));
       return true;
     },
   });
