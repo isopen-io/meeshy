@@ -177,8 +177,7 @@ class StoryComposerViewModel @Inject constructor(
      */
     fun onEnterComposer(seededByDoor: Boolean = false, initialVisibility: StoryVisibility? = null, communityId: String? = null) {
         this.seededByDoor = seededByDoor
-        initialVisibility?.let { audience -> _state.update { it.copy(draft = it.draft.withVisibility(audience)) } }
-        communityId?.let { id -> _state.update { it.copy(communityId = id) } }
+        _state.update { it.copy(draft = initialVisibility?.let(it.draft::withVisibility) ?: it.draft, communityId = communityId ?: it.communityId) }
         restoring = viewModelScope.launch {
             draftConfirmation.settle()
             val stored = draftStore.load().let { if (seededByDoor) it else StoryPostDraftAdoption.adopted(it, postDrafts) { s -> underOpeningAccount { draftStore.save(s) } } }
