@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Kernel ouvert</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;box-sizing:border-box;border-radius:44px;background:#0E0E1A;border:1px solid #2A2A40;padding:20px 16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;position:relative}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#1A1A2E;border-radius:12px;padding:3px;gap:2px}
+.seg span{font-size:12px;font-weight:600;text-align:center;padding:8px 0;border-radius:9px;color:#B4B4C8}
+.seg span.on{background:#4F46E5;color:#fff}
+.chip{font-size:12px;padding:6px 10px;border-radius:999px;background:#1A1A2E;color:#C8C8DA}
+.chip.on{background:#E0E7FF;color:#1E1B4B;font-weight:600}
+.tile{border-radius:10px;position:relative;background:#2A2A44}
+.badge{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:600;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.62);color:#fff}
+.sel{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#4F46E5;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box}
+.lbl{font-size:13px;color:#A1A1B5}
+.btn{border:0;border-radius:14px;padding:14px;font:600 15px Inter,sans-serif;background:#4F46E5;color:#fff;cursor:pointer}
+.ghost{background:#1A1A2E;color:#E5E5F0}
+</style>
+</helmet>
+<div style="width:1760px;height:1040px;box-sizing:border-box;padding:40px;background:#07070F;font-family:Inter,sans-serif;color:#F5F5FA;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:baseline;gap:16px">
+<h1 style="margin:0;font-size:32px;font-weight:700">N · Kernel ouvert</h1>
+<p style="margin:0;font-size:15px;color:#A1A1B5">Quatre catégories qui héritent du code du Kernel, chacune peut exiger son propre code</p>
+</div>
+<div style="display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N7</b> · Accueil (onglet Kernel de la feuille Sources)</div>
+<div class="ph">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#C8C8DA">Annuler</span><b style="font-size:17px">Sources</b><span style="font-size:14px;color:#A5B4FC">Verrouiller</span></div>
+<div class="seg"><span>Scènes</span><span>Pellicule</span><span>Conversations</span><span class="on">Kernel</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div style="background:#1E1B3A;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:92px"><b style="font-size:15px">Images</b><span style="font-size:12px;color:#B4B4C8">412 éléments</span></div>
+<div style="background:#1E1B3A;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:92px;border:1.5px dashed #6366F1"><b style="font-size:15px">Vidéos</b><span style="font-size:12px;color:#B4B4C8">Code propre</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A5B4FC" stroke-width="2" role="img" aria-label="Verrouillée"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+<div style="background:#1E1B3A;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:92px"><b style="font-size:15px">Documents</b><span style="font-size:12px;color:#B4B4C8">38 éléments</span></div>
+<div style="background:#1E1B3A;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:92px"><b style="font-size:15px">Musique</b><span style="font-size:12px;color:#B4B4C8">64 éléments</span></div>
+</div>
+<div style="font-size:13px;font-weight:600;color:#C8C8DA">Récents</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">
+<div class="tile" style="aspect-ratio:1;background:#2C2A48"></div><div class="tile" style="aspect-ratio:1;background:#3A2E42"><span class="sel">1</span></div><div class="tile" style="aspect-ratio:1;background:#283A48"></div><div class="tile" style="aspect-ratio:1;background:#55607A;display:flex;align-items:center;justify-content:center;font-size:11px">PDF</div>
+</div>
+<div style="font-size:11px;color:#A1A1B5">Vignettes déchiffrées sur l'appareil, en mémoire seulement. Verrouillage auto : 1 min.</div>
+<div style="flex:1"></div>
+<button class="btn ghost">Ajouter au Kernel</button>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N8</b> · Catégorie Documents</div>
+<div class="ph">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#A5B4FC">‹ Kernel</span><b style="font-size:17px">Documents</b><span style="font-size:14px;color:#A5B4FC">Choisir</span></div>
+<div style="display:flex;gap:6px"><span class="chip on">Tout</span><span class="chip">PDF</span><span class="chip">ZIP</span><span class="chip">Texte</span></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;gap:12px;align-items:center;background:#1A1A2E;border-radius:14px;padding:10px;border:2px solid #6366F1"><div style="width:40px;height:48px;border-radius:6px;background:#7F1D1D;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">PDF</div><div style="flex:1"><b style="font-size:14px">Bilan-2026.pdf</b><div style="font-size:12px;color:#A1A1B5">12 pages · 2,4 Mo · 1 déc.</div></div><span class="sel" style="position:static">1</span></div>
+<div style="display:flex;gap:12px;align-items:center;background:#1A1A2E;border-radius:14px;padding:10px"><div style="width:40px;height:48px;border-radius:6px;background:#92400E;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">ZIP</div><div style="flex:1"><b style="font-size:14px">Photos-identité.zip</b><div style="font-size:12px;color:#A1A1B5">8 fichiers · 6,1 Mo · 20 nov.</div></div></div>
+<div style="display:flex;gap:12px;align-items:center;background:#1A1A2E;border-radius:14px;padding:10px"><div style="width:40px;height:48px;border-radius:6px;background:#334155;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">TXT</div><div style="flex:1"><b style="font-size:14px">notes-perso.txt</b><div style="font-size:12px;color:#A1A1B5">143 lignes · 6 Ko · 2 nov.</div></div></div>
+<div style="display:flex;gap:12px;align-items:center;background:#1A1A2E;border-radius:14px;padding:10px"><div style="width:40px;height:48px;border-radius:6px;background:#7F1D1D;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">PDF</div><div style="flex:1"><b style="font-size:14px">Contrat-bail.pdf</b><div style="font-size:12px;color:#A1A1B5">9 pages · 1,1 Mo · 28 oct.</div></div></div>
+</div>
+<div style="flex:1"></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<button class="btn">Envoyer</button><button class="btn ghost">Exporter</button><button class="btn ghost" style="color:#FCA5A5">Supprimer</button>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N9</b> · Code propre d'une catégorie</div>
+<div class="ph" style="gap:18px">
+<span style="font-size:15px;color:#A5B4FC">‹ Kernel</span>
+<div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">
+<b style="font-size:20px">Vidéos</b>
+<span style="font-size:13px;line-height:1.45;color:#B4B4C8">Cette catégorie a son propre code.<br>Il peut être identique à celui du Kernel.</span>
+</div>
+<div style="display:flex;gap:14px;justify-content:center"><span style="width:14px;height:14px;border-radius:7px;background:#818CF8"></span><span style="width:14px;height:14px;border-radius:7px;background:#818CF8"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span></div>
+<div style="align-self:center;font-size:12px;color:#A1A1B5;text-align:center;padding:0 16px">Un échec ici compte dans le même compteur que le code du Kernel.</div>
+<div style="flex:1"></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 22px;padding:0 24px">
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">1</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">2</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">3</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">4</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">5</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">6</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">7</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">8</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">9</button>
+<button class="btn" style="border-radius:36px;height:68px;font-size:13px;background:transparent;color:#A1A1B5">Aa</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">0</button><button class="btn" aria-label="Effacer" style="border-radius:36px;height:68px;font-size:22px;background:transparent;color:#A1A1B5">⌫</button>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N12</b> · Réglages du Kernel</div>
+<div class="ph" style="gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#A5B4FC">‹ Kernel</span><b style="font-size:17px">Réglages</b><span style="width:52px"></span></div>
+<div style="background:#1A1A2E;border-radius:16px;display:flex;flex-direction:column">
+<div style="padding:13px 14px;font-size:14px;display:flex;justify-content:space-between">Changer le code<span style="color:#A1A1B5">›</span></div>
+<div style="padding:13px 14px;font-size:14px;display:flex;justify-content:space-between;border-top:1px solid #2A2A40">Verrouillage automatique<span style="color:#A1A1B5">1 min ›</span></div>
+<div style="padding:13px 14px;font-size:14px;display:flex;justify-content:space-between;border-top:1px solid #2A2A40">Journal des tentatives<span style="color:#A1A1B5">›</span></div>
+</div>
+<div style="font-size:12px;font-weight:600;color:#A1A1B5;padding-left:4px">CODE PROPRE PAR CATÉGORIE</div>
+<div style="background:#1A1A2E;border-radius:16px;display:flex;flex-direction:column">
+<div style="padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center">Images<button role="switch" aria-checked="false" aria-label="Code propre" style="border:0;width:44px;height:26px;border-radius:13px;background:#3A3A52;flex:none"></button></div>
+<div style="padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #2A2A40">Vidéos<button role="switch" aria-checked="true" aria-label="Code propre" style="border:0;width:44px;height:26px;border-radius:13px;background:#4F46E5;flex:none"></button></div>
+<div style="padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #2A2A40">Documents<button role="switch" aria-checked="false" aria-label="Code propre" style="border:0;width:44px;height:26px;border-radius:13px;background:#3A3A52;flex:none"></button></div>
+<div style="padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #2A2A40">Musique<button role="switch" aria-checked="false" aria-label="Code propre" style="border:0;width:44px;height:26px;border-radius:13px;background:#3A3A52;flex:none"></button></div>
+</div>
+<div style="font-size:12px;font-weight:600;color:#A1A1B5;padding-left:4px">ALERTES</div>
+<div style="background:#1A1A2E;border-radius:16px;padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Joindre la position GPS<br><span style="font-size:12px;color:#A1A1B5">Sinon : ville déduite de l'IP</span></span><button role="switch" aria-checked="false" aria-label="Code propre" style="border:0;width:44px;height:26px;border-radius:13px;background:#3A3A52;flex:none"></button></div>
+<div style="flex:1"></div>
+<button class="btn" style="background:#B91C1C">Détruire mon Kernel</button>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

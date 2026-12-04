@@ -13,6 +13,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { admitStoryReply } from '../../../services/messaging/storyReplyAdmission';
 import type { StoryReplyPrisma } from '../../../services/messaging/storyReplyAdmission';
+import { noBlockUserDelegate } from '../../helpers/separation-double';
 import { usableAccountsFindMany } from '../../helpers/usable-accounts';
 
 const CONVERSATION = '507f1f77bcf86cd799439a01';
@@ -63,7 +64,11 @@ const fauxPrisma = (post: PostRow, auteurMembre: ParticipantRow, monde: Monde = 
       findMany: async () => [],
     },
     userRelation: { findUnique: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
-    user: { findMany: usableAccountsFindMany() },
+    /* Les deux lectures sous UNE clé : en deux clés `user`, la seconde écrase la
+       première en silence. Le droit de VOIR la story citée passe par la porte de
+       consommation, qui lit aussi la séparation par blocage (#20717) : ce monde
+       dit l'amitié et l'appartenance, pas le blocage — personne n'y est bloqué. */
+    user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() },
     friendRequest: {
       findFirst: async () => (monde.amis ? { id: '507f1f77bcf86cd799439f01' } : null),
     },

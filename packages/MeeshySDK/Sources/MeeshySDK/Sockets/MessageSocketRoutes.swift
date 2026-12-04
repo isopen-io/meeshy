@@ -17,6 +17,7 @@ enum MessageSocketRoutes {
             manager.callControlRoutes,
             manager.callPreviewRoutes,
             manager.profileDecorRoutes,
+            kernel(manager),
             ownProfile(manager),
             game(manager),
             relations(manager),

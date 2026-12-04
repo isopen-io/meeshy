@@ -46,7 +46,7 @@ jest.mock('../../../services/posts/postVisibility', () => ({
 }));
 
 jest.mock('../../../services/posts/separatedCommentAuthors', () => ({
-  commentAuthorSeparatedFrom: jest.fn(async () => false),
+  threadContentAuthorsSeparatedFrom: jest.fn(async () => false),
 }));
 
 const ACTEUR = 'acteur-20236';

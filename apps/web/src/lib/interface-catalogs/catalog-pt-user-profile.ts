@@ -116,6 +116,21 @@ const ptUserProfile = {
   'userProfile.relation.links.copied': 'Link copiado',
   'userProfile.relation.links.copyFailed': 'Não foi possível copiar',
   'userProfile.relation.links.send': 'Enviar o perfil',
+  'userProfile.inCommon.title': 'Em comum',
+  'userProfile.inCommon.summary.conversations': '{count} conversas',
+  'userProfile.inCommon.summary.communities': '{count} comunidades',
+  'userProfile.inCommon.summary.friends': '{count} amigos',
+  'userProfile.inCommon.communities': 'Comunidades',
+  'userProfile.inCommon.friends': 'Amigos em comum',
+  'userProfile.inCommon.media': 'Mídias compartilhadas',
+  'userProfile.inCommon.members': '{count} membros',
+  'userProfile.inCommon.friendsOne': '{names} e mais 1',
+  'userProfile.inCommon.friendsMany': '{names} e mais {count}',
+  'userProfile.inCommon.empty': 'Vocês ainda não têm nada em comum',
+  'userProfile.inCommon.firstMessage': 'Enviar uma primeira mensagem',
+  'userProfile.inCommon.loading': 'Carregando o que vocês têm em comum',
+  'userProfile.inCommon.photo': 'Foto compartilhada',
+  'userProfile.inCommon.video': 'Vídeo compartilhado',
 } satisfies UserProfileCatalogSlice;
 
 export default ptUserProfile;

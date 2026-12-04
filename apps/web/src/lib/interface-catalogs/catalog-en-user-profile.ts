@@ -116,6 +116,21 @@ const enUserProfile = {
   'userProfile.relation.links.copied': 'Link copied',
   'userProfile.relation.links.copyFailed': 'Could not copy',
   'userProfile.relation.links.send': 'Send their profile',
+  'userProfile.inCommon.title': 'In common',
+  'userProfile.inCommon.summary.conversations': '{count} conversations',
+  'userProfile.inCommon.summary.communities': '{count} communities',
+  'userProfile.inCommon.summary.friends': '{count} friends',
+  'userProfile.inCommon.communities': 'Communities',
+  'userProfile.inCommon.friends': 'Mutual friends',
+  'userProfile.inCommon.media': 'Shared media',
+  'userProfile.inCommon.members': '{count} members',
+  'userProfile.inCommon.friendsOne': '{names} and 1 other',
+  'userProfile.inCommon.friendsMany': '{names} and {count} others',
+  'userProfile.inCommon.empty': 'You have nothing in common yet',
+  'userProfile.inCommon.firstMessage': 'Send a first message',
+  'userProfile.inCommon.loading': 'Loading what you have in common',
+  'userProfile.inCommon.photo': 'Shared photo',
+  'userProfile.inCommon.video': 'Shared video',
 } satisfies UserProfileCatalogSlice;
 
 export default enUserProfile;

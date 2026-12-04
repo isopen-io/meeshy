@@ -17,7 +17,7 @@ import { targetAcceptsRequests } from '../../services/relations/contactRequestsG
 import { CONTACT_REQUESTS_CLOSED } from '@meeshy/shared/utils/relation-request';
 import {
   INCLUDE_PARTIES,
-  clauseHorsBlocage,
+  clauseDepuisLiens,
   filtreStatut,
   servirParties,
   type Resultat,
@@ -26,6 +26,7 @@ import { trancherDemande } from './friend-request-answer';
 import { detectContentLanguage } from '../../utils/content-language';
 import { startFriendRequestMessageTranslation } from '../../services/friend-requests/FriendRequestMessageTranslationService';
 import { retirerDemande } from './friend-request-withdraw';
+import { getBlockRelatedUserIds } from '../../utils/blocking';
 
 export { INCLUDE_PARTIES, clauseHorsBlocage, filtreStatut, servirParties } from './friend-request-parties';
 export type { ClauseHorsBlocage, Refus, Resultat } from './friend-request-parties';
@@ -33,6 +34,7 @@ export type { ClauseHorsBlocage, Refus, Resultat } from './friend-request-partie
 /** Le plafond d'une page de demandes. */
 export const LIMITE_MAX_DEMANDES = 100;
 const LIMITE_DEFAUT_DEMANDES = 20;
+const IDENTIFIANT = /^[0-9a-f]{24}$/i;
 
 /** Les quatre gestes, et rien d'autre. */
 export type ActionDemande = 'accept' | 'reject' | 'cancel' | 'dismiss';
@@ -372,6 +374,7 @@ export async function listerDemandes(
     direction?: DirectionDemande;
     status?: string;
     q?: string;
+    peerId?: string;
     cursor?: string;
     limit?: string;
   }
@@ -401,6 +404,16 @@ export async function listerDemandes(
     return { refus: { code: 400, message: 'cursor is not a cursor served by this route' } };
   }
 
+  // #19450 — la fiche d'une personne lit les demandes de CETTE personne, et rien
+  // d'une autre : la page entière ne voyage plus pour un seul identifiant.
+  if (params.peerId !== undefined && !IDENTIFIANT.test(params.peerId)) {
+    return { refus: { code: 400, message: 'peerId must be a user id' } };
+  }
+
+  const filtrePartie = params.peerId
+    ? { OR: [{ senderId: params.peerId }, { receiverId: params.peerId }] }
+    : {};
+
   const filtreTexte = params.q
     ? {
         OR: [
@@ -424,7 +437,15 @@ export async function listerDemandes(
     ? [{ OR: [...keysetWhere(point.ordre, point.position).OR] }]
     : [];
 
-  const horsBlocage = await clauseHorsBlocage(fastify, params.acteurId);
+  const liens = await getBlockRelatedUserIds(fastify.prisma, params.acteurId);
+
+  // Une personne en relation de blocage ne se lit pas : la réponse est la page
+  // vide, celle d'une personne qui ne m'a rien proposé — rien ne se révèle.
+  if (params.peerId && liens.has(params.peerId)) {
+    return { valeur: { items: [], hasMore: false, nextCursor: null, limit: taille } };
+  }
+
+  const horsBlocage = clauseDepuisLiens(liens);
 
   const lignes = await fastify.prisma.friendRequest.findMany({
     where: {
@@ -432,6 +453,7 @@ export async function listerDemandes(
         identite,
         horsBlocage,
         filtreStatut(params.status, params.acteurId),
+        filtrePartie,
         filtreTexte,
         ...reprise,
       ],

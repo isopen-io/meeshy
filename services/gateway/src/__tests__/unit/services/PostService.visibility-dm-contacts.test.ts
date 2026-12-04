@@ -18,6 +18,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { PostService } from '../../../services/PostService';
+import { noBlockUserDelegate } from '../../helpers/separation-double';
 
 type OrFilter = { OR: Array<Record<string, unknown>> };
 
@@ -40,6 +41,10 @@ const buildPrisma = () => ({
   communityMember: {
     findMany: jest.fn<(arg?: unknown) => Promise<unknown>>().mockResolvedValue([]),
   },
+  /* `buildVisibilityFilter` lit la séparation depuis #20720 et PROPAGE son
+     échec : sans délégué, aucun filtre n'est servi du tout. Ce monde-ci ne
+     porte aucun blocage. */
+  user: noBlockUserDelegate(),
 });
 
 const friendsClause = (filter: OrFilter) =>

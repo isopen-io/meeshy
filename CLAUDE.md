@@ -337,14 +337,28 @@ Les trois premières sont dans la **voie de parité**
 (`node scripts/ci/voie-parite.mjs --liste gateway`), donc elles rougissent au
 premier job de la CI — celui qu'on regarde en premier.
 
-La cause est que la CI installe `ffmpeg`, `jpegtran`, `avifenc` et **`heif-convert`**
-(étape « Install ffmpeg, jpegtran, avifenc and heif-convert (gateway) ») et que les
-conteneurs de session n'ont que `ffmpeg`. **Le discriminant est une commande, pas
-une lecture de code** :
+La cause est que la CI installe `ffmpeg`, `jpegtran`, `avifenc`, **`heif-convert`**
+et, depuis #21126, **`redis-server`** (étape « Install ffmpeg, jpegtran, avifenc,
+heif-convert and redis-server (gateway) ») et que les conteneurs de session n'ont
+que `ffmpeg` et `redis-server`. **Le discriminant est une commande, pas une
+lecture de code** :
 
 ```bash
-for b in heif-convert avifenc jpegtran ffmpeg; do printf '%-14s ' "$b"; command -v $b >/dev/null && echo présent || echo ABSENT; done
+for b in heif-convert avifenc jpegtran ffmpeg redis-server; do printf '%-14s ' "$b"; command -v $b >/dev/null && echo présent || echo ABSENT; done
 ```
+
+> **`redis-server` est entré dans cette liste par l'autre bout, et c'est la
+> leçon de #21126.** Les quatre premiers RENDENT un rouge quand ils manquent :
+> ils sont pénibles et honnêtes. Les deux suites qui exigent un Redis réel —
+> dont celle qui prouve que la frappe n'atteint pas, **depuis un autre nœud**, un
+> lecteur que la loi des cercles refuse (#21081, #16800) — se SAUTAIENT, et une
+> suite sautée est VERTE. Mesuré sur le run 47342959710 : les tranches 2/3 et
+> 3/3 du job passerelle rendaient chacune « Test Suites: 1 skipped », et la
+> propriété de sécurité n'était gardée par personne. **Le discriminant d'un saut
+> n'est donc pas la disponibilité du binaire mais l'ENVIRONNEMENT** : hors CI on
+> saute en le disant, sous CI on rougit (`services/gateway/src/__tests__/helpers/redis-server-suite.ts`,
+> site unique). Un conteneur de session reste donc silencieux sur ces deux
+> suites ; la CI ne peut plus l'être.
 
 Ce rouge se distingue des trois autres par ce qu'il demande : **rien.** Il n'y a
 pas de commande qui l'efface, il n'y a qu'un fait à connaître — d'où sa place
