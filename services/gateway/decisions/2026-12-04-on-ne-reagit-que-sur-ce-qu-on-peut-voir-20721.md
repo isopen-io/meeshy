@@ -64,6 +64,44 @@ par lui-même, ses portes d'AJOUT le font), pas une décision produit.
 > témoin ne devient pas faux — il devient MENTEUR, parce qu'il continue d'attester
 > une décision abrogée.
 
+### Second volet — le contenu que le fil PORTE, pas seulement celui qu'il nomme
+
+L'audit adversarial du lot a mesuré que les deux auteurs ci-dessus sont ceux que
+le fil **nomme**, et que cela ne suffit pas sur une **republication simple** :
+
+```
+Alice publie. Bob republie. Alice bloque Carol.
+  canUserConsumeThread(fil du repost, Carol)                       → false
+  canUserInteractWithThread ∧ threadContentAuthorsSeparatedFrom    → ADMETTENT
+```
+
+Le fil d'une republication est le sien (#9584) et son audience de LECTURE exige
+AUSSI la racine (`isRepostRootOpen` → `canUserConsumePost`, qui lit le blocage
+depuis #20717) ; l'auteur de la RACINE n'entrait dans aucune des deux lectures du
+chemin d'AJOUT. **C'est l'asymétrie que le porteur vient d'abroger, survivante un
+cran plus loin dans le lot qui la fermait.**
+
+> Un correctif qui ferme une porte sur le contenu qu'un objet NOMME laisse ouvert
+> le contenu qu'il PORTE. La question n'est pas « quels auteurs ce fil cite-t-il ? »
+> mais « de qui est le contenu qu'on touche ? » — et un repost, une citation, une
+> copie d'éphémère répondent autrement que `authorId`.
+
+La loi appelée est **`isBlockedWithContentAuthors`** (#14242, #14247), celle que
+les portes de republication, de citation et de partage emploient déjà : l'auteur
+du post, ceux de sa source et de sa racine, et l'auteur d'ORIGINE d'un contenu
+copié (`snapshotAuthorId`, seul champ qui le nomme encore quand la source
+éphémère a été nettoyée). Jamais une quatrième réécriture de la règle.
+
+**Elle n'est interrogée que si le fil porte effectivement le contenu d'un autre**
+(`carriesAnotherAuthorsContent`, trois champs de la tranche ACL — `snapshotAuthorId`
+ajouté à `CommentThreadAcl` pour cela). Une publication ordinaire — l'immense
+majorité — garde donc le coût exact d'avant, et le lecteur qui relit son propre
+contenu ne paie toujours **rien** : les deux témoins de COÛT du premier volet
+tombent si ce prédicat est désarmé, et c'est mesuré.
+
+Ce volet ne ferme ces auteurs que pour les portes du FIL. `canUserConsumePost` ne
+les lit toujours pas — c'est **#20723**, qui reste ouverte.
+
 ### Preuve
 
 | témoin | ce qu'il garde |
@@ -71,10 +109,16 @@ par lui-même, ses portes d'AJOUT le font), pas une décision produit.
 | `services/gateway/src/services/posts/__tests__/threadAuthorsSeparation-20721.test.ts` | la loi : les deux auteurs, les deux sens, fermée sur l'échec, une lecture quand les deux auteurs n'en font qu'un, aucune quand c'est le lecteur |
 | `services/gateway/src/__tests__/unit/routes/posts/comment-actions-separated-20216.test.ts` | les portes REST : liker refusé sur les quatre configurations + la panne ; **retirer son like permis sur les quatre** |
 | `services/gateway/src/socketio/handlers/__tests__/comment-reaction-auteur-du-post-20721.test.ts` | les portes socket : `reaction-add` refusé, `reaction-remove` permis |
+| `services/gateway/src/services/posts/__tests__/threadAuthorsSeparation-repost-20721.test.ts` | le second volet : racine vivante, racine nettoyée (`snapshotAuthorId` seul), chaîne à deux niveaux, les deux sens, fermée sur l'échec et sur la publication introuvable, contrôle positif |
 
 Rouge prouvé par mutation (`[thread.authorId, thread.post?.authorId]` → une seule
 entrée) : 2 témoins de la loi, 2 des portes REST, 2 des portes socket tombent, et
 **aucun témoin de retrait** ne bouge.
+
+Second volet, deux mutations de plus : la loi des auteurs portés jamais
+interrogée fait tomber 5 témoins ; le prédicat de portage rendu TOUJOURS vrai fait
+tomber les 3 témoins de COÛT du premier volet — ce qui prouve que le chemin
+ordinaire est bien resté gratuit.
 
 ### Ce que ce lot ne ferme PAS
 

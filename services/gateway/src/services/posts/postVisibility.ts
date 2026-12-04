@@ -413,7 +413,7 @@ export async function loadCommentPostAcl(
 ): Promise<CommentThreadAcl | null> {
   const comment = await prisma.postComment.findFirst({
     where: { id: commentId, deletedAt: NOT_DELETED },
-    select: { postId: true, authorId: true, post: { select: { ...POST_ACL_SELECT, isQuote: true, repostOfId: true, originalRepostOfId: true } } },
+    select: { postId: true, authorId: true, post: { select: { ...POST_ACL_SELECT, isQuote: true, repostOfId: true, originalRepostOfId: true, snapshotAuthorId: true } } },
   });
   if (!comment?.post) return null;
   return { postId: comment.postId, authorId: comment.authorId, post: comment.post };
@@ -432,6 +432,14 @@ export type CommentThreadAcl = {
     readonly isQuote?: boolean;
     readonly repostOfId?: string | null;
     readonly originalRepostOfId?: string | null;
+    /**
+     * L'auteur d'ORIGINE d'un contenu COPIÉ, qui survit au détachement de la
+     * source éphémère (#14247). Présent dans cette tranche depuis #20721 bis :
+     * avec `repostOfId` et `originalRepostOfId`, il dit si ce fil PORTE le
+     * contenu de quelqu'un d'autre — et c'est ce qui décide d'interroger la loi
+     * des auteurs portés, ou de n'en rien faire sur une publication ordinaire.
+     */
+    readonly snapshotAuthorId?: string | null;
   };
 };
 

@@ -20,6 +20,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { blockedIdsAroundViewer } from '../ContactDirectoryService';
 import { isBlockedWithAny } from '../../utils/blocking';
+import { isBlockedWithContentAuthors } from './contentAuthorBlock';
 
 export async function separatedCommentAuthors(
   prisma: PrismaClient,
@@ -69,14 +70,75 @@ export function withoutSeparatedAuthors(separated: readonly string[]) {
  * parce qu'une garde qui s'appuie sur la lecture d'une voisine se rouvre en
  * silence le jour où la voisine change (§ « Une garde de confidentialité se
  * relit CHEZ ELLE »).
+ *
+ * ─── ET LE CONTENU QUE LE FIL PORTE, PAS SEULEMENT CELUI QU'IL NOMME ──────
+ *
+ * Les deux auteurs ci-dessus sont ceux que le fil NOMME. Sur une REPUBLICATION
+ * SIMPLE, cela ne suffit pas, et l'audit adversarial du lot l'a mesuré : le fil
+ * d'une republication est le sien (#9584), son audience de LECTURE exige AUSSI
+ * la racine (`isRepostRootOpen` → `canUserConsumePost`, qui lit le blocage
+ * depuis #20717), et l'auteur de la RACINE n'entrait dans aucune des deux
+ * lectures du chemin d'AJOUT :
+ *
+ *     Alice publie. Bob republie. Alice bloque Carol.
+ *     `canUserConsumeThread` refuse · le chemin d'AJOUT admettait.
+ *
+ * C'est-à-dire l'asymétrie que le porteur vient d'abroger, survivante un cran
+ * plus loin dans le lot qui la fermait.
+ *
+ * > Un correctif qui ferme une porte sur le contenu qu'un objet NOMME laisse
+ * > ouvert le contenu qu'il PORTE. La question n'est pas « quels auteurs ce fil
+ * > cite-t-il ? » mais « de qui est le contenu qu'on touche ? » — et un repost,
+ * > une citation, une copie d'éphémère répondent autrement que `authorId`.
+ *
+ * La loi appelée est `isBlockedWithContentAuthors` (#14242, #14247), celle que
+ * les portes de republication, de citation et de partage emploient déjà :
+ * l'auteur du post, ceux de sa source et de sa racine, et l'auteur d'ORIGINE
+ * d'un contenu copié (`snapshotAuthorId`, seul champ qui nomme encore cet
+ * auteur quand la source éphémère a été nettoyée). **Jamais une quatrième
+ * réécriture** de la règle — `postVisibility.ts` écrit que le dépôt l'a déjà
+ * payée trois fois.
+ *
+ * Elle n'est interrogée QUE si le fil porte effectivement le contenu d'un autre
+ * (`carriesAnotherAuthorsContent`, trois champs de la tranche ACL déjà en main) :
+ * une publication ordinaire — l'immense majorité — garde le coût exact d'avant,
+ * et le lecteur qui relit son propre contenu ne paie toujours RIEN.
+ *
+ * Ce volet ne ferme ces auteurs que pour les portes du FIL. `canUserConsumePost`
+ * ne les lit toujours pas — c'est **#20723**, qui reste ouverte.
  */
+/**
+ * Ce fil PORTE-t-il le contenu de quelqu'un d'autre ? Trois champs répondent, et
+ * le troisième seul reste quand la source éphémère a été nettoyée.
+ *
+ * C'est ce prédicat qui garde la publication ORDINAIRE — l'immense majorité — au
+ * coût exact d'avant #20721 bis : zéro lecture de plus, et aucune du tout quand
+ * le lecteur est l'auteur du commentaire et du post.
+ */
+function carriesAnotherAuthorsContent(post: ThreadContentPost | null | undefined): boolean {
+  return Boolean(post?.repostOfId) || Boolean(post?.originalRepostOfId) || Boolean(post?.snapshotAuthorId);
+}
+
+type ThreadContentPost = {
+  readonly authorId?: string | null;
+  readonly repostOfId?: string | null;
+  readonly originalRepostOfId?: string | null;
+  readonly snapshotAuthorId?: string | null;
+};
+
 export function threadContentAuthorsSeparatedFrom(
-  prisma: Pick<PrismaClient, 'user'>,
+  prisma: Pick<PrismaClient, 'user' | 'post'>,
   thread: {
+    readonly postId?: string;
     readonly authorId?: string | null;
-    readonly post?: { readonly authorId?: string | null } | null;
+    readonly post?: ThreadContentPost | null;
   },
   viewerId: string,
 ): Promise<boolean> {
-  return isBlockedWithAny(prisma, viewerId, [thread.authorId, thread.post?.authorId]);
+  const named = isBlockedWithAny(prisma, viewerId, [thread.authorId, thread.post?.authorId]);
+  if (!carriesAnotherAuthorsContent(thread.post) || thread.postId === undefined) return named;
+  return Promise.all([
+    named,
+    isBlockedWithContentAuthors(prisma, { actorId: viewerId, postId: thread.postId }),
+  ]).then(([byName, byCarriedContent]) => byName || byCarriedContent);
 }

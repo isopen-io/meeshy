@@ -58,6 +58,35 @@ aucune quand le lecteur est l'auteur des deux.
   tombent — et **aucun** témoin de retrait ne bouge, ce qui est exactement la
   frontière que la décision du porteur dessine.
 
+## Second volet — ce que l'audit adversarial a trouvé au-delà du correctif
+
+Le lot ci-dessus ferme la porte sur les deux auteurs que le fil **nomme**. L'audit
+a posé une question de plus — *et si le post est une republication ?* — et mesuré :
+
+```
+Alice publie. Bob republie. Alice bloque Carol.
+  canUserConsumeThread(fil du repost, Carol)                    → false
+  canUserInteractWithThread ∧ la loi des auteurs du fil         → ADMETTENT
+```
+
+Le fil d'une republication est le sien (#9584), son audience de LECTURE exige
+AUSSI la racine (`isRepostRootOpen` → `canUserConsumePost`, qui lit le blocage
+depuis #20717), et l'auteur de la RACINE n'entrait dans aucune de mes deux
+lectures. **L'asymétrie que ce lot ferme survivait un cran plus loin, dans le lot
+qui la fermait.**
+
+La loi appelée est `isBlockedWithContentAuthors` (#14242, #14247) — celle que les
+portes de republication, de citation et de partage emploient déjà —, et elle n'est
+interrogée que si le fil porte effectivement le contenu d'un autre
+(`carriesAnotherAuthorsContent` : `repostOfId`, `originalRepostOfId`,
+`snapshotAuthorId`, ce dernier ajouté à `CommentThreadAcl` pour cela). La
+publication ordinaire garde son coût exact, et les deux témoins de COÛT du
+premier volet tombent si ce prédicat est désarmé.
+
+Mon énumération des APPELANTS du verdict était juste et m'a donné le bon
+emplacement ; ce que je n'avais pas énuméré, ce sont les AUTEURS DU CONTENU.
+Détail : `tasks/lessons/2026-12-04-un-correctif-ferme-ce-que-l-objet-nomme-et-laisse-ce-qu-il-porte.md`.
+
 ## Deux casualties de la fusion de `dev`, trouvées en rejouant les suites
 
 La fusion `b21569a36` (3 230 commits de `dev`) avait laissé deux défauts que seule
