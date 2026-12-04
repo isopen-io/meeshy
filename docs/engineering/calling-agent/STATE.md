@@ -3445,3 +3445,38 @@ socket jusqu'au client.
 1. **#21461** (petit, sécurité), puis #21458 (écart de versions entre l'image et la CI), #21460 et #21459.
 2. #21140 demande une mesure d'usage en production : la préparer pour le porteur, ne rien retirer avant.
 3. Puis la liste du cycle 99 : #21092, #20883, #20975 (à coordonner avec la routine iOS), #20843, #20335, #13775, #20958, #20185, #11932, #12236, #16933, #20789. #21075 reste en dernier.
+
+## Cycle 102 — 2026-12-04
+
+- **Base** : `origin/dev` @ `1c28e91a5`. La PR #21462 du cycle 101 (#21138, #21141, #21142) était ouverte, non fusionnée.
+- **Reprise de #21462** :
+  - `dev` a été fusionnée dans sa branche (`34954c5b7`). La fusion ne change aucun fichier du traducteur.
+  - Le run `ci.yml` 47360087883 sur `629801e52` a les cinq jobs traducteur verts (« tests Python » : 3 147 passés). « Tests · web » est rouge, sur le témoin intermittent `top-band-hold.test.tsx` et sa cascade, sans rapport avec le lot : ouvert en **#21465**.
+  - La fusion directe a été refusée faute de CI entièrement verte. `ci.yml` a été relancé sur `34954c5b7` (run 47389246718).
+  - Constat : l'image installe `requirements.txt` (FastAPI 0.162.5), alors que la CI teste avec `uv.lock` (FastAPI 0.128.0). Sous 0.162.5, le témoin d'introspection `test_every_debug_route_declares_the_service_token_dependency` tombe ; les refus 401 tiennent. Ouvert en **#21466**.
+- **Branche du cycle** : `claude/determined-volta-fgx6fp`, empilée sur celle de #21462 (les deux touchent `audio_api.py`).
+- **Objectif** : **#21461**. `GET /v1/audio/{filename}` ne sert qu'un fichier ordinaire au nom de forme admise (`[A-Za-z0-9][A-Za-z0-9._-]{0,254}`), enfant direct de `OUTPUT_DIR/translated` ou de `OUTPUT_DIR`, liens symboliques résolus. Tout refus rend le 404 du fichier absent.
+- **Livré** (traducteur seulement) :
+  - `src/utils/audio_file_guard.py` (`find_served_audio_file`) et `src/utils/path_guard.py` (`resolves_as_direct_child`).
+  - `voice_cache_guard.py` partage ce contrôle de confinement.
+  - Au rouge, un lien symbolique posé dans la racine et pointant **hors** d'elle était réellement servi (200). Un nom de 256 caractères rendait 500 (`ENAMETOOLONG`), et `..` ou un dossier levaient `RuntimeError`.
+  - Producteurs de noms relus : `synthesizer.py:357` et `multi_speaker_processor.py:926`. Les deux passent la forme admise. Aucun appel à `/v1/audio/` côté passerelle.
+- **Tests** :
+  - Commits : rouge `f227e8a5e` (7 échecs sur 19), vert `9d9ff9cf9`, refactor `c1955fe71`, témoins de la QA `244138e35` (35 témoins dans le fichier du lot).
+  - Venv local aux versions de `requirements.txt`, avec `opentelemetry-api<1.46` : l'orchestrateur a rejoué les suites du lot et des gardes voisines, 210 passés et 1 échec, l'échec connu de #21466.
+  - La preuve sous FastAPI 0.128.0 et Python de la CI est attendue de `ci.yml` sur la PR.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 20 mutations. Avec les témoins d'origine, 7 survivaient : les noms hors forme n'existaient pas sur le disque. Avec les témoins ajoutés, il en reste 2, sur la branche `except` de la garde, que Python 3.13 n'atteint pas.
+  - Réserves ouvertes :
+    - **#21468** : course entre la vérification et l'ouverture (prouvée : `200 b'SECRET-OUTSIDE-ROOT'`), et lien dur. Les deux demandent un accès en écriture à `OUTPUT_DIR`.
+    - **#21469** : la boucle de liens est refusée selon la version de Python.
+  - La réserve mineure sur `%2F` (404 du routeur, dont le corps diffère) n'a pas d'issue : elle ne révèle rien.
+- **Autre constat** : **#21467**. L'audio multi-locuteurs s'écrit dans un chemin relatif au répertoire courant, et non sous `OUTPUT_DIR`.
+- **Limites** : la CI n'a pas encore rejoué le lot, et rien n'a été vérifié en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. **#21462** : lire le run 47389246718. S'il est vert (ou si seul « Tests · web » est rouge sur #21465, mais cela demande l'accord explicite du porteur), fusionner `dev` dans la branche, puis fusionner la PR et fermer #21138, #21141 et #21142.
+1. **PR de #21461** (empilée) : une fois #21462 fusionnée, fusionner `dev` dans la branche, lire son run `ci.yml`, puis fusionner la PR et fermer #21461.
+2. **#21468** (petit, sécurité), #21469, #21466 (versions de la CI, ce qui débloque des preuves honnêtes), #21467.
+3. Puis #21459 et #21460 (réserves du cycle 101), #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
