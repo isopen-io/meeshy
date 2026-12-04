@@ -38,9 +38,12 @@ export function registerCommentRepliesRoute(
   fastify: FastifyInstance,
   prisma: PrismaClient,
   commentService: PostCommentService,
-  /* `any` comme chez l'appelant : la passerelle n'a pas de type partagé pour un
-     `preValidation`, et en inventer un ici le ferait diverger du site d'origine. */
-  requiredAuth: any,
+  /**
+   * Le `preValidation` de Fastify, TYPÉ — et non `any` comme au site d'origine
+   * (`comments.ts`, dette héritée). Un fichier NEUF ne reprend pas une dette que
+   * le cliquet refuse, et `tsc` accepte cette forme sans rien changer ailleurs.
+   */
+  requiredAuth: (request: FastifyRequest, reply: FastifyReply) => Promise<void>,
 ): void {
   // GET /posts/:postId/comments/:commentId/replies — Replies to a comment
   fastify.get('/posts/:postId/comments/:commentId/replies', {

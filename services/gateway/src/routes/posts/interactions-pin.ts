@@ -22,9 +22,14 @@ import { postIdParamsSchema, type PostParams } from './types';
 export function registerPinRoutes(
   fastify: FastifyInstance,
   postService: PostService,
-  /* `any` comme chez l'appelant : la passerelle n'a pas de type partagé pour un
-     `preValidation`, et en inventer un ici le ferait diverger du site d'origine. */
-  requiredAuth: any,
+  /**
+   * Le `preValidation` de Fastify, TYPÉ — et non `any` comme au site d'origine.
+   * `interactions.ts` l'écrit `any` par dette héritée ; un fichier NEUF n'a pas
+   * à la reprendre, et le cliquet de dette `any` a raison de le refuser : la
+   * dette ne peut que descendre. `tsc` accepte cette forme sans rien changer
+   * ailleurs, ce qui est la mesure qui dit que l'`any` était gratuit.
+   */
+  requiredAuth: (request: FastifyRequest, reply: FastifyReply) => Promise<void>,
 ): void {
   // POST /posts/:postId/pin — Pin a post (author only)
   fastify.post('/posts/:postId/pin', {
