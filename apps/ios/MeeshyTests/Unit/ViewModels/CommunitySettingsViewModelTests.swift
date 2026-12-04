@@ -83,4 +83,82 @@ final class CommunitySettingsViewModelTests: XCTestCase {
     func test_leavingKeepsConversations_privee_faux() {
         XCTAssertFalse(makeSUT(isPrivate: true).leavingKeepsConversations)
     }
+
+    // MARK: - Quitter ou supprimer depuis les réglages (#19311)
+
+    private static let postsKey = CommunityPostsViewModel.cacheKey(communityId: "c-settings-test")
+
+    private static func seededPostsCache() -> InMemoryFeedPostsCache {
+        let post: APIPost = JSONStub.decode(#"{"id":"p1","type":"POST","content":"Bonjour","createdAt":"2026-11-01T00:00:00.000Z","author":{"id":"a1","username":"alice"}}"#)
+        return InMemoryFeedPostsCache(seed: [postsKey: [post.toFeedPost(preferredLanguages: ["fr"])]], freshness: .fresh)
+    }
+
+    private final class RemovedIds {
+        var ids: [String] = []
+    }
+
+    private func departureSUT(
+        service: MockCommunityService = MockCommunityService()
+    ) -> (CommunitySettingsViewModel, InMemoryFeedPostsCache, RemovedIds) {
+        let cache = Self.seededPostsCache()
+        let removed = RemovedIds()
+        let community = MeeshyCommunity(id: "c-settings-test", identifier: "mshy_x", name: "Alpha", isPrivate: true, createdBy: "u-creator")
+        let sut = CommunitySettingsViewModel(
+            community: community, service: service, currentUserId: { "u-creator" },
+            postsCache: { cache },
+            myCommunities: MyCommunitiesWrites(add: { _ in }, remove: { removed.ids.append($0) })
+        )
+        return (sut, cache, removed)
+    }
+
+    func test_leaveCommunity_succes_oublieLesPublicationsEtSortDeMesCommunautes() async {
+        let (sut, cache, removed) = departureSUT()
+
+        let left = await sut.leaveCommunity()
+
+        XCTAssertTrue(left)
+        let stored = await cache.stored(for: Self.postsKey)
+        XCTAssertNil(stored, "une communauté quittée ne laisse pas ses publications sur l'appareil")
+        XCTAssertEqual(removed.ids, ["c-settings-test"])
+        XCTAssertFalse(sut.showError)
+    }
+
+    func test_leaveCommunity_echec_gardeToutEtDitLErreur() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 500, message: "panne"))
+        let (sut, cache, removed) = departureSUT(service: service)
+
+        let left = await sut.leaveCommunity()
+
+        XCTAssertFalse(left, "l'écran ne se ferme pas sur un échec")
+        let stored = await cache.stored(for: Self.postsKey)
+        XCTAssertEqual(stored?.map(\.id), ["p1"])
+        XCTAssertTrue(removed.ids.isEmpty)
+        XCTAssertTrue(sut.showError)
+    }
+
+    func test_deleteCommunity_succes_oublieLesPublicationsEtSortDeMesCommunautes() async {
+        let (sut, cache, removed) = departureSUT()
+
+        let deleted = await sut.deleteCommunity()
+
+        XCTAssertTrue(deleted)
+        let stored = await cache.stored(for: Self.postsKey)
+        XCTAssertNil(stored)
+        XCTAssertEqual(removed.ids, ["c-settings-test"])
+    }
+
+    func test_deleteCommunity_echec_gardeToutEtDitLErreur() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 403, message: "non"))
+        let (sut, cache, removed) = departureSUT(service: service)
+
+        let deleted = await sut.deleteCommunity()
+
+        XCTAssertFalse(deleted)
+        let stored = await cache.stored(for: Self.postsKey)
+        XCTAssertEqual(stored?.map(\.id), ["p1"])
+        XCTAssertTrue(removed.ids.isEmpty)
+        XCTAssertTrue(sut.showError)
+    }
 }
