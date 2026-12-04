@@ -391,6 +391,69 @@ final class FriendServiceCursorListingTests: XCTestCase {
         XCTAssertNil(query("q"))
     }
 
+    // MARK: - Filtre par personne (#19450)
+
+    func test_friendRequests_parPersonne_porteLePeerId() async throws {
+        mock.stub("/directory/friend-requests", result: page())
+
+        _ = try await service.friendRequests(
+            direction: .received, status: "pending", q: nil, peerId: "user-1", cursor: nil, limit: 50
+        )
+
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/directory/friend-requests")
+        XCTAssertEqual(query("peerId"), "user-1")
+        XCTAssertEqual(query("direction"), "received")
+        XCTAssertEqual(query("status"), "pending")
+    }
+
+    func test_friendRequests_parPersonne_unAncienServeurNeFaitPasPasserLaDemandeDUnTiers() async throws {
+        mock.stub("/directory/friend-requests", result: page([
+            makeFriendRequest(id: "de-user-1"),
+            makeFriendRequestBetween(id: "d-un-tiers", senderId: "tiers", receiverId: "user-2")
+        ]))
+
+        let lue = try await service.friendRequests(
+            direction: .received, status: "pending", q: nil, peerId: "user-1", cursor: nil, limit: 50
+        )
+
+        XCTAssertEqual(lue.data.map(\.id), ["de-user-1"])
+    }
+
+    func test_friendRequests_sansPersonne_neVoyagePas() async throws {
+        mock.stub("/directory/friend-requests", result: page())
+
+        _ = try await service.friendRequests(
+            direction: .received, status: nil, q: nil, peerId: nil, cursor: nil, limit: 20
+        )
+
+        XCTAssertNil(query("peerId"))
+    }
+
+    func test_pontParDecalage_parPersonne_borneLaPageLocalement() async throws {
+        let double = DoubleParDecalage()
+
+        let autre = try await double.friendRequests(
+            direction: .received, status: nil, q: nil, peerId: "quelquun", cursor: nil, limit: 20
+        )
+        let expediteur = try await double.friendRequests(
+            direction: .received, status: nil, q: nil, peerId: "a", cursor: nil, limit: 20
+        )
+
+        XCTAssertTrue(autre.data.isEmpty, "le pont ne rend jamais la demande d'un tiers")
+        XCTAssertEqual(expediteur.data.map(\.id), ["recue"])
+    }
+
+    private func makeFriendRequestBetween(id: String, senderId: String, receiverId: String) -> FriendRequest {
+        let json: [String: Any] = [
+            "id": id, "senderId": senderId, "receiverId": receiverId, "status": "pending",
+            "createdAt": "2026-01-01T00:00:00Z"
+        ]
+        let data = try! JSONSerialization.data(withJSONObject: json)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try! decoder.decode(FriendRequest.self, from: data)
+    }
+
     /// Le PONT du protocole : un conformant par décalage répond quand même —
     /// et ne prétend PAS savoir paginer par curseur.
     func test_pontParDecalage_premierePage_passeParLaMethodeHistoriqueDuSens() async throws {

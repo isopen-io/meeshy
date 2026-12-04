@@ -43,6 +43,18 @@ public protocol FriendServiceProviding: Sendable {
         limit: Int
     ) async throws -> PaginatedAPIResponse<[FriendRequest]>
 
+    /// La même lecture, bornée aux demandes entre le lecteur et UNE personne (`peerId`, #19450) : la fiche d'une
+    /// personne n'a plus à parcourir la première page de toutes les demandes pour y chercher la sienne. Une personne
+    /// en relation de blocage rend une page vide.
+    func friendRequests(
+        direction: FriendRequestDirection,
+        status: String?,
+        q: String?,
+        peerId: String?,
+        cursor: String?,
+        limit: Int
+    ) async throws -> PaginatedAPIResponse<[FriendRequest]>
+
     func receivedRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]>
     func sentRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]>
     /// Les DEUX sens et tous les statuts (ou un seul via `status`).
@@ -74,6 +86,26 @@ public extension FriendServiceProviding {
     /// que de faire croire à un nom enregistré. `FriendService` le remplace.
     func setContactName(userId: String, name: String?) async throws -> String? {
         throw MeeshyError.server(statusCode: 501, message: "Ce service ne porte pas le nom personnel d'un contact")
+    }
+
+    /// PONT des doubles, et d'eux seuls : un conformant qui ne sait pas filtrer par personne lit la page et la
+    /// borne LOCALEMENT, sans jamais rendre la demande d'un tiers. `FriendService` le remplace par le filtre servi.
+    func friendRequests(
+        direction: FriendRequestDirection,
+        status: String?,
+        q: String?,
+        peerId: String?,
+        cursor: String?,
+        limit: Int
+    ) async throws -> PaginatedAPIResponse<[FriendRequest]> {
+        let page = try await friendRequests(direction: direction, status: status, q: q, cursor: cursor, limit: limit)
+        guard let peerId else { return page }
+        return PaginatedAPIResponse(
+            success: page.success,
+            data: page.data.filter { $0.senderId == peerId || $0.receiverId == peerId },
+            pagination: page.pagination,
+            error: page.error
+        )
     }
 
     /// PONT pour les conformants qui ne savent lire que par décalage — les
@@ -202,6 +234,48 @@ public final class FriendService: FriendServiceProviding, Sendable {
             method: "GET",
             body: nil,
             queryItems: items
+        )
+    }
+
+    /// `GET /directory/friend-requests?peerId=` — les demandes entre le lecteur et UNE personne (#19450). Le filtre
+    /// est servi par la passerelle ; un serveur qui ne le connaît pas encore l'ignore, d'où la borne locale qui suit,
+    /// sans laquelle un ancien serveur ferait passer la demande d'un tiers pour celle de cette personne.
+    public func friendRequests(
+        direction: FriendRequestDirection,
+        status: String?,
+        q: String?,
+        peerId: String?,
+        cursor: String?,
+        limit: Int
+    ) async throws -> PaginatedAPIResponse<[FriendRequest]> {
+        guard let peerId, !peerId.isEmpty else {
+            return try await friendRequests(direction: direction, status: status, q: q, cursor: cursor, limit: limit)
+        }
+        var items = [
+            URLQueryItem(name: "direction", value: direction.rawValue),
+            URLQueryItem(name: "limit", value: "\(limit)"),
+            URLQueryItem(name: "peerId", value: peerId)
+        ]
+        if let status, !status.isEmpty {
+            items.append(URLQueryItem(name: "status", value: status))
+        }
+        if let q, !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            items.append(URLQueryItem(name: "q", value: q))
+        }
+        if let cursor, !cursor.isEmpty {
+            items.append(URLQueryItem(name: "cursor", value: cursor))
+        }
+        let page: PaginatedAPIResponse<[FriendRequest]> = try await api.request(
+            DirectoryEndpoint.friendRequests,
+            method: "GET",
+            body: nil,
+            queryItems: items
+        )
+        return PaginatedAPIResponse(
+            success: page.success,
+            data: page.data.filter { $0.senderId == peerId || $0.receiverId == peerId },
+            pagination: page.pagination,
+            error: page.error
         )
     }
 

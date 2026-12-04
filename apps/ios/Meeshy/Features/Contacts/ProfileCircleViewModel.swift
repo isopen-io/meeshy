@@ -360,10 +360,13 @@ final class ProfileCircleViewModel: ObservableObject {
 
     // MARK: - Une proposition reçue (#19449, planche `Autre-Cercle`)
 
-    /// La première page des demandes reçues, filtrée sur CETTE personne : la passerelle ne filtre pas encore par
-    /// expéditeur (#19450). Une liste non servie garde ce que le cache a peint.
+    /// Les demandes reçues en attente de CETTE personne, filtrées par la passerelle (#19450) : la fiche ne transporte
+    /// plus les demandes des autres, et une proposition ne se perd plus au-delà de la première page. Une liste non
+    /// servie garde ce que le cache a peint.
     private func loadReceivedProposal(cached: [FriendRequest]) async {
-        let served = try? await friendService.receivedRequests(offset: 0, limit: Self.requestsPage)
+        let served = try? await friendService.friendRequests(
+            direction: .received, status: "pending", q: nil, peerId: userId, cursor: nil, limit: Self.requestsPage
+        )
         paintProposal(from: served?.data ?? cached)
     }
 

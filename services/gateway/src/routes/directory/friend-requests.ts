@@ -260,6 +260,7 @@ export async function directoryFriendRequestsRoutes(fastify: FastifyInstance) {
           direction: { type: 'string', enum: ['received', 'sent', 'any'], default: 'received' },
           status: { type: 'string', enum: ['pending', 'accepted', 'rejected', 'blocked'] },
           q: { type: 'string', description: 'Filter on the other party name — server side' },
+          peerId: { type: 'string', description: 'Only the requests between the caller and this user (#19450) — blocked: empty list' },
           cursor: { type: 'string', description: 'createdAt of the last row of the previous page (ISO)' },
           limit: { type: 'string', description: `1..${LIMITE_MAX_DEMANDES}` },
         },
@@ -290,7 +291,7 @@ export async function directoryFriendRequestsRoutes(fastify: FastifyInstance) {
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const query = request.query as {
-        direction?: DirectionDemande; status?: string; q?: string; cursor?: string; limit?: string;
+        direction?: DirectionDemande; status?: string; q?: string; peerId?: string; cursor?: string; limit?: string;
       };
 
       const resultat = await listerDemandes(fastify, request, {
