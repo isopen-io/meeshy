@@ -2754,3 +2754,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : le repli d'une sortie de compte se rejoue sous le verrou (#21097, point 2)
+
+- Reprise : le run du 2026-12-03 vers 01 h 14 UTC a été coupé par une erreur d'API sans rien pousser ; aucune PR
+  de la routine ouverte.
+- #21129 (story figée par la voix du talkie, web) : une session sœur l'a réservée à 13 h 02 UTC
+  (`claude/cercles-story-talkie-gel`) pendant que ce run l'écrivait ; ce run lui a cédé le lot et a poussé sa
+  version complète sur `claude/cercles-story-talkie-gel-propose` (hook `useInterruptionsFreezeStory`, 7 témoins dont
+  3 rouges sans le talkie), à reprendre par cherry-pick.
+- Lot : #21097 point 2. Un verrou d'émetteur resté pris (disjoncteur Redis ouvert : `setnx` rend `false`) faisait
+  tomber le volet lecteur d'une sortie dans le repli, qui effaçait sans réécrire le registre et ne demandait aucun
+  rejeu. `clearReaderFrom` rend désormais un `RefreshOutcome` : le repli demande toujours un rejeu sous le verrou.
+- Gates : témoin rouge sur le code d'avant (`servedTo` gardait le compte parti), vert après ; 15 suites qui touchent
+  la batterie, 120/120 ; suites batterie + relations 43 suites, 368/368 ; `tsc` passerelle 0.
+- Reste de #21097 : point 1 (une sortie traitée pendant une vraie panne Redis, rejouée au retour de Redis).
