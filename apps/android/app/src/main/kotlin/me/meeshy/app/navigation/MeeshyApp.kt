@@ -42,6 +42,7 @@ import me.meeshy.app.calls.IncomingCallViewModel
 import me.meeshy.app.calls.rememberCallHeaderNames
 import me.meeshy.app.chat.ChatViewModel
 import me.meeshy.app.feed.PostDetailViewModel
+import me.meeshy.app.game.banner.GamePlayerBannerViewModel
 import me.meeshy.app.onboarding.OnboardingViewModel
 import me.meeshy.app.navigation.auth.WelcomeHost
 import me.meeshy.app.onboarding.BeneathOnboarding
@@ -98,6 +99,8 @@ fun MeeshyApp(
     // and every collector in [CallViewModel] stay alive while the conversation shows.
     val callViewModel: CallViewModel = hiltViewModel()
     val deepLinkHost: DeepLinkHostViewModel = hiltViewModel()
+    // Le bandeau du joueur (#21581) vit au niveau de l'activité : changer d'onglet ou ouvrir un fil ne le recrée pas.
+    val playerBanner: GamePlayerBannerViewModel = hiltViewModel()
     // Ne collecte QUE la reference : les StateFlow eux-memes (badges, avatar) sont
     // lus a l'interieur de [MeeshyFloatingChrome], pas ici — sinon toute variation
     // d'un badge invaliderait TOUT MeeshyApp, y compris le lambda `builder` du
@@ -220,6 +223,7 @@ fun MeeshyApp(
             Box(modifier = Modifier.fillMaxSize().rootPresentationContent().hiddenBehindOnboarding(onboardingCovers)) {
                 val showsCallPill = callReduced && !callVignette
                 val miniPlayerShown by rememberMiniPlayerShown()
+                val playerBannerShown = rememberPlayerBannerShown(playerBanner, hosted = showMenuFab, free = !showsCallPill && !miniPlayerShown)
                 // The minimised-call pill PUSHES the destination down instead of floating
                 // over it: pinned under the status bar, it would lie under the system status
                 // window (its controls untappable) and cover the destination's top bar. The
@@ -234,6 +238,8 @@ fun MeeshyApp(
                     )
                     // Le mini-lecteur audio (iOS `MiniAudioPlayerBar`) se range SOUS la pastille d'appel et pousse la destination.
                     MediaTopBarSlot(navController, navigator, callPillShown = showsCallPill, screenCoversChrome = onCallScreen)
+                    // Le bandeau du joueur (#18230) cède le haut à l'appel et à l'audio, et pousse la destination comme eux.
+                    GamePlayerBannerSlot(visible = playerBannerShown, viewModel = playerBanner, navController = navController)
                     // Le bandeau « Validez votre compte » (#13854) se range SOUS la pastille d'appel et AU-DESSUS de
                     // la destination, qu'il comprime au lieu de la recouvrir : le ✕ du compositeur reste entier.
                     PendingLinkBanner(isVisible = rootState.showsPendingLinkNotice && currentRoute == Routes.LOGIN)
@@ -242,7 +248,7 @@ fun MeeshyApp(
                         currentRoute = currentRoute,
                         modifier = Modifier
                             .weight(1f)
-                            .then(if (showsCallPill || miniPlayerShown) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
+                            .then(if (showsCallPill || miniPlayerShown || playerBannerShown) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
                     ) {
                         ProvideAppLocals(extensions.localsProviders) {
                             // Le retour interactif depuis le bord (#13364) : UN site, armé par le registre des routes.
