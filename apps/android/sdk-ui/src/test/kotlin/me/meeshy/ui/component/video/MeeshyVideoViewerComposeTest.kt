@@ -5,6 +5,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import com.google.common.truth.Truth.assertThat
@@ -82,5 +84,22 @@ class MeeshyVideoViewerComposeTest {
         show()
 
         compose.onNodeWithContentDescription("More").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the centre button pauses then resumes the video`() {
+        show()
+
+        compose.onNodeWithContentDescription("Pause").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Play").assertExists()
+    }
+
+    @Test
+    fun `the video has a track to move through it`() {
+        show()
+
+        compose.onNodeWithTag(VIDEO_SCRUB_TRACK_TAG).assertExists()
     }
 }

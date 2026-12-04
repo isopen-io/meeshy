@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +62,8 @@ public const val AUDIO_PROGRESS_RING_LABEL_TAG: String = "meeshy.audio.progress.
  * lecteur d'écran ne l'entend pas (l'hôte porte déjà ce geste et cette valeur sur un autre nœud).
  *
  * [fraction] est lue au DESSIN : l'arc avance sans recomposer le bouton, et le libellé ne change qu'au pourcentage entier.
- * [showsProgress] faux (téléchargement) retire l'anneau et son libellé sans déplacer le bouton.
+ * [showsProgress] faux (téléchargement) retire l'anneau et son libellé sans déplacer le bouton ; [visibility], lue au
+ * dessin, les estompe avec un bouton qui s'efface (le bouton central d'une vidéo).
  */
 @Composable
 internal fun AudioProgressRingFrame(
@@ -75,18 +77,21 @@ internal fun AudioProgressRingFrame(
     onFullscreen: (() -> Unit)? = null,
     labelInk: Color = MeeshyPalette.White,
     isLabelAnnounced: Boolean = true,
+    visibility: () -> Float = { 1f },
     button: @Composable () -> Unit,
 ) {
     val disc = discDiameter.value
     val currentFraction = rememberUpdatedState(fraction)
+    val currentVisibility = rememberUpdatedState(visibility)
     val percent by remember { derivedStateOf { AudioProgressRing.percent(currentFraction.value()) } }
     val ring = if (showsProgress) {
         Modifier.drawBehind {
             val stroke = AudioProgressRing.strokeDp(disc).dp.toPx()
             val radius = AudioProgressRing.radiusDp(disc).dp.toPx()
-            drawCircle(color = ink.copy(alpha = AudioProgressRing.TRACK_ALPHA), radius = radius, style = Stroke(width = stroke))
+            val shown = currentVisibility.value().coerceIn(0f, 1f)
+            drawCircle(color = ink.copy(alpha = AudioProgressRing.TRACK_ALPHA * shown), radius = radius, style = Stroke(width = stroke))
             drawArc(
-                color = accent.copy(alpha = AudioProgressRing.arcAlpha(isLive)),
+                color = accent.copy(alpha = AudioProgressRing.arcAlpha(isLive) * shown),
                 startAngle = AudioProgressRing.START_DEGREES,
                 sweepAngle = AudioProgressRing.sweepDegrees(currentFraction.value()),
                 useCenter = false,
@@ -109,13 +114,27 @@ internal fun AudioProgressRingFrame(
             button()
         }
         if (showsProgress) {
-            AudioProgressRingLabel(percent = percent, fill = accent, ink = labelInk, isAnnounced = isLabelAnnounced, onFullscreen = onFullscreen)
+            AudioProgressRingLabel(
+                percent = percent,
+                fill = accent,
+                ink = labelInk,
+                isAnnounced = isLabelAnnounced,
+                onFullscreen = onFullscreen,
+                modifier = Modifier.graphicsLayer { alpha = currentVisibility.value().coerceIn(0f, 1f) },
+            )
         }
     }
 }
 
 @Composable
-private fun AudioProgressRingLabel(percent: Int, fill: Color, ink: Color, isAnnounced: Boolean, onFullscreen: (() -> Unit)?) {
+private fun AudioProgressRingLabel(
+    percent: Int,
+    fill: Color,
+    ink: Color,
+    isAnnounced: Boolean,
+    onFullscreen: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val locale = LocalConfiguration.current.locales[0]
     val shown = remember(percent, locale) { MeeshyProgressRingWords.percentText(percent, locale) }
     val gesture = if (onFullscreen == null) {
@@ -139,7 +158,7 @@ private fun AudioProgressRingLabel(percent: Int, fill: Color, ink: Color, isAnno
             .semantics { contentDescription = label }
     }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .testTag(AUDIO_PROGRESS_RING_LABEL_TAG)
             .then(gesture)
             .widthIn(min = AudioProgressRing.LABEL_MIN_WIDTH_DP.dp)
