@@ -2007,10 +2007,23 @@ jobs:
           jpegtran -version 2>&1 | head -1
           command -v heif-convert
           avifenc --version | head -1
-          # Les deux suites spawnent LEUR redis : seul le binaire est requis,
-          # et c'est lui qu'on vérifie — pas un service à l'écoute.
+          # Les deux suites spawnent LEUR redis sur un port libre : seul le
+          # BINAIRE est requis, et c'est lui qu'on vérifie.
           command -v redis-server
           redis-server --version | head -1
+          # Et le service qu'apt démarre, on l'ARRÊTE. Les témoins de ce lot ont
+          # été prouvés dans un conteneur qui a le binaire et RIEN à l'écoute ;
+          # laisser 6379 ouvert ici ferait diverger la CI de l'environnement où
+          # la preuve a été faite, pour toute suite qui se branche pour de vrai
+          # au lieu de doubler ioredis. Le test est sans dépendance (pas de
+          # redis-cli) pour ne pas troquer une hypothèse contre une autre.
+          sudo systemctl disable --now redis-server 2>/dev/null \
+            || sudo service redis-server stop 2>/dev/null \
+            || true
+          if timeout 2 bash -c '</dev/tcp/127.0.0.1/6379' 2>/dev/null; then
+            echo "redis-server ÉCOUTE sur 6379 : les suites de ce job attendent le port LIBRE (#21126)" >&2
+            exit 1
+          fi
 
       - name: Run tests with coverage (bun)
         if: ${{ env.PACKAGE_MANAGER == 'bun' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}

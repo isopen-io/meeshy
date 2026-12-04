@@ -75,6 +75,17 @@ describe('#21126 — le job qui lance la suite passerelle installe redis-server'
     expect(TEST_JOB).toMatch(/command -v redis-server/);
   });
 
+  // Les deux suites montent LEUR redis sur un port libre. Le service qu'apt
+  // démarre n'est pas seulement inutile : il ferait diverger la CI du
+  // conteneur où ces témoins ont été prouvés — binaire présent, rien à
+  // l'écoute — pour toute suite qui se branche pour de vrai au lieu de doubler
+  // ioredis. L'arrêt se garde ici parce qu'un `apt install` futur le
+  // redémarrerait sans que rien ne le dise.
+  it('ARRÊTE le service qu’apt démarre, et VÉRIFIE que 6379 est fermé', () => {
+    expect(TEST_JOB).toMatch(/redis-server\s+2>\/dev\/null|service redis-server stop/);
+    expect(TEST_JOB).toContain('/dev/tcp/127.0.0.1/6379');
+  });
+
   it('garde les quatre binaires déjà exigés : ce lot en AJOUTE un, il n’en remplace aucun', () => {
     for (const binary of ['ffmpeg', 'libjpeg-turbo-progs', 'libavif-bin', 'libheif-examples']) {
       expect(TEST_JOB).toContain(binary);
