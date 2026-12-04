@@ -9,6 +9,7 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import { resolveReferenceAccess } from '../../../../services/posts/referenceAccess';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 const NOW = new Date('2026-08-19T12:00:00.000Z');
 const HOUR = 3600_000;
@@ -16,11 +17,15 @@ const HOUR = 3600_000;
 function makePrisma(row: unknown) {
   return {
     postMention: { findUnique: jest.fn<any>().mockResolvedValue(row) },
+    /* La référence ne survit pas au blocage (#20720), et cette lecture-là est
+       FERMÉE sur l'échec : sans délégué, le verdict serait « none » pour la
+       mauvaise raison. Ce monde-ci ne porte aucun blocage. */
+    user: noBlockUserDelegate(),
   } as any;
 }
 
-const LIVE = { id: 'p1', type: 'STORY', expiresAt: new Date(NOW.getTime() + HOUR) };
-const EXPIRED = { id: 'p1', type: 'STORY', expiresAt: new Date(NOW.getTime() - HOUR) };
+const LIVE = { id: 'p1', authorId: 'u-auteur', type: 'STORY', expiresAt: new Date(NOW.getTime() + HOUR) };
+const EXPIRED = { id: 'p1', authorId: 'u-auteur', type: 'STORY', expiresAt: new Date(NOW.getTime() - HOUR) };
 
 describe('resolveReferenceAccess', () => {
   it('rend "none" pour un lecteur anonyme', async () => {
@@ -68,7 +73,7 @@ describe('resolveReferenceAccess', () => {
 
   it('rend "granted" pour un contenu sans échéance', async () => {
     const prisma = makePrisma({ expiredViewAt: null });
-    const permanent = { id: 'p1', type: 'POST', expiresAt: null };
+    const permanent = { id: 'p1', authorId: 'u-auteur', type: 'POST', expiresAt: null };
     expect(await resolveReferenceAccess({ prisma, post: permanent, viewerId: 'u-bob', now: NOW }))
       .toBe('granted');
   });
@@ -76,6 +81,7 @@ describe('resolveReferenceAccess', () => {
   it('rend "none" plutôt que de lever quand la lecture échoue', async () => {
     const prisma = {
       postMention: { findUnique: jest.fn<any>().mockRejectedValue(new Error('mongo down')) },
+      user: noBlockUserDelegate(),
     } as any;
     expect(await resolveReferenceAccess({ prisma, post: EXPIRED, viewerId: 'u-bob', now: NOW }))
       .toBe('none');

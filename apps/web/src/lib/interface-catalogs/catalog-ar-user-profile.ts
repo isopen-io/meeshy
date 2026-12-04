@@ -116,6 +116,21 @@ const arUserProfile = {
   'userProfile.relation.links.copied': 'تم نسخ الرابط',
   'userProfile.relation.links.copyFailed': 'تعذّر النسخ',
   'userProfile.relation.links.send': 'أرسل ملفه',
+  'userProfile.inCommon.title': 'مشترك بينكما',
+  'userProfile.inCommon.summary.conversations': '{count} محادثات',
+  'userProfile.inCommon.summary.communities': '{count} مجتمعات',
+  'userProfile.inCommon.summary.friends': '{count} أصدقاء',
+  'userProfile.inCommon.communities': 'المجتمعات',
+  'userProfile.inCommon.friends': 'أصدقاء مشتركون',
+  'userProfile.inCommon.media': 'الوسائط المشتركة',
+  'userProfile.inCommon.members': '{count} أعضاء',
+  'userProfile.inCommon.friendsOne': '{names} وشخص آخر',
+  'userProfile.inCommon.friendsMany': '{names} و{count} آخرون',
+  'userProfile.inCommon.empty': 'لا يوجد بينكما شيء مشترك بعد',
+  'userProfile.inCommon.firstMessage': 'إرسال أول رسالة',
+  'userProfile.inCommon.loading': 'جارٍ تحميل ما هو مشترك بينكما',
+  'userProfile.inCommon.photo': 'صورة مشتركة',
+  'userProfile.inCommon.video': 'فيديو مشترك',
 } satisfies UserProfileCatalogSlice;
 
 export default arUserProfile;

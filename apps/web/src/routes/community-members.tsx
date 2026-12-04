@@ -20,6 +20,7 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityRefused } from '@/routes/communities-parts';
 import { JoinRequestsSection } from '@/routes/community-join-requests-parts';
@@ -212,6 +213,8 @@ export default function CommunityMembersScreen() {
           <Link
             to="community"
             params={{ community: communityId }}
+            replace
+            onClick={returnToOrigin}
             aria-label={translate(language, 'community.detail.back')}
             data-community-members-back
             className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}

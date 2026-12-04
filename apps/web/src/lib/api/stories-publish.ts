@@ -97,6 +97,8 @@ export type PublishStoryParams = ConversationsDeps & {
   readonly alsoAsReel?: boolean;
   /** **LES COMMENTAIRES FERMÉS DÈS LA PUBLICATION** (#16541, `CreatePostSchema.commentsDisabled`) — absent ⇒ la clé ne part pas. */
   readonly commentsDisabled?: boolean;
+  /** **LA COMMUNAUTÉ OÙ LA PUBLICATION PART** (#21454, `CreatePostSchema.communityId`) — absente ⇒ la clé ne part pas. */
+  readonly communityId?: string;
   readonly storyEffects: CanvasV3;
   readonly mediaIds: readonly string[];
   /**
@@ -162,6 +164,7 @@ export async function publishStory(params: PublishStoryParams): Promise<ApiResul
       ...(params.mediaAlt !== undefined ? { mediaAlt: params.mediaAlt } : {}),
       ...(params.alsoAsReel === true ? { alsoAsReel: true } : {}),
       ...(params.commentsDisabled === true ? { commentsDisabled: true } : {}),
+      ...(params.communityId !== undefined ? { communityId: params.communityId } : {}),
       storyEffects: params.storyEffects,
       mediaIds: params.mediaIds,
     },

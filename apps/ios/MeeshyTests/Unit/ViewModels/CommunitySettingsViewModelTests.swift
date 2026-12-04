@@ -74,6 +74,16 @@ final class CommunitySettingsViewModelTests: XCTestCase {
         XCTAssertFalse(makeSUT(isPrivate: false).showPrivacyConfirm)
     }
 
+    // MARK: - Quitter une communauté publique garde ses conversations (#18139)
+
+    func test_leavingKeepsConversations_publique_vrai() {
+        XCTAssertTrue(makeSUT(isPrivate: false).leavingKeepsConversations)
+    }
+
+    func test_leavingKeepsConversations_privee_faux() {
+        XCTAssertFalse(makeSUT(isPrivate: true).leavingKeepsConversations)
+    }
+
     // MARK: - Quitter ou supprimer depuis les réglages (#19311)
 
     private static let postsKey = CommunityPostsViewModel.cacheKey(communityId: "c-settings-test")

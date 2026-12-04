@@ -1,7 +1,21 @@
 /**
  * #20216 — traduire ou liker le commentaire d'un auteur qu'un blocage sépare de
  * l'appelant répond comme un commentaire ABSENT (`404 COMMENT_NOT_FOUND`), dans
- * les deux sens du blocage. La liste REST tait ce commentaire depuis #20205 :
+ * les deux sens du blocage.
+ *
+ * **#20721 y ajoute le SECOND auteur du fil : celui du POST.** « On ne réagit
+ * que sur ce qu'on peut voir » (porteur, 2026-12-03). Liker le commentaire d'un
+ * tiers sur la publication d'un auteur qui vous a bloqué restait ouvert : la
+ * LECTURE du fil passe par `canUserConsumeThread`, fermée depuis #20717, mais
+ * le LIKE passe par `canUserInteractWithThread`, qui ne lit aucun blocage.
+ *
+ * **Et le RETRAIT reste permis, par décision écrite** — le geste ne sert rien du
+ * commentaire et défait ce que le lecteur avait posé avant le blocage. C'est
+ * cette asymétrie, et elle seule, qui explique où la règle vit : dans la loi des
+ * auteurs du fil, pas dans le verdict d'interaction que les deux chemins de
+ * retrait appellent aussi. Un témoin la garde ci-dessous, sinon le prochain lot
+ * « uniformisera » la porte et enfermera une réaction qu'on ne peut plus
+ * défaire. La liste REST tait ce commentaire depuis #20205 :
  * un identifiant gardé d'avant le blocage ne doit pas rouvrir une action dessus
  * (la traduction, elle, rend du texte). Le vrai module d'ACL est chargé ; seul
  * le blocage est doublé, et une lecture qui échoue ferme.
@@ -13,11 +27,13 @@ import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
 const mockLikeComment = jest.fn<any>();
+const mockUnlikeComment = jest.fn<any>();
 const mockTranslateCommentOnDemand = jest.fn<any>().mockResolvedValue(undefined);
 
 jest.mock('../../../../services/PostCommentService', () => ({
   PostCommentService: jest.fn().mockImplementation(() => ({
     likeComment: (...a: unknown[]) => mockLikeComment(...a),
+    unlikeComment: (...a: unknown[]) => mockUnlikeComment(...a),
   })),
 }));
 
@@ -46,11 +62,31 @@ const AUTEUR_POST = '507f1f77bcf86cd799420218';
 const POST_ID = '507f1f77bcf86cd799420219';
 const COMMENT_ID = '507f1f77bcf86cd79942021a';
 
-type Blocage = 'aucun' | 'le-lecteur-a-bloque' | 'le-commentateur-a-bloque' | 'panne';
+/**
+ * Posé PAR SUJET et PAR SENS : c'est ce qui rend ces témoins capables de
+ * distinguer « la porte garde l'auteur du commentaire » de « la porte garde les
+ * deux auteurs ». Un vecteur qui bloquerait les deux à la fois passerait au vert
+ * sous un correctif qui n'en garde qu'un.
+ */
+type Blocage =
+  | 'aucun'
+  | 'le-lecteur-a-bloque'
+  | 'le-commentateur-a-bloque'
+  | 'le-lecteur-a-bloque-l-auteur-du-post'
+  | 'l-auteur-du-post-a-bloque'
+  | 'panne';
 
-const bloque = (blocage: Blocage, qui: string, cible: string) =>
-  (blocage === 'le-lecteur-a-bloque' && qui === LECTEUR && cible === COMMENTATEUR) ||
-  (blocage === 'le-commentateur-a-bloque' && qui === COMMENTATEUR && cible === LECTEUR);
+const PAIRES: Readonly<Record<Exclude<Blocage, 'aucun' | 'panne'>, readonly [string, string]>> = {
+  'le-lecteur-a-bloque': [LECTEUR, COMMENTATEUR],
+  'le-commentateur-a-bloque': [COMMENTATEUR, LECTEUR],
+  'le-lecteur-a-bloque-l-auteur-du-post': [LECTEUR, AUTEUR_POST],
+  'l-auteur-du-post-a-bloque': [AUTEUR_POST, LECTEUR],
+};
+
+const bloque = (blocage: Blocage, qui: string, cible: string) => {
+  const paire = PAIRES[blocage as Exclude<Blocage, 'aucun' | 'panne'>];
+  return paire !== undefined && paire[0] === qui && paire[1] === cible;
+};
 
 async function monter(blocage: Blocage): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
@@ -87,6 +123,8 @@ const traduire = (app: FastifyInstance) =>
   app.inject({ method: 'POST', url: `/posts/${POST_ID}/comments/${COMMENT_ID}/translate`, payload: { targetLanguage: 'en' } });
 const liker = (app: FastifyInstance) =>
   app.inject({ method: 'POST', url: `/posts/${POST_ID}/comments/${COMMENT_ID}/like`, payload: {} });
+const retirerSonLike = (app: FastifyInstance) =>
+  app.inject({ method: 'DELETE', url: `/posts/${POST_ID}/comments/${COMMENT_ID}/like`, payload: {} });
 
 describe('#20216 — traduire ou liker le commentaire d’un auteur séparé répond 404', () => {
   let app: FastifyInstance | undefined;
@@ -94,10 +132,11 @@ describe('#20216 — traduire ou liker le commentaire d’un auteur séparé ré
     await app?.close();
     app = undefined;
     mockLikeComment.mockReset();
+    mockUnlikeComment.mockReset();
     mockTranslateCommentOnDemand.mockClear();
   });
 
-  it.each<Blocage>(['le-lecteur-a-bloque', 'le-commentateur-a-bloque', 'panne'])('traduire : %s ⇒ 404 COMMENT_NOT_FOUND, rien d’enfilé', async (blocage) => {
+  it.each<Blocage>(['le-lecteur-a-bloque', 'le-commentateur-a-bloque', 'le-lecteur-a-bloque-l-auteur-du-post', 'l-auteur-du-post-a-bloque', 'panne'])('traduire : %s ⇒ 404 COMMENT_NOT_FOUND, rien d’enfilé', async (blocage) => {
     app = await monter(blocage);
     const res = await traduire(app);
     expect(res.statusCode).toBe(404);
@@ -105,7 +144,7 @@ describe('#20216 — traduire ou liker le commentaire d’un auteur séparé ré
     expect(mockTranslateCommentOnDemand).not.toHaveBeenCalled();
   });
 
-  it.each<Blocage>(['le-lecteur-a-bloque', 'le-commentateur-a-bloque', 'panne'])('liker : %s ⇒ 404 COMMENT_NOT_FOUND, rien d’écrit', async (blocage) => {
+  it.each<Blocage>(['le-lecteur-a-bloque', 'le-commentateur-a-bloque', 'le-lecteur-a-bloque-l-auteur-du-post', 'l-auteur-du-post-a-bloque', 'panne'])('liker : %s ⇒ 404 COMMENT_NOT_FOUND, rien d’écrit', async (blocage) => {
     app = await monter(blocage);
     const res = await liker(app);
     expect(res.statusCode).toBe(404);
@@ -119,6 +158,26 @@ describe('#20216 — traduire ou liker le commentaire d’un auteur séparé ré
     expect(res.statusCode).toBe(200);
     expect(mockTranslateCommentOnDemand).toHaveBeenCalledWith(COMMENT_ID, 'en', expect.anything());
   });
+
+  /**
+   * **LE RETRAIT RESTE PERMIS, DANS LES QUATRE CONFIGURATIONS DE BLOCAGE.**
+   *
+   * Témoin de NON-RÉGRESSION de la décision, pas du correctif : il est vert
+   * avant comme après #20721. Il tombe si quelqu'un déplace la séparation dans
+   * `canUserInteractWithPost` ou `canUserInteractWithThread` — ce qui est
+   * précisément la simplification qu'il faut empêcher, parce qu'elle
+   * enfermerait une réaction posée avant le blocage.
+   */
+  it.each<Blocage>(['le-lecteur-a-bloque', 'le-commentateur-a-bloque', 'le-lecteur-a-bloque-l-auteur-du-post', 'l-auteur-du-post-a-bloque'])(
+    'retirer SON like : %s ⇒ reste permis',
+    async (blocage) => {
+      mockUnlikeComment.mockResolvedValue({ likeCount: 0, reactionSummary: {}, authorId: COMMENTATEUR });
+      app = await monter(blocage);
+      const res = await retirerSonLike(app);
+      expect(res.statusCode).toBe(200);
+      expect(mockUnlikeComment).toHaveBeenCalledWith(COMMENT_ID, LECTEUR, undefined);
+    },
+  );
 
   it('sans blocage, liker écrit la réaction', async () => {
     mockLikeComment.mockResolvedValue({ likeCount: 1, reactionSummary: { '❤️': 1 }, authorId: COMMENTATEUR });

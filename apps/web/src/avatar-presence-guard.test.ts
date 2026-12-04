@@ -50,6 +50,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   },
   { fichier: 'components/conversation-settings-section.tsx', combien: 1, pourquoi: 'la photo de la CONVERSATION, qu’on modifie — pas une personne' },
   { fichier: 'routes/community-join-requests-parts.tsx', combien: 1, pourquoi: 'un DEMANDEUR d’entrée dans une communauté : la passerelle ne sert pas sa présence et la demande n’en ouvre aucune (#19871)' },
+  { fichier: 'routes/user-profile-in-common.tsx', combien: 2, pourquoi: 'une communauté en commun et nos amis en commun sur la fiche d’un AUTRE : la fiche d’un tiers ne dit pas qui, parmi nos amis, est en ligne — miroir de `ProfileInCommonFriends` iOS, « aucune présence » (#19343)' },
   { fichier: 'routes/communities-parts.tsx', combien: 2, pourquoi: 'une communauté et ses conversations — pas des personnes' },
   { fichier: 'routes/share-link-form.tsx', combien: 2, pourquoi: 'les conversations à partager par lien — jamais un direct (`canCreateShareLink`)' },
   {
