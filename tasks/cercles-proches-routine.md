@@ -2754,3 +2754,16 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 02 UTC : les audiences Amis et Sauf jugent l'état du compte (#20806)
+
+- Reprise : le run du 2026-12-02 s'était coupé sans rien pousser. Aucune PR de la routine ouverte. Plusieurs sessions
+  parallèles ont réservé, dans les deux minutes du réveil, #21129 (quatre branches), #18821 et #21097 : ce run cède
+  et prend #20806, qu'aucune branche n'écrit.
+- Lot : `filterPostConsumers` (`services/posts/postAudience.ts`) lit les comptes utilisables parmi l'auteur et les
+  candidats sous `USABLE_ACCOUNT_WHERE` avant le graphe ami et le graphe DM. Un auteur parti n'admet que lui-même, un
+  lecteur parti (ami comme contact direct) est refusé, une lecture en panne refuse. Même règle que les cercles
+  (`pairAccessAmong`, #20679), et un témoin le dit audience par audience.
+- Gates : 7 témoins rouges sur le code d'avant ; suites posts 447/447 ; 670 suites posts, notifications, social,
+  mentions, stories, fil, commentaires, réactions, entourage, 9 436 + 11 verts ; `tsc` passerelle 0.
+- Prochain lot : ce qui reste libre du jalon 2 (#21129, #18821, #21097 sont pris par d'autres sessions).
