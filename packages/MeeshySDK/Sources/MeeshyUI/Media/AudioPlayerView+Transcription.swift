@@ -122,7 +122,7 @@ extension AudioPlayerView {
                 slotDivider
 
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         hasManuallyRevealedTranscription = true
                     }
                     HapticFeedback.light()
@@ -169,7 +169,7 @@ extension AudioPlayerView {
                 slotDivider
 
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         isTranscribing = true
                     }
                     onRequest()
@@ -232,7 +232,7 @@ extension AudioPlayerView {
             .transition(.opacity)
         } else if chromePlan.showsTranscribeCTA, let onRequest = onRequestTranscription {
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTranscribing = true
                 }
                 onRequest()
@@ -294,7 +294,7 @@ extension AudioPlayerView {
     @ViewBuilder
     private var expandToggleButton: some View {
         Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isTranscriptionExpanded.toggle()
             }
             HapticFeedback.light()

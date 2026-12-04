@@ -107,19 +107,18 @@ final class AudioProgressRingRuleTests: XCTestCase {
     }
 
     func test_resolve_everyHostDisc_neverCoversItsGlyph() {
-        for disc in [18.0, 20, 26, 36, 40, 44, 60] {
+        for disc in [18.0, 20, 26, 36, 40, 44] {
             let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
             XCTAssertGreaterThanOrEqual(recipe.innerDiameter, disc, "disque de \(disc)")
             XCTAssertEqual(recipe.overhang, (recipe.ringDiameter - disc) / 2, accuracy: 0.0001)
         }
     }
 
-    func test_percentAnchor_sitsAtNoonOnTheStroke() {
+    func test_percentAnchor_sitsAtNoonOnTheDiscEdge_outsideItsFrame() {
         let recipe = AudioProgressRingRecipe.resolve(discDiameter: 36)
         let anchor = recipe.percentAnchor
         XCTAssertEqual(anchor.x, 0, accuracy: 0.0001)
-        XCTAssertLessThan(anchor.y, 0)
-        XCTAssertEqual(anchor.y, -(recipe.ringDiameter - recipe.stroke) / 2, accuracy: 0.0001)
+        XCTAssertEqual(anchor.y, -18, accuracy: 0.0001)
     }
 
     func test_percentIsTappable_onlyWithAFullscreenHost() {

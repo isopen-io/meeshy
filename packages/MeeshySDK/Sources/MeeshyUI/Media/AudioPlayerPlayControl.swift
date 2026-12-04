@@ -4,10 +4,17 @@ import MeeshySDK
 // MARK: - La commande de lecture
 
 /// La commande de lecture d'un vocal (#18421), composée des atomes du kit : le
-/// bouton rond de verre (K02) pour lire, mettre en pause ou télécharger ;
-/// l'anneau (K09) pendant un téléchargement ou un chargement. La taille du
-/// fichier reste dessous dans les états de transfert, comme la vignette d'une
-/// vidéo (`DownloadBadgeView`).
+/// bouton rond de verre (K02) pour lire, mettre en pause ou télécharger, et UN
+/// anneau (K09) autour de lui. Prêt, l'anneau dit l'avancement de la lecture,
+/// depuis midi dans le sens horaire (#21526) ; pendant un chargement ou un
+/// téléchargement, il dit le transfert, et la lecture se tait
+/// (`AudioProgressRingRecipe.voice`). Le pourcentage repose à midi et ouvre le
+/// plein écran, dans tous les états. La taille du fichier reste dessous dans les
+/// états de transfert, comme la vignette d'une vidéo (`DownloadBadgeView`).
+///
+/// L'anneau et le pourcentage débordent du cadre du disque sans le changer : la
+/// mise en page de la rangée et l'ancre de l'aperçu d'appui long (#11339)
+/// restent celles du disque.
 ///
 /// L'haptique est jouée par l'hôte, qui connaît l'effet réel du toucher
 /// (relais au coordinateur, lecture locale, téléchargement) : le bouton n'en
@@ -20,16 +27,53 @@ struct AudioPlayerPlayControl: View {
     let isPlaying: Bool
     let isLoading: Bool
     let fileSize: Int
+    /// L'avancement de la lecture (0…1), résolu par l'hôte (`AudioProgressDisplay`).
+    let playbackFraction: Double
+    /// La lecture est vive : l'accent est plein ; au repos il s'atténue, comme l'onde.
+    let isLive: Bool
+    /// Le pourcentage à midi, `nil` quand la durée est inconnue.
+    let percent: Int?
     let onPlay: () -> Void
     let onDownload: (() -> Void)?
+    let onOpenFullscreen: (() -> Void)?
 
     private var size: MeeshyGlassButtonSize { isCompact ? .s36 : .s40 }
     private var tone: MeeshyGlassTone { isDark ? .deep : .onLight }
+    private var recipe: AudioProgressRingRecipe { .resolve(discDiameter: size.diameter) }
+    private var voice: AudioProgressRingVoice {
+        let isTransferring: Bool
+        if case .downloading = availability { isTransferring = true } else { isTransferring = false }
+        return AudioProgressRingRecipe.voice(isTransferring: isTransferring, isLoading: availability == .ready && isLoading)
+    }
 
     var body: some View {
         VStack(spacing: MeeshySpacing.xxs) {
             disc
+                .overlay { if voice == .playback { playbackRing } }
+                .overlay { percentBadge }
             sizeLabel
+        }
+    }
+
+    /// L'anneau de la lecture, frère du bouton : décoratif (le bouton parle),
+    /// il s'anime seul et ne prend aucun toucher.
+    private var playbackRing: some View {
+        MeeshyProgressRing(
+            progress: playbackFraction, label: nil, diameter: CGFloat(recipe.ringDiameter),
+            tint: .solid(accent.opacity(AudioProgressRingRecipe.tintOpacity(isLive: isLive))),
+            showsPercent: false, tone: tone
+        )
+    }
+
+    /// Le pourcentage, posé à midi sur le bord du disque par la recette.
+    @ViewBuilder
+    private var percentBadge: some View {
+        if let percent {
+            let anchor = recipe.percentAnchor
+            AudioProgressPercentBadge(percent: percent, isDark: isDark, onOpenFullscreen: onOpenFullscreen)
+                .equatable()
+                .alignmentGuide(HorizontalAlignment.center) { $0[HorizontalAlignment.center] - anchor.x }
+                .alignmentGuide(VerticalAlignment.center) { $0[.bottom] - anchor.y }
         }
     }
 
@@ -37,7 +81,7 @@ struct AudioPlayerPlayControl: View {
     private var disc: some View {
         switch availability {
         case .ready where isLoading:
-            ring(progress: nil, label: String(localized: "media.audio.loading", defaultValue: "Chargement de l'audio", bundle: .module))
+            transferRing(progress: nil, label: String(localized: "media.audio.loading", defaultValue: "Chargement de l'audio", bundle: .module))
         case .ready:
             MeeshyGlassButton(
                 systemImage: isPlaying ? "pause.fill" : "play.fill",
@@ -62,18 +106,24 @@ struct AudioPlayerPlayControl: View {
                 action: { onDownload?() }
             )
         case .downloading(let progress, _, _):
-            ring(
+            transferRing(
                 progress: progress > 0 ? progress : nil,
                 label: String(localized: "media.audio.downloading", defaultValue: "Téléchargement de l'audio", bundle: .module)
             )
         }
     }
 
-    private func ring(progress: Double?, label: String) -> some View {
-        MeeshyProgressRing(
-            progress: progress, label: label, diameter: CGFloat(size.diameter),
-            tint: .solid(accent), showsPercent: false, tone: tone
-        ) { EmptyView() }
+    /// L'anneau du transfert occupe la place de celui de la lecture, autour du
+    /// cadre du disque, qui garde sa taille.
+    private func transferRing(progress: Double?, label: String) -> some View {
+        Color.clear
+            .frame(width: CGFloat(size.diameter), height: CGFloat(size.diameter))
+            .overlay {
+                MeeshyProgressRing(
+                    progress: progress, label: label, diameter: CGFloat(recipe.ringDiameter),
+                    tint: .solid(accent), showsPercent: false, tone: tone
+                )
+            }
     }
 
     /// Le libellé de taille, dans les seuls états de transfert : prêt, la bulle
@@ -100,6 +150,7 @@ struct AudioPlayerPlayControl: View {
                 .foregroundColor(isDark ? .white.opacity(0.65) : .black.opacity(0.55))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .padding(.top, CGFloat(recipe.overhang))
         }
     }
 }

@@ -3,12 +3,13 @@ import MeeshySDK
 
 // MARK: - La loi de la puce
 
-/// Ce que dit la puce posée au début de la forme d'onde (#18421) : au repos la
-/// durée totale, en heures au-delà d'une heure (#21179) ; une fois la lecture partie, cette durée DÉCOMPTE et le pourcentage lu la suit, séparé d'une
-/// simple espace (« 0:07 21 % »). Aucun compteur de temps lu. Une loi pure : la
-/// vue ne compose aucun texte elle-même.
+/// Ce que dit le compteur posé au centre de la forme d'onde : au repos la durée
+/// totale, en heures au-delà d'une heure (#21179) ; une fois la lecture partie,
+/// cette durée DÉCOMPTE. Aucun compteur de temps lu (#18421). Le pourcentage a
+/// quitté ce texte : il se lit à midi sur l'anneau de la commande (#21526), par
+/// la même loi (`AudioProgressRingRule.swift`). Une loi pure : la vue ne compose
+/// aucun texte elle-même.
 nonisolated public enum AudioWaveformChipLaw {
-    public static let separator = " "
 
     /// `nil` quand la durée est inconnue : la puce ne dit pas « 0:00 ».
     public static func durationLabel(total: TimeInterval, locale: Locale = .current) -> String? {
@@ -16,13 +17,10 @@ nonisolated public enum AudioWaveformChipLaw {
         return MediaFormat.duration(total, style: .clockPromotingHours, locale: locale)
     }
 
-    /// Le temps qui RESTE, puis le pourcentage borné à 0…100 et formaté par la
-    /// locale (« 45 % » en français, « 45% » en anglais), une espace entre eux.
-    public static func countdownLabel(total: TimeInterval, elapsed: TimeInterval, fraction: Double, locale: Locale = .current) -> String {
-        let percent = Double(percentage(fraction)) / 100
-        let formatted = percent.formatted(.percent.precision(.fractionLength(0)).locale(locale))
-        let left = MediaFormat.duration(remaining(total: total, elapsed: elapsed), style: .clockPromotingHours, locale: locale)
-        return left + separator + formatted
+    /// Le temps qui RESTE, en horloge. Le pourcentage n'y est plus : il n'est
+    /// écrit qu'une fois, à midi sur l'anneau.
+    public static func countdownLabel(total: TimeInterval, elapsed: TimeInterval, locale: Locale = .current) -> String {
+        MediaFormat.duration(remaining(total: total, elapsed: elapsed), style: .clockPromotingHours, locale: locale)
     }
 
     /// Ce qui reste à lire, jamais négatif ; une durée inconnue rend zéro.
@@ -37,15 +35,17 @@ nonisolated public enum AudioWaveformChipLaw {
         (fraction.isFinite && fraction > 0) || (elapsed.isFinite && elapsed > 0)
     }
 
-    /// Le libellé servi : la durée au repos, le décompte et le pourcentage en lecture.
+    /// Le compteur servi : la durée au repos, le décompte en lecture, rien quand
+    /// la durée est inconnue.
     public static func label(total: TimeInterval, elapsed: TimeInterval, fraction: Double, locale: Locale = .current) -> String? {
+        guard total.isFinite, total > 0 else { return nil }
         guard isCountingDown(elapsed: elapsed, fraction: fraction) else {
             return durationLabel(total: total, locale: locale)
         }
-        return countdownLabel(total: total, elapsed: elapsed, fraction: fraction, locale: locale)
+        return countdownLabel(total: total, elapsed: elapsed, locale: locale)
     }
 
-    /// Le pourcentage entier que la puce affiche et que le lecteur d'écran dit :
+    /// Le pourcentage entier que l'anneau affiche et que le lecteur d'écran dit :
     /// borné à 0…100 (un infini se borne comme le reste), NaN vaut zéro.
     public static func percentage(_ fraction: Double) -> Int {
         guard !fraction.isNaN else { return 0 }
@@ -53,77 +53,77 @@ nonisolated public enum AudioWaveformChipLaw {
     }
 }
 
-// MARK: - Une puce
+// MARK: - Le compteur sur l'onde
 
-/// Une puce de verre (K01) posée sur un média : un libellé court, chiffres à
-/// chasse fixe, teintée à l'accent quand elle dit une lecture en cours.
-struct AudioWaveformChip: View, Equatable {
-    let text: String
-    let isEmphasized: Bool
-    let isCompact: Bool
-    let accent: Color
-
-    var body: some View {
-        Text(text)
-            .font(MeeshyFont.relative(isCompact ? MeeshyFont.microSize : MeeshyFont.captionSize, weight: .semibold, design: .monospaced))
-            .monospacedDigit()
-            .foregroundStyle(MeeshyColors.onMedia)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, MeeshySpacing.xsPlus)
-            .padding(.vertical, MeeshySpacing.xxs)
-            .meeshyGlass(in: Capsule(), tone: .deep, density: .dense, tint: isEmphasized ? accent : nil)
-            .contentTransition(.numericText())
-    }
-}
-
-// MARK: - La puce sur l'onde
-
-/// La puce de la forme d'onde, au bord de début : la durée au repos, le
-/// décompte suivi du pourcentage en lecture. Elle ouvre le plein écran quand
-/// l'hôte le permet — la même affordance que l'ancienne pastille de
-/// pourcentage ; sans hôte, elle ne prend aucun doigt (le scrub passe dessous).
-struct AudioWaveformChipsOverlay: View, Equatable {
+/// Le compteur d'avancement, en texte contouré au CENTRE de la forme d'onde
+/// (#21526) : la durée au repos, le décompte en lecture. Sans fond, sans
+/// toucher : le frottement passe dessous. Il se compare sur ses valeurs.
+struct AudioWaveformCounter: View, Equatable {
     let total: TimeInterval
     let elapsed: TimeInterval
     let fraction: Double
-    let isLive: Bool
     let isCompact: Bool
-    let accent: Color
-    let onProgressTap: (() -> Void)?
+    let isDark: Bool
 
-    static func == (lhs: AudioWaveformChipsOverlay, rhs: AudioWaveformChipsOverlay) -> Bool {
-        lhs.total == rhs.total && lhs.elapsed == rhs.elapsed && lhs.fraction == rhs.fraction
-            && lhs.isLive == rhs.isLive && lhs.isCompact == rhs.isCompact && lhs.accent == rhs.accent
-            && (lhs.onProgressTap == nil) == (rhs.onProgressTap == nil)
+    var body: some View {
+        if let text = AudioWaveformChipLaw.label(total: total, elapsed: elapsed, fraction: fraction) {
+            AudioOutlinedText(
+                text: text,
+                size: isCompact ? MeeshyFont.captionSize : MeeshyFont.smallSize,
+                isDark: isDark
+            )
+            .equatable()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+// MARK: - Le pourcentage à midi
+
+/// Le pourcentage d'avancement, posé à midi sur l'anneau de la commande
+/// (#21526). Avec un hôte qui ouvre le plein écran, c'est un bouton nommé ;
+/// sans hôte, un texte que les touchers traversent. Ses glyphes sont contourés :
+/// il couvre le trait de l'anneau.
+struct AudioProgressPercentBadge: View, Equatable {
+    let percent: Int
+    let isDark: Bool
+    let onOpenFullscreen: (() -> Void)?
+
+    @Environment(\.locale) private var locale
+
+    static func == (lhs: AudioProgressPercentBadge, rhs: AudioProgressPercentBadge) -> Bool {
+        lhs.percent == rhs.percent && lhs.isDark == rhs.isDark
+            && (lhs.onOpenFullscreen == nil) == (rhs.onOpenFullscreen == nil)
     }
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            if let text = AudioWaveformChipLaw.label(total: total, elapsed: elapsed, fraction: fraction) {
-                chip(text)
+        if AudioProgressRingRecipe.percentIsTappable(hasFullscreen: onOpenFullscreen != nil), let onOpenFullscreen {
+            Button(action: onOpenFullscreen) {
+                glyphs
+                    .padding(.horizontal, AudioProgressRingRecipe.percentTouchInset)
+                    .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "media.audio.open.fullscreen",
+                                       defaultValue: "Ouvrir en plein écran, lecture \(percent)%",
+                                       bundle: .module))
+            .accessibilityHint(String(localized: "media.audio.open.fullscreen.hint",
+                                      defaultValue: "Affiche la vue plein écran avec les options de sauvegarde",
+                                      bundle: .module))
+        } else {
+            glyphs
+                .allowsHitTesting(false)
+                .accessibilityLabel(AudioWaveformChipLaw.percentText(percent, locale: locale))
         }
     }
 
-    @ViewBuilder
-    private func chip(_ text: String) -> some View {
-        let chip = AudioWaveformChip(text: text, isEmphasized: isLive, isCompact: isCompact, accent: accent)
-        if let onProgressTap {
-            let percent = AudioWaveformChipLaw.percentage(fraction)
-            Button(action: onProgressTap) { chip }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "media.audio.open.fullscreen",
-                                           defaultValue: "Ouvrir en plein écran, lecture \(percent)%",
-                                           bundle: .module))
-                .accessibilityHint(String(localized: "media.audio.open.fullscreen.hint",
-                                          defaultValue: "Affiche la vue plein écran avec les options de sauvegarde",
-                                          bundle: .module))
-        } else {
-            chip
-                .accessibilityLabel(text)
-                .allowsHitTesting(false)
-        }
+    private var glyphs: some View {
+        AudioOutlinedText(
+            text: AudioWaveformChipLaw.percentText(percent, locale: locale),
+            size: MeeshyFont.microSize,
+            isDark: isDark
+        )
+        .equatable()
     }
 }
