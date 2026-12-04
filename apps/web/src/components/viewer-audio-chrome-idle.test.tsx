@@ -150,8 +150,9 @@ describe('MediaViewer — le chrome s’efface pendant l’écoute (#10629)', ()
     expect(topBar()).toBe('shown');
     expect(dialog().querySelector('[data-viewer-reactions]')).not.toBeNull();
     mouseClick(dialog().querySelector('[data-viewer-action="react"]'));
-    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
+    expect(dialog().querySelector('[data-viewer-reactions]:not([data-leaving])')).toBeNull();
     await idleFor();
+    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
     expect(topBar()).toBe('hidden');
   }, 12000);
 });

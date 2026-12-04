@@ -7,6 +7,7 @@ import { createMediaCoordinator, type MediaCoordinator } from '@/lib/view/media-
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 
 import { MediaTransport, VideoRailControls } from './media-transport';
+import { viewerVideoMenu } from './viewer-video-menu';
 
 /**
  * LA BARRE DE LECTURE DE LA VISIONNEUSE (#6359, #9577) — la barre ne porte
@@ -51,7 +52,7 @@ function Harness({ onParentKey, coordinator }: { readonly onParentKey: () => voi
         <MediaTransport playback={playback} language="fr" />
       </div>
       <div data-rail="">
-        <VideoRailControls playback={playback} language="fr" />
+        <VideoRailControls playback={playback} language="fr" menu={viewerVideoMenu(playback, 'fr')} />
       </div>
     </div>
   );

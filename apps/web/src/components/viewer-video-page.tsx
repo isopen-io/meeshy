@@ -371,7 +371,7 @@ export default function ViewerVideoPage({
         ? createPortal(
             <OffStage>
               <Suspense fallback={null}>
-                <VideoRailControls playback={playback} language={language} onMenuOpenChange={onMenuOpenChange} menu={onMenuModel === undefined} />
+                <VideoRailControls playback={playback} language={language} onMenuOpenChange={onMenuOpenChange} menu={onMenuModel === undefined ? viewerVideoMenu(playback, language) : null} />
               </Suspense>
             </OffStage>,
             slots.rail,

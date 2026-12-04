@@ -6,6 +6,7 @@
  * et le défilement d'une pellicule de droite à gauche. `expect` et `setScheme`
  * sont remis par l'hôte (`check-thread-states.mjs`).
  */
+import { awaitCondition } from './await-fact.mjs';
 import { requireRowSettled } from './check-media.mjs';
 
 const VIDEO_MESSAGE_ID = 'media-12';
@@ -15,11 +16,10 @@ async function reachMessage(page, expect) {
   await page.waitForSelector('[data-message]');
   const scroller = page.locator('main#contenu');
   for (let attempt = 1; attempt <= 40; attempt += 1) {
-    if (await page.evaluate((id) => document.querySelector(`[data-message="${id}"]`) !== null, VIDEO_MESSAGE_ID)) break;
     await scroller.evaluate((el) => {
       el.scrollTop = 0;
     });
-    await page.waitForTimeout(150);
+    if (await awaitCondition(page, (id) => document.querySelector(`[data-message="${id}"]`) !== null, VIDEO_MESSAGE_ID, { timeoutMs: 150 })) break;
   }
   await requireRowSettled(page, VIDEO_MESSAGE_ID, expect);
   const row = page.locator(`[data-message="${VIDEO_MESSAGE_ID}"]`);
@@ -33,6 +33,9 @@ async function openViewer(page, tile) {
   await page.waitForSelector('[data-media-viewer]');
   await page.waitForFunction((selector) => Number.isFinite(document.querySelector(selector)?.duration), VIEWER_VIDEO, { timeout: 8000 });
 }
+
+const playsNow = (page, timeoutMs = 4000) => awaitCondition(page, (selector) => document.querySelector(selector)?.paused === false, VIEWER_VIDEO, { timeoutMs });
+const pausedNow = (page, timeoutMs = 3000) => awaitCondition(page, (selector) => document.querySelector(selector)?.paused === true, VIEWER_VIDEO, { timeoutMs });
 
 const videoState = (page) =>
   page.evaluate((selector) => {
@@ -53,13 +56,13 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
 
   // ===== V1 — le foyer d'ouverture est la couche : Espace met en pause, puis relance, sans fermer =====
   expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-media-viewer') === true), `${label} à l'ouverture sur une vidéo, le foyer est sur la visionneuse, pas sur la croix`);
-  await page.waitForFunction((selector) => document.querySelector(selector)?.paused === false, VIEWER_VIDEO, { timeout: 4000 }).catch(() => {});
+  await playsNow(page);
   await page.keyboard.press('Space');
-  await page.waitForTimeout(150);
+  await pausedNow(page);
   const afterSpace = await videoState(page);
   expect((await viewerCount(page)) === 1 && afterSpace?.paused === true, `${label} Espace, première frappe : la vidéo est en pause et la visionneuse reste ouverte (${JSON.stringify(afterSpace)})`);
   await page.keyboard.press('Space');
-  await page.waitForFunction((selector) => document.querySelector(selector)?.paused === false, VIEWER_VIDEO, { timeout: 3000 }).catch(() => {});
+  await playsNow(page, 3000);
   expect((await videoState(page))?.paused === false, `${label} Espace de nouveau : la lecture reprend`);
 
   // ===== V2 — la piste se prend 5 px au-dessus de sa bande, sans basculer le plateau =====
@@ -70,7 +73,7 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
   }, VIEWER_VIDEO);
   await page.mouse.move(bar.x + bar.width * 0.7, bar.y - 5);
   await page.mouse.down();
-  await page.waitForTimeout(120);
+  await awaitCondition(page, () => document.querySelector('[data-media-transport-scrub]')?.getAttribute('data-shown') === 'true', null, { timeoutMs: 2000 });
   const gripped = await videoState(page);
   const bubbleShown = await page.locator('[data-media-transport-scrub]').getAttribute('data-shown');
   await page.mouse.up();
@@ -85,13 +88,13 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
     video.currentTime = Math.max(0, video.duration - 0.3);
     void video.play().catch(() => {});
   }, VIEWER_VIDEO);
-  await page.waitForFunction((selector) => document.querySelector(selector)?.ended === true, VIEWER_VIDEO, { timeout: 6000 }).catch(() => {});
-  await page.waitForTimeout(200);
+  await awaitCondition(page, (selector) => document.querySelector(selector)?.ended === true, VIEWER_VIDEO, { timeoutMs: 6000 });
+  await awaitCondition(page, () => document.querySelector('[data-viewer-center-toggle]')?.getAttribute('aria-label') === 'Lire la vidéo', null, { timeoutMs: 2000 });
   expect((await centerLabel(page)) === 'Lire la vidéo', `${label} à la fin, le bouton central se nomme « Lire la vidéo » (${await centerLabel(page)})`);
   expect((await page.locator('[data-viewer-center-toggle]').getAttribute('data-effaced')) === 'false', `${label} à la fin, le bouton central est visible`);
   expect((await page.locator('[data-viewer-duration="total"]').count()) === 1, `${label} à la fin, la ligne d'informations montre la durée totale`);
   await page.locator('[data-viewer-center-toggle]').click();
-  await page.waitForFunction((selector) => document.querySelector(selector)?.paused === false, VIEWER_VIDEO, { timeout: 3000 }).catch(() => {});
+  await playsNow(page, 3000);
   const replayed = await videoState(page);
   expect(replayed !== null && replayed.paused === false && replayed.currentTime < 2, `${label} un appui après la fin relance depuis le début (${JSON.stringify(replayed)})`);
   const remaining = await page.locator('[data-viewer-duration="remaining"]').innerText().catch(() => '');
@@ -117,7 +120,7 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
   const tileAt = await page.evaluate((id) => document.querySelector(`[data-message="${id}"] [data-media-tile] video`).currentTime, VIDEO_MESSAGE_ID);
   await page.waitForFunction((selector) => (document.querySelector(selector)?.readyState ?? 0) >= 1, VIEWER_VIDEO, { timeout: 8000 });
   await page.keyboard.press('Space');
-  await page.waitForTimeout(200);
+  await pausedNow(page);
   const resumed = await videoState(page);
   expect(tileAt > 1 && resumed !== null && resumed.currentTime >= tileAt - 0.5 && resumed.currentTime <= tileAt + 1.5, `${label} la visionneuse reprend là où la tuile lisait (tuile ${tileAt} s, visionneuse ${resumed?.currentTime} s)`);
   await page.goBack();
@@ -127,7 +130,7 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
   await page.waitForSelector('[data-media-viewer]');
   await page.waitForFunction((selector) => (document.querySelector(selector)?.readyState ?? 0) >= 1, VIEWER_VIDEO, { timeout: 8000 });
   await page.keyboard.press('Space');
-  await page.waitForTimeout(200);
+  await pausedNow(page);
   const reopened = await videoState(page);
   expect(reopened !== null && Math.abs(reopened.currentTime - tileAt) <= 1.5, `${label} rouverte, la vidéo tient sa position (${reopened?.currentTime} s pour ${tileAt} s)`);
 
@@ -194,12 +197,12 @@ async function shortStage({ browser, BASE, expect, setScheme, scheme, label, vie
   // ===== V7 — un seul « ⋯ », dans la colonne ; son menu tient dans la fenêtre et chaque ligne s'atteint =====
   const buttons = page.locator('[data-media-viewer] [data-viewer-menu-button]');
   await buttons.first().waitFor({ state: 'visible', timeout: 4000 });
-  await page.waitForTimeout(300);
+  await awaitCondition(page, () => document.querySelector('[data-viewer-video-controls] [data-viewer-action="mute"]') !== null && document.querySelector('[data-media-viewer] [data-viewer-action="more"]') !== null, null, { timeoutMs: 4000 });
   expect((await buttons.count()) === 1, `${label} ${size} : un seul « ⋯ » à l'écran (${await buttons.count()})`);
   expect((await page.locator('[data-viewer-top-bar] [data-viewer-menu-button]').count()) === 0, `${label} ${size} : la barre haute ne porte pas de menu sur une vidéo`);
   await buttons.first().click();
   await page.waitForSelector('[data-viewer-menu]');
-  await page.waitForTimeout(450);
+  await awaitCondition(page, () => document.querySelector('[data-viewer-menu]')?.getAnimations().every((animation) => animation.playState === 'finished') === true, null, { timeoutMs: 2000 });
   const menu = await page.evaluate(() => {
     const box = document.querySelector('[data-viewer-menu]');
     const rect = box.getBoundingClientRect();
@@ -229,7 +232,7 @@ async function rightToLeft({ browser, BASE, expect, setScheme, scheme, label }) 
   await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   const tile = await reachMessage(page, expect);
   await openViewer(page, tile);
-  await page.waitForTimeout(300);
+  await page.locator('[data-media-viewer] [data-filmstrip-item][aria-current="true"]').waitFor({ state: 'attached', timeout: 4000 });
 
   // ===== V8 — de droite à gauche, la vignette courante est dans la fenêtre et la pellicule choisit en défilant =====
   const strip = await page.evaluate(() => {
@@ -246,7 +249,7 @@ async function rightToLeft({ browser, BASE, expect, setScheme, scheme, label }) 
   expect((await page.locator('[data-media-viewer]').getAttribute('data-viewer-index')) === '0', `${label} en arabe, ramener la pellicule à son début choisit la première pièce`);
   if (strip.index !== '0') {
     await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(300);
+    await awaitCondition(page, () => document.querySelector('[data-media-viewer]')?.getAttribute('data-viewer-index') === '1', null, { timeoutMs: 2000 });
     const back = await page.evaluate(() => {
       const rect = document.querySelector('[data-media-viewer] [data-filmstrip-item][aria-current="true"]')?.getBoundingClientRect();
       return { left: rect?.left, right: rect?.right, width: window.innerWidth };

@@ -15,7 +15,7 @@ import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { ViewerActionButton } from './viewer-chrome';
 import { ViewerMenu } from './viewer-chrome-menu';
-import { viewerVideoMenu } from './viewer-video-menu';
+import type { ViewerVideoMenuModel } from './viewer-video-menu';
 
 export type MediaTransportProps = {
   readonly playback: MediaPlayback;
@@ -152,14 +152,13 @@ export function VideoRailControls({
   playback,
   language,
   onMenuOpenChange,
-  menu = true,
+  menu,
 }: MediaTransportProps & {
   readonly onMenuOpenChange?: ((open: boolean) => void) | undefined;
-  /** Faux sur un plateau court : l'hôte rend le « ⋯ » unique de la colonne, qui porte aussi ces entrées. */
-  readonly menu?: boolean | undefined;
+  /** `null` sur un plateau court : l'hôte rend le « ⋯ » unique de la colonne, qui porte aussi ces entrées. */
+  readonly menu: ViewerVideoMenuModel | null;
 }) {
   const { muted } = playback;
-  const model = viewerVideoMenu(playback, language);
 
   return (
     <>
@@ -176,9 +175,9 @@ export function VideoRailControls({
           },
         }}
       />
-      {menu ? (
-        <ViewerMenu label={model.label} placement="beside" probe={{ 'data-viewer-action': 'more' }} badge={model.badge} onOpenChange={onMenuOpenChange} items={model.items} />
-      ) : null}
+      {menu === null ? null : (
+        <ViewerMenu label={menu.label} placement="beside" probe={{ 'data-viewer-action': 'more' }} badge={menu.badge} onOpenChange={onMenuOpenChange} items={menu.items} />
+      )}
     </>
   );
 }

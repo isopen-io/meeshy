@@ -267,28 +267,22 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
 
     test('« Enregistrer » choisi dans le menu replié : son disque dit qu’il travaille, puis se tait', async () => {
       shorten();
-      const original = globalThis.fetch;
-      let release: (response: Response) => void = () => {};
-      globalThis.fetch = (() => new Promise<Response>((resolve) => (release = resolve))) as unknown as typeof fetch;
-      try {
-        const items = photos(['a']);
-        mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, save: true }) });
-        await settle();
-        act(() => topMenu()!.click());
+      const items = photos(['a']);
+      mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, save: true }) });
+      await settle();
+      const notice = (): string | null | undefined => dialog().querySelector('[data-viewer-notice]')?.getAttribute('data-viewer-notice');
+      act(() => topMenu()!.click());
+      act(() => {
+        dialog().querySelector<HTMLElement>('[data-viewer-menu-item="save"]')!.click();
+      });
+      expect(topMenu()!.getAttribute('aria-busy')).toBe('true');
+      expect(topMenu()!.hasAttribute('disabled')).toBe(false);
+      for (let tick = 0; tick < 50 && notice() === ''; tick += 1) {
         await act(async () => {
-          dialog().querySelector<HTMLElement>('[data-viewer-menu-item="save"]')!.click();
-          await Promise.resolve();
-        });
-        expect(topMenu()!.getAttribute('aria-busy')).toBe('true');
-        expect(topMenu()!.hasAttribute('disabled')).toBe(false);
-        await act(async () => {
-          release(new Response(new Blob(['x']), { status: 200 }));
           await new Promise((resolve) => setTimeout(resolve, 20));
         });
-        expect(topMenu()!.hasAttribute('aria-busy')).toBe(false);
-      } finally {
-        globalThis.fetch = original;
       }
+      expect(topMenu()!.hasAttribute('aria-busy')).toBe(false);
     });
 
     test('une page qui n’offre que Réagir et Répondre n’a pas de menu « … » : rien n’a été replié', async () => {
