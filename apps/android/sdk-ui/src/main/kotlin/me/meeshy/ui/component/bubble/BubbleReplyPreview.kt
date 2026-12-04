@@ -1,5 +1,7 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -12,10 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,10 +28,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import me.meeshy.sdk.model.playback.BubbleVoiceProjection
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.audio.AudioProgressRingFrame
 import me.meeshy.ui.component.contentcard.ContentLinkCard
 import me.meeshy.ui.component.contentcard.LocalContentLinkCards
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -44,9 +54,12 @@ internal fun BubbleReplySection(
     onColor: Color,
     onReplyPreviewClick: (() -> Unit)?,
     onQuotedAudioClick: ((BubbleAudio) -> Unit)? = null,
+    quotedPlayback: BubbleAudioPlayback? = null,
+    onQuotedAudioFullscreen: (() -> Unit)? = null,
 ) {
     if (content.replyToText == null && !content.replyToDeleted) return
     val voice = content.replyToAudio?.takeIf { !content.replyToDeleted }
+    val live = quotedPlayback?.takeIf { BubbleVoiceProjection.followsQuote(it.attachmentId, voice?.attachmentId) }
     val mediaLabel = when {
         voice != null -> stringResource(R.string.media_label_audio)
         content.replyToMediaKind == ReplyMediaKind.Image -> stringResource(R.string.bubble_reply_photo)
@@ -67,6 +80,8 @@ internal fun BubbleReplySection(
         accentColor = onColor,
         onClick = onReplyPreviewClick?.takeIf { content.replyToId != null },
         onPlayVoice = voice?.let { audio -> onQuotedAudioClick?.let { click -> { click(audio) } } },
+        voicePlayback = live,
+        onVoiceFullscreen = onQuotedAudioFullscreen?.takeIf { content.replyToMediaKind != ReplyMediaKind.Image },
         modifier = Modifier.padding(bottom = MeeshySpacing.xs),
     )
     // Répondre à un message-carte montre la carte, la réponse dessous — comme une image citée (iOS
@@ -90,6 +105,8 @@ private fun ReplyPreview(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onPlayVoice: (() -> Unit)? = null,
+    voicePlayback: BubbleAudioPlayback? = null,
+    onVoiceFullscreen: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -159,16 +176,60 @@ private fun ReplyPreview(
             }
         }
         if (onPlayVoice != null) {
-            IconButton(onClick = onPlayVoice, modifier = Modifier.size(QUOTED_VOICE_TOUCH_TARGET)) {
+            QuotedVoiceButton(
+                playback = voicePlayback,
+                accentColor = accentColor,
+                onPlayVoice = onPlayVoice,
+                onFullscreen = onVoiceFullscreen,
+                modifier = Modifier.padding(end = MeeshySpacing.xs),
+            )
+        }
+    }
+}
+
+/**
+ * Le bouton lecture d'un vocal cité : le petit disque de verre du kit, cerclé de l'avancement dès que CE vocal est
+ * chargé (le pourcentage à midi ouvre le plein écran), et l'icône pause tant qu'il joue.
+ */
+@Composable
+private fun QuotedVoiceButton(
+    playback: BubbleAudioPlayback?,
+    accentColor: Color,
+    onPlayVoice: () -> Unit,
+    onFullscreen: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val playing = playback?.isPlaying == true
+    val fraction = rememberUpdatedState((playback?.progress ?: 0f).toDouble())
+    AudioProgressRingFrame(
+        fraction = { fraction.value },
+        discDiameter = MeeshyGlassButtonSize.S36.diameterDp.dp,
+        accent = accentColor,
+        ink = accentColor,
+        isLive = playing,
+        modifier = modifier,
+        showsProgress = playback != null,
+        onFullscreen = onFullscreen,
+    ) {
+        MeeshyGlassButton(
+            label = stringResource(if (playing) R.string.fullscreen_pause else R.string.media_audio_play),
+            onClick = onPlayVoice,
+            size = MeeshyGlassButtonSize.S36,
+            tint = accentColor,
+        ) { glyphSize ->
+            AnimatedContent(
+                targetState = playing,
+                transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
+                contentAlignment = Alignment.Center,
+                label = "quotedVoicePlayPause",
+            ) { isPlaying ->
                 Icon(
-                    imageVector = MeeshyIcons.Play,
-                    contentDescription = stringResource(R.string.media_audio_play),
-                    tint = accentColor,
+                    imageVector = if (isPlaying) MeeshyIcons.Pause else MeeshyIcons.Play,
+                    contentDescription = null,
+                    modifier = Modifier.size(glyphSize),
                 )
             }
         }
     }
 }
-
-/** La cible tactile du ▶ d'une citation de vocal : 48 dp, la même que tout bouton de la bulle. */
-private val QUOTED_VOICE_TOUCH_TARGET = 48.dp
