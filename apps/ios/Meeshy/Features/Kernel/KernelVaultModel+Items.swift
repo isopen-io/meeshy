@@ -5,6 +5,10 @@ import UIKit
 
 /// Vignettes déchiffrées : en MÉMOIRE seulement, bornées, vidées au verrouillage.
 final class KernelThumbnailCache {
+    // #9694 : la deinit synthétisée serait isolée au MainActor (isolation par
+    // défaut) et double-libérerait au démontage hors d'une tâche.
+    nonisolated deinit {}
+
     static let shared = KernelThumbnailCache()
     private let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
