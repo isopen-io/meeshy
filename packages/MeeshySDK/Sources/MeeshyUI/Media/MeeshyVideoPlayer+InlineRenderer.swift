@@ -164,9 +164,9 @@ internal struct _InlineRenderer: View {
         // double-start. Mirrors the reel path's `adaptiveOnChange(of: ready)`.
         .adaptiveOnChange(of: player.availability) { _, _ in autoplayIfNeeded() }
         .onDisappear { teardown() }
-        .animation(.easeInOut(duration: 0.2), value: showControls)
-        .animation(.easeInOut(duration: 0.15), value: isThisActive)
-        .animation(.easeInOut(duration: 0.2), value: isLoadingAsset)
+        .meeshyMotion(.rise, value: showControls)
+        .meeshyMotion(.rise, value: isThisActive)
+        .meeshyMotion(.rise, value: isLoadingAsset)
     }
 
     /// Spinner subtle teinté accent — visible uniquement pendant le chargement

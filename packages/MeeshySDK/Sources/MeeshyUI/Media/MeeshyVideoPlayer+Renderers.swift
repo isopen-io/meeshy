@@ -14,7 +14,11 @@ internal struct _FullscreenRenderer: View {
     let player: MeeshyVideoPlayer
 
     @State private var showControls: Bool = true
-    @State private var controlsTimer: Timer?
+    /// Le doigt parcourt la piste (`MediaScrubbingPreferenceKey`) : le chrome
+    /// ne part pas sous lui.
+    @State private var isScrubbing = false
+    @State private var engineIsPlaying: Bool = SharedAVPlayerManager.shared.isPlaying
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var videoGravity: AVLayerVideoGravity = .resizeAspect
     /// `internal` — `saveToPhotos()` l'écrit depuis `+FullscreenSave.swift`.
     @State var saveState: SaveState = .idle
@@ -118,7 +122,6 @@ internal struct _FullscreenRenderer: View {
             }
         }
         .offset(y: dismissOffset)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dismissOffset)
         .task(id: player.attachment.id) { await resolvePosterIfNeeded() }
         // #3897 — sans ce relais, un poster non résolu au premier montage
         // (fichier pas encore local, ex. politique réseau restrictive) ne
@@ -137,8 +140,13 @@ internal struct _FullscreenRenderer: View {
         .onReceive(manager.$player) { enginePlayer = $0 }
         .onReceive(manager.$isMuted) { engineIsMuted = $0 }
         .onReceive(manager.$activeURL) { engineActiveURL = $0 }
-        .onReceive(manager.$isPlaying) { playPauseFade = playPauseFade.playback(isPlaying: $0) }
+        .onReceive(manager.$isPlaying) {
+            engineIsPlaying = $0
+            playPauseFade = playPauseFade.playback(isPlaying: $0)
+        }
         .task(id: playPauseFade) { await fadePlayPauseAfterDelay() }
+        .task(id: chromeHideKey) { await hideChromeAfterDelay() }
+        .onPreferenceChange(MediaScrubbingPreferenceKey.self) { isScrubbing = $0 }
         // **Le plein écran REPREND sa vidéo** (#9575) : au retour au premier
         // plan, la fenêtre PiP ouverte en quittant l'application se referme et
         // la lecture continue ici — jamais aux deux endroits.
@@ -220,7 +228,7 @@ internal struct _FullscreenRenderer: View {
                     .tint(.white.opacity(0.85))
                     .allowsHitTesting(false)
             }
-            if showControls {
+            if chromeVisible {
                 _FullscreenOverlayControls(
                     manager: manager,
                     accentColor: player.accentColor,
@@ -245,16 +253,49 @@ internal struct _FullscreenRenderer: View {
             }
             // Le bouton central vit HORS du chrome : il suit sa propre seconde,
             // et reste à l'écran en pause même quand le chrome s'est effacé.
-            if mountedPlayer != nil {
-                VideoTransportControls(manager: manager,
-                                       accentColor: player.accentColor,
-                                       controls: Self.centerControls(player.controls),
-                                       placement: .center,
-                                       centerVisible: playPauseFade.isVisible)
-            }
+            centerControl
         }
-        .animation(.easeInOut(duration: 0.2), value: showControls)
-        .animation(.easeInOut(duration: 0.2), value: surfaceReady)
+        .meeshyMotion(.rise, value: chromeVisible)
+        .meeshyMotion(.rise, value: surfaceReady)
+    }
+
+    /// Le centre : le transport sur une piste montée ; « Rejouer » sur une
+    /// piste rendue (fin de flux hors boucle, moteur repris par un autre
+    /// média) — sur appui, jamais de lui-même.
+    @ViewBuilder
+    private var centerControl: some View {
+        switch FullscreenVideoChromeRule.center(playerMounted: mountedPlayer != nil,
+                                                didInitialLoad: didInitialLoad,
+                                                loadFailed: loadFailed) {
+        case .transport:
+            VideoTransportControls(manager: manager,
+                                   accentColor: player.accentColor,
+                                   controls: Self.centerControls(player.controls),
+                                   placement: .center,
+                                   centerVisible: playPauseFade.isVisible)
+        case .replay:
+            replayButton
+        case .empty:
+            EmptyView()
+        }
+    }
+
+    private var replayButton: some View {
+        Button {
+            HapticFeedback.light()
+            attemptLoad()
+        } label: {
+            Image(systemName: "arrow.counterclockwise")
+                .meeshyScaledFont(MeeshyIconSize.xxxl, weight: .bold)
+                .foregroundStyle(Color.white)
+                .frame(width: 64, height: 64)
+                .meeshyGlass(in: Circle(),
+                             tint: Color(hex: player.accentColor).opacity(MeeshyOpacity.intense),
+                             isInteractive: true)
+        }
+        .buttonStyle(PressableButtonStyle())
+        .meeshyKeyShortcut(VideoTransportShortcuts.playPause)
+        .accessibilityLabel(String(localized: "media.video.replay", defaultValue: "Rejouer la vidéo", bundle: .module))
     }
 
     /// Le poster net, ou — le temps de sa résolution — le thumbHash en fond
@@ -283,7 +324,7 @@ internal struct _FullscreenRenderer: View {
         guard poster == nil, let resolve = player.poster?.resolve else { return }
         let resolved = await resolve()
         guard !Task.isCancelled, let resolved else { return }
-        withAnimation(.easeIn(duration: 0.15)) { poster = resolved }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { poster = resolved }
     }
 
     /// Rejoué à chaque (dis)parition du player : un player relâché remet le
@@ -317,43 +358,58 @@ internal struct _FullscreenRenderer: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.vertical, MeeshySpacing.smPlus)
-                    .background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+                    .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus), density: .dense)
                     .padding(.horizontal, MeeshySpacing.lg)
                     // La colonne son · (...) tient le bord droit (#9577).
                     .padding(.trailing, FullscreenChromeMetrics.tapTarget)
                     .padding(.bottom, 140)
                     .lineLimit(4)
+                    .allowsHitTesting(false)
             }
         }
-        .allowsHitTesting(false)
     }
 
+    /// Un bouton seulement quand l'hôte a branché un effet ; sinon une
+    /// étiquette d'identité, qui ne prend aucun toucher (loi 4).
+    @ViewBuilder
     private func authorChip(_ author: MeeshyVideoPlayer.VideoAuthor) -> some View {
-        Button {
-            author.onTap?()
-            HapticFeedback.light()
-        } label: {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                if let avatarUrl = author.avatarUrl, !avatarUrl.isEmpty {
-                    // CachedAvatarImage : échec silencieux (initiales + accent
-                    // du player), zéro bouton retry sur un chip 24pt — l'avatar
-                    // auteur est déjà dans le DiskCacheStore (MeeshyAvatar l'y a mis).
-                    CachedAvatarImage(
-                        urlString: avatarUrl,
-                        name: author.displayName,
-                        size: 24,
-                        accentColor: player.accentColor
-                    )
-                }
-                Text(author.displayName)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                    .foregroundStyle(Color.white)
+        if let onTap = author.onTap {
+            Button {
+                onTap()
+                HapticFeedback.light()
+            } label: {
+                authorChipLabel(author)
             }
-            .padding(.horizontal, MeeshySpacing.sm)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(Capsule().fill(.ultraThinMaterial.opacity(0.7)))
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel(author.displayName)
+        } else {
+            authorChipLabel(author)
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(author.displayName)
         }
+    }
+
+    private func authorChipLabel(_ author: MeeshyVideoPlayer.VideoAuthor) -> some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            if let avatarUrl = author.avatarUrl, !avatarUrl.isEmpty {
+                // CachedAvatarImage : échec silencieux (initiales + accent
+                // du player), zéro bouton retry sur un chip 24pt — l'avatar
+                // auteur est déjà dans le DiskCacheStore (MeeshyAvatar l'y a mis).
+                CachedAvatarImage(
+                    urlString: avatarUrl,
+                    name: author.displayName,
+                    size: 24,
+                    accentColor: player.accentColor
+                )
+            }
+            Text(author.displayName)
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .foregroundStyle(Color.white)
+        }
+        .padding(.horizontal, MeeshySpacing.sm)
+        .padding(.vertical, MeeshySpacing.xs)
+        .meeshyGlass(in: Capsule(), density: .dense)
     }
 
     // MARK: Load attempt (#3895)
@@ -440,13 +496,14 @@ internal struct _FullscreenRenderer: View {
                         player.onDownload?()
                     }
                 } label: {
-                    ZStack {
-                        Circle().fill(.ultraThinMaterial).frame(width: 88, height: 88)
-                        Circle().fill(Color(hex: player.accentColor).opacity(0.9)).frame(width: 72, height: 72)
-                        downloadOverlayIcon
-                    }
-                    .shadow(color: .black.opacity(0.5), radius: 12, y: 4)
+                    downloadOverlayIcon
+                        .frame(width: 72, height: 72)
+                        .meeshyGlass(in: Circle(),
+                                     tint: Color(hex: player.accentColor).opacity(MeeshyOpacity.intense),
+                                     isInteractive: true)
                 }
+                .buttonStyle(PressableButtonStyle())
+                .accessibilityLabel(downloadOverlayMessage)
                 .disabled({
                     if case .downloading = player.availability { return true }
                     return false
@@ -458,16 +515,10 @@ internal struct _FullscreenRenderer: View {
                     .shadow(color: .black.opacity(0.6), radius: 4)
                     .multilineTextAlignment(.center)
 
-                Button {
+                MeeshyButton(String(localized: "media.video.close", defaultValue: "Fermer", bundle: .module),
+                             kind: .glass,
+                             size: .s44) {
                     closePlayer()
-                    HapticFeedback.light()
-                } label: {
-                    Text(String(localized: "media.video.close", defaultValue: "Fermer", bundle: .module))
-                        .meeshyScaledFont(MeeshyFont.labelSize, weight: .semibold)
-                        .foregroundStyle(Color.white.opacity(0.7))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, MeeshySpacing.sm)
-                        .background(Capsule().fill(Color.white.opacity(0.12)))
                 }
                 .padding(.top, MeeshySpacing.sm)
             }
@@ -496,12 +547,11 @@ internal struct _FullscreenRenderer: View {
                     .foregroundStyle(Color.white)
             case .downloading(let progress):
                 if progress > 0 {
-                    Circle()
-                        .trim(from: 0, to: progress)
-                        .stroke(Color.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 44, height: 44)
-                        .animation(.linear(duration: 0.2), value: progress)
+                    MeeshyProgressRing(progress: progress,
+                                       label: nil,
+                                       diameter: MeeshyControlSize.tapTarget,
+                                       tint: .solid(Color.white),
+                                       showsPercent: false)
                 } else {
                     ProgressView().tint(.white).scaleEffect(1.2)
                 }
@@ -525,18 +575,17 @@ internal struct _FullscreenRenderer: View {
     private var swipeDownGesture: some Gesture {
         DragGesture(minimumDistance: 30)
             .onChanged { value in
-                guard value.translation.height > 0 else { return }
-                dismissOffset = value.translation.height
+                dismissOffset = FullscreenVideoChromeRule.dragOffset(translationHeight: value.translation.height)
             }
             .onEnded { value in
-                if value.translation.height > 150 {
+                if FullscreenVideoChromeRule.dragOutcome(translationHeight: value.translation.height) == .dismisses {
                     // Le glissement vers le bas DEMANDE le PiP ; s'il ne part
                     // pas (appareil sans PiP, surface sans l'option), fermer
                     // arrête la lecture comme la croix.
                     let handedOff = manager.isPlaying && manager.startPip(haltsOnFailure: true)
                     closePlayer(pipHandedOff: handedOff || manager.isPipActive)
                 } else {
-                    dismissOffset = 0
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dismissOffset = 0 }
                 }
             }
     }
@@ -544,7 +593,7 @@ internal struct _FullscreenRenderer: View {
     private var pinchGesture: some Gesture {
         MagnificationGesture()
             .onEnded { scale in
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     videoGravity = scale > 1 ? .resizeAspectFill : .resizeAspect
                 }
                 HapticFeedback.light()
@@ -554,7 +603,6 @@ internal struct _FullscreenRenderer: View {
     // MARK: Lifecycle
 
     private func onDisappearTeardown() {
-        controlsTimer?.invalidate(); controlsTimer = nil
         // End-of-stream watch reporting is owned by SharedAVPlayerManager
         // (BUG B fix). Here we only report the partial watch on dismiss.
         reportWatch(complete: false)
@@ -578,17 +626,29 @@ internal struct _FullscreenRenderer: View {
     }
 
     private func toggleControls() {
-        withAnimation { showControls.toggle() }
-        if showControls { scheduleControlsHide() }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showControls.toggle() }
     }
 
-    private func scheduleControlsHide() {
-        controlsTimer?.invalidate()
-        controlsTimer = Timer.scheduledTimer(withTimeInterval: FullscreenChromeMetrics.autoHideDelay, repeats: false) { _ in
-            Task { @MainActor in
-                withAnimation { showControls = false }
-            }
-        }
+    /// Sous VoiceOver le chrome reste : la croix et la barre ne quittent pas
+    /// l'arbre d'accessibilité.
+    private var chromeVisible: Bool {
+        FullscreenVideoChromeRule.showsChrome(requested: showControls, voiceOverRunning: voiceOverEnabled)
+    }
+
+    /// Ce dont dépend l'effacement : chaque changement relance l'attente, et
+    /// l'annule quand la règle ne rend plus de délai.
+    private var chromeHideKey: [Bool] {
+        [showControls, engineIsPlaying, isScrubbing, voiceOverEnabled]
+    }
+
+    private func hideChromeAfterDelay() async {
+        guard let delay = FullscreenVideoChromeRule.autoHideDelay(
+            chromeVisible: showControls,
+            isPlaying: engineIsPlaying,
+            isScrubbing: isScrubbing,
+            voiceOverRunning: voiceOverEnabled) else { return }
+        guard await cancellableSleep(for: .seconds(delay)) else { return }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showControls = false }
     }
 
     // MARK: Bouton central (#9577)
@@ -622,7 +682,7 @@ internal struct _FullscreenRenderer: View {
     }
 
     private var fadeAnimation: Animation? {
-        reduceMotion ? nil : .easeOut(duration: 0.25)
+        MeeshyMotion.animation(.rise, reduce: reduceMotion)
     }
 
     private func fadePlayPauseAfterDelay() async {

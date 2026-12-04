@@ -242,7 +242,6 @@
     "packages/MeeshySDK/Sources/MeeshyUI/Media/Branding/MeeshyAudioSignature.swift::MeeshyAudioSignature.stampedCopy": 84,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/ImageViewerView.swift::ImageFullscreen.body": 89,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+InlineRenderer.swift::_InlineRenderer.body": 88,
-    "packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+Renderers.swift::_FullscreenRenderer.playerContent": 83,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/SharedAVPlayerManager.swift::SharedAVPlayerManager.setupObservers": 118,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/SyntaxHighlighter.swift::LanguageDefinition.definition": 361,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/SyntaxHighlighter.swift::SyntaxHighlighter.tokenize": 206,
