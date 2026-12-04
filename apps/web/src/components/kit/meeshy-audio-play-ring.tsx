@@ -1,6 +1,6 @@
 import '@/styles/kit-audio-play-ring.css';
 import '@/styles/kit-motion.css';
-import { memo, useMemo, useRef, type ReactNode } from 'react';
+import { memo, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import { formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import { useMediaFrames } from '@/lib/view/frame-progress';
@@ -213,6 +213,7 @@ export type AudioWaveCounterProps = {
   readonly restingSeconds: number;
   readonly restingText?: string | undefined;
   readonly seconds?: number | undefined;
+  readonly stroke?: string | undefined;
   readonly data?: HostData | undefined;
   readonly className?: string | undefined;
 };
@@ -220,9 +221,10 @@ export type AudioWaveCounterProps = {
 /**
  * LE TEMPS ÉCOULÉ, À CONTOUR, AU CENTRE DE L'ONDE (#21529) — la durée au repos, la position
  * dès que le média a avancé. Écrit à chaque image sur son nœud ; il ne se touche pas et ne
- * se dit pas (la piste porte déjà `aria-valuetext`).
+ * se dit pas (la piste porte déjà `aria-valuetext`). Le contour prend la couleur du FOND :
+ * la carte par défaut ; un hôte posé ailleurs (média sombre, bulle pleine) passe `stroke`.
  */
-export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlaying, restingSeconds, restingText, seconds, data, className }: AudioWaveCounterProps): ReactNode {
+export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlaying, restingSeconds, restingText, seconds, stroke, data, className }: AudioWaveCounterProps): ReactNode {
   const ref = useRef<HTMLSpanElement | null>(null);
   const shown = useRef('');
   const text = (): string => {
@@ -243,7 +245,7 @@ export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlayin
     },
   });
   return (
-    <span ref={ref} className={className === undefined ? 'kit-wave-counter' : `kit-wave-counter ${className}`} data-kit-wave-counter="" aria-hidden="true" {...data}>
+    <span ref={ref} className={className === undefined ? 'kit-wave-counter' : `kit-wave-counter ${className}`} data-kit-wave-counter="" aria-hidden="true" style={stroke === undefined ? undefined : ({ '--kit-wave-counter-stroke': stroke } as CSSProperties)} {...data}>
       {text()}
     </span>
   );

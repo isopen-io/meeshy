@@ -210,6 +210,7 @@ describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', (
     expect(position?.length).toBe(1);
     expect(position?.[0]?.closest('[data-viewer-audio-wave]')).not.toBeNull();
     expect(position?.[0]?.className).toContain('kit-wave-counter');
+    expect((position?.[0] as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--color-media-backdrop)');
     expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
     const ring = page()?.querySelector('[data-kit-play-ring]');
     expect(ring?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuemax')).toBe('100');

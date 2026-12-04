@@ -339,7 +339,7 @@ export default function ViewerAudioPage({
                 }}
               />
             ))}
-            <AudioWaveCounter media={audioElement} isPlaying={isPlaying} restingSeconds={0} seconds={position} data={POSITION_DATA} />
+            <AudioWaveCounter media={audioElement} isPlaying={isPlaying} restingSeconds={0} seconds={position} stroke="var(--color-media-backdrop)" data={POSITION_DATA} />
           </div>
           <span data-viewer-audio-duration className="self-end text-mini font-semibold tabular-nums opacity-70">
             {formatMediaTime(totalSeconds)}

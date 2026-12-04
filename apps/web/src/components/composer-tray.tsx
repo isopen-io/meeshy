@@ -455,7 +455,7 @@ function PendingMediaPreview({ attachment, onClose }: { readonly attachment: Pen
       {attachment.kind === 'video' ? (
         <video ref={coordinateNativeMedia} src={url} controls autoPlay playsInline className="max-h-full max-w-full" />
       ) : (
-        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} preload="auto" autoPlay tint="var(--ios-on-media)" className="max-w-md" />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} preload="auto" autoPlay tint="var(--ios-on-media)" counterStroke="var(--color-media-backdrop)" className="max-w-md" />
       )}
       <button
         type="button"

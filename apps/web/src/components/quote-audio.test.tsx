@@ -254,6 +254,21 @@ describe('les deux zones sont EXCLUSIVES (#8320)', () => {
     expect(resting).not.toBe('0:07');
   });
 
+  test('dans ma bulle, le contour de la durée prend la couleur de la bulle : l’encre claire reste lisible (#21529)', () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<Quote quote={quotedVoice()} isMine languages={['de', 'fr']} onJump={() => {}} citingId="m-reply" now={NOW} />);
+    });
+    const mine = container.querySelector<HTMLElement>('[data-quote-duration]')!;
+    expect(mine.style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--bubble-mine-personal, var(--color-bubble-mine))');
+    act(() => {
+      root.render(<Quote quote={quotedVoice()} isMine={false} languages={['de', 'fr']} onJump={() => {}} citingId="m-reply" now={NOW} />);
+    });
+    expect(container.querySelector<HTMLElement>('[data-quote-duration]')!.style.getPropertyValue('--kit-wave-counter-stroke')).toBe('');
+  });
+
   test('la cible de lecture fait au moins 44 px de haut', () => {
     const el = mountQuote(() => {});
     expect(el.querySelector<HTMLElement>('[data-quote-play]')!.style.minHeight).toBe('44px');

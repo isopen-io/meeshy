@@ -26,6 +26,7 @@ export type CompactAudioPlayerProps = {
   readonly autoPlay?: boolean | undefined;
   readonly showsSpeed?: boolean | undefined;
   readonly tint?: string | undefined;
+  readonly counterStroke?: string | undefined;
   readonly onExpand?: (() => void) | undefined;
   readonly onElement?: ((element: HTMLAudioElement | null) => void) | undefined;
   readonly coordinator?: MediaCoordinator | undefined;
@@ -41,7 +42,7 @@ export type CompactAudioPlayerProps = {
  * vitesse. L'élément reste la source : ses événements natifs font l'état, et il entre au
  * coordinateur (un seul média joue à la fois).
  */
-export function CompactAudioPlayer({ src, label, waveId, language, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, onExpand, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
+export function CompactAudioPlayer({ src, label, waveId, language, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, counterStroke, onExpand, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
   const [element, setElement] = useState<HTMLAudioElement | null>(null);
   const latest = useRef({ coordinator, onElement });
   latest.current = { coordinator, onElement };
@@ -116,7 +117,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         {waves.map((height, index) => (
           <span key={index} className="flex-1 rounded-full" style={{ height: `${Math.max(12, height * 2.6)}%`, backgroundColor: 'currentColor', opacity: index / waves.length < progress ? 1 : 0.4 }} />
         ))}
-        <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} />
+        <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} {...(counterStroke === undefined ? {} : { stroke: counterStroke })} />
       </span>
       {showsSpeed && (isPlaying || position > 0 || rate !== 1) ? (
         <span className="grid shrink-0 place-items-center" style={{ height: DIAL }}>

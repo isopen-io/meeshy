@@ -128,4 +128,12 @@ describe('AudioWaveCounter — le temps écoulé, à contour, sur l’onde', () 
     const container = mount(<AudioWaveCounter media={null} isPlaying restingSeconds={75} seconds={31} />);
     expect((container.querySelector('[data-kit-wave-counter]') as HTMLElement).textContent).toBe('0:31');
   });
+
+  test('sur un fond que l’hôte connaît, le contour prend la couleur de ce fond', () => {
+    const container = mount(<AudioWaveCounter media={null} isPlaying={false} restingSeconds={75} stroke="var(--color-media-backdrop)" />);
+    const counter = container.querySelector('[data-kit-wave-counter]') as HTMLElement;
+    expect(counter.style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--color-media-backdrop)');
+    render(<AudioWaveCounter media={null} isPlaying={false} restingSeconds={75} />);
+    expect((container.querySelector('[data-kit-wave-counter]') as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('');
+  });
 });

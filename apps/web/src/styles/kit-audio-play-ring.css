@@ -36,7 +36,7 @@
   button.kit-play-ring__percent::before {
     content: '';
     position: absolute;
-    inset-block-end: 0;
+    inset-block-start: -12px;
     inset-inline-start: 50%;
     inline-size: 44px;
     block-size: 44px;

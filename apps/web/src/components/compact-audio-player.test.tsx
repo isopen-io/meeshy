@@ -109,4 +109,9 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
     });
     expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-busy')).toBe('true');
   });
+
+  test('posé sur un fond sombre, l’hôte donne la couleur du contour du compteur', async () => {
+    const { container } = await player({ tint: 'var(--ios-on-media)', counterStroke: 'var(--color-media-backdrop)' });
+    expect((container.querySelector('[data-kit-wave-counter]') as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--color-media-backdrop)');
+  });
 });

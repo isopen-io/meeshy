@@ -196,6 +196,7 @@ export function QuoteAudioPreview({
               isPlaying={isPlaying}
               restingSeconds={(attachment.duration ?? 0) / 1000}
               restingText={media.durationLabel}
+              {...(isMine ? { stroke: 'var(--bubble-mine-personal, var(--color-bubble-mine))' } : {})}
               data={{ 'data-quote-duration': media.durationLabel }}
             />
           ) : null}
