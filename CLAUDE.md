@@ -323,6 +323,18 @@ préparé » :
 > elle-même, donc elle ne voit jamais ces trois-là : un rouge local que la CI
 > ne reproduit pas est un rouge d'arbre jusqu'à preuve du contraire.
 
+> **ET CE TABLEAU SE LIT DANS LES DEUX SENS : un VERT local que la CI contredit
+> est le même artefact périmé** (mesuré le 2026-12-04). Un témoin de `apps/web`
+> rendait 19 verts chez nous et tombait en CI, parce que l'ensemble qu'il
+> compare vient de `@meeshy/shared` et que `dist` précédait la fusion de `dev`
+> qui l'avait enrichi. Ce sens-là est le pire des deux : **un rouge pose une
+> question, un vert n'en pose aucune** — et un chiffre de suite mesuré sur un
+> `dist` périmé part dans un corps de PR sans que rien ne demande à être
+> vérifié. Les trois commandes ci-dessus ne sont donc pas un remède à un
+> symptôme : ce sont les **préconditions d'une mesure**, à rejouer après CHAQUE
+> fusion de `dev` et avant de citer un chiffre. L'ordre est : `fetch` → `merge`
+> → `bun run build` dans `packages/shared` → `prisma generate` → les suites.
+
 **Et la quatrième ligne n'est pas un ARTEFACT : c'est un BINAIRE SYSTÈME absent**
 (mesuré le 2026-11-28). **SIX suites** rendent **17 rouges** dans un conteneur
 de session, sur un arbre PARFAITEMENT à jour de `dev` et préparé selon les trois

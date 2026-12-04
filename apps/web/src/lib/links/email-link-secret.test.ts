@@ -134,6 +134,9 @@ describe('liftEmailLinkSecret — le fragment quitte l’adresse', () => {
         '/auth/magic-link/validate',
         '/auth/revoke-sessions',
         '/auth/verify-email',
+        /* #21525 — le courriel d'alerte du coffre My Kernel porte le lien de
+           destruction, et sa page lit le jeton comme les autres (#21509). */
+        '/kernel/destroy',
         '/reset-password',
         '/settings/verify-email-change',
       ].sort(),
