@@ -5,10 +5,6 @@ import UIKit
 
 /// Vignettes déchiffrées : en MÉMOIRE seulement, bornées, vidées au verrouillage.
 final class KernelThumbnailCache {
-    // #9694 : la deinit synthétisée serait isolée au MainActor (isolation par
-    // défaut) et double-libérerait au démontage hors d'une tâche.
-    nonisolated deinit {}
-
     static let shared = KernelThumbnailCache()
     /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
     nonisolated deinit {}

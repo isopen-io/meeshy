@@ -108,7 +108,9 @@ final class ComposerLookEffectsFamilyTests: XCTestCase {
 
     func test_painter_photoAndExport_carryTheEffect() throws {
         let peintre = try Self.code("Meeshy/Features/Composer/ComposerLookPainter.swift")
-        XCTAssertTrue(peintre.contains("faces.apply(look.effect, to: tonifiee, probing: source, still: still)"))
+        XCTAssertTrue(peintre.contains("faces.apply(look.effect, to: tonifiee, probing: source, still: still,\n"),
+                      "l'effet se pose à l'étage du visage ; la tenue de l'appareil suit (OPUS-14)")
+        XCTAssertTrue(peintre.contains("rotation: faceRotation) },"))
         XCTAssertTrue(peintre.contains("canvas: toile, declared: espace, still: true, overlay: overlay)"),
                       "la photo cherche son visage sur elle, et le texte de la retouche (#12591) part avec elle")
         let export = try Self.code("Meeshy/Features/Composer/ComposerLookVideoExporter.swift")

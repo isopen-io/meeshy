@@ -43,10 +43,6 @@ struct KernelEntry: Identifiable, Equatable {
 /// en arrière-plan et à tout `kernel:state` venu d'un autre appareil.
 @MainActor
 final class KernelVaultModel: ObservableObject {
-    // #9694 : la deinit synthétisée serait isolée au MainActor (isolation par
-    // défaut) et double-libérerait au démontage hors d'une tâche.
-    nonisolated deinit {}
-
     @Published private(set) var phase: KernelPhase = .loading
     @Published private(set) var status: KernelStatus?
     @Published private(set) var entries: [KernelCategory: [KernelEntry]] = [:]
