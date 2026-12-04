@@ -75,6 +75,42 @@ d'enfiler pour lui ? » Les deux branches sont refusées.
 > importe** (ma propre ouverture), pas rendre lisible ce que #7578 a
 > délibérément fermé.
 
+## Le symptôme est plus grave que #20306 ne le disait
+
+L'issue décrit une bulle qui « annonce encore *non ouverte* » — un badge
+périmé. Mesuré en livrant : le puits web du fait nominatif est `sealViewOnce`,
+qui **vide `content`, `translations` et `attachments`**, et le cache de fil est
+PERSISTÉ sur disque (`persisted-shapes`, forme `conversations/:id/messages`,
+#18923 — « le cache du lecteur survit aux versions de l'application »).
+
+L'appareil qui n'apprend pas l'ouverture garde donc **le texte, les traductions
+et les URL de pièces jointes** d'une vue unique déjà consommée, jusqu'à ce
+qu'il rouvre ce fil et que la revalidation lui rende cette page (où
+`sealedIfOpened` purge, le serveur servant `consumedByMe: true`). Fenêtre
+BORNÉE, pas infinie — et dimension 1 (sécurité), pas seulement 13.
+
+> **Un défaut de convergence se qualifie sur ce que l'appareil absent GARDE,
+> pas sur ce qu'il AFFICHE de faux.** La première question rend un badge, la
+> seconde rend un contenu sur un disque.
+
+### La quasi-jumelle, et pourquoi elle ne se répare PAS par rote
+
+`message:countdown-started` a le même profil — per-(lecteur, message),
+self-acted, deux rooms personnelles, aucune entrée de file — et son relais a
+DÉCIDÉ de s'en remettre au pull, avec sa raison écrite sur place : « l'échéance
+est durable, l'annonce ne l'est pas ». Cette décision est juste pour elle.
+
+Le discriminant : **là-bas le pull corrige une DATE, ici le pull est ce qui
+ÉVINCE un contenu.** Un cycle futur qui transposerait ce lot au décompte
+dépenserait un créneau de file pour corriger un affichage.
+
+Et l'enumération des autres `broadcastToUser` self-acted a été faite et rend
+un **négatif conclusif** : `profile:updated`, `profile:decor-updated`,
+`sticker:library-updated`, `user-preferences:updated` et
+`pack:installation-updated` portent tous un état d'un COLLECTIF de compte
+qu'un écran refetche, et aucun n'est une entrée de file (qui est clé par
+`messageId` + `conversationId`). Ne pas refaire ce relevé.
+
 ## Ce que ce cycle a appris sur LUI-MÊME
 
 **Le lot s'est écrit un mécanisme qu'il n'avait pas vérifié, et l'a corrigé

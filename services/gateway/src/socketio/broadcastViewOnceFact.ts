@@ -89,6 +89,20 @@ function queuedFact(fact: ViewOnceFact, messageId: string): ViewOnceFact & { ded
  * Android y lisent bien `viewOnceCount`. C'est le fait nominatif, et lui seul,
  * qui scelle la rangée (`sealViewOnceIn`) ; il fallait l'écrire, pas rendre
  * l'autre lisible.
+ *
+ * **ET CE QUE L'APPAREIL ABSENT GARDAIT N'EST PAS UN BADGE PÉRIMÉ.**
+ * `sealViewOnce` ne pose pas seulement `consumedByMe` : il vide `content`,
+ * `translations` et `attachments`, et le cache de fil web est PERSISTÉ sur
+ * disque (`persisted-shapes`, forme `conversations/:id/messages`, #18923).
+ * L'appareil qui n'apprenait pas l'ouverture gardait donc le TEXTE et les URL
+ * d'une vue unique déjà consommée, jusqu'à ce qu'il rouvre ce fil et que la
+ * revalidation lui rende cette page — fenêtre bornée, et dimension SÉCURITÉ.
+ *
+ * C'est ce qui sépare cette famille de sa quasi-jumelle
+ * `message:countdown-started`, dont le relais s'en remet DÉLIBÉRÉMENT au pull
+ * (« l'échéance est durable, l'annonce ne l'est pas ») : là-bas le pull corrige
+ * une DATE, ici le pull est ce qui ÉVINCE un contenu. Ne pas transposer ce lot
+ * au décompte par rote.
  */
 export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise<void> {
   const { prisma, manager, conversationId, messageId, onError } = params;

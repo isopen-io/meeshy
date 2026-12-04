@@ -110,6 +110,32 @@ L'entrée anonymisée reste donc, et elle est utile : iOS
 oubli** — et c'est le fait nominatif, et lui seul, qui rend le drain du web
 utile là où il importe : `sealViewOnceIn` sur MA rangée.
 
+### Ce que l'appareil absent GARDE, et qui n'est pas un badge périmé
+
+#20306 décrit le symptôme comme une bulle qui « annonce encore *non ouverte* ».
+C'est vrai et c'est le moins grave. Le puits web du fait nominatif est
+`sealViewOnceIn` → `sealViewOnce`, qui ne pose pas seulement `consumedByMe` :
+il **vide `content`, `translations` et `attachments`**. Et le cache de fil est
+PERSISTÉ sur disque (`persisted-shapes`, forme
+`conversations/:id/messages` ; « le cache du lecteur survit aux versions de
+l'application, seul `CACHE_SCHEMA` le purge », #18923).
+
+L'appareil qui n'apprend pas l'ouverture **garde donc sur son disque le texte,
+les traductions et les URL de pièces jointes** d'une vue unique que son
+propriétaire a déjà consommée — jusqu'à ce qu'il rouvre cette conversation et
+que la revalidation de fond lui rende cette page, où `sealedIfOpened` purge
+enfin (le serveur servant `consumedByMe: true`). La fenêtre est donc BORNÉE,
+pas infinie ; elle dure aussi longtemps que l'appareil n'ouvre pas ce fil.
+
+C'est ce qui distingue cette famille de sa quasi-jumelle
+`message:countdown-started`, dont le relais a DÉCIDÉ de s'en remettre au pull,
+avec sa raison écrite (« les autres appareils l'apprendront à leur prochain
+`GET …/messages`, qui sert `expiresAt` par lecteur — l'échéance est durable,
+l'annonce ne l'est pas »). Cette décision est juste pour elle et ne se transpose
+pas : **là-bas le pull corrige une DATE, ici le pull est ce qui ÉVINCE un
+contenu.** Ne pas « réparer » le décompte par rote au motif que celle-ci l'a
+été.
+
 ### Le lecteur SANS COMPTE est enfilé lui aussi
 
 Pour un invité de lien, `authContext.userId` porte un `Participant.id`, qui est
