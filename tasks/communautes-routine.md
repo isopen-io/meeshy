@@ -38,6 +38,7 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-29 | Une entrée dans un salon privé qui échoue à mi-course ne laisse ni occupant, ni usage de lien, ni annonce en double (passerelle) | voir réveil du 2026-11-29 05:37 | #20900 | voir réveil du 2026-11-29 05:37 |
 | 2026-11-30 | Une entrée refusée dans un salon de communauté dit la vraie raison (course ou panne), et les salons d'une communauté se lisent par index (passerelle) | voir réveil du 2026-11-30 01:37 | #20930 | voir réveil du 2026-11-30 01:37 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (web) | voir réveil du 2026-12-04 13:36 | #21454 | voir réveil du 2026-12-04 13:36 |
+| 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (Android) | voir réveil du 2026-12-04 21:37 | #21456, #20751 | voir réveil du 2026-12-04 21:37 |
 
 ## 2026-11-07 — lot 1
 
@@ -1363,4 +1364,14 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat en instruisant #20751 : **aucun client n'envoie `communityId` à `POST /posts`**. La passerelle l'accepte depuis #6379 (`mayPublishInCommunity`), chaque client lit l'onglet Publications, mais iOS déclare `CommunityPostsTab(onCreatePost:)` sans qu'aucun hôte ne le passe, le web n'a pas de paramètre de communauté sur `/posts/new`, et Android n'a aucune action. L'onglet ne pouvait que rester vide. Milestone neuf « On publie dans une communauté depuis son détail, sur les trois plateformes » (échéance 2026-12-18) : web #21454 (ce lot), iOS #21455, Android #21456 ; commentaire sur #20751.
 - Lot : #21454, web seul. `lib/stories/publication-community.ts` : `studioCommunityFromSearch` (`?community=` ne lit qu'un ObjectId) et `communityPublicationFields` (`communityId` + `COMMUNITY` faute de choix ; une story n'y part jamais ; sans communauté, rien ne change). `publishStudioPlan` et `publishStory` le portent ; le studio ouvert dans une communauté part sur l'audience `COMMUNITY` (ni le brouillon ni la mémoire ne l'élargissent), et après publication invalide l'onglet et revient au détail. `canPublishIn` (`lib/communities/view.ts`) suit `mayPublishInCommunity` : membre de tout rôle ou créateur, rôle non servi ⇒ non. « Créer une publication » (`community.posts.create`, sept langues, valeurs reprises d'iOS `community.posts.empty.action`) dans l'état vide et au-dessus de la liste.
 - Laissé ouvert, par décision : l'auteur peut encore choisir « Public » dans le studio ; une publication publique rattachée à une communauté privée reste lisible hors d'elle — c'est la décision #16893, inchangée par ce lot.
+
+## 2026-12-04 — réveil 21:37 UTC
+
+- Début du run : une PR de la routine ouverte, #21508 (#21455, iOS), commentée à 21:29 par le fil qui la mène : cédée.
+- Lot : #21456 (et #20751), Android seul — la moitié Android de « On publie dans une communauté depuis son détail ».
+- `CommunityPublication.destination` (`core/model/.../composer/CommunityPublication.kt`), miroir d'iOS et du web : POST et RÉEL partent avec la communauté, une story ou une humeur jamais. `CommunityAccess.canPublishPosts` suit `mayPublishInCommunity` (membre de tout rôle ou créateur).
+- La porte : `ComposerHostRoute.community(id)` → `composer?origin=feed&community=<id>` (identifiant forgé ⇒ aucune route ; seule la porte du fil porte une communauté). L'hôte la remet à la scène (`StoryComposerContent(communityId)`), qui s'ouvre sur l'audience « Communauté », sans rouvrir ni écraser le brouillon du fil. `ScenePostRequest.of` pose `communityId` ; `CreatePostRequest.communityId` est nullable (clé absente hors communauté, une ligne d'outbox ancienne se relit).
+- L'onglet : « Créer une publication » (`community_posts_create`, adoptée d'iOS `community.posts.empty.action`, sept langues) dans l'état vide et au-dessus de la liste, pour qui peut publier ; retour au détail à la fermeture du composeur.
+- Témoins : `CommunityPublicationTest` (3), `CommunityAccessTest` (+1), `ComposerHostRouteTest` (+3), `StoryComposerScenePostTest` (+2). Prouvés par `android.yml` uniquement (pas de compilateur Android en conteneur).
+- Limites écrites : l'onglet ne montre la publication qu'au prochain chargement (le direct Android est #20750) ; « Rouvrir » une publication non partie la rouvre hors de sa communauté (la ligne d'outbox, elle, garde `communityId`).
 
