@@ -17,6 +17,7 @@ import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { useReaderLanguages } from '@/lib/view/use-reader';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -159,7 +160,7 @@ export function CommunityPostsCreate({ language, communityId }: { readonly langu
       to="postCompose"
       search={{ community: communityId }}
       data-community-posts-create
-      className="flex items-center justify-center gap-2 justify-self-stretch rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`${PRESS_FEEDBACK} flex items-center justify-center gap-2 justify-self-stretch rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }}
     >
       <span aria-hidden="true">
@@ -183,7 +184,7 @@ export function CommunityPostsFailure({ language, online, onRetry }: { readonly 
         type="button"
         data-community-posts-retry
         onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
         {translateMembership(language, 'community.posts.retry')}

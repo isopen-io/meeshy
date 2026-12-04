@@ -10,6 +10,7 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES PIÈCES DE L'ÉCRAN MEMBRES** (#6375) — miroir `CommunityMembersScreen`
@@ -132,7 +133,7 @@ export function MemberRow({
             aria-label={translateMembership(language, 'community.members.manage', { name: member.name })}
             disabled={pending}
             onClick={onToggle}
-            className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+            className={`${PRESS_FEEDBACK} grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
             style={{ color: INK_2, opacity: pending ? 0.55 : 1 }}
           >
             <Glyph name="dotsThreeVertical" size={20} />
@@ -148,7 +149,7 @@ export function MemberRow({
               data-community-member-make={role}
               disabled={pending}
               onClick={() => onRole(role)}
-              className="flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`${PRESS_FEEDBACK} flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2`}
               style={{ color: INK, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 10%, transparent)' }}
             >
               <GlyphSvg glyph={ROW_MENU_GLYPHS.shieldCheck} size={18} />
@@ -161,7 +162,7 @@ export function MemberRow({
               data-community-member-remove
               disabled={pending}
               onClick={onRemove}
-              className="flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`${PRESS_FEEDBACK} flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2`}
               style={{ color: ERROR_INK, backgroundColor: 'color-mix(in srgb, var(--color-error) 10%, transparent)' }}
             >
               <GlyphSvg glyph={ROW_MENU_GLYPHS.signOut} size={18} className="rtl:-scale-x-100" />
@@ -204,7 +205,7 @@ export function MembersLoadError({ language, onRetry }: { readonly language: Int
       <button
         type="button"
         onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)' }}
       >
         {translateMembership(language, 'community.members.retry')}
@@ -224,7 +225,7 @@ export function CommunityMembersLink({ language, communityId, count }: { readonl
       to="communityMembers"
       params={{ community: communityId }}
       data-community-members-link
-      className="flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
     >
       <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
@@ -250,7 +251,7 @@ export function CommunitySettingsLink({ language, communityId }: { readonly lang
       to="communitySettings"
       params={{ community: communityId }}
       data-community-settings-link
-      className="flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
     >
       <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
@@ -273,7 +274,7 @@ export function CommunityInviteButton({ language, onOpen }: { readonly language:
       type="button"
       onClick={onOpen}
       data-community-invite-open
-      className="flex items-center gap-3 rounded-card px-3.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
     >
       <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
