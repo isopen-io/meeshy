@@ -365,3 +365,68 @@ describe('l’ouverture rejoint les AUTRES appareils de l’ouvreur (#20306)', (
     ).resolves.toBeUndefined();
   });
 });
+
+/**
+ * #20306 — LE RECOURS DURABLE NE DÉPEND PAS DU TRANSPORT VIVANT.
+ *
+ * `broadcastViewOnceFact` refuse tôt sur un `manager` absent (démarrage,
+ * arrêt, Socket.IO non monté) : rien à émettre, rien à enfiler par la porte de
+ * conversation, qui passe PAR ce manager. La porte des marques personnelles, au
+ * contraire, résout sa file par le REGISTRE — elle n'a aucun besoin du
+ * transport.
+ *
+ * Posée APRÈS ce refus, elle aurait privé l'appareil éteint de l'entrée qui
+ * existe précisément pour lui, au moment où il en a le plus besoin, et pour une
+ * raison sans rapport. C'est l'inverse de l'arbitrage que ce chemin tient
+ * partout ailleurs : « l'échéance est durable, l'annonce ne l'est pas ».
+ */
+describe('la file de l’ouvreur ne dépend pas du transport vivant (#20306)', () => {
+  type Written = { readonly userId: string; readonly entry: QueuedMessagePayload };
+
+  afterEach(() => setSharedDeliveryQueue(undefined));
+
+  it('sans manager Socket.IO, le fait nominatif est enfilé quand même', async () => {
+    const written: Written[] = [];
+    setSharedDeliveryQueue({
+      purgeMessage: async () => 0,
+      enqueue: async (userId: string, entry: QueuedMessagePayload) => {
+        written.push({ userId, entry });
+      },
+    });
+
+    await broadcastViewOnceFact({
+      prisma: prismaOf(participants()) as never,
+      manager: null,
+      conversationId: CONV,
+      messageId: 'm-1',
+      eventType: 'consumed',
+      payload: consumedPayload,
+    });
+    await flush();
+
+    expect(written.map((w) => w.userId)).toEqual(['u-reader']);
+    expect(written[0].entry.payload).toMatchObject({ userId: 'u-reader' });
+  });
+
+  it('sans manager, une PURGE n’enfile toujours rien — elle ne nomme personne', async () => {
+    const written: Written[] = [];
+    setSharedDeliveryQueue({
+      purgeMessage: async () => 0,
+      enqueue: async (userId: string, entry: QueuedMessagePayload) => {
+        written.push({ userId, entry });
+      },
+    });
+
+    await broadcastViewOnceFact({
+      prisma: prismaOf(participants()) as never,
+      manager: undefined,
+      conversationId: CONV,
+      messageId: 'm-1',
+      eventType: 'view-once-purged',
+      payload: { messageId: 'm-1', conversationId: CONV },
+    });
+    await flush();
+
+    expect(written).toHaveLength(0);
+  });
+});

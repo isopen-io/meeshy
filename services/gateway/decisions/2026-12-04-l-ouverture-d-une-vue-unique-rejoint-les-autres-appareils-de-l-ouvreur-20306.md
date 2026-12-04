@@ -136,6 +136,21 @@ pas : **là-bas le pull corrige une DATE, ici le pull est ce qui ÉVINCE un
 contenu.** Ne pas « réparer » le décompte par rote au motif que celle-ci l'a
 été.
 
+### L'enfilage passe AVANT le refus sur `manager`
+
+`broadcastViewOnceFact` refuse tôt sur un `manager` absent — rien à émettre, et
+la porte de CONVERSATION passe par ce manager. La porte des marques
+personnelles, elle, résout sa file par le REGISTRE : elle n'a aucun besoin du
+transport vivant.
+
+Posée après ce refus (sa place au premier jet), elle aurait fait dépendre le
+seul recours **DURABLE** de la disponibilité de l'**ANNONCE** : un manager
+absent — démarrage, arrêt, Socket.IO non monté — privait l'appareil éteint de
+l'entrée qui existe précisément pour lui, et pour une raison sans rapport avec
+lui. C'est l'inverse de l'arbitrage que ce chemin tient partout ailleurs, et
+que le relais du décompte éphémère écrit en une phrase : « l'échéance est
+durable, l'annonce ne l'est pas ».
+
 ### Le lecteur SANS COMPTE est enfilé lui aussi
 
 Pour un invité de lien, `authContext.userId` porte un `Participant.id`, qui est

@@ -134,6 +134,19 @@ phrases est tout ce qui sépare une décision instruite d'une superstition.
 > de cycle : c'est l'étape où l'on confronte ses affirmations à leur
 > producteur.** Celle-ci a tenu dix minutes et a changé une décision.
 
+## Un second défaut du lot, trouvé en relisant son propre diff
+
+L'enfilage avait été posé APRÈS le `if (!manager) return` de
+`broadcastViewOnceFact`. La porte des marques personnelles résout sa file par le
+REGISTRE et n'a aucun besoin du transport : placée là, elle faisait dépendre le
+seul recours **DURABLE** de la disponibilité de l'**ANNONCE**. Un manager
+absent — démarrage, arrêt, Socket.IO non monté — privait l'appareil éteint de
+l'entrée qui existe précisément pour lui.
+
+> **Quand on ajoute un chemin DURABLE à une unité qui en a un VIVANT, relire
+> les refus précoces de l'unité** : ils ont été écrits pour le chemin vivant, et
+> ils gouvernent désormais les deux.
+
 ## Preuve
 
 | gate | verdict |

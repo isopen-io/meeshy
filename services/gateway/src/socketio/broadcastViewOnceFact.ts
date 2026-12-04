@@ -106,11 +106,28 @@ function queuedFact(fact: ViewOnceFact, messageId: string): ViewOnceFact & { ded
  */
 export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise<void> {
   const { prisma, manager, conversationId, messageId, onError } = params;
-  if (!manager) return;
   const fact: ViewOnceFact =
     params.eventType === 'consumed'
       ? { eventType: 'consumed', payload: params.payload }
       : { eventType: 'view-once-purged', payload: params.payload };
+
+  // L'OUVREUR D'ABORD, ET AVANT LE REFUS SUR `manager` — la porte des marques
+  // personnelles résout sa file par le REGISTRE, elle n'a aucun besoin du
+  // transport vivant. Posée après le `return` ci-dessous, elle aurait fait
+  // dépendre le seul recours DURABLE de la disponibilité de l'ANNONCE : un
+  // manager absent (démarrage, arrêt, Socket.IO non monté) privait l'appareil
+  // éteint de l'entrée qui existe précisément pour lui. C'est l'inverse de
+  // l'arbitrage que ce chemin tient partout ailleurs — « l'échéance est
+  // durable, l'annonce ne l'est pas ».
+  if (fact.eventType === 'consumed') {
+    try {
+      await enqueueViewOnceOpenedMark({ userId: fact.payload.userId, state: fact.payload });
+    } catch (error) {
+      onError?.(error);
+    }
+  }
+
+  if (!manager) return;
 
   // #20007 — le plafond TRONQUE au lieu de JETER : au-delà de 2 000 vivants, un
   // fait de vue unique n'est plus perdu pour qui est resté sur la liste.
@@ -130,18 +147,6 @@ export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise
     }
   } catch (error) {
     onError?.(error);
-  }
-
-  // L'OUVREUR, par la porte inconditionnelle — jamais par celle d'au-dessus,
-  // dont le prédicat de joignabilité ne peut pas le voir. Gardé comme tout ce
-  // module : un enfilage perdu ne transforme pas une ouverture réussie en
-  // erreur (`enqueueViewOnceOpenedMark` avale déjà les pannes de file).
-  if (fact.eventType === 'consumed') {
-    try {
-      await enqueueViewOnceOpenedMark({ userId: fact.payload.userId, state: fact.payload });
-    } catch (error) {
-      onError?.(error);
-    }
   }
 
   try {
