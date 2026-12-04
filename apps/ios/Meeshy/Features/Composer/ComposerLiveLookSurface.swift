@@ -86,6 +86,9 @@ final class ComposerLiveLookRenderer: NSObject, MTKViewDelegate {
         view.isUserInteractionEnabled = false
         (view.layer as? CAMetalLayer)?.colorspace = ComposerLiveLookRule.colorSpace
         self.view = view
+        // OPUS-15 — une photo figée ne se repeint qu'à un changement : le réglage de peau en est un.
+        NotificationCenter.default.addObserver(self, selector: #selector(skinSettingDidChange),
+                                               name: SkinRetouchSettingStore.didChange, object: nil)
         let gate = self.gate
         source.setFrameHandler({ [weak self] presentedAt in
             guard gate.admit(presentedAt: presentedAt) else { return }
@@ -116,6 +119,10 @@ final class ComposerLiveLookRenderer: NSObject, MTKViewDelegate {
             }
         }
         if changed { view.setNeedsDisplay() }
+    }
+
+    @objc private func skinSettingDidChange() {
+        view?.setNeedsDisplay()
     }
 
     func stop(_ view: MTKView) {
