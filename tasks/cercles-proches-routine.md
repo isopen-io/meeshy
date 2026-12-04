@@ -2761,9 +2761,12 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   sur `apps/web/src/lib/view/story-media-claim.ts` ni `use-call-freezes-story.ts`.
 - Lot : #21129, web. La réclamation du lecteur de story a une pause qui ne fait rien : l'interruption du coordinateur
   posée par le bandeau du talkie (#18822) ne l'arrêtait donc pas, et la diapo passait sous la voix. Le lecteur
-  s'abonne à `subscribeInterruption` (`useInterruptionFreezesStory`) : figé tant que `interrupted()`, il repart en
-  place à la fin de la dernière voix ; une pause voulue survit. La règle « figer tant que… » est désormais UNE
-  (`useFreezeStoryWhile`), partagée avec le gel de l'appel (#8727), au lieu d'une jumelle.
-- Gates : témoins rouges sur le code d'avant (hook 3/4, route 1/1 sans le câblage) ; `tsc` web 0 ; suite web entière
-  37 355/37 356, seul rouge l'héritage `act-leak-guard.test.ts`.
+  s'abonne à `subscribeInterruption` : figé tant que `interrupted()`, il repart en place à la fin de la dernière voix ;
+  une pause voulue survit. Le gel de l'appel (#8727) et celui de la voix sont UN gel (`useStoryFreezes`, qui remplace
+  `useCallFreezesStory`) : deux gels séparés se passaient le relais par une reprise d'un instant quand un appel
+  finissait pendant la voix (constat d'un réveil parallèle de la routine, qui a cédé le lot ; sa variante est sur
+  `claude/cercles-21129-variante-gel-unique`).
+- Gates : témoins rouges sur le code d'avant (voix 3/4, route 1/1 sans le câblage, relais appel ↔ voix 2/2 sur la
+  version à deux gels) ; `tsc` web 0 ; suite web entière 37 355/37 356, seul rouge l'héritage
+  `act-leak-guard.test.ts`.
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21097.
