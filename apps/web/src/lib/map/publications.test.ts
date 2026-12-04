@@ -1,0 +1,131 @@
+import { describe, expect, test } from 'bun:test';
+
+import {
+  DEFAULT_PUBLICATION_MODE,
+  densityCellSize,
+  densityHaloBackground,
+  densityPaint,
+  densityPeak,
+  diffusionStops,
+  DENSITY_REACH_IN_CELLS,
+  loadsPublications,
+  publicationHref,
+  publicationsNearestFirst,
+  showsDensity,
+  showsPublicationPins,
+  viewRadiusKm,
+  type MapPublication,
+} from './publications';
+
+/**
+ * LA COUCHE DES PUBLICATIONS DE LA CARTE (#21566, iso `UnifiedMapPublicationPins`,
+ * `UnifiedMapDensityDiffusion`, `UnifiedMapDensity` d'iOS, commit 8af4d076cb).
+ */
+
+const publication = (id: string, latitude: number, longitude: number, kind: MapPublication['kind'] = 'POST'): MapPublication => ({
+  id,
+  kind,
+  point: { latitude, longitude },
+  distanceMeters: null,
+  post: { id, type: kind, createdAt: '2026-12-01T00:00:00.000Z' },
+});
+
+describe('quand les épingles de publication se montrent', () => {
+  test('le mode par défaut est la densité', () => {
+    expect(DEFAULT_PUBLICATION_MODE).toBe('density');
+  });
+
+  test('vue serrée (≤ 5 km) en densité : les épingles paraissent PAR-DESSUS la densité', () => {
+    expect(showsPublicationPins('density', 5)).toBe(true);
+    expect(showsDensity('density', 5)).toBe(true);
+  });
+
+  test('vue large (> 5 km) : la densité seule, aucune épingle, aucune page demandée', () => {
+    expect(showsPublicationPins('density', 5.01)).toBe(false);
+    expect(showsPublicationPins('pins', 12)).toBe(false);
+    expect(showsDensity('pins', 12)).toBe(true);
+    expect(loadsPublications(5.01)).toBe(false);
+  });
+
+  test('mode épingles sur une vue serrée : les épingles sans la densité', () => {
+    expect(showsPublicationPins('pins', 2)).toBe(true);
+    expect(showsDensity('pins', 2)).toBe(false);
+  });
+
+  test('mode liste : jamais d’épingle, mais les publications se demandent pour la liste', () => {
+    expect(showsPublicationPins('list', 1)).toBe(false);
+    expect(showsDensity('list', 1)).toBe(true);
+    expect(loadsPublications(1)).toBe(true);
+  });
+});
+
+describe('le rayon de la vue', () => {
+  test('la moitié de la plus grande étendue visible, en kilomètres', () => {
+    const radius = viewRadiusKm({ center: { latitude: 0, longitude: 0 }, zoom: 12, width: 256, height: 128 });
+    expect(radius).toBeGreaterThan(4.5);
+    expect(radius).toBeLessThan(5.5);
+  });
+
+  test('une ville vue de près reste sous le seuil des épingles, un pays non', () => {
+    expect(viewRadiusKm({ center: { latitude: 48.85, longitude: 2.35 }, zoom: 14, width: 360, height: 480 })).toBeLessThanOrEqual(5);
+    expect(viewRadiusKm({ center: { latitude: 48.85, longitude: 2.35 }, zoom: 6, width: 360, height: 480 })).toBeGreaterThan(5);
+  });
+});
+
+describe('la maille de densité, calée sur ce que la passerelle sait servir', () => {
+  test('quartier jusqu’à 5 km, ville jusqu’à 50 km, région au-delà', () => {
+    expect(densityCellSize(5)).toEqual({ km: 1, degrees: 0.01 });
+    expect(densityCellSize(50)).toEqual({ km: 10, degrees: 0.1 });
+    expect(densityCellSize(51)).toEqual({ km: 100, degrees: 1 });
+  });
+});
+
+describe('le dégradé diffus d’une zone', () => {
+  test('le cœur garde sa teinte, la portée reste sous la cellule', () => {
+    expect(DENSITY_REACH_IN_CELLS).toBe(0.75);
+    expect(diffusionStops(0.8)).toEqual([
+      { at: 0, alpha: 0.8 },
+      { at: 0.4, alpha: 0.8 * 0.92 },
+      { at: 0.75, alpha: 0.8 * 0.45 },
+      { at: 1, alpha: 0 },
+    ]);
+  });
+
+  test('une cellule sous le seuil (sans types) se peint en gris neutre', () => {
+    const paint = densityPaint({ cellLat: 1, cellLng: 2, count: 1 }, 10);
+    expect(paint).toEqual({ kind: 'neutral' });
+    expect(densityHaloBackground(paint)).toContain('var(--map-publication-neutral)');
+    expect(densityHaloBackground(paint)).not.toContain('--map-publication-post');
+  });
+
+  test('une cellule typée mêle ses types et se fait plus vive qu’une zone moins fournie', () => {
+    const cells = [
+      { cellLat: 0, cellLng: 0, count: 10, byType: { POST: 10, REEL: 0, STORY: 0 } },
+      { cellLat: 0, cellLng: 1, count: 4, byType: { POST: 2, REEL: 2, STORY: 0 } },
+    ];
+    const peak = densityPeak(cells);
+    expect(peak).toBe(10);
+    const full = densityPaint(cells[0]!, peak);
+    const half = densityPaint(cells[1]!, peak);
+    expect(full).toEqual({ kind: 'typed', shares: { POST: 1, REEL: 0, STORY: 0 }, intensity: 1 });
+    expect(half).toEqual({ kind: 'typed', shares: { POST: 0.5, REEL: 0.5, STORY: 0 }, intensity: 0.4 });
+    expect(densityHaloBackground(full)).toContain('var(--map-publication-post)');
+    expect(densityHaloBackground(half)).toContain('var(--map-publication-reel)');
+    expect(densityHaloBackground(full)).toMatch(/^radial-gradient\(closest-side, /);
+  });
+});
+
+describe('la liste des publications du cadre', () => {
+  test('de la plus proche du centre de la vue à la plus lointaine, chacune avec sa distance', () => {
+    const rows = publicationsNearestFirst([publication('far', 48.9, 2.35), publication('near', 48.851, 2.35), publication('mid', 48.86, 2.35)], { latitude: 48.85, longitude: 2.35 });
+    expect(rows.map((row) => row.id)).toEqual(['near', 'mid', 'far']);
+    expect(rows[0]!.distanceMeters).toBeGreaterThan(100);
+    expect(rows[0]!.distanceMeters).toBeLessThan(120);
+  });
+
+  test('chaque publication s’ouvre à son adresse : réel, story, publication', () => {
+    expect(publicationHref(publication('a', 0, 0, 'REEL'))).toBe('/reel/a');
+    expect(publicationHref(publication('b', 0, 0, 'STORY'))).toBe('/story/b');
+    expect(publicationHref(publication('c', 0, 0, 'POST'))).toBe('/post/c');
+  });
+});
