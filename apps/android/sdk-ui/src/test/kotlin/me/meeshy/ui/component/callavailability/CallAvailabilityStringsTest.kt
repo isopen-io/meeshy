@@ -18,7 +18,7 @@ class CallAvailabilityStringsTest {
     private fun strings(folder: String): Map<String, String> {
         val file = File("src/main/res/$folder/strings_dispo_pour_un_appel.xml")
         val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
-        return (0 until nodes.length).map { nodes.item(it) as Element }.associate { it.getAttribute("name") to it.textContent }
+        return (0 until nodes.length).map { nodes.item(it) as Element }.associate { it.getAttribute("name") to it.textContent.replace("\\'", "'").replace("\\\"", "\"") }
     }
 
     @Test
