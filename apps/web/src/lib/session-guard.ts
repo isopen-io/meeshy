@@ -276,6 +276,7 @@ export type RouteKey =
   | 'trackingLinkExpired'
   | 'accountDeletion'
   | 'revokeSessions'
+  | 'kernelDestroy'
   | 'verifyEmailChange'
   | 'settingsNotifications';
 

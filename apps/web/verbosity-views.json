@@ -159,6 +159,10 @@
       "path": "/auth/revoke-sessions"
     },
     {
+      "name": "kernel-destroy",
+      "path": "/kernel/destroy"
+    },
+    {
       "name": "auth-verify-email",
       "path": "/auth/verify-email"
     },

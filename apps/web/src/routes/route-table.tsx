@@ -251,6 +251,13 @@ const withRevokeSessionsCatalog = <Screen,>(screen: Promise<Screen>) =>
     import('@/lib/i18n-revoke-sessions-catalog').then((m) => m.loadRevokeSessionsCatalog(currentInterfaceLanguage())),
   ]).then(([loaded]) => loaded);
 
+/* LE LIEN « TOUT SUPPRIMER » DE MY KERNEL (#21482) — la page et son catalogue `kernelDestroy.*` en parallèle. */
+const withKernelDestroyCatalog = <Screen,>(screen: Promise<Screen>) =>
+  Promise.all([
+    screen,
+    import('@/lib/i18n-kernel-destroy-catalog').then((m) => m.loadKernelDestroyCatalog(currentInterfaceLanguage())),
+  ]).then(([loaded]) => loaded);
+
 const notificationsScreen = () =>
   Promise.all([import('@/routes/notifications'), loadNotificationRowCatalog(currentInterfaceLanguage())]).then(([screen]) => screen);
 
@@ -474,6 +481,7 @@ export const ROUTES = {
      (`revokeAllSessionsPageUrl`, `utils/email-secret-link.ts`), jeton dans le
      fragment ; PUBLIC, comme la suppression de compte. */
   revokeSessions: { pattern: '/auth/revoke-sessions', screen: () => withRevokeSessionsCatalog(import('@/routes/revoke-sessions')) },
+  kernelDestroy: { pattern: '/kernel/destroy', screen: () => withKernelDestroyCatalog(import('@/routes/kernel-destroy')) },
   verifyEmailChange: { pattern: '/settings/verify-email-change', screen: () => import('@/routes/verify-email-change') },
   settingsNotifications: { pattern: '/settings/notifications', screen: () => import('@/routes/settings-notifications') },
   /* L'EXPORT DE DONNÉES (#6725) — la rangée « Exporter mes données » des
