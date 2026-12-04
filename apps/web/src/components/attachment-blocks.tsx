@@ -23,7 +23,7 @@ import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
 import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
-import { seekFraction } from '@/lib/view/media-transport';
+import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import {
   karaokeSegments,
@@ -391,18 +391,17 @@ function VoiceAttachment({
           {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : {})}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
-            const r = e.currentTarget.getBoundingClientRect();
-            seek(seekFraction({ clientX: e.clientX, left: r.left, width: r.width }) * duration);
+            seek(seekFractionIn(e.currentTarget, e.clientX) * duration);
           }}
           onPointerMove={(e) => {
             if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-            const r = e.currentTarget.getBoundingClientRect();
-            seek(seekFraction({ clientX: e.clientX, left: r.left, width: r.width }) * duration);
+            seek(seekFractionIn(e.currentTarget, e.clientX) * duration);
           }}
           onKeyDown={(e) => {
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            const target = keyboardSeekTargetIn(e.currentTarget, { key: e.key, position, duration, step: 5 });
+            if (target === null) return;
             e.preventDefault();
-            seek(Math.max(0, Math.min(duration, position + (e.key === 'ArrowRight' ? 5 : -5))));
+            seek(target);
           }}
         >
           {presentation.track === 'progress' ? (

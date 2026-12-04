@@ -2,7 +2,7 @@
    sens horaire, le pourcentage posé au-dessus, à midi. L'arc ne porte aucune transition :
    sa longueur (`stroke-dashoffset`) est écrite à chaque image par le lecteur. Seuls
    `transform` et `opacity` s'animent : l'entrée du glyphe (rebond du kit) et le balayage
-   d'attente. Les mesures viennent de `meeshy-audio-play-ring-recipe.ts`. */
+   d'attente, que le mouvement réduit remplace par une respiration de la piste. Les mesures viennent de `meeshy-audio-play-ring-recipe.ts`. */
 @layer components {
   .kit-play-ring {
     --kit-play-ring-ink: var(--kit-play-ring-tint, var(--accent, var(--color-ios-brand)));
@@ -28,6 +28,7 @@
   }
 
   button.kit-play-ring__percent {
+    z-index: 1;
     cursor: pointer;
     border-radius: 6px;
     transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
@@ -36,11 +37,14 @@
   button.kit-play-ring__percent::before {
     content: '';
     position: absolute;
-    inset-block-start: -12px;
+    inset-block: -12px 0;
     inset-inline-start: 50%;
     inline-size: 44px;
-    block-size: 44px;
     margin-inline-start: -22px;
+  }
+
+  button.kit-play-ring__percent ~ .kit-play-ring__dial button.kit-play-ring__disc::before {
+    inset-block-start: calc(-1 * (var(--kit-play-ring-d) - var(--kit-play-ring-disc)) / 2);
   }
 
   button.kit-play-ring__percent:active {
@@ -90,6 +94,7 @@
 
   .kit-play-ring__sweep {
     stroke: var(--kit-play-ring-ink);
+    opacity: 0.5;
     transform-origin: center;
     animation: kit-play-ring-sweep 1.1s linear infinite;
   }
@@ -177,8 +182,36 @@
   }
 }
 
+@keyframes kit-play-ring-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes kit-play-ring-wait {
+  from {
+    opacity: 0.22;
+  }
+
+  to {
+    opacity: 0.6;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kit-play-ring__sweep {
-    animation: none;
+    display: none;
+  }
+
+  .kit-play-ring[data-phase='buffering'] .kit-play-ring__track {
+    animation: kit-play-ring-wait var(--motion-pulse-duration) var(--motion-pulse) infinite alternate;
+  }
+
+  .kit-play-ring__glyph[data-morphs] {
+    animation-name: kit-play-ring-fade;
   }
 }

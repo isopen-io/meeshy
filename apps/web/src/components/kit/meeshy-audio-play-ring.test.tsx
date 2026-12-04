@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 
 import { kitMount } from '@/test-support/kit-mount';
 
@@ -48,13 +49,13 @@ describe('MeeshyAudioPlayRing — ce qu’on voit et ce qu’on atteint', () => 
     expect(percent(container).textContent).toContain('0');
   });
 
-  test('toucher le pourcentage ouvre le plein écran : un bouton nommé, avec sa valeur', () => {
+  test('toucher le pourcentage ouvre le plein écran : un bouton nommé par son action, la valeur reste au progressbar', () => {
     const opened: number[] = [];
     const container = mount(<MeeshyAudioPlayRing {...common} media={clock(21, 50)} progress={0.42} onToggle={() => undefined} onExpand={() => opened.push(1)} expandLabel="Ouvrir en plein écran" />);
     const button = percent(container);
     expect(button.tagName).toBe('BUTTON');
-    expect(button.getAttribute('aria-label')).toContain('Ouvrir en plein écran');
-    expect(button.getAttribute('aria-label')).toContain('42');
+    expect(button.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
+    expect(button.querySelector('[aria-hidden="true"]')?.textContent).toContain('42');
     act(() => button.click());
     expect(opened).toEqual([1]);
   });
@@ -110,6 +111,41 @@ describe('MeeshyAudioPlayRing — ce qu’on voit et ce qu’on atteint', () => 
     );
     expect(container.querySelector('button[data-voice-play]')).not.toBeNull();
     expect(container.querySelector('button[data-voice-expand]')).not.toBeNull();
+  });
+});
+
+describe('MeeshyAudioPlayRing — l’attente réseau ne se lit jamais comme un avancement (#21529)', () => {
+  const sheet = readFileSync(new URL('../../styles/kit-audio-play-ring.css', import.meta.url), 'utf8');
+  const reduced = sheet.slice(sheet.indexOf('@media (prefers-reduced-motion: reduce)'));
+
+  test('l’attente se dit sur l’anneau entier, décor compris', () => {
+    const container = mount(<MeeshyAudioPlayRing {...common} media={null} isPlaying phase="buffering" />);
+    expect(container.querySelector('[data-kit-play-ring]')?.getAttribute('data-phase')).toBe('buffering');
+    expect(container.querySelector('[data-kit-play-ring-sweep]')).not.toBeNull();
+    render(<MeeshyAudioPlayRing {...common} media={null} isPlaying />);
+    expect(container.querySelector('[data-kit-play-ring]')?.hasAttribute('data-phase')).toBe(false);
+  });
+
+  test('sous mouvement réduit, l’arc d’attente disparaît : la piste respire en opacité', () => {
+    expect(reduced).toMatch(/\.kit-play-ring__sweep\s*\{[^}]*display:\s*none/);
+    expect(reduced).toMatch(/\[data-phase='buffering'\]\s+\.kit-play-ring__track\s*\{[^}]*animation:\s*kit-play-ring-wait/);
+    expect(sheet).toMatch(/@keyframes kit-play-ring-wait\s*\{[^@]*opacity/);
+    expect(sheet.slice(sheet.indexOf('@keyframes kit-play-ring-wait')).split('@keyframes')[1]).not.toContain('transform');
+  });
+
+  test('sous mouvement réduit, le glyphe entre en fondu, sans échelle', () => {
+    expect(reduced).toMatch(/\.kit-play-ring__glyph\[data-morphs\]\s*\{[^}]*animation-name:\s*kit-play-ring-fade/);
+    expect(sheet.slice(sheet.indexOf('@keyframes kit-play-ring-fade')).split('@keyframes')[1]).not.toContain('scale');
+  });
+
+  test('en mouvement, le balayage se distingue de l’arc joué', () => {
+    expect(sheet.slice(0, sheet.indexOf('@keyframes'))).toMatch(/\.kit-play-ring__sweep\s*\{[^}]*opacity:\s*0\.5/);
+  });
+
+  test('la cible du pourcentage et celle du disque ne se recouvrent pas', () => {
+    expect(sheet).toMatch(/button\.kit-play-ring__percent\s*\{[^}]*z-index:\s*1/);
+    expect(sheet).toMatch(/button\.kit-play-ring__percent ~ \.kit-play-ring__dial button\.kit-play-ring__disc::before\s*\{[^}]*inset-block-start/);
+    expect(sheet).toMatch(/button\.kit-play-ring__percent::before\s*\{[^}]*inset-block:\s*-12px 0/);
   });
 });
 

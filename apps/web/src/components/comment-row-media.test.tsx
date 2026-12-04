@@ -93,6 +93,24 @@ describe('CommentRow — les médias joints (#9167)', () => {
     expect(player?.querySelector('[role="slider"] .kit-wave-counter')).not.toBeNull();
   });
 
+  test('toucher le pourcentage d’un son ouvre le plein écran, à la seconde écoutée, lecture en pause (#21529)', async () => {
+    const { takeVideoHandoff } = await import('@/lib/view/video-handoff');
+    const el = await mount(comment({ content: '', media: [{ id: 'pm-son', mimeType: 'audio/webm', fileUrl: 'https://cdn.meeshy.me/c/voix.webm', duration: 40_000 }] }));
+    const audio = el.querySelector('[data-comment-media] audio') as HTMLAudioElement;
+    let pauses = 0;
+    audio.pause = () => {
+      pauses += 1;
+    };
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true });
+    audio.currentTime = 12;
+    const percent = el.querySelector('[data-comment-audio="pm-son"] [data-kit-play-ring-percent]') as HTMLButtonElement;
+    expect(percent.tagName).toBe('BUTTON');
+    expect(percent.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
+    act(() => percent.click());
+    expect(pauses).toBe(1);
+    expect(takeVideoHandoff('pm-son')).toBe(12_000);
+  });
+
   test('un GIF reste une image : il s’anime tel quel (#9318)', async () => {
     const el = await mount(comment({ media: [{ id: 'pm-gif', mimeType: 'image/gif', fileUrl: 'https://cdn.meeshy.me/c/chat.gif' }] }));
     expect(el.querySelector('[data-comment-media] img')?.getAttribute('src')).toBe('https://cdn.meeshy.me/c/chat.gif');

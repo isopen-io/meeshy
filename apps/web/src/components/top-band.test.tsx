@@ -430,6 +430,35 @@ describe('le mini-lecteur entre et sort du bandeau, il ne surgit pas (#21529)', 
     expect(slot(host)).toBeNull();
   });
 
+  test('en sortant, le lecteur garde sa disposition figée : anneau, pourcentage, titre, temps et place de la croix', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    await act(async () => carry());
+    await waitFor(() => host.querySelector('[data-mini-audio-player]') !== null);
+    await act(async () => dropCarriedAudio());
+    const leaving = slot(host)?.querySelector('[data-mini-audio-leaving]');
+    expect(leaving?.querySelector('[data-kit-play-ring][data-size="compact"]')).not.toBeNull();
+    expect(leaving?.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
+    expect(leaving?.querySelector('[data-mini-audio-title]')?.textContent).toBe('Kwame');
+    expect(leaving?.querySelector('[data-mini-audio-time]')?.textContent).toBe('0:00');
+    expect(leaving?.querySelector('[data-mini-audio-leaving-close]')).not.toBeNull();
+    expect(leaving?.querySelector('button, audio, [role="progressbar"]')).toBeNull();
+  });
+
+  test('le créneau se vide à la fin de son animation de sortie, sans durée écrite à la main', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    await act(async () => carry());
+    await waitFor(() => host.querySelector('[data-mini-audio-player]') !== null);
+    await act(async () => dropCarriedAudio());
+    expect(slot(host)?.getAttribute('data-audio-slot')).toBe('leaving');
+    await act(async () => {
+      slot(host)?.dispatchEvent(new Event('animationend', { bubbles: true }));
+    });
+    expect(slot(host)).toBeNull();
+    const css = readFileSync(new URL('../styles/top-band-audio.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/top-band-audio-out var\(--motion-rise-duration\) var\(--motion-rise\)/);
+    expect(readFileSync(new URL('./top-band.tsx', import.meta.url), 'utf8')).not.toContain('AUDIO_EXIT_MS');
+  });
+
   test('l’entrée et la sortie n’animent que transform et opacity, sur la courbe du kit, et se taisent sous « réduire les animations »', () => {
     const css = readFileSync(new URL('../styles/top-band-audio.css', import.meta.url), 'utf8');
     expect(css).toContain('var(--motion-rise)');

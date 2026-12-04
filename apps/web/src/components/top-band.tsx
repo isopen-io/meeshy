@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { callStore } from '@/lib/calls/call-store';
@@ -93,7 +93,7 @@ export function TopBand({
   useBannerVisitClock(timing, signedIn);
   const eligible = signedIn && !prefs.hidden && reserves && visit !== 'gone';
   const slots = topBandSlots({ call: localCall || resumeShown, audio, player: eligible });
-  const audioPhase = useAudioPresence(slots.audio);
+  const { phase: audioPhase, onExited: onAudioExited } = useAudioPresence(slots.audio);
   const column = useRef<HTMLDivElement | null>(null);
   useBandInset(column, reserves, onInset);
   const banner = useBannerPresence({
@@ -115,7 +115,7 @@ export function TopBand({
         <div
           data-audio-slot={audioPhase}
           className={audioPhase === 'leaving' ? 'top-band-audio-leaving' : 'top-band-audio-shown'}
-          {...(audioPhase === 'leaving' ? { inert: true, 'aria-hidden': 'true' as const } : {})}
+          {...(audioPhase === 'leaving' ? { inert: true, 'aria-hidden': 'true' as const, onAnimationEnd: onAudioExited } : {})}
         >
           <Suspense fallback={null}>
             <MiniAudioPlayerHost />
@@ -201,19 +201,20 @@ function useBannerPresence(input: { readonly wanted: boolean; readonly occupied:
   return wanted ? 'shown' : phase;
 }
 
-const AUDIO_EXIT_MS = 200;
+const AUDIO_EXIT_SAFETY_MS = 600;
 
-function useAudioPresence(wanted: boolean): BannerPhase {
+function useAudioPresence(wanted: boolean): { readonly phase: BannerPhase; readonly onExited: () => void } {
   const [phase, setPhase] = useState<BannerPhase>(wanted ? 'shown' : 'gone');
   useLayoutEffect(() => {
     setPhase((current) => (wanted ? 'shown' : current === 'shown' && !prefersReducedMotion() ? 'leaving' : current === 'leaving' ? current : 'gone'));
   }, [wanted]);
+  const onExited = useCallback(() => setPhase((current) => (current === 'leaving' ? 'gone' : current)), []);
   useEffect(() => {
     if (phase !== 'leaving') return undefined;
-    const id = setTimeout(() => setPhase('gone'), AUDIO_EXIT_MS);
+    const id = setTimeout(onExited, AUDIO_EXIT_SAFETY_MS);
     return () => clearTimeout(id);
-  }, [phase]);
-  return wanted ? 'shown' : phase;
+  }, [phase, onExited]);
+  return { phase: wanted ? 'shown' : phase, onExited };
 }
 
 /** La marge sous le bandeau : son décalage du haut (8 px) et une respiration (4 px). */

@@ -155,7 +155,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
           {...loudness.attributes}
           {...(trackSrc === '' ? {} : { src: trackSrc })}
         />
-        <span className="grid shrink-0 place-items-center ps-1.5">
+        <span className={RING_SLOT_CLASS}>
           <MeeshyAudioPlayRing
             media={element}
             isPlaying={isPlaying}
@@ -177,7 +177,8 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
             type="button"
             data-mini-audio-open
             aria-label={`${title} — ${translate(language, 'call.conversation.open')}`}
-            className="grid min-h-11 min-w-0 flex-1 text-start leading-tight"
+            className="grid min-h-11 min-w-0 flex-1 rounded-chip text-start leading-tight transition-opacity active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={OPEN_STYLE}
             onClick={onOpen}
           >
             <NowPlaying title={title} position={position} />
@@ -201,14 +202,26 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
   );
 }
 
-const BAR_CLASS = 'pointer-events-auto flex w-full items-center gap-2 rounded-chip py-1 pe-1 ps-1 shadow-lg';
+const BAR_CLASS = 'pointer-events-auto flex w-full items-center gap-2 rounded-chip pb-1 pe-1 ps-1 pt-2.5 shadow-lg';
 const BAR_STYLE = { maxWidth: 420, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--ios-on-brand)' } as const;
+const RING_SLOT_CLASS = '-mt-3 grid shrink-0 place-items-center ps-1.5';
+const OPEN_STYLE = { outlineColor: 'var(--ios-on-brand)', transitionDuration: 'var(--motion-reduced-duration)', transitionTimingFunction: 'var(--motion-reduced)' } as const;
 
-function LeavingBar({ title }: { readonly title: string | null }) {
+type LastHeard = { readonly progress: number; readonly position: number };
+
+function LeavingBar({ title, heard }: { readonly title: string | null; readonly heard: LastHeard }) {
   return (
     <div className="pointer-events-none flex w-full justify-center">
       <div data-mini-audio-leaving className={BAR_CLASS} style={BAR_STYLE}>
-        <span className="min-h-11 flex-1 truncate ps-3 text-check font-semibold leading-[2.75rem]">{title ?? translate(currentInterfaceLanguage(), 'media.audio.mini.title')}</span>
+        <span className={RING_SLOT_CLASS}>
+          <MeeshyAudioPlayRing media={null} isPlaying={false} progress={heard.progress} size="compact" surface="ink" tint="var(--ios-on-brand)" toggleLabel="" progressLabel="" />
+        </span>
+        <span className="grid min-h-11 min-w-0 flex-1 content-center leading-tight">
+          <NowPlaying title={title ?? translate(currentInterfaceLanguage(), 'media.audio.mini.title')} position={heard.position} />
+        </span>
+        <span data-mini-audio-leaving-close className="grid size-11 shrink-0 place-items-center">
+          <Glyph name="x" size={18} />
+        </span>
       </div>
     </div>
   );
@@ -234,8 +247,17 @@ export default function MiniAudioPlayerHost() {
   const previewConversationId = useStore(conversationPreviewStore, (state) => state.conversationId);
   const route = useOptionalRoute();
   const last = useRef(carried);
+  const heard = useRef<LastHeard>({ progress: 0, position: 0 });
+  useEffect(
+    () =>
+      audioCarryStore.subscribe((state) => {
+        if (state.live !== null) heard.current = { progress: state.live.progress, position: state.live.position };
+        else if (state.carried !== null) heard.current = { progress: 0, position: Math.floor(state.carried.positionMs / 1000) };
+      }),
+    [],
+  );
   if (carried !== null) last.current = carried;
-  if (carried === null) return last.current === null ? null : <LeavingBar title={last.current.title} />;
+  if (carried === null) return last.current === null ? null : <LeavingBar title={last.current.title} heard={heard.current} />;
   const conversationId = carried.conversationId ?? null;
   const openConversationId = frontConversationId({
     previewConversationId,

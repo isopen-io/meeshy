@@ -6,8 +6,9 @@ import { formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import type { MediaCoordinator } from '@/lib/view/media-coordinator';
 import { waveformOf } from '@/lib/view/message';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
-import { keyboardSeekTarget, seekFraction } from '@/lib/view/seek-track';
+import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { useElementPlayback } from '@/lib/view/use-element-playback';
+import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
 import { AudioSpeedPill } from './audio-speed-pill';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
@@ -28,6 +29,7 @@ export type CompactAudioPlayerProps = {
   readonly tint?: string | undefined;
   readonly counterStroke?: string | undefined;
   readonly onExpand?: (() => void) | undefined;
+  readonly handOffId?: string | undefined;
   readonly onElement?: ((element: HTMLAudioElement | null) => void) | undefined;
   readonly coordinator?: MediaCoordinator | undefined;
   readonly className?: string | undefined;
@@ -42,7 +44,7 @@ export type CompactAudioPlayerProps = {
  * vitesse. L'élément reste la source : ses événements natifs font l'état, et il entre au
  * coordinateur (un seul média joue à la fois).
  */
-export function CompactAudioPlayer({ src, label, waveId, language, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, counterStroke, onExpand, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
+export function CompactAudioPlayer({ src, label, waveId, language, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, counterStroke, onExpand, handOffId, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
   const [element, setElement] = useState<HTMLAudioElement | null>(null);
   const latest = useRef({ coordinator, onElement });
   latest.current = { coordinator, onElement };
@@ -57,14 +59,19 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
   const total = duration > 0 ? duration : durationSeconds;
   const waves = useMemo(() => waveformOf({ id: waveId }, WAVE_BARS), [waveId]);
 
+  const expand = (): void => {
+    if (element !== null) {
+      if (handOffId !== undefined && element.currentTime > 0) handOffVideoPosition({ attachmentId: handOffId, positionMs: Math.round(element.currentTime * 1000) });
+      if (!element.paused) element.pause();
+    }
+    onExpand?.();
+  };
   const seekAt = (event: PointerEvent<HTMLElement>): void => {
     if (total <= 0) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const raw = seekFraction({ clientX: event.clientX, left: box.left, width: box.width });
-    seek((getComputedStyle(event.currentTarget).direction === 'rtl' ? 1 - raw : raw) * total);
+    seek(seekFractionIn(event.currentTarget, event.clientX) * total);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
-    const target = keyboardSeekTarget({ key: event.key, position: element?.currentTime ?? position, duration: total, step: KEY_STEP_SECONDS });
+    const target = keyboardSeekTargetIn(event.currentTarget, { key: event.key, position: element?.currentTime ?? position, duration: total, step: KEY_STEP_SECONDS });
     if (target === null) return;
     event.preventDefault();
     event.stopPropagation();
@@ -91,7 +98,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         progressLabel={translate(language, 'media.audio.position')}
         onToggle={toggle}
         {...(tint === undefined ? {} : { tint })}
-        {...(onExpand === undefined ? {} : { onExpand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}
+        {...(onExpand === undefined ? {} : { onExpand: expand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}
       />
       <span
         role="slider"

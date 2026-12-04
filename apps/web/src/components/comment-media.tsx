@@ -12,7 +12,7 @@ import { CompactAudioPlayer } from './compact-audio-player';
 import { GlyphSvg } from './glyph';
 import { MEDIA_GLYPHS } from './glyphs-media';
 
-/* À LA DEMANDE : le plein écran ne se charge qu'au toucher d'une photo ou au bouton d'une vidéo. */
+/* À LA DEMANDE : le plein écran ne se charge qu'au toucher d'une photo, au bouton d'une vidéo ou au pourcentage d'un son. */
 const CommentMediaViewer = lazy(() => import('./comment-media-viewer'));
 
 /**
@@ -26,8 +26,9 @@ const CommentMediaViewer = lazy(() => import('./comment-media-viewer'));
  * Le lecteur natif entre au coordinateur (#9575, `coordinateNativeMedia`) :
  * un seul média joue à la fois, ici comme dans le fil.
  *
- * Une photo se TOUCHE et une vidéo porte son bouton plein écran (#13881) :
- * la visionneuse commune s'ouvre sur la pièce, avec Partager et Imager.
+ * Une photo se TOUCHE, une vidéo porte son bouton plein écran (#13881) et le
+ * pourcentage d'un son ouvre le sien (#21529) : la visionneuse commune
+ * s'ouvre sur la pièce, avec Partager et, pour une image, Imager.
  */
 const MEDIA_MAX_HEIGHT = 220;
 
@@ -71,6 +72,8 @@ export function CommentMedia({
             language={language}
             durationSeconds={(piece.duration ?? 0) / 1000}
             className="max-w-xs"
+            onExpand={open(piece)}
+            handOffId={piece.id}
             data={{ 'data-comment-audio': piece.id }}
           />
         ) : isVideo(piece) ? (

@@ -12,7 +12,8 @@ import { flag } from '@/lib/languages';
 import type { CarryProvider } from '@/lib/view/audio-carry-on-close';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { electAudio } from '@/lib/view/media';
-import { formatMediaTime, keyboardSeekTarget, SEEK_STEP_SECONDS, seekFraction } from '@/lib/view/media-transport';
+import { formatMediaTime, SEEK_STEP_SECONDS } from '@/lib/view/media-transport';
+import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { waveformOf } from '@/lib/view/message';
 import { KARAOKE_TONE_MS, karaokeSegments, karaokeTone, rovingSegmentIndex, segmentSeekTarget, type KaraokeTone } from '@/lib/view/transcript-karaoke';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
@@ -238,8 +239,7 @@ export default function ViewerAudioPage({
   const waves = useMemo(() => waveformOf(attachment, WAVE_BARS), [attachment]);
 
   const seekAt = (event: ReactPointerEvent<HTMLElement>): void => {
-    const box = event.currentTarget.getBoundingClientRect();
-    seek(seekFraction({ clientX: event.clientX, left: box.left, width: box.width }) * totalSeconds);
+    seek(seekFractionIn(event.currentTarget, event.clientX) * totalSeconds);
   };
 
   const listenIn = (code: string): void => {
@@ -321,7 +321,7 @@ export default function ViewerAudioPage({
             }}
             onPointerUp={contain}
             onKeyDown={(event) => {
-              const target = keyboardSeekTarget({ key: event.key, position, duration: totalSeconds });
+              const target = keyboardSeekTargetIn(event.currentTarget, { key: event.key, position, duration: totalSeconds });
               if (target === null) return;
               event.preventDefault();
               event.stopPropagation();

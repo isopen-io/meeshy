@@ -70,6 +70,14 @@ describe('FeedMediaSurface — une vidéo du fil se lit dans le fil', () => {
     expect(html).not.toMatch(/<audio[^>]*sr-only/);
   });
 
+  test('le pourcentage du son d’un post est le bouton qui ouvre le plein écran (#21529)', () => {
+    const html = renderToStaticMarkup(
+      <FeedMediaSurface media={media({ kind: 'audio', src: 'https://gate.meeshy.me/api/v1/attachments/file/chanson.mp3' })} playable />,
+    );
+
+    expect(html).toMatch(/<button[^>]*data-kit-play-ring-percent/);
+  });
+
   /**
    * L'AFFICHE RESTE — `poster` est ce que le navigateur peint AVANT la
    * première image décodée ; la retirer ferait clignoter un cadre noir à

@@ -151,14 +151,16 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
       </button>
     );
   return (
-    <span className={className === undefined ? 'kit-play-ring' : `kit-play-ring ${className}`} data-kit-play-ring="" data-size={said.size} data-playing={isPlaying ? '' : undefined} style={meeshyAudioPlayRingStyle(said, tint)} {...data}>
+    <span className={className === undefined ? 'kit-play-ring' : `kit-play-ring ${className}`} data-kit-play-ring="" data-size={said.size} data-playing={isPlaying ? '' : undefined} data-phase={phase === 'buffering' ? 'buffering' : undefined} style={meeshyAudioPlayRingStyle(said, tint)} {...data}>
       {onExpand === undefined ? (
         <span ref={setPercent} className="kit-play-ring__percent" data-kit-play-ring-percent="" aria-hidden="true" {...percentData}>
           {percentText}
         </span>
       ) : (
-        <button ref={setPercent} type="button" className="kit-play-ring__percent" data-kit-play-ring-percent="" aria-label={`${expandLabel ?? ''}, ${percentText}`} onClick={onExpand} {...percentData}>
-          {percentText}
+        <button type="button" className="kit-play-ring__percent" data-kit-play-ring-percent="" aria-label={expandLabel} onClick={onExpand} {...percentData}>
+          <span ref={setPercent} aria-hidden="true">
+            {percentText}
+          </span>
         </button>
       )}
       <span className="kit-play-ring__dial">

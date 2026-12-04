@@ -275,7 +275,7 @@ describe('Attachments — le vocal, la piste suit le TEXTE servi (#5805, cycle 1
   test('le pourcentage, à 12 h au-dessus du bouton, ouvre le plein écran ; plus de flèche à part', () => {
     const html = renderOne(voiceDe, { languages: ['fr'] });
     expect(html.match(/data-voice-expand/g)?.length).toBe(1);
-    expect(html).toMatch(/<button[^>]*data-kit-play-ring-percent[^>]*aria-label="Ouvrir en plein écran, [^"]*33[^"]*"[^>]*data-voice-expand/);
+    expect(html).toMatch(/<button[^>]*data-kit-play-ring-percent[^>]*aria-label="Ouvrir en plein écran"[^>]*data-voice-expand/);
     expect(html.indexOf('data-voice-expand')).toBeLessThan(html.indexOf('data-voice-play'));
   });
 

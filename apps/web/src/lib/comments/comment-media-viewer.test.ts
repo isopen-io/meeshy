@@ -17,7 +17,7 @@ const piece = (overrides: Partial<FeedMedia> = {}): FeedMedia => ({
 describe('le plein écran d’un média de commentaire (#13881)', () => {
   test('seules les photos et vidéos avec une adresse s’ouvrent en plein écran ; un son reste sur place', () => {
     const media = [piece({ id: 'v' }), piece({ id: 'a', mimeType: 'audio/mp4' }), piece({ id: 'i', mimeType: 'image/png' }), piece({ id: 'x', fileUrl: '' })];
-    expect(viewableCommentMedia(media).map((m) => m.id)).toEqual(['v', 'i']);
+    expect(viewableCommentMedia(media).map((m) => m.id)).toEqual(['v', 'a', 'i']);
   });
 
   test('la pièce devient une pièce de visionneuse : sa nature, ses dimensions, sa durée en millisecondes', () => {

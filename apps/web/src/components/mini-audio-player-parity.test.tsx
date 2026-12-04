@@ -140,6 +140,8 @@ describe('Le toucher ouvre la conversation du vocal, comme iOS (#9279)', () => {
     await act(async () => {});
 
     const open = container.querySelector<HTMLButtonElement>('[data-mini-audio-open]');
+    expect(open?.className).toContain('active:opacity-70');
+    expect(open?.className).toContain('focus-visible:outline-2');
     expect(open?.getAttribute('aria-label')).toBe('Kwame Mensah — Ouvrir la conversation');
     /* Le coordinateur partagé a pu mettre en pause, au montage, un lecteur laissé par un fichier précédent : seul compte ce que l'ouverture ajoute. */
     const pausesBeforeOpen = calls.pause;
