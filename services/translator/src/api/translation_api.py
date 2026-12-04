@@ -3,7 +3,7 @@ Meeshy Translation API - FastAPI Application
 API REST pour le service de traduction multi-langues
 """
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -12,6 +12,7 @@ import asyncio
 
 # Import du health router
 from api.health import health_router, set_services
+from api.service_auth import require_service_token, warn_if_service_token_unusable
 from config.message_limits import can_translate_message, MessageLimits
 from config.settings import get_settings
 from services.language_capabilities import LanguageCapabilitiesService
@@ -97,6 +98,8 @@ class TranslationAPI:
             docs_url="/docs",
             redoc_url="/redoc"
         )
+
+        warn_if_service_token_unusable()
 
         # Configuration CORS
         self.app.add_middleware(
@@ -315,7 +318,9 @@ class TranslationAPI:
         
         # ===== ROUTES DE DEBUG =====
         
-        @self.app.get("/debug/cache")
+        debug_router = APIRouter(prefix="/debug", dependencies=[Depends(require_service_token)])
+
+        @debug_router.get("/cache")
         async def get_cache_stats():
             """Statistiques du cache (debug)"""
             if hasattr(self.translation_service, 'cache_service'):
@@ -323,10 +328,12 @@ class TranslationAPI:
                 return {"cache_stats": stats}
             return {"message": "Cache service not available"}
         
-        @self.app.post("/debug/clear-cache")
+        @debug_router.post("/clear-cache")
         async def clear_cache():
             """Vide le cache (debug)"""
             if hasattr(self.translation_service, 'cache_service'):
                 await self.translation_service.cache_service.clear_all()
                 return {"message": "Cache cleared"}
             return {"message": "Cache service not available"}
+
+        self.app.include_router(debug_router)
