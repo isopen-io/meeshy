@@ -2767,6 +2767,27 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `lib/talkie` 12 445/12 445.
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie, prouvé par `android.yml`).
 
+## 2026-12-04 — réveil de 13 h 02 UTC : une sortie de compte traitée pendant une panne Redis est rejouée (#21097)
+
+- Reprise : aucune PR de la routine ouverte ; #21129 réservée à 13 h 02 par deux branches vivantes
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : ce run cède et prend #21097.
+- Lot : #21097, passerelle. Pendant une vraie panne Redis, chaque passerelle lit et écrit SA mémoire de repli : la
+  réconciliation d'une sortie de compte n'effaçait rien de ce que Redis garde, et le compte parti restait au registre
+  partagé au retour de Redis. Une sonde stricte (`batteryCacheReachable`, `getStrict` sur une clé témoin) au début et à
+  la fin met la sortie dans une file LOCALE (`batteryExitReplay.ts`), rejouée toutes les 15 s dès que Redis répond, avec
+  les émetteurs lus au moment de la sortie (la purge des liens suit). L'oubli d'un départ définitif fait pendant la
+  panne se rejoue APRÈS la réconciliation. Le volet lecteur dont le verrou d'émetteur reste pris demande désormais un
+  rejeu sous verrou (`clearReaderFrom` rend `needsLock`), et un verrou encore pris après ce rejeu met la sortie en file.
+- Audit adversarial : un bloquant et trois majeurs sur le premier jet. Corrigés dans le lot : verrou mort au-delà du
+  rejeu immédiat, oubli non rejoué (l'épisode d'un compte supprimé revenait dans Redis pour 24 h), mise en file hors
+  `finally`, borne de durée contrôlée à chaque passe, passes concurrentes, file pleine qui jetait la plus récente.
+  Suivi ouvert : #21442 (après une coupure de plus de ~8 s, `CacheStore` abandonne Redis jusqu'au redémarrage ; la file
+  n'est alors rejouée qu'après redémarrage, qui la vide).
+- Gates : témoins rouges sur le code d'avant (4 sur 5 du premier jet, puis chaque correctif d'audit sous sa mutation) ;
+  15 témoins du lot verts ; suites batterie, sorties de compte et `CacheStore` (323 suites, 5 264 témoins) vertes avant
+  la fusion de `dev`, puis rejouées sur l'arbre fusionné (c9ac33229) : 323 suites, 5 270 témoins verts ; `tsc` passerelle 0.
+- Prochain lot : #21442, sinon reprise du jalon 2 (#18821 Android du bandeau du talkie, si personne ne l'a prise).
+
 ## 2026-12-04 — réveil de 13 h 02 UTC : la fiche d'une personne lit ses demandes de cercle par `peerId` (#19450)
 
 - Reprise : aucune PR de la routine ouverte ; à 13 h 02–13 h 04, quatre autres sessions venaient de réserver #21129
