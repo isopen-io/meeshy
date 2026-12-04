@@ -79,6 +79,33 @@ les quatre sites de production passerait pour un succès.
 la mesure que l'issue demandait, et elle confirme que le défaut était une porte
 laissée ouverte pour le cinquième appelant, pas un trou actuel.
 
+
+## La réparation de FORME, trouvée par un gate de TAILLE
+
+Le troisième appel répare l'instant. Ce qui a produit le défaut est que **sept
+gestes nomment un commentaire et recopiaient chacun la même suite de trois
+appels** — tranche ACL, verdict d'audience, loi des auteurs du fil. Un site qui
+en oublie un ne se voit qu'en le comparant à ses voisins.
+
+`services/posts/commentThreadGate.ts` (`admitCommentThread`) est désormais le
+site unique, avec trois régimes — `read`, `interact`, `interact-undo` — et un
+cliquet d'inventaire VIDE qui interdit le retour du motif privé. Le troisième
+régime n'est pas une commodité : c'est la décision du porteur du 2026-12-03
+(défaire SA réaction reste permis), qui était jusqu'ici un appel MANQUANT
+indiscernable d'un oubli, c'est-à-dire la forme exacte du défaut qu'on corrige.
+
+**Et c'est un gate de TAILLE qui a forcé l'extraction.** `routes/posts/comments.ts`
+était à 999 lignes pour un plafond de 1 000 ; le commentaire du correctif l'a
+porté à 1 011, `gateway-file-size-budget.test.ts` a rougi, et la règle du dépôt
+dit « ajouter à un fichier déjà hors budget est interdit : on extrait d'abord ».
+Le fichier finit à **990**.
+
+> Un budget de taille ressemble à une règle d'hygiène. Ici il a rendu un verdict
+> d'ARCHITECTURE : la forme à laquelle il ne laissait pas de place est
+> précisément celle qui avait permis au défaut d'exister. La bonne lecture d'un
+> gate qui rougit sur un correctif juste n'est pas « comment tenir dans le
+> budget ? » mais **« qu'est-ce que ce budget refuse, et avait-il raison ? »**.
+
 ## Ce que le lot a trouvé chez le HARNAIS, et qui n'était dans aucune issue
 
 Le contrôle positif d'un fil de REPUBLICATION
@@ -112,7 +139,13 @@ fail-CLOSED de cette loi répondait « séparé ».
   cliquet nomme (`readonly postId?: string` ⇒ `TS2344`).
 - Témoin d'#21498 : **2 rouges / 1 vert** avant le correctif (les deux sens du
   blocage tombent, le contrôle positif passe), 3/3 après.
-- `npx jest src/__tests__/unit/routes/posts src/services/posts/__tests__` :
-  143 suites, 2 363 témoins verts.
+- `npx jest src/__tests__/unit/routes/posts src/services/posts/__tests__
+  src/socketio/handlers/__tests__ src/__tests__/gateway-file-size-budget.test.ts` :
+  **225 suites, 3 812 témoins verts**.
+- Cliquet du site unique : 5/5, portée prouvée (> 400 fichiers de production
+  balayés), dépouillement vérifié dans les deux sens.
+- Les 5 rouges restants de la suite entière sont les rouges de CONTENEUR que le
+  `CLAUDE.md` racine documente (`heif-convert`, `avifenc`, `jpegtran` absents —
+  vérifié par `command -v`), reproductibles sur `dev` nu.
 - Web : `interface_catalogs` 231,14 Ko sous 232, première peinture 102,31 Ko sous
   103, `measure-weight.mjs` sort 0 ; `email-link-secret.test.ts` 19/19.

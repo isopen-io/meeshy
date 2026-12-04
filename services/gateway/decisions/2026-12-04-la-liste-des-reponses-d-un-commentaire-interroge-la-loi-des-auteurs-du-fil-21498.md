@@ -70,6 +70,48 @@ doit être ACCEPTÉ. Vérifié rouge sous la mutation qu'il nomme
 (`readonly postId?: string` ⇒ `TS2344: Type 'false' does not satisfy the
 constraint 'true'`).
 
+
+## La réparation de FORME : la porte n'a plus qu'un site
+
+Le troisième appel répare l'instant. Il ne répare pas ce qui a produit le
+défaut : **sept gestes nomment un commentaire, et chacun recopiait la même
+suite de trois appels** — charger la tranche ACL, interroger le verdict
+d'audience, interroger la loi des auteurs du fil. Un site qui en oublie un ne se
+voit qu'en le comparant à ses voisins.
+
+> **Une loi qu'on applique en l'APPELANT par son nom à chaque site est une loi
+> qu'un site finira par ne pas appeler.** C'est le § « Toute nouvelle surface qui
+> sert un participant l'appelle » du `CLAUDE.md` de la passerelle, rencontré sur
+> une garde d'ACCÈS au lieu d'un sérialiseur — et l'arbitrage à deux moitiés de
+> #21126 : installer le binaire répare l'instant, faire rougir son absence
+> répare la forme, et aucune ne subsume l'autre.
+
+`services/posts/commentThreadGate.ts` — `admitCommentThread(prisma, commentId,
+viewerId, mode)` — est ce site. Les sept gestes y passent : trois en `read`
+(réponses, traduction, synchronisation des réactions), deux en `interact`
+(liker, `comment:reaction-add`), deux en `interact-undo`.
+
+**Le troisième régime est la décision du porteur, rendue LISIBLE.** Retirer SA
+réaction reste permis (#20721) : ce régime n'interroge pas la loi. C'était
+jusqu'ici un appel MANQUANT qu'il fallait remarquer, indiscernable d'un oubli —
+exactement la forme du défaut qu'on corrige. C'est désormais un mot au site
+d'appel.
+
+Cliquet : `src/__tests__/comment-thread-gate-single-site-guard.test.ts`,
+**inventaire VIDE**. Hors du module, aucun fichier de production de la
+passerelle ne charge la tranche ACL d'un commentaire ni n'interroge la loi. Il
+prouve d'abord sa PORTÉE (une garde négative dont le balayage rend `[]` reste
+verte pour la mauvaise raison), dépouille les commentaires — ce fichier cite les
+deux identifiants interdits, donc il se dénoncerait lui-même — et compte les
+régimes aux sept sites.
+
+**Effet de bord mesuré, et il a forcé la main** : `routes/posts/comments.ts`
+était à 999 lignes pour un plafond de 1 000 (`gateway-file-size-budget.test.ts`).
+Le commentaire du correctif l'a porté à 1 011, et le gate a rougi — « ajouter à
+un fichier déjà hors budget est interdit : on extrait d'abord ». Le fichier
+passe à **990** : l'extraction était la réparation juste, et c'est le budget de
+taille qui l'a fait trouver.
+
 ## Alternatives écartées
 
 | alternative | pourquoi non |
