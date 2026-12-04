@@ -5,25 +5,19 @@
  * attend que le client ait dépassé le nombre de tentatives où l'ancienne stratégie abandonnait, relance Redis sur le
  * même port, et exige que le store lise de nouveau Redis sans redémarrer, et que la sonde qui garde la file de rejeu
  * des sorties (#21097) se rouvre. Un verrou pris en mémoire pendant la coupure reste pris au retour de Redis. Le
- * repli quand le disjoncteur est OUVERT n'est pas l'objet de ce fichier (#21442, suivi). Sans `redis-server` sur le PATH, la suite se saute en le disant.
+ * repli quand le disjoncteur est OUVERT n'est pas l'objet de ce fichier (suivi #21502). Sans `redis-server`, la
+ * suite se saute hors CI et rougit sous CI (`redis-server-suite.ts`).
  *
  * @jest-environment node
  */
 import { describe, it, expect, afterEach } from '@jest/globals';
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import Redis from 'ioredis';
 import { RedisCacheStore, redisReconnectDelay } from '../../../services/CacheStore';
 import { batteryCacheReachable } from '../../../services/battery/batteryStore';
+import { describeWithRedisServer } from '../../helpers/redis-server-suite';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const redisServerAvailable = spawnSync('redis-server', ['--version']).status === 0;
-const describeIfRedis = redisServerAvailable ? describe : describe.skip;
-
-if (!redisServerAvailable) {
-  // eslint-disable-next-line no-console
-  console.warn('[CacheStore.reconnect-21442] "redis-server" introuvable sur le PATH : suite sautée.');
-}
 
 const started: ChildProcessWithoutNullStreams[] = [];
 const stores: RedisCacheStore[] = [];
@@ -87,7 +81,7 @@ describe('redisReconnectDelay (#21442)', () => {
   });
 });
 
-describeIfRedis('RedisCacheStore — retour de Redis après une longue coupure (vrai redis-server, #21442)', () => {
+describeWithRedisServer('RedisCacheStore — retour de Redis après une longue coupure (vrai redis-server, #21442)', () => {
   it('relit Redis sans redémarrer après plus de tentatives que l’ancienne stratégie n’en permettait', async () => {
     const port = 30000 + Math.floor(Math.random() * 10000);
     const url = `redis://127.0.0.1:${port}`;
