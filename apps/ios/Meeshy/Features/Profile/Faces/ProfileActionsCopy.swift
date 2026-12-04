@@ -27,10 +27,6 @@ nonisolated enum ProfileActionsCopy {
         String(localized: "profile.actions.scan", defaultValue: "Scanner", bundle: .main)
     }
 
-    static var myMap: String {
-        String(localized: "profile.actions.myMap", defaultValue: "Ma carte", bundle: .main)
-    }
-
     static var positionTitle: String {
         String(localized: "profile.actions.position", defaultValue: "Ma position", bundle: .main)
     }

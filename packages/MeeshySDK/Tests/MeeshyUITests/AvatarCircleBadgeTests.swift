@@ -79,4 +79,15 @@ final class AvatarCircleBadgeTests: XCTestCase {
         }
         XCTAssertEqual(drawers, ["MeeshyAvatar.swift"])
     }
+    /// 2026-12-04 — la pastille ne reçoit le doigt que si l'app sait ouvrir « Notre cercle » ET que l'avatar dit qui.
+    func test_isTappable_onlyWithTheAppActionAndAPerson() {
+        XCTAssertTrue(AvatarCircleBadge.isTappable(hasAction: true, userId: "u1"))
+        XCTAssertFalse(AvatarCircleBadge.isTappable(hasAction: false, userId: "u1"))
+        XCTAssertFalse(AvatarCircleBadge.isTappable(hasAction: true, userId: nil))
+        XCTAssertFalse(AvatarCircleBadge.isTappable(hasAction: true, userId: ""))
+    }
+
+    func test_openLabel_isSaid() {
+        XCTAssertFalse(AvatarCircleBadge.openLabel.isEmpty)
+    }
 }

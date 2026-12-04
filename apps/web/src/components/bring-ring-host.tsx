@@ -68,7 +68,7 @@ export function BringRingView({
       aria-describedby={`bring-body-${ring.bringId}`}
       data-bring-ring={ring.bringId}
       className="fixed inset-0 z-[90] grid place-items-center px-4"
-      {...layerMotion(leaving, { backgroundColor: 'var(--color-error)', '--layer-shift': '0 0' } as CSSProperties)}
+      {...layerMotion(leaving, { backgroundColor: 'var(--color-error)', '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties)}
     >
       <div className="grid w-full max-w-sm justify-items-center gap-4 text-center" style={{ color: 'var(--color-on-state)' }}>
         <span aria-hidden="true" className="text-[64px] leading-none motion-safe:animate-pulse">
