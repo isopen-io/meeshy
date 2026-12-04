@@ -89,6 +89,15 @@ function fauxPrisma(blocage: Blocage): PrismaClient {
     friendRequest: { findMany: jest.fn(async () => []) },
     userRelation: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     postComment: { findUnique: jest.fn(async () => ({ authorId: AUTEUR_COMMENTAIRE, content: 'bonjour' })) },
+    /**
+     * LA RÉACTION PROPRE DE L'ACTEUR — ce que « retirer SA réaction reste
+     * permis » veut dire (#21495, #21496). Séparé, le régime `interact-undo`
+     * ne passe que s'il y a réellement quelque chose à défaire : sans cette
+     * ligne, les scénarios `remove` de ce fichier seraient « retirer une
+     * réaction JAMAIS POSÉE », que la porte refuse — et le témoin attesterait
+     * le contraire de son nom.
+     */
+    commentReaction: { findFirst: jest.fn(async () => ({ id: 'reaction-de-l-acteur' })) },
     post: { findUnique: jest.fn(async () => ({ type: 'POST', author: { displayName: 'A', username: 'a' } })) },
   } as unknown as PrismaClient;
 }

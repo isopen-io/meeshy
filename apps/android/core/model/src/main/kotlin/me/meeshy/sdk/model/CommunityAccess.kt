@@ -43,6 +43,9 @@ data class CommunityAccess(
      */
     val canReadPosts: Boolean get() = isMember || !isPrivate
 
+    /** « Créer une publication » (#21456) : un membre de tout rôle ou le créateur, la règle `mayPublishInCommunity` de la passerelle. */
+    val canPublishPosts: Boolean get() = isMember || isCreator
+
     /** Le menu « … » de l'en-tête : réglages pour le créateur, sortie pour un admin qui ne l'est pas. */
     val showsHeaderMenu: Boolean get() = isAdmin && (canEditSettings || canLeave)
 

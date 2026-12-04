@@ -74,6 +74,8 @@ const BackgroundSoundCredit = lazy(() => import('./background-sound-credit'));
  * `FeedPostCard`, pour ne pas invalider toute la carte à chaque page
  * (`FeedPostCardCarousel.swift:20-25`).
  */
+const SOUND_PAGE_PX = 96;
+
 function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly FeedCardMedia[]; readonly accent: string; readonly postId?: string }) {
   const [page, setPage] = useState(0);
   const clamped = Math.min(page, media.length - 1);
@@ -89,10 +91,11 @@ function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly
   const current = media[clamped];
   const language = currentInterfaceLanguage();
   if (current === undefined) return null;
+  const isSoundOnly = current.caption === undefined && media.every((piece) => piece.kind === 'audio');
 
   return (
     <div>
-      <div className="relative overflow-hidden" style={{ borderRadius: 12, aspectRatio: `1 / ${current.ratio}` }} data-feed-media data-feed-layout="carousel">
+      <div className="relative overflow-hidden" style={{ borderRadius: 12, ...(isSoundOnly ? { height: SOUND_PAGE_PX } : { aspectRatio: `1 / ${current.ratio}` }) }} data-feed-media data-feed-layout="carousel">
         <FeedMediaSurface media={current} playable />
         {current.caption !== undefined ? (
           /* MARQUÉE comme celle de la mosaïque (#6864) — et c'est ici que ça

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.connection.ConnectionStatusStore
 import me.meeshy.sdk.model.battery.BatteryPillAnnouncements
+import me.meeshy.sdk.model.callavailability.CallAvailabilityPillAnnouncements
 import me.meeshy.sdk.model.connection.ConnectionPill
 import me.meeshy.sdk.model.connection.ConnectionPillState
 import me.meeshy.sdk.model.connection.SyncPillEntry
@@ -75,6 +76,7 @@ class SyncPillViewModel @Inject constructor(
     private val localTimeSource: SyncPillLocalTimeSource = SyncPillLocalTimeSource.None,
     private val sleepSource: SyncPillSleepSource = SyncPillSleepSource.None,
     private val unwellSource: SyncPillUnwellSource = SyncPillUnwellSource.None,
+    private val callAvailabilitySource: SyncPillCallAvailabilitySource = SyncPillCallAvailabilitySource.None,
     private val clock: SyncPillClock,
 ) : ViewModel() {
     private val battery = MutableStateFlow(BatteryPillAnnouncements())
@@ -85,6 +87,7 @@ class SyncPillViewModel @Inject constructor(
     private val localTime = MutableStateFlow(LocalTimePillAnnouncements())
     private val sleep = MutableStateFlow(SleepPillAnnouncements())
     private val unwell = MutableStateFlow(UnwellPillAnnouncements())
+    private val callAvailability = MutableStateFlow(CallAvailabilityPillAnnouncements())
     private val typers = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
     private val typingExpiry = HashMap<String, Job>()
     private val effects = Channel<SyncPillEffect>(Channel.BUFFERED)
@@ -112,6 +115,7 @@ class SyncPillViewModel @Inject constructor(
         observeLocalTime()
         observeSleep()
         observeUnwell()
+        observeCallAvailability()
     }
 
     fun onEvent(event: SyncPillUiEvent) {
@@ -193,8 +197,9 @@ class SyncPillViewModel @Inject constructor(
 
     /**
      * Les annonces passagères (batterie #14147, téléphone injoignable #18737, inactivité #18738, en appel #18753, heure
-     * locale #18739, réveil #18740, chute détectée #18748, « je ne me sens pas bien » #18749), dans l'ordre de leurs
-     * sources — la chute en TÊTE, le malaise d'un Sang juste après : ce sont les plus urgentes.
+     * locale #18739, réveil #18740, chute détectée #18748, « je ne me sens pas bien » #18749, « dispo pour un appel »
+     * #18743), dans l'ordre de leurs sources — la chute en TÊTE, le malaise d'un Sang juste après : ce sont les plus
+     * urgentes. « Dispo pour un appel » suit les urgences : une invitation, jamais une alerte.
      */
     private fun announcementEntries(): Flow<List<SyncPillEntry>> =
         combine(
@@ -203,8 +208,9 @@ class SyncPillViewModel @Inject constructor(
             },
             fall,
             unwell,
+            callAvailability,
             sleep,
-        ) { others, f, u, s -> f.entries() + u.entries() + others + s.entries() }.distinctUntilChanged()
+        ) { others, f, u, c, s -> f.entries() + u.entries() + c.entries() + others + s.entries() }.distinctUntilChanged()
 
     /**
      * Les annonces du téléphone injoignable (#18737) défilent puis quittent la pastille à leur échéance ; une annonce
@@ -315,6 +321,22 @@ class SyncPillViewModel @Inject constructor(
                 if (expiry == null) return@collectLatest
                 delay((expiry - clock.nowMs()).coerceAtLeast(1L))
                 unwell.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /** « Dispo pour un appel » (#18743) : même règle — l'annonce défile, part à son échéance, et ne revient jamais. */
+    private fun observeCallAvailability() {
+        viewModelScope.launch {
+            callAvailabilitySource.announcements.collect { item ->
+                callAvailability.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) }
+            }
+        }
+        viewModelScope.launch {
+            callAvailability.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                callAvailability.update { it.expire(clock.nowMs()) }
             }
         }
     }

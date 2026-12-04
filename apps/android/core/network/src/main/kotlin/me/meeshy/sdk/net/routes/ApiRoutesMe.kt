@@ -14,6 +14,7 @@ package me.meeshy.sdk.net.routes
 public object ApiRoutesMe {
     public const val ACCOUNT_DELETION: String = "me/account/deletion"
     public const val BIRTH_DATE: String = "me/birth-date"
+    public const val CALL_AVAILABILITY: String = "me/call-availability"
     public const val CATEGORIES: String = "me/categories"
     public const val CATEGORIES_BY_CATEGORY_ID: String = "me/categories/{categoryId}"
     public const val CATEGORIES_REORDER: String = "me/categories/reorder"

@@ -36,6 +36,7 @@ enum MessageSocketRoutes {
             fall(manager),
             unwell(manager),
             dailyActivity(manager),
+            callAvailability(manager),
             sharedLocation(manager),
             conversations(manager),
             notifications(manager, presentedToken: presentedToken),

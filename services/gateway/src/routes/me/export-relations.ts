@@ -49,6 +49,7 @@ export const relationsExportSchema = {
           proximityRadiusMeters: { type: 'integer', nullable: true },
           bloodBundleAcceptedAt: { type: 'string', nullable: true },
           bloodBundleVersion: { type: 'string', nullable: true },
+          callAvailabilityExcluded: { type: 'boolean' },
           withdrawnAt: {
             type: 'object',
             properties: {
