@@ -63,8 +63,10 @@ struct UnifiedMapCanvas: UIViewRepresentable {
     }
 }
 
-/// Une épingle de publication sur la carte : son type et son point, sans titre (donc sans auteur).
-final class UnifiedMapPublicationAnnotation: NSObject, MKAnnotation {
+/// Une épingle de publication sur la carte : son type et son point, sans titre (donc sans auteur). Comme la nappe, elle
+/// n'est isolée à aucun acteur : MapKit lit `coordinate` depuis ses propres files (regroupement), et elle ne porte que
+/// des valeurs figées à la création.
+nonisolated final class UnifiedMapPublicationAnnotation: NSObject, MKAnnotation {
     nonisolated deinit {}
 
     let publicationId: String
@@ -86,7 +88,13 @@ nonisolated struct UnifiedMapDensityHalo: Equatable, Sendable {
 
 /// UNE NAPPE DE DENSITÉ : les cellules d'une même teinte, chacune un halo de même portée. La projection de la carte
 /// est linéaire en longitude : la portée, comptée en degrés de longitude, vaut le même nombre de points partout.
-final class UnifiedMapDensityCloud: NSObject, MKOverlay {
+///
+/// N'EST ISOLÉE À AUCUN ACTEUR : VectorKit lit `boundingMapRect`, `coordinate` et `intersects(_:)` depuis ses files de
+/// tuiles, hors du fil principal — surtout au dézoom, quand les tuiles se recalculent en masse. Héritant l'isolation
+/// MainActor par défaut de la cible, chaque lecture passait par la vérification d'isolation de Swift, qui arrêtait
+/// l'app (SIGTRAP `dispatch_assert_queue`, rapport MetricKit, build 1998, iOS 27.0.1). Tout ce qu'elle
+/// expose est figé à la création.
+nonisolated final class UnifiedMapDensityCloud: NSObject, MKOverlay {
     nonisolated deinit {}
 
     let tint: UnifiedMapDensityPalette.Tint

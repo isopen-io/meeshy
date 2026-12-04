@@ -8,7 +8,7 @@ import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { communityPostAudienceIdsOf, type CommunityPostRef } from '../../services/posts/communityVisibility';
+import { communityPostAudienceIds, communityPostAudienceIdsOf, type CommunityPostRef } from '../../services/posts/communityVisibility';
 import { emitServerEvent, type ServerEventName, type ServerEventPayload } from '../serverEmit';
 import { withAudienceListFor, withoutAudienceList } from '../../services/posts/audienceList';
 import { withServedPostMedia } from '../../services/posts/servedPostMedia';
@@ -606,6 +606,7 @@ export class SocialEmissionCore {
 
     switch (visibility) {
       case 'PUBLIC':
+        return this.withPublicCommunityReaders(authorId, friendIds, post);
       case 'FRIENDS':
         return friendIds;
       case 'EXCEPT':
@@ -617,6 +618,23 @@ export class SocialEmissionCore {
       default:
         return friendIds;
     }
+  }
+
+  /**
+   * Une publication `PUBLIC` posée dans une communauté se lit dans l'onglet
+   * Publications de cette communauté (`communityFeed.ts` sert PUBLIC et
+   * COMMUNITY à ses lecteurs) : ses membres actifs et son créateur la reçoivent
+   * donc en direct, en plus des amis de l'auteur (#20683). Seulement quand la
+   * diffusion TIENT la communauté (création, modification) : un j'aime ou un
+   * commentaire qui ne porte que l'identifiant ne relit pas le post pour toute
+   * publication publique. Communauté désactivée, malformée ou panne ⇒ les amis
+   * seuls, comme avant.
+   */
+  private async withPublicCommunityReaders(authorId: string, friendIds: string[], post: CommunityPostRef): Promise<string[]> {
+    const communityId = post?.communityId;
+    if (typeof communityId !== 'string' || communityId.length === 0) return friendIds;
+    const readers = await communityPostAudienceIds(this.prisma, { authorId, communityId });
+    return readers.length === 0 ? friendIds : [...new Set([...friendIds, ...readers])];
   }
 
   /**

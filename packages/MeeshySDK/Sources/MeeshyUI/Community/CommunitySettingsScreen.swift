@@ -63,7 +63,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         .alert(String(localized: "community.settings.delete.confirm.title", defaultValue: "Supprimer la communauté", bundle: .module), isPresented: $viewModel.showDeleteConfirm) {
             Button(String(localized: "community.settings.delete.button", defaultValue: "Supprimer", bundle: .module), role: .destructive) {
                 Task {
-                    await viewModel.deleteCommunity()
+                    guard await viewModel.deleteCommunity() else { return }
                     onDeleted?()
                     dismiss()
                 }
@@ -83,14 +83,14 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         .alert(String(localized: "community.settings.leave.confirm.title", defaultValue: "Quitter la communauté", bundle: .module), isPresented: $viewModel.showLeaveConfirm) {
             Button(String(localized: "community.settings.leave.button", defaultValue: "Quitter", bundle: .module), role: .destructive) {
                 Task {
-                    await viewModel.leaveCommunity()
+                    guard await viewModel.leaveCommunity() else { return }
                     onLeft?()
                     dismiss()
                 }
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .module), role: .cancel) {}
         } message: {
-            Text(String(localized: "community.settings.leave.confirm.message", defaultValue: "Vous n'aurez plus accès aux conversations de cette communauté.", bundle: .module))
+            Text(CommunityLeaveCopy.settingsMessage(keepsConversations: viewModel.leavingKeepsConversations))
         }
         .entityImagePickerFlow(pickerItem: $avatarItem, format: .avatar, maxSizeKB: 500) { data in
             Task { await viewModel.uploadCompressedAvatar(data) }

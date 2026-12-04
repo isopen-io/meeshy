@@ -123,6 +123,21 @@ const frUserProfile = {
   'userProfile.relation.links.copied': 'Lien copié',
   'userProfile.relation.links.copyFailed': 'Copie impossible',
   'userProfile.relation.links.send': 'Envoyer son profil',
+  'userProfile.inCommon.title': 'En commun',
+  'userProfile.inCommon.summary.conversations': '{count} conversations',
+  'userProfile.inCommon.summary.communities': '{count} communautés',
+  'userProfile.inCommon.summary.friends': '{count} amis',
+  'userProfile.inCommon.communities': 'Communautés',
+  'userProfile.inCommon.friends': 'Amis en commun',
+  'userProfile.inCommon.media': 'Médias partagés',
+  'userProfile.inCommon.members': '{count} membres',
+  'userProfile.inCommon.friendsOne': '{names} et 1 autre',
+  'userProfile.inCommon.friendsMany': '{names} et {count} autres',
+  'userProfile.inCommon.empty': 'Vous n’avez encore rien en commun',
+  'userProfile.inCommon.firstMessage': 'Envoyer un premier message',
+  'userProfile.inCommon.loading': 'Chargement de ce que vous avez en commun',
+  'userProfile.inCommon.photo': 'Photo partagée',
+  'userProfile.inCommon.video': 'Vidéo partagée',
 } as const;
 
 export type UserProfileCatalogSlice = Readonly<Record<keyof typeof frUserProfile, string>>;

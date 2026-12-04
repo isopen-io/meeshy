@@ -34,6 +34,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/visitor-invitation.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'routes/chat-join-parts.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/conversation-settings-section.tsx', combien: 1, pourquoi: ENTITE },
+  { fichier: 'routes/user-profile-in-common.tsx', combien: 2, pourquoi: 'une communauté en commun et nos amis en commun sur la fiche d’un AUTRE : la partie ne sert ni anneau ni contour, seulement l’identité (`GET /users/:id/in-common`, #19343)' },
   { fichier: 'routes/communities-parts.tsx', combien: 2, pourquoi: ENTITE },
   { fichier: 'routes/share-link-form.tsx', combien: 2, pourquoi: ENTITE },
   { fichier: 'routes/user-profile-conversations.tsx', combien: 1, pourquoi: ENTITE },
