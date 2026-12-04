@@ -346,7 +346,7 @@ private struct MeeshyButtonLabel<Trailing: View>: View {
                 .frame(width: CGFloat(recipe.glyphSize), height: CGFloat(recipe.glyphSize))
                 .accessibilityHidden(true)
         } else if let systemImage {
-            Image(systemName: systemImage)
+            Image(meeshySymbol: systemImage)
                 .resizable()
                 .scaledToFit()
                 .frame(width: CGFloat(recipe.glyphSize), height: CGFloat(recipe.glyphSize))

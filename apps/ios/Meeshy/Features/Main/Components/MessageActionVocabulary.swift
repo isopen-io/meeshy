@@ -1,5 +1,6 @@
 import Foundation
 import MeeshyUI
+import MeeshySDK
 
 // MARK: - LE vocabulaire des actions d'un message (#11234)
 //
@@ -96,7 +97,7 @@ enum MessageActionVerb: CaseIterable {
         case .openLink: return "safari"
         case .copyLink: return "link"
         case .openInMaps: return "map"
-        case .copyAddress: return "mappin.and.ellipse"
+        case .copyAddress: return MeeshySymbol.pin
         case .thread: return "bubble.left.and.bubble.right"
         case .media: return "paperclip.badge.ellipsis"
         case .pin: return "pin"

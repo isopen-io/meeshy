@@ -1,3 +1,5 @@
+import MeeshySDK
+
 /// **Les PORTES du rail *leading*** — ce qui fait ENTRER de la matière dans une
 /// scène (planche § P4, loi 12).
 ///
@@ -357,7 +359,7 @@ nonisolated enum ComposerRailDoor: String, CaseIterable, Equatable {
         // `number` — le glyphe SYSTÈME du `#`. Posé à côté du `at` de la
         // mention, il dit la parenté : deux références dérivées du texte.
         case .hashtag:     return "number"
-        case .place:       return "mappin.and.ellipse"
+        case .place:       return MeeshySymbol.pin
         // `scribble.variable` plutôt qu'un `pencil` générique : ce n'est pas
         // « éditer », c'est TRACER — et le glyphe DIT le verbe (loi 7).
         // `paintpalette` en LIGNE — le `.fill` est celui du menu `⋯`, dont

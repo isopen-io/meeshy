@@ -69,6 +69,9 @@ final class KernelVaultModel: ObservableObject {
         self.opaque = opaque
     }
 
+    /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
+    nonisolated deinit {}
+
     var isAvailable: Bool { opaque != nil }
     var isOpen: Bool { phase == .open }
 

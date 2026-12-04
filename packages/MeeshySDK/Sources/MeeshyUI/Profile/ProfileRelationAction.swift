@@ -82,7 +82,7 @@ public nonisolated enum ProfileRelationAction: String, CaseIterable, Sendable {
         case .talkie: return "radio"
         case .together: return "play.tv"
         case .bring: return "hand.wave"
-        case .location: return "mappin.and.ellipse"
+        case .location: return MeeshySymbol.pin
         case .battery: return "battery.50percent"
         case .unreachable: return "phone.down"
         case .sendProfile: return "paperplane"

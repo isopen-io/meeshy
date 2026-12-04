@@ -1,7 +1,9 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
+import { createHash } from 'node:crypto';
 import { callerRateKey } from '../../utils/client-rate-key';
+import { sealedPseudonym } from '../../utils/secret-at-rest';
 import { sendBadRequest, sendError } from '../../utils/response';
 
 /** Un identifiant MongoDB : 24 caractères hexadécimaux. */
@@ -50,6 +52,30 @@ export const errorResponses = {
 export const relationLimiter = (fastify: { redis?: unknown }, keyPrefix: string, max: number) =>
   createCustomRateLimiter(
     { max, windowMs: 60_000, keyPrefix, message: 'Trop de requêtes. Patientez une minute.', keyGenerator: callerRateKey },
+    (fastify.redis ?? undefined) as never,
+  );
+
+/**
+ * Le nom d'appelant d'un limiteur de SANTÉ (chute, malaise) : un pseudonyme, jamais `user:<id>` — la clé
+ * Redis d'un seau dirait sinon, en clair et pendant sa fenêtre, « ce compte vient d'agir sur sa santé ».
+ * Sans clé de pseudonymisation (environnement mal configuré), une empreinte plutôt que l'identifiant.
+ */
+const sealedCallerRateKey = (request: FastifyRequest): string => {
+  const caller = callerRateKey(request);
+  try {
+    return sealedPseudonym('rate.sealed-caller', caller);
+  } catch {
+    return createHash('sha256').update(`rate.sealed-caller:${caller}`).digest('hex');
+  }
+};
+
+/**
+ * Le limiteur d'une route de SANTÉ : même fenêtre que `relationLimiter`, sous un préfixe NEUTRE (`me:hs<n>:…`,
+ * qui ne dit ni la chute ni le malaise) et un appelant pseudonymisé (F2, audit de #18749).
+ */
+export const sealedRelationLimiter = (fastify: { redis?: unknown }, neutralPrefix: `me:hs${number}:${string}`, max: number) =>
+  createCustomRateLimiter(
+    { max, windowMs: 60_000, keyPrefix: neutralPrefix, message: 'Trop de requêtes. Patientez une minute.', keyGenerator: sealedCallerRateKey },
     (fastify.redis ?? undefined) as never,
   );
 

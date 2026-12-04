@@ -238,6 +238,20 @@ model User {
   sleepSharingConsentedAt   DateTime?
   /// La version du texte d'accord lue (`SLEEP_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
   sleepSharingConsentVersion String?
+  /// Non nul = l'ACCORD EXPLICITE de prévenir mes Sangs, d'un geste, que je ne me sens pas bien, donné à cette
+  /// date (#18749, SAN-02). Propre au malaise — jamais celui de la chute ni du sommeil : une donnée de santé par
+  /// nature (art. 9 RGPD). Il couvre « tous mes Sangs, présents et à venir » ; nul = rien n'est collecté ni servi.
+  /// Optionnel, sans migration.
+  unwellAlertConsentedAt     DateTime?
+  /// La version du texte d'accord lue (`UNWELL_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
+  unwellAlertConsentVersion  String?
+  /// Non nul = l'ACCORD EXPLICITE de montrer à mes Sangs mes PAS DU JOUR (et la distance si connue), donné à cette
+  /// date (#18750, SAN-04). Propre à l'activité — jamais celui de la chute, du sommeil ni du malaise : une donnée de
+  /// santé par inférence (art. 9 RGPD). Il couvre « tous mes Sangs, présents et à venir » ; nul = rien n'est collecté
+  /// ni servi. Optionnel, sans migration.
+  activitySharingConsentedAt     DateTime?
+  /// La version du texte d'accord lue (`ACTIVITY_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
+  activitySharingConsentVersion  String?
   /// Non nul = le compte a coupé le partage de son MODE DE DÉPLACEMENT (à pied, à vélo, en voiture, en
   /// transport, immobile) pour tous depuis cette date (#18742, TEL-06) : rien n'est rangé ni servi, Sangs
   /// compris — l'équivalent serveur de retirer l'autorisation Mouvement du système. Optionnel, sans migration.
@@ -2523,6 +2537,18 @@ model RelationFeatureSetting {
   sleepShared                Boolean?
   /// Quand ce partage a été RETIRÉ (trace).
   sleepWithdrawnAt           DateTime?
+  /// Partage du MALAISE DÉCLARÉ de `ownerId` à `otherId` (#18749), TRI-ÉTAT : nul = le défaut (servi au Sang
+  /// RÉEL sous l'accord global `User.unwellAlertConsentedAt`, jamais à un collègue de l'équipe sans lien ni pour
+  /// un émetteur mineur protégé), `true` = accordé, `false` = refusé. Optionnel, sans migration.
+  unwellShared               Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  unwellWithdrawnAt          DateTime?
+  /// Partage de MES PAS DU JOUR de `ownerId` à `otherId` (#18750), TRI-ÉTAT : nul = le défaut (servi au Sang RÉEL
+  /// sous l'accord global `User.activitySharingConsentedAt`, jamais à un collègue de l'équipe sans lien ni pour un
+  /// émetteur mineur protégé), `true` = accordé, `false` = refusé. Optionnel, sans migration.
+  activityShared             Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  activityWithdrawnAt        DateTime?
   /// Partage du MODE DE DÉPLACEMENT de `ownerId` à `otherId` (#18742), TRI-ÉTAT : nul = le défaut du niveau
   /// effectif (accordé entre Sangs et dans l'équipe), `true` = accordé, `false` = refusé (réglable tant que
   /// l'accord au palier n'est pas donné). Optionnel, sans migration.
