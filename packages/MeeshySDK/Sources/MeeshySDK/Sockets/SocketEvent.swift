@@ -252,6 +252,8 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case translationRequest = "translation:request"
     case typingStart = "typing:start"
     case typingStop = "typing:stop"
+    case unwellCleared = "unwell:cleared"
+    case unwellDeclared = "unwell:declared"
     case userPreferencesReordered = "user:preferences-reordered"
     case userPreferencesUpdated = "user:preferences-updated"
     case userStatus = "user:status"

@@ -33,6 +33,7 @@ enum MessageSocketRoutes {
             motion(manager),
             bloodDistance(manager),
             fall(manager),
+            unwell(manager),
             sharedLocation(manager),
             conversations(manager),
             notifications(manager, presentedToken: presentedToken),

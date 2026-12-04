@@ -15,6 +15,7 @@ const MeLocalTimeRow = lazy(() => import('./local-time-panel').then((m) => ({ de
 const MeFallRow = lazy(() => import('./fall-panel').then((m) => ({ default: m.MeFallRow })));
 const MeSleepSection = lazy(() => import('./sleep-panel').then((m) => ({ default: m.MeSleepSection })));
 const MeMotionSection = lazy(() => import('./motion-panel').then((m) => ({ default: m.MeMotionSection })));
+const MeUnwellSection = lazy(() => import('./unwell-panel').then((m) => ({ default: m.MeUnwellSection })));
 
 export function MeDeviceSections({ language }: { readonly language: InterfaceLanguage }) {
   return (
@@ -28,6 +29,7 @@ export function MeDeviceSections({ language }: { readonly language: InterfaceLan
           <MeFallRow language={language} />
         </Suspense>
       </MeBatterySection>
+      <MeUnwellSection language={language} />
       <MeSleepSection language={language} />
       <MeMotionSection language={language} />
     </Suspense>

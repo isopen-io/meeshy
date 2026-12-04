@@ -50,6 +50,8 @@ import me.meeshy.ui.component.sleep.SleepPersonSurface
 import me.meeshy.ui.component.motion.MotionPersonSection
 import me.meeshy.ui.component.motion.MotionPersonSurface
 import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
+import me.meeshy.ui.component.unwell.UnwellPersonSection
+import me.meeshy.ui.component.unwell.UnwellPersonSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
@@ -183,6 +185,13 @@ internal fun ConversationInfoSheet(
                         userId = peer,
                         name = title,
                         surface = SleepPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son malaise (#18749) : « Ne se sent pas bien depuis 14:10 », rien sans état ou une fois expiré.
+                    UnwellPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = UnwellPersonSurface.CONVERSATION_INFO,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
                     )
                     // Son mode de déplacement (#18742) : « À pied depuis 10 min », rien sans état ou une fois expiré.

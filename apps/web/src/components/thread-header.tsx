@@ -19,6 +19,7 @@ import { ThreadShareButton } from './thread-share-button';
 import { ThreadSleepLine } from './thread-sleep-line';
 import { ThreadMotionLine } from './thread-motion-line';
 import { ThreadDistanceLine } from './thread-distance-line';
+import { ThreadUnwellLine } from './thread-unwell-line';
 import { UnreadBadge } from './unread-badge';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { useBatteryBadge } from '@/lib/battery/use-battery';
@@ -426,6 +427,8 @@ export function ThreadHeader({
             ) : null}
             {/* LA CHUTE DÉTECTÉE D'UN SANG (#18748) : « Chute détectée à 16:42 », tant qu'elle est servie et non expirée. */}
             {group ? null : <ThreadFallLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* « JE NE ME SENS PAS BIEN » D'UN SANG (#18749) : « Ne se sent pas bien depuis 13:10 », tant que le serveur le sert. */}
+            {group ? null : <ThreadUnwellLine userId={peerKey} language={currentInterfaceLanguage()} />}
             {/* L'ALERTE D'INACTIVITÉ D'UN SANG (#18738) : « Aucune activité depuis 08:00 », tant qu'elle est servie. */}
             {group ? null : <ThreadInactivityLine userId={peerKey} language={currentInterfaceLanguage()} />}
             {/* « EN APPEL » D'UN SANG (#18753) : « En appel depuis 12 min », jamais avec qui. */}

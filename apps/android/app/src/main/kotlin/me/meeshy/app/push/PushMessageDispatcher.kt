@@ -8,6 +8,7 @@ import me.meeshy.app.fall.FallPushHandler
 import me.meeshy.app.inactivity.InactivityPushHandler
 import me.meeshy.app.phonereachability.PhoneReachabilityPushHandler
 import me.meeshy.app.talkie.TalkieWakeHandler
+import me.meeshy.app.unwell.CircleSignalPushHandler
 import me.meeshy.sdk.call.CallFreshnessChecker
 import me.meeshy.sdk.model.call.CallFreshness
 import me.meeshy.sdk.model.call.IncomingCallPushRoute
@@ -40,7 +41,9 @@ import javax.inject.Singleton
  *     the banner ; `wellness_check` always reaches the pipeline, which adds « Je vais bien » ;
  *  9. a **safety alert** (`safety_alert`, `safety_alert_cleared` — the fall detected, #18748) ([FallPushHandler]) — the
  *     clearing always removes the state ; app open, neither makes a banner ;
- * 10. anything else : the message pipeline ([MessageNotificationPresenter]).
+ * 10. a **circle signal** (`circle_signal`, `circle_signal_cleared` — « je ne me sens pas bien », #18749)
+ *     ([CircleSignalPushHandler]) — the clearing always removes the state ; app open, neither makes a banner ;
+ * 11. anything else : the message pipeline ([MessageNotificationPresenter]).
  *
  * A push naming ANOTHER account saved on the device (#21303) only becomes a banner addressed to it
  * ([MessageNotificationPresenter.presentForAccount]) ; a push naming an unknown account is dropped.
@@ -61,6 +64,7 @@ class PushMessageDispatcher @Inject constructor(
     private val phoneReachabilityHandler: PhoneReachabilityPushHandler,
     private val inactivityHandler: InactivityPushHandler,
     private val fallHandler: FallPushHandler,
+    private val circleSignalHandler: CircleSignalPushHandler,
     private val messagePresenter: MessageNotificationPresenter,
     private val freshness: CallFreshnessChecker,
     observers: Set<@JvmSuppressWildcards PushObserver>,
@@ -144,6 +148,7 @@ class PushMessageDispatcher @Inject constructor(
                 phoneReachabilityHandler.handle(push) -> Unit
                 inactivityHandler.handle(push) -> Unit
                 fallHandler.handle(push) -> Unit
+                circleSignalHandler.handle(push) -> Unit
                 else -> messagePresenter.present(push)
             }
         }

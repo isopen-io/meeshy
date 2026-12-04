@@ -30,6 +30,8 @@ const ProfileSleepRow = lazy(() => import('@/components/sleep-panel').then((m) =
 const ProfileMotionRow = lazy(() => import('@/components/motion-panel').then((m) => ({ default: m.ProfileMotionRow })));
 /* La distance (#18752) n'existe que servie : rien sans un état que le serveur m'a servi, aucun réglage. */
 const ProfileDistanceRow = lazy(() => import('@/components/blood-distance-panel').then((m) => ({ default: m.ProfileDistanceRow })));
+/* « Je ne me sens pas bien » (#18749) se garde lui-même : l'interrupteur au seul Sang, l'état seulement servi. */
+const ProfileUnwellRow = lazy(() => import('@/components/unwell-panel').then((m) => ({ default: m.ProfileUnwellRow })));
 
 export type RelationRowPerson = PersonSummary;
 
@@ -84,6 +86,7 @@ export function ProfileRelationRows({
         <ProfileSendContentRow language={language} person={{ id: person.id, name: person.displayName ?? person.username }} viewerId={viewerId} onNotice={notice} />
       ) : null}
       <ProfileFallRow language={language} person={named} />
+      <ProfileUnwellRow language={language} person={named} />
       <ProfileInactivityRow language={language} person={named} />
       <ProfilePhoneCallRow language={language} person={named} />
       <ProfileLocalTimeRow language={language} person={named} />

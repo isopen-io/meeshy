@@ -203,6 +203,7 @@ private struct ProfilePhoneSection: View {
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             MeeshySectionHeader(title: ProfileActionsWording.phone)
             FallDetailSection(userId: request.userId)
+            UnwellDetailSection(userId: request.userId)
             InactivityAlertDetailSection(userId: request.userId)
             PhoneCallDetailSection(userId: request.userId)
             LocalTimeDetailSection(userId: request.userId)
@@ -243,6 +244,9 @@ private struct ProfilePhoneSection: View {
             }
             if circle.offersFall {
                 ProfileFallRow(userId: request.userId, tint: request.tint)
+            }
+            if circle.offersUnwell {
+                ProfileUnwellRow(userId: request.userId, tint: request.tint)
             }
             if circle.offersPhoneCall {
                 ProfilePhoneCallRow(userId: request.userId, tint: request.tint)
