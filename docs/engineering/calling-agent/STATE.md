@@ -3412,3 +3412,36 @@ socket jusqu'au client.
 1. **#21138** (petit, sécurité, traducteur), puis #21141 et #21142.
 2. #21140 demande une mesure d'usage en production (journaux d'accès du port 8000) : la préparer pour le porteur, ne rien retirer avant.
 3. Puis la liste du cycle 99 : #21092, #20883, #20975 (à coordonner avec la routine iOS), #20843, #20335, #13775, #20958, #20185, #11932, #12236, #16933, #20789. #21075 reste en dernier.
+
+## Cycle 101 — 2026-12-04
+
+- **Base** : `origin/dev` @ `76ba07bb3`. La PR #21143 du cycle 100 était fusionnée, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-w8ub58`.
+- **Objectif** : trois suites de sécurité du cycle 100, sur le traducteur seulement :
+  - **#21138** : `/debug/cache` et `/debug/clear-cache` exigent le jeton de service. Aucun appelant dans le dépôt.
+  - **#21141** : un jeton serveur de moins de 32 caractères, ou entouré d'espaces, est refusé.
+  - **#21142** : `/v1/audio/stats` n'est plus masquée par `/v1/audio/{filename}`.
+- **Livré** :
+  - Les routes debug passent par un `APIRouter(prefix="/debug")` gardé au niveau du routeur. Une route debug ajoutée ne peut donc pas oublier la garde.
+  - `service_token_problem` rend la raison du refus : absent, entouré d'espaces, trop court. `_token_matches` refuse dès qu'une raison existe. `TranslationAPI` écrit au démarrage un WARNING avec la raison, jamais la valeur. Le 401 ne change pas.
+  - `/audio/stats` est déclarée avant `/audio/{filename}`, sans autre changement.
+  - Documentation : `services/translator/CLAUDE.md`, `.env.example` (`openssl rand -hex 32`) et `README.md`.
+- **Tests** :
+  - Commits : rouge `09edb9f27` (20 échecs, 193 succès), vert `de5213d0f` (213 succès), témoins de la QA `5126286e3`.
+  - Suites voisines : 1 échec, 400 succès sur la branche, contre 1 échec et 375 succès sur `origin/dev` nu. L'échec est le même des deux côtés (`test_12…::test_cache_behavior`, librosa absent).
+  - L'orchestrateur a rejoué `test_service_token_hardening.py` et `test_http_service_token.py` : 87 sur 87.
+  - La suite complète n'a pas pu tourner ici : le noyau a tué le processus faute de mémoire. Preuve attendue : `ci.yml` en `workflow_dispatch` sur la branche.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - Contournements essayés sur l'app montée : HEAD, OPTIONS, pré-vol CORS, slash final, double slash, casse. Aucun n'atteint le gestionnaire, et `clear_all` n'est jamais appelé.
+  - Les routes qui doivent rester ouvertes ne régressent pas.
+  - 13 mutations. Deux survivaient : `compare_digest` remplacé par `==`, et `strip(" \n\t")`, qui laisse passer `\r`. La QA les a tuées avec `5126286e3`.
+  - Réserves ouvertes : **#21459** (jeton non ASCII admis en silence, entropie, témoin à double raison), **#21460** (`/docs` et `/openapi.json` publient la carte des routes gardées), **#21461** (`..` dans `/v1/audio/{filename}`). La réserve sur le README est corrigée dans le lot.
+- **Découvert** : **#21458**. La CI teste fastapi 0.128.0 (`uv.lock`), alors que l'image Docker embarque 0.162.5 (`requirements.txt`). Sous 0.162.5, 44 témoins de `test_23` tombent déjà sur `dev` nu.
+- **Limites** : le comportement derrière un vrai uvicorn n'a pas été vérifié, ni en staging ni en production. Aucun compose ne pose `TRANSLATOR_SERVICE_TOKEN` : ces routes y répondent toutes 401, ce qui est voulu.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 101 n'est pas fusionnée : lire le run `ci.yml` le plus récent sur `claude/determined-volta-w8ub58`. S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21138, #21141 et #21142.
+1. **#21461** (petit, sécurité), puis #21458 (écart de versions entre l'image et la CI), #21460 et #21459.
+2. #21140 demande une mesure d'usage en production : la préparer pour le porteur, ne rien retirer avant.
+3. Puis la liste du cycle 99 : #21092, #20883, #20975 (à coordonner avec la routine iOS), #20843, #20335, #13775, #20958, #20185, #11932, #12236, #16933, #20789. #21075 reste en dernier.
