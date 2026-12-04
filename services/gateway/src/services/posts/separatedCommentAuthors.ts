@@ -129,14 +129,28 @@ type ThreadContentPost = {
 export function threadContentAuthorsSeparatedFrom(
   prisma: Pick<PrismaClient, 'user' | 'post'>,
   thread: {
-    readonly postId?: string;
+    /**
+     * REQUIS, et requis EXPRÈS (#21492). La première rédaction le laissait
+     * optionnel et court-circuitait la loi des auteurs portés quand il manquait
+     * — « l'absence DÉSARME la garde », exactement la polarité que ce dépôt
+     * interdit (`postVisibility.ts` § `PostConsumptionOptions` :
+     * « L'ABSENCE fait LIRE, elle ne désarme pas ») et que le lot voisin de la
+     * même PR venait d'argumenter en sens inverse pour
+     * `ReferenceAccessPost.authorId`. Requis, c'est le COMPILATEUR qui tient la
+     * liste des sites ; optionnel, c'est un commentaire — et un cinquième
+     * appelant qui l'oublierait n'aurait rien rougi.
+     *
+     * `CommentThreadAcl` le fournit déjà partout : le rendre requis n'a touché
+     * aucun site de production, et c'est la mesure qui le dit.
+     */
+    readonly postId: string;
     readonly authorId?: string | null;
     readonly post?: ThreadContentPost | null;
   },
   viewerId: string,
 ): Promise<boolean> {
   const named = isBlockedWithAny(prisma, viewerId, [thread.authorId, thread.post?.authorId]);
-  if (!carriesAnotherAuthorsContent(thread.post) || thread.postId === undefined) return named;
+  if (!carriesAnotherAuthorsContent(thread.post)) return named;
   return Promise.all([
     named,
     isBlockedWithContentAuthors(prisma, { actorId: viewerId, postId: thread.postId }),
