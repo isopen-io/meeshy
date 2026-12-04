@@ -3480,3 +3480,64 @@ socket jusqu'au client.
 1. **PR de #21461** (empilée) : une fois #21462 fusionnée, fusionner `dev` dans la branche, lire son run `ci.yml`, puis fusionner la PR et fermer #21461.
 2. **#21468** (petit, sécurité), #21469, #21466 (versions de la CI, ce qui débloque des preuves honnêtes), #21467.
 3. Puis #21459 et #21460 (réserves du cycle 101), #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+
+## Cycle 103 — 2026-12-04
+
+- **Base** : `origin/dev` @ `b408c8d91`. Les PR #21462 et #21470 du cycle 102 étaient déjà fusionnées, et #21138, #21141, #21142 et #21461 fermées.
+- **Branche et PR** : `claude/determined-volta-bbvkxc`, PR **#21537** vers `dev`.
+- **Objectif** : **#21468**. `GET /v1/audio/{filename}` sert le fichier qu'il a vérifié, jamais un lien posé entre-temps.
+- **Livré** (traducteur seulement) :
+  - `audio_file_guard.find_served_audio_file` rend un `ServedAudioFile(fd, size)`. Le nom est ouvert une seule fois, relativement à un descripteur `O_DIRECTORY` de la racine, avec `O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC`.
+  - L'admission passe par `fstat` : fichier ordinaire (`S_ISREG`), `st_nlink == 1`. Une plateforme sans `O_NOFOLLOW`, `O_DIRECTORY` ou `dir_fd` ne sert rien.
+  - `served_audio_response.ServedAudioResponse` lit ce descripteur et le ferme dans le `finally` de `__call__`, y compris quand le client coupe.
+  - Perdus par rapport à `FileResponse` : `Range`, `ETag`, `Last-Modified`. Aucun appelant de `/v1/audio/` dans le dépôt.
+- **Tests** :
+  - Commits : rouge `61e8b7453` (4 échecs sur 9), vert `85bc4a313`, témoins de la QA `d34576e28`.
+  - Localement, sous FastAPI 0.128.0 et 0.162.5 : `135 passed, 1 xfailed`. L'orchestrateur a rejoué les suites du lot sous 0.128.0 : `105 passed`.
+  - CI : `ci.yml` en `workflow_dispatch` sur la branche.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations, toutes tuées. M9 (`st_nlink <= 2`) n'est tuée que par le témoin de lien dur unique ajouté par la QA.
+  - M10 (sans `O_NONBLOCK`) fait bloquer le run au lieu d'échouer.
+  - Réserves ouvertes :
+    - **#21534** : racine `translated` remplacée par un lien, défaut qui existait déjà sur `dev`, consigné en `xfail` strict ;
+    - **#21535** : corps plus long que `Content-Length` si le fichier grandit, et filet de fermeture du descripteur ;
+    - **#21536** : `pytest-timeout`.
+- **CI : BLOQUÉE par `dev`**.
+  - Le run 47422775880 était rouge sur « voie de parité » (`email-link-secret`, `/kernel/destroy`), déjà corrigé sur `dev`, qui a été fusionnée dans la branche.
+  - Le run 47424397468, sur `d6f6f5595`, est rouge sur « Qualité TS » : `interface_catalogs` 232.91 Ko pour un plafond de 232 Ko. C'est le même rouge que sur `dev` (run 47424208173), suivi en #21532 et corrigé par la PR #21538, d'une autre session.
+  - **Les jobs du traducteur dépendent de `quality`, donc ils ont été sautés : aucune preuve CI du lot n'existe encore.**
+- **Limites** : rien n'a été vérifié sous uvicorn réel ni en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. **#21537** : si elle n'est pas fusionnée, attendre que #21538 (#21532) soit sur `dev`. Fusionner ensuite `dev` dans la branche, relancer `ci.yml` en `workflow_dispatch` et vérifier que les cinq jobs « Traducteur · » sont **verts, et non sautés**. Fusionner alors la PR et fermer #21468.
+1. **#21534** (petit, sécurité, le xfail strict passe au vert), #21535, #21536, puis #21469, #21466 et #21467.
+2. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+
+## Cycle 104 — 2026-12-04
+
+- **Base** : `origin/dev` @ `766ca0db7`. La PR #21462 a été fusionnée entre-temps. La PR #21537 (#21468) restait ouverte, faute de preuve CI : le rouge « Qualité TS » de `dev` (#21532) faisait sauter les jobs du traducteur.
+- **Reprise de #21537** :
+  - Le plafond `interface_catalogs` est passé à 233 Ko sur `dev` (`adebb84ce`). `dev` a été fusionnée dans la branche (`1d14a6a31`) et `ci.yml` relancé en `workflow_dispatch` (run 47447880353).
+  - À la clôture du cycle, ce run était encore **en file d'attente** : aucune preuve CI du lot n'existe encore.
+- **Branche du cycle** : `claude/determined-volta-eqrsqy`, empilée sur celle de #21537 (même `audio_file_guard.py`).
+- **Objectif** : **#21534**. La racine `translated` de `GET /v1/audio/{filename}` n'est plus suivie quand c'est un lien.
+- **Livré** (traducteur seulement) :
+  - `find_served_audio_file(base, subdirs, raw)` ouvre `OUTPUT_DIR` une fois, par chemin.
+  - Il ouvre ensuite `translated` relativement à ce descripteur (`O_DIRECTORY|O_NOFOLLOW`), puis le fichier comme avant.
+  - Un sous-dossier absent, lien ou de nom non simple est sauté, et le repli sur `OUTPUT_DIR` se fait dans le même ordre qu'avant. Chaque refus rend le même 404.
+- **Tests** :
+  - Commits : rouge `e685ae70d` (3 échecs sur 51), vert `e0bc4cc82`, témoin du nom de sous-dossier `38a620de1`, témoins de la QA `0186c6f43`.
+  - Rejoué par l'orchestrateur : `59 passed` sur les quatre fichiers du lot (FastAPI 0.128.0, venv réduit).
+  - Témoins voisins : 10 échecs dans `test_audio_url_guard*` et 15 dans les suites du jeton de service. La liste est identique avec et sans le lot ; c'est vraisemblablement le venv réduit, à confirmer par la CI.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 16 mutations. Trois survivaient : sans `O_DIRECTORY` sur le sous-dossier (un tube nommé bloquait la requête), `fstat` en échec sans fermeture, et la garde `supports_dir_fd`. Les témoins ajoutés par la QA les tuent toutes les trois.
+  - Réserve ouverte : **#21628** (le repli sur la racine `OUTPUT_DIR` sert tout fichier ordinaire au nom admis).
+- **Limites** : aucune preuve CI encore ; rien n'a été vérifié sous uvicorn réel, sur macOS, ni en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. **#21537** : lire le run 47447880353 (ou en relancer un). Les cinq jobs « Traducteur · » doivent être **verts et non sautés**. Fusionner alors `dev` dans la branche, puis la PR, et fermer #21468.
+1. **PR de #21534** (empilée) : une fois #21537 fusionnée, fusionner `dev` dans la branche, relancer `ci.yml` en `workflow_dispatch`, puis fusionner la PR et fermer #21534.
+2. #21535, #21536, #21469, #21466 (versions de la CI : écarte les 25 échecs du venv réduit), #21467 puis #21628.
+3. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.

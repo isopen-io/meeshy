@@ -19,6 +19,7 @@ import shutil
 
 from api.service_auth import require_service_token
 from utils.audio_file_guard import find_served_audio_file
+from utils.served_audio_response import ServedAudioResponse
 from utils.voice_cache_guard import INVALID_USER_ID_DETAIL, VoiceCacheIdRejected, guard_voice_cache_id
 
 logger = logging.getLogger(__name__)
@@ -491,15 +492,11 @@ def create_audio_router(
         """
         Retrieve a generated audio file.
         """
-        audio_path = find_served_audio_file((OUTPUT_DIR / "translated", OUTPUT_DIR), filename)
+        served = find_served_audio_file(OUTPUT_DIR, ("translated",), filename)
 
-        if audio_path is None:
+        if served is None:
             raise HTTPException(status_code=404, detail="Audio file not found")
 
-        return FileResponse(
-            audio_path,
-            media_type="audio/mpeg",
-            filename=filename
-        )
+        return ServedAudioResponse(served, filename=filename, media_type="audio/mpeg")
 
     return router
