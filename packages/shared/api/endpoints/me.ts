@@ -193,6 +193,54 @@ export const healthUnwell = '/api/v1/me/health/unwell';
 /** GET · PUT /api/v1/me/health/unwell/settings */
 export const healthUnwellSettings = '/api/v1/me/health/unwell/settings';
 
+/** GET /api/v1/me/kernel */
+export const kernel = '/api/v1/me/kernel';
+
+/** GET /api/v1/me/kernel/attempts */
+export const kernelAttempts = '/api/v1/me/kernel/attempts';
+
+/** POST /api/v1/me/kernel/code/finish */
+export const kernelCodeFinish = '/api/v1/me/kernel/code/finish';
+
+/** POST /api/v1/me/kernel/code/start */
+export const kernelCodeStart = '/api/v1/me/kernel/code/start';
+
+/** POST /api/v1/me/kernel/destroy */
+export const kernelDestroy = '/api/v1/me/kernel/destroy';
+
+/** POST /api/v1/me/kernel/destroy/confirm */
+export const kernelDestroyConfirm = '/api/v1/me/kernel/destroy/confirm';
+
+/** GET · POST /api/v1/me/kernel/items */
+export const kernelItems = '/api/v1/me/kernel/items';
+
+/** DELETE /api/v1/me/kernel/items/:id */
+export const kernelItemsById = (id: string): string => `/api/v1/me/kernel/items/${encodeURIComponent(id)}`;
+
+/** POST /api/v1/me/kernel/items/:id/commit */
+export const kernelItemsByIdCommit = (id: string): string => `/api/v1/me/kernel/items/${encodeURIComponent(id)}/commit`;
+
+/** GET · PUT /api/v1/me/kernel/items/:id/parts/:n */
+export const kernelItemsByIdPartsByN = (id: string, n: string): string => `/api/v1/me/kernel/items/${encodeURIComponent(id)}/parts/${encodeURIComponent(n)}`;
+
+/** POST /api/v1/me/kernel/lock */
+export const kernelLock = '/api/v1/me/kernel/lock';
+
+/** POST /api/v1/me/kernel/setup/finish */
+export const kernelSetupFinish = '/api/v1/me/kernel/setup/finish';
+
+/** POST /api/v1/me/kernel/setup/start */
+export const kernelSetupStart = '/api/v1/me/kernel/setup/start';
+
+/** POST /api/v1/me/kernel/unlock/abort */
+export const kernelUnlockAbort = '/api/v1/me/kernel/unlock/abort';
+
+/** POST /api/v1/me/kernel/unlock/finish */
+export const kernelUnlockFinish = '/api/v1/me/kernel/unlock/finish';
+
+/** POST /api/v1/me/kernel/unlock/start */
+export const kernelUnlockStart = '/api/v1/me/kernel/unlock/start';
+
 /** POST /api/v1/me/live-activity-tokens */
 export const liveActivityTokens = '/api/v1/me/live-activity-tokens';
 
@@ -210,6 +258,9 @@ export const locationGhost = '/api/v1/me/location/ghost';
 
 /** DELETE /api/v1/me/location/history */
 export const locationHistory = '/api/v1/me/location/history';
+
+/** GET /api/v1/me/media-library */
+export const mediaLibrary = '/api/v1/me/media-library';
 
 /** POST /api/v1/me/meesh/mint */
 export const meeshMint = '/api/v1/me/meesh/mint';

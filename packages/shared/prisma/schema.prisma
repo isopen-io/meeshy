@@ -7473,3 +7473,136 @@ model BloodLocationConsultation {
 
   @@index([observedId, consultedAt])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// My Kernel — le coffre privé chiffré de bout en bout (conception
+// docs/product/kernel-attachements/conception.md § 6).
+//
+// Le serveur sait qu'un coffre existe, son état, le compteur d'échecs, les
+// tailles chiffrées et les dates. Il ne sait jamais le code (OPAQUE, RFC 9807 :
+// `opaqueRecord` n'en permet aucune vérification hors ligne sans la clé OPRF
+// `KERNEL_OPAQUE_SERVER_SETUP`, gardée hors base), ni les noms, types,
+// vignettes ou contenus (`encryptedManifest`, blobs chiffrés sur l'appareil).
+// Pas de relation Prisma vers `User` : ces modèles sont neufs et n'ajoutent
+// aucun champ au modèle `User` (rétrocompatibilité).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Un coffre par utilisateur.
+model KernelVault {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  userId String @unique @db.ObjectId
+
+  /// "ACTIVE" | "DESTROYING" | "DESTROYED"
+  state String @default("ACTIVE")
+  /// Incrémenté à chaque recréation du coffre : invalide caches et sessions.
+  epoch Int @default(1)
+
+  /// Enregistrement OPAQUE du code du Kernel (base64url) — null tant que la création n'est pas finie.
+  opaqueRecord     String?
+  /// Clé maîtresse MK enveloppée sous la KEK dérivée de l'export_key OPAQUE (AES-256-GCM, base64url).
+  wrappedMasterKey String?
+  cryptoVersion    Int       @default(1)
+  codeChangedAt    DateTime?
+  destroyedAt      DateTime?
+  /// "FAILURES" | "USER_REQUEST" | "EMAIL_LINK"
+  destroyedReason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([state])
+}
+
+/// La clé d'une catégorie (Images, Vidéos, Documents, Musique), héritée ou à code propre.
+model KernelCategoryKey {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  vaultId  String @db.ObjectId
+  /// "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO"
+  category String
+  /// "INHERITED" | "OWN_CODE"
+  mode     String @default("INHERITED")
+  /// CK enveloppée par MK (hérité) ou par HKDF(MK ‖ export_key de la catégorie) (code propre).
+  wrappedKey   String
+  /// Enregistrement OPAQUE du code propre de la catégorie (mode OWN_CODE seulement).
+  opaqueRecord String?
+  epoch        Int    @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([vaultId, category])
+}
+
+/// Un élément du coffre : blob chiffré sur l'appareil + manifeste chiffré.
+model KernelItem {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  vaultId           String   @db.ObjectId
+  category          String
+  /// Clé de stockage sous le préfixe `kernel/` de MediaStorage.
+  storageKey        String
+  /// Taille chiffrée arrondie au palier (aucune taille exacte).
+  cipherSize        Int
+  /// Nombre de parts du blob (chacune ≤ 8 Mio, stockée `kernel/<vault>/<item>/<n>`).
+  partCount         Int      @default(0)
+  /// Nom, type, dimensions, durée, vignette — chiffrés sous la DEK (base64url).
+  encryptedManifest String
+  /// DEK de l'élément enveloppée par la clé de catégorie (base64url).
+  wrappedDek        String
+  /// "PENDING" | "COMMITTED"
+  state             String   @default("PENDING")
+  /// Idempotence : un client qui renvoie le même identifiant récupère le même élément.
+  clientItemId      String
+  epoch             Int      @default(1)
+  createdAt         DateTime @default(now())
+  committedAt       DateTime?
+
+  @@unique([vaultId, clientItemId])
+  @@index([vaultId, category, state, createdAt])
+  @@index([state, createdAt])
+}
+
+/// Le compteur d'échecs consécutifs, UN par coffre, commun à toutes les portes (L2).
+model KernelAttemptLedger {
+  id                  String    @id @default(auto()) @map("_id") @db.ObjectId
+  vaultId             String    @unique @db.ObjectId
+  consecutiveFailures Int       @default(0)
+  lockedUntil         DateTime?
+  /// L'essai OPAQUE en cours : un seul à la fois par coffre (§ 6.3).
+  pendingLoginId      String?
+  pendingExpiresAt    DateTime?
+  /// État serveur OPAQUE de l'essai en cours (base64url) — expire avec `pendingExpiresAt`.
+  pendingServerState  String?
+  /// "VAULT" ou la catégorie visée par l'essai en cours.
+  pendingTarget       String?
+  lastFailureAt       DateTime?
+  updatedAt           DateTime  @updatedAt
+}
+
+/// Jeton du lien « Tout supprimer maintenant » des courriels (stocké haché).
+model KernelDestroyToken {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash String    @unique
+  vaultId   String    @db.ObjectId
+  userId    String    @db.ObjectId
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([vaultId])
+}
+
+/// Session d'ouverture du Kernel : 15 min glissantes, liée à l'appareil qui a ouvert.
+model KernelSession {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash  String   @unique
+  vaultId    String   @db.ObjectId
+  userId     String   @db.ObjectId
+  epoch      Int
+  /// Les catégories à code propre ouvertes dans cette session (le coffre, lui, l'est toujours).
+  openedCategories String[] @default([])
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([vaultId])
+  @@index([expiresAt])
+}
