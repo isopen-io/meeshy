@@ -127,7 +127,7 @@ describe('la carte de l\'auteur porte ses propres publications géolocalisées',
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.29, count: 1 }]);
+    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.29, count: 1, byType: { POST: 1, REEL: 0, STORY: 0 } }]);
   });
 });
 
