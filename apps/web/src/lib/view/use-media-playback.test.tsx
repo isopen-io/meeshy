@@ -1202,3 +1202,52 @@ describe('useMediaPlayback — les frontières et les bornes du rapport (#7225)'
     expect(mediaOf(el).currentTime).toBe(0);
   });
 });
+
+describe('useMediaPlayback — l’attente réseau (#21529)', () => {
+  test('waiting et stalled disent l’attente ; playing, canplay, pause et error la lèvent, sans toucher à status', async () => {
+    const coordinator = createMediaCoordinator();
+    let latest: MediaPlayback | undefined;
+    const el = mount({ onReady: (p) => (latest = p), attachmentId: 'wait-1', coordinator });
+    const media = mediaOf(el);
+    stubMedia(media);
+    expect(latest?.waiting).toBe(false);
+    await act(async () => {
+      latest?.toggle();
+    });
+    act(() => {
+      media.dispatchEvent(new Event('waiting'));
+    });
+    expect(latest?.waiting).toBe(true);
+    expect(statusOf(el)).toBe('playing');
+    act(() => {
+      media.dispatchEvent(new Event('playing'));
+    });
+    expect(latest?.waiting).toBe(false);
+    for (const lift of ['canplay', 'pause', 'error']) {
+      act(() => {
+        media.dispatchEvent(new Event('stalled'));
+      });
+      expect(latest?.waiting).toBe(true);
+      act(() => {
+        media.dispatchEvent(new Event(lift));
+      });
+      expect(latest?.waiting).toBe(false);
+    }
+  });
+
+  test('le démontage de l’élément lève l’attente', async () => {
+    const coordinator = createMediaCoordinator();
+    let latest: MediaPlayback | undefined;
+    const el = mount({ onReady: (p) => (latest = p), attachmentId: 'wait-2', coordinator });
+    const media = mediaOf(el);
+    stubMedia(media);
+    act(() => {
+      media.dispatchEvent(new Event('waiting'));
+    });
+    expect(latest?.waiting).toBe(true);
+    act(() => {
+      latest?.bind(null);
+    });
+    expect(latest?.waiting).toBe(false);
+  });
+});

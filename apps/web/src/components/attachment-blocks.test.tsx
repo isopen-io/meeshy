@@ -264,10 +264,27 @@ describe('Attachments — le vocal, la piste suit le TEXTE servi (#5805, cycle 1
     expect(html).toContain('>0:12<');
   });
 
-  test('consommation : 4 000 / 12 000 ⇒ barre à 33.3 % (arrondi au dixième)', () => {
+  test('consommation : 4 000 / 12 000 ⇒ l’anneau du bouton lecture dit 33.3 %, et aucune barre ne le redit', () => {
     const html = renderOne(voiceDe, { languages: ['fr'] });
-    expect(html).toContain('data-consumption');
-    expect(html).toContain('width:33.3%');
+    expect(html).toContain('data-consumption="33.3"');
+    expect(html.match(/data-consumption/g)?.length).toBe(1);
+    expect(html).not.toContain('width:33.3%');
+    expect(html).toMatch(/data-kit-play-ring-arc[^>]*stroke-dashoffset:66\.6/);
+  });
+
+  test('le pourcentage, à 12 h au-dessus du bouton, ouvre le plein écran ; plus de flèche à part', () => {
+    const html = renderOne(voiceDe, { languages: ['fr'] });
+    expect(html.match(/data-voice-expand/g)?.length).toBe(1);
+    expect(html).toMatch(/<button[^>]*data-kit-play-ring-percent[^>]*aria-label="Ouvrir en plein écran, [^"]*33[^"]*"[^>]*data-voice-expand/);
+    expect(html.indexOf('data-voice-expand')).toBeLessThan(html.indexOf('data-voice-play'));
+  });
+
+  test('le temps se lit une fois, à contour, au centre de l’onde, et la piste dit « position sur durée »', () => {
+    const html = renderOne(voiceEn, { languages: ['fr'] });
+    expect(html.match(/data-voice-time/g)?.length).toBe(1);
+    expect(html).toMatch(/data-voice-wave[\s\S]*kit-wave-counter[^>]*data-voice-time/);
+    expect(html).toMatch(/role="slider"[^>]*aria-valuetext="0:00 \/ 0:12"/);
+    expect(html).toMatch(/role="progressbar"[^>]*aria-valuenow="0"/);
   });
 
   test('consommation null : aucune barre', () => {
@@ -281,7 +298,7 @@ describe('Attachments — le vocal, la piste suit le TEXTE servi (#5805, cycle 1
       currentUserConsumption: { lastPlayPositionMs: 1_000, listenedComplete: true, lastWatchPositionMs: null, watchedComplete: false },
     };
     const html = renderOne(complete, { languages: ['fr'] });
-    expect(html).toContain('width:100%');
+    expect(html).toContain('data-consumption="100"');
   });
 
   test('position < 1 % : aucune barre', () => {
@@ -595,7 +612,7 @@ describe('Attachments — le vocal RAPPORTE sa consommation (#7225)', () => {
 
     const bar = container.querySelector('[data-consumption]') as HTMLElement | null;
     expect(bar).not.toBeNull();
-    expect(bar?.style.width).toBe('50%');
+    expect(bar?.getAttribute('data-consumption')).toBe('50');
   });
 
   test('#7911 — en lecture, le mot prononcé passe en GRAS à l’encre primaire ; à la pause, le texte redevient uniforme', async () => {

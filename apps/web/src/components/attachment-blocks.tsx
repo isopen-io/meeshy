@@ -22,7 +22,7 @@ import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
-import { PLAYBACK_SPEEDS, seekFraction, speedLabel } from '@/lib/view/media-transport';
+import { seekFraction } from '@/lib/view/media-transport';
 import { audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import {
   karaokeSegments,
@@ -46,6 +46,8 @@ import { MEDIA_GLYPHS } from './glyphs-media';
 import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
+import { AudioSpeedPill } from './audio-speed-pill';
+import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { VoiceFileName, VoiceKindHeading, VoiceProgressBar, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
@@ -85,6 +87,10 @@ const ThreadMediaViewer = lazy(() => import('./thread-media-viewer'));
 
 /** La carte de visite (#8101) — son lecteur vCard et sa fiche en chunk à la demande. */
 const ContactCard = lazy(() => import('./contact-card'));
+
+const VOICE_PLAY_DATA = { 'data-voice-play': '' } as const;
+const VOICE_EXPAND_DATA = { 'data-voice-expand': '' } as const;
+const VOICE_TIME_DATA = { 'data-voice-time': '' } as const;
 
 /** [0..1] → pourcentage arrondi au DIXIÈME — `MediaConsumptionProgressBar.swift:23-41`. */
 const consumptionPercentOf = (fraction: number): number => Math.round(fraction * 1000) / 10;
@@ -193,7 +199,7 @@ function VoiceAttachment({
     attachment,
   });
   const { bind, reportedFraction } = own;
-  const { status, progress, toggle, position, duration, seek, rate, setRate } = carried ?? own;
+  const { status, progress, toggle, position, duration, seek, rate, setRate, waiting } = carried ?? own;
   const uiLanguage = currentInterfaceLanguage();
 
   /*
@@ -265,11 +271,16 @@ function VoiceAttachment({
   // `MediaConsumptionStore`, `:1445-1451`).
   const tintFraction = Math.max(progress, restingFraction);
   const consumptionPercent = consumptionPercentOf(restingFraction);
-  // Masquée sous 1 % (`MediaConsumptionProgressBar.swift:26`).
-  const showsConsumptionBar = consumptionPercent >= 1;
 
   const isPlaying = status === 'playing';
   const isError = status === 'error';
+  const expand = (): void => {
+    if (playingElement !== null && (status === 'playing' || status === 'paused') && playingElement.currentTime > 0) {
+      handOffVideoPosition({ attachmentId: attachment.id, positionMs: Math.round(playingElement.currentTime * 1000) });
+    }
+    if (isPlaying) toggle();
+    onExpand();
+  };
   /**
    * LA LANGUE SERVIE EST TOUJOURS ANNONCÉE (revue-correction #7017).
    *
@@ -341,25 +352,23 @@ function VoiceAttachment({
       {presentation.heading === null ? null : (
         <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} />
       )}
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          data-voice-play
-          onClick={toggle}
-          /* `tap-target-34` (`app.css`) porte la zone tactile de ce bouton de
-             34 px de dessin a 44x44, meme dispositif que `tap-target-22`. */
-          className="btn-press tap-target-34 grid size-[34px] shrink-0 place-items-center rounded-chip"
-          style={{ background: 'linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, transparent))' }}
-          // « Lire l'audio » (`media.audio.play`, `AudioPlayerView.swift:1278`)
-          // — vocabulaire iOS REPRIS tel quel (§1.6 de la spécification #5805).
-          aria-label={translate(currentInterfaceLanguage(), isPlaying ? 'media.audio.pause' : 'media.audio.play')}
-        >
-          {isPlaying ? (
-            <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={13} className="text-ios-on-brand" />
-          ) : (
-            <Glyph name="fillPlay" size={13} className="text-ios-on-brand" />
-          )}
-        </button>
+      <div className="flex items-end gap-2.5">
+        <MeeshyAudioPlayRing
+          media={playingElement}
+          isPlaying={isPlaying}
+          progress={progress}
+          restingFraction={restingFraction}
+          fallbackDuration={seconds}
+          phase={waiting && isPlaying ? 'buffering' : 'ready'}
+          toggleLabel={translate(uiLanguage, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+          progressLabel={translate(uiLanguage, 'media.audio.position')}
+          expandLabel={translate(uiLanguage, 'media.viewer.open_fullscreen')}
+          onToggle={toggle}
+          onExpand={expand}
+          toggleData={VOICE_PLAY_DATA}
+          percentData={VOICE_EXPAND_DATA}
+          {...(consumptionPercent >= 1 ? { data: { 'data-consumption': String(consumptionPercent) } } : {})}
+        />
         {/* L'ONDE SE PARCOURT AU DOIGT (#6306) — elle était `aria-hidden` et
             inerte : on voyait la progression sans pouvoir s'y déplacer.
             `onPointerMove` déplace RÉELLEMENT l'écoute pendant le geste
@@ -376,7 +385,8 @@ function VoiceAttachment({
           aria-valuemin={0}
           aria-valuemax={Math.max(1, Math.round(duration))}
           aria-valuenow={Math.round(position)}
-          className="flex h-6 flex-1 cursor-pointer items-center gap-px"
+          aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(duration > 0 ? duration : seconds)}`}
+          className="relative flex h-11 flex-1 cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
           {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : {})}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -397,52 +407,30 @@ function VoiceAttachment({
           {presentation.track === 'progress' ? (
             <VoiceProgressBar fraction={tintFraction} />
           ) : (
-            waves.map((h, i) => (
-              <span
-                key={i}
-                className="flex-1 rounded-full"
-                style={{
-                  height: `${Math.max(12, h * 4)}%`,
-                  backgroundColor: 'currentColor',
-                  opacity: i / waves.length < tintFraction ? 1 : 0.45,
-                }}
-              />
-            ))
+            <>
+              {waves.map((h, i) => (
+                <span
+                  key={i}
+                  className="flex-1 rounded-full"
+                  style={{
+                    height: `${Math.max(12, h * 2.2)}%`,
+                    backgroundColor: 'currentColor',
+                    opacity: i / waves.length < tintFraction ? 1 : 0.45,
+                  }}
+                />
+              ))}
+              <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
+            </>
           )}
         </span>
-        {/* LE TEMPS QUI PASSE (#10625) — au repos la durée ; en lecture, et en
-            pause après lecture, la position courante, comme `AudioPlayerView`. */}
-        <span data-voice-time className="shrink-0 text-time tabular-nums">
-          {formatAudioTime(status === 'playing' || status === 'paused' ? position : seconds)}
+        {presentation.track === 'progress' ? (
+          <span data-voice-time className="grid h-11 shrink-0 place-items-center text-time tabular-nums">
+            {formatAudioTime(status === 'playing' || status === 'paused' ? position : seconds)}
+          </span>
+        ) : null}
+        <span className="grid h-11 shrink-0 place-items-center">
+          <AudioSpeedPill rate={rate} onRate={setRate} language={uiLanguage} />
         </span>
-        {/* LA VITESSE (#6306) — un cycle, pas un menu : c'est le geste d'iOS
-            (`cycleSpeed`), et un vocal se réécoute plus vite bien plus souvent
-            qu'on ne choisit une vitesse précise. La loi des paliers est celle du
-            transport vidéo, partagée — deux échelles de vitesse dans la même app
-            seraient une jumelle divergente. */}
-        <button
-          type="button"
-          onClick={() => setRate(PLAYBACK_SPEEDS[(PLAYBACK_SPEEDS.indexOf(rate as 1) + 1) % PLAYBACK_SPEEDS.length] ?? 1)}
-          className="btn-press tap-target-22 shrink-0 rounded-chip px-1 text-time tabular-nums"
-          aria-label={translate(uiLanguage, 'media.audio.speed')}
-        >
-          {speedLabel(rate, uiLanguage)}
-        </button>
-        <button
-          type="button"
-          data-voice-expand
-          onClick={() => {
-            if (playingElement !== null && (status === 'playing' || status === 'paused') && playingElement.currentTime > 0) {
-              handOffVideoPosition({ attachmentId: attachment.id, positionMs: Math.round(playingElement.currentTime * 1000) });
-            }
-            if (isPlaying) toggle();
-            onExpand();
-          }}
-          className="btn-press tap-target-22 grid shrink-0 place-items-center rounded-chip"
-          aria-label={translate(uiLanguage, 'media.viewer.open_fullscreen')}
-        >
-          <GlyphSvg glyph={MEDIA_GLYPHS.arrowsOutSimple} size={13} />
-        </button>
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
@@ -486,19 +474,6 @@ function VoiceAttachment({
                 );
               })}
         </p>
-      ) : null}
-
-      {showsConsumptionBar ? (
-        <span
-          data-consumption
-          aria-hidden
-          className="block rounded-full"
-          style={{
-            height: 3,
-            width: `${consumptionPercent}%`,
-            backgroundColor: 'color-mix(in srgb, var(--accent) 85%, transparent)',
-          }}
-        />
       ) : null}
 
       {isError ? (

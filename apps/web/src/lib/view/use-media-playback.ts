@@ -51,6 +51,8 @@ export type MediaPlayback = {
   readonly reportedFraction: number;
   /** `true` dès qu'un rapport « complet » est parti — collant, comme `reportedFraction`. */
   readonly reportedComplete: boolean;
+  /** Le média attend des données (`waiting`, `stalled`) : le lecteur le montre, `status` ne change pas. */
+  readonly waiting: boolean;
   readonly toggle: () => void;
   /** Déplace RÉELLEMENT la lecture, bornée à `[0, durée]`. */
   readonly seek: (seconds: number) => void;
@@ -328,6 +330,7 @@ export function useMediaPlayback(params: {
   const [pictureInPicture, setPictureInPicture] = useState<PictureInPictureState>('unsupported');
   const [reportedFraction, setReportedFraction] = useState(0);
   const [reportedComplete, setReportedComplete] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const elementRef = useRef<HTMLMediaElement | null>(null);
   const lastEmittedProgressRef = useRef(0);
   const lastEmittedPositionRef = useRef(0);
@@ -468,6 +471,7 @@ export function useMediaPlayback(params: {
         setDuration(0);
         setPictureInPicture('unsupported');
         setStatus('idle');
+        setWaiting(false);
         return;
       }
 
@@ -526,6 +530,7 @@ export function useMediaPlayback(params: {
       const onTimeUpdate = (): void => {
         const el = elementRef.current;
         if (el === null) return;
+        setWaiting(false);
         emitPosition(el.currentTime);
         const total = knownDuration(el);
         if (total === 0) return;
@@ -567,11 +572,23 @@ export function useMediaPlayback(params: {
         setPictureInPicture(pictureInPictureSupport(element) === 'unsupported' ? 'unsupported' : 'inactive');
       };
 
+      const onWaiting = (): void => setWaiting(true);
+      const onFlowing = (): void => setWaiting(false);
       const listeners: Listeners = {
         play: onPlay,
-        pause: onPause,
+        pause: () => {
+          onFlowing();
+          onPause();
+        },
         ended: onEnded,
-        error: onError,
+        error: () => {
+          onFlowing();
+          onError();
+        },
+        waiting: onWaiting,
+        stalled: onWaiting,
+        playing: onFlowing,
+        canplay: onFlowing,
         timeupdate: onTimeUpdate,
         loadedmetadata: onMetadata,
         durationchange: onMetadata,
@@ -685,6 +702,7 @@ export function useMediaPlayback(params: {
     pictureInPicture,
     reportedFraction,
     reportedComplete,
+    waiting,
     toggle,
     seek,
     setMuted,
