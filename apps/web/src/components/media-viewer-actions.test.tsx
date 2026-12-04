@@ -268,6 +268,49 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       }
     });
 
+    test('en portrait, la traînée d’émojis ouverte laisse le bouton central en place', async () => {
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+      HTMLMediaElement.prototype.pause = () => {};
+      const center = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-center-toggle]')!;
+      const react = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-action="react"]')!;
+      try {
+        const items = [clip('v')];
+        mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
+        await settleVideo();
+        act(() => react().click());
+        expect(dialog().querySelector('[data-viewer-reactions]')).not.toBeNull();
+        expect(center().getAttribute('data-effaced')).toBe('false');
+      } finally {
+        HTMLMediaElement.prototype.play = play;
+        HTMLMediaElement.prototype.pause = pause;
+      }
+    });
+
+    test('sur un plateau court, la traînée d’émojis ouverte efface le bouton central, qui revient à sa fermeture', async () => {
+      shorten();
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+      HTMLMediaElement.prototype.pause = () => {};
+      const center = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-center-toggle]')!;
+      const react = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-action="react"]')!;
+      try {
+        const items = [clip('v')];
+        mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
+        await settleVideo();
+        expect(center().getAttribute('data-effaced')).toBe('false');
+        act(() => react().click());
+        expect(center().getAttribute('data-effaced')).toBe('true');
+        expect(center().hasAttribute('inert')).toBe(true);
+        act(() => react().click());
+        expect(center().getAttribute('data-effaced')).toBe('false');
+        expect(center().hasAttribute('inert')).toBe(false);
+      } finally {
+        HTMLMediaElement.prototype.play = play;
+        HTMLMediaElement.prototype.pause = pause;
+      }
+    });
+
     test('« Enregistrer » choisi dans le menu replié : son disque dit qu’il travaille, puis se tait', async () => {
       shorten();
       const items = photos(['a']);

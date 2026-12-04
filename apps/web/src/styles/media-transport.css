@@ -2,8 +2,10 @@
  * LA BARRE DE LECTURE DE LA VISIONNEUSE (#6359, #9577) — la feuille voyage
  * avec son composant, jamais dans `app.css`. La barre ne porte que la piste,
  * d'un bord à l'autre de l'écran : une bande de 32 dont la prise déborde de 6
- * au-dessus et au-dessous (44 pour le doigt), rail de 4, pastille de 14. La pastille reste entière aux deux bouts (elle se déplace
- * sur la largeur moins son diamètre), jamais à demi hors de l'écran.
+ * au-dessus et au-dessous (44 pour le doigt), rail de 4, pastille de 14. La pastille reste entière aux deux bouts (son
+ * chariot fait la largeur moins son diamètre), jamais à demi hors de l'écran.
+ * Remplissage et pastille lisent `--media-transport-progress`, écrite à même la
+ * piste par le composant : `transform` et `translate`, jamais `left`.
  */
 
 .media-transport {
@@ -48,15 +50,26 @@
 .media-transport-fill {
   background-color: var(--accent, #6366f1);
   transform-origin: left center;
+  transform: scaleX(var(--media-transport-progress, 0));
 }
 
 .media-transport-thumb {
   position: absolute;
   top: 50%;
-  width: 14px;
+  left: 0;
+  right: 14px;
   height: 14px;
   margin-top: -7px;
-  translate: calc(var(--media-transport-progress, 0) * -14px) 0;
+  translate: calc(var(--media-transport-progress, 0) * 100%) 0;
+  pointer-events: none;
+}
+
+.media-transport-thumb::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 14px;
   border-radius: 9999px;
   background-color: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%);

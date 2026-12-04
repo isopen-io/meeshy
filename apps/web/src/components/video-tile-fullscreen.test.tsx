@@ -233,6 +233,28 @@ describe('VideoTile — la lecture dans le fil ne garde que trois contrôles (#8
   });
 });
 
+describe('VideoTile — une lecture en échec ne garde qu’un geste (#21530)', () => {
+  test('en erreur, plus de ▶︎ au centre : le bandeau est le seul « réessayer », et il relance', async () => {
+    const host = mountTile(video('err'));
+    const element = host.querySelector('video')!;
+    let plays = 0;
+    element.load = () => {};
+    element.play = () => {
+      plays += 1;
+      return Promise.resolve();
+    };
+    await act(async () => {
+      element.dispatchEvent(new Event('error'));
+    });
+    expect(host.querySelector('[data-attachment]')!.getAttribute('data-video-status')).toBe('error');
+    expect(host.querySelector('[data-video-control="play-pause"]')).toBeNull();
+    const retries = host.querySelectorAll('[data-video-error-band] button');
+    expect(retries).toHaveLength(1);
+    await click(retries[0]!);
+    expect(plays).toBe(1);
+  });
+});
+
 describe('VideoTile — agrandir à gauche, son à droite (#9575)', () => {
   test('en lecture, agrandir tient le bord de début et le son le bord de fin — plus de groupe centré', async () => {
     const host = mountTile(video('a-20'));

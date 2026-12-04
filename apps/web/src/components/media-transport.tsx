@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
 import { impact } from '@/lib/view/haptics';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatMediaTime, keyboardSeekTarget, seekFraction } from '@/lib/view/media-transport';
 import type { MediaPlayback } from '@/lib/view/use-media-playback';
@@ -38,6 +39,11 @@ export type MediaTransportProps = {
  * 2026-09-13 (« on voit le recul sur les frames ») et que la directive « les
  * gestes de glissement sont progressifs et annulables » exige.
  *
+ * LA PASTILLE AVANCE SANS SAUT (#21530, D-46) — la fraction s'écrit à même la
+ * piste (`--media-transport-progress`), à chaque `timeupdate` et à chaque image
+ * pendant la lecture ; l'état React ne garde que la seconde entière, pour les
+ * libellés. Sous mouvement réduit, seul `timeupdate` écrit.
+ *
  * LE DOIGT LIT OÙ IL EST (#21530) : tant qu'il parcourt, la position se dit
  * dans une bulle de verre au-dessus de la pastille — en pause, la ligne
  * d'informations ne montre que la durée totale, et le pouce la couvre.
@@ -45,8 +51,33 @@ export type MediaTransportProps = {
 export function MediaTransport({ playback, language }: MediaTransportProps) {
   const [scrubFraction, setScrubFraction] = useState<number | null>(null);
   const draggingRef = useRef(false);
+  const trackRef = useRef<HTMLDivElement | null>(null);
 
-  const { duration, position } = playback;
+  const { duration, position, readFraction, watchFraction } = playback;
+  const playing = playback.status === 'playing';
+  const tracked = duration > 0;
+
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (track === null) return undefined;
+    const write = (value: number): void => track.style.setProperty('--media-transport-progress', String(value));
+    if (scrubFraction !== null) {
+      write(scrubFraction);
+      return undefined;
+    }
+    const follow = (): void => write(readFraction() ?? 0);
+    follow();
+    const unwatch = watchFraction(follow);
+    if (!playing || prefersReducedMotion() || typeof requestAnimationFrame !== 'function') return unwatch;
+    let frame = requestAnimationFrame(function tick() {
+      follow();
+      frame = requestAnimationFrame(tick);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      unwatch();
+    };
+  }, [scrubFraction, playing, tracked, readFraction, watchFraction]);
 
   if (duration <= 0) return null;
 
@@ -103,6 +134,7 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
   return (
     <div data-media-transport="bar" className="media-transport">
       <div
+        ref={trackRef}
         role="slider"
         tabIndex={0}
         aria-label={translate(language, 'media.video.position')}
@@ -119,7 +151,7 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
         onKeyDown={onKeyDown}
       >
         <span className="media-transport-rail" aria-hidden />
-        <span className="media-transport-fill" style={{ transform: `scaleX(${fraction})` }} aria-hidden />
+        <span className="media-transport-fill" aria-hidden />
         <MeeshyGlass
           as="span"
           data-media-transport-scrub=""
@@ -130,11 +162,7 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
         >
           {scrubFraction === null ? '' : elapsedLabel}
         </MeeshyGlass>
-        <span
-          className="media-transport-thumb"
-          style={{ left: `${fraction * 100}%`, ...({ '--media-transport-progress': fraction } as CSSProperties) }}
-          aria-hidden
-        />
+        <span className="media-transport-thumb" aria-hidden />
       </div>
     </div>
   );

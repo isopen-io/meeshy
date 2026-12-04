@@ -56,6 +56,10 @@ export type MediaPlayback = {
   readonly reportedFraction: number;
   /** `true` dès qu'un rapport « complet » est parti — collant, comme `reportedFraction`. */
   readonly reportedComplete: boolean;
+  /** La fraction lue à l'instant sur l'élément (0–1), `null` sans durée : la progression continue s'écrit hors état (D-46). */
+  readonly readFraction: () => number | null;
+  /** Prévenu à chaque `timeupdate` et à chaque recherche, sans rendu. Rend le désabonnement. */
+  readonly watchFraction: (listener: () => void) => () => void;
   readonly toggle: () => void;
   /** Déplace RÉELLEMENT la lecture, bornée à `[0, durée]`. */
   readonly seek: (seconds: number) => void;
@@ -340,6 +344,7 @@ export function useMediaPlayback(params: {
   const lastEmittedProgressRef = useRef(0);
   const lastEmittedPositionRef = useRef(0);
   const listenersRef = useRef<Listeners | null>(null);
+  const fractionWatchersRef = useRef(new Set<() => void>());
   const soundUnsubscribeRef = useRef<(() => void) | null>(null);
   // Toujours la dernière valeur de `params.report`, sans entrer dans les
   // dépendances des `useCallback` ci-dessous — le même besoin que
@@ -422,8 +427,22 @@ export function useMediaPlayback(params: {
     soundUnsubscribeRef.current = null;
   }, []);
 
+  const readFraction = useCallback((): number | null => {
+    const el = elementRef.current;
+    if (el === null) return null;
+    const total = knownDuration(el);
+    return total > 0 ? Math.min(1, Math.max(0, el.currentTime / total)) : null;
+  }, []);
+
+  const watchFraction = useCallback((listener: () => void): (() => void) => {
+    const watchers = fractionWatchersRef.current;
+    watchers.add(listener);
+    return () => void watchers.delete(listener);
+  }, []);
+
   const emitPosition = useCallback(
     (seconds: number): void => {
+      fractionWatchersRef.current.forEach((notify) => notify());
       if (!tracksTime) return;
       const whole = Math.floor(seconds);
       if (whole === lastEmittedPositionRef.current) return;
@@ -721,6 +740,8 @@ export function useMediaPlayback(params: {
     buffering,
     reportedFraction,
     reportedComplete,
+    readFraction,
+    watchFraction,
     toggle,
     seek,
     setMuted,

@@ -1004,6 +1004,7 @@ export default function MediaViewer({
                       language={language}
                       stageTap={{ allowed: stageTapAllowed, toggle: toggleStage }}
                       onMenuOpenChange={overlayChange('menu', attachment.id)}
+                      centerYields={folded && overlay.rail && overlay.attachmentId === attachment.id}
                       {...(mergesMenus && i === index ? { onMenuModel: (model: ViewerVideoMenuModel | null) => setVideoMenu(model === null ? null : { attachmentId: attachment.id, model }) } : {})}
                     />
                   </Suspense>

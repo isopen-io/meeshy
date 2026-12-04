@@ -121,6 +121,7 @@ export default function ViewerVideoPage({
   stageTap,
   onMenuOpenChange,
   onMenuModel,
+  centerYields = false,
 }: {
   readonly attachment: Attachment;
   readonly isActive: boolean;
@@ -138,6 +139,8 @@ export default function ViewerVideoPage({
   readonly onMenuOpenChange?: ((open: boolean) => void) | undefined;
   /** Présent ⇒ l'hôte rend le « ⋯ » unique de la colonne (plateau court) : la page lui remet ses entrées et ne rend que le muet. */
   readonly onMenuModel?: ((model: ViewerVideoMenuModel | null) => void) | undefined;
+  /** Une ouverture du chrome (la traînée d'émojis d'un plateau court) passe sur le centre : le bouton s'efface, inerte. */
+  readonly centerYields?: boolean | undefined;
 }) {
   /** `report` (#7225, W6) — la visionneuse est l'écran où une vidéo se
    * REGARDE vraiment : c'est là que la reprise se voit et que la progression
@@ -332,7 +335,8 @@ export default function ViewerVideoPage({
         <button
           type="button"
           data-viewer-center-toggle=""
-          data-effaced={effaced || paused ? 'true' : 'false'}
+          data-effaced={effaced || paused || centerYields ? 'true' : 'false'}
+          {...(centerYields ? { inert: true } : {})}
           aria-label={translate(language, playing ? 'media.video.pause' : 'media.video.play')}
           className="media-viewer-center-toggle"
           onClick={(event) => {
