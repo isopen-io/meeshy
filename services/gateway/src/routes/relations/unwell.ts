@@ -6,7 +6,8 @@ import { refreshUnwellBetween, unwellSnapshotFor } from '../../services/unwell/u
 import { readUnwellPersonSettings, writeUnwellPersonSettings } from '../../services/unwell/unwellSettings';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
-import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { ReachabilityBusyError } from '../../services/phoneReachability/phoneReachabilityStore';
+import { sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties } from './blood-lock';
 
@@ -26,7 +27,7 @@ export const unwellStateResponseSchema = {
 
 const personSettingsSchema = { type: 'object', properties: { ...bloodLockResponseProperties, userId: { type: 'string' }, shared: { type: 'boolean' } } } as const;
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
-const unwellErrors = { ...errorResponses, 403: errorResponseSchema } as const;
+const unwellErrors = { ...errorResponses, 403: errorResponseSchema, 503: errorResponseSchema } as const;
 
 /**
  * « JE NE ME SENS PAS BIEN » de mes Sangs (#18749) : le rattrapage des états en cours, et l'exclusion
@@ -99,8 +100,15 @@ export function registerRelationUnwell(fastify: FastifyInstance): void {
       const other = await fastify.prisma.user.findUnique({ where: { id: otherId }, select: { id: true } });
       if (!other) return sendNotFound(reply, 'Personne introuvable');
       const settings = await writeUnwellPersonSettings(fastify.prisma, { ownerId, otherId, update: { shared: parsed.data.shared }, now: new Date() });
-      await refreshUnwellBetween(relayOf(), { userA: ownerId, userB: otherId })
-        .catch((error: unknown) => logError(fastify.log, 'Unwell not refreshed after settings:', error));
+      // Le réglage est DÉJÀ écrit (la loi ferme) ; un verrou resté pris fait rejouer l'effacement (503, audit #18750).
+      const busy = await refreshUnwellBetween(relayOf(), { userA: ownerId, userB: otherId })
+        .then(() => false)
+        .catch((error: unknown) => {
+          if (error instanceof ReachabilityBusyError) return true;
+          logError(fastify.log, 'Unwell not refreshed after settings:', error);
+          return false;
+        });
+      if (busy) return sendError(reply, 503, 'Réessayez dans un instant', { code: 'UNWELL_BUSY' });
       return sendSuccess(reply, { ...settings, ...(await unwellLockFieldsOf(fastify.prisma, ownerId, otherId)) });
     } catch (error) {
       logError(fastify.log, 'Unwell settings write error:', error);

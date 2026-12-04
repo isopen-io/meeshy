@@ -11,6 +11,8 @@ import { withCacheLock, type ReachabilityCache } from '../phoneReachability/phon
 export type ActivityCache = ReachabilityCache;
 
 export type StoredActivity = ActivityRecord & {
+  /** La valeur PUBLIÉE, seule servie aux lecteurs : elle suit la valeur rangée à cadence grossière (audit #18750). */
+  readonly published: ActivityRecord;
   /** Les lecteurs à qui l'état est servi : eux seuls reçoivent son effacement. */
   readonly servedTo: readonly string[];
 };
@@ -25,16 +27,23 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
 const count = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null);
 
-function parse(raw: string): StoredActivity | null {
-  const value: unknown = JSON.parse(raw);
-  if (!isRecord(value)) return null;
+function recordFrom(value: Record<string, unknown>): ActivityRecord | null {
   const day = text(value.day);
   const timeZone = text(value.timeZone);
   const changedAt = text(value.changedAt);
   const steps = count(value.steps);
   if (day === null || timeZone === null || changedAt === null || steps === null) return null;
+  return { day, steps, distanceMeters: count(value.distanceMeters), timeZone, changedAt };
+}
+
+function parse(raw: string): StoredActivity | null {
+  const value: unknown = JSON.parse(raw);
+  if (!isRecord(value)) return null;
+  const record = recordFrom(value);
+  if (record === null) return null;
+  const published = (isRecord(value.published) ? recordFrom(value.published) : null) ?? record;
   const servedTo = Array.isArray(value.servedTo) ? value.servedTo.filter((v): v is string => text(v) !== null) : [];
-  return { day, steps, distanceMeters: count(value.distanceMeters), timeZone, changedAt, servedTo };
+  return { ...record, published, servedTo };
 }
 
 const ttlSeconds = (record: ActivityRecord, now: number): number => Math.max(1, Math.ceil((activityEndsAt(record) - now) / 1000));

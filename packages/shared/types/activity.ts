@@ -34,6 +34,11 @@ export type ActivityConfig = {
   readonly graceAfterMidnightMinutes: number;
   /** Plafond absolu de vie d'un état depuis son dernier changement : jamais deux jours. */
   readonly maxStateHours: number;
+  /**
+   * La valeur SERVIE n'avance qu'une fois par fenêtre (audit #18750) : sans quoi chaque centaine de pas,
+   * horodatée, dessine chez le lecteur la courbe de la journée — l'heure du lever et du coucher comprises.
+   */
+  readonly publishEveryMinutes: number;
 };
 
 export const ACTIVITY_CONFIG: ActivityConfig = {
@@ -43,6 +48,7 @@ export const ACTIVITY_CONFIG: ActivityConfig = {
   distanceGranularityMeters: 100,
   graceAfterMidnightMinutes: 120,
   maxStateHours: 26,
+  publishEveryMinutes: 120,
 };
 
 /** La version du texte d'accord : un texte changé se reconsent (le client compare `consentVersion`). */
@@ -67,7 +73,7 @@ export const activityReportSchema = z.object({
 }).strict();
 export type ActivityReport = z.infer<typeof activityReportSchema>;
 
-/** L'accusé du rapport : `recorded` quand la valeur ARRONDIE servie a changé ; les valeurs servies, arrondies. */
+/** L'accusé du rapport : `recorded` quand la valeur ARRONDIE rangée a changé ; les valeurs rangées, arrondies (la valeur servie aux Sangs suit à cadence grossière). */
 export type ActivityReportAck = { readonly recorded: boolean; readonly steps: number; readonly distanceMeters?: number };
 
 /** L'accord GLOBAL et explicite (avec la version lue), ou son retrait (200, jamais 409 : il efface tout). */

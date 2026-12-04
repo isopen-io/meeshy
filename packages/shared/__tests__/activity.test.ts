@@ -24,7 +24,7 @@ import {
   activityUpdatedEventDataSchema,
 } from '../types/activity';
 import { SERVER_EVENTS } from '../types/socketio-events';
-import { activityDayVerdict, activityStep, isActivityConsentCurrent, localDayOf, servedActivity, type ActivityRecord } from '../utils/activity';
+import { activityDayVerdict, activityPublication, activityStep, isActivityConsentCurrent, localDayOf, servedActivity, servedPublishedActivity, type ActivityRecord } from '../utils/activity';
 
 const pair = (over: Partial<Omit<RelationAccessInput, 'consent'>> = {}): Omit<RelationAccessInput, 'consent'> => ({
   viewerId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
@@ -168,9 +168,9 @@ describe('ce que le serveur garde et sert', () => {
     expect(activityStep(null, report({ steps: 99, distanceMeters: 50 }), T)).toMatchObject({ record: { steps: 0, distanceMeters: 100 } });
   });
 
-  it('l\'état servi : à la minute, et il expire à minuit local + 2 h — jamais deux jours', () => {
+  it('l\'état servi : à l\'HEURE, et il expire à minuit local + 2 h — jamais deux jours', () => {
     const record: ActivityRecord = { day: '2026-12-04', steps: 6_400, distanceMeters: 4_200, timeZone: PARIS, changedAt: T };
-    expect(servedActivity(USER, record, Date.parse(T))).toEqual({ userId: USER, day: '2026-12-04', steps: 6_400, distanceMeters: 4_200, updatedAt: '2026-12-04T14:10:00.000Z', expiresAt: '2026-12-05T01:00:00.000Z' });
+    expect(servedActivity(USER, record, Date.parse(T))).toEqual({ userId: USER, day: '2026-12-04', steps: 6_400, distanceMeters: 4_200, updatedAt: '2026-12-04T14:00:00.000Z', expiresAt: '2026-12-05T01:00:00.000Z' });
     expect(servedActivity(USER, record, Date.parse('2026-12-05T00:59:59.000Z'))).not.toBeNull();
     expect(servedActivity(USER, record, Date.parse('2026-12-05T01:00:00.000Z'))).toBeNull();
     expect(servedActivity(USER, { ...record, distanceMeters: null }, Date.parse(T))).not.toHaveProperty('distanceMeters');
@@ -187,5 +187,61 @@ describe('ce que le serveur garde et sert', () => {
     expect(activityStep(first.record, report({ steps: 6_500 }), '2026-12-04T14:20:00.000Z')).toEqual({ kind: 'changed', record: { ...first.record, steps: 6_500, changedAt: '2026-12-04T14:20:00.000Z' } });
     expect(activityStep(first.record, report({ day: '2026-12-03', steps: 9_000 }), '2026-12-04T14:20:00.000Z')).toEqual({ kind: 'kept' });
     expect(activityStep(first.record, report({ day: '2026-12-05', steps: 120 }), '2026-12-04T23:20:00.000Z')).toEqual({ kind: 'changed', record: { day: '2026-12-05', steps: 100, distanceMeters: 4_200, timeZone: PARIS, changedAt: '2026-12-04T23:20:00.000Z' } });
+  });
+
+  it('un « même jour » dans un AUTRE fuseau est une autre journée : le maximum d\'hier ne passe pas dans celle-ci (audit #18750)', () => {
+    const tokyo = activityStep(null, report({ day: '2026-12-05', steps: 9_437, distanceMeters: 7_000, timezone: 'Asia/Tokyo' }), '2026-12-04T20:00:00.000Z');
+    if (tokyo.kind === 'kept') throw new Error('rangé attendu');
+    const backHome = activityStep(tokyo.record, report({ day: '2026-12-04', steps: 1_200, distanceMeters: 900 }), '2026-12-04T21:00:00.000Z');
+    expect(backHome).toEqual({ kind: 'changed', record: { day: '2026-12-04', steps: 1_200, distanceMeters: 900, timeZone: PARIS, changedAt: '2026-12-04T21:00:00.000Z' } });
+    const parisMorning = activityStep(tokyo.record, report({ day: '2026-12-05', steps: 300, distanceMeters: 200 }), '2026-12-05T07:00:00.000Z');
+    expect(parisMorning).toEqual({ kind: 'changed', record: { day: '2026-12-05', steps: 300, distanceMeters: 200, timeZone: PARIS, changedAt: '2026-12-05T07:00:00.000Z' } });
+  });
+
+  it('un même fuseau sous un alias (casse) reste la même journée', () => {
+    const first = activityStep(null, report({ steps: 6_437 }), T);
+    if (first.kind === 'kept') throw new Error('rangé attendu');
+    expect(activityStep(first.record, report({ steps: 5_000, timezone: 'europe/paris' }), '2026-12-04T14:20:00.000Z')).toEqual({ kind: 'kept' });
+  });
+});
+
+describe('la publication grossière (audit #18750, constat 1) : la valeur SERVIE n\'avance qu\'une fois toutes les 2 h', () => {
+  const T = '2026-12-04T14:10:37.000Z';
+  const at = (iso: string): number => Date.parse(iso);
+  const rec = (over: Partial<ActivityRecord> = {}): ActivityRecord => ({ day: '2026-12-04', steps: 6_400, distanceMeters: 4_200, timeZone: PARIS, changedAt: T, ...over });
+
+  it('la cadence est dans la configuration', () => {
+    expect(ACTIVITY_CONFIG.publishEveryMinutes).toBe(120);
+  });
+
+  it('le premier état du jour se publie tout de suite', () => {
+    expect(activityPublication(null, rec(), at(T))).toEqual({ kind: 'published', published: rec() });
+    const hier = rec({ day: '2026-12-03', steps: 9_000, changedAt: '2026-12-03T20:00:00.000Z' });
+    expect(activityPublication(hier, rec({ steps: 100 }), at(T))).toEqual({ kind: 'published', published: rec({ steps: 100 }) });
+    const tokyo = rec({ timeZone: 'Asia/Tokyo', changedAt: '2026-12-04T13:00:00.000Z' });
+    expect(activityPublication(tokyo, rec({ steps: 100 }), at(T))).toEqual({ kind: 'published', published: rec({ steps: 100 }) });
+  });
+
+  it('dans la fenêtre, une valeur rangée plus haute ne se publie pas ; une valeur identique non plus', () => {
+    const publie = rec();
+    expect(activityPublication(publie, rec({ steps: 6_500, changedAt: '2026-12-04T14:20:00.000Z' }), at('2026-12-04T16:10:36.000Z'))).toEqual({ kind: 'held' });
+    expect(activityPublication(publie, rec({ changedAt: T }), at('2026-12-04T20:00:00.000Z'))).toEqual({ kind: 'held' });
+  });
+
+  it('le premier rapport après la fenêtre publie la DERNIÈRE valeur rangée, datée de sa publication', () => {
+    const publie = rec();
+    const range = rec({ steps: 7_300, distanceMeters: 5_000, changedAt: '2026-12-04T15:00:00.000Z' });
+    expect(activityPublication(publie, range, at('2026-12-04T16:10:37.000Z'))).toEqual({ kind: 'published', published: { ...range, changedAt: '2026-12-04T16:10:37.000Z' } });
+  });
+
+  it('servi depuis la valeur PUBLIÉE, jamais au-delà de la vie de la valeur rangée', () => {
+    const publie = rec();
+    const range = rec({ steps: 7_300, changedAt: '2026-12-04T15:00:00.000Z' });
+    expect(servedPublishedActivity(USER, { published: publie, stored: range }, at('2026-12-04T15:30:00.000Z'))).toEqual({ userId: USER, day: '2026-12-04', steps: 6_400, distanceMeters: 4_200, updatedAt: '2026-12-04T14:00:00.000Z', expiresAt: '2026-12-05T01:00:00.000Z' });
+    const veille = rec({ day: '2026-12-05', changedAt: '2026-12-04T22:30:00.000Z' });
+    const tard = { ...veille, changedAt: '2026-12-05T10:00:00.000Z' };
+    const served = servedPublishedActivity(USER, { published: tard, stored: veille }, at('2026-12-05T10:00:00.000Z'));
+    expect(served?.expiresAt).toBe('2026-12-06T00:30:00.000Z');
+    expect(servedPublishedActivity(USER, { published: tard, stored: veille }, at('2026-12-06T00:30:00.000Z'))).toBeNull();
   });
 });

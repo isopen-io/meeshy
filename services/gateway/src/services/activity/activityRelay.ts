@@ -5,7 +5,9 @@
  * - C'est l'APPAREIL qui compte (podomètre) : le serveur valide le jour local, ARRONDIT et range la seule
  *   valeur du jour (`activityStore.ts`, scellée, jusqu'à minuit local + 2 h, aucun historique) ;
  * - chaque Sang autorisé (`activityAccess.ts`) reçoit `activity:updated` dans `user:<lecteur>`, et
- *   SEULEMENT quand la valeur arrondie change (anti-bruit) ; un lecteur entrant la reçoit une fois ;
+ *   SEULEMENT quand la valeur PUBLIÉE avance : au premier état du jour, puis au plus une fois toutes les
+ *   2 h (`publishEveryMinutes`), au premier rapport qui suit la fenêtre, avec la dernière valeur rangée et
+ *   `updatedAt` à l'heure (audit #18750) ; un lecteur entrant reçoit la valeur publiée, jamais la rangée ;
  *   `activity:cleared` retire l'état chez qui en sort ;
  * - l'accord est relu SOUS le verrou de l'émetteur : un accord caduc (retiré, texte changé, âge déclaré
  *   sous le seuil) efface l'état chez TOUT le registre, et la clé disparaît ;
@@ -18,7 +20,7 @@
  */
 import type { ActivityReport, ActivitySnapshot, ActivityState } from '@meeshy/shared/types/activity';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
-import { activityDayVerdict, activityStep, isActivityLive, servedActivity, type ActivityRecord } from '@meeshy/shared/utils/activity';
+import { activityDayVerdict, activityPublication, activityStep, isActivityLive, servedPublishedActivity, type ActivityRecord } from '@meeshy/shared/utils/activity';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
@@ -32,7 +34,7 @@ export type ActivityRelayDeps = {
   readonly now: () => number;
 };
 
-/** `recorded` : la valeur arrondie servie a changé ; `unchanged` : rien de neuf (même centaine, valeur plus basse, jour antérieur). */
+/** `recorded` : la valeur arrondie RANGÉE a changé ; `unchanged` : rien de neuf (même centaine, valeur plus basse, jour antérieur). La publication suit sa propre cadence. */
 export type ActivityReportOutcome =
   | { readonly kind: 'consent-required' }
   | { readonly kind: 'wrong-day' }
@@ -61,6 +63,10 @@ const recordOf = (stored: StoredActivity): ActivityRecord => ({
   timeZone: stored.timeZone,
   changedAt: stored.changedAt,
 });
+
+/** Ce qu'un lecteur reçoit : la valeur PUBLIÉE, jamais la rangée. */
+const servedOf = (emitterId: string, stored: StoredActivity, now: number): ActivityState | null =>
+  servedPublishedActivity(emitterId, { published: stored.published, stored: recordOf(stored) }, now);
 
 const liveOrNull = (deps: ActivityRelayDeps, stored: StoredActivity | null): StoredActivity | null => (isActivityLive(stored, deps.now()) ? stored : null);
 
@@ -96,14 +102,17 @@ export async function reportActivity(deps: ActivityRelayDeps, params: { readonly
     const changed = step.kind === 'changed';
     const record = step.kind === 'changed' ? step.record : previousRecord;
     if (record === null) throw new Error('activityStep ne garde jamais un état absent');
+    const publication = activityPublication(previous?.published ?? null, record, now);
+    const advanced = publication.kind === 'published';
+    const published = publication.kind === 'published' ? publication.published : (previous?.published ?? record);
     const registered = previous?.servedTo ?? [];
-    const state = servedActivity(params.userId, record, now);
+    const state = servedPublishedActivity(params.userId, { published, stored: record }, now);
     const allowed = state === null ? new Set<string>() : await allowedAmong(deps, params.userId, [...audience, ...registered]);
     const gone = registered.filter((id) => !allowed.has(id));
     const fresh = [...allowed].filter((id) => !registered.includes(id));
-    if (changed || gone.length > 0 || fresh.length > 0) await storeActivity(deps.cache, params.userId, { ...record, servedTo: [...allowed] }, now);
+    if (changed || advanced || gone.length > 0 || fresh.length > 0) await storeActivity(deps.cache, params.userId, { ...record, published, servedTo: [...allowed] }, now);
     gone.forEach((id) => emitCleared(deps, id, params.userId));
-    if (state !== null) (changed ? [...allowed] : fresh).forEach((id) => emitUpdated(deps, id, state));
+    if (state !== null) (advanced ? [...allowed] : fresh).forEach((id) => emitUpdated(deps, id, state));
     return { kind: changed ? 'recorded' : 'unchanged', record };
   });
 }
@@ -118,7 +127,7 @@ async function rejudge(deps: ActivityRelayDeps, emitterId: string, readerIds: re
     const stored = liveOrNull(deps, await readActivity(deps.cache, emitterId));
     if (stored === null) return;
     if (!(await activityConsentGiven(deps.prisma, emitterId, nowDate(deps)))) return dropEverywhere(deps, emitterId);
-    const state = servedActivity(emitterId, recordOf(stored), deps.now());
+    const state = servedOf(emitterId, stored, deps.now());
     if (state === null) return;
     const scope = readerIds === 'registered' ? stored.servedTo : readerIds;
     const allowed = await allowedAmong(deps, emitterId, scope);
@@ -175,7 +184,7 @@ export async function activitySnapshotFor(deps: ActivityRelayDeps, readerId: str
     try {
       return await withActivityLock(deps.cache, emitterId, async () => {
         const stored = liveOrNull(deps, await readActivity(deps.cache, emitterId));
-        const state = stored === null ? null : servedActivity(emitterId, recordOf(stored), deps.now());
+        const state = stored === null ? null : servedOf(emitterId, stored, deps.now());
         if (stored === null || state === null) return null;
         if (!(await allowedAmong(deps, emitterId, [readerId])).has(readerId)) return null;
         if (!stored.servedTo.includes(readerId)) await storeActivity(deps.cache, emitterId, { ...stored, servedTo: [...stored.servedTo, readerId] }, deps.now());

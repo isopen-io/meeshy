@@ -14,12 +14,13 @@ jest.mock('../../../../utils/logger-enhanced', () => {
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn(), logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 
 const cache = new Map<string, string>();
+const verrou = { pris: false };
 jest.mock('../../../../services/CacheStore', () => ({
   getCacheStore: () => ({
     get: async (key: string) => cache.get(key) ?? null,
     set: async (key: string, value: string) => { cache.set(key, value); },
     setnx: async (key: string, value: string) => {
-      if (cache.has(key)) return false;
+      if (verrou.pris || cache.has(key)) return false;
       cache.set(key, value);
       return true;
     },
@@ -66,7 +67,7 @@ function avecDoubles(app: BringTestApp, options: { readonly consenti?: boolean }
 const minute = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString();
 const ETAT = { userId: MOI, since: minute(NOW.getTime()), expiresAt: new Date(Math.ceil((NOW.getTime() + 720 * 60_000) / 60_000) * 60_000).toISOString() };
 
-beforeEach(() => { cache.clear(); pushes.length = 0; freezeClock(NOW); });
+beforeEach(() => { cache.clear(); verrou.pris = false; pushes.length = 0; freezeClock(NOW); });
 afterEach(() => thawClock());
 
 describe('la déclaration', () => {
@@ -161,5 +162,15 @@ describe('l\'accord et les réglages', () => {
     const lu = await proche.call('GET', `/api/v1/relations/${AUTRE}/unwell/settings`, undefined, MOI);
     await proche.close();
     expect(lu.body.data).toMatchObject({ shared: false });
+  });
+
+  it('exclure quand le verrou de l\'émetteur reste pris : l\'exclusion est écrite, 503 UNWELL_BUSY pour rejouer l\'effacement (audit #18750)', async () => {
+    const app = avecDoubles(await appli());
+    await app.call('POST', '/api/v1/me/health/unwell', { state: 'unwell' }, MOI);
+    verrou.pris = true;
+    const ferme = await app.call('PUT', `/api/v1/relations/${AUTRE}/unwell/settings`, { shared: false }, MOI);
+    await app.close();
+    expect([ferme.status, ferme.body.code]).toEqual([503, 'UNWELL_BUSY']);
+    expect(app.reglages.get(`${MOI}:${AUTRE}`)).toMatchObject({ unwellShared: false });
   });
 });

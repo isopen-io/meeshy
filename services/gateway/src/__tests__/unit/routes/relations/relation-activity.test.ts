@@ -14,12 +14,13 @@ jest.mock('../../../../utils/logger-enhanced', () => {
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn(), logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 
 const cache = new Map<string, string>();
+const verrou = { pris: false };
 jest.mock('../../../../services/CacheStore', () => ({
   getCacheStore: () => ({
     get: async (key: string) => cache.get(key) ?? null,
     set: async (key: string, value: string) => { cache.set(key, value); },
     setnx: async (key: string, value: string) => {
-      if (cache.has(key)) return false;
+      if (verrou.pris || cache.has(key)) return false;
       cache.set(key, value);
       return true;
     },
@@ -67,7 +68,7 @@ const JOUR = NOW.toISOString().slice(0, 10);
 const rapport = (steps: number, extra: Record<string, unknown> = {}) => ({ day: JOUR, steps, distanceMeters: 4_249, timezone: 'UTC', ...extra });
 const ETAT = { userId: MOI, day: JOUR, steps: 6_400, distanceMeters: 4_200, updatedAt: NOW.toISOString(), expiresAt: '2026-11-01T02:00:00.000Z' };
 
-beforeEach(() => { cache.clear(); pushes.length = 0; freezeClock(NOW); });
+beforeEach(() => { cache.clear(); verrou.pris = false; pushes.length = 0; freezeClock(NOW); });
 afterEach(() => thawClock());
 
 describe('le rapport de l\'appareil', () => {
@@ -166,5 +167,15 @@ describe('l\'accord et les réglages', () => {
     await proche.close();
     expect(lu.body.data).toMatchObject({ shared: false });
     expect(rien.body.data).toEqual({ items: [] });
+  });
+
+  it('exclure quand le verrou de l\'émetteur reste pris : l\'exclusion est écrite, 503 ACTIVITY_BUSY pour rejouer l\'effacement (audit #18750)', async () => {
+    const app = avecDoubles(await appli());
+    await app.call('POST', '/api/v1/me/device/activity', rapport(6_432), MOI);
+    verrou.pris = true;
+    const ferme = await app.call('PUT', `/api/v1/relations/${AUTRE}/activity/settings`, { shared: false }, MOI);
+    await app.close();
+    expect([ferme.status, ferme.body.code]).toEqual([503, 'ACTIVITY_BUSY']);
+    expect(app.reglages.get(`${MOI}:${AUTRE}`)).toMatchObject({ activityShared: false });
   });
 });

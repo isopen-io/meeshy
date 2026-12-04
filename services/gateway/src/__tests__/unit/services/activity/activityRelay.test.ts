@@ -117,7 +117,7 @@ function monde(options: Options = {}) {
   };
 }
 
-const ETAT = { userId: PERSONNE, day: '2026-12-04', steps: 6_400, distanceMeters: 4_200, updatedAt: '2026-12-04T14:10:00.000Z', expiresAt: '2026-12-05T01:00:00.000Z' };
+const ETAT = { userId: PERSONNE, day: '2026-12-04', steps: 6_400, distanceMeters: 4_200, updatedAt: '2026-12-04T14:00:00.000Z', expiresAt: '2026-12-05T01:00:00.000Z' };
 const mis = (id: string, state: Record<string, unknown> = ETAT) => ({ room: ROOMS.user(id), event: SERVER_EVENTS.ACTIVITY_UPDATED, data: { userId: PERSONNE, state } });
 const efface = (id: string) => ({ room: ROOMS.user(id), event: SERVER_EVENTS.ACTIVITY_CLEARED, data: { userId: PERSONNE } });
 
@@ -165,16 +165,15 @@ describe('le rapport', () => {
     expect(accorde.vers(ADMIN)).toEqual([mis(ADMIN)]);
   });
 
-  it('anti-bruit : une valeur arrondie identique n\'émet rien ; la centaine suivante émet', async () => {
+  it('anti-bruit : une valeur arrondie identique n\'émet rien ; la centaine suivante est RANGÉE, pas encore servie', async () => {
     const m = monde();
     await m.rapporter();
     m.avancer(5 * MIN);
     expect(await m.rapporter({ steps: 6_499, distanceMeters: 4_230 })).toMatchObject({ kind: 'unchanged', record: { steps: 6_400 } });
     expect(m.vers(SANG)).toHaveLength(1);
-    expect(await m.rapporter({ steps: 6_500 })).toMatchObject({ kind: 'recorded' });
-    expect(m.vers(SANG).at(-1)).toEqual(mis(SANG, { ...ETAT, steps: 6_500, updatedAt: '2026-12-04T14:15:00.000Z' }));
+    expect(await m.rapporter({ steps: 6_500 })).toMatchObject({ kind: 'recorded', record: { steps: 6_500 } });
+    expect(m.vers(SANG)).toHaveLength(1);
   });
-
   it('au repos, scellé : aucune clé ne porte l\'identifiant du compte, aucune valeur les pas en clair', async () => {
     process.env.SECRETS_AT_REST_KEY = KEY;
     const m = monde();
@@ -261,7 +260,7 @@ describe('le rattrapage', () => {
     await m.rapporter();
     m.avancer(Date.parse('2026-12-04T23:20:00.000Z') - T0);
     expect(await m.rapporter({ day: '2026-12-05', steps: 120, distanceMeters: 90 })).toMatchObject({ kind: 'recorded' });
-    expect(m.vers(SANG).at(-1)).toEqual(mis(SANG, { userId: PERSONNE, day: '2026-12-05', steps: 100, distanceMeters: 100, updatedAt: '2026-12-04T23:20:00.000Z', expiresAt: '2026-12-06T01:00:00.000Z' }));
+    expect(m.vers(SANG).at(-1)).toEqual(mis(SANG, { userId: PERSONNE, day: '2026-12-05', steps: 100, distanceMeters: 100, updatedAt: '2026-12-04T23:00:00.000Z', expiresAt: '2026-12-06T01:00:00.000Z' }));
   });
 });
 
@@ -299,5 +298,40 @@ describe('les sorties branchées sur le relais', () => {
     m.changerRole(ADMIN, 'USER');
     await revokeTeamSharesOf(m.deps.prisma as never, { userId: ADMIN, now: new Date(T0), activity: m.deps });
     expect(m.vers(ADMIN).at(-1)).toEqual(efface(ADMIN));
+  });
+});
+
+describe('la publication grossière (audit #18750, constat 1)', () => {
+  it('dans les 2 h, rien de neuf ne part ; le premier rapport après la fenêtre publie la dernière valeur rangée, datée à l\'heure', async () => {
+    const m = monde();
+    await m.rapporter();
+    m.avancer(30 * MIN);
+    await m.rapporter({ steps: 7_050, distanceMeters: 5_010 });
+    m.avancer(60 * MIN);
+    await m.rapporter({ steps: 7_380, distanceMeters: 5_300 });
+    expect(m.vers(SANG)).toEqual([mis(SANG)]);
+    m.avancer(30 * MIN);
+    expect(await m.rapporter({ steps: 7_300 })).toMatchObject({ kind: 'unchanged' });
+    expect(m.vers(SANG).at(-1)).toEqual(mis(SANG, { ...ETAT, steps: 7_300, distanceMeters: 5_300, updatedAt: '2026-12-04T16:00:00.000Z' }));
+    expect(m.vers(SANG_2).at(-1)).toEqual(mis(SANG_2, { ...ETAT, steps: 7_300, distanceMeters: 5_300, updatedAt: '2026-12-04T16:00:00.000Z' }));
+  });
+
+  it('le rattrapage sert la valeur PUBLIÉE, jamais la rangée', async () => {
+    const m = monde();
+    await m.rapporter();
+    m.avancer(20 * MIN);
+    await m.rapporter({ steps: 8_000 });
+    expect(await activitySnapshotFor(m.deps, SANG)).toEqual({ items: [ETAT] });
+  });
+
+  it('un lecteur qui arrive reçoit tout de suite la valeur publiée — pas la rangée', async () => {
+    const m = monde();
+    await m.rapporter();
+    m.avancer(20 * MIN);
+    await m.rapporter({ steps: 8_000 });
+    m.partager(SANG_EXCLU, true);
+    await refreshActivityBetween(m.deps, { userA: PERSONNE, userB: SANG_EXCLU });
+    expect(m.vers(SANG_EXCLU)).toEqual([mis(SANG_EXCLU)]);
+    expect(await activitySnapshotFor(m.deps, SANG_EXCLU)).toEqual({ items: [ETAT] });
   });
 });

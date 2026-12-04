@@ -4,7 +4,7 @@
  * écrit ici : tout vient de `ActivityConfig`.
  */
 import { ACTIVITY_CONFIG, ACTIVITY_CONSENT_VERSION, type ActivityConfig, type ActivityReport, type ActivityState } from '../types/activity.js';
-import { timeZoneOffsetMinutes } from './local-time.js';
+import { canonicalTimeZone, timeZoneOffsetMinutes } from './local-time.js';
 
 /** L'état d'UN émetteur, rangé côté serveur : la valeur ARRONDIE du jour seulement, jamais une heure par heure. */
 export type ActivityRecord = {
@@ -22,6 +22,7 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const toIso = (value: number): string => new Date(value).toISOString();
 const floorMinute = (value: number): string => toIso(Math.floor(value / MINUTE_MS) * MINUTE_MS);
+const floorHour = (value: number): string => toIso(Math.floor(value / HOUR_MS) * HOUR_MS);
 
 /** Le jour calendaire (`YYYY-MM-DD`) dans ce fuseau, à cet instant. */
 export const localDayOf = (timeZone: string, at: number): string => {
@@ -58,7 +59,7 @@ export const activityEndsAt = (record: ActivityRecord, config: ActivityConfig = 
 export const isActivityLive = (record: ActivityRecord | null, now: number, config: ActivityConfig = ACTIVITY_CONFIG): record is ActivityRecord =>
   record !== null && now < activityEndsAt(record, config);
 
-/** L'état servi : le dernier changement TRONQUÉ à la minute, la fin de service à la minute inférieure ; `null` une fois expiré. */
+/** L'état servi : le dernier changement TRONQUÉ à l'HEURE, la fin de service à la minute inférieure ; `null` une fois expiré. */
 export const servedActivity = (userId: string, record: ActivityRecord | null, now: number, config: ActivityConfig = ACTIVITY_CONFIG): ActivityState | null => {
   if (!isActivityLive(record, now, config)) return null;
   return {
@@ -66,9 +67,26 @@ export const servedActivity = (userId: string, record: ActivityRecord | null, no
     day: record.day,
     steps: record.steps,
     ...(record.distanceMeters === null ? {} : { distanceMeters: record.distanceMeters }),
-    updatedAt: floorMinute(Date.parse(record.changedAt)),
+    updatedAt: floorHour(Date.parse(record.changedAt)),
     expiresAt: floorMinute(activityEndsAt(record, config)),
   };
+};
+
+/**
+ * Ce qu'un lecteur reçoit : la valeur PUBLIÉE (jamais la rangée), qui ne vit pas plus longtemps que la
+ * valeur rangée dont elle vient.
+ */
+export const servedPublishedActivity = (
+  userId: string,
+  params: { readonly published: ActivityRecord; readonly stored: ActivityRecord },
+  now: number,
+  config: ActivityConfig = ACTIVITY_CONFIG,
+): ActivityState | null => {
+  if (!isActivityLive(params.stored, now, config)) return null;
+  const state = servedActivity(userId, params.published, now, config);
+  if (state === null) return null;
+  const endsAt = Math.min(activityEndsAt(params.published, config), activityEndsAt(params.stored, config));
+  return { ...state, expiresAt: floorMinute(endsAt) };
 };
 
 export const roundActivitySteps = (steps: number, config: ActivityConfig = ACTIVITY_CONFIG): number =>
@@ -77,18 +95,21 @@ export const roundActivitySteps = (steps: number, config: ActivityConfig = ACTIV
 export const roundActivityDistance = (meters: number, config: ActivityConfig = ACTIVITY_CONFIG): number =>
   Math.round(meters / config.distanceGranularityMeters) * config.distanceGranularityMeters;
 
+/** Un même jour calendaire dans deux fuseaux, ce sont deux journées : le maximum de l'une ne passe jamais dans l'autre. */
+const sameTimeZone = (a: string, b: string): boolean => (canonicalTimeZone(a) ?? a) === (canonicalTimeZone(b) ?? b);
+
 const larger = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.max(a, b));
 
 /**
  * Un rapport de plus, sur l'état VIVANT rangé (ou `null`). Arrondi d'abord : rien de plus précis n'est gardé.
  * Dans la journée, la valeur ne redescend pas (deux appareils, un rapport hors d'ordre) ; une valeur arrondie
  * identique ne change rien (`kept`, rien n'est émis) ; un rapport d'un jour antérieur est ignoré ; un jour
- * suivant remplace.
+ * suivant remplace, et un AUTRE fuseau aussi (un voyage : sa journée n'hérite pas du maximum de l'autre).
  */
 export const activityStep = (previous: ActivityRecord | null, report: ActivityReport, at: string, config: ActivityConfig = ACTIVITY_CONFIG): ActivityStep => {
   const steps = roundActivitySteps(report.steps, config);
   const distanceMeters = report.distanceMeters === undefined ? null : roundActivityDistance(report.distanceMeters, config);
-  if (previous === null || previous.day < report.day) return { kind: 'changed', record: { day: report.day, steps, distanceMeters, timeZone: report.timezone, changedAt: at } };
+  if (previous === null || previous.day < report.day || !sameTimeZone(previous.timeZone, report.timezone)) return { kind: 'changed', record: { day: report.day, steps, distanceMeters, timeZone: report.timezone, changedAt: at } };
   if (previous.day > report.day) return { kind: 'kept' };
   const next = { steps: Math.max(previous.steps, steps), distanceMeters: larger(previous.distanceMeters, distanceMeters) };
   if (next.steps === previous.steps && next.distanceMeters === previous.distanceMeters) return { kind: 'kept' };
@@ -97,3 +118,18 @@ export const activityStep = (previous: ActivityRecord | null, report: ActivityRe
 
 export const isActivityConsentCurrent = (consent: { readonly consentedAt: Date | string | null | undefined; readonly version: string | null | undefined }): boolean =>
   Boolean(consent.consentedAt) && consent.version === ACTIVITY_CONSENT_VERSION;
+
+export type ActivityPublication = { readonly kind: 'published'; readonly published: ActivityRecord } | { readonly kind: 'held' };
+
+/**
+ * La valeur SERVIE suit la valeur rangée à une cadence grossière (audit #18750) : le premier état du jour
+ * (ou d'un autre fuseau) se publie tout de suite ; ensuite, une valeur rangée différente ne se publie
+ * qu'une fois `publishEveryMinutes` écoulées depuis la dernière publication, au premier rapport qui suit —
+ * sans minuterie. Le `changedAt` publié est l'instant de la publication.
+ */
+export const activityPublication = (published: ActivityRecord | null, record: ActivityRecord, now: number, config: ActivityConfig = ACTIVITY_CONFIG): ActivityPublication => {
+  const fresh: ActivityPublication = { kind: 'published', published: { ...record, changedAt: toIso(now) } };
+  if (published === null || published.day !== record.day || !sameTimeZone(published.timeZone, record.timeZone)) return fresh;
+  if (published.steps === record.steps && published.distanceMeters === record.distanceMeters) return { kind: 'held' };
+  return now - Date.parse(published.changedAt) >= config.publishEveryMinutes * MINUTE_MS ? fresh : { kind: 'held' };
+};
