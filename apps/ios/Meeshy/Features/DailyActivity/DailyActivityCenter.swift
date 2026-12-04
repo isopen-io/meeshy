@@ -113,13 +113,17 @@ final class DailyActivityCenter {
     func consentChanged(_ settings: DailyActivityConsentSettings) {
         let generation = accountGeneration
         lane.submit { [weak self] in
-            guard let self, generation == self.accountGeneration else { return }
-            let granted = settings.isConsented && self.consent?.isConsented != true
-            self.apply(consent: settings)
-            guard granted else { return }
-            await self.pedometer.requestAuthorization()
-            await self.remind()
+            await self?.applyConsentChange(settings, generation: generation)
         }
+    }
+
+    private func applyConsentChange(_ settings: DailyActivityConsentSettings, generation: Int) async {
+        guard generation == accountGeneration else { return }
+        let granted = settings.isConsented && consent?.isConsented != true
+        apply(consent: settings)
+        guard granted else { return }
+        await pedometer.requestAuthorization()
+        await remind()
     }
 
     /// Le retour au premier plan, la socket accrochée et le battement : lire les pas du jour et envoyer ce qui a changé.
