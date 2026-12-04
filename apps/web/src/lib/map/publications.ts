@@ -140,3 +140,10 @@ export const publicationsNearestFirst = (publications: readonly MapPublication[]
 const PUBLICATION_PATH: Readonly<Record<PublicationKind, string>> = { POST: '/post/', REEL: '/reel/', STORY: '/story/' };
 
 export const publicationHref = (publication: Pick<MapPublication, 'id' | 'kind'>): string => `${PUBLICATION_PATH[publication.kind]}${encodeURIComponent(publication.id)}`;
+
+/** « 110 m », « 2,3 km », « 23 km » : la distance d'une ligne de la liste, dans la langue de l'interface. */
+export function formatDistance(language: string, meters: number): string {
+  if (meters < 1_000) return new Intl.NumberFormat(language, { style: 'unit', unit: 'meter', maximumFractionDigits: 0 }).format(Math.max(10, Math.round(meters / 10) * 10));
+  const km = meters / 1_000;
+  return new Intl.NumberFormat(language, { style: 'unit', unit: 'kilometer', maximumFractionDigits: km < 10 ? 1 : 0 }).format(km);
+}

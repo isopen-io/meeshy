@@ -8,3 +8,12 @@
 export const MAP_PERSON_PARAM = 'person';
 
 export const mapHrefOf = (personId: string): string => `/positions?${MAP_PERSON_PARAM}=${encodeURIComponent(personId)}`;
+
+/**
+ * **LA CARTE OUVERTE SUR MOI, LA FEUILLE DE PARTAGE OUVERTE** (#21567, iso `UnifiedMapOpening.sharing`) —
+ * `/positions?share=1`, l'adresse de « Ma position » depuis mon profil : la carte centrée sur moi quand le
+ * navigateur connaît ma position, et la feuille de partage d'entrée.
+ */
+export const MAP_SHARING_PARAM = 'share';
+
+export const mapSharingHref = (): string => `/positions?${MAP_SHARING_PARAM}=1`;

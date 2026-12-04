@@ -87,6 +87,10 @@ export type SharedLocationsMapViewProps = {
   /** La liste rangée par l'hôte (#19888) ; sans `onToggleList`, elle reste ouverte et ne se range pas. */
   readonly listFolded?: boolean;
   readonly onToggleList?: () => void;
+  /** Ce qui se peint SOUS les personnes (#21566) : la densité et les épingles des publications. */
+  readonly layers?: ReactNode;
+  /** Ce qui se pose PAR-DESSUS les personnes (#21568) : ma position. */
+  readonly overlays?: ReactNode;
 };
 
 /** Ce qu'une épingle demande au talkie de l'hôte : parler à quelqu'un, se taire. `schedule` : le minuteur du seuil. */
@@ -312,7 +316,7 @@ function Row({ userId, text, language, client }: { readonly userId: string; read
   );
 }
 
-export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null, client = appQueryClient, talkie, listFolded = false, onToggleList }: SharedLocationsMapViewProps) {
+export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null, client = appQueryClient, talkie, listFolded = false, onToggleList, layers = null, overlays = null }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
   const listId = useId();
   const folded = onToggleList !== undefined && listFolded;
@@ -389,9 +393,11 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
             style={{ left: tile.left, top: tile.top }}
           />
         ))}
+        {layers}
         {rows.map(({ location, person, text }) => (
           <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} />
         ))}
+        {overlays}
         <div className="absolute right-2 top-2 grid gap-2" onPointerDown={keepsItsTouch}>
           {zoomButton(1, 'positions.zoomIn', '+')}
           {zoomButton(-1, 'positions.zoomOut', '−')}

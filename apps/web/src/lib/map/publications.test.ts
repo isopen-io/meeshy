@@ -8,6 +8,7 @@ import {
   densityPeak,
   diffusionStops,
   DENSITY_REACH_IN_CELLS,
+  formatDistance,
   loadsPublications,
   publicationHref,
   publicationsNearestFirst,
@@ -92,7 +93,7 @@ describe('le dégradé diffus d’une zone', () => {
   });
 
   test('une cellule sous le seuil (sans types) se peint en gris neutre', () => {
-    const paint = densityPaint({ cellLat: 1, cellLng: 2, count: 1 }, 10);
+    const paint = densityPaint({ cellLat: 1, cellLng: 2, count: 1 }, 10)!;
     expect(paint).toEqual({ kind: 'neutral' });
     expect(densityHaloBackground(paint)).toContain('var(--map-publication-neutral)');
     expect(densityHaloBackground(paint)).not.toContain('--map-publication-post');
@@ -105,8 +106,8 @@ describe('le dégradé diffus d’une zone', () => {
     ];
     const peak = densityPeak(cells);
     expect(peak).toBe(10);
-    const full = densityPaint(cells[0]!, peak);
-    const half = densityPaint(cells[1]!, peak);
+    const full = densityPaint(cells[0]!, peak)!;
+    const half = densityPaint(cells[1]!, peak)!;
     expect(full).toEqual({ kind: 'typed', shares: { POST: 1, REEL: 0, STORY: 0 }, intensity: 1 });
     expect(half).toEqual({ kind: 'typed', shares: { POST: 0.5, REEL: 0.5, STORY: 0 }, intensity: 0.4 });
     expect(densityHaloBackground(full)).toContain('var(--map-publication-post)');
@@ -127,5 +128,13 @@ describe('la liste des publications du cadre', () => {
     expect(publicationHref(publication('a', 0, 0, 'REEL'))).toBe('/reel/a');
     expect(publicationHref(publication('b', 0, 0, 'STORY'))).toBe('/story/b');
     expect(publicationHref(publication('c', 0, 0, 'POST'))).toBe('/post/c');
+  });
+});
+
+describe('la distance d’une ligne', () => {
+  test('en mètres sous le kilomètre, arrondie à la dizaine ; en kilomètres au-delà', () => {
+    expect(formatDistance('en', 114)).toBe('110 m');
+    expect(formatDistance('en', 2_340)).toBe('2.3 km');
+    expect(formatDistance('en', 23_400)).toBe('23 km');
   });
 });
