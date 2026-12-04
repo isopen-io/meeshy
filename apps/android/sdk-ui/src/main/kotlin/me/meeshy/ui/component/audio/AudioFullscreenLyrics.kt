@@ -1,8 +1,11 @@
 package me.meeshy.ui.component.audio
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,9 +52,14 @@ import me.meeshy.sdk.model.fullscreen.AudioFullscreenTranscriptLaw.Haptic
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenTranscriptLaw.Kind
 import me.meeshy.sdk.model.playback.AudioPlaybackState
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyAdaptiveColors
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -155,6 +163,7 @@ private fun AudioFullscreenTranscriptEmpty(kind: Kind, accent: Color, onDevice: 
     val running = kind == Kind.IN_FLIGHT
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = rememberMeeshyHaptics()
+    val reduce = LocalReduceMotion.current
     val localLabel = stringResource(R.string.audio_fullscreen_transcription_local)
     val serverLabel = stringResource(R.string.audio_fullscreen_transcription_server)
     Column(
@@ -178,9 +187,12 @@ private fun AudioFullscreenTranscriptEmpty(kind: Kind, accent: Color, onDevice: 
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .defaultMinSize(minHeight = FullscreenChromeDimens.tapTarget)
+                    .pressable()
                     .clip(CircleShape)
                     .background(accent)
                     .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
                         enabled = !running,
                         role = Role.Button,
                         onClickLabel = localLabel,
@@ -204,10 +216,17 @@ private fun AudioFullscreenTranscriptEmpty(kind: Kind, accent: Color, onDevice: 
                         )
                     },
             ) {
-                if (running) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
-                } else {
-                    Icon(MeeshyIcons.WaveformMic, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                AnimatedContent(
+                    targetState = running,
+                    transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+                    contentAlignment = Alignment.Center,
+                    label = "audioFullscreenTranscribeGlyph",
+                ) { busy ->
+                    if (busy) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Icon(MeeshyIcons.WaveformMic, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    }
                 }
                 Text(
                     text = stringResource(R.string.audio_fullscreen_transcription_action),

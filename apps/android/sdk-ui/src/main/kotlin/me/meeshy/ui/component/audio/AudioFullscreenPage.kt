@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -192,10 +193,12 @@ internal fun AudioFullscreenTopBar(
             tone = FullscreenChromeTone.Adaptive,
             leading = {
                 if (pageCount > 1) {
+                    val position = stringResource(R.string.viewer_position, pageIndex + 1, pageCount)
                     Text(
-                        text = "${pageIndex + 1} / $pageCount",
+                        text = stringResource(R.string.audio_fullscreen_page_counter, pageIndex + 1, pageCount),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MeeshyTheme.tokens.textSecondary,
+                        modifier = Modifier.semantics { contentDescription = position },
                     )
                 }
             },

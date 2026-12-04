@@ -1,12 +1,12 @@
 package me.meeshy.ui.component.audio
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,13 +43,15 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * **Le bloc de transcription sous l'onde** : change d'état en fondu — le squelette devient le texte sans saut ni action de
- * l'utilisateur (ressort 0,4 / 0,85, iOS `springDefault` du bloc). Chaque état est fourni par l'hôte ; [kind] vient de la loi
+ * l'utilisateur (ressort `rise`, 0,36 / 0,86). Chaque état est fourni par l'hôte ; [kind] vient de la loi
  * pure [AudioTranscriptionBlock].
  */
 @Composable
@@ -63,12 +65,10 @@ internal fun AudioTranscriptionSlot(
     AnimatedContent(
         targetState = kind,
         transitionSpec = {
-            if (reduceMotion) {
-                fadeIn(tween(REDUCED_FADE_MILLIS)) togetherWith fadeOut(tween(REDUCED_FADE_MILLIS))
-            } else {
-                fadeIn(spring(dampingRatio = BLOCK_DAMPING, stiffness = MeeshyMotion.stiffnessForResponse(BLOCK_RESPONSE))) togetherWith
-                    fadeOut(spring(dampingRatio = BLOCK_DAMPING, stiffness = MeeshyMotion.stiffnessForResponse(BLOCK_RESPONSE)))
-            }
+            meeshyContentTransform(
+                reduceMotion,
+                fadeIn(MeeshyMotion.springFor(BLOCK_RESPONSE, BLOCK_DAMPING)) togetherWith fadeOut(MeeshyMotion.springFor(BLOCK_RESPONSE, BLOCK_DAMPING)),
+            )
         },
         label = "audioTranscriptionBlock",
     ) { state ->
@@ -117,12 +117,15 @@ private fun CardTranscription(
 ) {
     val truncates = TranscriptionKaraokeResolver.exceedsCardLimit(segments)
     var expanded by remember(segments) { mutableStateOf(false) }
-    Column(modifier) {
+    val reduceMotion = LocalReduceMotion.current
+    Column(modifier.then(if (reduceMotion) Modifier else Modifier.animateContentSize(MeeshyMotion.springFor(UNFOLD_RESPONSE, UNFOLD_DAMPING)))) {
         val shown = if (truncates && !expanded) TranscriptionKaraokeResolver.cardSegments(segments) else segments
         cardText(shown, expanded || !truncates)
         if (truncates) {
             SeeMoreButton(
-                label = stringResource(R.string.media_audio_transcription_see_more),
+                label = stringResource(
+                    if (expanded) R.string.media_audio_transcription_see_less else R.string.media_audio_transcription_see_more,
+                ),
                 description = stringResource(if (expanded) R.string.audio_transcription_collapse_a11y else R.string.audio_transcription_expand_a11y),
                 icon = if (expanded) MeeshyIcons.ChevronUp else MeeshyIcons.ChevronDown,
                 ink = ink,
@@ -190,8 +193,9 @@ private fun SeeMoreButton(label: String, description: String, icon: androidx.com
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pressable()
             .clip(RoundedCornerShape(MeeshyRadius.sm))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(vertical = MeeshySpacing.xsPlus),
         verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +209,8 @@ private fun SeeMoreButton(label: String, description: String, icon: androidx.com
 /** Habillage typographique de la transcription à plat : guillemets français, espaces insécables (iOS `flatTranscriptionQuote`). */
 public fun flatTranscriptionQuote(text: String): String = "« $text »"
 
-private const val BLOCK_RESPONSE = 0.4f
-private const val BLOCK_DAMPING = 0.85f
-private const val REDUCED_FADE_MILLIS = 150
+private const val BLOCK_RESPONSE = 0.36f
+private const val BLOCK_DAMPING = 0.86f
+private const val UNFOLD_RESPONSE = 0.3f
+private const val UNFOLD_DAMPING = 0.8f
 private const val QUOTE_ALPHA = 0.6f
