@@ -46,7 +46,7 @@ struct ProfileRelationPillView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel([OurCircleCopy.scaleLabel, CircleLevelNames.title(of: level)].joined(separator: ", "))
                 .accessibilityIdentifier("profile.header.circle")
-                .transition(.opacity)
+                .meeshyPopTransition(anchor: .leading)
             }
         }
         .meeshyMotion(.morph, value: viewModel.shownLevel)
