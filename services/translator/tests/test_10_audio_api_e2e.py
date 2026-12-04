@@ -418,20 +418,11 @@ async def test_audio_stats_endpoint(test_client):
     if not FASTAPI_AVAILABLE:
         pytest.skip("FastAPI not available")
 
-    # Note: The /audio/{filename} pattern may catch /audio/stats
-    # The actual stats endpoint may be at a different path or require route reordering
-    # For now, we test that a file-not-found is returned for "stats" as filename
     response = test_client.get("/v1/audio/stats")
 
-    # Accept either 200 (stats endpoint works) or 404 (caught by file route)
-    if response.status_code == 200:
-        data = response.json()
-        assert "transcription" in data or "service" in data
-        logger.info(f"Stats response: {data}")
-    else:
-        # Route ordering issue - /audio/{filename} catches stats
-        logger.info(f"Stats endpoint returned {response.status_code} - route ordering may need adjustment")
-        assert response.status_code in [200, 404]
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"transcription", "voice_clone", "tts", "pipeline"}
 
 
 @pytest.mark.asyncio

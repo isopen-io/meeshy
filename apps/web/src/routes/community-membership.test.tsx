@@ -1,8 +1,11 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CommunityMembershipAction } from './community-membership';
 
@@ -12,7 +15,7 @@ import { CommunityMembershipAction } from './community-membership';
  */
 
 const noop = () => undefined;
-const base = { pending: false, online: true, failure: null, onJoin: noop, onLeave: noop } as const;
+const base = { pending: false, online: true, failure: null, community: { isPrivate: true }, onJoin: noop, onLeave: noop } as const;
 
 describe('CommunityMembershipAction', () => {
   beforeAll(async () => {
@@ -99,5 +102,60 @@ describe('CommunityMembershipAction', () => {
     const en = renderToStaticMarkup(<CommunityMembershipAction language="en" action="declined" retryAt="2026-11-26T12:00:00.000Z" {...base} />);
     expect(en).toContain('Request declined');
     expect(en).toContain('November 26');
+  });
+});
+
+/**
+ * LE DÉPART DIT CE QUE LE SERVEUR FAIT (#18139) — `POST /communities/:id/leave`
+ * ne fait sortir des salons que d'une communauté qui les garde (privée ou
+ * désactivée, `communityGuardsItsSalons`). Quitter une communauté publique garde
+ * ses conversations : la confirmation ne peut pas annoncer leur perte.
+ */
+describe('CommunityMembershipAction — la confirmation de départ', () => {
+  let mounted: { readonly container: HTMLDivElement; readonly root: Root } | null = null;
+
+  beforeAll(async () => {
+    ensureHappyDomRegistered();
+    await loadInterfaceCatalog('fr');
+    await loadCommunityMembershipCatalog('fr');
+  });
+
+  afterEach(() => {
+    const current = mounted;
+    mounted = null;
+    if (current === null) return;
+    act(() => current.root.unmount());
+    current.container.remove();
+  });
+
+  afterAll(async () => {
+    await releaseHappyDomIfRegistered();
+  });
+
+  const confirmationOf = async (community: { readonly isPrivate: boolean }): Promise<string> => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mounted = { container, root };
+    await act(async () => {
+      root.render(<CommunityMembershipAction language="fr" action="leave" {...base} community={community} />);
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-community-leave]')?.click();
+    });
+    return (document.querySelector('[data-confirm-dialog="community-leave"]')?.textContent ?? '').replace(/\s+/gu, ' ');
+  };
+
+  test('une communauté publique : on cesse d’être membre, les conversations rejointes restent', async () => {
+    const text = await confirmationOf({ isPrivate: false });
+    expect(text).toContain('Vos conversations de cette communauté');
+    expect(text).toContain('restent dans votre liste');
+    expect(text).not.toContain('ne pourrez plus accéder');
+  });
+
+  test('une communauté privée : on perd l’accès à ses conversations', async () => {
+    const text = await confirmationOf({ isPrivate: true });
+    expect(text).toContain('Vous ne pourrez plus accéder aux conversations de cette communauté.');
+    expect(text).not.toContain('restent dans votre liste');
   });
 });

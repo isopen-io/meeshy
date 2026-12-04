@@ -13,10 +13,16 @@ final class ProfileActionsHierarchyTests: XCTestCase {
         ])
     }
 
-    func test_card_readsSendCopyQR_thenNews_thenOurCircle() {
+    func test_card_readsSendShareCopyQR_thenNews_thenOurCircle() {
         XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: true), [
-            .sendProfile, .copyLink, .qr, .part(.newsNotify), .part(.circle),
+            .sendProfile, .shareOutside, .copyLink, .qr, .part(.newsNotify), .part(.circle),
         ])
+    }
+
+    /// Aucune rangée de « Sa fiche » ne se répète.
+    func test_card_rows_areUnique() {
+        let rows = ProfileActionsCardRow.rows(hasLink: true, hasParts: true)
+        XCTAssertEqual(Set(rows).count, rows.count)
     }
 
     func test_card_withoutAHandle_keepsOnlyWhatTheAppReads() {
@@ -24,7 +30,7 @@ final class ProfileActionsHierarchyTests: XCTestCase {
     }
 
     func test_card_withoutTheApp_keepsTheLinkRows() {
-        XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: false), [.sendProfile, .copyLink, .qr])
+        XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: false), [.sendProfile, .shareOutside, .copyLink, .qr])
         XCTAssertTrue(ProfileActionsCardRow.rows(hasLink: false, hasParts: false).isEmpty)
     }
 

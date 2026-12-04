@@ -44,6 +44,9 @@ Routes CRUD principales pour les communautés.
 - `POST /communities/:id/conversations/:conversationId` - Rattacher une conversation : administrateur ACTIF (ou créateur) de la cible, et de la source si elle en a une
 - `POST /conversations` avec `communityId` (route des conversations) - Créer un salon de la communauté : communauté active (sinon 404), appelant membre ACTIF ou créateur. Ses participants qui ne sont pas membres actifs y ENTRENT sous la loi de `…/invite` (#16639, `services/conversations/communityMembershipSync.ts`) : communauté privée ⇒ créateur, administrateur ou modérateur seulement (403 `COMMUNITY_INVITE_FORBIDDEN`), compte vivant et sans blocage (404), ligne d'un retiré réactivée en `member`. Le refus tombe AVANT la création : rien n'est écrit. Différence assumée avec `…/invite` : le créateur de la communauté sans ligne active (il ne peut ni partir ni être retiré) y revient `admin`.
 
+### membership.ts + mine-faces.ts — « Mes communautés »
+- `GET /communities/mine` (`?role=admin,moderator,member`) - Mes communautés actives. Chaque ligne sert, en plus de son identité et de `joinLinkPaused`, `isActive`, `createdAt` (le décodeur du billet iOS les exige) et `memberCount` (effectif ACTIF, lu pour toute la page par un seul `groupBy`). Une ligne que le lecteur ANIME (admin, modérateur) sert aussi `memberPreviews` : au plus trois visages `{ id, name, avatar }`, les membres actifs les plus récents — ni présence, ni pseudo distinct, ni rôle, ni coordonnée ; un simple membre n'en reçoit aucun et la route ne les lit pas (#19497, `mine-faces.ts`).
+
 ### search.ts
 Routes de recherche publique:
 - `GET /communities/search` - Recherche de communautés publiques

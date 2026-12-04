@@ -56,7 +56,7 @@ struct ConversationLockSheet: View {
                 Text(error)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(MeeshyColors.error)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .meeshyPopTransition(scale: 0.9)
             }
             numpad
             Spacer()

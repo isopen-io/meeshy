@@ -4,7 +4,9 @@
  * peut montrer l'état « Actif » de l'intendant que si la liste le sert.
  *
  * Seul l'ÉTAT part (`joinLinkPaused`) : l'instant de la pause reste réservé au
- * détail d'un intendant (#19661), et rien d'autre de la communauté ne s'ajoute.
+ * détail d'un intendant (#19661). Ce que le billet ajoute depuis (#19497 :
+ * effectif, état, date, visages d'un intendant) est gardé par
+ * `mine-faces-19497.test.ts`.
  *
  * @jest-environment node
  */
@@ -40,7 +42,7 @@ const membership = (id: string, role: string, joinLinkPausedAt: Date | null | un
 
 function makePrisma(rows: readonly unknown[]) {
   return {
-    communityMember: { findMany: jest.fn<any>().mockResolvedValue(rows) },
+    communityMember: { findMany: jest.fn<any>().mockResolvedValue(rows), groupBy: jest.fn<any>().mockResolvedValue([]) },
   } as any;
 }
 
@@ -75,11 +77,11 @@ describe('GET /communities/mine — état du lien d’entrée (#20255)', () => {
     ]);
   });
 
-  it('ne sert jamais l’instant de la pause, ni rien d’autre à côté', async () => {
-    const app = await build(makePrisma([membership('a', 'admin', PAUSED_AT)]));
+  it('ne sert jamais l’instant de la pause, ni rien d’autre à côté que le billet du lien (#19497)', async () => {
+    const app = await build(makePrisma([membership('a', 'member', PAUSED_AT)]));
     const res = await app.inject({ method: 'GET', url: '/communities/mine' });
     const [row] = res.json().data as Array<Record<string, unknown>>;
-    expect(Object.keys(row).sort()).toEqual(['avatar', 'id', 'identifier', 'isPrivate', 'joinLinkPaused', 'name', 'role']);
+    expect(Object.keys(row).sort()).toEqual(['avatar', 'id', 'identifier', 'isPrivate', 'joinLinkPaused', 'memberCount', 'name', 'role']);
     expect(JSON.stringify(res.json())).not.toContain('2026-11-20');
   });
 

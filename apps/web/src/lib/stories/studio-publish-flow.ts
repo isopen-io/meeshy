@@ -3,6 +3,7 @@ import type { ApiResult } from '@/lib/api/http';
 import { publishStory, type PublishStoryResult } from '@/lib/api/stories-publish';
 
 import type { ChoosableAudience } from './publication-audience';
+import { communityPublicationFields } from './publication-community';
 import { publicationFingerprint, type PublicationKeyring } from './publication-mutation-key';
 import type { PublicationKind } from './publication-kind';
 import { studioFailureKey, type StudioFailureKey } from './studio-page';
@@ -130,6 +131,8 @@ export function publishStudioPlan(params: {
   readonly alsoAsReel?: boolean;
   /** « Désactiver les commentaires » (#16541) — la clé ne part que cochée. */
   readonly commentsDisabled?: boolean;
+  /** La communauté où l'on publie (#21454, `communityPublicationFields`). */
+  readonly communityId?: string | null;
   readonly onPublished?: (event: StudioPublishedEvent) => void;
   readonly signal?: AbortSignal;
   /** L'ANNULATION de l'auteur (#10316) — la seule qui coupe une requête EN
@@ -155,7 +158,9 @@ export function publishStudioPlan(params: {
         // **RIEN CHOISI ⇒ LA CLÉ EST ABSENTE** (loi 1, D-111/D-115) : le
         // défaut reste une règle SERVEUR (`core.ts:421`) — jamais un défaut
         // recopié ici.
-        ...(params.visibility !== null ? { visibility: params.visibility } : {}),
+        // Publier DANS une communauté (#21454) y ajoute `communityId` et, faute
+        // de choix, l'audience de la communauté.
+        ...communityPublicationFields({ kind: params.kind, communityId: params.communityId ?? null, visibility: params.visibility }),
         // Le corps porte AUSSI une langue : un post dont seul le corps est
         // écrit la déclare, comme un post dont la scène porte du texte.
         ...(publication.hasText || content !== undefined ? { originalLanguage: params.language } : {}),

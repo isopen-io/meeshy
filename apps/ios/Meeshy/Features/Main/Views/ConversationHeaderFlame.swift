@@ -385,7 +385,7 @@ struct HeaderFlameDecoration: ViewModifier {
                                 .fixedSize()
                                 .padding(.top, Self.gapUnderAvatar)
                         }
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                        .meeshyPopTransition(scale: 0.4)
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.75), value: shown != nil)

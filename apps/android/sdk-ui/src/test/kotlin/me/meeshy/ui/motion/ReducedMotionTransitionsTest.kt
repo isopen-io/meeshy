@@ -11,6 +11,8 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.accessibility.MotionSpecs
 import me.meeshy.sdk.model.call.CallChromeStow
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionRecipe
+import me.meeshy.ui.theme.MeeshyMotionToken
 import org.junit.Test
 
 class ReducedMotionTransitionsTest {
@@ -62,5 +64,30 @@ class ReducedMotionTransitionsTest {
     fun `le zoom garde son propre fondu de 120 ms`() {
         assertThat(meeshyZoomEnter(reduce = true)).isEqualTo(fadeIn(tween(120)))
         assertThat(meeshyZoomExit(reduce = true)).isEqualTo(fadeOut(tween(120)))
+    }
+
+    @Test
+    fun `le rebond entre sur le ressort morph qui depasse et sort sur rise, plus sec`() {
+        val morph = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Morph, reduce = false)
+        val rise = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Rise, reduce = false)
+        assertThat(requireNotNull(morph.damping)).isLessThan(0.8f)
+        assertThat(requireNotNull(rise.damping)).isGreaterThan(requireNotNull(morph.damping))
+        val morphSpring = MeeshyMotion.springFor<Float>(requireNotNull(morph.response), requireNotNull(morph.damping))
+        val riseSpring = MeeshyMotion.springFor<Float>(requireNotNull(rise.response), requireNotNull(rise.damping))
+        assertThat(meeshyPopIn(reduce = false))
+            .isEqualTo(scaleIn(morphSpring, MEESHY_POP_SCALE) + fadeIn(riseSpring))
+        assertThat(meeshyPopOut(reduce = false))
+            .isEqualTo(scaleOut(riseSpring, MEESHY_POP_SCALE) + fadeOut(riseSpring))
+    }
+
+    @Test
+    fun `sous reduction le rebond devient le fondu court`() {
+        assertThat(meeshyPopIn(reduce = true)).isEqualTo(meeshyReducedFadeIn())
+        assertThat(meeshyPopOut(reduce = true)).isEqualTo(meeshyReducedFadeOut())
+    }
+
+    @Test
+    fun `le rebond part de la meme echelle qu'iOS`() {
+        assertThat(MEESHY_POP_SCALE).isEqualTo(0.86f)
     }
 }
