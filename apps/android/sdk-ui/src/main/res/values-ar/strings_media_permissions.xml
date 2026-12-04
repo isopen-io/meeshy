@@ -29,4 +29,5 @@
     <string name="media_permission_contacts_denied_title">تم رفض الوصول إلى جهات الاتصال</string>
     <string name="media_permission_contacts_denied_body">للعثور على أصدقائك الموجودين على Meeshy، فعّل «جهات الاتصال» لتطبيق Meeshy من الإعدادات &gt; الأذونات.</string>
     <string name="media_permission_contacts_denied_message">تم رفض جهات الاتصال — اسمح بها من الإعدادات</string>
+    <string name="media_permission_activity_rationale_body">يحسب Meeshy خطواتك ويقرأ تنقّلك من أجل دمك، إذا فعّلت ذلك.</string>
 </resources>

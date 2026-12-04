@@ -61,6 +61,7 @@ class PushMessageDispatcherTest {
                 foreground = { false },
             ),
             fallHandler = me.meeshy.app.fall.FallPushHandler({}) { false },
+            circleSignalHandler = me.meeshy.app.unwell.CircleSignalPushHandler({}) { false },
             messagePresenter = messagePresenter,
             freshness = freshness,
             observers = observers,

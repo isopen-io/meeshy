@@ -78,6 +78,8 @@ struct ProfileActionsFace: View {
             PhoneCallSharingSettingsSection(accentColor: accentColor)
             LocalTimeSharingSettingsSection(accentColor: accentColor)
             FallConsentSettingsSection(accentColor: accentColor)
+            UnwellSettingsSection(accentColor: accentColor)
+            DailyActivitySettingsSection(accentColor: accentColor)
             SleepConsentSettingsSection(accentColor: accentColor)
             MotionSharingSettingsSection(accentColor: accentColor)
             privacyToggle(ProfileActionsCopy.notifyReturnTitle, systemImage: "bell",

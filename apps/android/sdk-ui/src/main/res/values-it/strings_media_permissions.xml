@@ -29,4 +29,5 @@
     <string name="media_permission_contacts_denied_title">Accesso ai contatti negato</string>
     <string name="media_permission_contacts_denied_body">Per ritrovare gli amici già su Meeshy, attiva «Contatti» per Meeshy in Impostazioni &gt; Autorizzazioni.</string>
     <string name="media_permission_contacts_denied_message">Contatti negati — consentili in Impostazioni</string>
+    <string name="media_permission_activity_rationale_body">Meeshy conta i tuoi passi e legge il tuo spostamento per il tuo Sangue, se lo attivi.</string>
 </resources>

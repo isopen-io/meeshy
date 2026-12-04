@@ -37,6 +37,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Activité physique (Android 10+) : le podomètre de « Partager mes pas du jour » (#18750) et le mode de
+         déplacement (#18742, écart G1 #21147). Demandée seulement à l'activation de l'accord, jamais au démarrage. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 

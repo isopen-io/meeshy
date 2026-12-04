@@ -87,6 +87,13 @@ public sealed interface PushTapDestination {
         )
         private val REACTION_TYPES = setOf("story_reaction", "status_reaction", "post_like")
 
+        /**
+         * Le signal NEUTRE d'un Sang (« {nom} a besoin de toi », #18749) : sa fiche quand aucune conversation directe n'est
+         * connue (l'hôte du toucher préfère le direct, `CircleSignalTapRoute`) ; sa levée n'ouvre rien.
+         */
+        private const val CIRCLE_SIGNAL = "circle_signal"
+        private const val CIRCLE_SIGNAL_CLEARED = "circle_signal_cleared"
+
         /** `BLOOD_PROXIMITY_NOTIFICATION_TYPE` de `packages/shared/types/blood-location.ts`. */
         private const val BLOOD_PROXIMITY = "blood_proximity"
 
@@ -102,6 +109,8 @@ public sealed interface PushTapDestination {
             return when {
                 type == null -> conversation ?: None
                 type == BLOOD_PROXIMITY -> (payload.userId ?: payload.senderId)?.let(::PersonMap) ?: Notifications
+                type == CIRCLE_SIGNAL -> payload.userId?.trim()?.takeIf { it.isNotEmpty() }?.let(::Profile) ?: Notifications
+                type == CIRCLE_SIGNAL_CLEARED -> None
                 type in COMMUNITY_TYPES && payload.communityId != null -> Community(payload.communityId)
                 type in CONVERSATION_TYPES -> conversation ?: postId?.let { content(payload, type, it) } ?: None
                 type in RELATION_TYPES -> payload.senderId?.let(::Profile) ?: Notifications
