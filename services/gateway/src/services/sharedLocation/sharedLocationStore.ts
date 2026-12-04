@@ -70,6 +70,8 @@ const pointerKeyOf = (userId: string): string => `shared-location-current:${tagO
 const generationKeyOf = (userId: string): string => `shared-location-gen:${tagOf(userId)}`;
 const retiringKeyOf = (userId: string): string => `shared-location-retiring:${tagOf(userId)}`;
 const seenKeyOf = (userId: string, sessionId: string): string => `shared-location-seen:${tagOf(userId)}:${sessionId}`;
+/** Ceux à qui une session a EFFECTIVEMENT émis un point (#19288) : noté après la relecture du pointeur, jamais avant. */
+const deliveredKeyOf = (userId: string, sessionId: string): string => `${seenKeyOf(userId, sessionId)}:delivered`;
 const pointerKeys = (userId: string) => ({ generation: generationKeyOf(userId), pointer: pointerKeyOf(userId), retiring: retiringKeyOf(userId) });
 
 /**
@@ -191,6 +193,7 @@ export async function retiringSharedLocationSessions(cache: SharedLocationCache,
 export async function forgetRetiredSharedLocationSession(cache: SharedLocationCache, userId: string, sessionId: string): Promise<void> {
   await cache.del(keyOf(userId, sessionId));
   await cache.del(seenKeyOf(userId, sessionId));
+  await cache.del(deliveredKeyOf(userId, sessionId));
   await cache.retired(retiringKeyOf(userId), sessionId);
 }
 
@@ -202,6 +205,20 @@ export async function markSharedLocationSeen(cache: SharedLocationCache, userId:
 /** Parmi `readerIds`, ceux que la session `sessionId` a servis (et à qui la fin n'est pas encore partie). */
 export async function sharedLocationSeenAmong(cache: SharedLocationCache, userId: string, sessionId: string, readerIds: readonly string[]): Promise<readonly string[]> {
   const flags = await cache.seenAmong(seenKeyOf(userId, sessionId), readerIds.map((id) => seenMemberOf(sessionId, id)));
+  return readerIds.filter((_, index) => flags[index] === true);
+}
+
+/**
+ * Note ceux à qui la session ÉMET un point, une fois le pointeur relu (#19288). « Servi » est noté AVANT la relecture,
+ * pour qu'un arrêt concurrent trouve le lecteur ; il ne dit donc pas qu'un point est parti. Celui-ci, si.
+ */
+export async function markSharedLocationDelivered(cache: SharedLocationCache, userId: string, state: SharedLocationState, readerIds: readonly string[], now: number): Promise<void> {
+  await cache.markSeen(deliveredKeyOf(userId, state.sessionId), readerIds.map((id) => seenMemberOf(state.sessionId, id)), ttlOf(state, now));
+}
+
+/** Parmi `readerIds`, ceux à qui la session `sessionId` a déjà émis au moins un point. */
+export async function sharedLocationDeliveredAmong(cache: SharedLocationCache, userId: string, sessionId: string, readerIds: readonly string[]): Promise<readonly string[]> {
+  const flags = await cache.seenAmong(deliveredKeyOf(userId, sessionId), readerIds.map((id) => seenMemberOf(sessionId, id)));
   return readerIds.filter((_, index) => flags[index] === true);
 }
 

@@ -158,4 +158,55 @@ describe('une position écrite sur la nouvelle session pendant la liste seule ne
     expect(changes(m, AMI)).toEqual([]);
     expect(m.vers(PROCHE)).toEqual([]);
   });
+
+  it('un point en vol, rangé mais pas encore émis quand la liste seule passe, finit par partir (audit B1)', async () => {
+    const m = monde();
+    await demarrer(m);
+    m.avancer(MINUTE);
+    let relacher = (): void => undefined;
+    let bloque = false;
+    const maj = {
+      ...m.deps,
+      cache: new Proxy(m.deps.cache, {
+        get: (target, prop) => {
+          if (prop !== 'markSeen' || bloque) return Reflect.get(target, prop);
+          return async (...args: unknown[]) => {
+            bloque = true;
+            await new Promise<void>((resolve) => {
+              relacher = resolve;
+            });
+            return (Reflect.get(target, prop) as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+          };
+        },
+      }),
+    };
+    m.emissions.length = 0;
+    const enVol = updateSharedLocation(maj, EMETTEUR, PLUS_LOIN);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(bloque).toBe(true);
+
+    expect(await startSharedLocation(m.deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60 })).toMatchObject({ success: true });
+    relacher();
+    await enVol;
+
+    expect((await sharedLocationSnapshotFor(m.deps, AMI, {})).items.map((item) => item.latitude)).toEqual([PLUS_LOIN.latitude]);
+    expect(changes(m, AMI).map((e) => e.data.latitude)).toContain(PLUS_LOIN.latitude);
+  });
+});
+
+describe('une liste seule ne tait que ceux qui ont REÇU un point de la session remplacée', () => {
+  it('un lecteur noté servi par un éventail qui n\'a encore rien émis reçoit le point de la liste seule', async () => {
+    const m = monde();
+    await demarrer(m);
+    const session = m.cache.pointeurDe(EMETTEUR);
+    const livres = [...m.cache.sets.keys()].filter((key) => key.endsWith(`${session}:delivered`));
+    expect(livres).toHaveLength(1);
+    m.cache.sets.delete(livres[0]);
+    m.emissions.length = 0;
+
+    await startSharedLocation(m.deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }, { userId: PROCHE, precision: 'neighborhood' }], durationMinutes: 60 });
+
+    expect(changes(m, AMI).map((e) => e.data.latitude)).toEqual([PARIS.latitude]);
+    expect(changes(m, PROCHE)).toHaveLength(1);
+  });
 });

@@ -60,6 +60,7 @@ import {
   currentSharedLocationSessions,
   dropSharedLocationSession,
   forgetRetiredSharedLocationSession,
+  markSharedLocationDelivered,
   markSharedLocationSeen,
   purgeSharedLocationKeys,
   readCurrentSharedLocationSealed,
@@ -67,6 +68,7 @@ import {
   readSharedLocations,
   readSharedLocationSession,
   retiringSharedLocationSessions,
+  sharedLocationDeliveredAmong,
   sharedLocationGeneration,
   sharedLocationSeenAmong,
   storeSharedLocation,
@@ -314,10 +316,15 @@ const sameProjection = (a: SharedLocationChangedEventData, b: SharedLocationChan
  * Le pointeur est relu juste avant l'envoi (#20115) : une session remplacée pendant que
  * l'éventail lisait l'accès — un point choisi arrivé entre-temps — ne sert plus rien.
  *
- * Avec `replaced` (la session qu'une liste seule remplace, #19288), qui l'a VUE et y voyait
- * exactement la même projection est noté servi par la nouvelle session SANS rien recevoir :
- * un lecteur flouté n'apprend pas que l'émetteur a touché à sa liste, et la fin l'atteint
- * quand même. Une échéance rapprochée ou une précision baissée changent la projection : elle part.
+ * Avec `replaced` (la session qu'une liste seule remplace, #19288), qui l'a VUE, en a REÇU un
+ * point, et y voyait exactement la même projection est noté servi par la nouvelle session SANS
+ * rien recevoir : un lecteur flouté n'apprend pas que l'émetteur a touché à sa liste, et la fin
+ * l'atteint quand même. Une échéance rapprochée ou une précision baissée changent la projection : elle part.
+ *
+ * Un éventail qui perd la course (le pointeur a bougé) rend comme « servis » ceux que le partage
+ * COURANT sert déjà : l'appelant les réconcilie avec lui. Une liste seule prise pendant cet
+ * éventail les a crus à jour du point qu'il n'a pas émis ; qui n'est pas servi par le partage
+ * courant n'apprend rien (la fin trahirait un partage à qui ne l'a jamais vu).
  */
 async function fanOut(
   deps: SharedLocationRelayDeps,
@@ -327,7 +334,7 @@ async function fanOut(
   replaced?: SharedLocationState,
 ): Promise<{ readonly access: ReadonlyMap<string, SharedLocationReaderAccess>; readonly served: readonly string[]; readonly fresh: readonly string[] }> {
   const access = await accessOf(deps, emitterId, state, recipientIdsOf(state));
-  const sawReplaced = new Set(replaced ? await sharedLocationSeenAmong(deps.cache, emitterId, replaced.sessionId, [...access.keys()]) : []);
+  const sawReplaced = new Set(replaced ? await receivedFrom(deps, emitterId, replaced.sessionId, [...access.keys()]) : []);
   const deliveries = [...access].flatMap(([readerId, readerAccess]) => {
     const projection = projectSharedLocation(emitterId, state, readerAccess, readerId);
     if (!projection) return [];
@@ -341,15 +348,24 @@ async function fanOut(
   });
   const sent = deliveries.map((delivery) => delivery.readerId);
   await markSharedLocationSeen(deps.cache, emitterId, state, sent, deps.now());
-  if (sent.length > 0 && (await currentSharedLocationSession(deps.cache, emitterId)) !== state.sessionId) {
+  const pointer = sent.length > 0 ? await currentSharedLocationSession(deps.cache, emitterId) : state.sessionId;
+  if (pointer !== state.sessionId) {
+    const behind = pointer === null ? [] : await sharedLocationSeenAmong(deps.cache, emitterId, pointer, sent);
     await unmarkSharedLocationSeen(deps.cache, emitterId, state.sessionId, sent);
-    return { access, served: [], fresh: [] };
+    return { access, served: behind, fresh: [] };
   }
+  await markSharedLocationDelivered(deps.cache, emitterId, state, sent, deps.now());
   deliveries.filter((delivery) => !delivery.unchanged).forEach((delivery) => serve(deps.io, delivery.readerId, delivery.projection));
   await closeStaleReaders(deps, emitterId, state, access);
   const revoked = await revokedSince(deps, emitterId, state, sent);
   const served = sent.filter((readerId) => !revoked.includes(readerId));
   return { access, served, fresh: deliveries.filter((delivery) => delivery.fresh && served.includes(delivery.readerId)).map((delivery) => delivery.readerId) };
+}
+
+/** Ceux qui ont VU la session `sessionId` ET en ont reçu un point : les seuls qu'une liste seule peut taire. */
+async function receivedFrom(deps: SharedLocationRelayDeps, emitterId: string, sessionId: string, readerIds: readonly string[]): Promise<readonly string[]> {
+  const seen = await sharedLocationSeenAmong(deps.cache, emitterId, sessionId, readerIds);
+  return seen.length === 0 ? [] : sharedLocationDeliveredAmong(deps.cache, emitterId, sessionId, seen);
 }
 
 /**
@@ -400,7 +416,9 @@ async function reconcile(deps: SharedLocationRelayDeps, emitterId: string, reade
   const access = current ? await accessOf(deps, emitterId, current, readers) : new Map<string, SharedLocationReaderAccess>();
   const deliveries = readers.map((readerId) => ({ readerId, projection: current ? projectSharedLocation(emitterId, current, access.get(readerId) ?? 'none', readerId) : null }));
   const ended = deliveries.filter((delivery) => delivery.projection === null).map((delivery) => delivery.readerId);
-  if (current) await markSharedLocationSeen(deps.cache, emitterId, current, deliveries.filter((delivery) => delivery.projection !== null).map((delivery) => delivery.readerId), now);
+  const reached = deliveries.filter((delivery) => delivery.projection !== null).map((delivery) => delivery.readerId);
+  if (current) await markSharedLocationSeen(deps.cache, emitterId, current, reached, now);
+  if (current) await markSharedLocationDelivered(deps.cache, emitterId, current, reached, now);
   deliveries.forEach((delivery) => (delivery.projection ? serve(deps.io, delivery.readerId, delivery.projection) : unserve(deps, delivery.readerId, emitterId)));
   if (current && ended.length > 0) await unmarkSharedLocationSeen(deps.cache, emitterId, current.sessionId, ended);
   if (current) await revokedSince(deps, emitterId, current, deliveries.filter((delivery) => delivery.projection !== null).map((delivery) => delivery.readerId));
@@ -475,6 +493,9 @@ function listOnlyState(
 /** Un démarrage sans source dont le pointeur bouge sous lui relit et retente, au plus autant de fois. */
 const START_CLAIM_ATTEMPTS = 3;
 
+/** Une liste seule RETIRE des personnes : elle relit plus longtemps qu'un démarrage avant de rendre `UNAVAILABLE`. */
+const LIST_ONLY_CLAIM_ATTEMPTS = 6;
+
 type ListOnlyRequest = {
   readonly generation: string;
   readonly recipients: SharedLocationState['recipients'];
@@ -501,7 +522,7 @@ async function claimListOnly(
     await dropSharedLocationSession(deps.cache, emitterId, sessionId);
     return { refused };
   };
-  for (let attempt = 0; attempt < START_CLAIM_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < LIST_ONLY_CLAIM_ATTEMPTS; attempt += 1) {
     const read = await readCurrentSharedLocationSealed(deps.cache, emitterId, request.now);
     if (!isNamedStart(request.expected, read?.state ?? null)) return refuse(STARTED_ELSEWHERE);
     if (!read) return refuse(NOT_SHARING);
