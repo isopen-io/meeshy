@@ -544,7 +544,6 @@ const PENDING_CLIENT_ENTRIES = {
   'me.kernelCodeFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelCodeStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelDestroy': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelDestroyConfirm': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelItems': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelItemsById': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelItemsByIdCommit': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
