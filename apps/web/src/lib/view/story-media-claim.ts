@@ -15,6 +15,8 @@ import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
  * vidéo dans la feuille) prend l'exclusivité sans figer la story, qui suit sa
  * propre règle de boucle (#9821). Le démontage rend l'exclusivité, et ne la
  * retire à personne d'autre (`release` est sans effet sur un autre actif).
+ * La voix d'un talkie reçu, elle, FIGE la story jusqu'à sa fin
+ * (`useInterruptionsFreezeStory`, #21129).
  */
 const storyClaims = { next: 0 };
 

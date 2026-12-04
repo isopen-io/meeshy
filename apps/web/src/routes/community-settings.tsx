@@ -38,6 +38,7 @@ import { useParams } from '@/lib/router';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityDetailSkeleton, CommunityRefused, PrivacyToggle } from '@/routes/communities-parts';
 import { SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton, type UploadingImages } from '@/routes/community-settings-parts';
 import { href, Link, navigate } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES RÉGLAGES D'UNE COMMUNAUTÉ** (#6377) — miroir `Route.communitySettings`
@@ -326,7 +327,7 @@ export default function CommunitySettingsScreen() {
             params={{ community: communityId }}
             aria-label={translate(language, 'community.detail.back')}
             data-community-settings-back
-            className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+            className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
             style={{ color: 'var(--color-ios-brand)' }}
           >
             <ChromeActionDisc>

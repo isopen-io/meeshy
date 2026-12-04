@@ -55,6 +55,12 @@ type Graph = {
  * C'est ce qui rend le test de conformité honnête : si les deux fonctions
  * lisaient des fixtures distinctes, leur accord ne prouverait rien.
  */
+/** Tous les comptes lus sont utilisables : l'état du compte est jugé dans `circleAudiences.test.ts` (#20806). */
+const usableAccounts = {
+  findMany: jest.fn<any>(async ({ where }: any) =>
+    ((where?.id?.in ?? []) as string[]).map((id) => ({ id }))),
+};
+
 function makeGraphPrisma(graph: Graph = {}) {
   const friends = new Set(graph.friends ?? []);
   const dmContacts = new Set(graph.dmContacts ?? []);
@@ -117,6 +123,7 @@ function makeGraphPrisma(graph: Graph = {}) {
     },
     post: { findFirst: jest.fn<any>(async () => null) },
     postComment: { findFirst: jest.fn<any>(async () => null) },
+    user: usableAccounts,
   } as any;
 }
 
@@ -382,6 +389,7 @@ describe('canUserViewPost — branche référence', () => {
   function makeReferencePrisma(reference: unknown) {
     return {
       userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+      user: usableAccounts,
       friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       participant: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       postMention: { findUnique: jest.fn<any>().mockResolvedValue(reference) },
