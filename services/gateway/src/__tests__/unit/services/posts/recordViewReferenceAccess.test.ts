@@ -34,6 +34,7 @@ jest.mock('../../../../services/ZmqSingleton', () => ({
 }));
 
 import { PostService } from '../../../../services/PostService';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 const AUTHOR = 'u-author';
 const VIEWER = 'u-viewer';
@@ -80,6 +81,10 @@ function makePrisma(opts: { visible: unknown; stored?: unknown; reference?: unkn
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     participant: { findMany: jest.fn<any>().mockResolvedValue([]) },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    /* #20720 — le filtre d'audience lit la séparation et PROPAGE son échec ; la
+       voie de la RÉFÉRENCE la lit par paire et FERME sur l'échec. Ce monde-ci ne
+       porte aucun blocage, et c'est la référence seule qu'il éprouve. */
+    user: noBlockUserDelegate(),
   } as any;
 }
 

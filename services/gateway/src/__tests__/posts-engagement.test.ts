@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { PostService } from '../services/PostService';
 import { postCounterWritesOf } from './helpers/posts-counter-writes';
+import { noBlockUserDelegate } from './helpers/separation-double';
 
 const POST_A = '507f1f77bcf86cd799439011';
 const POST_B = '507f1f77bcf86cd799439012';
@@ -63,6 +64,9 @@ const buildPrisma = (overrides: Partial<Record<string, unknown>> = {}) => {
     post,
     postEngagement,
     $runCommandRaw,
+    /* #20720 — le filtre d'audience lit la séparation et propage son échec ;
+       aucun blocage dans ce monde. */
+    user: noBlockUserDelegate(),
     $transaction: jest.fn(async (fn: unknown) => {
       if (typeof fn === 'function') return (fn as (tx: unknown) => unknown)(prisma);
       return Promise.all(fn as Promise<unknown>[]);

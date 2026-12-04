@@ -393,13 +393,15 @@ describe('canUserViewPost — branche référence', () => {
   function makeReferencePrisma(reference: unknown) {
     return {
       userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-      user: usableAccounts,
       friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       participant: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       postMention: { findUnique: jest.fn<any>().mockResolvedValue(reference) },
       // Être NOMMÉ ouvre la consommation — encore faut-il que la lecture de
-      // blocage réponde, sans quoi la branche référence se ferme (#20717).
-      user: noBlockUserDelegate(),
+      // blocage réponde, sans quoi la branche référence se ferme (#20717). Les
+      // deux lectures cohabitent sous UNE clé : écrites en deux clés `user`, la
+      // seconde écrase la première en silence et `usableAccounts` (#20679)
+      // perd sa réponse.
+      user: { ...noBlockUserDelegate(), ...usableAccounts },
     } as any;
   }
 

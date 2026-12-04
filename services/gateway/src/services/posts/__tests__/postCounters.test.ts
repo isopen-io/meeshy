@@ -18,6 +18,7 @@ import { makeMongoPostCounterStore, type StoredPost } from '../../../__tests__/h
 import { makeReachPrisma } from '../../../__tests__/helpers/reach-prisma';
 import { PostService } from '../../PostService';
 import { ingestSocialEvents, type SocialEventsDeps } from '../../../routes/social/events';
+import { noBlockUserDelegate } from '../../../__tests__/helpers/separation-double';
 
 const POST_A = '507f1f77bcf86cd799439011';
 const POST_B = '507f1f77bcf86cd799439012';
@@ -134,7 +135,9 @@ describe('les sites d\'appel réels comptent un post antérieur aux colonnes', (
          fois pour tous les auteurs du lot. « Aucun blocage » est le cas
          nominal de ce témoin ; sans ce délégué la lecture lève et le lot
          ENTIER est refusé (fermé sur l'échec). */
-      user: { findMany: async () => [], findUnique: async () => ({ blockedUserIds: [] }) },
+      /* `findFirst` EN PLUS depuis #20720 : la voie de la RÉFÉRENCE lit le
+         blocage par paire (`isBlockedBetween`), pas par ensemble. */
+      user: { findMany: async () => [], findUnique: async () => ({ blockedUserIds: [] }), findFirst: async () => null },
       $runCommandRaw: store.runCommandRaw,
     } as unknown as PrismaClient;
     const deps = { fastify: {}, prisma, postService: {} } as unknown as SocialEventsDeps;
@@ -160,6 +163,9 @@ describe('les sites d\'appel réels comptent un post antérieur aux colonnes', (
         findUnique: async () => null,
         upsert: async () => ({}),
       },
+      /* #20720 — le filtre d'audience lit la séparation et PROPAGE son échec ;
+         aucun blocage dans ce monde. */
+      user: noBlockUserDelegate(),
       $runCommandRaw: store.runCommandRaw,
     } as unknown as PrismaClient;
 

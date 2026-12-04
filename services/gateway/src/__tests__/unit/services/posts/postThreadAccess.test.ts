@@ -57,7 +57,13 @@ function makePrisma(opts: {
       findFirst: jest.fn<any>().mockResolvedValue(opts.comment ?? null),
     },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    user: { findMany: usableAccountsFindMany() },
+    /* Les DEUX lectures sous UNE clé : écrites en deux clés `user`, la seconde
+       écrase la première en silence (#20679 perdrait sa réponse). La séparation
+       par blocage (#20717) est la SEULE lecture de la garde qui soit FERMÉE sur
+       l'échec — son délégué manquant ne lève pas, il rend « accès refusé », soit
+       exactement le verdict que ce double voulait rendre visible. Ce monde-ci ne
+       porte aucun blocage. */
+    user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() },
     friendRequest: {
       findFirst: jest.fn<any>().mockResolvedValue(opts.friends ? { id: 'fr-1' } : null),
     },
@@ -71,12 +77,6 @@ function makePrisma(opts: {
       ),
       findFirst: jest.fn<any>().mockResolvedValue(opts.directPeer ? { id: 'pt-1' } : null),
     },
-    // Exception à la doctrine ci-dessus : la séparation par blocage (#20717) est
-    // la SEULE lecture de la garde qui soit FERMÉE sur l'échec. Son délégué
-    // manquant ne lève donc pas — il rend « accès refusé », verdict par défaut
-    // exactement de l'espèce que ce double voulait rendre visible. Il faut donc
-    // le fournir, et ce monde-ci ne porte aucun blocage.
-    user: noBlockUserDelegate(),
   };
   return prisma;
 }

@@ -538,10 +538,11 @@ async function isSeparatedFromAuthor(
  * `recordEngagementBatch` et `deletePost` ne passent PAS par cette fonction**
  * (mesuré le 2026-11-27 : `PostService` n'importe d'ici que
  * `isEphemeralPostType` et `RepostPassage`). Ils se gardent par
- * `buildViewerVisibilityFilter`, qui passe une liste de blocage VIDE, que
- * `buildPostVisibilityOrFilter` court-circuite. Lire une publication, compter
- * une vue et télécharger ses médias restent donc ouverts à un lecteur séparé —
- * **suivi #20720**.
+ * `buildViewerVisibilityFilter` — qui lit la séparation et la pose dans son
+ * filtre DEPUIS #20720, et dont la voie de secours par RÉFÉRENCE est fermée par
+ * `resolveReferenceAccess`. `deletePost` reste sans règle de blocage, par
+ * décision écrite chez lui : il exige l'auteur ou un rôle de plateforme et ne
+ * lit aucune visibilité.
  *
  * Ce n'est pas une omission de l'énumération ci-dessus : c'est la raison pour
  * laquelle une énumération de portes ne se recopie pas depuis la phrase qui les
