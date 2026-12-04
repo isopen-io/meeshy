@@ -457,28 +457,6 @@ def create_audio_router(
             pass
 
     # ─────────────────────────────────────────────────────
-    # ENDPOINT: Récupérer un fichier audio généré
-    # ─────────────────────────────────────────────────────
-    @router.get("/audio/{filename}")
-    async def get_audio_file(filename: str):
-        """
-        Retrieve a generated audio file.
-        """
-        audio_path = OUTPUT_DIR / "translated" / filename
-
-        if not audio_path.exists():
-            audio_path = OUTPUT_DIR / filename
-
-        if not audio_path.exists():
-            raise HTTPException(status_code=404, detail="Audio file not found")
-
-        return FileResponse(
-            audio_path,
-            media_type="audio/mpeg",
-            filename=filename
-        )
-
-    # ─────────────────────────────────────────────────────
     # ENDPOINT: Statistiques du service audio
     # ─────────────────────────────────────────────────────
     @router.get("/audio/stats")
@@ -503,5 +481,27 @@ def create_audio_router(
             stats["pipeline"] = await audio_pipeline.get_stats()
 
         return stats
+
+    # ─────────────────────────────────────────────────────
+    # ENDPOINT: Récupérer un fichier audio généré
+    # ─────────────────────────────────────────────────────
+    @router.get("/audio/{filename}")
+    async def get_audio_file(filename: str):
+        """
+        Retrieve a generated audio file.
+        """
+        audio_path = OUTPUT_DIR / "translated" / filename
+
+        if not audio_path.exists():
+            audio_path = OUTPUT_DIR / filename
+
+        if not audio_path.exists():
+            raise HTTPException(status_code=404, detail="Audio file not found")
+
+        return FileResponse(
+            audio_path,
+            media_type="audio/mpeg",
+            filename=filename
+        )
 
     return router
