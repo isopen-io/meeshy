@@ -277,6 +277,7 @@ export type RouteKey =
   | 'accountDeletion'
   | 'revokeSessions'
   | 'verifyEmailChange'
+  | 'kernelDestroy'
   | 'settingsNotifications';
 
 export type RouteAccessDecision = 'allow' | 'redirect-login' | 'redirect-home' | 'redirect-welcome';
