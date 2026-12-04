@@ -43,7 +43,8 @@ extension UserProfileSheet {
             isLoadingConversations: effectiveIsLoadingConversations,
             tint: accentTint,
             accentHex: resolvedAccent,
-            onFirstMessage: isCurrentUser || isInteractionDisabled ? nil : { openConversation() },
+            // Écrire vit au seul bouton « Parler » de cette même face : « En commun » vide ne le redit pas.
+            onFirstMessage: nil,
             onOpenImage: { url in openFullscreenImage(url: url, fallback: "") }
         ) {
             conversationsTab

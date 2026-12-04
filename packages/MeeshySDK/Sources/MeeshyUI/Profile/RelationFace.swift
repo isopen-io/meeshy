@@ -50,12 +50,14 @@ public nonisolated enum RelationFace: String, CaseIterable, Hashable, Sendable {
         isCurrentUser ? .vitrine : face
     }
 
-    /// Le bouton rond à droite du sélecteur (#20177) : « Parler » sur la Vitrine tant qu'écrire est possible,
-    /// « Partager le profil » sur les Actions dès qu'il a une adresse. Rien qui ne réponde.
+    /// Le bouton rond à droite du sélecteur (#20177) : « Parler » sur la Vitrine tant qu'écrire est possible. Sur les
+    /// Actions, plus rien (2026-12-04) : « Partager le profil » y redisait « Sa fiche » (envoyer son profil, copier son
+    /// lien, son QR) deux écrans plus bas ; le partage hors de Meeshy est devenu une rangée de « Sa fiche »
+    /// (`ProfileActionsCardRow.shareOutside`). Une action, une place.
     public func accessory(isInteractionDisabled: Bool, canTalk: Bool, hasLink: Bool) -> RelationFaceAccessory? {
         switch self {
         case .vitrine: return !isInteractionDisabled && canTalk ? .talk : nil
-        case .actions: return hasLink ? .share : nil
+        case .actions: return nil
         }
     }
 
