@@ -2754,3 +2754,16 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h UTC : la story se fige pendant la voix d'un talkie, sur le web (#21129)
+
+- Reprise : aucune PR de la routine ouverte depuis #21130 (fusionnée) ; `dev` non verrouillé ; aucune branche vivante
+  sur `apps/web/src/lib/view/story-media-claim.ts` ni `use-call-freezes-story.ts`.
+- Lot : #21129, web. La réclamation du lecteur de story a une pause qui ne fait rien : l'interruption du coordinateur
+  posée par le bandeau du talkie (#18822) ne l'arrêtait donc pas, et la diapo passait sous la voix. Le lecteur
+  s'abonne à `subscribeInterruption` (`useInterruptionFreezesStory`) : figé tant que `interrupted()`, il repart en
+  place à la fin de la dernière voix ; une pause voulue survit. La règle « figer tant que… » est désormais UNE
+  (`useFreezeStoryWhile`), partagée avec le gel de l'appel (#8727), au lieu d'une jumelle.
+- Gates : témoins rouges sur le code d'avant (hook 3/4, route 1/1 sans le câblage) ; `tsc` web 0 ; suite web entière
+  37 355/37 356, seul rouge l'héritage `act-leak-guard.test.ts`.
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21097.
