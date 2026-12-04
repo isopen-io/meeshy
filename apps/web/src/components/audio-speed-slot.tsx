@@ -3,6 +3,8 @@ import '@/styles/kit-motion.css';
 
 import { AudioSpeedPill, type AudioSpeedPillProps } from './audio-speed-pill';
 
+export const audioSpeedShown = (input: { readonly isPlaying: boolean; readonly position: number; readonly rate: number }): boolean => input.isPlaying || input.position > 0 || input.rate !== 1;
+
 /**
  * LA PLACE DE LA VITESSE (#21529) — gardée dès le repos, à largeur fixe : l'onde voisine
  * ne rétrécit pas quand l'écoute commence. La pastille n'y est montée qu'avec l'écoute

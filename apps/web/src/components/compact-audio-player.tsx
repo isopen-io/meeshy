@@ -10,8 +10,8 @@ import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { useElementPlayback } from '@/lib/view/use-element-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
-import { AudioSpeedSlot } from './audio-speed-slot';
-import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
+import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing, type MeeshyAudioPlayRingSurface } from './kit/meeshy-audio-play-ring';
 
 const WAVE_BARS = 32;
 const KEY_STEP_SECONDS = 5;
@@ -27,6 +27,7 @@ export type CompactAudioPlayerProps = {
   readonly autoPlay?: boolean | undefined;
   readonly showsSpeed?: boolean | undefined;
   readonly tint?: string | undefined;
+  readonly surface?: MeeshyAudioPlayRingSurface | undefined;
   readonly counterStroke?: string | undefined;
   readonly onExpand?: (() => void) | undefined;
   readonly handOffId?: string | undefined;
@@ -44,7 +45,7 @@ export type CompactAudioPlayerProps = {
  * vitesse. L'élément reste la source : ses événements natifs font l'état, et il entre au
  * coordinateur (un seul média joue à la fois).
  */
-export function CompactAudioPlayer({ src, label, waveId, language, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, counterStroke, onExpand, handOffId, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
+export function CompactAudioPlayer({ src, label, waveId, language, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, surface, counterStroke, onExpand, handOffId, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
   const [element, setElement] = useState<HTMLAudioElement | null>(null);
   const latest = useRef({ coordinator, onElement });
   latest.current = { coordinator, onElement };
@@ -98,6 +99,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         progressLabel={translate(language, 'media.audio.position')}
         onToggle={toggle}
         {...(tint === undefined ? {} : { tint })}
+        {...(surface === undefined ? {} : { surface })}
         {...(onExpand === undefined ? {} : { onExpand: expand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}
       />
       <span
@@ -126,7 +128,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         ))}
         <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} {...(counterStroke === undefined ? {} : { stroke: counterStroke })} />
       </span>
-      {showsSpeed ? <AudioSpeedSlot shown={isPlaying || position > 0 || rate !== 1} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
+      {showsSpeed ? <AudioSpeedSlot shown={audioSpeedShown({ isPlaying, position, rate })} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
     </div>
   );
 }

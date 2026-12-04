@@ -8,7 +8,7 @@ import { formatMediaTime, keyboardSeekTargetIn, seekFractionIn } from '@/lib/vie
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { waveformOf } from '@/lib/view/voice-wave';
 
-import { AudioSpeedSlot } from './audio-speed-slot';
+import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 
 /**
@@ -147,7 +147,7 @@ export function BannerAudioPlayer({
         <AudioWaveCounter media={media} isPlaying={playing} restingSeconds={duration} seconds={playback.position} stroke="var(--color-ios-surface)" />
       </span>
       <AudioSpeedSlot
-        shown={playing || playback.position > 0 || playback.rate !== 1}
+        shown={audioSpeedShown({ isPlaying: playing, position: playback.position, rate: playback.rate })}
         height={RING}
         rate={playback.rate}
         onRate={playback.setRate}

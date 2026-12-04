@@ -13,6 +13,7 @@ import type { CarryProvider } from '@/lib/view/audio-carry-on-close';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { electAudio } from '@/lib/view/media';
 import { formatMediaTime, SEEK_STEP_SECONDS } from '@/lib/view/media-transport';
+import { speedLabel } from '@/lib/view/playback-speeds';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { waveformOf } from '@/lib/view/message';
 import { KARAOKE_TONE_MS, karaokeSegments, karaokeTone, rovingSegmentIndex, segmentSeekTarget, type KaraokeTone } from '@/lib/view/transcript-karaoke';
@@ -21,7 +22,7 @@ import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { takeVideoHandoff } from '@/lib/view/video-handoff';
 
-import { AudioSpeedPill } from './audio-speed-pill';
+import { nextPlaybackSpeed } from './audio-speed-pill';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { OnDemandNotice, TranscribeAction, TranslateOffers, ViewerAudioChip } from './viewer-audio-tools';
@@ -66,11 +67,12 @@ export type ViewerAudioPageProps = {
 };
 
 const WAVE_BARS = 48;
-const SKIP_DISC_PX = 48;
+const SKIP_DISC_PX = 44;
 const RING_PX = MEESHY_AUDIO_PLAY_RING.large.ring;
 const PLAY_DATA = { 'data-viewer-audio-play': '' } as const;
 const POSITION_DATA = { 'data-viewer-audio-position': '' } as const;
 const COLUMN_MAX_PX = 560;
+const TRANSPORT_COLUMNS = 'minmax(0,1fr) auto auto auto minmax(0,1fr)';
 const TRANSCRIPT_MAX_PX = 168;
 
 const KARAOKE_STYLE: Readonly<Record<KaraokeTone, CSSProperties>> = {
@@ -340,11 +342,13 @@ export default function ViewerAudioPage({
           </span>
         </div>
 
-        <div className="flex items-end justify-center gap-6" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
-          <span className="grid shrink-0 place-items-center" style={{ height: RING_PX, minWidth: SKIP_DISC_PX }}>
-            <AudioSpeedPill rate={rate} onRate={setRate} language={language} data={{ 'data-viewer-audio-speed': String(rate) }} />
+        <div data-viewer-audio-transport="" className="grid items-end gap-2 sm:gap-6" style={{ gridTemplateColumns: TRANSPORT_COLUMNS }} onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
+          <span className="flex min-w-0 items-center justify-end" style={{ height: RING_PX }}>
+            <ViewerAudioChip data-viewer-audio-speed={String(rate)} selected={rate !== 1} aria-label={`${translate(language, 'media.audio.speed')}, ${speedLabel(rate, language)}`} onClick={() => setRate(nextPlaybackSpeed(rate))}>
+              <span className="tabular-nums">{speedLabel(rate, language)}</span>
+            </ViewerAudioChip>
           </span>
-          <span className="grid shrink-0 place-items-center" style={{ height: RING_PX }}>
+          <span className="grid place-items-center" style={{ height: RING_PX }}>
             <MeeshyGlassButton
               label={translate(language, 'media.audio.skip_back')}
               glyph={<span className="text-mini font-bold tabular-nums">−{SEEK_STEP_SECONDS}</span>}
@@ -366,7 +370,7 @@ export default function ViewerAudioPage({
             onToggle={toggle}
             toggleData={PLAY_DATA}
           />
-          <span className="grid shrink-0 place-items-center" style={{ height: RING_PX }}>
+          <span className="grid place-items-center" style={{ height: RING_PX }}>
             <MeeshyGlassButton
               label={translate(language, 'media.audio.skip_forward')}
               glyph={<span className="text-mini font-bold tabular-nums">+{SEEK_STEP_SECONDS}</span>}
@@ -375,7 +379,7 @@ export default function ViewerAudioPage({
               data={{ 'data-viewer-audio-skip': 'forward' }}
             />
           </span>
-          <span aria-hidden="true" className="shrink-0" style={{ minWidth: SKIP_DISC_PX }} />
+          <span aria-hidden="true" />
         </div>
 
         {hasTranscript ? (

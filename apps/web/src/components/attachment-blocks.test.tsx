@@ -615,6 +615,65 @@ describe('Attachments — le vocal RAPPORTE sa consommation (#7225)', () => {
     expect(bar?.getAttribute('data-consumption')).toBe('50');
   });
 
+  const mountVoice = (): HTMLAudioElement => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<Attachments attachments={[attachmentOf(MEDIA_VOICE_EN_WITNESS_ID)]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />);
+    });
+    const audio = container.querySelector('audio')!;
+    audio.play = () => {
+      audio.dispatchEvent(new Event('play'));
+      return Promise.resolve();
+    };
+    audio.pause = () => {
+      audio.dispatchEvent(new Event('pause'));
+    };
+    return audio;
+  };
+
+  test('#21529 — au repos, avant tout chargement, l’onde répond : la durée déclarée borne le curseur et le geste déplace le compteur', async () => {
+    mountVoice();
+    const wave = container.querySelector('[data-voice-wave]') as HTMLElement;
+    expect(wave.getAttribute('aria-valuemax')).toBe('12');
+    wave.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 44, right: 200, bottom: 44, x: 0, y: 0, toJSON: () => ({}) });
+    wave.setPointerCapture = () => undefined;
+    await act(async () => {
+      wave.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 100, pointerId: 1 }));
+    });
+    expect(wave.getAttribute('aria-valuenow')).toBe('6');
+    expect(container.querySelector('[data-voice-time]')?.textContent).toBe('0:06');
+    const bars = [...wave.children].filter((bar) => !bar.hasAttribute('data-voice-time')) as HTMLElement[];
+    expect(bars[0]?.style.opacity).toBe('1');
+    expect(bars[bars.length - 1]?.style.opacity).toBe('0.45');
+  });
+
+  test('#21529 — au repos, les flèches parcourent la piste sur sa durée déclarée', async () => {
+    mountVoice();
+    const wave = container.querySelector('[data-voice-wave]') as HTMLElement;
+    await act(async () => {
+      wave.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(wave.getAttribute('aria-valuenow')).toBe('5');
+  });
+
+  test('#21529 — en fin d’écoute, la vitesse reste à sa place, comme chez les autres lecteurs', async () => {
+    const audio = mountVoice();
+    Object.defineProperty(audio, 'duration', { value: 12, configurable: true });
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('resting');
+    await act(async () => {
+      (container.querySelector('[data-voice-play]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    Object.defineProperty(audio, 'currentTime', { value: 12, configurable: true, writable: true });
+    await act(async () => {
+      audio.dispatchEvent(new Event('timeupdate'));
+      audio.dispatchEvent(new Event('ended'));
+    });
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('shown');
+  });
+
   test('#7911 — en lecture, le mot prononcé passe en GRAS à l’encre primaire ; à la pause, le texte redevient uniforme', async () => {
     const voice = attachmentOf(MEDIA_VOICE_EN_WITNESS_ID);
     container = document.createElement('div');

@@ -46,6 +46,11 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
     expect(container.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
   });
 
+  test('sur un fond média, l’hôte choisit la surface à l’encre : le glyphe ne se perd pas dans un disque de sa couleur', async () => {
+    const { container } = await player({ tint: 'var(--ios-on-media)', surface: 'ink' });
+    expect(container.querySelector('[data-kit-play-ring-toggle]')?.getAttribute('data-surface')).toBe('ink');
+  });
+
   test('le bouton lit puis met en pause, et dit son état', async () => {
     const { container, calls } = await player();
     const toggle = (): HTMLButtonElement => container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement;

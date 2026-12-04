@@ -245,7 +245,11 @@ describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', (
     const pills = (): readonly HTMLButtonElement[] => [...(page()?.querySelectorAll<HTMLButtonElement>('[data-viewer-audio-speed]') ?? [])];
     expect(pills().length).toBe(1);
     expect(pills()[0]?.getAttribute('data-viewer-audio-speed')).toBe('1');
-    expect(pills()[0]?.getAttribute('aria-label')).toContain('1×');
+    expect(pills()[0]?.getAttribute('aria-label')).toBe('Vitesse de lecture, 1×');
+    expect(pills()[0]?.hasAttribute('data-glass-tone')).toBe(true);
+    expect(pills()[0]?.className).toContain('min-h-11');
+    expect(pills()[0]?.hasAttribute('data-glass-tint')).toBe(false);
+    expect(page()?.querySelector('[data-audio-speed]')).toBeNull();
     const back = page()?.querySelector('[data-viewer-audio-skip="back"]');
     expect(pills()[0]!.compareDocumentPosition(back!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const audio = page()?.querySelector('audio') as HTMLAudioElement;
@@ -255,6 +259,17 @@ describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', (
     });
     expect(audio.playbackRate).toBeGreaterThan(1);
     expect(pills()[0]?.getAttribute('data-viewer-audio-speed')).toBe(String(audio.playbackRate));
+    expect(pills()[0]?.getAttribute('data-glass-tint')).toBe('accent');
+  });
+
+  test('la rangée du transport tient sur écran étroit : une grille, lecture au centre, 44 px pour −10 et +10 (#21529)', async () => {
+    await openViewer([voice()]);
+    const row = page()?.querySelector<HTMLElement>('[data-viewer-audio-transport]');
+    expect(row?.style.gridTemplateColumns).toBe('minmax(0,1fr) auto auto auto minmax(0,1fr)');
+    expect(row?.className).toContain('gap-2');
+    expect(row?.children.length).toBe(5);
+    expect(row?.children[2]?.hasAttribute('data-kit-play-ring')).toBe(true);
+    expect(page()?.querySelector<HTMLElement>('[data-viewer-audio-skip="back"]')?.getAttribute('style')).toContain('--kit-btn-d: 44px');
   });
 
   test('−10 et +10 sont des boutons de verre du kit, nommés', async () => {

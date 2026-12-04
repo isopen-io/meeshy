@@ -45,7 +45,7 @@ import { TRANSCRIPT_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
 import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
-import { AudioSpeedSlot } from './audio-speed-slot';
+import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { VoiceFileName, VoiceKindHeading, VoiceRail, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
@@ -254,6 +254,7 @@ function VoiceAttachment({
   // `duration` voyage en MILLISECONDES sur la charge du dépôt ; un audio pas
   // encore servi (#15111) prend celle que l'élément lit sur ses octets locaux.
   const seconds = attachment.duration !== undefined ? Math.round(attachment.duration / 1000) : Math.round(duration);
+  const total = duration > 0 ? duration : seconds;
   const servedFraction =
     consumption?.listenedComplete === true
       ? 1
@@ -269,7 +270,7 @@ function VoiceAttachment({
   // La teinte de l'onde AU REPOS suit la fraction SERVIE ; EN LECTURE, la
   // progression VIVANTE prend le relais — jamais l'inverse (miroir
   // `MediaConsumptionStore`, `:1445-1451`).
-  const tintFraction = Math.max(progress, restingFraction);
+  const tintFraction = Math.max(progress, restingFraction, total > 0 ? position / total : 0);
   const consumptionPercent = consumptionPercentOf(restingFraction);
 
   const isPlaying = status === 'playing';
@@ -384,21 +385,21 @@ function VoiceAttachment({
           tabIndex={0}
           aria-label={translate(uiLanguage, 'media.audio.position')}
           aria-valuemin={0}
-          aria-valuemax={Math.max(1, Math.round(duration))}
+          aria-valuemax={Math.max(1, Math.round(total))}
           aria-valuenow={Math.round(position)}
-          aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(duration > 0 ? duration : seconds)}`}
+          aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(total)}`}
           className="relative flex h-11 flex-1 cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
           {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : {})}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
-            seek(seekFractionIn(e.currentTarget, e.clientX) * duration);
+            seek(seekFractionIn(e.currentTarget, e.clientX) * total);
           }}
           onPointerMove={(e) => {
             if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-            seek(seekFractionIn(e.currentTarget, e.clientX) * duration);
+            seek(seekFractionIn(e.currentTarget, e.clientX) * total);
           }}
           onKeyDown={(e) => {
-            const target = keyboardSeekTargetIn(e.currentTarget, { key: e.key, position, duration, step: 5 });
+            const target = keyboardSeekTargetIn(e.currentTarget, { key: e.key, position, duration: total, step: 5 });
             if (target === null) return;
             e.preventDefault();
             seek(target);
@@ -421,7 +422,7 @@ function VoiceAttachment({
           )}
           <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
         </span>
-        <AudioSpeedSlot shown={status === 'playing' || status === 'paused' || rate !== 1} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
+        <AudioSpeedSlot shown={audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
