@@ -39,16 +39,59 @@ class MapPublicationsTest {
     }
 
     @Test
-    fun `le mode epingles retire la densite sur une vue serree, et la rend au-dela de 5 km`() {
+    fun `le mode epingles ne peint jamais de nappe, et pose une epingle par zone au-dela de 5 km`() {
         assertThat(MapPublicationRules.showsDensity(MapPublicationMode.PINS, radiusKm = 4.0)).isFalse()
-        assertThat(MapPublicationRules.showsDensity(MapPublicationMode.PINS, radiusKm = 6.0)).isTrue()
+        assertThat(MapPublicationRules.showsDensity(MapPublicationMode.PINS, radiusKm = 600.0)).isFalse()
+        assertThat(MapPublicationRules.showsZonePins(MapPublicationMode.PINS, radiusKm = 4.0)).isFalse()
+        assertThat(MapPublicationRules.showsZonePins(MapPublicationMode.PINS, radiusKm = 6.0)).isTrue()
+        assertThat(MapPublicationRules.showsZonePins(MapPublicationMode.DENSITY, radiusKm = 600.0)).isFalse()
+        assertThat(MapPublicationRules.showsPins(MapPublicationMode.PINS, radiusKm = 6.0)).isFalse()
     }
 
     @Test
-    fun `la liste ne pose aucune epingle, mais demande les publications du cadre sur une vue serree`() {
+    fun `la liste ne pose aucune epingle et demande les publications du cadre a toute echelle, rayon borne`() {
         assertThat(MapPublicationRules.showsPins(MapPublicationMode.LIST, radiusKm = 1.0)).isFalse()
-        assertThat(MapPublicationRules.loadsPublications(radiusKm = 1.0)).isTrue()
-        assertThat(MapPublicationRules.loadsPublications(radiusKm = 12.0)).isFalse()
+        assertThat(MapPublicationRules.loadsPublications(MapPublicationMode.LIST, radiusKm = 9_000.0)).isTrue()
+        assertThat(MapPublicationRules.loadsPublications(MapPublicationMode.DENSITY, radiusKm = 1.0)).isTrue()
+        assertThat(MapPublicationRules.loadsPublications(MapPublicationMode.DENSITY, radiusKm = 12.0)).isFalse()
+        assertThat(MapPublicationRules.requestedRadiusKm(30_000.0)).isEqualTo(20_000.0)
+        assertThat(MapPublicationRules.requestedRadiusKm(3.0)).isEqualTo(3.0)
+    }
+
+    @Test
+    fun `une zone touchee se trouve par sa cellule, compte servi ou non`() {
+        val counted = NearbyDensityCell(48.85, 2.35, 3, NearbyDensityByType(post = 3))
+        val uncounted = NearbyDensityCell(48.86, 2.35, 0, null)
+        val cells = listOf(counted, uncounted)
+        val all = PublicationKind.entries.toSet()
+
+        assertThat(MapZones.hit(GeoPoint(48.852, 2.353), cells, NearbyDensityCellSize.NEIGHBORHOOD, all)).isEqualTo(counted)
+        assertThat(MapZones.hit(GeoPoint(48.861, 2.349), cells, NearbyDensityCellSize.NEIGHBORHOOD, all)).isEqualTo(uncounted)
+        assertThat(MapZones.hit(GeoPoint(48.80, 2.35), cells, NearbyDensityCellSize.NEIGHBORHOOD, all)).isNull()
+    }
+
+    @Test
+    fun `une zone liste les publications de sa cellule, sur un rayon qui la couvre`() {
+        val zone = MapZone(NearbyDensityCell(48.85, 2.35, 2, NearbyDensityByType(post = 1, reel = 1)), NearbyDensityCellSize.NEIGHBORHOOD)
+        val inside = MapPublication("in", PublicationKind.POST, GeoPoint(48.853, 2.352), null, null)
+        val reel = MapPublication("reel", PublicationKind.REEL, GeoPoint(48.851, 2.349), null, null)
+        val outside = MapPublication("out", PublicationKind.POST, GeoPoint(48.87, 2.35), null, null)
+
+        assertThat(zone.radiusKm).isWithin(0.01).of(0.01 * 111.32 * Math.sqrt(2.0) / 2 * 1.02)
+        assertThat(zone.publications(listOf(inside, reel, outside), setOf(PublicationKind.POST)).map { it.id }).containsExactly("in")
+    }
+
+    @Test
+    fun `une epingle par zone porte le compte des types allumes, sans chiffre sans compte, la plus fournie d'abord`() {
+        val small = NearbyDensityCell(1.0, 1.0, 2, NearbyDensityByType(post = 2))
+        val big = NearbyDensityCell(2.0, 2.0, 9, NearbyDensityByType(post = 4, reel = 5))
+        val silent = NearbyDensityCell(3.0, 3.0, 0, null)
+
+        val all = MapZonePins.shown(listOf(small, silent, big), PublicationKind.entries.toSet())
+        assertThat(all.map { it.count }).containsExactly(9, 2, null).inOrder()
+
+        val reels = MapZonePins.shown(listOf(small, silent, big), setOf(PublicationKind.REEL))
+        assertThat(reels.map { it.cell to it.count }).containsExactly(big to 5)
     }
 
     @Test

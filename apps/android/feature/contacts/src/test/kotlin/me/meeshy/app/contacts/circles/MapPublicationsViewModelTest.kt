@@ -166,5 +166,56 @@ class MapPublicationsViewModelTest {
 
         assertThat(vm.state.value.previews).containsExactly("p1", "Bonjour")
     }
+
+    @Test
+    fun `la liste demande les publications du cadre a toute echelle, des le passage en liste`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls, posts = { NetworkResult.Success(listOf(post("far", PublicationKind.POST, 49.5), post("near", PublicationKind.REEL, 46.6))) })
+        vm.frameChanged(country)
+        advanceUntilIdle()
+        assertThat(calls.posts).isEmpty()
+
+        vm.cycleMode()
+        vm.cycleMode()
+        advanceUntilIdle()
+
+        assertThat(calls.posts).hasSize(1)
+        assertThat(vm.state.value.listed.map { it.publication.id }).containsExactly("near", "far").inOrder()
+    }
+
+    @Test
+    fun `en mode epingles, une vue large pose une epingle par zone et aucune nappe`() = scope.runTest {
+        val vm = model(cells = NetworkResult.Success(listOf(NearbyDensityCell(46.5, 2.5, 0, null), NearbyDensityCell(47.5, 2.5, 7, NearbyDensityByType(reel = 7)))))
+        vm.frameChanged(country)
+        advanceUntilIdle()
+
+        vm.cycleMode()
+
+        assertThat(vm.state.value.showsDensity).isFalse()
+        assertThat(vm.state.value.zonePins.map { it.count }).containsExactly(7, null).inOrder()
+    }
+
+    @Test
+    fun `toucher une zone sans compte l'ouvre quand meme et liste ses publications`() = scope.runTest {
+        val calls = Calls()
+        val silent = NearbyDensityCell(48.85, 2.35, 0, null)
+        val vm = model(
+            calls,
+            cells = NetworkResult.Success(listOf(silent)),
+            posts = { NetworkResult.Success(listOf(post("in", PublicationKind.POST, 48.852), post("out", PublicationKind.POST, 48.9))) },
+        )
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        vm.touchedMap(GeoPoint(48.851, 2.351))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.zone?.cell).isEqualTo(silent)
+        assertThat(calls.posts.last()).isLessThan(1.0)
+        assertThat(vm.state.value.zoneListed.map { it.publication.id }).containsExactly("in")
+
+        vm.closeZone()
+        assertThat(vm.state.value.zone).isNull()
+    }
 }
 

@@ -22,6 +22,10 @@ import me.meeshy.sdk.model.relation.MapListedPublication
 import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationMode
 import me.meeshy.sdk.model.relation.MapPublicationRules
+import me.meeshy.sdk.model.relation.MapZone
+import me.meeshy.sdk.model.relation.MapZonePin
+import me.meeshy.sdk.model.relation.MapZonePins
+import me.meeshy.sdk.model.relation.MapZones
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationBounds
 import me.meeshy.sdk.net.NetworkResult
@@ -39,10 +43,23 @@ data class MapPublicationsState(
     val center: GeoPoint? = null,
     val radiusKm: Double? = null,
     val previews: Map<String, String> = emptyMap(),
+    val zone: MapZone? = null,
+    val zonePosts: List<NearbyMapPost> = emptyList(),
 ) {
-    val showsDensity: Boolean get() = radiusKm?.let { MapPublicationRules.showsDensity(mode, it) } ?: true
+    val showsDensity: Boolean get() = MapPublicationRules.showsDensity(mode, radiusKm ?: 0.0)
 
-    private val loads: Boolean get() = radiusKm?.let { MapPublicationRules.loadsPublications(it) } ?: false
+    private val loads: Boolean get() = radiusKm?.let { MapPublicationRules.loadsPublications(mode, it) } ?: false
+
+    /** Une épingle par zone, avec son nombre : le mode épingles sur une vue large (#21599). */
+    val zonePins: List<MapZonePin>
+        get() = if (radiusKm != null && MapPublicationRules.showsZonePins(mode, radiusKm)) MapZonePins.shown(cells, enabled) else emptyList()
+
+    /** Les publications de la zone ouverte : celles de sa cellule, pour les types allumés (#21598). */
+    val zoneListed: List<MapListedPublication>
+        get() {
+            val open = zone ?: return emptyList()
+            return MapPublicationRules.listed(open.publications(zonePosts.map { it.publication }, enabled), open.center, enabled)
+        }
 
     val peak: Int get() = MapDensity.peak(cells, enabled)
 
@@ -66,10 +83,11 @@ data class MapPublicationsState(
 }
 
 /**
- * LA COUCHE PUBLICATIONS DE LA CARTE, SUR ANDROID (#21570) — iso `UnifiedMapViewModel` (iOS, #21558). La densité se
- * peint toujours (mode par défaut) ; sous 5 km, les publications du cadre se demandent, leurs épingles paraissent par-dessus
- * la densité et la liste les lit. Chaque cadre attend un temps de calme : un glisser ne fait pas une requête par image.
- * Un échec garde ce que la carte montrait : jamais une carte vidée par une panne.
+ * LA COUCHE PUBLICATIONS DE LA CARTE, SUR ANDROID (#21570, #21598, #21599, #21600) — iso `UnifiedMapViewModel` (iOS).
+ * La densité, mode par défaut, se peint ; sous 5 km, les publications du cadre se demandent et leurs épingles paraissent
+ * par-dessus. Le mode épingles ne peint aucune nappe : une à une sous 5 km, une par zone au-delà. La liste lit le cadre à
+ * toute échelle. Toucher une zone l'ouvre toujours. Chaque cadre attend un temps de calme : un glisser ne fait pas une
+ * requête par image. Un échec garde ce que la carte montrait : jamais une carte vidée par une panne.
  */
 @HiltViewModel
 class MapPublicationsViewModel internal constructor(
@@ -91,6 +109,7 @@ class MapPublicationsViewModel internal constructor(
     val state: StateFlow<MapPublicationsState> = _state.asStateFlow()
 
     private var pending: Job? = null
+    private var zoneJob: Job? = null
 
     fun frameChanged(bounds: SharedLocationBounds?) {
         val frame = bounds ?: return
@@ -104,8 +123,51 @@ class MapPublicationsViewModel internal constructor(
         }
     }
 
+    /** Le mode suivant ; la liste demande les publications du cadre dès qu'on y passe, à toute échelle (#21600). */
     fun cycleMode() {
-        _state.update { it.copy(mode = it.mode.next) }
+        val before = _state.value
+        val after = before.copy(mode = before.mode.next)
+        _state.value = after
+        val center = after.center ?: return
+        val radiusKm = after.radiusKm ?: return
+        val loadedBefore = MapPublicationRules.loadsPublications(before.mode, radiusKm)
+        if (MapPublicationRules.loadsPublications(after.mode, radiusKm) && !loadedBefore) {
+            pending?.cancel()
+            pending = viewModelScope.launch { load(center, radiusKm) }
+        }
+    }
+
+    /** Un toucher sur la carte : la zone peinte dessous s'ouvre, comptée ou non ; ailleurs, rien. */
+    fun touchedMap(point: GeoPoint) {
+        val current = _state.value
+        val size = current.cellSize ?: return
+        if (!current.showsDensity) return
+        val cell = MapZones.hit(point, current.cells, size, current.enabled) ?: return
+        openZone(MapZone(cell, size))
+    }
+
+    /** Une épingle de zone : sa zone s'ouvre, sans garde sur son compte. */
+    fun touchedZonePin(pin: MapZonePin) {
+        val size = _state.value.cellSize ?: return
+        openZone(MapZone(pin.cell, size))
+    }
+
+    /** Ouvre la feuille d'une zone et liste ses publications : un rayon qui couvre la cellule, puis la cellule seule. */
+    fun openZone(zone: MapZone) {
+        _state.update { it.copy(zone = zone, zonePosts = emptyList()) }
+        zoneJob?.cancel()
+        zoneJob = viewModelScope.launch {
+            val served = posts(zone.center.latitude, zone.center.longitude, zone.radiusKm).getOrNull() ?: return@launch
+            _state.update { current ->
+                if (current.zone != zone) current else current.copy(zonePosts = served, previews = current.previews + previewsOf(served))
+            }
+        }
+    }
+
+    fun closeZone() {
+        zoneJob?.cancel()
+        zoneJob = null
+        _state.update { it.copy(zone = null, zonePosts = emptyList()) }
     }
 
     /** Allume ou éteint un type ; le dernier type allumé le reste : une couche sans type ne montrerait rien. */
@@ -121,9 +183,10 @@ class MapPublicationsViewModel internal constructor(
 
     private suspend fun load(center: GeoPoint, radiusKm: Double) {
         val size = MapPublicationRules.cellSize(radiusKm)
-        val loadsPosts = MapPublicationRules.loadsPublications(radiusKm)
-        val cells = viewModelScope.async { density(center.latitude, center.longitude, radiusKm, size) }
-        val framed = if (loadsPosts) viewModelScope.async { posts(center.latitude, center.longitude, radiusKm) } else null
+        val loadsPosts = MapPublicationRules.loadsPublications(_state.value.mode, radiusKm)
+        val requested = MapPublicationRules.requestedRadiusKm(radiusKm)
+        val cells = viewModelScope.async { density(center.latitude, center.longitude, requested, size) }
+        val framed = if (loadsPosts) viewModelScope.async { posts(center.latitude, center.longitude, requested) } else null
         val servedCells = cells.await().getOrNull()
         val servedPosts = framed?.await()?.getOrNull()
         _state.update { current ->
@@ -131,7 +194,8 @@ class MapPublicationsViewModel internal constructor(
                 cells = servedCells ?: current.cells,
                 cellSize = if (servedCells != null) size else current.cellSize,
                 posts = if (loadsPosts) servedPosts ?: current.posts else emptyList(),
-                previews = if (servedPosts != null) previewsOf(servedPosts) else if (loadsPosts) current.previews else emptyMap(),
+                previews = (if (servedPosts != null) previewsOf(servedPosts) else if (loadsPosts) current.previews else emptyMap()) +
+                    previewsOf(current.zonePosts),
             )
         }
     }

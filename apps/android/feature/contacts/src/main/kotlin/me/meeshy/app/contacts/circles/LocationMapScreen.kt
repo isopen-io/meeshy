@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationMode
+import me.meeshy.sdk.model.relation.MapZonePin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -169,6 +170,8 @@ internal fun LocationMapScreen(
                 },
                 layer = layer,
                 onOpenPublication = openPublication,
+                onTapMap = { panel = null; publications.touchedMap(it) },
+                onOpenZone = { panel = null; selectedId = null; publications.touchedZonePin(it) },
                 onOpenMine = { selectedId = null; panel = OwnLocationPanel.CARD },
             )
         }
@@ -195,6 +198,7 @@ internal fun LocationMapScreen(
                 onStop = own::stop,
                 onClose = { panel = null },
             )
+            layer.zone != null -> MapZoneSheet(layer, openPublication, publications::closeZone)
             layer.mode == MapPublicationMode.LIST && layer.listed.isNotEmpty() -> MapPublicationsSheet(layer, openPublication)
             else -> LocationMapSheet(
             focusUserId = focusUserId,
@@ -226,6 +230,8 @@ private fun SharedTransitionScope.MapStage(
     onViewport: (SharedLocationBounds?) -> Unit,
     layer: MapPublicationsState,
     onOpenPublication: (MapPublication) -> Unit,
+    onTapMap: (GeoPoint) -> Unit,
+    onOpenZone: (MapZonePin) -> Unit,
     onOpenMine: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -255,9 +261,11 @@ private fun SharedTransitionScope.MapStage(
         }
         val byPoint = remember(placed) { placed.toMap() }
         val pinned = remember(layer.pins) { layer.pins.associateBy { it.point } }
-        val stage = remember(placed, pinned, own, center, layer.showsDensity) {
+        val zoned = remember(layer.zonePins) { layer.zonePins.associateBy { it.point } }
+        val stage = remember(placed, pinned, zoned, own, center, layer.showsDensity) {
             buildList {
                 if (layer.showsDensity) add(center)
+                addAll(zoned.keys.reversed())
                 addAll(pinned.keys)
                 own?.let(::add)
                 addAll(placed.map { it.first })
@@ -274,9 +282,12 @@ private fun SharedTransitionScope.MapStage(
             markers = stage,
             marker = { point ->
                 when {
-                    layer.showsDensity && point == center -> MapDensityLayer(layer, center, zoom, widthDp, heightDp)
+                    layer.showsDensity && point == center -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, onTapMap)
                     point == own -> OwnPin(onOpenMine)
-                    else -> pinned[point]?.let { PublicationPin(it) { onOpenPublication(it) } }
+                    else -> {
+                        zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
+                        pinned[point]?.let { PublicationPin(it) { onOpenPublication(it) } }
+                    }
                 }
                 byPoint[point]?.let { pin ->
                     PersonPin(

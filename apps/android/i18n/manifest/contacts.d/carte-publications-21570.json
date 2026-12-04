@@ -147,6 +147,14 @@
         {
           "androidName": "map_share_replace_keep",
           "status": "android-only"
+        },
+        {
+          "androidName": "map_zone_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_zone_open",
+          "status": "android-only"
         }
       ]
     }

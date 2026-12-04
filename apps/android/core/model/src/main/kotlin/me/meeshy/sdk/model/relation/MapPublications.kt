@@ -96,24 +96,37 @@ public data class MapPublication(
 public data class MapListedPublication(val publication: MapPublication, val distanceMeters: Double)
 
 /**
- * QUAND LES ÉPINGLES SE MONTRENT (iso `UnifiedMapPublicationPins`, #21558). La passerelle sert au plus une page des
- * publications les plus proches du centre : sur une vue large, des épingles n'en montreraient qu'une poignée là où la
- * densité en annonce des centaines. Au-delà de [MAX_RADIUS_KM], la carte garde la densité seule ; en deçà, la densité (le
- * mode par défaut) laisse paraître ses épingles au-dessus d'elle, et la liste lit ces mêmes publications.
+ * QUAND LES ÉPINGLES SE MONTRENT (iso `UnifiedMapPublicationPins`, #21558, #21599, #21600). La passerelle sert au plus
+ * une page des publications les plus proches du centre : sur une vue large, des épingles une à une n'en montreraient
+ * qu'une poignée là où la densité en compte des centaines. Au-delà de [MAX_RADIUS_KM], le mode épingles pose donc une
+ * épingle par zone, qui porte son nombre ; en deçà, les épingles une à une. La densité, mode par défaut, laisse paraître
+ * ses épingles au-dessus d'elle sur une vue serrée. La liste lit les publications du cadre à toute échelle.
  */
 public object MapPublicationRules {
-    /** Le rayon au-delà duquel les épingles cèdent à la densité : la maille « quartier » de la passerelle. */
+    /** Le rayon au-delà duquel les épingles une à une cèdent aux épingles de zone : la maille « quartier ». */
     public const val MAX_RADIUS_KM: Double = 5.0
+
+    /** L'antipode terrestre : la borne `MAX_RADIUS_KM` de la passerelle, que la liste ne dépasse jamais. */
+    public const val MAX_REQUEST_RADIUS_KM: Double = 20_000.0
 
     private const val KILOMETERS_PER_DEGREE = 111.32
 
-    public fun loadsPublications(radiusKm: Double): Boolean = radiusKm <= MAX_RADIUS_KM
+    /** Les publications du cadre se demandent en mode liste à toute échelle, ailleurs sur une vue serrée. */
+    public fun loadsPublications(mode: MapPublicationMode, radiusKm: Double): Boolean =
+        mode == MapPublicationMode.LIST || radiusKm <= MAX_RADIUS_KM
+
+    public fun requestedRadiusKm(radiusKm: Double): Double = min(radiusKm, MAX_REQUEST_RADIUS_KM)
 
     public fun showsPins(mode: MapPublicationMode, radiusKm: Double): Boolean =
-        mode != MapPublicationMode.LIST && loadsPublications(radiusKm)
+        mode != MapPublicationMode.LIST && radiusKm <= MAX_RADIUS_KM
 
-    public fun showsDensity(mode: MapPublicationMode, radiusKm: Double): Boolean =
-        mode != MapPublicationMode.PINS || radiusKm > MAX_RADIUS_KM
+    /** Une épingle par zone, avec son nombre : le mode épingles sur une vue large. */
+    public fun showsZonePins(mode: MapPublicationMode, radiusKm: Double): Boolean =
+        mode == MapPublicationMode.PINS && radiusKm > MAX_RADIUS_KM
+
+    /** Le mode épingles ne peint jamais de nappe : il montre ses épingles, une à une ou par zone. */
+    @Suppress("UNUSED_PARAMETER")
+    public fun showsDensity(mode: MapPublicationMode, radiusKm: Double): Boolean = mode != MapPublicationMode.PINS
 
     /** La maille que la passerelle sait servir pour ce rayon (iso `NearbyDensityCellSize.forRadius`). */
     public fun cellSize(radiusKm: Double): NearbyDensityCellSize = when {
@@ -250,4 +263,62 @@ public object MapPublicationLink {
         }
         return "https://${PostShareLink.WEB_HOST}/$segment/${publication.id}"
     }
+}
+
+/** Le pas de grille d'une maille, en degrés (miroir du `GRID` de la passerelle) : 1 km ↔ 0,01°. */
+public val NearbyDensityCellSize.degrees: Double get() = kilometers / 100.0
+
+/**
+ * UNE ZONE DE DENSITÉ (iso `UnifiedMapZone`, #21598) : une cellule et sa maille. La toucher l'ouvre toujours, même servie
+ * sans compte : la liste de ses publications se demande sur un rayon qui couvre la cellule, puis se borne à elle.
+ */
+public data class MapZone(val cell: NearbyDensityCell, val cellSize: NearbyDensityCellSize) {
+    public val center: GeoPoint get() = GeoPoint(cell.cellLat, cell.cellLng)
+
+    /** La demi-diagonale de la cellule là où la maille est la plus large (l'équateur), avec une marge. */
+    public val radiusKm: Double get() = cellSize.degrees * RADIUS_KM_PER_DEGREE
+
+    /** Les publications de la cellule, pour les types allumés, de la plus proche de son centre à la plus lointaine. */
+    public fun publications(served: List<MapPublication>, enabled: Set<PublicationKind>): List<MapPublication> =
+        MapPublicationRules.listed(served.filter { MapZones.contains(it.point, cell, cellSize) }, center, enabled)
+            .map { it.publication }
+
+    private companion object {
+        val RADIUS_KM_PER_DEGREE: Double = 111.32 * kotlin.math.sqrt(2.0) / 2 * 1.02
+    }
+}
+
+/** Trouver la zone sous un point (iso `UnifiedMapDensityLayout.hit`). */
+public object MapZones {
+    public fun hit(
+        point: GeoPoint,
+        cells: List<NearbyDensityCell>,
+        cellSize: NearbyDensityCellSize,
+        enabled: Set<PublicationKind>,
+    ): NearbyDensityCell? = cells.firstOrNull { cell ->
+        MapDensity.paint(cell, enabled, peak = 0) != null && contains(point, cell, cellSize)
+    }
+
+    /** Bornes semi-ouvertes : le bord sud et le bord ouest appartiennent à la cellule, les deux autres à ses voisines. */
+    public fun contains(point: GeoPoint, cell: NearbyDensityCell, cellSize: NearbyDensityCellSize): Boolean {
+        val half = cellSize.degrees / 2
+        return point.latitude >= cell.cellLat - half && point.latitude < cell.cellLat + half &&
+            point.longitude >= cell.cellLng - half && point.longitude < cell.cellLng + half
+    }
+}
+
+/**
+ * UNE ÉPINGLE DE ZONE (iso `UnifiedMapZonePin`, #21599) : une cellule posée en épingle, avec le nombre de ses publications
+ * sur les types allumés ; `null` pour une cellule servie sans compte : l'épingle dit « quelque chose ici » sans chiffre.
+ */
+public data class MapZonePin(val cell: NearbyDensityCell, val count: Int?) {
+    public val point: GeoPoint get() = GeoPoint(cell.cellLat, cell.cellLng)
+}
+
+public object MapZonePins {
+    /** Les cellules que les types allumés peignent, de la plus fournie à la moins fournie. */
+    public fun shown(cells: List<NearbyDensityCell>, enabled: Set<PublicationKind>): List<MapZonePin> = cells
+        .filter { MapDensity.paint(it, enabled, peak = 0) != null }
+        .map { cell -> MapZonePin(cell, cell.byType?.let { MapDensity.peak(listOf(cell), enabled) }) }
+        .sortedByDescending { it.count ?: 0 }
 }

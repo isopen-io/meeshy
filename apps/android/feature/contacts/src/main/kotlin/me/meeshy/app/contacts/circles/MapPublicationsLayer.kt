@@ -5,6 +5,17 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import me.meeshy.sdk.model.relation.MapZonePin
+import me.meeshy.ui.theme.MeeshyPalette
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,11 +65,27 @@ private const val KILOMETERS_PER_DEGREE = 111.32
  * radial sur trois quarts de cellule (iso `UnifiedMapDensityOverlay`, iOS) ; une cellule masquée se peint en gris neutre.
  */
 @Composable
-internal fun MapDensityLayer(state: MapPublicationsState, center: GeoPoint, zoom: Int, widthDp: Int, heightDp: Int) {
+internal fun MapDensityLayer(
+    state: MapPublicationsState,
+    center: GeoPoint,
+    zoom: Int,
+    widthDp: Int,
+    heightDp: Int,
+    onTap: (GeoPoint) -> Unit,
+) {
     val size = state.cellSize ?: return
     val peak = state.peak
     val density = LocalDensity.current.density
-    Canvas(Modifier.requiredSize(widthDp.dp, heightDp.dp)) {
+    val at by rememberUpdatedState(center to zoom)
+    val tapped by rememberUpdatedState(onTap)
+    val touch = Modifier.pointerInput(Unit) {
+        detectTapWithoutConsuming { offset ->
+            val dx = (offset.x - this.size.width / 2f) / density
+            val dy = (offset.y - this.size.height / 2f) / density
+            tapped(SlippyMap.panned(at.first, -dx.toDouble(), -dy.toDouble(), at.second))
+        }
+    }
+    Canvas(Modifier.requiredSize(widthDp.dp, heightDp.dp).then(touch)) {
         val (cx, cy) = SlippyMap.worldPixel(center, zoom)
         val reachDegrees = size.kilometers / KILOMETERS_PER_DEGREE * MapDensityDiffusion.REACH_IN_CELLS
         state.cells.forEach { cell ->
@@ -75,6 +102,57 @@ internal fun MapDensityLayer(state: MapPublicationsState, center: GeoPoint, zoom
                 .toTypedArray()
             drawCircle(Brush.radialGradient(*stops, center = at, radius = radius), radius = radius, center = at)
         }
+    }
+}
+
+/**
+ * Un toucher bref sur la nappe, sans rien consommer : le glisser et le pincement restent à la carte, qui écoute le même
+ * geste ; seul un toucher qui ne s'est pas déplacé désigne une zone.
+ */
+private suspend fun PointerInputScope.detectTapWithoutConsuming(onTap: (Offset) -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var moved = false
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.changes.size > 1) moved = true
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+            if (!change.pressed) {
+                if (!moved) onTap(change.position)
+                break
+            }
+        }
+    }
+}
+
+/** UNE ÉPINGLE DE ZONE (#21599) : le nombre de publications des types allumés, sans chiffre sans compte ; elle ouvre la zone. */
+@Composable
+internal fun ZonePin(pin: MapZonePin, onOpen: () -> Unit) {
+    MeeshyMapPin(
+        label = pin.count?.let { stringResource(R.string.map_publications_stacked, it) } ?: stringResource(R.string.map_zone_open),
+        tint = MeeshyPalette.Indigo500,
+        onPress = onOpen,
+    ) {
+        val count = pin.count
+        if (count != null) {
+            Text(count.toString(), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+        } else {
+            Icon(MeeshyIcons.Grain, null, Modifier.size(18.dp), tint = Color.White)
+        }
+    }
+}
+
+/** LA FEUILLE D'UNE ZONE (#21598) : ses publications, de la plus proche de son centre à la plus lointaine. */
+@Composable
+internal fun MapZoneSheet(state: MapPublicationsState, onOpen: (MapPublication) -> Unit, onClose: () -> Unit) {
+    MeeshyAnchoredSheet(
+        onDismissRequest = onClose,
+        title = stringResource(R.string.map_zone_title),
+        surface = MeeshyAnchoredSheetSurface.Dark,
+        outside = MeeshyAnchoredSheetOutside.PassesThrough,
+    ) {
+        PublicationList(state.zoneListed, state.previews, onOpen)
     }
 }
 
@@ -125,17 +203,16 @@ internal fun MapPublicationsSheet(state: MapPublicationsState, onOpen: (MapPubli
         surface = MeeshyAnchoredSheetSurface.Dark,
         outside = MeeshyAnchoredSheetOutside.PassesThrough,
     ) {
-        MapPublicationsList(state, onOpen)
+        PublicationList(state.listed, state.previews, onOpen)
     }
 }
 
-/** La liste du cadre : chaque ligne ouvre sa publication. */
+/** Une liste de publications : chaque ligne ouvre la sienne. */
 @Composable
-private fun MapPublicationsList(state: MapPublicationsState, onOpen: (MapPublication) -> Unit) {
-    val listed = state.listed
+private fun PublicationList(listed: List<MapListedPublication>, previews: Map<String, String>, onOpen: (MapPublication) -> Unit) {
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(bottom = 16.dp)) {
         items(listed, key = { it.publication.id }) { entry ->
-            PublicationRow(entry, preview = state.previews[entry.publication.id], onOpen = { onOpen(entry.publication) })
+            PublicationRow(entry, preview = previews[entry.publication.id], onOpen = { onOpen(entry.publication) })
         }
     }
 }
