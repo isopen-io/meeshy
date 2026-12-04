@@ -223,3 +223,27 @@ describe('studioPublicationContent — le corps ne part que pour un POST', () =>
     expect(studioPublicationContent({ kind: 'POST', postText: '   ' })).toBeUndefined();
   });
 });
+
+describe('publishStudioPlan — publier DANS une communauté (#21454)', () => {
+  function recordingGateway() {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Promise.resolve(new Response(JSON.stringify({ success: true, data: { id: `post-${bodies.length}` } }), { status: 201 }));
+    }) as typeof fetch;
+    return { bodies, api: { source: 'gateway' as const, transport: createHttpTransport({ base: '', fetchImpl }) } };
+  }
+
+  test('le corps porte communityId et l’audience « communauté » quand rien n’est choisi', async () => {
+    const gateway = recordingGateway();
+    await publishStudioPlan({ plan: readyPlan(['page-1']), api: gateway.api, kind: 'POST', visibility: null, language: 'fr', communityId: '65f1c0ffee0000000000abcd' });
+    expect(gateway.bodies[0]).toMatchObject({ type: 'POST', communityId: '65f1c0ffee0000000000abcd', visibility: 'COMMUNITY' });
+  });
+
+  test('sans communauté, ni communityId ni visibility ne partent', async () => {
+    const gateway = recordingGateway();
+    await publishStudioPlan({ plan: readyPlan(['page-1']), api: gateway.api, kind: 'POST', visibility: null, language: 'fr' });
+    expect(gateway.bodies[0]).not.toHaveProperty('communityId');
+    expect(gateway.bodies[0]).not.toHaveProperty('visibility');
+  });
+});
