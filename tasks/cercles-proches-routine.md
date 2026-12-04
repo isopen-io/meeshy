@@ -2754,3 +2754,15 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : une story se fige pendant la voix d'un talkie reçu, sur le web (#21129)
+
+- Reprise : run du 2026-12-01 coupé par une erreur d'API sans trace ; aucune PR de la routine ouverte, aucune branche
+  vivante sur `apps/web/src/lib/view/` ni `routes/story.tsx`.
+- Lot : #21129, suivi de #18822. `useCallFreezesStory` devient `useInterruptionsFreezeStory`
+  (`apps/web/src/lib/view/use-interruptions-freeze-story.ts`) : la story se fige tant qu'un appel vit OU que
+  `mediaCoordinator.interrupted()` est vrai (lu par `useSyncExternalStore` sur `subscribeInterruption`), et reprend en
+  place à la fin de la DERNIÈRE cause. Un seul gel plutôt que deux crochets : deux crochets jumeaux se relançaient
+  l'un l'autre (la fin de l'appel relançait la story pendant que le talkie parlait encore). Une pause voulue survit.
+- Gates : 2 témoins rouges sur le code d'avant (gel par la voix, appel fini pendant la voix), verts après ; `tsc` web 0.
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21097.
