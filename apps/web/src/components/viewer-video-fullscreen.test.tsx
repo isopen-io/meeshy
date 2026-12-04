@@ -384,12 +384,19 @@ describe('La page vidéo — clavier', () => {
   test('Tab mène à la croix, où Espace garde son activation native', async () => {
     const dialog = await mount([clip('v'), photo('p')]);
     const close = dialog.querySelector<HTMLElement>('[data-viewer-top-bar] button')!;
-    for (let step = 0; step < 12 && document.activeElement !== close; step += 1) fire(document.activeElement ?? dialog, key('Tab'));
+    fire(dialog, key('Tab'));
     expect(document.activeElement).toBe(close);
     const space = key(' ');
     fire(close, space);
     expect(space.defaultPrevented).toBe(false);
     expect(playing(dialog)).toBe(true);
+  });
+
+  test('depuis la couche, Maj+Tab mène au dernier contrôle', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const reachable = Array.from(dialog.querySelectorAll<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hasAttribute('disabled') && el.closest('[inert]') === null);
+    fire(dialog, new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(reachable[reachable.length - 1]!);
   });
 
   test("à l'ouverture sur une image, le foyer est sur la croix", async () => {

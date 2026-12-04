@@ -638,7 +638,7 @@ export default function MediaViewer({
       if (focusables.length === 0) return;
       const activeElement = document.activeElement;
       const currentPos = focusables.indexOf(activeElement as HTMLElement);
-      const next = nextFocusIndex(focusables.length, currentPos === -1 ? 0 : currentPos, e.shiftKey);
+      const next = nextFocusIndex(focusables.length, currentPos === -1 && e.shiftKey ? 0 : currentPos, e.shiftKey);
       e.preventDefault();
       focusables[next]?.focus();
     }
