@@ -2755,7 +2755,16 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
 
-## 2026-12-04 — réveil de 13 h 01 UTC : #18821 (bandeau du talkie sur Android) — en cours
+## 2026-12-04 — réveil de 13 h 01 UTC : #18821 (bandeau du talkie sur Android)
 
 - Reprise : aucune PR de la routine ouverte. #21129 est déjà réservée par deux branches vivantes poussées à 13 h 02
   (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : la routine cède et prend #18821.
+- Lot : la loi pure `TalkieBannerLaw` (`:core:model`, iso iOS) ; le bandeau (`TalkieOverlay`) garde « Couper » tant
+  que la voix sonne et porte « Parler » à maintenir (`TalkieBannerTalk`, l'émetteur et la loi d'offre de l'en-tête,
+  `ChatHeaderTalkieViewModel`) ; répondre fait taire la voix de ce correspondant et le bandeau reste jusqu'à ce que la
+  réponse parte ; la voix prend le focus `AUDIOFOCUS_GAIN_TRANSIENT` (au lieu de « may duck ») : ExoPlayer,
+  `AudioFocusCoordinator` et les autres apps se mettent en pause puis reprennent.
+- Gates : `jvm-check` (modèle seul) rouge puis vert sur `TalkieBannerLawTest` ; Compose, Hilt et le focus se prouvent
+  par `android.yml` sur la PR.
+- Ce qui reste : la story en image fixe ne gèle pas pendant la voix (pas de lecteur qui perde le focus) ; Android
+  n'a pas de surface « Ensemble » à faire taire aujourd'hui.
