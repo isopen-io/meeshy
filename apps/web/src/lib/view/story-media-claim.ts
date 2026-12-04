@@ -13,7 +13,8 @@ import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
  * la vidéo d'une story est muette et en boucle. Le rappel de pause ne fait donc
  * rien, comme celui d'iOS : un média lancé APRÈS l'ouverture (un commentaire
  * vidéo dans la feuille) prend l'exclusivité sans figer la story, qui suit sa
- * propre règle de boucle (#9821). Le démontage rend l'exclusivité, et ne la
+ * propre règle de boucle (#9821). La voix d'un talkie, elle, la fige
+ * (`useStoryFreezes`, #21129). Le démontage rend l'exclusivité, et ne la
  * retire à personne d'autre (`release` est sans effet sur un autre actif).
  */
 const storyClaims = { next: 0 };
