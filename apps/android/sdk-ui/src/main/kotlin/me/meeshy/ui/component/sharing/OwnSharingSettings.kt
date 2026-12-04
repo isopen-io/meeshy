@@ -2,6 +2,7 @@ package me.meeshy.ui.component.sharing
 
 import androidx.compose.runtime.Composable
 import me.meeshy.ui.component.battery.BatterySharingSwitch
+import me.meeshy.ui.component.callavailability.CallAvailabilitySelfSection
 import me.meeshy.ui.component.dailyactivity.DailyActivitySelfSection
 import me.meeshy.ui.component.fall.FallSelfNotice
 import me.meeshy.ui.component.inactivity.InactivityDelaySetting
@@ -37,6 +38,8 @@ fun OwnSharingSettings() {
     UnwellSelfSection()
     // Partager mes pas du jour (#18750) : l'accord global jamais coché d'avance.
     DailyActivitySelfSection()
+    // Dispo pour un appel (#18743) : « 1 heure » ou « Ce soir » en un tap, puis « Plus dispo » ; le geste vaut accord.
+    CallAvailabilitySelfSection()
     // Détection de chute (#18748) : elle n'existe pas sur Android, et la ligne le dit.
     FallSelfNotice()
 }
