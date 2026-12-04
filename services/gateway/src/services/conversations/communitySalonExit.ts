@@ -44,22 +44,8 @@ type DepartingRow = {
 
 type LeaveSelf = { readonly where: { id: string }; readonly data: { isActive: false; leftAt: Date } };
 
-/**
- * Une communauté qui GARDE ses salons : privée, ou désactivée (#16695 la garde
- * comme une privée). Ses salons n'admettent que ce que la communauté admet
- * (`planSalonEntry`), donc n'en être plus membre, c'est n'en être plus occupant.
- * Une communauté publique vivante laisse ses salons ouverts à quiconque : la
- * quitter ne fait sortir de rien.
- *
- * Un champ non lu (`undefined`) ne déclenche rien : la sortie est un EFFET, elle
- * ne part que sur une communauté dont la route a effectivement lu la forme.
- */
-export function communityGuardsItsSalons(community: {
-  readonly isPrivate?: boolean | null;
-  readonly isActive?: boolean | null;
-}): boolean {
-  return community.isPrivate === true || community.isActive === false;
-}
+/** La loi vit dans `@meeshy/shared/utils/community-salons` : les clients la lisent pour annoncer un départ (#18139). */
+export { communityGuardsItsSalons } from '@meeshy/shared/utils/community-salons';
 
 /**
  * QUI SORT DES SALONS quand on quitte une communauté qui les garde (#16704).

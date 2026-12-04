@@ -45,6 +45,8 @@ final class CommunityPostsViewModel: ObservableObject {
     let impressions: ReachImpressionRecording
 
     private let service: PostServiceProviding
+    private let socialSocket: SocialSocketProviding
+    private var arrivals: AnyCancellable?
     private let languageProvider: LanguageProviding
     private let cacheProvider: @MainActor () async -> CommunityPostsCache?
     private let onError: @MainActor (String) -> Void
@@ -60,6 +62,7 @@ final class CommunityPostsViewModel: ObservableObject {
     init(
         communityId: String,
         service: PostServiceProviding,
+        socialSocket: SocialSocketProviding,
         languageProvider: LanguageProviding = AuthManagerLanguageProvider(),
         cacheProvider: @escaping @MainActor () async -> CommunityPostsCache?,
         onError: @escaping @MainActor (String) -> Void = { _ in },
@@ -69,6 +72,7 @@ final class CommunityPostsViewModel: ObservableObject {
     ) {
         self.communityId = communityId
         self.service = service
+        self.socialSocket = socialSocket
         self.languageProvider = languageProvider
         self.cacheProvider = cacheProvider
         self.onError = onError
@@ -84,6 +88,7 @@ final class CommunityPostsViewModel: ObservableObject {
 
     /// Peint le cache s'il en a, puis revalide (sauf cache frais).
     func load() async {
+        followArrivals()
         if posts.isEmpty, let cache = await cacheProvider() {
             switch await cache.load(for: cacheKey) {
             case .fresh(let cached, _):
@@ -170,6 +175,45 @@ final class CommunityPostsViewModel: ObservableObject {
         await bestEffort("communityPostsViewModel.feed.save", category: .cache) {
             try await cache.save(snapshot, for: key)
         }
+    }
+
+    // MARK: - Arrivées en direct (#20683)
+
+    /// `post:created` part vers la feed room du lecteur : on la rejoint
+    /// (idempotent, jamais quittée ici — elle appartient au fil d'accueil), et
+    /// une publication posée dans CETTE communauté entre en tête de l'onglet.
+    private func followArrivals() {
+        guard arrivals == nil else { return }
+        socialSocket.connect()
+        socialSocket.subscribeFeed()
+        arrivals = socialSocket.postCreated
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] payload in self?.admitArrival(payload) }
+    }
+
+    /// L'onglet ne sert que les POST et REEL publics ou réservés à la
+    /// communauté (`communityFeed.ts`) : rien d'autre n'y entre. La carte
+    /// optimiste de l'auteur se réconcilie par son `cmid`, un rejeu ne double
+    /// rien.
+    func admitArrival(_ payload: SocketPostCreatedData) {
+        let post = payload.post
+        let kind = (post.type ?? "POST").uppercased()
+        let audience = (post.visibility ?? "").uppercased()
+        guard post.communityId == communityId,
+              kind == "POST" || kind == "REEL",
+              audience == "PUBLIC" || audience == "COMMUNITY",
+              !posts.contains(where: { $0.id == post.id }) else { return }
+        let arrived = converted([post])[0]
+        if let cmid = payload.clientMutationId, let index = posts.firstIndex(where: { $0.id == cmid }) {
+            var reconciled = arrived
+            reconciled.isLiked = posts[index].isLiked
+            reconciled.isBookmarkedByMe = posts[index].isBookmarkedByMe
+            posts[index] = reconciled
+        } else {
+            posts.insert(arrived, at: 0)
+        }
+        phase = .loaded
+        Task { await persist() }
     }
 
     // MARK: - Impressions

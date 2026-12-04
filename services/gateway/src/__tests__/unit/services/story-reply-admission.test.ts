@@ -13,6 +13,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { admitStoryReply } from '../../../services/messaging/storyReplyAdmission';
 import type { StoryReplyPrisma } from '../../../services/messaging/storyReplyAdmission';
+import { usableAccountsFindMany } from '../../helpers/usable-accounts';
 
 const CONVERSATION = '507f1f77bcf86cd799439a01';
 const STORY = '507f1f77bcf86cd799439b01';
@@ -62,6 +63,7 @@ const fauxPrisma = (post: PostRow, auteurMembre: ParticipantRow, monde: Monde = 
       findMany: async () => [],
     },
     userRelation: { findUnique: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
+    user: { findMany: usableAccountsFindMany() },
     friendRequest: {
       findFirst: async () => (monde.amis ? { id: '507f1f77bcf86cd799439f01' } : null),
     },

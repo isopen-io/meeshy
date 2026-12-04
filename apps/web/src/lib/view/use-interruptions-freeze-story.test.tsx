@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -143,5 +143,63 @@ describe('useInterruptionsFreezeStory — la voix d’un talkie reçu (#21129)',
     const source = readFileSync(new URL('../../routes/story.tsx', import.meta.url), 'utf8');
 
     expect(/\buseInterruptionsFreezeStory\(\{ paused, pause, resume \}\)/.test(source)).toBe(true);
+  });
+});
+
+/* La story réelle bascule `paused` : ce harnais aussi, pour qu'une reprise d'un instant entre deux causes se voie. */
+function LiveHarness({ paused: initial, pause, resume, coordinator }: Props & { readonly coordinator: MediaCoordinator }) {
+  const [paused, setPaused] = useState(initial);
+  useInterruptionsFreezeStory({
+    paused,
+    pause: () => {
+      pause();
+      setPaused(true);
+    },
+    resume: () => {
+      resume();
+      setPaused(false);
+    },
+    coordinator,
+  });
+  return null;
+}
+
+function mountLive(props: Props & { readonly coordinator: MediaCoordinator }): void {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root.render(<LiveHarness {...props} />));
+}
+
+describe('useInterruptionsFreezeStory — les causes se relaient sans relancer la story (#21129)', () => {
+  test('un appel qui se termine PENDANT la voix ne relance pas la story, même un instant', () => {
+    const coordinator = createMediaCoordinator();
+    const { counts, pause, resume } = counters();
+    mountLive({ paused: false, pause, resume, coordinator });
+    act(() => callStore.setState({ call: ringing() }));
+    let end = (): void => undefined;
+    act(() => {
+      end = coordinator.interrupt();
+    });
+    act(() => callStore.setState({ call: null }));
+    expect(counts).toEqual({ paused: 1, resumed: 0 });
+    act(() => end());
+    expect(counts).toEqual({ paused: 1, resumed: 1 });
+  });
+
+  test('deux voix qui se chevauchent : la story ne repart qu’à la fin de la dernière', () => {
+    const coordinator = createMediaCoordinator();
+    const { counts, pause, resume } = counters();
+    mountLive({ paused: false, pause, resume, coordinator });
+    let first = (): void => undefined;
+    let second = (): void => undefined;
+    act(() => {
+      first = coordinator.interrupt();
+      second = coordinator.interrupt();
+    });
+    act(() => first());
+    expect(counts.resumed).toBe(0);
+    act(() => second());
+    expect(counts).toEqual({ paused: 1, resumed: 1 });
   });
 });

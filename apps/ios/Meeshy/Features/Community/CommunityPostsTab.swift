@@ -24,6 +24,7 @@ struct CommunityPostsTab: View {
         _viewModel = StateObject(wrappedValue: CommunityPostsViewModel(
             communityId: communityId,
             service: PostService.shared,
+            socialSocket: SocialSocketManager.shared,
             cacheProvider: { await CacheCoordinator.shared.feed },
             onError: { FeedbackToastManager.shared.showError($0) }
         ))

@@ -95,7 +95,7 @@ struct ComposerShutterRing: View {
                 RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous)
                     .fill(MeeshyColors.error)
                     .frame(width: Self.stopSide, height: Self.stopSide)
-                    .transition(.scale.combined(with: .opacity))
+                    .meeshyPopTransition()
             } else {
                 Circle().stroke(Color.white, lineWidth: Self.ringWidth)
             }

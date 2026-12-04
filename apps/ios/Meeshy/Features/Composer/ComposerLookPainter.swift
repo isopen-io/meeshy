@@ -176,16 +176,20 @@ nonisolated enum ComposerLookPainter {
     /// Les étages sont ceux du peintre de lens unique (#11298) : étalonnage,
     /// effet du visage, puis cadrage et cadre.
     ///
+    /// `faceRotation` : la tenue de l'appareil pour l'aperçu de l'objectif (OPUS-14).
+    ///
     /// `overlay` : ce qui se pose AU-DESSUS du cadre, à l'étage `.overlays` — le texte de la
     /// retouche (#12591), la prise floutée sous ses vitres d'abord (#12602). Mis à l'échelle de la
     /// toile ; `nil` ⇒ le graphe d'avant, inchangé.
     static func paint(_ source: CIImage, look: ComposerPhotoLook, framing: ComposerFraming,
                       scene: CallLiveFrameScene?, canvas: CGSize, declared: CGColorSpace? = nil,
-                      faces: ComposerFaceEffects = .live, still: Bool = false, overlay: ComposerTextOverlay? = nil) -> CIImage {
+                      faces: ComposerFaceEffects = .live, still: Bool = false, overlay: ComposerTextOverlay? = nil,
+                      faceRotation: Int = 0) -> CIImage {
         let couches = [
             LensPass(.lut) { image, _ in ComposerLiveLookRule.graded(image, filter: look.filter, tuning: look.tuning,
                                                                      declared: declared) },
-            LensPass(.face) { tonifiee, _ in faces.apply(look.effect, to: tonifiee, probing: source, still: still) },
+            LensPass(.face) { tonifiee, _ in faces.apply(look.effect, to: tonifiee, probing: source, still: still,
+                                                             rotation: faceRotation) },
             LensPass(.frame) { image, _ in framed(image, framing: framing, scene: scene, canvas: canvas) },
         ] + overlayPasses(overlay, canvas: canvas)
         return LensPainter.paint(source, passes: couches, input: LensFrameInput())
