@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.sdk.model.waveform.AudioScrubLaw
 import me.meeshy.sdk.model.waveform.ScrubEvent
 import me.meeshy.sdk.model.waveform.WaveformBarTint
@@ -61,7 +62,7 @@ public fun AudioPlayerWaveform(
     val resting = accent.copy(alpha = ACCENT_RESTING_ALPHA)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val label = stringResource(R.string.audio_player_waveform)
-    val percent = (display.fraction * 100).toInt()
+    val percent = AudioProgressRing.percent(display.fraction)
     val value = stringResource(R.string.audio_fullscreen_dial_value, percent)
     val signal = LocalAudioScrubSignal.current
     val haptics = rememberMeeshyHaptics()
