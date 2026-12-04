@@ -286,7 +286,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                     Image(systemName: isReplyDir ? "arrowshape.turn.up.left.fill" : "arrowshape.turn.up.right.fill")
                         .font(MeeshyFont.relative(MeeshyIconSize.xxl, weight: .semibold))
                         .foregroundStyle(MeeshyColors.brandPrimary)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 } else {
                     // Under the threshold — day + hour stamp gives the user
                     // context (when the message was sent) while they decide
