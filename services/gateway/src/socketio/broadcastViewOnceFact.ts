@@ -4,6 +4,7 @@ import type { MessageMutationManager } from './broadcastMessageMutation';
 import type { QueuedPayloadFor } from './queuedEventContract';
 import type { ServerEmitTarget } from './serverEmit';
 import { conversationAudienceRooms, filterLiveAudience, loadLiveAudience } from './conversationAudienceRooms';
+import { enqueueViewOnceOpenedMark } from './enqueuePersonalMessageMark';
 
 type ViewOnceFact =
   | { eventType: 'consumed'; payload: QueuedPayloadFor<'consumed'> }
@@ -64,6 +65,30 @@ function queuedFact(fact: ViewOnceFact, messageId: string): ViewOnceFact & { ded
  * une ouverture nominative est un accusé de lecture, et elle partait sans la
  * garde `showReadReceipts` ni l'exclusion des comptes bloqués. Ce qui n'est pas
  * émis n'a pas de garde à tenir.
+ *
+ * **ET LE FAIT NOMINATIF ENTRE DANS LA FILE DE L'OUVREUR** (#20306). Les deux
+ * enfilages de ce module servent deux audiences, par deux portes, avec deux
+ * charges :
+ *
+ * | audience | porte | charge | comment l'audience est décidée |
+ * |---|---|---|---|
+ * | les PARTICIPANTS absents | `enqueueOfflineMessageMutation` | anonymisée | `connectedUsers.has(queueKey)` |
+ * | les autres APPAREILS de l'ouvreur | `enqueueViewOnceOpenedMark` | nominative | inconditionnel |
+ *
+ * La première ne POUVAIT pas servir la seconde, et c'est structurel : sa clé de
+ * file est le COMPTE, et l'appareil qui vient d'ouvrir en fournit une — le
+ * prédicat répondait donc toujours « joignable » pour l'ouvreur, en mesurant la
+ * présence de l'ÉMETTEUR. Sa tablette éteinte n'apprenait rien, et la bulle y
+ * annonçait encore « non ouverte » jusqu'à une relecture complète du fil.
+ *
+ * **Le web n'en était pas seulement privé : son drain était un no-op GARANTI.**
+ * `applyMessageConsumed` sort sur `data.userId !== viewerId`, parce que la vue
+ * unique se consomme PAR PERSONNE (#7578) et que lire le compteur GLOBAL comme
+ * « ouvert par moi » est exactement le défaut que #7578 a retiré. L'entrée
+ * anonymisée est donc inerte sur le web PAR DÉCISION, non par oubli — iOS et
+ * Android y lisent bien `viewOnceCount`. C'est le fait nominatif, et lui seul,
+ * qui scelle la rangée (`sealViewOnceIn`) ; il fallait l'écrire, pas rendre
+ * l'autre lisible.
  */
 export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise<void> {
   const { prisma, manager, conversationId, messageId, onError } = params;
@@ -91,6 +116,18 @@ export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise
     }
   } catch (error) {
     onError?.(error);
+  }
+
+  // L'OUVREUR, par la porte inconditionnelle — jamais par celle d'au-dessus,
+  // dont le prédicat de joignabilité ne peut pas le voir. Gardé comme tout ce
+  // module : un enfilage perdu ne transforme pas une ouverture réussie en
+  // erreur (`enqueueViewOnceOpenedMark` avale déjà les pannes de file).
+  if (fact.eventType === 'consumed') {
+    try {
+      await enqueueViewOnceOpenedMark({ userId: fact.payload.userId, state: fact.payload });
+    } catch (error) {
+      onError?.(error);
+    }
   }
 
   try {
