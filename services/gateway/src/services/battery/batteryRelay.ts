@@ -776,8 +776,8 @@ async function reconcileBatteryAsReader(deps: BatteryRelayDeps, userId: string, 
     await underEmitterLock(
       deps,
       emitterId,
-      () => clearReaderFrom(deps, emitterId, userId, { locked: true }).then(() => NOTHING_LEFT),
-      () => clearReaderFrom(deps, emitterId, userId, { locked: false }).then(() => NOTHING_LEFT),
+      () => clearReaderFrom(deps, emitterId, userId, { locked: true }),
+      () => clearReaderFrom(deps, emitterId, userId, { locked: false }),
     );
   }
   await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
@@ -788,9 +788,16 @@ async function mayStillServe(deps: BatteryRelayDeps, emitterId: string, readerId
   return (await readBatteryRecord(deps.cache, emitterId))?.servedTo.includes(readerId) ?? false;
 }
 
-async function clearReaderFrom(deps: BatteryRelayDeps, emitterId: string, readerId: string, mode: { readonly locked: boolean }): Promise<void> {
+/**
+ * #21097 — le repli sans verrou efface sans réécrire le registre : il demande toujours un rejeu sous le verrou. Le
+ * registre porte encore le compte parti, ou un pas qui tient le verrou peut encore l'y ranger (c'est pour cela que
+ * cet émetteur passe sous son verrou, {@link mayStillServe}) ; le rejeu le retire, et le pas suivant tranche au-delà.
+ */
+async function clearReaderFrom(deps: BatteryRelayDeps, emitterId: string, readerId: string, mode: { readonly locked: boolean }): Promise<RefreshOutcome> {
+  const unsettled: RefreshOutcome = { retract: [], needsLock: !mode.locked };
   const record = await readBatteryRecord(deps.cache, emitterId);
-  if (!record?.servedTo.includes(readerId)) return;
+  if (!record?.servedTo.includes(readerId)) return unsettled;
   emitCleared(deps, readerId, emitterId);
   if (mode.locked) await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
+  return unsettled;
 }

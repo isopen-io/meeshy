@@ -208,4 +208,28 @@ describe('le volet lecteur de la batterie ne verrouille que les émetteurs qui s
     expect((await readBatteryRecord(m.cache as never, SERVANT))?.servedTo).toEqual([]);
     expect(m.vers(PARTANT)).toEqual([SERVER_EVENTS.BATTERY_CLEARED]);
   });
+
+  it('un verrou d\'émetteur qui reste pris (disjoncteur ouvert) n\'abandonne pas le registre : le repli efface, puis un rejeu sous le verrou retire le compte parti (#21097)', async () => {
+    const m = monde(3);
+    await storeBatteryRecord(m.cache as never, SERVANT, servi([PARTANT]));
+    const refus = { restants: 40 };
+    const prendre = m.battery.cache.setnx;
+    const cache = {
+      ...m.battery.cache,
+      setnx: async (key: string, value: string, ttl?: number) => {
+        if (key === verrouDe(SERVANT) && refus.restants > 0) {
+          refus.restants -= 1;
+          return false;
+        }
+        return prendre(key, value, ttl);
+      },
+    };
+
+    m.partir();
+    await reconcileBatteryOfAccount({ ...m.battery, cache }, PARTANT);
+
+    expect(refus.restants).toBe(0);
+    expect((await readBatteryRecord(m.cache as never, SERVANT))?.servedTo).toEqual([]);
+    expect(m.vers(PARTANT)).toContain(SERVER_EVENTS.BATTERY_CLEARED);
+  }, 10_000);
 });
