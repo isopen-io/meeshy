@@ -2754,3 +2754,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : #18821 (bandeau du talkie sur Android) — en cours
+
+- Reprise : aucune PR de la routine ouverte. #21129 est déjà réservée par deux branches vivantes poussées à 13 h 02
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : la routine cède et prend #18821.
