@@ -62,6 +62,7 @@ import {
   forgetRetiredSharedLocationSession,
   markSharedLocationSeen,
   purgeSharedLocationKeys,
+  readCurrentSharedLocationSealed,
   readSharedLocation,
   readSharedLocations,
   readSharedLocationSession,
@@ -298,6 +299,13 @@ const sameServed = (a: SharedLocationChangedEventData | null, b: SharedLocationC
   a.circle === b.circle &&
   a.motion === b.motion;
 
+/** Deux projections identiques, champ pour champ (heure, échéance et début compris). */
+const sameProjection = (a: SharedLocationChangedEventData, b: SharedLocationChangedEventData | null): boolean => {
+  if (b === null) return false;
+  const keys = Object.keys(a) as (keyof SharedLocationChangedEventData)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+};
+
 /**
  * Sert la projection de `state` à chaque destinataire ouvert ; rend l'accès de chacun et
  * ceux qui ont reçu. Avec `previous`, un destinataire dont la projection n'a pas bougé ne
@@ -305,20 +313,31 @@ const sameServed = (a: SharedLocationChangedEventData | null, b: SharedLocationC
  * Ceux qui vont recevoir sont notés servis AVANT l'envoi : la fin ne part que vers eux.
  * Le pointeur est relu juste avant l'envoi (#20115) : une session remplacée pendant que
  * l'éventail lisait l'accès — un point choisi arrivé entre-temps — ne sert plus rien.
+ *
+ * Avec `replaced` (la session qu'une liste seule remplace, #19288), qui l'a VUE et y voyait
+ * exactement la même projection est noté servi par la nouvelle session SANS rien recevoir :
+ * un lecteur flouté n'apprend pas que l'émetteur a touché à sa liste, et la fin l'atteint
+ * quand même. Une échéance rapprochée ou une précision baissée changent la projection : elle part.
  */
 async function fanOut(
   deps: SharedLocationRelayDeps,
   emitterId: string,
   state: SharedLocationState,
   previous?: SharedLocationState,
+  replaced?: SharedLocationState,
 ): Promise<{ readonly access: ReadonlyMap<string, SharedLocationReaderAccess>; readonly served: readonly string[]; readonly fresh: readonly string[] }> {
   const access = await accessOf(deps, emitterId, state, recipientIdsOf(state));
+  const sawReplaced = new Set(replaced ? await sharedLocationSeenAmong(deps.cache, emitterId, replaced.sessionId, [...access.keys()]) : []);
   const deliveries = [...access].flatMap(([readerId, readerAccess]) => {
     const projection = projectSharedLocation(emitterId, state, readerAccess, readerId);
     if (!projection) return [];
     const before = previous ? projectSharedLocation(emitterId, previous, readerAccess, readerId) : null;
     if (sameServed(projection, before)) return [];
-    return [{ readerId, projection, fresh: previous !== undefined && before === null }];
+    const wasChosen = replaced === undefined ? undefined : recipientOf(replaced, readerId)?.precision;
+    const unchanged =
+      replaced !== undefined && wasChosen !== undefined && readerAccess !== 'none' && sawReplaced.has(readerId) &&
+      sameProjection(projection, projectSharedLocation(emitterId, replaced, { ...readerAccess, precision: wasChosen }, readerId));
+    return [{ readerId, projection, fresh: previous !== undefined && before === null, unchanged }];
   });
   const sent = deliveries.map((delivery) => delivery.readerId);
   await markSharedLocationSeen(deps.cache, emitterId, state, sent, deps.now());
@@ -326,7 +345,7 @@ async function fanOut(
     await unmarkSharedLocationSeen(deps.cache, emitterId, state.sessionId, sent);
     return { access, served: [], fresh: [] };
   }
-  deliveries.forEach((delivery) => serve(deps.io, delivery.readerId, delivery.projection));
+  deliveries.filter((delivery) => !delivery.unchanged).forEach((delivery) => serve(deps.io, delivery.readerId, delivery.projection));
   await closeStaleReaders(deps, emitterId, state, access);
   const revoked = await revokedSince(deps, emitterId, state, sent);
   const served = sent.filter((readerId) => !revoked.includes(readerId));
@@ -456,6 +475,106 @@ function listOnlyState(
 /** Un démarrage sans source dont le pointeur bouge sous lui relit et retente, au plus autant de fois. */
 const START_CLAIM_ATTEMPTS = 3;
 
+type ListOnlyRequest = {
+  readonly generation: string;
+  readonly recipients: SharedLocationState['recipients'];
+  readonly shareBattery: boolean | undefined;
+  readonly term: string;
+  readonly expected: string | undefined;
+  readonly now: number;
+};
+
+/**
+ * La LISTE SEULE prend le pointeur avec son état DÉFINITIF (#19288) : la prise est conditionnée
+ * à la session lue ET à son état rangé, octet pour octet. Une position, un retrait ou une sortie
+ * de fantôme écrits par un autre appareil entre la lecture et la prise font relire et recommencer ;
+ * une fois la prise faite, plus rien ne réécrit la nouvelle session, donc une position qu'un autre
+ * appareil y pose ensuite n'est jamais remplacée par un point plus ancien.
+ */
+async function claimListOnly(
+  deps: SharedLocationRelayDeps,
+  emitterId: string,
+  request: ListOnlyRequest,
+): Promise<{ readonly state: SharedLocationState; readonly replaced: SharedLocationState } | { readonly refused: SharedLocationAck }> {
+  const sessionId = randomUUID();
+  const refuse = async (refused: SharedLocationAck) => {
+    await dropSharedLocationSession(deps.cache, emitterId, sessionId);
+    return { refused };
+  };
+  for (let attempt = 0; attempt < START_CLAIM_ATTEMPTS; attempt += 1) {
+    const read = await readCurrentSharedLocationSealed(deps.cache, emitterId, request.now);
+    if (!isNamedStart(request.expected, read?.state ?? null)) return refuse(STARTED_ELSEWHERE);
+    if (!read) return refuse(NOT_SHARING);
+    const listed = listOnlyState(read.state, { recipients: request.recipients, shareBattery: request.shareBattery }, request.term, request.now);
+    if (!listed) {
+      await dropSharedLocationSession(deps.cache, emitterId, sessionId);
+      return { refused: await stoppedByListOnly(deps, emitterId) };
+    }
+    const state: SharedLocationState = { sessionId, ...listed };
+    await storeSharedLocation(deps.cache, emitterId, state, request.now);
+    const claim = await claimSharedLocation(deps.cache, emitterId, request.generation, state, request.now, read.state.sessionId, read.sealed);
+    if (claim.claimed) return { state, replaced: read.state };
+    if (!claim.moved) return refuse(STOPPED);
+  }
+  return refuse(UNAVAILABLE);
+}
+
+type PositionStartRequest = ListOnlyRequest & {
+  readonly position: SharedLocationState['position'];
+  readonly manual: boolean;
+  readonly guarded: boolean;
+};
+
+/**
+ * Un démarrage AVEC position prend le pointeur. Sans source (client d'avant #20087), ou avec
+ * `expectedStartedAt` (#20249), la prise est conditionnée au pointeur lu, et relit si elle a bougé.
+ */
+async function claimPositionStart(
+  deps: SharedLocationRelayDeps,
+  emitterId: string,
+  request: PositionStartRequest,
+): Promise<{ readonly state: SharedLocationState; readonly previous: SharedLocationState | null } | { readonly refused: SharedLocationAck }> {
+  let pointer = await currentSharedLocationSession(deps.cache, emitterId);
+  let previous = pointer === null ? null : await readSharedLocationSession(deps.cache, emitterId, pointer, request.now);
+  if (!isNamedStart(request.expected, previous)) return { refused: STARTED_ELSEWHERE };
+  if (request.guarded && previous?.source === 'manual') return { refused: FIXED_POINT };
+  const sessionId = randomUUID();
+  const basis = previous;
+  let state: SharedLocationState = {
+    sessionId, recipients: request.recipients, position: request.position, updatedAt: new Date(request.now).toISOString(), expiresAt: request.term, startedAt: startedAfter(request.now, previous),
+    ...(request.shareBattery === true ? { shareBattery: true as const } : {}),
+    ...(request.manual ? { source: 'manual' as const } : {}),
+  };
+  await storeSharedLocation(deps.cache, emitterId, state, request.now);
+  let claim = await claimSharedLocation(deps.cache, emitterId, request.generation, state, request.now, request.guarded || request.expected !== undefined ? pointer : undefined);
+  for (let attempt = 1; claim.moved && attempt < START_CLAIM_ATTEMPTS; attempt += 1) {
+    pointer = await currentSharedLocationSession(deps.cache, emitterId);
+    previous = pointer === null ? null : await readSharedLocationSession(deps.cache, emitterId, pointer, request.now);
+    if (!isNamedStart(request.expected, previous)) {
+      await dropSharedLocationSession(deps.cache, emitterId, state.sessionId);
+      return { refused: STARTED_ELSEWHERE };
+    }
+    if (request.guarded && previous?.source === 'manual') {
+      await dropSharedLocationSession(deps.cache, emitterId, state.sessionId);
+      return { refused: FIXED_POINT };
+    }
+    claim = await claimSharedLocation(deps.cache, emitterId, request.generation, state, request.now, pointer);
+  }
+  if (!claim.claimed) {
+    await dropSharedLocationSession(deps.cache, emitterId, state.sessionId);
+    return { refused: claim.moved ? UNAVAILABLE : STOPPED };
+  }
+  if (claim.displaced !== null && claim.displaced !== basis?.sessionId) {
+    const displaced = await readSharedLocationSession(deps.cache, emitterId, claim.displaced, request.now);
+    const startedAt = startedAfter(Date.parse(state.startedAt ?? new Date(request.now).toISOString()), displaced);
+    if (startedAt !== state.startedAt) {
+      state = { ...state, startedAt };
+      if (!(await storeSharedLocationIfCurrent(deps.cache, emitterId, state, request.now))) return { refused: STOPPED };
+    }
+  }
+  return { state, previous };
+}
+
 /** Plus rien à servir : la liste seule vaut un arrêt. */
 async function stoppedByListOnly(deps: SharedLocationRelayDeps, emitterId: string): Promise<SharedLocationAck> {
   await advanceSharedLocationGeneration(deps.cache, emitterId);
@@ -470,10 +589,8 @@ async function stoppedByListOnly(deps: SharedLocationRelayDeps, emitterId: strin
  * courant : un échec de l'éventail ne le dément pas (le rattrapage et la position suivante
  * serviront), et l'accusé le dit.
  *
- * Sans position, c'est une liste seule ({@link listOnlyState}). Elle est rejouée APRÈS la
- * prise sur la session REMPLACÉE, relue : un démarrage ou une position écrits par un autre
- * appareil entre la première lecture et la prise ne sont ni défaits ni reculés — la session
- * remplacée ne peut plus changer, la prise l'ayant retirée du pointeur.
+ * Sans position, c'est une liste seule ({@link listOnlyState}, {@link claimListOnly}) : sa prise
+ * est conditionnée à l'état lu, et ceux qui voient la même chose n'en reçoivent rien (#19288).
  *
  * Avec une position et SANS source (un client d'avant #20087, ou la réunion du partage servi),
  * la prise est de plus conditionnée au pointeur LU (#20115) : un point choisi arrivé entre la
@@ -505,65 +622,21 @@ export async function startSharedLocation(deps: SharedLocationRelayDeps, emitter
 
   let state: SharedLocationState;
   let previous: SharedLocationState | null;
+  let replaced: SharedLocationState | undefined;
   const guarded = position !== undefined && parsed.data.source === undefined;
   const expected = parsed.data.expectedStartedAt;
-  const conditional = guarded || expected !== undefined;
   try {
     const generation = await sharedLocationGeneration(deps.cache, emitterId);
     if (!(await accountStates(deps.prisma, [emitterId])).usable.has(emitterId)) return STOPPED;
-    let pointer = await currentSharedLocationSession(deps.cache, emitterId);
-    previous = pointer === null ? null : await readSharedLocationSession(deps.cache, emitterId, pointer, now);
-    if (!isNamedStart(expected, previous)) return STARTED_ELSEWHERE;
-    if (guarded && previous?.source === 'manual') return FIXED_POINT;
-    const sessionId = randomUUID();
-    const basis = previous;
-    if (position) {
-      state = {
-        sessionId, recipients, position, updatedAt: new Date(now).toISOString(), expiresAt: termIso, startedAt: startedAfter(now, previous),
-        ...(shareBattery === true ? { shareBattery: true as const } : {}),
-        ...(manual ? { source: 'manual' as const } : {}),
-      };
-    } else {
-      if (!previous) return NOT_SHARING;
-      const listed = listOnlyState(previous, { recipients, shareBattery }, termIso, now);
-      if (!listed) return await stoppedByListOnly(deps, emitterId);
-      const { shareBattery: _provisionalBattery, ...withoutBattery } = listed;
-      state = { sessionId, ...withoutBattery, servableFrom: new Date(now).toISOString() };
-    }
-    await storeSharedLocation(deps.cache, emitterId, state, now);
-    let claim = await claimSharedLocation(deps.cache, emitterId, generation, state, now, conditional ? pointer : undefined);
-    for (let attempt = 1; claim.moved && attempt < START_CLAIM_ATTEMPTS; attempt += 1) {
-      pointer = await currentSharedLocationSession(deps.cache, emitterId);
-      previous = pointer === null ? null : await readSharedLocationSession(deps.cache, emitterId, pointer, now);
-      if (!isNamedStart(expected, previous)) {
-        await dropSharedLocationSession(deps.cache, emitterId, state.sessionId);
-        return STARTED_ELSEWHERE;
-      }
-      if (guarded && previous?.source === 'manual') {
-        await dropSharedLocationSession(deps.cache, emitterId, state.sessionId);
-        return FIXED_POINT;
-      }
-      claim = await claimSharedLocation(deps.cache, emitterId, generation, state, now, pointer);
-    }
-    if (!claim.claimed) {
-      await dropSharedLocationSession(deps.cache, emitterId, state.sessionId);
-      return claim.moved ? UNAVAILABLE : STOPPED;
-    }
-    if (position && claim.displaced !== null && claim.displaced !== basis?.sessionId) {
-      const displaced = await readSharedLocationSession(deps.cache, emitterId, claim.displaced, now);
-      const startedAt = startedAfter(Date.parse(state.startedAt ?? new Date(now).toISOString()), displaced);
-      if (startedAt !== state.startedAt) {
-        state = { ...state, startedAt };
-        if (!(await storeSharedLocationIfCurrent(deps.cache, emitterId, state, now))) return STOPPED;
-      }
-    }
     if (!position) {
-      const displaced = claim.displaced === null ? null : await readSharedLocationSession(deps.cache, emitterId, claim.displaced, now);
-      const listed = displaced ? listOnlyState(displaced, { recipients, shareBattery }, termIso, now) : null;
-      if (!listed) return await stoppedByListOnly(deps, emitterId);
-      previous = displaced;
-      state = { sessionId: state.sessionId, ...listed };
-      if (!(await storeSharedLocationIfCurrent(deps.cache, emitterId, state, now))) return STOPPED;
+      const listed = await claimListOnly(deps, emitterId, { generation, recipients, shareBattery, term: termIso, expected, now });
+      if ('refused' in listed) return listed.refused;
+      ({ state, replaced } = listed);
+      previous = listed.replaced;
+    } else {
+      const started = await claimPositionStart(deps, emitterId, { generation, recipients, position, manual, shareBattery, term: termIso, expected, guarded, now });
+      if ('refused' in started) return started.refused;
+      ({ state, previous } = started);
     }
   } catch {
     return UNAVAILABLE;
@@ -571,7 +644,7 @@ export async function startSharedLocation(deps: SharedLocationRelayDeps, emitter
 
   const ack: SharedLocationAck = { success: true, data: { expiresAt: state.expiresAt, ...(state.startedAt === undefined ? {} : { startedAt: state.startedAt }) } };
   try {
-    const after = await fanOut(deps, emitterId, state);
+    const after = await fanOut(deps, emitterId, state, undefined, replaced);
     await drainRetiring(deps, emitterId, after.served);
     if ((await currentSharedLocationSession(deps.cache, emitterId)) === state.sessionId) {
       await noteServedEnds(deps, emitterId, state, after.served);

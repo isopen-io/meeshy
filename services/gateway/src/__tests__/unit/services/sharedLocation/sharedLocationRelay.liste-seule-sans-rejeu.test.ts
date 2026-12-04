@@ -110,7 +110,7 @@ describe('une liste seule ne ressert rien à qui voit la même chose', () => {
 });
 
 describe('une position écrite sur la nouvelle session pendant la liste seule ne recule pas', () => {
-  it('le point de l\'autre appareil reste servi et rangé, jamais remplacé par le point plus ancien', async () => {
+  it('le point posé par l\'autre appareil juste après la prise reste servi et rangé, jamais remplacé par le point plus ancien', async () => {
     const m = monde();
     await demarrer(m);
     m.avancer(MINUTE);
@@ -119,11 +119,12 @@ describe('une position écrite sur la nouvelle session pendant la liste seule ne
       ...m.deps,
       cache: new Proxy(m.deps.cache, {
         get: (target, prop) => {
-          if (prop !== 'setIfCurrent' || croisee) return Reflect.get(target, prop);
+          if (prop !== 'claim' || croisee) return Reflect.get(target, prop);
           return async (...args: unknown[]) => {
             croisee = true;
+            const pris = await (Reflect.get(target, prop) as (...a: unknown[]) => Promise<unknown>).apply(target, args);
             expect(await updateSharedLocation(m.deps, EMETTEUR, PLUS_LOIN)).toMatchObject({ success: true });
-            return (Reflect.get(target, prop) as (...a: unknown[]) => unknown).apply(target, args);
+            return pris;
           };
         },
       }),
@@ -138,5 +139,23 @@ describe('une position écrite sur la nouvelle session pendant la liste seule ne
     expect(changes(m, AMI).map((e) => e.data.latitude)).toEqual([PLUS_LOIN.latitude]);
     expect(evenements(m, SANG)).toEqual([SERVER_EVENTS.SHARED_LOCATION_ENDED]);
     expect(evenements(m, PROCHE)).toEqual([SERVER_EVENTS.SHARED_LOCATION_ENDED]);
+  });
+
+  it('une position écrite sur la session lue avant la prise fait relire : la liste seule garde ce point', async () => {
+    const m = monde();
+    await demarrer(m);
+    m.avancer(MINUTE);
+    m.cache.suspendreProchaineEcriture('claim');
+    const listeSeule = startSharedLocation(m.deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }, { userId: PROCHE, precision: 'neighborhood' }], durationMinutes: 60 });
+    await new Promise((resolve) => setImmediate(resolve));
+    await updateSharedLocation(m.deps, EMETTEUR, PLUS_LOIN);
+    m.cache.relacher();
+    m.emissions.length = 0;
+
+    expect(await listeSeule).toMatchObject({ success: true });
+
+    expect((await sharedLocationSnapshotFor(m.deps, AMI, {})).items.map((item) => item.latitude)).toEqual([PLUS_LOIN.latitude]);
+    expect(changes(m, AMI)).toEqual([]);
+    expect(m.vers(PROCHE)).toEqual([]);
   });
 });
