@@ -39,7 +39,7 @@ import {
 } from '@meeshy/shared/utils/battery-episode';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
-import { batteryAccessAmong, batteryCandidatesOf, formerEmittersFor, isServed, type BatteryDb, type BatteryReaderAccess, type FormerEmitters } from './batteryAccess';
+import { batteryAccessAmong, batteryCandidatesOf, formerEmittersFor, isServed, sharedFormerEmitters, type BatteryDb, type BatteryReaderAccess, type FormerEmitters } from './batteryAccess';
 import {
   clearBatteryRecord,
   forgetCriticalReaders,
@@ -52,9 +52,11 @@ import {
   withBatteryLock,
   batteryLockHeld,
   BatteryBusyError,
+  batteryCacheReachable,
   type BatteryCache,
   type BatteryRecord,
 } from './batteryStore';
+import { noteBatteryExitToReplay } from './batteryExitReplay';
 
 /** Les trois faits qui disent qu'un lecteur est « en conversation » avec l'émetteur (§ 5). */
 export type BatteryReaderContext = {
@@ -728,6 +730,11 @@ export async function reconcileBatteryOfAccount(deps: BatteryRelayDeps, userId: 
   // pas le volet lecteur ; l'erreur remonte après lui.
   // Un verrou qui reste pris (processus tombé, pas lent) ne retient pas l'effacement : le registre se
   // relit sans verrou et l'effacement part, sans réécrire le registre.
+  // #21097 — pendant une panne Redis, chaque passerelle lit et écrit SA mémoire : ce qui suit n'efface rien de ce que
+  // Redis garde pour la flotte. Une panne vue au début ou à la fin met la sortie en file, rejouée au retour de Redis
+  // avec les émetteurs lus maintenant (la purge des liens qui suit la sortie fermerait toute relecture).
+  const formerEmitters = options.formerEmitters ?? sharedFormerEmitters(deps.prisma, userId);
+  const reachableAtStart = await batteryCacheReachable(deps.cache);
   const own = await withBatteryLock(deps.cache, userId, () => settleOwnRegistry(deps, userId, { rewrite: true })).then(
     (settled) => ({ ...settled, error: null as unknown }),
     async (error: unknown) => ({ ...(await settleOwnRegistry(deps, userId, { rewrite: false }).catch(() => ({ audience: null, departed: [] as readonly string[] }))), error }),
@@ -737,7 +744,16 @@ export async function reconcileBatteryOfAccount(deps: BatteryRelayDeps, userId: 
   const audience = own.audience ?? (await audienceOf(deps, userId));
   const candidates = await batteryCandidatesOf(deps.prisma, userId);
   await retract(deps, [...new Set([...own.departed, ...candidates.filter((id) => !audience.has(id))])].map((readerId) => ({ emitterId: userId, readerId })));
-  await reconcileBatteryAsReader(deps, userId, options.formerEmitters);
+  await reconcileBatteryAsReader(deps, userId, formerEmitters);
+  // Un verrou propre resté pris a effacé sans réécrire le registre : la sortie se rejoue aussi.
+  const reachableAtEnd = await batteryCacheReachable(deps.cache);
+  if (!reachableAtStart || !reachableAtEnd || own.error instanceof BatteryBusyError) {
+    noteBatteryExitToReplay({
+      userId,
+      reachable: () => batteryCacheReachable(deps.cache),
+      replay: () => reconcileBatteryOfAccount(deps, userId, { formerEmitters }),
+    });
+  }
   if (own.error !== null) throw own.error;
 }
 
@@ -776,8 +792,8 @@ async function reconcileBatteryAsReader(deps: BatteryRelayDeps, userId: string, 
     await underEmitterLock(
       deps,
       emitterId,
-      () => clearReaderFrom(deps, emitterId, userId, { locked: true }).then(() => NOTHING_LEFT),
-      () => clearReaderFrom(deps, emitterId, userId, { locked: false }).then(() => NOTHING_LEFT),
+      () => clearReaderFrom(deps, emitterId, userId, { locked: true }),
+      () => clearReaderFrom(deps, emitterId, userId, { locked: false }),
     );
   }
   await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
@@ -788,9 +804,15 @@ async function mayStillServe(deps: BatteryRelayDeps, emitterId: string, readerId
   return (await readBatteryRecord(deps.cache, emitterId))?.servedTo.includes(readerId) ?? false;
 }
 
-async function clearReaderFrom(deps: BatteryRelayDeps, emitterId: string, readerId: string, mode: { readonly locked: boolean }): Promise<void> {
+/**
+ * #21097 — sans le verrou, l'effacement part mais le registre reste : le repli demande un rejeu sous le verrou, sans
+ * quoi le compte parti resterait rangé jusqu'au prochain pas de l'émetteur, ou en phase `off` jusqu'à l'expiration.
+ */
+async function clearReaderFrom(deps: BatteryRelayDeps, emitterId: string, readerId: string, mode: { readonly locked: boolean }): Promise<RefreshOutcome> {
   const record = await readBatteryRecord(deps.cache, emitterId);
-  if (!record?.servedTo.includes(readerId)) return;
+  if (!record?.servedTo.includes(readerId)) return NOTHING_LEFT;
   emitCleared(deps, readerId, emitterId);
-  if (mode.locked) await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
+  if (!mode.locked) return { retract: [], needsLock: true };
+  await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
+  return NOTHING_LEFT;
 }
