@@ -2788,6 +2788,26 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   la fusion de `dev`, puis rejouées sur l'arbre fusionné (c9ac33229) : 323 suites, 5 270 témoins verts ; `tsc` passerelle 0.
 - Prochain lot : #21442, sinon reprise du jalon 2 (#18821 Android du bandeau du talkie, si personne ne l'a prise).
 
+## 2026-12-04 — réveil parallèle de 13 h 01 UTC : #18821 (bandeau du talkie sur Android)
+
+- Reprise : aucune PR de la routine ouverte. #21129 est déjà réservée par deux branches vivantes poussées à 13 h 02
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : la routine cède et prend #18821.
+- Lot : la loi pure `TalkieBannerLaw` (`:core:model`, iso iOS) ; le bandeau (`TalkieOverlay`) garde « Couper » tant
+  que la voix sonne et porte « Parler » à maintenir (`TalkieBannerTalk`, l'émetteur et la loi d'offre de l'en-tête,
+  `ChatHeaderTalkieViewModel`) ; répondre fait taire la voix de ce correspondant et le bandeau reste jusqu'à ce que la
+  réponse parte ; la voix prend le focus `AUDIOFOCUS_GAIN_TRANSIENT` (au lieu de « may duck ») : ExoPlayer,
+  `AudioFocusCoordinator` et les autres apps se mettent en pause puis reprennent.
+- Gates : `jvm-check` (modèle seul) rouge puis vert sur `TalkieBannerLawTest` ; Compose, Hilt et le focus se prouvent
+  par `android.yml` sur la PR.
+- Ce qui reste : la story en image fixe ne gèle pas pendant la voix (pas de lecteur qui perde le focus) ; Android
+  n'a pas de surface « Ensemble » à faire taire aujourd'hui.
+- PR #21453 : la CI des PR étant gelée, `android.yml` tourne en `workflow_dispatch`. Premier run (47343175068) rouge
+  sur `StringManifestIntegrityTest` : les six chaînes `contacts_rename_*` de #21419 (31a15901d2, sur `dev`) sans
+  entrée au manifeste ; corrigé dans le lot (`i18n/manifest/contacts.d/nom-contact-21419.json`). Second run
+  (47352123286) rouge sur `HeritageHoldComposeTest` (`:feature:game`, non touché, vert au run précédent sur le même
+  code) : un rejeu, vert ; témoin intermittent suivi dans #21464. `dev` (23019f832, web seul) fusionnée avant fusion.
+- Prochain lot : #21442 si personne ne l'a prise, sinon le jalon 2 (position temporaire #14109).
+
 ## 2026-12-04 — réveil de 13 h 01 UTC (troisième réveil parallèle) : deux témoins de relais pour #21129
 
 - Ce réveil avait poussé sa propre branche de #21129 (PR #21451) quand la version de 13 h 01 a fusionné dans `dev`

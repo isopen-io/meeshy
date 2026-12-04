@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,7 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import me.meeshy.app.R
 import me.meeshy.app.startup.AppOverlay
+import me.meeshy.sdk.model.relation.TalkieBannerLaw
 import me.meeshy.sdk.model.relation.TalkieSpeaker
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
@@ -62,7 +64,8 @@ internal const val TALKIE_MUTE_TAG = "talkie.incoming.mute"
 private const val PULSE_MS = 600
 
 /**
- * L'indicateur d'un talkie reçu (#16675, iso `TalkieIndicator.swift`) : qui parle, et UN geste pour le faire taire ICI.
+ * L'indicateur d'un talkie reçu (#16675, iso `TalkieIndicator.swift`) : qui parle, « Couper » pour le faire taire ICI, et
+ * « Parler » à maintenir pour lui répondre sans ouvrir sa fiche ni la conversation (#18821).
  * NON MODAL — le Bring prend l'écran, le talkie jamais : il se pose en haut, sous la barre d'état, et l'app reste
  * utilisable dessous. TalkBack l'annonce.
  */
@@ -74,15 +77,36 @@ class TalkieOverlay @Inject constructor(
     @Composable
     override fun Content(navController: NavHostController) {
         val floor by center.floor.collectAsStateWithLifecycle()
-        TalkieIndicatorHost(speaker = floor.active.firstOrNull(), onMute = center::mute)
+        TalkieBannerHost(live = floor.active.firstOrNull(), onMute = center::mute)
     }
+}
+
+/**
+ * Le bandeau et sa réponse (#18821, iso `TalkieBannerPresenter` de #18820) : la voix qui sonne, sinon celui à qui l'on
+ * répond encore ([TalkieBannerLaw]). « Parler » se maintient depuis le bandeau, où qu'on soit dans l'app.
+ */
+@Composable
+internal fun TalkieBannerHost(live: TalkieSpeaker?, onMute: (String) -> Unit) {
+    val replying = remember { mutableStateOf<TalkieSpeaker?>(null) }
+    val speaker = TalkieBannerLaw.speaker(active = live, replyingTo = replying.value)
+    TalkieIndicatorHost(
+        speaker = speaker,
+        isLive = speaker != null && live?.talkieId == speaker.talkieId,
+        onMute = onMute,
+        talk = { shown -> TalkieBannerTalk(shown, live, replying, onMute) },
+    )
 }
 
 /** La dernière prise de parole montrée, gardée le temps que l'indicateur sorte de l'écran. */
 private class LastShown(var speaker: TalkieSpeaker? = null)
 
 @Composable
-internal fun TalkieIndicatorHost(speaker: TalkieSpeaker?, onMute: (String) -> Unit) {
+internal fun TalkieIndicatorHost(
+    speaker: TalkieSpeaker?,
+    onMute: (String) -> Unit,
+    isLive: Boolean = true,
+    talk: (@Composable (TalkieSpeaker) -> Unit)? = null,
+) {
     val last = remember { LastShown() }
     if (speaker != null) last.speaker = speaker
     Box(modifier = Modifier.fillMaxWidth().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
@@ -92,13 +116,23 @@ internal fun TalkieIndicatorHost(speaker: TalkieSpeaker?, onMute: (String) -> Un
             exit = slideOutVertically { -it } + fadeOut(),
         ) {
             val shown = last.speaker ?: return@AnimatedVisibility
-            TalkieIndicator(speaker = shown, onMute = { onMute(shown.talkieId) })
+            TalkieIndicator(
+                speaker = shown,
+                isLive = isLive,
+                onMute = { onMute(shown.talkieId) },
+                talk = talk?.let { slot -> { slot(shown) } },
+            )
         }
     }
 }
 
 @Composable
-internal fun TalkieIndicator(speaker: TalkieSpeaker, onMute: () -> Unit) {
+internal fun TalkieIndicator(
+    speaker: TalkieSpeaker,
+    onMute: () -> Unit,
+    isLive: Boolean = true,
+    talk: (@Composable () -> Unit)? = null,
+) {
     val tokens = MeeshyTheme.tokens
     val name = speaker.name ?: stringResource(R.string.talkie_incoming_someone)
     val title = stringResource(R.string.talkie_incoming_title, name)
@@ -144,20 +178,26 @@ internal fun TalkieIndicator(speaker: TalkieSpeaker, onMute: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        TextButton(
-            onClick = onMute,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .widthIn(min = 48.dp)
-                .semantics { contentDescription = muteLabel }
-                .testTag(TALKIE_MUTE_TAG),
-        ) {
-            Text(
-                text = stringResource(R.string.talkie_incoming_mute),
-                fontWeight = FontWeight.Bold,
-                color = MeeshyPalette.Indigo500,
-            )
-        }
+        if (isLive) TalkieMuteButton(muteLabel, onMute)
+        talk?.invoke()
+    }
+}
+
+@Composable
+private fun TalkieMuteButton(muteLabel: String, onMute: () -> Unit) {
+    TextButton(
+        onClick = onMute,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .semantics { contentDescription = muteLabel }
+            .testTag(TALKIE_MUTE_TAG),
+    ) {
+        Text(
+            text = stringResource(R.string.talkie_incoming_mute),
+            fontWeight = FontWeight.Bold,
+            color = MeeshyPalette.Indigo500,
+        )
     }
 }
 
