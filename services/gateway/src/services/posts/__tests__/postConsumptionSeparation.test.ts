@@ -156,13 +156,29 @@ describe('#20717 — canUserConsumePost et la séparation par blocage', () => {
   });
 
   /**
-   * Le verdict d'INTERACTION garde sa règle : l'asymétrie « voir ⊇ interagir »
-   * (décision 2026-07-08) n'est pas touchée, et ses appelants portent DÉJÀ leur
-   * propre lecture de blocage à frais neufs (`PostReactionService`,
-   * `commentHome`). Ce témoin gèle cette frontière : y ajouter la séparation
-   * ferait payer deux lectures aux deux chemins chauds du dépôt.
+   * ─── CE TÉMOIN A ÉTÉ RETOURNÉ (#20721, décision du porteur du 2026-12-03) ──
+   *
+   * Il affirmait que l'asymétrie « lire fermé, réagir OUVERT » était la
+   * frontière du lot. C'était faux comme RÈGLE : « on ne réagit que sur ce
+   * qu'on peut voir », et la réaction à un commentaire est fermée depuis
+   * #20721. Seule la raison de COÛT survivait, et un coût ne justifie pas de
+   * geler une porte ouverte.
+   *
+   * Ce qu'il garde désormais est un fait d'IMPLÉMENTATION, pas une décision
+   * produit : le verdict d'interaction ne lit aucun blocage LUI-MÊME, parce que
+   * DEUX de ses quatre appelants sont les chemins de RETRAIT d'une réaction,
+   * que le porteur garde permis. La séparation se pose donc chez les portes
+   * d'AJOUT (`threadContentAuthorsSeparatedFrom`), et c'est là qu'elle se
+   * mesure — `threadAuthorsSeparation-20721.test.ts` pour la loi,
+   * `comment-actions-separated-20216.test.ts` et
+   * `comment-reaction-auteur-du-post-20721.test.ts` pour les portes.
+   *
+   * > Un témoin qui GÈLE une frontière affirme DEUX choses : que le code la
+   * > respecte (vérifiable) et qu'elle DOIT exister (une décision). Quand la
+   * > seconde tombe, le témoin ne devient pas faux — il devient MENTEUR, parce
+   * > qu'il continue d'attester une décision abrogée.
    */
-  it('laisse le verdict d’INTERACTION hors de ce lot', async () => {
+  it('ne lit, par lui-même, aucun blocage — ses portes d’AJOUT le font', async () => {
     const prisma = makePrisma({ blockedBy: [AUTHOR] });
     expect(await canUserInteractWithPost(prisma as any, makePost(), READER)).toBe(true);
     expect(prisma.user.findFirst).not.toHaveBeenCalled();

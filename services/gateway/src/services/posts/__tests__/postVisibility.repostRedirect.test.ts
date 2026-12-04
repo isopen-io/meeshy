@@ -19,6 +19,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { PostVisibility } from '@meeshy/shared/prisma/client';
 import { resolveInteractionTarget, resolveConsumptionTarget } from '../postVisibility';
 import { usableAccountsFindMany } from '../../../__tests__/helpers/usable-accounts';
+import { noBlockUserDelegate } from '../../../__tests__/helpers/separation-double';
 
 const AUTHOR_ID = 'author-1';
 const ROOT_ID = 'root-post-1';

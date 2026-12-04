@@ -29,7 +29,7 @@ import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
 import { hoistCommentCarriers } from './commentCarriers';
-import { commentAuthorSeparatedFrom } from '../../services/posts/separatedCommentAuthors';
+import { threadContentAuthorsSeparatedFrom } from '../../services/posts/separatedCommentAuthors';
 import {
   loadCommentPostAcl,
   canUserConsumeThread,
@@ -643,7 +643,7 @@ export function registerCommentRoutes(
       if (
         !thread ||
         !(await canUserConsumeThread(prisma, thread, authContext.registeredUser.id)) ||
-        (await commentAuthorSeparatedFrom(prisma, thread, authContext.registeredUser.id))
+        (await threadContentAuthorsSeparatedFrom(prisma, thread, authContext.registeredUser.id))
       ) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
@@ -683,7 +683,7 @@ export function registerCommentRoutes(
       if (
         !thread ||
         !(await canUserInteractWithThread(prisma, thread, authContext.registeredUser.id)) ||
-        (await commentAuthorSeparatedFrom(prisma, thread, authContext.registeredUser.id))
+        (await threadContentAuthorsSeparatedFrom(prisma, thread, authContext.registeredUser.id))
       ) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
@@ -793,7 +793,7 @@ export function registerCommentRoutes(
       }
 
       /* Comme à la pose (#20236) — et c'est CE chemin qui rend l'exclusion de
-         l'AUTEUR nécessaire : il n'a pas de porte `commentAuthorSeparatedFrom`. */
+         l'AUTEUR nécessaire : il n'a pas de porte `threadContentAuthorsSeparatedFrom`. */
       const separated = fastify.socialEvents
         ? await fastify.socialEvents.commentActivitySeparation(authContext.registeredUser.id, thread.authorId)
         : null;

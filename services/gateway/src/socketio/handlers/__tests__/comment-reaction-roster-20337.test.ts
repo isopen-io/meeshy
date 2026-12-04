@@ -68,7 +68,7 @@ jest.mock('../../../services/posts/postVisibility', () => ({
 }));
 
 jest.mock('../../../services/posts/separatedCommentAuthors', () => ({
-  commentAuthorSeparatedFrom: jest.fn(async () => false),
+  threadContentAuthorsSeparatedFrom: jest.fn(async () => false),
 }));
 
 const ACTEUR = 'acteur-20337';
@@ -465,7 +465,7 @@ describe('#20337 — le roster d’une réaction de commentaire ne nomme que des
      * C'est la leçon 261 portée au SUJET : **un témoin qui garde « seulement
      * l'auteur » doit mettre l'auteur dans l'ensemble qui pourrait le
      * contredire.** Et le chemin est VIVANT — `handleRemoveReaction` n'a pas de
-     * porte `commentAuthorSeparatedFrom`, par décision écrite.
+     * porte `threadContentAuthorsSeparatedFrom`, par décision écrite.
      */
     it('reçoit sa charge même séparé de l’AUTEUR, et même quand l’AUTEUR a réagi', async () => {
       const emissions: Emission[] = [];

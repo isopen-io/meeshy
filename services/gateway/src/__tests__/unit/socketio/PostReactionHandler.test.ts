@@ -128,8 +128,7 @@ function createMockPrisma() {
       findFirst: jest.fn(),
     },
     postComment: { findFirst: jest.fn() },
-    // #20717 — « aucun blocage » : la porte de consommation LIT, et ferme sur l'échec. Le
-    // `findMany` des comptes utilisables (#20679) garde sa réponse.
+    // #20717 — « aucun blocage » : la porte de consommation LIT, et ferme sur l'échec ; le `findMany` des comptes utilisables (#20679) garde sa réponse.
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) }, user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(async ({ where }: any) => (where?.isActive === true ? (where.id?.in ?? []).map((id: string) => ({ id })) : [])) },
     friendRequest: {
       findFirst: jest.fn(),

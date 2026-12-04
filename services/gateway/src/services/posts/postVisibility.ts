@@ -422,7 +422,8 @@ export async function loadCommentPostAcl(
 /**
  * Le post qui porte un commentaire, et ce qui dit s'il est une republication simple.
  * `authorId` est l'auteur du COMMENTAIRE (#20216) : une action sur un commentaire
- * se refuse à qui un blocage en sépare (`commentAuthorSeparatedFrom`).
+ * se refuse à qui un blocage sépare de LUI ou de l'auteur du post (#20721) —
+ * `threadContentAuthorsSeparatedFrom` lit les deux.
  */
 export type CommentThreadAcl = {
   readonly postId: string;
