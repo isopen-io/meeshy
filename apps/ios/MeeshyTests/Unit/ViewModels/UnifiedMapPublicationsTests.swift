@@ -144,8 +144,27 @@ final class UnifiedMapPublicationsTests: XCTestCase {
     func test_showsDensity_densityAndListModes_keepTheDensity() {
         XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .density, radiusKm: 1))
         XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .list, radiusKm: 1))
-        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .density, radiusKm: 1))
         XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .list, radiusKm: 1))
+    }
+
+    func test_showsPins_densityMode_zoomedIn_pinsRiseOverTheDensity() {
+        let near = UnifiedMapPublicationPins.maxRadiusKm
+        let wide = UnifiedMapPublicationPins.maxRadiusKm * 4
+
+        XCTAssertTrue(UnifiedMapPublicationPins.showsPins(mode: .density, radiusKm: near),
+                      "zoomer sur la densité révèle les publications qu'elle compte")
+        XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .density, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .density, radiusKm: wide))
+    }
+
+    func test_loadsPublications_listMode_zoomedIn_loadsThemForTheList() {
+        let near = UnifiedMapPublicationPins.maxRadiusKm
+        let wide = UnifiedMapPublicationPins.maxRadiusKm * 4
+
+        XCTAssertTrue(UnifiedMapPublicationPins.loadsPublications(mode: .list, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.loadsPublications(mode: .list, radiusKm: wide))
+        XCTAssertTrue(UnifiedMapPublicationPins.loadsPublications(mode: .density, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.loadsPublications(mode: .pins, radiusKm: wide))
     }
 
     // MARK: - Le chargeur
@@ -377,14 +396,39 @@ final class UnifiedMapPublicationsTests: XCTestCase {
 
     // MARK: - Les épingles du cadre
 
-    func test_frameChanged_densityMode_neverFetchesPublications() async {
+    func test_frameChanged_densityMode_wideFrame_neverFetchesPublications() async {
         let rig = makeRig()
 
-        rig.sut.frameChanged(frame(10, 3))
+        rig.sut.frameChanged(frame(10, 200))
         _ = await waitUntil { rig.sut.publicationsState == .loaded }
 
-        XCTAssertTrue(rig.service.nearbyRequests.isEmpty, "en densité, la carte ne demande aucune publication")
+        XCTAssertTrue(rig.service.nearbyRequests.isEmpty, "une densité vue de loin ne demande aucune publication")
         XCTAssertTrue(rig.sut.publicationPins.isEmpty)
+    }
+
+    func test_frameChanged_densityMode_zoomedIn_pinsThePublicationsOfTheFrame() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("p1", type: "REEL", consented: (10.01, 2))]
+
+        rig.sut.frameChanged(frame(10, 3))
+
+        let pinned = await waitUntil { rig.sut.publicationPins.map(\.id) == ["p1"] }
+        XCTAssertTrue(pinned, "le mode par défaut montre les épingles dès qu'on est assez près")
+        XCTAssertTrue(rig.sut.showsDensity)
+    }
+
+    func test_listPublications_listMode_listsThePublicationsOfTheFrame_nearestFirst() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("far", consented: (10.03, 2)), served("near", consented: (10.001, 2))]
+        rig.sut.frameChanged(frame(10, 3))
+        rig.sut.cyclePublicationMode()
+        rig.sut.cyclePublicationMode()
+
+        let listed = await waitUntil { rig.sut.listPublications.count == 2 }
+        XCTAssertTrue(listed)
+        XCTAssertEqual(rig.sut.listPublications.map(\.post.id), ["near", "far"])
+        XCTAssertEqual(rig.sut.publicationMode, .list)
+        XCTAssertTrue(rig.sut.publicationPins.isEmpty, "en liste, les publications se lisent, elles ne s'épinglent pas")
     }
 
     func test_cyclePublicationMode_toPins_fetchesAndPinsThePublicationsOfTheFrame() async {

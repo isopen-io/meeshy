@@ -58,6 +58,13 @@ public enum class RelationFeature(
      * entre Proches elle attend un accord. `null` = seul un accord stocké ouvre.
      */
     public val emitterConsentDefaultLevel: RelationLevel? = null,
+    /**
+     * L'accord GLOBAL de l'émetteur est une garde LÉGALE (`LEGAL_GUARD_FEATURES` de `relation-emitter-consent.ts`) : la
+     * santé (art. 9 RGPD). Son DÉFAUT se juge sur le LIEN RÉEL, jamais sur le privilège d'équipe (G2, #18749).
+     */
+    public val hasLegalGuard: Boolean = false,
+    /** Un émetteur mineur protégé n'y est servi que par un accord STOCKÉ (`MINOR_STORED_ONLY_FEATURES`, C7). */
+    public val isMinorStoredOnly: Boolean = false,
 ) {
     PRESENCE_ONLINE("presence.online", RelationLevel.FRIEND, isPresence = true),
     PRESENCE_DETAILED("presence.detailed", RelationLevel.CLOSE, isPresence = true),
@@ -96,7 +103,7 @@ public enum class RelationFeature(
     DEVICE_UNREACHABLE("device.unreachable", RelationLevel.CLOSE, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.CLOSE),
     SAFETY_INACTIVITY("safety.inactivity", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
     DEVICE_CALL("device.call", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
-    HEALTH_FALL("health.fall", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
+    HEALTH_FALL("health.fall", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD, hasLegalGuard = true),
 
     /** L'heure locale (#18739, TEL-03) : dès Ami, SANS accord stocké — un fuseau ne dit ni où l'on est ni ce qu'on fait. */
     DEVICE_LOCAL_TIME("device.localTime", RelationLevel.FRIEND, requiresConsent = false),
@@ -106,7 +113,7 @@ public enum class RelationFeature(
      * au Sang — et sous l'accord GLOBAL propre de l'émetteur (garde légale, refusé sous 15 ans, jugée par le serveur).
      * Hors du verrou du Sang : on peut toujours cacher sa nuit à UN Sang.
      */
-    DEVICE_SLEEP("device.sleep", RelationLevel.CLOSE, requiresConsent = true),
+    DEVICE_SLEEP("device.sleep", RelationLevel.CLOSE, requiresConsent = true, hasLegalGuard = true),
 
     /**
      * Le mode de déplacement (#18742, TEL-06) : au Sang seulement, sous un accord STOCKÉ par personne — aucun défaut actif,
@@ -114,6 +121,34 @@ public enum class RelationFeature(
      * présentation côté client, pas une feature.
      */
     DEVICE_MOTION("device.motion", RelationLevel.BLOOD, requiresConsent = true),
+
+    /**
+     * « Je ne me sens pas bien » (#18749, SAN-02) : au Sang, servi PAR DÉFAUT une fois l'accord GLOBAL propre de
+     * l'émetteur donné (garde légale, art. 9), retirable pour UN Sang (hors pacte, jamais verrouillé). Le défaut se juge
+     * sur le lien RÉEL (G2) et ne vaut pas pour un émetteur mineur protégé (C7).
+     */
+    HEALTH_UNWELL(
+        "health.unwell",
+        RelationLevel.BLOOD,
+        requiresConsent = true,
+        emitterConsentDefaultLevel = RelationLevel.BLOOD,
+        hasLegalGuard = true,
+        isMinorStoredOnly = true,
+    ),
+
+    /**
+     * Mes pas du jour (#18750, SAN-04) : au Sang, servis PAR DÉFAUT une fois l'accord GLOBAL propre de l'émetteur donné
+     * (garde légale, santé par inférence), retirables pour UN Sang (hors pacte, jamais verrouillés). Le défaut se juge sur
+     * le lien RÉEL (G2) et ne vaut pas pour un émetteur mineur protégé (C7).
+     */
+    HEALTH_ACTIVITY(
+        "health.activity",
+        RelationLevel.BLOOD,
+        requiresConsent = true,
+        emitterConsentDefaultLevel = RelationLevel.BLOOD,
+        hasLegalGuard = true,
+        isMinorStoredOnly = true,
+    ),
     ACQUAINTANCE_AUTO("acquaintance.auto", RelationLevel.PUBLIC, isDirected = true, isClosedToTeam = true),
     ;
 

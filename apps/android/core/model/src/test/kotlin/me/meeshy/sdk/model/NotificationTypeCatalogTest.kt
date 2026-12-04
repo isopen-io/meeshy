@@ -137,7 +137,9 @@ class NotificationTypeCatalogTest {
 
     @Test
     fun safetySignals_areDeclaredUntoggleableAndNeverGetARow() {
-        assertThat(NotificationTypeCatalog.untoggleableWireTypes).containsExactly("wellness_check", "inactivity_alert", "safety_alert", "safety_alert_cleared")
+        assertThat(NotificationTypeCatalog.untoggleableWireTypes).containsExactly(
+            "wellness_check", "inactivity_alert", "safety_alert", "safety_alert_cleared", "circle_signal", "circle_signal_cleared",
+        )
         val shownNames = NotificationType.entries.map { it.name.lowercase() }
         NotificationTypeCatalog.untoggleableWireTypes.forEach { wire ->
             assertThat(shownNames).doesNotContain(wire)

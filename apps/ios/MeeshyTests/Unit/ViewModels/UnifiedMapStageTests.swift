@@ -16,10 +16,11 @@ final class UnifiedMapStageTests: XCTestCase {
 
     private func stage(mode: UnifiedMapPublicationMode = .density, focus: UnifiedMapFocus = .friends,
                        selected: String? = nil, rail: [String] = ["awa", "lina"], railEntries: Int? = nil,
-                       zones: Int = 3, selfIsOpen: Bool = false, hasMyPosition: Bool = true) -> UnifiedMapStage {
+                       zones: Int = 3, publications: Int = 0, selfIsOpen: Bool = false,
+                       hasMyPosition: Bool = true) -> UnifiedMapStage {
         UnifiedMapStage.make(mode: mode, focus: focus, selectedPersonId: selected, rail: rail,
-                             railEntryCount: railEntries ?? rail.count, zoneCount: zones, selfIsOpen: selfIsOpen,
-                             hasMyPosition: hasMyPosition)
+                             railEntryCount: railEntries ?? rail.count, zoneCount: zones,
+                             publicationCount: publications, selfIsOpen: selfIsOpen, hasMyPosition: hasMyPosition)
     }
 
     private func pin(_ id: String, _ name: String) -> SharedLocationPin {
@@ -82,6 +83,8 @@ final class UnifiedMapStageTests: XCTestCase {
 
     func test_stage_listModeWithoutAnyZone_mountsNoList() {
         XCTAssertFalse(stage(mode: .list, zones: 0).showsZoneList)
+        XCTAssertTrue(stage(mode: .list, zones: 0, publications: 2).showsZoneList,
+                      "sans zone au-dessus du seuil, la liste montre encore les publications proches")
     }
 
     // MARK: - La densité, pleine tant qu'aucun ami ne la recouvre
@@ -270,6 +273,81 @@ final class UnifiedMapStageTests: XCTestCase {
 
         XCTAssertEqual(recipients.map(\.userId), ["sofia", "zoe"])
         XCTAssertEqual(recipients.map(\.name), ["Sofia", "Quelqu'un"])
+    }
+
+    /// Qui me voit hors de la carte se nomme par l'annuaire de mes cercles, avec son avatar et son cercle : plus jamais
+    /// « Quelqu'un » pour une personne que je connais (retour porteur 2026-12-04, #21560).
+    func test_viewerRecipients_viewerOffTheMap_isNamedByTheCircleDirectory() {
+        let directory = ["zoe": CirclePerson(id: "zoe", name: "Zoé", username: "zoe", avatarURL: "https://a/zoe.jpg")]
+
+        let recipients = UnifiedMapViewerRecipients.make(viewerIds: ["zoe", "inconnu"], pins: [pin("awa", "Awa")],
+                                                         ended: [], someone: "Quelqu'un", directory: directory,
+                                                         circle: { $0 == "zoe" ? .close : nil })
+
+        XCTAssertEqual(recipients.map(\.name), ["Zoé", "Quelqu'un"])
+        XCTAssertEqual(recipients.first?.avatarURL, "https://a/zoe.jpg")
+        XCTAssertEqual(recipients.first?.circle, .close)
+    }
+
+    func test_viewerRecipients_viewerOnTheMap_keepsTheMapName_overTheDirectory() {
+        let directory = ["lina": CirclePerson(id: "lina", name: "Lina D.", username: nil, avatarURL: nil)]
+
+        let recipients = UnifiedMapViewerRecipients.make(viewerIds: ["lina"], pins: [pin("lina", "Lina")], ended: [],
+                                                         someone: "Quelqu'un", directory: directory, circle: { _ in nil })
+
+        XCTAssertEqual(recipients.first?.name, "Lina")
+        XCTAssertEqual(recipients.first?.circle, .close)
+    }
+
+    /// Le visage d'une personne qui me voit hors de la carte : son décor servi et sa présence connue, sous celui de la
+    /// carte quand elle y est.
+    func test_viewerFaces_offTheMap_carryRingAndPresence_mapFaceWins() {
+        let directory = ["zoe": CirclePerson(id: "zoe", name: "Zoé", username: nil, avatarURL: "https://a/zoe.jpg"),
+                         "awa": CirclePerson(id: "awa", name: "Awa annuaire", username: nil, avatarURL: nil)]
+        let onMap = ["awa": UnifiedMapPersonFace(name: "Awa")]
+
+        let faces = UnifiedMapPersonFace.viewerFaces(ids: ["zoe", "awa"], directory: directory, onMap: onMap,
+                                                     storyState: { _ in .none },
+                                                     presence: { $0 == "zoe" ? .online : nil })
+
+        XCTAssertEqual(faces["zoe"]?.name, "Zoé")
+        XCTAssertEqual(faces["zoe"]?.avatarURL, "https://a/zoe.jpg")
+        XCTAssertEqual(faces["zoe"]?.presence, .online)
+        XCTAssertEqual(faces["awa"]?.name, "Awa")
+    }
+
+    /// Personne ne me voit et personne n'est sur la carte : la feuille de partage propose mes cercles, de Ami au Sang,
+    /// du plus proche au plus lointain — jamais une feuille vide (retour porteur 2026-12-04, #21559).
+    func test_shareCandidates_nobodyToOffer_proposesMyCirclesFromFriendUp_closestFirst() {
+        let links = [RelationLink(userId: "awa", effectiveLevel: .friend, grantedByMe: .friend),
+                     RelationLink(userId: "zoe", effectiveLevel: .blood, grantedByMe: .blood),
+                     RelationLink(userId: "bob", effectiveLevel: .acquaintance, grantedByMe: .acquaintance),
+                     RelationLink(userId: "anon", effectiveLevel: .close, grantedByMe: .close)]
+        let directory = ["awa": CirclePerson(id: "awa", name: "Awa", username: nil, avatarURL: nil),
+                         "zoe": CirclePerson(id: "zoe", name: "Zoé", username: nil, avatarURL: nil),
+                         "bob": CirclePerson(id: "bob", name: "Bob", username: nil, avatarURL: nil)]
+
+        let candidates = UnifiedMapShareCandidates.make(recipients: [], links: links, directory: directory)
+
+        XCTAssertEqual(candidates.map(\.userId), ["zoe", "awa"], "une connaissance n'y est pas, un inconnu non plus")
+        XCTAssertEqual(candidates.map(\.circle), [.blood, .friend])
+    }
+
+    func test_shareCandidates_someoneToOffer_keepsThem() {
+        let recipients = [ShareMyLocationRecipient(userId: "lina", name: "Lina", circle: .close)]
+
+        let candidates = UnifiedMapShareCandidates.make(
+            recipients: recipients, links: [RelationLink(userId: "awa", effectiveLevel: .friend, grantedByMe: .friend)],
+            directory: [:])
+
+        XCTAssertEqual(candidates.map(\.userId), ["lina"])
+    }
+
+    func test_opening_sharing_centresOnMe_andOpensTheShareSheet() {
+        XCTAssertTrue(UnifiedMapOpening.sharing.opensSharing)
+        XCTAssertFalse(UnifiedMapOpening.me.opensSharing)
+        XCTAssertFalse(UnifiedMapOpening.people.opensSharing)
+        XCTAssertEqual(UnifiedMapOpening.sharing.entry, UnifiedMapOpening.me.entry)
     }
 
     func test_viewerRecipients_noViewer_offersThePeopleOnTheMap() {

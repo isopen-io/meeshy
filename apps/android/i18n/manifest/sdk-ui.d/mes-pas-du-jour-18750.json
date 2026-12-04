@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "daily_activity_busy",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_device",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_duration",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_exclude",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_minor",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_rounding",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_server",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_stale",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_what",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_who",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_consent_withdraw",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_permission",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_share_person",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_share_person_needs_consent",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_share_person_scope",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_spoken",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_spoken_distance",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_today",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_today_distance",
+          "status": "android-only"
+        },
+        {
+          "androidName": "daily_activity_unavailable",
+          "status": "android-only"
+        },
+        {
+          "androidName": "media_permission_activity_rationale_body",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

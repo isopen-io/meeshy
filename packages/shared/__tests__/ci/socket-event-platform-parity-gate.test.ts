@@ -167,6 +167,13 @@ const ASYMETRIES: readonly {
     events: ['bring:ring', 'now-playing:changed', 'now-playing:cleared'],
   },
   {
+    absents: ['web', 'android'],
+    raison:
+      "le coffre My Kernel (#21480, PR #21482 et #21484) : iOS porte le premier lot client ; le web et "
+      + 'Android ouvriront le coffre avec leurs propres lots, sous la même issue.',
+    events: ['kernel:state'],
+  },
+  {
     absents: ['android', 'ios'],
     raison:
       'surfaces que le WEB SEUL porte aujourd\'hui : la console d\'administration (métriques d\'hôte), '

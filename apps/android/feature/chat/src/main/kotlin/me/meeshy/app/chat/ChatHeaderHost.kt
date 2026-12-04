@@ -44,6 +44,8 @@ import me.meeshy.ui.component.talkie.TalkieHeaderLiveBar
 import me.meeshy.ui.component.reading.ReadingModeChip
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.component.unwell.UnwellHeadline
+import me.meeshy.ui.component.dailyactivity.DailyActivityHeadline
 import androidx.compose.foundation.background
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.ui.theme.MeeshySpacing
@@ -208,6 +210,10 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             LocalTimeHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // Son sommeil (#18740) : « Dort depuis 23:40 », discret ; rien sans état.
                             SleepHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
+                            // Son malaise (#18749) : « Ne se sent pas bien depuis 14:10 » ; rien sans état ou expiré.
+                            UnwellHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
+                            // Ses pas du jour (#18750) : « 6 400 pas aujourd'hui », arrondis ; rien sans état ou une fois son jour fini.
+                            DailyActivityHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // Son mode de déplacement (#18742) : « En voiture depuis 12 min » ; rien sans état ou expiré.
                             MotionHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // Sa distance (#18752) : « à 3,2 km », calculée et arrondie par la passerelle ; rien sans état ou expiré.

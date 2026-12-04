@@ -6,6 +6,8 @@ import UIKit
 /// Vignettes déchiffrées : en MÉMOIRE seulement, bornées, vidées au verrouillage.
 final class KernelThumbnailCache {
     static let shared = KernelThumbnailCache()
+    /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
+    nonisolated deinit {}
     private let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 300

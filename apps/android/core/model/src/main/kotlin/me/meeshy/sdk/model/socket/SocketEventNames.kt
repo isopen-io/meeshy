@@ -53,6 +53,14 @@ object SocketEventNames {
     const val MOTION_UPDATED = "motion:updated"
     const val MOTION_CLEARED = "motion:cleared"
 
+    // « je ne me sens pas bien » (#18749, SAN-02) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST|DELETE /me/health/unwell)
+    const val UNWELL_DECLARED = "unwell:declared"
+    const val UNWELL_CLEARED = "unwell:cleared"
+
+    // mes pas du jour (#18750, SAN-04) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST /me/device/activity)
+    const val ACTIVITY_UPDATED = "activity:updated"
+    const val ACTIVITY_CLEARED = "activity:cleared"
+
     // distance d'un Sang (#18752, PRX-01) : serveur -> client, `user:<lecteur>` ; aucun événement montant (calculée par la passerelle)
     const val BLOOD_DISTANCE_UPDATED = "blood-distance:updated"
     const val BLOOD_DISTANCE_CLEARED = "blood-distance:cleared"
@@ -368,6 +376,10 @@ object SocketEventNames {
         SLEEP_CLEARED,
         MOTION_UPDATED,
         MOTION_CLEARED,
+        UNWELL_DECLARED,
+        UNWELL_CLEARED,
+        ACTIVITY_UPDATED,
+        ACTIVITY_CLEARED,
         BLOOD_DISTANCE_UPDATED,
         BLOOD_DISTANCE_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
