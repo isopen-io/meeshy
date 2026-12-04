@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
-import { GlyphSvg } from './glyph';
+import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 import { VIEWER_GLASS, type ViewerProbe } from './viewer-chrome';
 
@@ -25,6 +25,27 @@ export type ViewerMenuItem = {
   /** Absente ⇒ l'entrée n'existe pas ; aucune entrée ⇒ aucun menu (loi 4). */
   readonly onSelect?: (() => void) | undefined;
   readonly destructive?: boolean;
+  /** Présent ⇒ l'entrée est un CHOIX parmi d'autres (`menuitemradio`), coché ou non. */
+  readonly checked?: boolean | undefined;
+  /** Le nom du groupe de choix : les entrées voisines du même nom partagent un `role="group"`. */
+  readonly group?: string | undefined;
+};
+
+type MenuSection = { readonly group: string | undefined; readonly items: readonly ViewerMenuItem[] };
+
+const sectionsOf = (items: readonly ViewerMenuItem[]): readonly MenuSection[] =>
+  items.reduce<readonly MenuSection[]>((sections, item) => {
+    const last = sections[sections.length - 1];
+    if (last !== undefined && item.group !== undefined && last.group === item.group) return [...sections.slice(0, -1), { group: last.group, items: [...last.items, item] }];
+    return [...sections, { group: item.group, items: [item] }];
+  }, []);
+
+/** `below` : sous le bouton, aligné sur son bord de fin (barre haute). `beside` : du côté de la scène, aligné sur le bas du bouton (colonne d'actions). */
+export type ViewerMenuPlacement = 'below' | 'beside';
+
+const MENU_PLACED: Readonly<Record<ViewerMenuPlacement, { readonly className: string; readonly shift: string }>> = {
+  below: { className: 'end-0 top-full mt-1', shift: '0 -4px' },
+  beside: { className: 'end-full bottom-0 me-2', shift: '4px 0' },
 };
 
 export function ViewerMenu({
@@ -32,10 +53,15 @@ export function ViewerMenu({
   items,
   onOpenChange,
   probe,
+  placement = 'below',
+  badge,
 }: {
   readonly label: string;
   readonly items: readonly ViewerMenuItem[];
   readonly probe?: ViewerProbe;
+  readonly placement?: ViewerMenuPlacement;
+  /** Une capsule posée sur le disque (la vitesse choisie), `aria-hidden`. */
+  readonly badge?: string | null | undefined;
   /** L'hôte met sa lecture en pause tant que le menu est ouvert. */
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
@@ -99,43 +125,69 @@ export function ViewerMenu({
         }}
         className="grid size-11 place-items-center rounded-full"
       >
-        <span className={`${VIEWER_GLASS} viewer-disc grid place-items-center rounded-full`}>
+        <span className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full`}>
           <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={18} />
+          {badge === undefined || badge === null ? null : (
+            <span
+              data-viewer-badge=""
+              aria-hidden="true"
+              className="absolute -top-0.5 -start-3 rounded-menu px-1 font-mono text-mini font-semibold leading-tight text-ios-on-brand"
+              style={{ background: 'var(--ios-indigo-500)' }}
+            >
+              {badge}
+            </span>
+          )}
         </span>
       </button>
       {menu.value !== null ? (
         <div
           role="menu"
           aria-label={label}
-          className="absolute end-0 top-full z-50 mt-1 grid min-w-48 overflow-hidden rounded-card py-1 shadow-cast"
+          className={`absolute z-50 grid min-w-48 overflow-hidden rounded-card py-1 shadow-cast ${MENU_PLACED[placement].className}`}
           {...layerMotion(menu.leaving, {
             backgroundColor: 'var(--color-ios-card)',
             border: '1px solid var(--color-edge)',
             colorScheme: 'light dark',
-            '--layer-shift': '0 -4px',
+            '--layer-shift': MENU_PLACED[placement].shift,
           } as CSSProperties)}
         >
-          {shown.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              data-viewer-menu-item={item.key}
-              {...(item.destructive === true ? { 'data-destructive': 'true' } : {})}
-              onClick={(event) => {
-                event.stopPropagation();
-                change(false);
-                item.onSelect?.();
-              }}
-              className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-title font-medium"
-              style={{ color: item.destructive === true ? 'var(--color-error)' : 'var(--color-ios-ink)' }}
-            >
-              <span aria-hidden="true" className="grid place-items-center" style={{ color: item.destructive === true ? 'inherit' : 'var(--color-ios-ink-2)' }}>
-                {item.glyph}
-              </span>
-              {item.label}
-            </button>
-          ))}
+          {sectionsOf(shown).map((section) => {
+            const entries = section.items.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                {...(item.checked === undefined ? {} : { 'aria-checked': item.checked })}
+                data-viewer-menu-item={item.key}
+                {...(item.destructive === true ? { 'data-destructive': 'true' } : {})}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  change(false);
+                  item.onSelect?.();
+                }}
+                className={`flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-title ${item.checked === true ? 'font-semibold' : 'font-medium'}`}
+                style={{ color: item.destructive === true ? 'var(--color-error)' : 'var(--color-ios-ink)' }}
+              >
+                {item.checked !== undefined && item.glyph === null ? (
+                  <span aria-hidden="true" data-viewer-menu-check={item.checked ? 'true' : 'false'} className="grid size-4 place-items-center">
+                    {item.checked ? <Glyph name="check" size={16} /> : null}
+                  </span>
+                ) : item.glyph === null ? null : (
+                  <span aria-hidden="true" className="grid place-items-center" style={{ color: item.destructive === true ? 'inherit' : 'var(--color-ios-ink-2)' }}>
+                    {item.glyph}
+                  </span>
+                )}
+                {item.label}
+              </button>
+            ));
+            return section.group === undefined ? (
+              entries
+            ) : (
+              <div key={`group:${section.group}`} role="group" aria-label={section.group} className="grid">
+                {entries}
+              </div>
+            );
+          })}
         </div>
       ) : null}
     </div>
