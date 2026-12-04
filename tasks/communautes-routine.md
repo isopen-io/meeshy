@@ -1281,3 +1281,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes/users`, `src/__tests__/security`, `src/__tests__/route-manifest`, `src/routes/__tests__`, `src/__tests__/unit/services/relations`, `tsc-never-loaded` : 169 suites, 1 600 témoins verts.
 - Fin du run : dispatch `ci.yml` 46393692251 vert sur `48d5bcb86` (le job « Android coque » rejoué une fois : Maven Central avait rendu 429) ; `dev` (`f37e1a635`, aucun fichier commun) fusionnée dans la branche, `tsc` 0 et 110 suites touchées vertes sur l'arbre fusionné.
 - Prochain lot recommandé : #19343 (web : la fiche d'un autre montre ce que nous avons en commun) ou #21108 sur staging ; #21110 attend #21108 et #21107 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-12-04 — réveil 13:00 UTC
+
+- Début du run : le run du 2026-12-03 17:37 UTC s'est arrêté sur une erreur d'API sans rien pousser ; aucune PR de la routine ouverte ; aucune branche vivante sur la fiche web (`user-profile*.tsx`) ni sur `in-common`.
+- Lot : #19343 (web : la fiche d'un autre montre ce que nous avons en commun), web seul — la passerelle sert `GET /users/:id/in-common` depuis #19200 et l'effectif depuis #19379.
+- `lib/api/in-common.ts` : client + décodeur tolérant. Une partie fermée perd tout nombre et toute ligne que la charge porterait ; une partie absente (ancien serveur, amis derrière `IN_COMMON_FRIENDS_ENABLED`) vaut « non servie » ; seules les images et vidéos restent des médias. Hors de la famille `['conversations']`, `staleTime` 60 s comme la fiche.
+- `lib/profile/in-common.ts` : miroir de `ProfileInCommonDigest` — résumé sans zéro, « rien en commun » seulement quand conversations ET réponse sont connues, deux prénoms puis le reste.
+- `routes/user-profile-in-common.tsx` : bloc sur la face Vitrine, sous les compteurs, fait du kit (K44 en-têtes, K43 cartes de communauté menant au détail, K48 pile + rangées d'amis menant à leur fiche, K49 grille de médias menant à leur conversation). Partie fermée ni rendue ni comptée (#19674). Vide : la phrase, et « Envoyer un premier message » seulement si l'on peut écrire.
+- `users.byIdInCommon` sort des entrées en attente de client (`check-ts-catalog-dead-entries.mjs`, 269 conforme).
+- 15 clés `userProfile.inCommon.*` dans les 7 catalogues.
+- Détaché : #21431 (filtres de médias par type, curseur, visionneuse — la parité médias d'iOS).
+- Témoins : `lib/api/in-common.test.ts` (7), `lib/profile/in-common.test.ts` (7), `routes/user-profile-in-common.test.tsx` (6). Rouges prouvés : module absent ; mutation « une partie fermée garde sa charge » rougit le témoin de décodage.
