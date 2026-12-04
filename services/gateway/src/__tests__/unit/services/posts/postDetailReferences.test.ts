@@ -28,6 +28,7 @@ jest.mock('../../../../services/ZmqSingleton', () => ({
 }));
 
 import { PostService } from '../../../../services/PostService';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 const AUTHOR = 'u-author';
 const CAROL = 'u-carol';
@@ -45,14 +46,11 @@ const POST_MENTIONS = [
 
 function makePrisma(post: unknown) {
   return {
-    /* #7184 — les deux lectures de `getBlockRelatedUserIds` : « qui m'a bloqué »
-       et « qui j'ai bloqué ». La garde de blocage traverse désormais
-       `buildVisibilityFilter`, donc tout double qui compose un `where` de post
-       doit les servir — un double muet ferait rougir la garde, pas le code. */
-    user: {
-      findMany: jest.fn().mockResolvedValue([]),
-      findUnique: jest.fn().mockResolvedValue({ blockedUserIds: [] }),
-    } as any,
+    /* #7184, #20720 — les DEUX lectures de `getBlockRelatedUserIds` (« qui m'a
+       bloqué », « qui j'ai bloqué ») que `buildVisibilityFilter` fait désormais,
+       ET la lecture par paire que la voie de la RÉFÉRENCE fait
+       (`isBlockedBetween`). Un double muet ferait rougir la garde, pas le code. */
+    user: noBlockUserDelegate() as any,
     post: {
       findFirst: jest.fn<any>().mockResolvedValue(post),
       count: jest.fn<any>().mockResolvedValue(0),
@@ -149,6 +147,10 @@ function makeReferencedPrisma(params: {
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
     postMention: { findUnique: jest.fn<any>().mockResolvedValue(params.reference) },
+    /* #20720 — le filtre d'audience lit la séparation (deux lectures d'ensemble)
+       et la voie de la RÉFÉRENCE la lit par paire. C'est la RÉFÉRENCE que ces
+       témoins éprouvent : aucun blocage dans ce monde. */
+    user: noBlockUserDelegate(),
   } as any;
 }
 

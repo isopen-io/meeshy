@@ -33,7 +33,7 @@ import {
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
 import { loadCommentPostAcl, canUserInteractWithThread, canUserConsumeThread } from '../../services/posts/postVisibility.js';
-import { commentAuthorSeparatedFrom } from '../../services/posts/separatedCommentAuthors.js';
+import { threadContentAuthorsSeparatedFrom } from '../../services/posts/separatedCommentAuthors.js';
 import { blockedIdsAroundViewer } from '../../services/ContactDirectoryService.js';
 import { createSeparatedRoomsResolver, type SeparatedRoomsResolver } from '../separatedRooms.js';
 import { emitServerEvent, type ServerEventName, type ServerEventPayload } from '../serverEmit';
@@ -95,7 +95,7 @@ export class CommentReactionHandler {
    *
    * Seul l'ACTEUR s'exempte (`keep`). Exempter aussi l'auteur rouvrait la
    * fuite sur le chemin de RETRAIT, qui n'a pas de porte
-   * `commentAuthorSeparatedFrom` — retirer sa réaction reste permis après un
+   * `threadContentAuthorsSeparatedFrom` — retirer sa réaction reste permis après un
    * blocage, par décision écrite.
    *
    * **Elle est lue APRÈS la mutation depuis #20337, et l'endroit où elle se lit
@@ -234,8 +234,9 @@ export class CommentReactionHandler {
    *
    * `comment:reaction-request-sync` rend `reactions[].userIds` : le roster
    * NOMINATIF de chaque emoji. Un `commentId` suffisait donc à obtenir l'id
-   * d'un compte qu'on a bloqué — la porte d'accès garde l'AUTEUR du
-   * commentaire (`commentAuthorSeparatedFrom`), jamais les RÉACTEURS.
+   * d'un compte qu'on a bloqué — la porte d'accès garde les DEUX AUTEURS du fil
+   * (`threadContentAuthorsSeparatedFrom` : le commentaire et le post qui le
+   * porte, #20721), jamais les RÉACTEURS.
    *
    * Contrairement à la diffusion, cette charge n'a qu'UN lecteur : on la
    * filtre au lieu de la refuser, ce qui est strictement mieux. Le lecteur ne
@@ -260,8 +261,8 @@ export class CommentReactionHandler {
    * L'acteur est pourtant un LECTEUR comme un autre : rien ne l'empêche de
    * réagir à un commentaire dont le roster nomme un compte qu'il a bloqué —
    * `canUserInteractWithThread` garde l'ACL du post et
-   * `commentAuthorSeparatedFrom` n'interroge que l'AUTEUR, jamais les
-   * réacteurs ; et le chemin de RETRAIT n'a même pas cette porte.
+   * `threadContentAuthorsSeparatedFrom` n'interroge que les deux AUTEURS du
+   * fil, jamais les réacteurs ; et le chemin de RETRAIT n'a même pas cette porte.
    *
    * L'ACK n'ayant qu'un destinataire, il se filtre par lui — le seul endroit de
    * ce chemin où un filtrage par lecteur soit possible. L'acteur ne perd jamais
@@ -438,7 +439,7 @@ export class CommentReactionHandler {
       if (
         !thread ||
         !(await canUserInteractWithThread(this.prisma, thread, userId)) ||
-        (await commentAuthorSeparatedFrom(this.prisma, thread, userId))
+        (await threadContentAuthorsSeparatedFrom(this.prisma, thread, userId))
       ) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-add denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });
@@ -652,7 +653,7 @@ export class CommentReactionHandler {
       if (callback) callback(successResponse);
 
       /* C'est CE chemin qui rend l'exclusion de l'AUTEUR nécessaire (#20236) :
-         il n'a pas de porte `commentAuthorSeparatedFrom` — retirer sa réaction
+         il n'a pas de porte `threadContentAuthorsSeparatedFrom` — retirer sa réaction
          reste permis après un blocage, par décision écrite — donc l'auteur se
          voyait annoncer l'activité de qui il a bloqué. Et le ROSTER rejoint les
          sujets (#20337), ce qui impose de lire APRÈS `createUpdateEvent`. */
@@ -741,7 +742,7 @@ export class CommentReactionHandler {
       if (
         !thread ||
         !(await canUserConsumeThread(this.prisma, thread, userId)) ||
-        (await commentAuthorSeparatedFrom(this.prisma, thread, userId))
+        (await threadContentAuthorsSeparatedFrom(this.prisma, thread, userId))
       ) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-sync denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });

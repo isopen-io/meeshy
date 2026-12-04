@@ -27,6 +27,7 @@ import { feedCirclesCacheKey, invalidateFeedFriends, loadFeedCircles } from '../
 import { relationStore } from '../../../helpers/user-relation-store';
 import { matchesMongoWhere } from '../../../helpers/mongo-where';
 import type { CacheStore } from '../../../../services/CacheStore';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 import { USABLE_ACCOUNT_WHERE } from '../../../../services/relations/usableAccount';
 
 const usableAccountsOf = async ({ where }: any) =>
@@ -84,7 +85,10 @@ const world = (extra: { readonly dmContacts?: readonly string[]; readonly relati
     ...store.prisma,
     // Aucun compte de l'équipe dans ce monde : la loi lit rôle et âge (#16623) et ne trouve que des
     // adultes sans rôle, tous utilisables — un compte absent ou parti n'ouvre rien (#20679).
-    user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
+    // `findMany` et `findUnique` GARDENT la réponse de #20679 ; le délégué n'apporte que
+    // `findFirst`, que le verdict unitaire de la porte de consommation interroge pour lire le
+    // blocage (#20717) — ce monde n'en porte aucun.
+    user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
     communityMember: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     participant: {
       findMany: participantFindMany,
@@ -319,7 +323,9 @@ describe('les cercles du lecteur — loadFeedCircles et les filtres qui les lise
     const store = relationStore({ relations: [l(ACQ, 'ACQUAINTANCE'), l(FRI, 'FRIEND'), l(CLS, 'CLOSE'), l(BLD, 'BLOOD')] });
     const prisma = {
       ...store.prisma,
-      user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) },
+      // Même monde côté LECTEUR : `usableAccountsOf` de #20679 est gardé, le délégué n'ajoute que
+      // le `findFirst` du verdict unitaire (#20717).
+      user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) },
       communityMember: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
       participant: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     };
