@@ -7,6 +7,7 @@ import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { dropCarriedAudio } from '@/lib/view/audio-carry';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { setVideoSoundMuted, videoSoundMuted } from '@/lib/view/video-sound-preference';
 import type { MediaCarrier } from '@/lib/view/media';
 
 import MediaViewer from './media-viewer';
@@ -64,6 +65,7 @@ afterEach(() => {
   installHapticsDriver(null);
   cues.length = 0;
   document.dir = '';
+  setVideoSoundMuted(false);
 });
 
 async function mount(items: readonly Attachment[], onClose: () => void = () => {}): Promise<HTMLElement> {
@@ -364,3 +366,116 @@ describe('La visionneuse — la page suit le doigt', () => {
   });
 });
 
+
+describe('La page vidéo — clavier', () => {
+  const key = (name: string) => new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+
+  test("à l'ouverture sur une vidéo, Espace met en pause sans fermer la visionneuse", async () => {
+    let closed = 0;
+    const dialog = await mount([clip('v'), photo('p')], () => void (closed += 1));
+    expect(document.activeElement).toBe(dialog);
+    const focused = document.activeElement as HTMLElement;
+    fire(focused, key(' '));
+    if (focused instanceof HTMLButtonElement) click(focused);
+    expect(closed).toBe(0);
+    expect(playing(dialog)).toBe(false);
+  });
+
+  test('Tab mène à la croix, où Espace garde son activation native', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const close = dialog.querySelector<HTMLElement>('[data-viewer-top-bar] button')!;
+    for (let step = 0; step < 12 && document.activeElement !== close; step += 1) fire(document.activeElement ?? dialog, key('Tab'));
+    expect(document.activeElement).toBe(close);
+    const space = key(' ');
+    fire(close, space);
+    expect(space.defaultPrevented).toBe(false);
+    expect(playing(dialog)).toBe(true);
+  });
+
+  test("à l'ouverture sur une image, le foyer est sur la croix", async () => {
+    const dialog = await mount([photo('p'), clip('v')]);
+    expect((document.activeElement as HTMLElement).closest('[data-viewer-top-bar]')).toBe(topBar(dialog));
+  });
+
+  test('sur une seule vidéo, les flèches sautent de 10 s avec la pulsation du double tap', async () => {
+    const dialog = await mount([clip('v')]);
+    const video = videoOf(dialog);
+    Object.defineProperty(video, 'duration', { configurable: true, value: 42 });
+    fire(video, new Event('loadedmetadata'));
+    cues.length = 0;
+    fire(dialog, key('ArrowRight'));
+    expect(video.currentTime).toBe(10);
+    expect(dialog.querySelector('[data-viewer-seek-pulse="forward"]')).not.toBeNull();
+    expect(cues).toEqual(['light']);
+    document.dir = 'rtl';
+    fire(dialog, key('ArrowRight'));
+    expect(video.currentTime).toBe(20);
+    fire(dialog, key('ArrowLeft'));
+    expect(video.currentTime).toBe(10);
+    expect(dialog.querySelector('[data-viewer-seek-pulse="backward"]')).not.toBeNull();
+  });
+
+  test('à plusieurs pièces, les flèches paginent', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    fire(dialog, key('ArrowRight'));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+  });
+});
+
+describe('La page vidéo — matière et chiffres', () => {
+  test("le bouton central est le verre du kit teinté par l'accent", async () => {
+    const dialog = await mount([clip('v')]);
+    expect(centerOf(dialog).querySelector('.kit-btn')!.getAttribute('data-glass-tint')).toBe('accent');
+  });
+
+  test('en lecture, la durée est un décompte marqué « − » ; en pause, la durée totale ne le porte pas', async () => {
+    const dialog = await mount([clip('v')]);
+    const video = videoOf(dialog);
+    Object.defineProperty(video, 'duration', { configurable: true, value: 42 });
+    fire(video, new Event('loadedmetadata'));
+    const remaining = dialog.querySelector<HTMLElement>('[data-viewer-duration="remaining"]')!;
+    expect(remaining.querySelector('[aria-hidden="true"]')!.textContent).toBe('−');
+    expect(remaining.textContent).toBe('Temps restant −0:42');
+    click(centerOf(dialog));
+    const total = dialog.querySelector<HTMLElement>('[data-viewer-duration="total"]')!;
+    expect(total.textContent).not.toContain('−');
+  });
+
+  test("le badge de vitesse prend la couleur d'état de la colonne, dans la police d'interface", async () => {
+    const dialog = await mount([clip('v')]);
+    const more = () => dialog.querySelector<HTMLElement>('[data-viewer-video-controls] [data-viewer-action="more"]')!;
+    click(more());
+    click(dialog.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[3]!);
+    const badge = more().querySelector<HTMLElement>('[data-viewer-badge]')!;
+    expect(badge.textContent).toBe('1,75×');
+    expect(badge.getAttribute('style')).toContain('--accent');
+    expect(badge.getAttribute('style')).not.toContain('indigo');
+    expect(badge.className).toContain('tabular-nums');
+    expect(badge.className).not.toContain('font-mono');
+    expect(badge.className).not.toContain('-start-3');
+  });
+});
+
+describe('La page vidéo — le muet suit le lecteur', () => {
+  const muteOf = (dialog: HTMLElement) => dialog.querySelector<HTMLElement>('[data-viewer-video-controls] [data-viewer-action="mute"]')!;
+
+  test('coupé sur une vidéo, le son reste coupé sur la suivante', async () => {
+    const dialog = await mount([clip('a'), clip('b')]);
+    click(muteOf(dialog));
+    expect(videoOf(dialog).muted).toBe(true);
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    await wait(0);
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+    expect(videoOf(dialog).muted).toBe(true);
+    expect(muteOf(dialog).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('coupé avant l’ouverture (la tuile du fil), la page de visionneuse est muette', async () => {
+    setVideoSoundMuted(true);
+    const dialog = await mount([clip('v')]);
+    expect(videoOf(dialog).muted).toBe(true);
+    expect(muteOf(dialog).getAttribute('aria-pressed')).toBe('true');
+    click(muteOf(dialog));
+    expect(videoSoundMuted()).toBe(false);
+  });
+});

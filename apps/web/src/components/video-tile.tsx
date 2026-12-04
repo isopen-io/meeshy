@@ -128,6 +128,7 @@ export function VideoTile({
   const consumption = attachment.currentUserConsumption;
   const { status, muted, buffering, toggle, setMuted, bind } = useMediaPlayback({
     attachmentId: attachment.id,
+    sharesMute: true,
     report: {
       kind: 'watched',
       ...(attachment.duration !== undefined ? { durationMs: attachment.duration } : {}),

@@ -6,6 +6,7 @@ import { apiDeps } from '@/lib/api/deps';
 
 import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
 import { shellVideoFloat } from './shell-video-float';
+import { setVideoSoundMuted, subscribeVideoSound, videoSoundMuted } from './video-sound-preference';
 
 /**
  * LA LECTURE D'UN MÉDIA, DERRIÈRE UN `<audio>` OU UN `<video>` RÉEL (#5805,
@@ -317,8 +318,10 @@ export function useMediaPlayback(params: {
    * pause, prêt pour le tap du lecteur.
    */
   readonly onSoundBlocked?: () => void;
+  /** Le muet choisi vaut pour toutes les vidéos de la session (`video-sound-preference.ts`) : tuile du fil et visionneuse. */
+  readonly sharesMute?: boolean;
 }): MediaPlayback {
-  const { attachmentId, tracksTime = false } = params;
+  const { attachmentId, tracksTime = false, sharesMute = false } = params;
   const [playerKey] = useState(() => nextPlayerKey(attachmentId));
   const claimId = params.claimKey ?? playerKey;
   const coordinator = params.coordinator ?? mediaCoordinator;
@@ -337,6 +340,7 @@ export function useMediaPlayback(params: {
   const lastEmittedProgressRef = useRef(0);
   const lastEmittedPositionRef = useRef(0);
   const listenersRef = useRef<Listeners | null>(null);
+  const soundUnsubscribeRef = useRef<(() => void) | null>(null);
   // Toujours la dernière valeur de `params.report`, sans entrer dans les
   // dépendances des `useCallback` ci-dessous — le même besoin que
   // `use-floating-drag.ts` (`onLongPressRef`) : un objet reconstruit à
@@ -414,6 +418,8 @@ export function useMediaPlayback(params: {
     if (listeners === null) return;
     for (const [type, listener] of Object.entries(listeners)) element.removeEventListener(type, listener);
     listenersRef.current = null;
+    soundUnsubscribeRef.current?.();
+    soundUnsubscribeRef.current = null;
   }, []);
 
   const emitPosition = useCallback(
@@ -600,10 +606,17 @@ export function useMediaPlayback(params: {
       };
       listenersRef.current = listeners;
       for (const [type, listener] of Object.entries(listeners)) element.addEventListener(type, listener);
+      if (sharesMute) {
+        element.muted = videoSoundMuted();
+        soundUnsubscribeRef.current = subscribeVideoSound(() => {
+          element.muted = videoSoundMuted();
+          setMutedState(element.muted);
+        });
+      }
       setMutedState(element.muted);
       setPictureInPicture(pictureInPictureSupport(element));
     },
-    [attemptReport, claimId, coordinator, detach, emitPosition, tracksTime],
+    [attemptReport, claimId, coordinator, detach, emitPosition, sharesMute, tracksTime],
   );
 
   const toggle = useCallback((): void => {
@@ -664,12 +677,16 @@ export function useMediaPlayback(params: {
     [attemptReport, emitPosition],
   );
 
-  const setMuted = useCallback((next: boolean): void => {
-    const element = elementRef.current;
-    if (element === null) return;
-    element.muted = next;
-    setMutedState(next);
-  }, []);
+  const setMuted = useCallback(
+    (next: boolean): void => {
+      const element = elementRef.current;
+      if (element === null) return;
+      element.muted = next;
+      setMutedState(next);
+      if (sharesMute) setVideoSoundMuted(next);
+    },
+    [sharesMute],
+  );
 
   const setRate = useCallback((next: number): void => {
     const element = elementRef.current;

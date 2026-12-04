@@ -113,6 +113,7 @@ export default function ViewerVideoPage({
   isActive,
   presentation,
   onToggleRef,
+  onSeekRef,
   slots,
   showsFacts,
   language,
@@ -123,6 +124,8 @@ export default function ViewerVideoPage({
   readonly isActive: boolean;
   readonly presentation: StagePresentation;
   readonly onToggleRef: (toggle: (() => void) | null) => void;
+  /** Le saut de 10 s du double tap, remis au clavier de l'hôte : même pas, même pulsation, même butée. */
+  readonly onSeekRef?: ((seek: ((zone: LateralSeekJump['zone']) => void) | null) => void) | undefined;
   readonly slots: ViewerVideoSlots;
   /** Les cotes et le poids de la ligne d'informations — avec un porteur seulement (règle du pied). */
   readonly showsFacts: boolean;
@@ -144,6 +147,7 @@ export default function ViewerVideoPage({
   const playback = useMediaPlayback({
     attachmentId: attachment.id,
     tracksTime: true,
+    sharesMute: true,
     report: {
       kind: 'watched',
       ...(attachment.duration !== undefined ? { durationMs: attachment.duration } : {}),
@@ -173,15 +177,21 @@ export default function ViewerVideoPage({
     [],
   );
 
+  const leapRef = useRef<((zone: LateralSeekJump['zone']) => void) | null>(null);
   useEffect(() => {
     if (isActive) {
       onToggleRef(() => toggleRef.current());
+      onSeekRef?.((zone) => leapRef.current?.(zone));
       if (statusRef.current !== 'playing') toggleRef.current();
     } else {
       if (statusRef.current === 'playing') toggleRef.current();
       onToggleRef(null);
+      onSeekRef?.(null);
     }
-    return () => onToggleRef(null);
+    return () => {
+      onToggleRef(null);
+      onSeekRef?.(null);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);
 
@@ -235,6 +245,10 @@ export default function ViewerVideoPage({
     playback.seek(target.to);
     impact('light');
     setJump((last) => ({ zone: target.zone, count: (last?.count ?? 0) + 1 }));
+  };
+  leapRef.current = (zone) => {
+    const target = lateralSeek({ x: zone === 'backward' ? 0 : 1, width: 1, position: playback.position, duration: playback.duration });
+    if (target !== null) leap(target);
   };
   const onLateralClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const target = jumpOf(event);
@@ -320,6 +334,7 @@ export default function ViewerVideoPage({
         >
           <MeeshyGlassButtonFace
             size={64}
+            tint="accent"
             glyph={
               <span key={playing ? 'pause' : 'play'} className="media-viewer-center-glyph">
                 {playing ? <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={28} /> : <Glyph name="fillPlay" size={28} />}

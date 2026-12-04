@@ -131,8 +131,8 @@ export function ViewerMenu({
             <span
               data-viewer-badge=""
               aria-hidden="true"
-              className="absolute -top-0.5 -start-3 rounded-menu px-1 font-mono text-mini font-semibold leading-tight text-ios-on-brand"
-              style={{ background: 'var(--ios-indigo-500)' }}
+              className="absolute -top-1 -start-1 rounded-menu px-1 text-mini font-semibold leading-tight tabular-nums text-ios-on-brand"
+              style={{ background: 'var(--accent, var(--color-ios-brand))' }}
             >
               {badge}
             </span>

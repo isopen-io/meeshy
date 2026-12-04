@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment } from '@/lib/api/types';
+import { setVideoSoundMuted } from '@/lib/view/video-sound-preference';
 
 import { Attachments } from './attachment-blocks';
 import { VideoTile } from './video-tile';
@@ -55,6 +56,7 @@ afterEach(() => {
     root.unmount();
   });
   container.remove();
+  setVideoSoundMuted(false);
 });
 
 const video = (id: string): Attachment => ({
@@ -295,5 +297,16 @@ describe('VideoTile — le plein écran reprend à la même position (#8234)', (
     const fullscreen = document.querySelector<HTMLVideoElement>('[role="dialog"] video');
     expect(fullscreen).not.toBeNull();
     expect(fullscreen?.currentTime).toBeCloseTo(4.2, 1);
+  });
+});
+
+describe('VideoTile — le muet est celui de la session (#21530)', () => {
+  test('couper le son de la tuile l’écrit dans la préférence partagée avec la visionneuse', async () => {
+    const { videoSoundMuted } = await import('@/lib/view/video-sound-preference');
+    const host = mountTile(video('partage'), () => {});
+    await click(host.querySelector('[data-video-control="play-pause"]'));
+    await click(host.querySelector('[data-video-control="mute"]'));
+    expect(host.querySelector('video')?.muted).toBe(true);
+    expect(videoSoundMuted()).toBe(true);
   });
 });

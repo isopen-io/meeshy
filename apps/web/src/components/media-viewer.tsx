@@ -469,6 +469,7 @@ export default function MediaViewer({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const activePlayToggleRef = useRef<(() => void) | null>(null);
+  const activeSeekRef = useRef<((zone: 'backward' | 'forward') => void) | null>(null);
   const heldOpenAtRef = useRef<number | null>(null);
   /* LE TOUCHER QUI REFERME UN MENU NE BASCULE PAS LE PLATEAU (#21530) : il a déjà servi. */
   const menuClosedAtRef = useRef<number | null>(null);
@@ -541,7 +542,11 @@ export default function MediaViewer({
     root?.setAttribute('inert', '');
     document.body.style.overflow = 'hidden';
     previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
-    closeButtonRef.current?.focus();
+    /* UNE PAGE QUI SE LIT GARDE ESPACE POUR LA LECTURE (#21530) : le foyer va à la couche, pas à la croix. */
+    const entry = items[index];
+    const plays = entry !== undefined && (scenes?.has(entry.id) === true || (kindOf(entry) === 'video' && !maskedAttachment(entry)));
+    if (plays) dialogRef.current?.focus({ preventScroll: true });
+    else closeButtonRef.current?.focus();
     return () => {
       root?.removeAttribute('inert');
       document.body.style.overflow = previousOverflow;
@@ -605,6 +610,11 @@ export default function MediaViewer({
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
+      /* UNE SEULE VIDÉO : rien à paginer, la flèche parcourt la piste (#21530) — sens physique, comme le curseur. */
+      if (items.length === 1 && activeSeekRef.current !== null) {
+        activeSeekRef.current(e.key === 'ArrowRight' ? 'forward' : 'backward');
+        return;
+      }
       const forward = (e.key === 'ArrowRight') !== (document.dir === 'rtl');
       goTo(forward ? index + 1 : index - 1);
       return;
@@ -958,6 +968,9 @@ export default function MediaViewer({
                       presentation={presentation}
                       onToggleRef={(fn) => {
                         if (i === index) activePlayToggleRef.current = fn;
+                      }}
+                      onSeekRef={(fn) => {
+                        if (i === index) activeSeekRef.current = fn;
                       }}
                       slots={{ transport: transportSlot, rail: railSlot, info: infoSlot }}
                       showsFacts={(carrierAt?.(i) ?? carrier) !== undefined}
