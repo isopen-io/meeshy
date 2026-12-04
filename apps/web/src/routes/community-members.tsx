@@ -25,6 +25,7 @@ import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityRefused }
 import { JoinRequestsSection } from '@/routes/community-join-requests-parts';
 import { MemberRow, MemberSection, MembersEmpty, MembersLoadError, MembersSkeleton } from '@/routes/community-members-parts';
 import { Link } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES MEMBRES D'UNE COMMUNAUTÉ** (#6375) — miroir `Route.communityMembers`
@@ -213,7 +214,7 @@ export default function CommunityMembersScreen() {
             params={{ community: communityId }}
             aria-label={translate(language, 'community.detail.back')}
             data-community-members-back
-            className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+            className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
             style={{ color: 'var(--color-ios-brand)' }}
           >
             <ChromeActionDisc>

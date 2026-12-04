@@ -80,6 +80,7 @@ jest.mock('../../../../utils/sanitize.js', () => ({
 }));
 
 import { registerCommentRoutes } from '../../../../routes/posts/comments';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -130,7 +131,7 @@ function makePrisma(opts: {
   const post = opts.post === undefined ? acl('PUBLIC') : opts.post;
   const commentPost = opts.commentPost === undefined ? post : opts.commentPost;
   return {
-    user: { findFirst: jest.fn<any>().mockResolvedValue(opts.blockedWith ? { id: opts.blockedWith } : null) },
+    user: { findFirst: jest.fn<any>().mockResolvedValue(opts.blockedWith ? { id: opts.blockedWith } : null), findMany: usableAccountsFindMany() },
     post: {
       findFirst: jest.fn<any>().mockResolvedValue(post),
       findUnique: jest.fn<any>().mockResolvedValue(
@@ -529,6 +530,7 @@ function makeRepostPrisma(
     user: {
       findFirst: jest.fn<any>().mockImplementation(({ where }: { where: { OR: Array<{ id: string; blockedUserIds: { has: string } }> } }) =>
         Promise.resolve(where.OR.some((side) => side.id === opts.blockedWith || side.blockedUserIds.has === opts.blockedWith) ? { id: 'x' } : null)),
+      findMany: usableAccountsFindMany(),
     },
     post: {
       findFirst: jest.fn<any>().mockImplementation(({ where }: { where: { id: string } }) =>

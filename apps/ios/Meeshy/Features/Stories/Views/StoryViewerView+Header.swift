@@ -433,7 +433,7 @@ struct StoryHeaderView: View {
             )
             .frame(width: 70, height: 70)
             .blur(radius: 8)
-            .transition(.scale(scale: 0.8).combined(with: .opacity))
+            .meeshyPopTransition(scale: 0.8)
             .allowsHitTesting(false)
     }
 

@@ -2,9 +2,6 @@ package me.meeshy.ui.component.audio
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +29,7 @@ import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.sdk.model.fullscreen.FullscreenOverlay
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.ReactionStripChrome
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
@@ -46,6 +44,8 @@ import me.meeshy.ui.component.fullscreen.FullscreenReactAction
 import me.meeshy.ui.component.fullscreen.FullscreenReactionStrip
 import me.meeshy.ui.component.fullscreen.FullscreenReplyAction
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.DarkMeeshyTokens
 import me.meeshy.ui.theme.LocalMeeshyTokens
 import me.meeshy.ui.theme.MeeshyPalette
@@ -166,8 +166,8 @@ internal fun BoxScope.AudioFullscreenActionOverlays(
     val offer = actions.offer(source)
     AnimatedVisibility(
         visible = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react,
-        enter = fadeIn() + scaleIn(initialScale = REACTION_STRIP_ENTER_SCALE),
-        exit = fadeOut(),
+        enter = meeshyPopIn(LocalReduceMotion.current, initialScale = REACTION_STRIP_ENTER_SCALE),
+        exit = meeshyPopOut(LocalReduceMotion.current, targetScale = REACTION_STRIP_ENTER_SCALE),
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing)

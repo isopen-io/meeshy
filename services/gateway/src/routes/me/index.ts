@@ -27,6 +27,8 @@ import healthFallMeRoutes from './health-fall';
 import deviceSleepMeRoutes from './device-sleep';
 import deviceMotionMeRoutes from './device-motion';
 import liveActivityTokensMeRoutes from './live-activity-tokens';
+import kernelMeRoutes from './kernel';
+import mediaLibraryMeRoutes from './media-library';
 import { createUnifiedAuthMiddleware } from '../../middleware/auth';
 import { handleGetMe, meRouteSharedOptions } from './get-me';
 
@@ -57,6 +59,9 @@ export default async function meRoutes(fastify: FastifyInstance) {
   await fastify.register(deviceMotionMeRoutes);
   // #19463 : le jeton d'Activité en direct d'un partage de position, clos par la passerelle à sa fin.
   await fastify.register(liveActivityTokensMeRoutes);
+  // My Kernel : le coffre privé chiffré de bout en bout, et la source « Scènes » du sélecteur.
+  await fastify.register(kernelMeRoutes);
+  await fastify.register(mediaLibraryMeRoutes);
 
   // Future routes can be added here:
   // await fastify.register(profileRoutes);
