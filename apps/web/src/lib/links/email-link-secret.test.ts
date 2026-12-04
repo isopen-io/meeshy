@@ -134,6 +134,7 @@ describe('liftEmailLinkSecret — le fragment quitte l’adresse', () => {
         '/auth/magic-link/validate',
         '/auth/revoke-sessions',
         '/auth/verify-email',
+        '/kernel/destroy',
         '/reset-password',
         '/settings/verify-email-change',
       ].sort(),
