@@ -10,6 +10,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.NearbyDensityByType
 import me.meeshy.sdk.model.NearbyDensityCell
 import me.meeshy.sdk.model.NearbyDensityCellSize
@@ -135,4 +138,33 @@ class MapPublicationsViewModelTest {
         assertThat(vm.state.value.pins.map { it.id }).containsExactly("p1")
         assertThat(vm.state.value.cells).hasSize(1)
     }
+
+    @Test
+    fun `la ligne d'une publication se lit dans la langue du lecteur`() = scope.runTest {
+        val served = ApiPost(
+            id = "p1",
+            content = "Hello",
+            originalLanguage = "en",
+            translations = mapOf("fr" to ApiPostTranslationEntry(text = "Bonjour")),
+        )
+        val reader = object : LanguageResolver.ContentLanguagePreferences {
+            override val systemLanguage: String? = "fr"
+            override val regionalLanguage: String? = null
+            override val customDestinationLanguage: String? = null
+        }
+        val vm = MapPublicationsViewModel(
+            density = { _, _, _, _ -> NetworkResult.Success(emptyList()) },
+            posts = { _, _, _ ->
+                NetworkResult.Success(listOf(NearbyMapPost(MapPublication("p1", PublicationKind.POST, GeoPoint(48.85, 2.35), null, null), served)))
+            },
+            calmMillis = 0L,
+            preferences = { reader },
+        )
+
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.previews).containsExactly("p1", "Bonjour")
+    }
 }
+

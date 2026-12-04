@@ -12,7 +12,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.NearbyDensityCell
+import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.NearbyDensityCellSize
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.relation.MapDensity
@@ -25,6 +27,7 @@ import me.meeshy.sdk.model.relation.SharedLocationBounds
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.NearbyMapPost
 import me.meeshy.sdk.post.PostRepository
+import me.meeshy.sdk.session.SessionRepository
 
 /** Ce que la couche publications de la carte peint, et ce que sa liste lit. */
 data class MapPublicationsState(
@@ -35,6 +38,7 @@ data class MapPublicationsState(
     val posts: List<NearbyMapPost> = emptyList(),
     val center: GeoPoint? = null,
     val radiusKm: Double? = null,
+    val previews: Map<String, String> = emptyMap(),
 ) {
     val showsDensity: Boolean get() = radiusKm?.let { MapPublicationRules.showsDensity(mode, it) } ?: true
 
@@ -72,13 +76,15 @@ class MapPublicationsViewModel internal constructor(
     private val density: suspend (Double, Double, Double, NearbyDensityCellSize) -> NetworkResult<List<NearbyDensityCell>>,
     private val posts: suspend (Double, Double, Double) -> NetworkResult<List<NearbyMapPost>>,
     private val calmMillis: Long,
+    private val preferences: () -> LanguageResolver.ContentLanguagePreferences? = { null },
 ) : ViewModel() {
 
     @Inject
-    constructor(repository: PostRepository) : this(
+    constructor(repository: PostRepository, session: SessionRepository) : this(
         density = { lat, lng, radius, size -> repository.nearbyDensity(lat, lng, radius, size) },
         posts = { lat, lng, radius -> repository.nearbyMapPosts(lat, lng, radius) },
         calmMillis = CALM_MILLIS,
+        preferences = { session.currentUser.value },
     )
 
     private val _state = MutableStateFlow(MapPublicationsState())
@@ -125,8 +131,23 @@ class MapPublicationsViewModel internal constructor(
                 cells = servedCells ?: current.cells,
                 cellSize = if (servedCells != null) size else current.cellSize,
                 posts = if (loadsPosts) servedPosts ?: current.posts else emptyList(),
+                previews = if (servedPosts != null) previewsOf(servedPosts) else if (loadsPosts) current.previews else emptyMap(),
             )
         }
+    }
+
+    /** Le texte d'une ligne de la liste, dans la langue du lecteur (Prisme) : la traduction servie, sinon l'original. */
+    private fun previewsOf(served: List<NearbyMapPost>): Map<String, String> {
+        val prefs = preferences() ?: NoContentPreferences
+        return served.mapNotNull { item -> item.post?.let { item.publication.id to it.displayContent(prefs) } }
+            .filter { it.second.isNotBlank() }
+            .toMap()
+    }
+
+    private object NoContentPreferences : LanguageResolver.ContentLanguagePreferences {
+        override val systemLanguage: String? = null
+        override val regionalLanguage: String? = null
+        override val customDestinationLanguage: String? = null
     }
 
     private companion object {

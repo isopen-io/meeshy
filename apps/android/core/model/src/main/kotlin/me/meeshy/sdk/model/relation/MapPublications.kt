@@ -11,6 +11,7 @@ import kotlinx.serialization.json.doubleOrNull
 import me.meeshy.sdk.model.NearbyDensityByType
 import me.meeshy.sdk.model.NearbyDensityCell
 import me.meeshy.sdk.model.NearbyDensityCellSize
+import me.meeshy.sdk.model.PostShareLink
 import me.meeshy.sdk.model.location.GeoPoint
 
 /** Les types de publication que la carte teinte (iso `PublicationKind` du SDK iOS) : un statut n'a pas de couche. */
@@ -234,4 +235,19 @@ public object MapDensityDiffusion {
         Stop(0.75, alpha * 0.45),
         Stop(1.0, 0.0),
     )
+}
+
+/**
+ * L'adresse qui ouvre une publication de la carte dans l'application : le lien que chaque client partage, que la
+ * navigation reçoit déjà (un réel ouvre les réels, une story et un post ouvrent leur détail).
+ */
+public object MapPublicationLink {
+    public fun of(publication: MapPublication): String {
+        val segment = when (publication.kind) {
+            PublicationKind.POST -> PostShareLink.CANONICAL_SEGMENT
+            PublicationKind.REEL -> "reel"
+            PublicationKind.STORY -> "story"
+        }
+        return "https://${PostShareLink.WEB_HOST}/$segment/${publication.id}"
+    }
 }
