@@ -7,6 +7,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { PLAYBACK_SPEEDS, formatMediaTime, keyboardSeekTarget, seekFraction, speedLabel } from '@/lib/view/media-transport';
 import type { MediaPlayback } from '@/lib/view/use-media-playback';
 
+import '@/styles/kit-motion.css';
 import '@/styles/media-transport.css';
 
 import { GlyphSvg } from './glyph';

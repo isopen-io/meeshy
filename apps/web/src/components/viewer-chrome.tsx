@@ -8,6 +8,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { yieldingChrome } from '@/lib/view/chrome-yields';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
+import '@/styles/kit-motion.css';
 import '@/styles/viewer-chrome.css';
 
 import { PeerAvatar } from './peer-avatar';

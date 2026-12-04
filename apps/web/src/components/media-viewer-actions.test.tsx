@@ -139,11 +139,6 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
   const ALL: MediaPageOffers = { save: true, react: true, reply: true, compose: true, share: false };
 
   const railOf = (): readonly (string | null)[] => Array.from(dialog().querySelectorAll('[data-viewer-rail] [data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'));
-  const openMenu = (): void => {
-    act(() => {
-      dialog().querySelector<HTMLButtonElement>('[data-viewer-menu-button]')!.click();
-    });
-  };
 
   const topMenu = (): HTMLButtonElement | null => dialog().querySelector<HTMLButtonElement>('[data-viewer-top-bar] [data-viewer-menu-button]');
 
@@ -359,6 +354,11 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
     expect(document.activeElement?.getAttribute('data-viewer-action')).toBe('react');
     expect(dialog().querySelector('[data-viewer-notice="media.viewer.offline"]')?.textContent).toBe('Hors ligne — réessayez une fois connecté');
+    const capsule = dialog().querySelector<HTMLElement>('[role="status"] [data-viewer-notice-capsule]')!;
+    expect(capsule.className).toContain('glass');
+    expect(capsule.className).not.toContain('bg-scrim');
+    expect(capsule.hasAttribute('data-layer-motion')).toBe(true);
+    expect(dialog().querySelectorAll('[role="status"]')).toHaveLength(1);
   });
 
   test('une réaction posée laisse son contour sur « Réagir » et le fait rebondir ; un refus le retire (#21530)', async () => {

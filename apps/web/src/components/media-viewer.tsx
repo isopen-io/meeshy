@@ -27,6 +27,7 @@ import {
   type StagePresentation,
   type ViewerZoom,
 } from '@/lib/view/media-stage';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { useShortStage } from '@/lib/view/short-stage';
 import { PROTECTED_ATTACHMENT_KEY, kindOf } from '@/lib/view/message';
 import { safeAreaInsets } from '@/lib/view/safe-area';
@@ -44,9 +45,11 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { READER_LOCALE } from '@/lib/reader';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 
+import '@/styles/kit-motion.css';
 import '@/styles/media-viewer.css';
 
 import { Glyph } from './glyph';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { MediaFilmstrip } from './media-filmstrip';
 import { MediaUnavailable } from './media-unavailable';
 import { GLYPH_SIZE } from './ui-chrome';
@@ -475,6 +478,7 @@ export default function MediaViewer({
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   const [infoSlot, setInfoSlot] = useState<HTMLElement | null>(null);
   const [notice, announce] = useNotice();
+  const shownNotice = useLayerPresence(notice);
   const shortStage = useShortStage();
   const language = currentInterfaceLanguage();
 
@@ -797,19 +801,24 @@ export default function MediaViewer({
       />
 
       {/* L'issue d'une action : UNE région vivante pour toute la couche. */}
-      <p
+      <div
         role="status"
         aria-live="polite"
         data-viewer-notice={notice ?? ''}
-        className={
-          notice === null
-            ? 'sr-only'
-            : 'pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit rounded-full bg-scrim px-3 py-1 text-mini text-on-media'
-        }
-        style={notice === null ? undefined : { top: 'calc(var(--safe-top, 0px) + 64px)' }}
+        className={shownNotice.value === null ? 'sr-only' : 'pointer-events-none absolute inset-x-0 z-20 flex justify-center'}
+        style={shownNotice.value === null ? undefined : { top: 'calc(var(--safe-top, 0px) + 64px)' }}
       >
-        {notice === null ? '' : translate(language, notice)}
-      </p>
+        {shownNotice.value === null ? null : (
+          <MeeshyGlass
+            as="p"
+            data-viewer-notice-capsule=""
+            className="rounded-full px-3 py-1 text-mini text-on-media"
+            {...layerMotion(shownNotice.leaving, { '--layer-shift': '0 -6px' } as CSSProperties)}
+          >
+            {translate(language, shownNotice.value)}
+          </MeeshyGlass>
+        )}
+      </div>
 
       {/* Le cadre — pages, et la colonne d'actions qui flotte sur lui (#9578). */}
       <div data-viewer-stage="" className="media-viewer-stage">
