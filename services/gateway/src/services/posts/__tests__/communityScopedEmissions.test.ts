@@ -201,6 +201,60 @@ describe('#17178 — le temps réel (SocialEventsHandler)', () => {
   });
 });
 
+describe('#20683 — une publication PUBLIC posée dans une communauté arrive en direct dans son onglet', () => {
+  function harness(options: World = {}) {
+    const emit = jest.fn();
+    const to = jest.fn(() => ({ emit, except: () => ({ emit }) }));
+    const handler = new SocialEventsHandler({ io: { to } as never, prisma: world(options) });
+    const rooms = (): string[] =>
+      (to.mock.calls as unknown as Array<[string | string[]]>).flatMap(([room]) => (Array.isArray(room) ? room : [room]));
+    return { handler, rooms };
+  }
+
+  const publicPost = (communityId: string | null) =>
+    ({ id: POST_X, authorId: AUTEUR, visibility: 'PUBLIC', visibilityUserIds: [], communityId }) as never;
+
+  it('post:created atteint les membres actifs et le créateur de CETTE communauté — jamais un co-membre d’une autre, un ancien membre ni un compte bloqué', async () => {
+    const { handler, rooms } = harness({ blocked: [BLOQUE_X] });
+
+    await handler.broadcastPostCreated(publicPost(COMMUNITY_X), AUTEUR);
+
+    expect(rooms()).toEqual(expect.arrayContaining([`feed:${MEMBRE_X}`, `feed:${CREATEUR_X}`]));
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+    expect(rooms()).not.toContain(`feed:${PARTI_X}`);
+    expect(rooms()).not.toContain(`feed:${BLOQUE_X}`);
+    expect(rooms()).not.toContain(`feed:${INCONNU}`);
+  });
+
+  it('post:updated suit la même audience, pour que la carte arrivée en direct se mette à jour', async () => {
+    const { handler, rooms } = harness();
+
+    await handler.broadcastPostUpdated(publicPost(COMMUNITY_X), AUTEUR);
+
+    expect(rooms()).toEqual(expect.arrayContaining([`feed:${MEMBRE_X}`, `feed:${CREATEUR_X}`]));
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+  });
+
+  it('sans communauté, une publication PUBLIC ne part qu’aux amis : aucun co-membre ne s’y ajoute', async () => {
+    const { handler, rooms } = harness();
+
+    await handler.broadcastPostCreated(publicPost(null), AUTEUR);
+
+    expect(rooms()).not.toContain(`feed:${MEMBRE_X}`);
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+  });
+
+  it('une communauté désactivée, un identifiant malformé ou une panne n’ajoutent personne', async () => {
+    for (const [communityId, options] of [[COMMUNITY_MORTE, {}], ['pas-un-id', {}], [COMMUNITY_X, { down: true }]] as const) {
+      const { handler, rooms } = harness(options);
+
+      await handler.broadcastPostCreated(publicPost(communityId), AUTEUR);
+
+      expect(rooms().filter((room) => room.startsWith('feed:') && room !== `feed:${AUTEUR}`)).toEqual([]);
+    }
+  });
+});
+
 describe('#17178 — les traductions de texte de story (StoryTextObjectTranslationService)', () => {
   it('ne partent qu’aux fils des lecteurs de la communauté de la story', async () => {
     const prisma = Object.assign(world(), { $runCommandRaw: async () => ({ ok: 1 }) });

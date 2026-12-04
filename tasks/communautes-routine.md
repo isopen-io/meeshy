@@ -1290,6 +1290,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Gates locales sur `dev` `2579c8cbe` : les douze suites du budget (#19812, #20464, #20694, #20703, #20705, #20740, #20795) — 12 suites, 222 témoins verts.
 - Prochain lot recommandé : #20704 attend le porteur (refus d'un geste plus gros que le plafond) ; sinon #19414 (Android « En commun ») une fois le client web fusionné, ou #21108 sur staging.
 
+## 2026-12-04 — réveil 13:02 UTC (reprise du réveil du 2026-11-30 11:37, coupé par la limite d'usage)
+
+- Début du run : aucune PR de la routine ouverte ; #19379 fermée le 2026-11-30. Une session parallèle a poussé `claude/communautes-19343-en-commun-web` à 13:03 : #19343 lui est laissé.
+- Lot : #20683 — une publication créée dans une communauté apparaît en direct dans son onglet Publications. Passerelle + web + iOS ; Android reste à #20750 (et l'état vide à #20751).
+- Passerelle : une publication `PUBLIC` posée dans une communauté part aussi, en direct, à ses membres actifs et à son créateur (`withPublicCommunityReaders`, `socialEmissionCore.ts`), seulement quand la diffusion tient la communauté (création, modification) ; communauté désactivée, malformée ou panne ⇒ les amis seuls, comme avant. Les `COMMUNITY` y allaient déjà (#17178).
+- Web : `applyPostCreated` insère aussi la publication en tête de la caisse `['community-posts', id]` quand elle est ouverte (POST/REEL, PUBLIC/COMMUNITY), réconcilie la carte optimiste par `cmid`, ne double pas un rejeu, ne compte rien dans la bannière du Flux, ne fabrique pas un onglet jamais ouvert.
+- iOS : `APIPost.communityId` (SDK, `decodeIfPresent`) ; `CommunityPostsViewModel` rejoint la feed room et admet l'arrivée (mêmes filtres), réconciliée par `cmid`, persistée. Le socket est injecté par `CommunityPostsTab` (règle maison `viewmodel-shared`).
+- Témoins : `communityScopedEmissions.test.ts` (+4, 2 rouges prouvés avant le code), `feed-realtime.test.ts` (+5, 3 rouges prouvés), `CommunityPostsViewModelTests.swift` (+3, prouvés par la CI iOS).
+- Limite écrite : un j'aime ou un commentaire sur une publication PUBLIC d'une communauté ne relit pas sa communauté et ne part qu'aux amis de l'auteur.
+
 ## 2026-12-04 — réveil 13:01 UTC (troisième fil)
 
 - Début du run : aucune PR de la routine ouverte. Ce run avait écrit #20683 (publication en direct, web + témoin passerelle) sans l'avoir poussé quand un run parallèle l'a réservé (`claude/communautes-publication-en-direct`, 13:04) : cédé, travail local jeté. #19343 était réservé par deux autres branches.
