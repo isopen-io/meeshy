@@ -18,27 +18,26 @@ const APP = fileURLToPath(new URL('../..', import.meta.url));
 const isCommunityScreen = (name: string) =>
   /^communit(y|ies)[\w-]*\.tsx$/.test(name) && !name.endsWith('.test.tsx');
 
-const ZONE = [
+const ZONE: readonly string[] = [
   ...readdirSync(`${APP}src/routes`).filter(isCommunityScreen).map((name) => `src/routes/${name}`),
   'src/components/search-communities-band.tsx',
-] as const;
+];
 
 const muteOf = (path: string) => measurePress([{ path, text: readFileSync(`${APP}${path}`, 'utf8') }]).mute;
 
 describe('les écrans des communautés répondent à l’appui', () => {
   test('la zone couvre les écrans de la liste, du détail, des membres et de l’invitation', () => {
-    expect(ZONE).toEqual(
-      expect.arrayContaining([
-        'src/routes/communities.tsx',
-        'src/routes/community.tsx',
-        'src/routes/community-members-parts.tsx',
-        'src/routes/community-invite.tsx',
-        'src/components/search-communities-band.tsx',
-      ]),
-    );
+    const expected = [
+      'src/routes/communities.tsx',
+      'src/routes/community.tsx',
+      'src/routes/community-members-parts.tsx',
+      'src/routes/community-invite.tsx',
+      'src/components/search-communities-band.tsx',
+    ];
+    expect(expected.filter((path) => !ZONE.includes(path))).toEqual([]);
   });
 
-  test.each(ZONE.map((path) => [path]))('%s ne porte aucun bouton muet', (path) => {
+  for (const path of ZONE) test(`${path} ne porte aucun bouton muet`, () => {
     expect(muteOf(path)).toBe(0);
   });
 });

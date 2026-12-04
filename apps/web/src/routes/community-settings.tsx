@@ -35,6 +35,7 @@ import { useOnline } from '@/lib/net/online';
 import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
 import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
 import { useParams } from '@/lib/router';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityDetailSkeleton, CommunityRefused, PrivacyToggle } from '@/routes/communities-parts';
 import { SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton, type UploadingImages } from '@/routes/community-settings-parts';
 import { href, Link, navigate } from '@/routes/route-table';
@@ -324,6 +325,8 @@ export default function CommunitySettingsScreen() {
           <Link
             to="community"
             params={{ community: communityId }}
+            replace
+            onClick={returnToOrigin}
             aria-label={translate(language, 'community.detail.back')}
             data-community-settings-back
             className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
