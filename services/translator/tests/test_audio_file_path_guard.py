@@ -102,3 +102,68 @@ class TestEverythingElseIsTheSame404:
     def test_a_name_too_long(self, tmp_path, monkeypatch):
         client, _ = _client(tmp_path, monkeypatch)
         _assert_not_found(client.get("/v1/audio/" + "a" * 256))
+
+
+class TestTheFormIsWhatRefuses:
+    def test_the_longest_admitted_name_is_served(self, tmp_path, monkeypatch):
+        client, output_dir = _client(tmp_path, monkeypatch)
+        name = "a" * 251 + ".mp3"
+        (output_dir / "translated" / name).write_bytes(b"longest")
+        response = client.get(f"/v1/audio/{name}")
+        assert response.status_code == 200
+        assert response.content == b"longest"
+
+    @pytest.mark.parametrize(
+        ("on_disk", "encoded"),
+        [
+            ("a b.mp3", "a%20b.mp3"),
+            ("a\\b.mp3", "a%5Cb.mp3"),
+            ("a\x01b.mp3", "a%01b.mp3"),
+            ("a\nb.mp3", "a%0Ab.mp3"),
+            ("a~b.mp3", "a~b.mp3"),
+            ("-a.mp3", "-a.mp3"),
+            ("_a.mp3", "_a.mp3"),
+            ("été.mp3", "%C3%A9t%C3%A9.mp3"),
+            ("a.mp3 ", "a.mp3%20"),
+        ],
+        ids=["inner-space", "backslash", "control", "newline", "tilde", "leading-dash", "leading-underscore", "non-ascii", "trailing-space"],
+    )
+    def test_an_existing_file_whose_name_is_out_of_form(self, on_disk, encoded, tmp_path, monkeypatch):
+        client, output_dir = _client(tmp_path, monkeypatch)
+        (output_dir / "translated" / on_disk).write_bytes(b"x")
+        (output_dir / on_disk).write_bytes(b"x")
+        _assert_not_found(client.get(f"/v1/audio/{encoded}"))
+
+
+class TestOnlyADirectChildIsServed:
+    def test_a_symlink_to_a_file_nested_under_its_root(self, tmp_path, monkeypatch):
+        client, output_dir = _client(tmp_path, monkeypatch)
+        nested = output_dir / "translated" / "sub_dir" / "nested.mp3"
+        nested.parent.mkdir()
+        nested.write_bytes(b"nested")
+        (output_dir / "translated" / "nest_fr.mp3").symlink_to(nested)
+        (output_dir / "nest_en.mp3").symlink_to(nested)
+        _assert_not_found(client.get("/v1/audio/nest_fr.mp3"))
+        _assert_not_found(client.get("/v1/audio/nest_en.mp3"))
+
+    def test_a_symlink_to_a_sibling_directory_sharing_the_root_prefix(self, tmp_path, monkeypatch):
+        client, output_dir = _client(tmp_path, monkeypatch)
+        sibling = tmp_path / (output_dir.name + "-private")
+        sibling.mkdir()
+        (sibling / "secret.mp3").write_bytes(b"secret")
+        (output_dir / "prefix_en.mp3").symlink_to(sibling / "secret.mp3")
+        translated_sibling = output_dir / "translated-private"
+        translated_sibling.mkdir()
+        (translated_sibling / "secret.mp3").write_bytes(b"secret")
+        (output_dir / "translated" / "prefix_fr.mp3").symlink_to(translated_sibling / "secret.mp3")
+        _assert_not_found(client.get("/v1/audio/prefix_en.mp3"))
+        _assert_not_found(client.get("/v1/audio/prefix_fr.mp3"))
+
+
+class TestTheGuardRefusesANonTextName:
+    @pytest.mark.parametrize("raw", [None, b"m_fr.mp3", 42, ["m_fr.mp3"]], ids=["none", "bytes", "int", "list"])
+    def test_a_non_text_name_finds_nothing(self, raw, tmp_path):
+        from utils.audio_file_guard import find_served_audio_file
+
+        (tmp_path / "m_fr.mp3").write_bytes(b"x")
+        assert find_served_audio_file((tmp_path,), raw) is None
