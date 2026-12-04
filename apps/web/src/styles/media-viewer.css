@@ -12,6 +12,20 @@
 
 .media-viewer-page {
   scroll-snap-align: center;
+  transition:
+    transform var(--motion-travel-duration) var(--motion-travel),
+    translate var(--motion-travel-duration) var(--motion-travel);
+}
+
+/* Le doigt posé, la page le suit sans retard ; relâchée, elle glisse. */
+.media-viewer-track-frame[data-dragging] > .media-viewer-page {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-viewer-page {
+    transition: none;
+  }
 }
 
 /**

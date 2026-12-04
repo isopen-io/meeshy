@@ -56,7 +56,7 @@ import { GLYPH_SIZE } from './ui-chrome';
 import { ViewerCaption } from './viewer-caption';
 import { ViewerInfoLine } from './viewer-info-line';
 import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from './viewer-chrome';
-import { useViewerSwipe } from './viewer-chrome-gestures';
+import { VIEWER_PAGE_PX, useViewerSwipe } from './viewer-chrome-gestures';
 import type { NoticeKey } from './viewer-media-actions';
 import { ViewerScenePage } from './viewer-scene-page';
 
@@ -188,6 +188,9 @@ function threadAccent(): string | undefined {
 export const NEAR_END_PAGES = 3;
 
 const CLICK_AFTER_HOLD_MS = 700;
+
+/** Au premier et au dernier média, la page ne suit le doigt qu'à cette fraction : il n'y a rien au-delà. */
+const EDGE_RESISTANCE = 0.3;
 
 const SPACE_OWNERS = 'button, a[href], input, textarea, select, [role="slider"], [role="checkbox"], [role="button"], [contenteditable="true"]';
 
@@ -650,16 +653,42 @@ export default function MediaViewer({
      PAGINE, glisser vers le haut entre en plein cadre depuis la carte. La
      visionneuse n'en porte plus la mécanique — story et réel ferment du même
      doigt. Une image zoomée garde le doigt pour elle-même. */
+  /* LA PAGE SUIT LE DOIGT (#21530, #11198) — l'horizontale s'écrit dans le DOM
+     (`translate`, jamais un état), avec résistance aux deux bouts ; le relâcher
+     décide sur la fin projetée du geste, et la page rejoint sa place par la
+     transition de `.media-viewer-page`, suspendue tant que le doigt est posé. */
+  const rtl = document.dir === 'rtl';
+  const dragPages = (dx: number | null): void => {
+    const frame = trackRef.current;
+    if (frame === null) return;
+    frame.toggleAttribute('data-dragging', dx !== null);
+    for (const child of Array.from(frame.children)) {
+      if (child instanceof HTMLElement && child.hasAttribute('data-viewer-page')) child.style.translate = dx === null ? '' : `${dx}px 0`;
+    }
+  };
+  const towardsNext = (dx: number): boolean => (rtl ? dx > 0 : dx < 0);
   const swipe = useViewerSwipe({
     onDismiss: onClose,
     onNext: () => goTo(index + 1),
     onPrevious: () => goTo(index - 1),
+    horizontal: {
+      onMove: (dx) => {
+        const blocked = towardsNext(dx) ? index >= items.length - 1 : index <= 0;
+        dragPages(blocked ? dx * EDGE_RESISTANCE : dx);
+      },
+      onRelease: ({ predictedDx }) => {
+        dragPages(null);
+        if (Math.abs(predictedDx) < VIEWER_PAGE_PX) return;
+        goTo(towardsNext(predictedDx) ? index + 1 : index - 1);
+      },
+      onCancel: () => dragPages(null),
+    },
     onUp: () => {
       if (presentation.kind === 'carded') setPresentation({ kind: 'full', pausedOnEntry: false });
     },
     follow: trackRef,
     enabled: zoomedId === null || zoomedId !== current?.id,
-    rtl: document.dir === 'rtl',
+    rtl,
   });
 
   // Tap sur la scène — bascule le plateau. Les contrôles du chrome coupent
@@ -863,7 +892,7 @@ export default function MediaViewer({
                 data-viewer-page
                 data-full-pixels={fullPixels}
                 className="media-viewer-page absolute inset-0"
-                style={{ transform: `translateX(${distance * 100}%)`, display: Math.abs(distance) > 1 ? 'none' : 'block' }}
+                style={{ transform: `translateX(${(rtl ? -distance : distance) * 100}%)`, display: Math.abs(distance) > 1 ? 'none' : 'block' }}
                 {...(distance === 0 ? {} : { inert: true, 'aria-hidden': true })}
               >
                 {!fullPixels ? (

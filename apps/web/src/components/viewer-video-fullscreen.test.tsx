@@ -268,3 +268,63 @@ describe('La page vidéo — son et vitesse dans la colonne', () => {
     expect(closed).toBe(0);
   });
 });
+
+describe('La visionneuse — la page suit le doigt', () => {
+  const at = (type: string, x: number, y: number, t: number): PointerEvent => {
+    const event = pointer(type, x, y);
+    Object.defineProperty(event, 'timeStamp', { value: t });
+    return event;
+  };
+  const pages = (dialog: HTMLElement): HTMLElement[] => Array.from(frameOf(dialog).querySelectorAll<HTMLElement>('[data-viewer-page]'));
+  const drag = (dialog: HTMLElement, dx: number): void => {
+    const frame = frameOf(dialog);
+    fire(frame, at('pointerdown', 200, 300, 0));
+    fire(frame, at('pointermove', 200 + dx / 2, 300, 200));
+    fire(frame, at('pointermove', 200 + dx, 300, 400));
+  };
+
+  test('pendant le glissé horizontal, les pages suivent le doigt sans transition ; sous le seuil, elles reviennent', async () => {
+    const dialog = await mount([photo('a'), photo('b'), photo('c')]);
+    drag(dialog, -40);
+    expect(frameOf(dialog).hasAttribute('data-dragging')).toBe(true);
+    expect(pages(dialog).map((page) => page.style.translate)).toEqual(['-40px 0', '-40px 0']);
+    fire(frameOf(dialog), at('pointerup', 160, 300, 900));
+    expect(frameOf(dialog).hasAttribute('data-dragging')).toBe(false);
+    expect(pages(dialog).every((page) => page.style.translate === '')).toBe(true);
+    expect(dialog.getAttribute('data-viewer-index')).toBe('0');
+  });
+
+  test('au-delà du seuil, la page tourne ; au premier média, le doigt rencontre une résistance', async () => {
+    const dialog = await mount([photo('a'), photo('b'), photo('c')]);
+    drag(dialog, 100);
+    expect(pages(dialog)[0]!.style.translate).toBe('30px 0');
+    fire(frameOf(dialog), at('pointerup', 300, 300, 900));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('0');
+    drag(dialog, -120);
+    fire(frameOf(dialog), at('pointerup', 80, 300, 900));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+  });
+
+  test('en RTL, la page suivante est posée du côté où le doigt la tire', async () => {
+    document.dir = 'rtl';
+    const dialog = await mount([photo('a'), photo('b')]);
+    expect(pages(dialog).map((page) => page.style.transform)).toEqual(['translateX(0%)', 'translateX(-100%)']);
+    drag(dialog, 120);
+    fire(frameOf(dialog), at('pointerup', 320, 300, 900));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+  });
+
+  test('relâchée sous le seuil de fermeture, la scène remonte par le ressort du kit', async () => {
+    const dialog = await mount([photo('a'), photo('b')]);
+    const frame = frameOf(dialog);
+    fire(frame, at('pointerdown', 200, 300, 0));
+    fire(frame, at('pointermove', 200, 360, 200));
+    expect(frame.style.transform).toBe('translateY(60px)');
+    fire(frame, at('pointerup', 200, 360, 400));
+    expect(frame.style.transform).toBe('');
+    expect(frame.style.transition).toContain('--motion-morph');
+    fire(frame, new Event('transitionend'));
+    expect(frame.style.transition).toBe('');
+  });
+});
+
