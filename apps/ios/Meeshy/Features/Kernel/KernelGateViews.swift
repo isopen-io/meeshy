@@ -67,6 +67,7 @@ struct KernelCreateView: View {
             VStack(spacing: 16) {
                 Image(systemName: "checkmark.seal.fill").font(.largeTitle).imageScale(.large).foregroundStyle(MeeshyColors.success)
                     .accessibilityHidden(true)
+                    .meeshyPopTransition()
                 Text(String(localized: "kernel.created.title", defaultValue: "Ton Kernel est prêt")).font(.title3.weight(.semibold))
                 Text(String(localized: "kernel.created.body", defaultValue: "Retiens ton code : il n'existe aucune récupération. Tu peux le changer, et donner un code propre à chaque catégorie, dans les réglages du Kernel."))
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)

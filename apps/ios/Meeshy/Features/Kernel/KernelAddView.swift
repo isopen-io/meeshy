@@ -57,6 +57,7 @@ struct KernelAddView: View {
             }
             if let progress {
                 ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                    .meeshyPopTransition()
             }
         }
     }

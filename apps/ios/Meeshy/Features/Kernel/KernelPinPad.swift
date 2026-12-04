@@ -32,6 +32,7 @@ struct KernelPinPad: View {
                     .foregroundStyle(MeeshyColors.error)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isStaticText)
+                    .meeshyPopTransition()
             }
             if alphanumeric { submitButton } else { pad }
             Button(alphanumeric
