@@ -74,6 +74,7 @@ jest.mock('../../../../utils/withMutationLog', () => ({
 }));
 
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -137,7 +138,7 @@ function makePrisma(opts: {
     },
     postComment: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     // #14242 — le partage lit le blocage entre le partageur et l'auteur : aucun ici.
-    user: { findFirst: async () => null },
+    user: { findFirst: async () => null, findMany: usableAccountsFindMany() },
     postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }),
       create: jest.fn<any>().mockResolvedValue({}),
       createMany: jest.fn<any>().mockResolvedValue({ count: 0 }),

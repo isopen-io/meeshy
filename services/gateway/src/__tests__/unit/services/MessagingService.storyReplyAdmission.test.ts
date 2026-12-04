@@ -83,6 +83,7 @@ jest.mock('../../../utils/logger', () => ({
 import { MessagingService } from '../../../services/MessagingService';
 import type { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 import { resetParticipantLookupCache } from '../../../utils/participant-lookup-cache';
+import { usableAccountsFindMany } from '../../helpers/usable-accounts';
 
 describe('MessagingService.handleMessage — admission de storyReplyToId (#7882)', () => {
   let service: MessagingService;
@@ -179,7 +180,7 @@ describe('MessagingService.handleMessage — admission de storyReplyToId (#7882)
       },
       trackingLink: { updateMany: jest.fn() },
       messageAttachment: { findMany: jest.fn().mockResolvedValue([]) },
-      user: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]) }
+      user: { findUnique: jest.fn(), findMany: usableAccountsFindMany() }
     };
 
     service = new MessagingService(
