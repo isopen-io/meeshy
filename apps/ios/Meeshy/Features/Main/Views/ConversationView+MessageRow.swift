@@ -420,7 +420,7 @@ extension ConversationView {
             .frame(width: container.width, height: container.height)
         }
         .ignoresSafeArea()
-        .transition(.scale(scale: 0.9).combined(with: .opacity))
+        .meeshyPopTransition(scale: 0.9)
         )
     }
 
@@ -537,7 +537,7 @@ struct QuickReactionActionsRow: View {
                 .overlay(Capsule().stroke(Color(hex: accentColor).opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
                 .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 8, y: 4)
         )
-        .transition(.scale(scale: 0.8).combined(with: .opacity))
+        .meeshyPopTransition(scale: 0.8)
     }
 
     static func actionButton(icon: String, label: String, color: String, action: @escaping () -> Void) -> some View {

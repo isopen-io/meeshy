@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UIKit
 import MeeshySDK
 import MeeshyUI
 
@@ -83,6 +84,68 @@ struct AvatarCircleEnvironment: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.avatarCircleLevels, directory.levels)
+            .environment(\.avatarCircleTap, AvatarCircleTap { userId, _ in OurCircleChipPresenter.present(userId: userId) })
             .task(id: viewerId) { await directory.load(viewerId: viewerId) }
+    }
+}
+
+// MARK: - La pastille de cercle ouvre « Notre cercle »
+
+/// Toucher la pastille de cercle d'un avatar — en bas à gauche, partout où elle se peint (listes, conversations, Feed,
+/// fiche) — ouvre « Notre cercle » avec cette personne : la vue du lien d'amitié, la même que la pilule de sa fiche.
+/// Elle se pose par-dessus ce qui est DÉJÀ présenté (une fiche ouverte en feuille, par exemple) : une feuille SwiftUI
+/// posée à la racine ne s'ouvrirait pas sous une autre feuille.
+@MainActor
+enum OurCircleChipPresenter {
+    static func present(userId: String) {
+        guard !userId.isEmpty, let window = DeviceLayout.activeWindow, let root = window.rootViewController else { return }
+        let host = sequence(first: root, next: \.presentedViewController).reduce(root) { _, next in next }
+        // Une seconde touche pendant que la feuille monte n'en empile pas une autre.
+        guard !(host is OurCircleChipHostingController) else { return }
+        let sheet = OurCircleChipHostingController(rootView: OurCircleChipSheet(userId: userId))
+        sheet.overrideUserInterfaceStyle = window.overrideUserInterfaceStyle
+        sheet.modalPresentationStyle = .pageSheet
+        if let feuille = sheet.sheetPresentationController {
+            feuille.detents = [.large()]
+            feuille.prefersGrabberVisible = true
+        }
+        host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+}
+
+/// L'hôte UIKit de « Notre cercle » ouvert par la pastille : un type à lui, pour qu'un double toucher se reconnaisse.
+final class OurCircleChipHostingController: UIHostingController<OurCircleChipSheet> {
+    nonisolated deinit {}
+}
+
+/// « Notre cercle » d'une personne, ouvert depuis sa pastille : le modèle partagé avec sa fiche (`ProfileCircleModels`,
+/// cache d'abord), chargé à l'ouverture ; son nom et son accent relus du profil que l'app a mis en cache.
+struct OurCircleChipSheet: View {
+    @StateObject private var viewModel: ProfileCircleViewModel
+    @State private var displayName = ""
+    @State private var accentHex: String?
+
+    init(userId: String) {
+        _viewModel = StateObject(wrappedValue: ProfileCircleModels.model(for: userId))
+    }
+
+    var body: some View {
+        OurCircleSheet(viewModel: viewModel, displayName: displayName, accentHex: accentHex)
+            .task(id: viewModel.userId) {
+                await readIdentity()
+                await viewModel.load()
+            }
+    }
+
+    private func readIdentity() async {
+        switch await CacheCoordinator.shared.profiles.load(for: viewModel.userId) {
+        case .fresh(let users, _), .stale(let users, _):
+            guard let user = users.first else { return }
+            let name = user.displayName ?? user.username
+            displayName = name
+            accentHex = ProfileAccent.hex(chosen: user.profileAccentColor, userId: user.id, name: name)
+        case .expired, .empty:
+            break
+        }
     }
 }

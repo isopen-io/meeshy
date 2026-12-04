@@ -37,6 +37,7 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-28 | Une sortie de salon perdue se rattrape, et une entrée concurrente d'un retrait ne survit pas (passerelle) | voir réveil du 2026-11-28 23:37 | #16711 | voir réveil du 2026-11-28 23:37 |
 | 2026-11-29 | Une entrée dans un salon privé qui échoue à mi-course ne laisse ni occupant, ni usage de lien, ni annonce en double (passerelle) | voir réveil du 2026-11-29 05:37 | #20900 | voir réveil du 2026-11-29 05:37 |
 | 2026-11-30 | Une entrée refusée dans un salon de communauté dit la vraie raison (course ou panne), et les salons d'une communauté se lisent par index (passerelle) | voir réveil du 2026-11-30 01:37 | #20930 | voir réveil du 2026-11-30 01:37 |
+| 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (web) | voir réveil du 2026-12-04 13:36 | #21454 | voir réveil du 2026-12-04 13:36 |
 
 ## 2026-11-07 — lot 1
 
@@ -1306,3 +1307,27 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Garde : `apps/web/src/routes/community-press-feedback.test.ts`, inventaire AST de tout `<button>`, `<Link>`, `<a>` des écrans de communauté (rouge prouvé : 33 sites avant le code). Elle ne juge pas l'amplitude.
 - Reste de #18318 (issue ouverte) : N3 (retour par l'historique), N5 (invitation en route ou décision D-n), les M1 (fondus de la feuille, des confirmations, du panneau des gestes d'un membre, des lignes retirées, des pastilles de création, des messages d'état, des onglets).
 - Prochain lot recommandé : la suite de #18318 (N3 puis les fondus du détail), ou #21108 sur staging.
+
+## 2026-12-04 — réveil 13:02 UTC (session parallèle)
+
+- Début du run : aucune PR de la routine ouverte ; #19343 réservée à 13:02 par une session parallèle (`claude/communautes-en-commun-web`) : je cède.
+- Lot : #19311 (iOS) — quitter ou supprimer une communauté depuis ses réglages oublie ses publications gardées, la retire de « mes communautés », ne ferme l'écran qu'au succès ; un « rejoindre » lancé sous un compte ne s'écrit jamais dans « mes communautés » d'un autre.
+- `CommunitySettingsModeling.deleteCommunity()` / `leaveCommunity()` rendent `Bool` ; l'écran (`CommunitySettingsScreen`) ne ferme qu'à `true`, l'alerte dit l'échec. `CommunitySettingsViewModel` reçoit `postsCache` + `myCommunities` (couture de la fiche) : un départ réussi oublie `community:<id>` et retire la communauté de « mes communautés », un échec ne touche à rien.
+- `CommunityDetailViewModel.addToMyCommunities(_:joinedBy:)` : le lecteur est capturé au début du geste (jonction ou `community:member-joined`), l'écriture n'a lieu que s'il est toujours connecté.
+- Témoins : `CommunitySettingsViewModelTests` (+4), `CommunityDetailViewModelTests` (+2). iOS ne compile pas en conteneur : preuve par la CI de la PR #21437. Gardes de texte iOS vertes (house rules, cohésion, inscription des tests, couleur d'accent).
+- Constat en passant, porté sur #20683 : aucun client (web, iOS, Android) n'envoie `communityId` à la création d'une publication — l'onglet Publications ne peut se remplir que par la passerelle ; « publier dans une communauté » est la feature manquante, avant le direct.
+
+## 2026-12-04 — réveil 11:37 UTC (repris à 13:05 après une limite d'usage, quatrième fil)
+
+- Début du run : aucune PR de la routine ouverte. #19343 (deux branches) et #20683 réservés par des fils parallèles : cédés.
+- Lot pris : #18318. Le constat N6 (état pressé) avait été écrit ici aussi (`claude/communautes-18318-boutons-retour-mouvement`, 29 boutons, cliquet 894 → 865) ; un fil parallèle l'a ouvert en PR #21445 avec sa CI lancée : N6 lui est cédé, la branche reste sans PR.
+- Ce lot : N3, web seul. Le chevron du détail, de la création, des Membres et des Réglages revient à l'écran d'origine. `returnToOrigin` (`apps/web/src/lib/view/header-back.ts`) recule l'historique quand l'entrée précédente est dans Meeshy (même lecture que la sortie des Réels, `navigation.canGoBack`, `lib/reels/exit.ts`) ; sinon le `<Link replace>` remplace l'adresse par le parent, sans empiler d'entrée. Le lien garde son `href`.
+- Témoins : `apps/web/src/routes/community-back.test.tsx` (5 ; 4 rouges prouvés sur l'arbre d'avant : recul, remplacement sans empilement, Membres et Réglages).
+- Reste de #18318 : N5 (invitation en route ou décision D-n) et les fondus M1.
+## 2026-12-04 — réveil 13:36 UTC
+
+- Début du run : sept PR de la routine ouvertes (#21436, #21437, #21445, #21447, #21448, #21449, #21450), toutes créées ou poussées dans la demi-heure par des réveils parallèles qui les mènent eux-mêmes : ce run n'y touche pas (« celui qui n'a rien écrit cède »). #20751 (état vide Android) écarté : `CommunityDetailScreen.kt` est écrit par #21448.
+- Constat en instruisant #20751 : **aucun client n'envoie `communityId` à `POST /posts`**. La passerelle l'accepte depuis #6379 (`mayPublishInCommunity`), chaque client lit l'onglet Publications, mais iOS déclare `CommunityPostsTab(onCreatePost:)` sans qu'aucun hôte ne le passe, le web n'a pas de paramètre de communauté sur `/posts/new`, et Android n'a aucune action. L'onglet ne pouvait que rester vide. Milestone neuf « On publie dans une communauté depuis son détail, sur les trois plateformes » (échéance 2026-12-18) : web #21454 (ce lot), iOS #21455, Android #21456 ; commentaire sur #20751.
+- Lot : #21454, web seul. `lib/stories/publication-community.ts` : `studioCommunityFromSearch` (`?community=` ne lit qu'un ObjectId) et `communityPublicationFields` (`communityId` + `COMMUNITY` faute de choix ; une story n'y part jamais ; sans communauté, rien ne change). `publishStudioPlan` et `publishStory` le portent ; le studio ouvert dans une communauté part sur l'audience `COMMUNITY` (ni le brouillon ni la mémoire ne l'élargissent), et après publication invalide l'onglet et revient au détail. `canPublishIn` (`lib/communities/view.ts`) suit `mayPublishInCommunity` : membre de tout rôle ou créateur, rôle non servi ⇒ non. « Créer une publication » (`community.posts.create`, sept langues, valeurs reprises d'iOS `community.posts.empty.action`) dans l'état vide et au-dessus de la liste.
+- Laissé ouvert, par décision : l'auteur peut encore choisir « Public » dans le studio ; une publication publique rattachée à une communauté privée reste lisible hors d'elle — c'est la décision #16893, inchangée par ce lot.
+

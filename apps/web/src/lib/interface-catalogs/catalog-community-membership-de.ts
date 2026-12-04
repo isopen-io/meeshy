@@ -71,6 +71,7 @@ const deCommunityMembership = {
   'community.posts.tab.posts': "Beiträge",
   'community.posts.loading': "Beiträge werden geladen",
   'community.posts.empty.title': "Noch keine Beiträge",
+  'community.posts.create': "Beitrag erstellen",
   'community.posts.error.title': "Die Beiträge konnten nicht geladen werden",
   'community.posts.error.offline': "Offline: Die Beiträge erscheinen, sobald das Netz zurück ist.",
   'community.posts.retry': "Erneut versuchen",

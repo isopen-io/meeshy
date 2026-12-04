@@ -7,6 +7,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
 import { baseCall } from '@/lib/calls/engine-session';
 import { navigate } from '@/lib/router';
+import { mediaCoordinator } from '@/lib/view/media-coordinator';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Router } from './route-table';
@@ -249,6 +250,25 @@ describe('/story/st-mienne — la feuille « Vues » sur une story FIGÉE', () =
       row.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true, clientX: 200, clientY: 400 }));
     });
     expect(host.querySelector('[data-story-scene]')?.getAttribute('data-story-paused')).toBe('true');
+  });
+});
+
+/* La voix d'un talkie reçu (#18822) interrompt le coordinateur de média : la story s'y FIGE au lieu de perdre sa
+   diapo sous la voix, puis repart à sa place (#21129, jumelle de `PlaybackInterruption` iOS). */
+describe('/story/st-amie-1 — la voix d’un talkie reçu', () => {
+  test('fige la story pendant la voix, puis la fait repartir', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    const scene = () => host.querySelector('[data-story-scene]');
+    expect(scene()?.hasAttribute('data-story-paused')).toBe(false);
+
+    let end = (): void => undefined;
+    await act(async () => {
+      end = mediaCoordinator.interrupt();
+    });
+    expect(scene()?.getAttribute('data-story-paused')).toBe('true');
+
+    await act(async () => end());
+    expect(scene()?.hasAttribute('data-story-paused')).toBe(false);
   });
 });
 

@@ -111,13 +111,22 @@ struct FriendsHeaderButton: View {
     }
 }
 
+// MARK: - Le glyphe des entrées de carte
+
+/// LE glyphe des boutons qui ouvrent une carte depuis un en-tête (Feed iPhone, Feed iPad, Chats) : un pin de carte 📍,
+/// pas un plan replié. Le plan (`map.fill`) se lisait « plan / itinéraire » ; le pin dit « où sont les gens et les
+/// publications », ce que la carte unifiée montre. Une seule valeur, pour que les trois en-têtes ne divergent pas.
+enum MapPinGlyph {
+    static let systemImage = "mappin.and.ellipse"
+}
+
 // MARK: - Le bouton Carte des amis
 
 /// Le bouton CARTE de l'en-tête Chats (#21316) : il ouvre la carte des amis et des proches.
 /// Vue pure — l'hôte tient la présentation.
 struct FriendsMapHeaderButton: View {
     static let accessibilityIdentifier = "header.friends-map"
-    static let systemImage = "map.fill"
+    static let systemImage = MapPinGlyph.systemImage
 
     let chrome: HeaderActionButton.Chrome
     let action: () -> Void
