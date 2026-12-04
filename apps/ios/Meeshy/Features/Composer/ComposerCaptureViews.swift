@@ -691,6 +691,7 @@ struct ComposerCaptureChrome: View {
         }
         .onDisappear { session.selfTimer.cancel() }
         .modifier(ComposerCaptureAnnouncer(camera: session.camera, stage: session.stage))
+        .modifier(ComposerFaceUprightFeed(feed: session.camera.liveFeed))
     }
 
     @ViewBuilder private var focusRing: some View {

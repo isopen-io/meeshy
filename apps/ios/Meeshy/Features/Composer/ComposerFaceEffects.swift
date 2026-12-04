@@ -47,8 +47,11 @@ nonisolated final class ComposerFaceEffects: @unchecked Sendable {
     }
 
     /// `image` reçoit l'effet ; `source`, de même géométrie, dit où est le visage.
-    /// Sans effet, rien n'est calculé.
-    func apply(_ effect: CallFaceEffect, to image: CIImage, probing source: CIImage, still: Bool) -> CIImage {
+    /// Sans effet, rien n'est calculé. `rotation` : le quart de tour (degrés
+    /// horaires) qui redresse le visage d'une trame suivie — l'aperçu d'un
+    /// appareil couché (OPUS-14) ; une photo est déjà debout.
+    func apply(_ effect: CallFaceEffect, to image: CIImage, probing source: CIImage, still: Bool,
+               rotation: Int = 0) -> CIImage {
         guard effect != .none, !image.extent.isInfinite, image.extent.width > 0, image.extent.height > 0 else {
             return image
         }
@@ -58,7 +61,7 @@ nonisolated final class ComposerFaceEffects: @unchecked Sendable {
         let rendu = still
             ? renderer.render(effect, upright: debout, face: face(of: source, in: sonde, canvas: debout.extent.size),
                               intensity: Self.intensity)
-            : renderer.render(effect, on: debout, pixelBuffer: sonde, rotation: 0, intensity: Self.intensity,
+            : renderer.render(effect, on: debout, pixelBuffer: sonde, rotation: rotation, intensity: Self.intensity,
                               isDegraded: false)
         return rendu.transformed(by: CGAffineTransform(translationX: origine.x, y: origine.y))
     }
