@@ -96,21 +96,24 @@ final class AudioProgressRingRuleTests: XCTestCase {
 
     func test_resolve_compact_wrapsThe36PointDisc() {
         let recipe = AudioProgressRingRecipe.resolve(discDiameter: 36)
-        XCTAssertEqual(recipe.ringDiameter, 46)
+        XCTAssertEqual(recipe.ringDiameter, 44)
+        XCTAssertEqual(recipe.innerDiameter, 36)
         XCTAssertGreaterThanOrEqual(recipe.innerDiameter, 36)
     }
 
     func test_resolve_regular_wrapsThe40PointDisc() {
         let recipe = AudioProgressRingRecipe.resolve(discDiameter: 40)
-        XCTAssertEqual(recipe.ringDiameter, 50)
+        XCTAssertEqual(recipe.ringDiameter, 48)
+        XCTAssertEqual(recipe.innerDiameter, 40)
         XCTAssertGreaterThanOrEqual(recipe.innerDiameter, 40)
     }
 
     func test_resolve_everyHostDisc_neverCoversItsGlyph() {
-        for disc in [18.0, 20, 26, 36, 40, 44] {
+        for disc in [18.0, 20, 26, 36, 40, 44, 60] {
             let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
             XCTAssertGreaterThanOrEqual(recipe.innerDiameter, disc, "disque de \(disc)")
             XCTAssertEqual(recipe.overhang, (recipe.ringDiameter - disc) / 2, accuracy: 0.0001)
+            XCTAssertLessThanOrEqual(recipe.overhang, 6, "l'anneau déborde peu : la rangée ne bouge pas")
         }
     }
 

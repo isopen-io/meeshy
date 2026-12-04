@@ -61,7 +61,8 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
     /// Ce dont la cible du pourcentage déborde ses glyphes, en largeur seulement.
     public static let percentTouchInset: CGFloat = 6
     /// Le trait du contour des glyphes du pourcentage.
-    public static let percentOutlineWidth: CGFloat = 1
+    static let minimumOverhang = 2
+    static let maximumOverhang = 6
 
     public let discDiameter: Double
     public let ringDiameter: Double
@@ -70,16 +71,22 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
     /// Ce dont l'anneau déborde le disque, de chaque côté.
     public let overhang: Double
 
+    /// Le plus petit anneau de K09 dont le cercle intérieur dégage le disque :
+    /// l'anneau l'entoure sans jamais mordre sur son glyphe.
     public static func resolve(discDiameter: Double) -> AudioProgressRingRecipe {
         let disc = discDiameter.isFinite ? max(0, discDiameter) : 0
-        let ring = disc + (disc >= 30 ? 10 : 6)
+        let overhang = (minimumOverhang...maximumOverhang).first { candidate in
+            let ring = disc + 2 * Double(candidate)
+            return ring - 2 * MeeshyProgressRingRecipe.strokeWidth(diameter: ring) >= disc
+        } ?? maximumOverhang
+        let ring = disc + 2 * Double(overhang)
         let stroke = MeeshyProgressRingRecipe.strokeWidth(diameter: ring)
         return AudioProgressRingRecipe(
             discDiameter: disc,
             ringDiameter: ring,
             stroke: stroke,
             innerDiameter: ring - 2 * stroke,
-            overhang: (ring - disc) / 2
+            overhang: Double(overhang)
         )
     }
 

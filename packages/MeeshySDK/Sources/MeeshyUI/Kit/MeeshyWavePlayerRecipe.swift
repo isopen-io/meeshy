@@ -141,6 +141,10 @@ public nonisolated struct MeeshyWavePlayerRecipe: Sendable, Equatable {
     public let gap: Double
     public let glyph: String
     public let showsRing: Bool
+    /// L'anneau d'avancement autour du disque et son pourcentage à midi : dès
+    /// qu'une lecture existe (en cours, en pause, glissée, finie), jamais en
+    /// tampon ni indisponible (l'anneau du tampon parle seul).
+    public let showsProgressRing: Bool
     public let acceptsToggle: Bool
     public let acceptsScrub: Bool
     public let scrubZoneHeight: Double
@@ -170,6 +174,7 @@ public nonisolated struct MeeshyWavePlayerRecipe: Sendable, Equatable {
             gap: isRow ? 14 : 10,
             glyph: glyph(for: state),
             showsRing: phase == .buffering,
+            showsProgressRing: phase == .ready && state != .rest,
             acceptsToggle: acts,
             acceptsScrub: acts,
             scrubZoneHeight: 44,

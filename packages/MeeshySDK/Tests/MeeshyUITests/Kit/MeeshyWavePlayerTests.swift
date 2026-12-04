@@ -146,6 +146,30 @@ struct MeeshyWavePlayerTests {
         #expect(!Self.recipe(isPlaying: false, reduceMotion: false).barsAreLive)
     }
 
+    @Test("l'anneau d'avancement entoure le disque dès qu'une lecture existe, jamais au repos ni en tampon (#21526)")
+    func recipe_progressRing() {
+        #expect(!Self.recipe().showsProgressRing)
+        #expect(Self.recipe(isPlaying: true, progress: 0.2).showsProgressRing)
+        #expect(Self.recipe(progress: 0.2).showsProgressRing)
+        #expect(Self.recipe(progress: 1).showsProgressRing)
+        #expect(Self.recipe(progress: 0.2, isScrubbing: true).showsProgressRing)
+        #expect(!Self.recipe(phase: .buffering, isPlaying: true, progress: 0.2).showsProgressRing)
+        #expect(!Self.recipe(phase: .unavailable, progress: 0.2).showsProgressRing)
+        for size in MeeshyWavePlayerSize.allCases {
+            let disc = Self.recipe(size: size).discDiameter
+            #expect(AudioProgressRingRecipe.resolve(discDiameter: disc).innerDiameter >= disc)
+        }
+    }
+
+    @Test("la durée est contourée au centre de l'onde, plus à côté ; l'anneau est celui du kit (#21526)")
+    func source_composesTheRingAndTheOutlinedClock() throws {
+        let source = try KitAtomVectors.code("MeeshyWavePlayer.swift")
+        #expect(source.contains("AudioOutlinedText("))
+        #expect(source.contains("MeeshyProgressRing(progress: shown, label: nil"))
+        #expect(!source.contains(".frame(minWidth: 34, alignment: .trailing)"))
+        #expect(source.contains("recipe.phaseState != .scrubbing"))
+    }
+
     @Test("le nom dit : disque « Lire / Mettre en pause », onde réglable « 0:05 sur 0:09 »")
     @MainActor
     func words_areSpoken() throws {
