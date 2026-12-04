@@ -108,13 +108,13 @@ internal fun BubbleVideoRow(
         formatMediaDuration(video.durationSeconds?.toDouble())?.let { label ->
             Text(
                 text = label,
-                color = Color.White,
+                color = MeeshyMediaChromeColors.OnMedia,
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(MeeshySpacing.xs)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.5f))
+                    .background(MeeshyMediaChromeColors.Scrim)
                     .padding(horizontal = MeeshySpacing.xsPlus, vertical = MeeshySpacing.xxs),
             )
         }
@@ -140,10 +140,14 @@ private enum class VideoBadgeFace { Play, Downloading, Failed, Idle }
 /**
  * L'état de la vidéo, au centre du poster : le disque lecture de verre du kit, l'anneau de téléchargement du kit, ou la
  * pastille « à télécharger » / « indisponible ». Un état remplace l'autre par le rebond Meeshy. Décoratif : la bulle
- * entière est le bouton nommé.
+ * entière est le bouton nommé. La case d'une grille le monte aussi, en [size] réduite sur une demi-hauteur.
  */
 @Composable
-private fun BoxScope.VideoStateBadge(video: BubbleVideo, badge: PieceBadge) {
+internal fun BoxScope.VideoStateBadge(
+    video: BubbleVideo,
+    badge: PieceBadge,
+    size: MeeshyGlassButtonSize = MeeshyGlassButtonSize.S44,
+) {
     val reduceMotion = LocalReduceMotion.current
     val face = when {
         video.isOnDevice || badge is PieceBadge.None || badge is PieceBadge.Ready || badge is PieceBadge.Sealed -> VideoBadgeFace.Play
@@ -161,7 +165,7 @@ private fun BoxScope.VideoStateBadge(video: BubbleVideo, badge: PieceBadge) {
         when (shown) {
             VideoBadgeFace.Play -> MeeshyGlassButtonFace(
                 icon = MeeshyIcons.Play,
-                size = MeeshyGlassButtonSize.S44,
+                size = size,
                 tone = MeeshyGlassTone.Deep,
                 modifier = Modifier.clearAndSetSemantics { },
             )
@@ -170,7 +174,7 @@ private fun BoxScope.VideoStateBadge(video: BubbleVideo, badge: PieceBadge) {
                 MeeshyProgressRing(
                     progress = percent?.let { it / 100f },
                     label = null,
-                    diameter = MeeshyGlassButtonSize.S44.diameterDp.dp,
+                    diameter = size.diameterDp.dp,
                     sweeps = percent == null,
                     scrim = true,
                     tone = MeeshyGlassTone.Deep,
