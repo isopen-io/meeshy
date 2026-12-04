@@ -63,7 +63,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         .alert(String(localized: "community.settings.delete.confirm.title", defaultValue: "Supprimer la communauté", bundle: .module), isPresented: $viewModel.showDeleteConfirm) {
             Button(String(localized: "community.settings.delete.button", defaultValue: "Supprimer", bundle: .module), role: .destructive) {
                 Task {
-                    await viewModel.deleteCommunity()
+                    guard await viewModel.deleteCommunity() else { return }
                     onDeleted?()
                     dismiss()
                 }
@@ -83,7 +83,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         .alert(String(localized: "community.settings.leave.confirm.title", defaultValue: "Quitter la communauté", bundle: .module), isPresented: $viewModel.showLeaveConfirm) {
             Button(String(localized: "community.settings.leave.button", defaultValue: "Quitter", bundle: .module), role: .destructive) {
                 Task {
-                    await viewModel.leaveCommunity()
+                    guard await viewModel.leaveCommunity() else { return }
                     onLeft?()
                     dismiss()
                 }
