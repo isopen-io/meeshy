@@ -305,7 +305,10 @@ final class MediaGalleryTransportCorridorTests: XCTestCase {
 
         let plat = compact(rail)
         XCTAssertTrue(plat.contains("placement:.rail"), "le gabarit de colonne du SDK")
-        XCTAssertTrue(plat.contains(".mute"), "sans `.mute` ici, plus aucun muet dans toute la galerie")
+        XCTAssertTrue(plat.contains("controls:GalleryPlaybackControls.rail"), "le rail monte le jeu déclaré de la galerie")
+        XCTAssertTrue(GalleryPlaybackControls.rail.contains(.mute), "sans `.mute` dans ce jeu, plus aucun muet dans toute la galerie")
+        XCTAssertEqual(TransportLayout.barItems(for: GalleryPlaybackControls.rail).first, .mute,
+                       "et le gabarit de colonne le dessine en premier")
         XCTAssertTrue(plat.contains("currentAttachmentIsActiveTrack"),
                       "et seulement quand une piste est attachée : un muet sans son est un contrôle sans effet")
         XCTAssertTrue(TransportLayout.showsRail(placement: .rail, controls: GalleryPlaybackControls.rail))

@@ -39,10 +39,14 @@ public nonisolated enum FullscreenVideoChromeRule {
     }
 
     /// Une piste rendue après un premier chargement réussi se relance d'un
-    /// appui — jamais d'elle-même.
-    public static func center(playerMounted: Bool, didInitialLoad: Bool, loadFailed: Bool) -> FullscreenVideoCenter {
+    /// appui — jamais d'elle-même. Un lecteur qui se ferme vient de rendre la
+    /// sienne : il n'offre rien à rejouer pendant qu'il glisse hors de l'écran.
+    public static func center(playerMounted: Bool,
+                              didInitialLoad: Bool,
+                              loadFailed: Bool,
+                              isClosing: Bool) -> FullscreenVideoCenter {
         if playerMounted { return .transport }
-        return didInitialLoad && !loadFailed ? .replay : .empty
+        return didInitialLoad && !loadFailed && !isClosing ? .replay : .empty
     }
 
     /// Le cadre suit le doigt vers le bas, et lui seul.

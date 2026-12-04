@@ -35,6 +35,9 @@ internal struct _FullscreenRenderer: View {
     /// `stop()` → `player = nil`, which re-inserts the loading `else` branch.
     /// Without this flag its `.onAppear` would RELOAD + REPLAY the just-watched
     /// video from 0. We only auto-load on the very first mount.
+    /// Une piste déjà chargée à l'ouverture (la bulle la jouait) compte pour
+    /// ce premier chargement : la surface montée le marque, et sa fin de flux
+    /// offre « Rejouer » au lieu de se recharger d'elle-même.
     @State private var didInitialLoad = false
     /// #3895 (défaut 3) : `SharedAVPlayerManager.load` peut retomber dans son
     /// repli réseau supprimé (spec §4.10) — l'appelant n'avait pas gaté sur
@@ -44,6 +47,9 @@ internal struct _FullscreenRenderer: View {
     /// vidéo n'avait jamais joué. `attemptLoad()` le pose de façon SYNCHRONE
     /// (`load()` ne fait rien d'asynchrone dans ce cas — repli supprimé).
     @State private var loadFailed = false
+    /// La fermeture est engagée : la piste vient d'être rendue, et le lecteur
+    /// ne propose plus de la rejouer pendant qu'il quitte l'écran.
+    @State private var isClosing = false
     /// Référence NUE, champs lus MIROITÉS — même discipline que
     /// `_InlineRenderer` : `@ObservedObject` réévaluait tout le plein écran
     /// (surface, poster, légende, gestes) à chaque battement de `currentTime`
@@ -195,6 +201,7 @@ internal struct _FullscreenRenderer: View {
                     onReadyForDisplay: { surfaceReady = true }
                 )
                     .ignoresSafeArea()
+                    .onAppear { didInitialLoad = true }
                     .meeshyNamedTapAction(String(localized: "media.controls.toggle.a11y", bundle: .module)) { handleSurfaceTap() }
                     .gesture(swipeDownGesture)
                     .gesture(pinchGesture)
@@ -266,7 +273,8 @@ internal struct _FullscreenRenderer: View {
     private var centerControl: some View {
         switch FullscreenVideoChromeRule.center(playerMounted: mountedPlayer != nil,
                                                 didInitialLoad: didInitialLoad,
-                                                loadFailed: loadFailed) {
+                                                loadFailed: loadFailed,
+                                                isClosing: isClosing) {
         case .transport:
             VideoTransportControls(manager: manager,
                                    accentColor: player.accentColor,
@@ -620,6 +628,7 @@ internal struct _FullscreenRenderer: View {
         // Reset loop défensif : sans ça, le flag persisterait jusqu'au prochain
         // load() et pourrait faire boucler une vidéo inline ouverte ensuite.
         manager.shouldLoop = false
+        isClosing = true
         // URL-gated : ne touche pas un autre média qui aurait pris le moteur.
         manager.closeFullscreen(urlString: player.attachment.fileUrl, pipHandedOff: pipHandedOff ?? false)
         player.onClose?()

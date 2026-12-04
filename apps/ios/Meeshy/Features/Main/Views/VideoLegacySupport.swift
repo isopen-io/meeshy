@@ -59,16 +59,15 @@ final class OrientationManager: ObservableObject {
     private func apply(_ mask: UIInterfaceOrientationMask) {
         guard orientationLock != mask else { return }
         orientationLock = mask
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .forEach { window in
-                var controller = window.rootViewController
-                while let current = controller {
-                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
-                    controller = current.presentedViewController
-                }
+        // Le masque est celui de l'app entière : chaque fenêtre visible le relit,
+        // par la seule marche des scènes du dépôt (`DeviceLayout`).
+        DeviceLayout.allVisibleWindows.forEach { window in
+            var controller = window.rootViewController
+            while let current = controller {
+                current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                controller = current.presentedViewController
             }
+        }
     }
 }
 

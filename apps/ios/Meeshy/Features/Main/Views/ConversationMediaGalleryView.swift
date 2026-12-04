@@ -427,10 +427,7 @@ struct ConversationMediaGalleryView: View {
             prefetchNeighbors(around: currentIndex)
             trackImageOpen(leaving: nil, entering: currentPageID)
         }
-        .onDisappear {
-            trackImageOpen(leaving: currentPageID, entering: nil)
-            stopActiveVideoAudio()
-        }
+        .onDisappear { trackImageOpen(leaving: currentPageID, entering: nil) }
         .onReceive(videoManager.$activeURL) { videoManagerActiveURL = $0 }
         .onReceive(videoManager.$player) { videoManagerPlayer = $0 }
         .onReceive(videoManager.$isPlaying) {
@@ -517,6 +514,9 @@ struct ConversationMediaGalleryView: View {
         .adaptiveOnChange(of: currentPageID) { oldID, newID in
             handlePageChange(from: oldID, to: newID)
         }
+        // Le pager vit autant que la galerie : toute sortie, même venue de
+        // l'hôte, rend la piste — ou la laisse à la fenêtre PiP qui la joue.
+        .onDisappear { stopActiveVideoAudio() }
     }
 
     // MARK: - Gallery Page

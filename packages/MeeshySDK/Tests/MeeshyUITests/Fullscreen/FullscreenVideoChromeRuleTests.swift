@@ -41,23 +41,31 @@ final class FullscreenVideoChromeRuleTests: XCTestCase {
     // MARK: - Le centre
 
     func test_center_playerMounted_isTheTransport() {
-        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: true, didInitialLoad: true, loadFailed: false),
+        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: true, didInitialLoad: true, loadFailed: false, isClosing: false),
                        .transport)
     }
 
     func test_center_trackReleasedAfterAFirstLoad_offersReplay() {
-        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: false, didInitialLoad: true, loadFailed: false),
+        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: false, didInitialLoad: true, loadFailed: false, isClosing: false),
                        .replay)
     }
 
     func test_center_beforeTheFirstLoad_isEmpty() {
-        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: false, didInitialLoad: false, loadFailed: false),
+        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: false, didInitialLoad: false, loadFailed: false, isClosing: false),
                        .empty)
     }
 
     func test_center_loadFailed_leavesTheRetryToItsOwnScreen() {
-        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: false, didInitialLoad: true, loadFailed: true),
+        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: false, didInitialLoad: true, loadFailed: true, isClosing: false),
                        .empty)
+    }
+
+    func test_center_whileClosing_offersNothingToReplay() {
+        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: false, didInitialLoad: true, loadFailed: false, isClosing: true),
+                       .empty)
+        XCTAssertEqual(FullscreenVideoChromeRule.center(playerMounted: true, didInitialLoad: true, loadFailed: false, isClosing: true),
+                       .transport,
+                       "une piste passée à la fenêtre PiP reste montée jusqu'au bout de la fermeture")
     }
 
     // MARK: - Le glissement de fermeture
@@ -121,6 +129,29 @@ final class FullscreenVideoChromeRuleTests: XCTestCase {
         XCTAssertTrue(renderer.contains("FullscreenVideoChromeRule.autoHideDelay("))
         XCTAssertTrue(renderer.contains("FullscreenVideoChromeRule.dragOutcome("))
         XCTAssertFalse(renderer.contains("translation.height > 150"))
+    }
+
+    func test_fullscreenRenderer_marksItsClosing_beforeItReleasesTheTrack() throws {
+        let renderer = try source("Media/MeeshyVideoPlayer+Renderers.swift")
+        guard let closing = renderer.range(of: "isClosing = true"),
+              let release = renderer.range(of: "manager.closeFullscreen(urlString: player.attachment.fileUrl") else {
+            return XCTFail("la fermeture ne se déclare plus avant de rendre la piste")
+        }
+        XCTAssertLessThan(closing.lowerBound, release.lowerBound)
+        XCTAssertTrue(renderer.contains("isClosing: isClosing)"))
+    }
+
+    /// Ouvert sur une piste que la bulle jouait déjà, le lecteur n'est jamais
+    /// passé par son chargement : sans cette marque, la fin du flux le
+    /// rechargeait et rejouait la vidéo d'elle-même.
+    func test_fullscreenRenderer_aTrackAlreadyMounted_countsAsItsFirstLoad() throws {
+        let renderer = try source("Media/MeeshyVideoPlayer+Renderers.swift")
+        guard let surface = renderer.range(of: "MeeshyVideoSurface("),
+              let loading = renderer.range(of: "guard !didInitialLoad else { return }") else {
+            return XCTFail("la surface ou le chargement initial sont introuvables")
+        }
+        let mounted = String(renderer[surface.lowerBound..<loading.lowerBound])
+        XCTAssertTrue(mounted.contains(".onAppear { didInitialLoad = true }"))
     }
 
     func test_seekBar_isNamedValuedAndAdjustable() throws {
