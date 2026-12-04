@@ -8,7 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import android.widget.Toast
 import me.meeshy.app.chat.LocalChatVoicePlayback
-import me.meeshy.ui.component.video.MeeshyVideoViewer
+import me.meeshy.app.chat.ChatVideoViewer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -275,7 +275,7 @@ internal fun ConversationMediaHubContent(
         }
     }
 
-    video?.let { v -> MeeshyVideoViewer(mediaUrl = v.url, onDismiss = { video = null }, secure = v.shieldsCapture) }
+    video?.let { v -> ChatVideoViewer(mediaUrl = v.url, secure = v.shieldsCapture, mayLeave = v.mayLeave, onDismiss = { video = null }) }
 
     val index = viewerIndex
     if (index != null && photos.isNotEmpty()) {

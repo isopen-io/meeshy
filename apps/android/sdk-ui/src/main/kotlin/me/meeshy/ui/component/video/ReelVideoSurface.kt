@@ -122,6 +122,8 @@ fun ReelVideoSurface(
     onFirstFrame: () -> Unit = {},
     /** Le média est arrivé au bout (sans boucle, ou fenêtre de source épuisée) : l'hôte enchaîne. */
     onPlaybackEnded: () -> Unit = {},
+    /** `false` : le média s'arrête au bout et [onPlaybackEnded] le dit (une vidéo plein écran) ; les réels rebouclent. */
+    loops: Boolean = true,
 ) {
     val context = LocalContext.current
     val mediaCache = remember(context) { MeeshyMediaCache.get(context) }
@@ -157,7 +159,7 @@ fun ReelVideoSurface(
                         .build(),
                 ),
             )
-            repeatMode = Player.REPEAT_MODE_ONE
+            repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             this.volume = if (muted) 0f else volume.coerceIn(0f, 1f)
             playWhenReady = false
             if (painted) setVideoEffects(emptyList())
@@ -165,6 +167,7 @@ fun ReelVideoSurface(
         }
     }
     LaunchedEffect(player, effects) { effects?.let { player?.setVideoEffects(it.effects) } }
+    LaunchedEffect(player, loops) { player?.repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
 
     // Le volume suit [muted] a chaud : le player est memoize par URL, donc la
     // valeur passee au constructeur ne refleterait jamais un toggle ulterieur.
