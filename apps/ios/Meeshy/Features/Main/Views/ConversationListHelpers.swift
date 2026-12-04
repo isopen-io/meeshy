@@ -79,7 +79,7 @@ struct SectionHeaderView: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Color(hex: section.color))
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 }
 
                 // #8694 — repliée, la pastille de non-lus à côté du chevron.
