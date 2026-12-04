@@ -412,7 +412,7 @@ private struct MeeshyFieldLeadingMark: View, Equatable {
         Group {
             switch leading {
             case .icon(let systemImage):
-                Image(systemName: systemImage)
+                Image(meeshySymbol: systemImage)
                     .font(MeeshyFont.relative(MeeshyIconSize.lg))
             case .glyph(let glyph):
                 Text(glyph)

@@ -169,7 +169,7 @@ final class ProfileOtherPublicationsTests: XCTestCase {
     // MARK: - « À la une »
 
     func test_highlightGlyph_readsThePlancheNames_andFallsBackToASparkle() {
-        XCTAssertEqual(ProfileHighlightGlyph.systemImage(for: "map-pin"), "mappin.and.ellipse")
+        XCTAssertEqual(ProfileHighlightGlyph.systemImage(for: "map-pin"), "meeshy.pin")
         XCTAssertEqual(ProfileHighlightGlyph.systemImage(for: "MOON"), "moon")
         XCTAssertEqual(ProfileHighlightGlyph.systemImage(for: "inconnu"), ProfileHighlightGlyph.fallback)
         XCTAssertEqual(ProfileHighlightGlyph.systemImage(for: nil), ProfileHighlightGlyph.fallback)

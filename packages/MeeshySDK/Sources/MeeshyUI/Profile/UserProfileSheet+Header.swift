@@ -234,7 +234,7 @@ extension UserProfileSheet {
         if !isIdentityMuted, displayUser.city != nil || presence != nil {
             HStack(spacing: MeeshySpacing.xs) {
                 if let city = displayUser.city {
-                    Image(systemName: "mappin")
+                    Image(meeshySymbol: MeeshySymbol.pin)
                         .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     Text(verbatim: city)

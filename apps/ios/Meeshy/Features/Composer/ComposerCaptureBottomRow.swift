@@ -405,7 +405,7 @@ struct ComposerViewfinderColumnView: View {
                 ForEach(entries, id: \.self) { entree in
                     Button { onSelect(entree) } label: {
                         HStack(spacing: MeeshySpacing.xs) {
-                            Image(systemName: entree.symbol)
+                            Image(meeshySymbol: entree.symbol)
                                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                             Text(ComposerViewfinderColumn.label(entree))
                                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))

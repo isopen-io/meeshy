@@ -683,6 +683,22 @@ describe('anonymizeUserIdentity', () => {
     expect(data).toMatchObject({ sleepSharingConsentedAt: null, sleepSharingConsentVersion: null });
   });
 
+  it('efface l’accord « je ne me sens pas bien » et sa version (#18749) : plus rien ne se déclare après le départ', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ unwellAlertConsentedAt: null, unwellAlertConsentVersion: null });
+  });
+
+  it('efface l’accord au partage des pas du jour et sa version (#18750) : plus rien ne se rapporte après le départ', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ activitySharingConsentedAt: null, activitySharingConsentVersion: null });
+  });
+
   it('efface la coupure du mode de déplacement (#18742) : elle part avec le compte', async () => {
     const prisma = fakeUserPrisma();
     await anonymizeUserIdentity(prisma, USER_ID);

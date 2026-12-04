@@ -207,7 +207,7 @@ public struct MeeshyTicket<Stub: View, Leading: View, Trailing: View, Status: Vi
         if let systemImage, recipe.pastilleSize > 0 {
             let base = tint ?? Color.accentColor
             let ink = MeeshyTicketRecipe.ink(onTint: MeeshyKitRGB(color: base)).color
-            Image(systemName: systemImage)
+            Image(meeshySymbol: systemImage)
                 .font(MeeshyKitFont.exact(recipe.glyphSize, weight: .semibold))
                 .foregroundStyle(ink)
                 .frame(width: CGFloat(recipe.pastilleSize), height: CGFloat(recipe.pastilleSize))

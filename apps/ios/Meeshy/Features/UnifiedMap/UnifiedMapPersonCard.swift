@@ -187,7 +187,7 @@ struct UnifiedMapPersonCard: View, Equatable {
             }
             ForEach(model.overflow, id: \.self) { item in
                 Button(action: { handlers.onOverflow(item) }) {
-                    Label(Self.title(of: item, hasAsked: model.hasAskedExtend), systemImage: Self.symbol(of: item))
+                    Label(Self.title(of: item, hasAsked: model.hasAskedExtend), meeshySymbol: Self.symbol(of: item))
                 }
                 .disabled(item == .askExtend && model.hasAskedExtend)
             }
@@ -233,7 +233,7 @@ struct UnifiedMapPersonCard: View, Equatable {
     static func symbol(of item: UnifiedMapCardOverflow) -> String {
         switch item {
         case .directions: return "location.north.fill"
-        case .shareMine: return "mappin.and.ellipse"
+        case .shareMine: return MeeshySymbol.pin
         case .askExtend: return "hourglass"
         case .history: return "clock.arrow.circlepath"
         case .pullBattery: return "battery.50"

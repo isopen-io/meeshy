@@ -1,7 +1,7 @@
 /**
  * #13100 — cinquième audit adversarial : le CÂBLAGE : `gatewaySealLock` (celui que la passerelle utilise), pas la seule fabrique :
  * le verrou de scellement a son PROPRE client Redis, qui se reconnecte sans
- * jamais abandonner (celui de `CacheStore` cesse après 3 tentatives). Redis
+ * jamais abandonner (celui de `CacheStore` cessait après 3 tentatives jusqu'à #21442). Redis
  * revenu, le scellement reprend sans redémarrer la passerelle. Un faux serveur
  * RESP local (127.0.0.1) joue le Redis revenu.
  *

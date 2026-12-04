@@ -29,4 +29,5 @@
     <string name="media_permission_contacts_denied_title">Contacts access denied</string>
     <string name="media_permission_contacts_denied_body">To find friends who are already on Meeshy, turn on Contacts for Meeshy in Settings &gt; Permissions.</string>
     <string name="media_permission_contacts_denied_message">Contacts denied — allow them in Settings</string>
+    <string name="media_permission_activity_rationale_body">Meeshy counts your steps and reads how you move for your Blood, if you turn it on.</string>
 </resources>

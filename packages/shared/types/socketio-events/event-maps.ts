@@ -227,6 +227,8 @@ import type { InactivityAlertEventData, InactivityClearedEventData } from '../in
 import type { PhoneCallEndedEventData, PhoneCallStartedEventData } from '../phone-call.js';
 import type { LocalTimeClearedEventData, LocalTimeUpdatedEventData } from '../local-time.js';
 import type { SleepClearedEventData, SleepUpdatedEventData } from '../sleep.js';
+import type { UnwellClearedEventData, UnwellDeclaredEventData } from '../unwell.js';
+import type { ActivityClearedEventData, ActivityUpdatedEventData } from '../activity.js';
 import type { MotionClearedEventData, MotionUpdatedEventData } from '../motion.js';
 import type { BloodDistanceClearedEventData, BloodDistanceUpdatedEventData } from '../blood-distance.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
@@ -463,6 +465,10 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.LOCAL_TIME_CLEARED]: (data: LocalTimeClearedEventData) => void;
   [SERVER_EVENTS.SLEEP_UPDATED]: (data: SleepUpdatedEventData) => void;
   [SERVER_EVENTS.SLEEP_CLEARED]: (data: SleepClearedEventData) => void;
+  [SERVER_EVENTS.UNWELL_DECLARED]: (data: UnwellDeclaredEventData) => void;
+  [SERVER_EVENTS.UNWELL_CLEARED]: (data: UnwellClearedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_UPDATED]: (data: ActivityUpdatedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_CLEARED]: (data: ActivityClearedEventData) => void;
   [SERVER_EVENTS.MOTION_UPDATED]: (data: MotionUpdatedEventData) => void;
   [SERVER_EVENTS.MOTION_CLEARED]: (data: MotionClearedEventData) => void;
   [SERVER_EVENTS.BLOOD_DISTANCE_UPDATED]: (data: BloodDistanceUpdatedEventData) => void;

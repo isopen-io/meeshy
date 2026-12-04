@@ -122,7 +122,7 @@ struct PersonLocationCard: View {
             }
             ProfileBringAction(viewModel: bring, displayName: pin.name, tint: tint)
             if let onShareMine = actions.onShareMine {
-                MeeshyLabeledAction(title: LocationMapCopy.shareMine, systemImage: "mappin.and.ellipse", tint: tint,
+                MeeshyLabeledAction(title: LocationMapCopy.shareMine, systemImage: MeeshySymbol.pin, tint: tint,
                                     action: onShareMine)
             }
             if let onHistory = actions.onHistory {

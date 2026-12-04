@@ -356,7 +356,7 @@ struct ConversationPreviewLine: View {
     private func glyphText(_ preview: ConversationPreview) -> Text {
         let finish = preview.effect?.finish
         let icon = Self.symbol(for: preview.icon).map { symbol -> Text in
-            let image = Text(Image(systemName: symbol))
+            let image = Text(Image(meeshySymbol: symbol))
                 .foregroundColor(finish == .pulse || finish == .sparkle ? accent : iconColor(preview))
             return (finish == .pulse ? image.fontWeight(.bold) : image) + Text(" ")
         } ?? Text("")
@@ -425,7 +425,7 @@ struct ConversationPreviewLine: View {
         case .photo?: return "photo"
         case .file?: return "doc"
         case .contact?: return "person.crop.circle"
-        case .location?: return "mappin.and.ellipse"
+        case .location?: return MeeshySymbol.pin
         case .sticker?: return "face.smiling"
         case .attachments?: return "paperclip"
         case .effect?: return "sparkles"

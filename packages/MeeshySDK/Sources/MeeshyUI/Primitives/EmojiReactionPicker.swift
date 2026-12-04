@@ -271,7 +271,7 @@ public struct EmojiReactionPicker: View {
                     Circle()
                         .fill(style == .dark ? Color.white.opacity(MeeshyOpacity.light) : Color.gray.opacity(MeeshyOpacity.light))
                         .frame(width: 32 * scale, height: 32 * scale)
-                    Image(systemName: extraTile.symbol)
+                    Image(meeshySymbol: extraTile.symbol)
                         .font(MeeshyFont.relative(14 * scale, weight: .bold))
                         .foregroundStyle(style == .dark ? Color.white.opacity(MeeshyOpacity.intense) : Color.gray)
                 }
