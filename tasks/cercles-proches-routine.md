@@ -2787,3 +2787,42 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   15 témoins du lot verts ; suites batterie, sorties de compte et `CacheStore` (323 suites, 5 264 témoins) vertes avant
   la fusion de `dev`, puis rejouées sur l'arbre fusionné (c9ac33229) : 323 suites, 5 270 témoins verts ; `tsc` passerelle 0.
 - Prochain lot : #21442, sinon reprise du jalon 2 (#18821 Android du bandeau du talkie, si personne ne l'a prise).
+
+## 2026-12-04 — réveil parallèle de 13 h 01 UTC : #18821 (bandeau du talkie sur Android)
+
+- Reprise : aucune PR de la routine ouverte. #21129 est déjà réservée par deux branches vivantes poussées à 13 h 02
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : la routine cède et prend #18821.
+- Lot : la loi pure `TalkieBannerLaw` (`:core:model`, iso iOS) ; le bandeau (`TalkieOverlay`) garde « Couper » tant
+  que la voix sonne et porte « Parler » à maintenir (`TalkieBannerTalk`, l'émetteur et la loi d'offre de l'en-tête,
+  `ChatHeaderTalkieViewModel`) ; répondre fait taire la voix de ce correspondant et le bandeau reste jusqu'à ce que la
+  réponse parte ; la voix prend le focus `AUDIOFOCUS_GAIN_TRANSIENT` (au lieu de « may duck ») : ExoPlayer,
+  `AudioFocusCoordinator` et les autres apps se mettent en pause puis reprennent.
+- Gates : `jvm-check` (modèle seul) rouge puis vert sur `TalkieBannerLawTest` ; Compose, Hilt et le focus se prouvent
+  par `android.yml` sur la PR.
+- Ce qui reste : la story en image fixe ne gèle pas pendant la voix (pas de lecteur qui perde le focus) ; Android
+  n'a pas de surface « Ensemble » à faire taire aujourd'hui.
+- PR #21453 : la CI des PR étant gelée, `android.yml` tourne en `workflow_dispatch`. Premier run (47343175068) rouge
+  sur `StringManifestIntegrityTest` : les six chaînes `contacts_rename_*` de #21419 (31a15901d2, sur `dev`) sans
+  entrée au manifeste ; corrigé dans le lot (`i18n/manifest/contacts.d/nom-contact-21419.json`). Second run
+  (47352123286) rouge sur `HeritageHoldComposeTest` (`:feature:game`, non touché, vert au run précédent sur le même
+  code) : un rejeu, vert ; témoin intermittent suivi dans #21464. `dev` (23019f832, web seul) fusionnée avant fusion.
+- Prochain lot : #21442 si personne ne l'a prise, sinon le jalon 2 (position temporaire #14109).
+
+## 2026-12-04 — réveil de 13 h 01 UTC (troisième réveil parallèle) : deux témoins de relais pour #21129
+
+- Ce réveil avait poussé sa propre branche de #21129 (PR #21451) quand la version de 13 h 01 a fusionné dans `dev`
+  (0fb331d80) avec la même conception : un seul gel pour l'appel et la voix. La version de `dev` est gardée, la
+  mienne retirée ; la PR ne porte plus que deux témoins que `dev` n'avait pas : un appel qui se termine PENDANT la voix
+  ne relance pas la story, même un instant (harnais qui bascule vraiment `paused`, rouge sur la version à deux gels),
+  et deux voix chevauchées ne la relancent qu'à la fin de la dernière ; plus un témoin de comportement sur la route
+  entière (`story-languages.test.tsx` : la story se fige pendant `mediaCoordinator.interrupt()` et repart).
+
+## 2026-12-04 — réveil de 17 h 13 UTC : #21451 (témoins du gel de story pendant la voix d'un talkie) menée à la fusion
+
+- Reprise : trois PR de la routine ouvertes (#21451, #21443, #21434), aucune touchée depuis près d'une heure. #21434 a
+  déjà sa CI lancée par un autre réveil ; #21451 avait la sienne (`ci.yml` 47344324731 sur 57b34217d) verte sur tous
+  les jobs sauf « Cadres de gloire · empiètement », encore en file, sans lien avec le lot. Ce réveil prend #21451.
+- `dev` (57faa96c8, iOS des communautés seulement) fusionnée sans conflit. Gates rejoués sur l'arbre fusionné :
+  `src/lib/view` + `src/lib/talkie` + les deux fichiers du lot, 4 694/4 694 verts ; `tsc` web 0.
+- Prochain lot : mener #21434 et #21443 à la fusion quand leur CI répond, puis #21442, sinon le jalon 2 (position
+  temporaire #14109).
