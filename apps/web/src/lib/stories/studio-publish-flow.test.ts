@@ -243,7 +243,7 @@ describe('publishStudioPlan — publier DANS une communauté (#21454)', () => {
   test('sans communauté, ni communityId ni visibility ne partent', async () => {
     const gateway = recordingGateway();
     await publishStudioPlan({ plan: readyPlan(['page-1']), api: gateway.api, kind: 'POST', visibility: null, language: 'fr' });
-    expect(gateway.bodies[0]).not.toHaveProperty('communityId');
-    expect(gateway.bodies[0]).not.toHaveProperty('visibility');
+    expect('communityId' in (gateway.bodies[0] ?? {})).toBe(false);
+    expect('visibility' in (gateway.bodies[0] ?? {})).toBe(false);
   });
 });
