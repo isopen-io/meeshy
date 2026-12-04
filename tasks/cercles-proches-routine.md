@@ -2801,3 +2801,9 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   par `android.yml` sur la PR.
 - Ce qui reste : la story en image fixe ne gèle pas pendant la voix (pas de lecteur qui perde le focus) ; Android
   n'a pas de surface « Ensemble » à faire taire aujourd'hui.
+- PR #21453 : la CI des PR étant gelée, `android.yml` tourne en `workflow_dispatch`. Premier run (47343175068) rouge
+  sur `StringManifestIntegrityTest` : les six chaînes `contacts_rename_*` de #21419 (31a15901d2, sur `dev`) sans
+  entrée au manifeste ; corrigé dans le lot (`i18n/manifest/contacts.d/nom-contact-21419.json`). Second run
+  (47352123286) rouge sur `HeritageHoldComposeTest` (`:feature:game`, non touché, vert au run précédent sur le même
+  code) : un rejeu, vert ; témoin intermittent suivi dans #21464. `dev` (23019f832, web seul) fusionnée avant fusion.
+- Prochain lot : #21442 si personne ne l'a prise, sinon le jalon 2 (position temporaire #14109).
