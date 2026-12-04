@@ -3502,10 +3502,14 @@ socket jusqu'au client.
     - **#21534** : racine `translated` remplacée par un lien, défaut qui existait déjà sur `dev`, consigné en `xfail` strict ;
     - **#21535** : corps plus long que `Content-Length` si le fichier grandit, et filet de fermeture du descripteur ;
     - **#21536** : `pytest-timeout`.
+- **CI : BLOQUÉE par `dev`**.
+  - Le run 47422775880 était rouge sur « voie de parité » (`email-link-secret`, `/kernel/destroy`), déjà corrigé sur `dev`, qui a été fusionnée dans la branche.
+  - Le run 47424397468, sur `d6f6f5595`, est rouge sur « Qualité TS » : `interface_catalogs` 232.91 Ko pour un plafond de 232 Ko. C'est le même rouge que sur `dev` (run 47424208173), suivi en #21532 et corrigé par la PR #21538, d'une autre session.
+  - **Les jobs du traducteur dépendent de `quality`, donc ils ont été sautés : aucune preuve CI du lot n'existe encore.**
 - **Limites** : rien n'a été vérifié sous uvicorn réel ni en déploiement.
 
 ### Cycle suivant : par où reprendre
 
-0. **#21537** : si elle n'est pas fusionnée, lire le run `ci.yml` le plus récent sur la branche. S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21468.
+0. **#21537** : si elle n'est pas fusionnée, attendre que #21538 (#21532) soit sur `dev`. Fusionner ensuite `dev` dans la branche, relancer `ci.yml` en `workflow_dispatch` et vérifier que les cinq jobs « Traducteur · » sont **verts, et non sautés**. Fusionner alors la PR et fermer #21468.
 1. **#21534** (petit, sécurité, le xfail strict passe au vert), #21535, #21536, puis #21469, #21466 et #21467.
 2. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
