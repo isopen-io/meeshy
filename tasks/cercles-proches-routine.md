@@ -2755,18 +2755,44 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
 
-## 2026-12-04 — réveil de 13 h UTC : la story se fige pendant la voix d'un talkie, sur le web (#21129)
+## 2026-12-04 — réveil de 13 h 01 UTC : une story se fige pendant la voix d'un talkie reçu, sur le web (#21129)
 
-- Reprise : aucune PR de la routine ouverte depuis #21130 (fusionnée) ; `dev` non verrouillé ; aucune branche vivante
-  sur `apps/web/src/lib/view/story-media-claim.ts` ni `use-call-freezes-story.ts`.
-- Lot : #21129, web. La réclamation du lecteur de story a une pause qui ne fait rien : l'interruption du coordinateur
-  posée par le bandeau du talkie (#18822) ne l'arrêtait donc pas, et la diapo passait sous la voix. Le lecteur
-  s'abonne à `subscribeInterruption` : figé tant que `interrupted()`, il repart en place à la fin de la dernière voix ;
-  une pause voulue survit. Le gel de l'appel (#8727) et celui de la voix sont UN gel (`useStoryFreezes`, qui remplace
-  `useCallFreezesStory`) : deux gels séparés se passaient le relais par une reprise d'un instant quand un appel
-  finissait pendant la voix (constat d'un réveil parallèle de la routine, qui a cédé le lot ; sa variante est sur
-  `claude/cercles-21129-variante-gel-unique`).
-- Gates : témoins rouges sur le code d'avant (voix 3/4, route 1/1 sans le câblage, relais appel ↔ voix 2/2 sur la
-  version à deux gels) ; `tsc` web 0 ; suite web entière 37 355/37 356, seul rouge l'héritage
-  `act-leak-guard.test.ts`.
-- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21097.
+- Reprise : le réveil du 2026-12-01 a été coupé après un correctif de cliquet (#21208, déjà dans `dev`) ; aucune PR
+  de la routine ouverte ; aucune branche vivante sur `apps/web/src/lib/view/use-*-freeze*` ni `routes/story.tsx`.
+- Lot : #21129, suivi de #18822. `useCallFreezesStory` devient `useInterruptionsFreezeStory` : la story se fige tant
+  qu'un appel vit OU qu'un talkie reçu parle (`mediaCoordinator.interrupted()`, lu par `useSyncExternalStore`), et
+  reprend en place à la fin de la DERNIÈRE cause ; une pause voulue survit ; une story ouverte pendant la voix
+  s'ouvre figée. Une seule horloge de gel, pas deux hooks qui se reprendraient l'un l'autre.
+- Gates : 3 témoins rouges sur le code d'avant ; `tsc` web 0 ; `src/lib/view`, `src/routes`, `lib/calls`,
+  `lib/talkie` 12 445/12 445.
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie, prouvé par `android.yml`).
+
+## 2026-12-04 — réveil de 13 h 02 UTC : une sortie de compte traitée pendant une panne Redis est rejouée (#21097)
+
+- Reprise : aucune PR de la routine ouverte ; #21129 réservée à 13 h 02 par deux branches vivantes
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : ce run cède et prend #21097.
+- Lot : #21097, passerelle. Pendant une vraie panne Redis, chaque passerelle lit et écrit SA mémoire de repli : la
+  réconciliation d'une sortie de compte n'effaçait rien de ce que Redis garde, et le compte parti restait au registre
+  partagé au retour de Redis. Une sonde stricte (`batteryCacheReachable`, `getStrict` sur une clé témoin) au début et à
+  la fin met la sortie dans une file LOCALE (`batteryExitReplay.ts`), rejouée toutes les 15 s dès que Redis répond, avec
+  les émetteurs lus au moment de la sortie (la purge des liens suit). L'oubli d'un départ définitif fait pendant la
+  panne se rejoue APRÈS la réconciliation. Le volet lecteur dont le verrou d'émetteur reste pris demande désormais un
+  rejeu sous verrou (`clearReaderFrom` rend `needsLock`), et un verrou encore pris après ce rejeu met la sortie en file.
+- Audit adversarial : un bloquant et trois majeurs sur le premier jet. Corrigés dans le lot : verrou mort au-delà du
+  rejeu immédiat, oubli non rejoué (l'épisode d'un compte supprimé revenait dans Redis pour 24 h), mise en file hors
+  `finally`, borne de durée contrôlée à chaque passe, passes concurrentes, file pleine qui jetait la plus récente.
+  Suivi ouvert : #21442 (après une coupure de plus de ~8 s, `CacheStore` abandonne Redis jusqu'au redémarrage ; la file
+  n'est alors rejouée qu'après redémarrage, qui la vide).
+- Gates : témoins rouges sur le code d'avant (4 sur 5 du premier jet, puis chaque correctif d'audit sous sa mutation) ;
+  15 témoins du lot verts ; suites batterie, sorties de compte et `CacheStore` (323 suites, 5 264 témoins) vertes avant
+  la fusion de `dev`, puis rejouées sur l'arbre fusionné (c9ac33229) : 323 suites, 5 270 témoins verts ; `tsc` passerelle 0.
+- Prochain lot : #21442, sinon reprise du jalon 2 (#18821 Android du bandeau du talkie, si personne ne l'a prise).
+
+## 2026-12-04 — réveil de 13 h 01 UTC (troisième réveil parallèle) : deux témoins de relais pour #21129
+
+- Ce réveil avait poussé sa propre branche de #21129 (PR #21451) quand la version de 13 h 01 a fusionné dans `dev`
+  (0fb331d80) avec la même conception : un seul gel pour l'appel et la voix. La version de `dev` est gardée, la
+  mienne retirée ; la PR ne porte plus que deux témoins que `dev` n'avait pas : un appel qui se termine PENDANT la voix
+  ne relance pas la story, même un instant (harnais qui bascule vraiment `paused`, rouge sur la version à deux gels),
+  et deux voix chevauchées ne la relancent qu'à la fin de la dernière ; plus un témoin de comportement sur la route
+  entière (`story-languages.test.tsx` : la story se fige pendant `mediaCoordinator.interrupt()` et repart).
