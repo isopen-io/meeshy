@@ -119,7 +119,7 @@ function Friends({ language, friends, total }: { readonly language: InterfaceLan
             to="userProfile"
             params={{ username: friend.username }}
             data-in-common-friend={friend.id}
-            className="flex min-h-11 items-center gap-3 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="flex min-h-11 items-center gap-3 rounded-chip active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: 'var(--color-ios-brand)' }}
           >
             <FriendAvatar friend={friend} size={32} />
@@ -189,7 +189,7 @@ function NothingInCommon({ language, onFirstMessage }: { readonly language: Inte
             type="button"
             data-in-common-first-message=""
             onClick={onFirstMessage}
-            className="min-h-11 rounded-chip px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="min-h-11 rounded-chip px-4 text-sm font-semibold active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
           >
             {translate(language, 'userProfile.inCommon.firstMessage')}
