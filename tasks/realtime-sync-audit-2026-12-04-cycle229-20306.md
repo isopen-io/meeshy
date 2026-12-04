@@ -160,6 +160,75 @@ l'entrée qui existe précisément pour lui.
 | cliquets `delivery-queue-door-sweep`, `live-emission-before-enqueue-sweep`, `detached-promise-catch-sweep`, `preference-writer-sweep` | verts, inventaires VIDES |
 | `journal-one-file-per-entry-guard`, `claude-md-paths-exist-guard` | 29/29 |
 
+## La CI de ce lot : quatre rouges, ZÉRO dans le diff — et ce que ça a appris
+
+Le lot est resté NON FUSIONNÉ à la fin du cycle, et pas pour un défaut de code.
+Le détail vaut d'être consigné, parce que trois des quatre pièges rencontrés se
+rejoueront.
+
+### 1. Un run ANNULÉ laisse un `Verdict CI` ROUGE qui ressemble à un défaut
+
+Erreur de manœuvre, la mienne : j'ai relancé `workflow_dispatch` à chaque
+commit. Le groupe de concurrence annule le run précédent, et son job
+d'agrégation — qui refuse de passer sur des dépendances annulées — rend
+`failure`. Une session suivante lisant « Verdict CI: failure » sur cette PR
+aurait cherché un bug là où il n'y en avait pas.
+
+> **Grouper ses commits AVANT de dispatcher.** Un run annulé n'est pas neutre :
+> il publie un rouge qui a l'air d'un verdict.
+
+### 2. Les deux morts de la tranche 2/3 sont des ARRÊTS DE RUNNER, mesurés
+
+Les deux tentatives finissent sur `The runner has received a shutdown signal` /
+`terminated by signal SIGTERM`, **avec 1 007 suites toutes PASS dans le
+journal**. Et la durée nomme la cause : la tranche 2/3 a mis **9 min 8 s sur
+`dev`** et **35 min chez moi avant d'être tuée**, pendant que les tranches 1/3
+et 3/3 gardaient leurs 8 à 10 minutes.
+
+**Rejouée LOCALEMENT sur la même tête : 4 min 49 s, 1 091/1 095 suites,
+16 208/16 214 témoins.** Les quatre suites rouges locales sont celles que le
+`CLAUDE.md` documente (binaires média absents) plus le cliquet `tsc`, aucune
+dans le périmètre du lot. **Facteur sept entre l'hôte de CI et celui-ci.**
+
+> **Une durée est une MESURE, et c'est elle qui sépare « mon code pend » de
+> « l'hôte rame ».** La question n'est pas « le job est-il rouge ? » mais
+> **« combien de temps a-t-il mis, et combien en met la base ? »** — deux
+> timestamps dans l'API, et l'hypothèse « j'ai introduit un blocage » tombe en
+> une commande.
+
+### 3. `Tests · web` : 200 rouges, dont UN seul est réel
+
+Déterministe (mêmes 200 aux deux tentatives, ensembles identiques), et le diff
+ne touche **aucun** fichier sous `apps/` ni `packages/`. Mesuré localement sur
+la MÊME tête : **37 355 verts / 1 rouge** sur la suite complète.
+
+Le mécanisme est documenté par le dépôt lui-même
+(`apps/web/src/test-support/act-leak-guard.test.ts`, « la cascade du
+2026-10-06 », #9481) : **un témoin qui dépasse son délai DANS un `act()` fait
+tomber les fichiers SUIVANTS.** Le déclencheur est
+`top-band-hold.test.tsx`, qui sonde une bannière **500 × 20 ms = 10 s** :
+1 234 ms ici, 10 257 puis 11 097 ms en CI. Un budget d'horloge calibré trop
+juste, sur un hôte sept fois plus lent.
+
+**Et l'unique rouge local EST le témoin de la garde anti-cascade** — sur un
+fichier que ce lot ne touche pas. La garde censée borner l'amplification ne
+tient pas, et il faut la suite COMPLÈTE pour le voir : en isolation, les trois
+suites incriminées passent. Issue ouverte : **#21472**.
+
+> **Un rouge DÉTERMINISTE n'est pas forcément un rouge de code.** Celui-ci se
+> reproduit parce que l'hôte est reproductiblement lent, pas parce que le
+> dépôt est faux — et la seule façon de le savoir est de rejouer la suite
+> ENTIÈRE localement, parce que l'amplification n'existe qu'à cette échelle.
+
+### Ce que j'ai refusé de faire
+
+Fusionner. J'avais écrit sur la PR « si `Tests · web` reste rouge au rejeu, je
+ne fusionne pas » ; il est resté rouge. Les preuves locales sont fortes et les
+rouges sont tous expliqués hors du diff — mais la consigne du porteur est
+« CI verte, puis fusion », et la relire comme « CI verte ou bien expliquée »
+serait se donner raison après coup. La PR reste OUVERTE avec ses bloqueurs
+écrits, ce que la routine prescrit explicitement pour ce cas.
+
 ## Ce que ce cycle laisse ouvert
 
 - **#20415** (oracle `count` > `userIds.length`, exclusion pilotée par un
@@ -169,3 +238,14 @@ l'entrée qui existe précisément pour lui.
   couper `userIds` de la charge. Hors de portée d'un conteneur sans Xcode.
 - **Aucune dette client ouverte par ce lot** : les trois puits de
   `message:consumed` existent déjà et l'entrée leur arrive.
+- **#21472** (ouverte par ce cycle) : un témoin web au budget d'horloge trop
+  juste rend la suite ENTIÈRE rouge par cascade, et la garde anti-cascade est
+  rouge sur `dev`. Bloque la fusion de #21463.
+- **#21463 elle-même** : prête, prouvée localement, à fusionner dès que la CI
+  peut rendre un verdict. Mon unique rejeu est consommé.
+- **#20971, groundwork fait pour le prochain cycle** : trois de ses quatre
+  populations sont DÉJÀ fermées (`PARTICIPATION_VIVANTE` par #20969,
+  `withoutDeadShareLinks`, plancher d'historique). **Il reste la demande de
+  message en attente** — `GET /mentions/me` ne consulte jamais
+  `messageRequestAt`, que l'éventail push exclut. Remesurer avant d'écrire une
+  ligne : l'issue décrit un état de 2026-11-29.
