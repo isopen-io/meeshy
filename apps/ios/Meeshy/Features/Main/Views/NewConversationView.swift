@@ -315,7 +315,7 @@ struct NewConversationView: View {
                         .stroke(MeeshyColors.indigo400.opacity(0.3), lineWidth: 1)
                 )
         )
-        .transition(.scale.combined(with: .opacity))
+        .meeshyPopTransition()
     }
 
     // MARK: - Search Field
