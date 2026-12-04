@@ -166,4 +166,4 @@ class TestTheGuardRefusesANonTextName:
         from utils.audio_file_guard import find_served_audio_file
 
         (tmp_path / "m_fr.mp3").write_bytes(b"x")
-        assert find_served_audio_file((tmp_path,), raw) is None
+        assert find_served_audio_file(tmp_path, (), raw) is None

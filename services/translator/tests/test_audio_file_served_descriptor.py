@@ -59,8 +59,8 @@ def _swap_for_a_link_once_verified(monkeypatch, target, secret):
 
     verify = audio_api.find_served_audio_file
 
-    def verify_then_swap(roots, raw):
-        verified = verify(roots, raw)
+    def verify_then_swap(base, subdirs, raw):
+        verified = verify(base, subdirs, raw)
         target.unlink()
         target.symlink_to(secret)
         return verified

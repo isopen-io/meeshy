@@ -492,7 +492,7 @@ def create_audio_router(
         """
         Retrieve a generated audio file.
         """
-        served = find_served_audio_file((OUTPUT_DIR / "translated", OUTPUT_DIR), filename)
+        served = find_served_audio_file(OUTPUT_DIR, ("translated",), filename)
 
         if served is None:
             raise HTTPException(status_code=404, detail="Audio file not found")
