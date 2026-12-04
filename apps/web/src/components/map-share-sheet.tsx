@@ -5,10 +5,12 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { relationLevelIcon, relationLevelLabel } from '@/lib/relations/level-labels';
 import type { ShareCandidate } from '@/lib/shared-locations/share-candidates';
 import type { SharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing';
+import { useRingDesign } from '@/lib/profile-decor/author-ring';
 import { initialsOf } from '@/lib/view/conversation';
 import { ProfileShareLocationRow } from '@/routes/user-profile-share-location';
 
 import { Avatar } from './avatar';
+import type { ViewerFace } from './map-self-card';
 import { Sheet } from './sheet';
 
 /**
@@ -24,14 +26,35 @@ import { Sheet } from './sheet';
 
 const CANDIDATE_AVATAR = 40;
 
+function CandidateAvatar({ candidate, face }: { readonly candidate: ShareCandidate; readonly face: ViewerFace }) {
+  const ring = useRingDesign(face.ring);
+  const src = face.avatar ?? candidate.avatar;
+  return (
+    <Avatar
+      initials={initialsOf(candidate.name)}
+      color="var(--color-brand)"
+      size={CANDIDATE_AVATAR}
+      name={candidate.name}
+      ring={ring}
+      redundant
+      {...(src === undefined ? {} : { src })}
+      {...(face.presence === undefined ? {} : { presence: face.presence })}
+      {...(face.mood === undefined ? {} : { mood: face.mood, moodStill: true })}
+    />
+  );
+}
+
 export function MapShareSheet({
   language,
   candidates,
+  faceOf,
   sharing,
   onClose,
 }: {
   readonly language: InterfaceLanguage;
   readonly candidates: readonly ShareCandidate[];
+  /** Le visage décoré de chacun (contour, présence, humeur), le même que dans « Qui me voit ». */
+  readonly faceOf: (userId: string) => ViewerFace;
   readonly sharing?: SharedLocationSharingCenter | null;
   readonly onClose: () => void;
 }) {
@@ -48,7 +71,7 @@ export function MapShareSheet({
             {candidates.map((candidate) => (
               <li key={candidate.userId} data-map-share-candidate={candidate.userId} className="grid gap-2">
                 <div className="flex items-center gap-3">
-                  <Avatar initials={initialsOf(candidate.name)} color="var(--color-brand)" size={CANDIDATE_AVATAR} name={candidate.name} redundant {...(candidate.avatar === undefined ? {} : { src: candidate.avatar })} />
+                  <CandidateAvatar candidate={candidate} face={faceOf(candidate.userId)} />
                   <span className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: 'var(--color-ink)' }}>
                     {candidate.name}
                   </span>

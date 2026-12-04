@@ -385,7 +385,7 @@ export function SharedLocationsMap({
         }
       />
       {mapTalkie.banner((userId) => personOf(userId).name ?? someone)}
-      {shareSheet === null ? null : <MapShareSheet language={language} candidates={candidatesOf(shareSheet)} {...(sharing === undefined ? {} : { sharing })} onClose={() => setShareSheet(null)} />}
+      {shareSheet === null ? null : <MapShareSheet language={language} candidates={candidatesOf(shareSheet)} faceOf={faceOf} {...(sharing === undefined ? {} : { sharing })} onClose={() => setShareSheet(null)} />}
       {settingsOpen ? <MapSelfSettingsSheet language={language} onClose={() => setSettingsOpen(false)} /> : null}
     </div>
   );

@@ -95,7 +95,7 @@ export function MapSelfPin({
       style={{ left: at.x - SELF_PIN_SIZE / 2, top: at.y - SELF_PIN_SIZE / 2, width: SELF_PIN_SIZE, height: SELF_PIN_SIZE, zIndex: 2 }}
     >
       <MeeshyMapPin label={translateCircles(language, 'map.self.pin.a11y')} kind="own" isSelected={selected} precision="exact" onPress={onPress}>
-        <Avatar initials={initialsOf(me.name)} color="var(--color-brand)" size={SELF_AVATAR} name={me.name} redundant {...(me.avatar === undefined ? {} : { src: me.avatar })} />
+        <Avatar initials={initialsOf(me.name)} color="var(--color-brand)" size={SELF_AVATAR} name={me.name} presence="online" redundant {...(me.avatar === undefined ? {} : { src: me.avatar })} />
       </MeeshyMapPin>
     </span>
   );
