@@ -128,6 +128,7 @@
         "@meeshy/shared": "workspace:*",
         "@parse/node-apn": "^8.2.0",
         "@prisma/client": "^6.19.3",
+        "@serenity-kit/opaque": "1.1.0",
         "@signalapp/libsignal-client": "0.106.2",
         "@socket.io/redis-adapter": "^8.3.0",
         "@tus/file-store": "^2.1.2",
@@ -1078,6 +1079,8 @@
     "@rollup/rollup-win32-x64-gnu": ["@rollup/rollup-win32-x64-gnu@4.67.4", "", { "os": "win32", "cpu": "x64" }, "sha512-AegwxJPc9bvUp8fQtlsUHkFMOMkGylWU7glyL+YD4vwG+QaYoGXYLSsQoeTD7kvoLZrVlMWNVhTg1dedY5C1VQ=="],
 
     "@rollup/rollup-win32-x64-msvc": ["@rollup/rollup-win32-x64-msvc@4.67.4", "", { "os": "win32", "cpu": "x64" }, "sha512-RJZnrwTWj7Iq2ooBwoGbDdC65tDwYawneGcAfFMJqVUrRZMcskka6nTkBpXR/47G7kzn3EW2qupExnaBy11vwg=="],
+
+    "@serenity-kit/opaque": ["@serenity-kit/opaque@1.1.0", "", { "bin": { "opaque": "bin/index.js" } }, "sha512-Y6v/+hRMn0MdMEk5+/ArM0vPIiFfFEbdTZc7oAx+cWyvGODGezAQ/sMjXBVogf7NsS9z9EV0Ve5paZCVULuedw=="],
 
     "@signalapp/libsignal-client": ["@signalapp/libsignal-client@0.106.2", "", { "dependencies": { "@signalapp/types": "^0.3.0", "node-gyp-build": "^4.8.0", "type-fest": "^5.5.0" } }, "sha512-wiCsDonh+HNnziQj05xAPOYfin9mHSgQ+rOEK7eAvlw9AsY9YCz1rgl/FjCHzMU0tquQMIAfjL/vI9+7iO+j+w=="],
 
