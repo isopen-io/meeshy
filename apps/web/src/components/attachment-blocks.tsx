@@ -22,6 +22,7 @@ import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
+import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
 import { seekFraction } from '@/lib/view/media-transport';
 import { audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import {
@@ -280,6 +281,7 @@ function VoiceAttachment({
     if (isPlaying) toggle();
     onExpand();
   };
+  useAudioFullscreenRequest(attachment.id, expand);
   /**
    * LA LANGUE SERVIE EST TOUJOURS ANNONCÉE (revue-correction #7017).
    *

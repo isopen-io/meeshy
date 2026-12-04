@@ -18,14 +18,15 @@ import {
   type CarriedAudio,
   type CarriedPlayback,
 } from '@/lib/view/audio-carry';
+import { requestAudioFullscreen } from '@/lib/view/audio-fullscreen-request';
 import type { MediaCoordinator } from '@/lib/view/media-coordinator';
 import { formatMediaTime } from '@/lib/view/media-transport';
 import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { href, navigate } from '@/routes/route-table';
 
-import { Glyph, GlyphSvg } from './glyph';
-import { MEDIA_GLYPHS } from './glyphs-media';
+import { Glyph } from './glyph';
+import { MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 
 /**
  * LE MINI-LECTEUR (#9256) — miroir de `MiniAudioPlayerBar` iOS : l'aplat
@@ -54,6 +55,8 @@ export type MiniAudioPlayerProps = {
   readonly onClose: () => void;
   /** Ouvrir la conversation du vocal — absent hors conversation : le corps n'est alors pas un bouton. */
   readonly onOpen?: () => void;
+  /** Rouvrir le plein écran du vocal (#21529) — fourni par l'hôte ; absent : le pourcentage est un texte. */
+  readonly onExpand?: () => void;
   /** Dans la conversation du vocal : rien à l'écran, la lecture continue. */
   readonly concealed?: boolean;
   /** INJECTABLES pour les témoins — le coordinateur et `apiDeps` de l'application par défaut. */
@@ -61,7 +64,10 @@ export type MiniAudioPlayerProps = {
   readonly deps?: ConversationsDeps;
 };
 
-export function MiniAudioPlayer({ carried, onClose, onOpen, concealed = false, coordinator, deps }: MiniAudioPlayerProps) {
+const TOGGLE_DATA = { 'data-mini-audio-toggle': '' } as const;
+const EXPAND_DATA = { 'data-mini-audio-expand': '' } as const;
+
+export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed = false, coordinator, deps }: MiniAudioPlayerProps) {
   const language = currentInterfaceLanguage();
   const { attachment } = carried;
   const playback = useMediaPlayback({
@@ -77,7 +83,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, concealed = false, c
       ...(deps !== undefined ? { deps } : {}),
     },
   });
-  const { status, progress, position, duration, rate, toggle, bind, seek, setRate } = playback;
+  const { status, progress, position, duration, rate, toggle, bind, seek, setRate, waiting } = playback;
   const isPlaying = status === 'playing';
 
   const startRef = useRef({ toggle, setRate });
@@ -135,8 +141,8 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, concealed = false, c
         aria-label={translate(language, 'media.audio.mini.label')}
         data-mini-audio-player={attachment.id}
         data-mini-audio-status={status}
-        className="pointer-events-auto relative flex w-full items-center gap-2 overflow-hidden rounded-chip py-1 pe-1 ps-1 shadow-lg"
-        style={{ maxWidth: 420, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--ios-on-brand)' }}
+        className={BAR_CLASS}
+        style={BAR_STYLE}
       >
         <audio
           key={loudness.remountKey}
@@ -148,15 +154,23 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, concealed = false, c
           {...loudness.attributes}
           {...(trackSrc === '' ? {} : { src: trackSrc })}
         />
-        <button
-          type="button"
-          data-mini-audio-toggle
-          aria-label={translate(language, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
-          className="grid size-11 shrink-0 place-items-center rounded-full"
-          onClick={toggle}
-        >
-          {isPlaying ? <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={20} /> : <Glyph name="fillPlay" size={20} />}
-        </button>
+        <span className="grid shrink-0 place-items-center ps-1.5">
+          <MeeshyAudioPlayRing
+            media={element}
+            isPlaying={isPlaying}
+            progress={progress}
+            fallbackDuration={totalSeconds}
+            phase={waiting && isPlaying ? 'buffering' : 'ready'}
+            size="compact"
+            surface="ink"
+            tint="var(--ios-on-brand)"
+            toggleLabel={translate(language, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+            progressLabel={translate(language, 'media.audio.position')}
+            onToggle={toggle}
+            toggleData={TOGGLE_DATA}
+            {...(onExpand !== undefined ? { onExpand, expandLabel: translate(language, 'media.viewer.open_fullscreen'), percentData: EXPAND_DATA } : {})}
+          />
+        </span>
         {onOpen !== undefined ? (
           <button
             type="button"
@@ -165,40 +179,50 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, concealed = false, c
             className="grid min-h-11 min-w-0 flex-1 text-start leading-tight"
             onClick={onOpen}
           >
-            <NowPlaying title={title} position={position} totalSeconds={totalSeconds} />
+            <NowPlaying title={title} position={position} />
           </button>
         ) : (
           <span className="grid min-h-11 min-w-0 flex-1 content-center leading-tight">
-            <NowPlaying title={title} position={position} totalSeconds={totalSeconds} />
+            <NowPlaying title={title} position={position} />
           </span>
         )}
         <button
           type="button"
           data-mini-audio-close
           aria-label={translate(language, 'media.audio.mini.close')}
-          className="grid size-11 shrink-0 place-items-center rounded-full"
+          className="btn-press grid size-11 shrink-0 place-items-center rounded-full"
           onClick={close}
         >
           <Glyph name="x" size={18} />
         </button>
-        <span
-          aria-hidden
-          className="absolute bottom-0 start-0"
-          style={{ height: 2, width: `${Math.max(0, Math.min(1, progress)) * 100}%`, backgroundColor: 'var(--ios-on-brand)', opacity: 0.8 }}
-        />
       </div>
     </div>
   );
 }
 
-function NowPlaying({ title, position, totalSeconds }: { readonly title: string; readonly position: number; readonly totalSeconds: number }) {
+const BAR_CLASS = 'pointer-events-auto relative flex w-full items-center gap-2 overflow-hidden rounded-chip py-1 pe-1 ps-1 shadow-lg';
+const BAR_STYLE = { maxWidth: 420, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--ios-on-brand)' } as const;
+
+function LeavingBar({ title }: { readonly title: string | null }) {
+  return (
+    <div className="pointer-events-none flex w-full justify-center">
+      <div data-mini-audio-leaving className={BAR_CLASS} style={BAR_STYLE}>
+        <span className="grid min-h-11 min-w-0 flex-1 content-center ps-3 leading-tight">
+          <span className="truncate text-check font-semibold">{title ?? translate(currentInterfaceLanguage(), 'media.audio.mini.title')}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function NowPlaying({ title, position }: { readonly title: string; readonly position: number }) {
   return (
     <>
       <span data-mini-audio-title className="truncate text-check font-semibold">
         {title}
       </span>
       <span data-mini-audio-time className="truncate text-caption tabular-nums" style={{ opacity: 0.72 }}>
-        {formatMediaTime(position)} / {formatMediaTime(totalSeconds)}
+        {formatMediaTime(position)}
       </span>
     </>
   );
@@ -210,7 +234,9 @@ export default function MiniAudioPlayerHost() {
   const serial = useStore(audioCarryStore, (state) => state.serial);
   const previewConversationId = useStore(conversationPreviewStore, (state) => state.conversationId);
   const route = useOptionalRoute();
-  if (carried === null) return null;
+  const last = useRef(carried);
+  if (carried !== null) last.current = carried;
+  if (carried === null) return last.current === null ? null : <LeavingBar title={last.current.title} />;
   const conversationId = carried.conversationId ?? null;
   const openConversationId = frontConversationId({
     previewConversationId,
@@ -223,7 +249,15 @@ export default function MiniAudioPlayerHost() {
       carried={carried}
       concealed={concealsMiniPlayer({ carried, openConversationId })}
       onClose={dropCarriedAudio}
-      {...(conversationId !== null ? { onOpen: open(conversationId) } : {})}
+      {...(conversationId !== null
+        ? {
+            onOpen: open(conversationId),
+            onExpand: () => {
+              requestAudioFullscreen(carried.attachment.id);
+              open(conversationId)();
+            },
+          }
+        : {})}
     />
   );
 }
