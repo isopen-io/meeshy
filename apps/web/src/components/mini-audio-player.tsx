@@ -200,16 +200,14 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
   );
 }
 
-const BAR_CLASS = 'pointer-events-auto relative flex w-full items-center gap-2 overflow-hidden rounded-chip py-1 pe-1 ps-1 shadow-lg';
+const BAR_CLASS = 'pointer-events-auto flex w-full items-center gap-2 rounded-chip py-1 pe-1 ps-1 shadow-lg';
 const BAR_STYLE = { maxWidth: 420, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--ios-on-brand)' } as const;
 
 function LeavingBar({ title }: { readonly title: string | null }) {
   return (
     <div className="pointer-events-none flex w-full justify-center">
       <div data-mini-audio-leaving className={BAR_CLASS} style={BAR_STYLE}>
-        <span className="grid min-h-11 min-w-0 flex-1 content-center ps-3 leading-tight">
-          <span className="truncate text-check font-semibold">{title ?? translate(currentInterfaceLanguage(), 'media.audio.mini.title')}</span>
-        </span>
+        <span className="min-h-11 flex-1 truncate ps-3 text-check font-semibold leading-[2.75rem]">{title ?? translate(currentInterfaceLanguage(), 'media.audio.mini.title')}</span>
       </div>
     </div>
   );
@@ -221,7 +219,7 @@ function NowPlaying({ title, position }: { readonly title: string; readonly posi
       <span data-mini-audio-title className="truncate text-check font-semibold">
         {title}
       </span>
-      <span data-mini-audio-time className="truncate text-caption tabular-nums" style={{ opacity: 0.72 }}>
+      <span data-mini-audio-time className="truncate text-caption tabular-nums opacity-70">
         {formatMediaTime(position)}
       </span>
     </>

@@ -143,7 +143,6 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
         size={said.size === 'large' ? 64 : 44}
         tint="accent"
         kind="active"
-        className="kit-play-ring__glass"
         data={{ 'data-kit-play-ring-toggle': '', ...toggleData }}
       />
     ) : (

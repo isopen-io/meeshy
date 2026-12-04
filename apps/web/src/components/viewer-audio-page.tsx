@@ -308,7 +308,7 @@ export default function ViewerAudioPage({
             aria-valuenow={Math.round(position)}
             aria-valuetext={`${formatMediaTime(position)} / ${formatMediaTime(totalSeconds)}`}
             data-viewer-audio-wave
-            className="viewer-audio-wave relative flex w-full cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-4"
+            className="relative flex w-full cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-4"
             style={{ height: 72 }}
             onPointerDown={(event) => {
               contain(event);
