@@ -28,6 +28,7 @@ import {
   type KernelAlertEmail,
 } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 export const KERNEL_CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
 export type KernelCategory = (typeof KERNEL_CATEGORIES)[number];
@@ -161,16 +162,10 @@ export class KernelServiceError extends Error {
 
 // ── Accès aux données (sous-ensemble de PrismaClient, pour les tests) ───────
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export type KernelPrisma = {
-  kernelVault: any;
-  kernelCategoryKey: any;
-  kernelItem: any;
-  kernelAttemptLedger: any;
-  kernelDestroyToken: any;
-  kernelSession: any;
-};
-/* eslint-enable @typescript-eslint/no-explicit-any */
+export type KernelPrisma = Pick<
+  PrismaClient,
+  'kernelVault' | 'kernelCategoryKey' | 'kernelItem' | 'kernelAttemptLedger' | 'kernelDestroyToken' | 'kernelSession'
+>;
 
 export interface KernelVaultServiceOptions {
   readonly prisma: KernelPrisma;
@@ -233,7 +228,7 @@ export class KernelVaultService {
     const lockedUntil = ledger.lockedUntil && ledger.lockedUntil > now ? ledger.lockedUntil : null;
     const before = kernelAttemptsBeforeNextConsequence(ledger.consecutiveFailures, this.destroyAt);
     const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: fresh.id } });
-    const counts: Array<{ category: string; _count: { _all: number } }> = await this.prisma.kernelItem.groupBy({
+    const counts = await this.prisma.kernelItem.groupBy({
       by: ['category'],
       where: { vaultId: fresh.id, state: 'COMMITTED', epoch: fresh.epoch },
       _count: { _all: true },
@@ -428,12 +423,12 @@ export class KernelVaultService {
           ...grant,
           target,
           wrappedMasterKey: vault.wrappedMasterKey,
-          categories: keys.map((k: { category: KernelCategory; mode: string; wrappedKey: string }) => ({
+          categories: keys.flatMap((k) => (isKernelCategory(k.category) ? [{
             category: k.category,
             mode: k.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
             // La clé d'une catégorie à code propre ne sort qu'à l'ouverture de CETTE catégorie.
             wrappedKey: k.mode === 'OWN_CODE' ? null : k.wrappedKey,
-          })),
+          }] : [])),
         },
       };
     }
@@ -783,6 +778,7 @@ export class KernelVaultService {
     const session = await this.requireSession(userId, sessionToken);
     const item = await this.prisma.kernelItem.findFirst({ where: { id: itemId, vaultId: session.vaultId, epoch: session.epoch } });
     if (!item) throw new KernelServiceError('INVALID_INPUT', { reason: 'not-found' });
+    if (!isKernelCategory(item.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
     await this.requireCategoryAccess(userId, sessionToken, item.category);
     return item;
   }
