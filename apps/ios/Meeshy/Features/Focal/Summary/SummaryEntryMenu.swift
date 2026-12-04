@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - Le menu d'appui long d'une entrée du Résumé (#11225)
 //
@@ -105,7 +106,7 @@ private struct SummaryEntryMenuButtons: View {
             Button {
                 menu.run(action, target)
             } label: {
-                Label(action.verb.label, systemImage: action.verb.symbol)
+                Label(action.verb.label, meeshySymbol: action.verb.symbol)
             }
         }
     }

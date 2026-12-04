@@ -159,7 +159,7 @@ public struct MeeshyBadge: View {
         case .none:
             EmptyView()
         case .systemImage(let name):
-            Image(systemName: name)
+            Image(meeshySymbol: name)
                 .resizable()
                 .scaledToFit()
                 .frame(width: MeeshyIconSize.xs, height: MeeshyIconSize.xs)

@@ -161,7 +161,7 @@ export async function batteryLockHeld(cache: BatteryCache, emitterId: string): P
  * Redis répond-il À CET INSTANT (#21097) ? Une lecture stricte d'une clé témoin : pendant une panne, ou quand le
  * disjoncteur n'a rien demandé à Redis, elle lève — ce que les lectures ordinaires, repliées sur la mémoire, taisent.
  */
-export async function batteryCacheReachable(cache: BatteryCache): Promise<boolean> {
+export async function batteryCacheReachable(cache: Pick<BatteryCache, 'getStrict'>): Promise<boolean> {
   try {
     await cache.getStrict(PROBE_KEY);
     return true;

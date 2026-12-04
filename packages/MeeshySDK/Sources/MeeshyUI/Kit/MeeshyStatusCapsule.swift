@@ -115,7 +115,7 @@ public struct MeeshyStatusCapsule<Leading: View>: View {
         if Leading.self != EmptyView.self {
             leading.accessibilityHidden(true)
         } else if let systemImage {
-            Image(systemName: systemImage)
+            Image(meeshySymbol: systemImage)
                 .font(MeeshyStatusCapsuleRecipe.font(size: iconSize, weight: .semibold))
                 .foregroundStyle(messageInk)
                 .accessibilityHidden(true)
@@ -166,7 +166,7 @@ public struct MeeshyStatusCapsule<Leading: View>: View {
         } label: {
             HStack(spacing: MeeshyStatusCapsuleRecipe.actionGap) {
                 if let glyph = action.systemImage {
-                    Image(systemName: glyph)
+                    Image(meeshySymbol: glyph)
                         .font(MeeshyStatusCapsuleRecipe.font(size: actionGlyphSize, weight: .bold))
                         .environment(\.layoutDirection, .leftToRight)
                         .accessibilityHidden(true)
