@@ -86,8 +86,11 @@ describe('CommentRow — les médias joints (#9167)', () => {
     const el = await mount(comment({ content: '', media: [{ id: 'pm-son', mimeType: 'audio/webm', fileUrl: 'https://cdn.meeshy.me/c/voix.webm' }] }));
     const audio = el.querySelector('[data-comment-media] audio');
     expect(audio?.getAttribute('src')).toBe('https://cdn.meeshy.me/c/voix.webm');
-    expect(audio?.hasAttribute('controls')).toBe(true);
-    expect(audio?.getAttribute('aria-label')).toBe('Audio');
+    expect(audio?.hasAttribute('controls')).toBe(false);
+    const player = el.querySelector('[data-comment-media] [data-comment-audio="pm-son"]');
+    expect(player?.getAttribute('aria-label')).toBe('Audio');
+    expect(player?.querySelector('[data-kit-play-ring] button[data-kit-play-ring-toggle]')).not.toBeNull();
+    expect(player?.querySelector('[role="slider"] .kit-wave-counter')).not.toBeNull();
   });
 
   test('un GIF reste une image : il s’anime tel quel (#9318)', async () => {

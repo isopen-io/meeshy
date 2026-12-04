@@ -31,6 +31,7 @@ const enNotificationRow = {
   'notifications.banner.play': 'Play',
   'notifications.banner.pause': 'Pause',
   'notifications.banner.speed': 'Playback speed',
+  'notifications.banner.position': 'Playback position',
   'notifications.preview.label': 'Conversation preview',
   'notifications.preview.close': 'Close preview',
   'notifications.preview.open': 'Open conversation',

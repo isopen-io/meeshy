@@ -58,12 +58,15 @@ describe('FeedMediaSurface — une vidéo du fil se lit dans le fil', () => {
 
   /** #9693 — le son d'un post se LIT : il était monté `sr-only`, sans
    * contrôle ni geste, un glyphe d'onde au-dessus d'un lecteur muet. */
-  test('un média AUDIO porte un lecteur visible, avec ses contrôles', () => {
+  test('un média AUDIO porte le lecteur partagé : anneau autour de lecture, onde curseur, aucun chrome natif (#21529)', () => {
     const html = renderToStaticMarkup(
       <FeedMediaSurface media={media({ kind: 'audio', src: 'https://gate.meeshy.me/api/v1/attachments/file/chanson.mp3' })} playable />,
     );
 
-    expect(html).toMatch(/<audio[^>]*controls/);
+    expect(html).not.toMatch(/<audio[^>]*controls/);
+    expect(html).toContain('data-compact-audio');
+    expect(html).toContain('data-kit-play-ring-arc');
+    expect(html).toMatch(/role="slider"/);
     expect(html).not.toMatch(/<audio[^>]*sr-only/);
   });
 

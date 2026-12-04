@@ -93,6 +93,7 @@ describe('MeeshyAudioPlayRing — ce qu’on voit et ce qu’on atteint', () => 
     const container = mount(<MeeshyAudioPlayRing {...common} media={null} />);
     expect(container.querySelectorAll('button')).toHaveLength(0);
     expect(container.querySelector('[data-kit-play-ring-toggle]')).not.toBeNull();
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
   });
 
   test('au repos, l’arc dit ce qui a déjà été écouté, atténué', () => {

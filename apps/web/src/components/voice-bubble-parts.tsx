@@ -64,7 +64,7 @@ export function VoiceKindHeading({
 export function VoiceProgressBar({ fraction }: { readonly fraction: number }) {
   return (
     <span data-voice-progress className="relative block h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }}>
-      <span className="absolute inset-y-0 start-0 block rounded-full" style={{ width: `${Math.min(1, Math.max(0, fraction)) * 100}%`, backgroundColor: 'currentColor' }} />
+      <span data-voice-progress-fill className="voice-progress-fill absolute inset-0 block rounded-full" style={{ transform: `scaleX(${Math.min(1, Math.max(0, fraction))})`, backgroundColor: 'currentColor' }} />
     </span>
   );
 }
@@ -88,7 +88,7 @@ export function VoiceTranscribeZone({
         aria-busy={busy}
         disabled={busy}
         onClick={onTranscribe}
-        className="tap-target-22 flex items-center gap-1 rounded-chip px-2 text-mini font-semibold"
+        className="btn-press tap-target-22 flex items-center gap-1 rounded-chip px-2 text-mini font-semibold"
         style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)', color: 'var(--accent)', opacity: busy ? 0.6 : 1 }}
       >
         <Glyph name="microphone" size={14} />

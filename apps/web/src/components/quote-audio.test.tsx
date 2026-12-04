@@ -224,6 +224,36 @@ describe('les deux zones sont EXCLUSIVES (#8320)', () => {
     expect(calls.plays).toBe(0);
   });
 
+  test('la capsule reste l’unique bouton : l’anneau et son pourcentage y sont un décor, la durée se lit à contour sur l’onde (#21529)', async () => {
+    const el = mountQuote(() => {});
+    const play = el.querySelector<HTMLButtonElement>('[data-quote-play]')!;
+    expect(play.className).toContain('btn-press');
+    expect(play.querySelectorAll('button').length).toBe(0);
+    expect(play.querySelector('[data-kit-play-ring] [data-kit-play-ring-arc]')).not.toBeNull();
+    expect(play.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
+    expect(play.querySelector('[role="progressbar"]')).toBeNull();
+    const durations = play.querySelectorAll<HTMLElement>('[data-quote-duration]');
+    expect(durations.length).toBe(1);
+    expect(durations[0]?.closest('[data-quote-wave]')).not.toBeNull();
+    expect(durations[0]?.className).toContain('kit-wave-counter');
+    const resting = durations[0]?.textContent;
+    const audio = el.querySelector('audio')!;
+    stubAudio(audio);
+    Object.defineProperty(audio, 'duration', { value: 20, configurable: true });
+    Object.defineProperty(audio, 'currentTime', { value: 0, configurable: true, writable: true });
+    await act(async () => {
+      play.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      audio.currentTime = 7.2;
+      audio.dispatchEvent(new Event('timeupdate'));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(el.querySelector('[data-quote-duration]')?.textContent).toBe('0:07');
+    expect(resting).not.toBe('0:07');
+  });
+
   test('la cible de lecture fait au moins 44 px de haut', () => {
     const el = mountQuote(() => {});
     expect(el.querySelector<HTMLElement>('[data-quote-play]')!.style.minHeight).toBe('44px');

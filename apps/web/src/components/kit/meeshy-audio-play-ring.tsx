@@ -165,12 +165,9 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
       <span className="kit-play-ring__dial">
         <span
           className="kit-play-ring__bar"
-          role="progressbar"
-          aria-label={progressLabel}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={said.percent}
-          aria-busy={phase === 'buffering' ? 'true' : undefined}
+          {...(onToggle === undefined
+            ? { 'aria-hidden': 'true' as const }
+            : { role: 'progressbar', 'aria-label': progressLabel, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': said.percent, ...(phase === 'buffering' ? { 'aria-busy': 'true' as const } : {}) })}
         >
           <svg className="kit-play-ring__svg" data-kit-play-ring-start="12h" viewBox={`0 0 ${said.ring} ${said.ring}`} aria-hidden="true">
             <circle className="kit-play-ring__track" cx={said.ring / 2} cy={said.ring / 2} r={said.radius} fill="none" strokeWidth={said.stroke} />
@@ -215,6 +212,7 @@ export type AudioWaveCounterProps = {
   readonly media: MeeshyAudioClock | null;
   readonly isPlaying: boolean;
   readonly restingSeconds: number;
+  readonly restingText?: string | undefined;
   readonly seconds?: number | undefined;
   readonly data?: HostData | undefined;
   readonly className?: string | undefined;
@@ -225,17 +223,18 @@ export type AudioWaveCounterProps = {
  * dès que le média a avancé. Écrit à chaque image sur son nœud ; il ne se touche pas et ne
  * se dit pas (la piste porte déjà `aria-valuetext`).
  */
-export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlaying, restingSeconds, seconds, data, className }: AudioWaveCounterProps): ReactNode {
+export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlaying, restingSeconds, restingText, seconds, data, className }: AudioWaveCounterProps): ReactNode {
   const ref = useRef<HTMLSpanElement | null>(null);
   const shown = useRef('');
   const text = (): string => {
     const elapsed = media === null ? (seconds ?? 0) : media.currentTime;
-    return formatAudioTime(isPlaying || elapsed > 0 ? elapsed : restingSeconds);
+    if (isPlaying || elapsed > 0) return formatAudioTime(elapsed);
+    return restingText ?? formatAudioTime(restingSeconds);
   };
   useMediaFrames({
     media,
     playing: isPlaying,
-    revision: `${restingSeconds}:${seconds ?? ''}`,
+    revision: `${restingSeconds}:${restingText ?? ''}:${seconds ?? ''}`,
     write: () => {
       const node = ref.current;
       const next = text();

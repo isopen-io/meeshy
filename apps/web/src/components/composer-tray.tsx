@@ -24,6 +24,8 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
 
+import { CompactAudioPlayer } from './compact-audio-player';
+
 /**
  * LE TIROIR DU COMPOSEUR (#5668) — CHARGÉ À LA DEMANDE (`composer.tsx` le
  * monte par `lazy()`, jamais dans le chunk du fil ni le socle) : le panneau
@@ -453,7 +455,7 @@ function PendingMediaPreview({ attachment, onClose }: { readonly attachment: Pen
       {attachment.kind === 'video' ? (
         <video ref={coordinateNativeMedia} src={url} controls autoPlay playsInline className="max-h-full max-w-full" />
       ) : (
-        <audio ref={coordinateNativeMedia} src={url} controls autoPlay className="w-full max-w-md" />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} preload="auto" autoPlay tint="var(--ios-on-media)" className="max-w-md" />
       )}
       <button
         type="button"
