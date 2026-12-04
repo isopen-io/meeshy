@@ -2,9 +2,11 @@ package me.meeshy.ui.component.fullscreen
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +21,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick as onSemanticsClick
+import me.meeshy.ui.motion.pressable
 
 /**
  * Le geste d'un contrôle du chrome. Tant que le chrome est interactif
@@ -42,9 +45,11 @@ internal fun Modifier.fullscreenTappable(
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         currentOnClick()
     }
+    val interactionSource = remember { MutableInteractionSource() }
     return when {
         !interactive -> this
         viaGesture -> this
+            .pressable()
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
@@ -54,7 +59,14 @@ internal fun Modifier.fullscreenTappable(
                 }
             }
 
-        else -> this.clickable(onClickLabel = onClickLabel, role = Role.Button) { tap() }
+        else -> this
+            .pressable()
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClickLabel = onClickLabel,
+                role = Role.Button,
+            ) { tap() }
     }
 }
 
