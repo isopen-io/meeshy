@@ -10,6 +10,8 @@ nonisolated enum UnifiedMapCanvasTouch: Equatable, Sendable {
     case publication(id: String)
     /// Une pastille dont les épingles partagent un même point : zoomer ne les séparerait pas.
     case stack(ids: [String])
+    /// Une épingle de zone (#21599) : sa zone s'ouvre.
+    case zone(UnifiedMapPoint)
 }
 
 /// LE FOND DE LA CARTE UNIFIÉE (#21324, vues P1 à P5) : la densité par type, les épingles de publication et le fond
@@ -28,6 +30,7 @@ struct UnifiedMapCanvas: UIViewRepresentable {
     let cellSize: NearbyDensityCellSize?
     let densityOpacity: Double
     let pins: [UnifiedMapPublicationPin]
+    var zonePins: [UnifiedMapZonePin] = []
     let style: UnifiedMapStyle
     let focus: LocationMapFocus?
     let onViewport: (LocationMapViewport) -> Void
@@ -76,6 +79,20 @@ nonisolated final class UnifiedMapPublicationAnnotation: NSObject, MKAnnotation 
     init(pin: UnifiedMapPublicationPin) {
         self.publicationId = pin.id
         self.kind = pin.kind
+        self.coordinate = CLLocationCoordinate2D(latitude: pin.point.latitude, longitude: pin.point.longitude)
+    }
+}
+
+/// Une épingle de zone sur la carte : le centre de sa cellule et le nombre de ses publications. Figée à la création,
+/// comme l'épingle de publication.
+nonisolated final class UnifiedMapZoneAnnotation: NSObject, MKAnnotation {
+    nonisolated deinit {}
+
+    let count: Int?
+    let coordinate: CLLocationCoordinate2D
+
+    init(pin: UnifiedMapZonePin) {
+        self.count = pin.count
         self.coordinate = CLLocationCoordinate2D(latitude: pin.point.latitude, longitude: pin.point.longitude)
     }
 }
@@ -172,6 +189,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     private var appliedPatches: [UnifiedMapDensityPatch] = []
     private var appliedCellSize: NearbyDensityCellSize?
     private var appliedPins: [UnifiedMapPublicationPin] = []
+    private var appliedZonePins: [UnifiedMapZonePin] = []
     private var appliedStyle: UnifiedMapStyle?
     private var densityOpacity: Double = 1
     private var densityOverlays: [MKOverlay] = []
@@ -186,7 +204,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         applyStyle(canvas.style, to: map)
         applyDensity(canvas.patches, cellSize: canvas.cellSize, to: map)
         applyOpacity(canvas.densityOpacity, to: map)
-        applyPins(canvas.pins, to: map)
+        applyPins(canvas.pins, zonePins: canvas.zonePins, to: map)
         camera.apply(canvas.focus, to: map)
     }
 
@@ -253,12 +271,14 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
 
     // MARK: - Les épingles
 
-    private func applyPins(_ pins: [UnifiedMapPublicationPin], to map: MKMapView) {
-        guard pins != appliedPins else { return }
+    private func applyPins(_ pins: [UnifiedMapPublicationPin], zonePins: [UnifiedMapZonePin], to map: MKMapView) {
+        guard pins != appliedPins || zonePins != appliedZonePins else { return }
         appliedPins = pins
+        appliedZonePins = zonePins
         map.removeAnnotations(map.annotations)
         map.removeOverlays(haloOverlays)
         haloOverlays = []
+        map.addAnnotations(zonePins.map { UnifiedMapZoneAnnotation(pin: $0) })
         guard !pins.isEmpty else { return }
         map.addAnnotations(pins.map { UnifiedMapPublicationAnnotation(pin: $0) })
         haloOverlays = Self.halos(of: pins)
@@ -305,11 +325,23 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
             view?.markerTintColor = UIColor(MeeshyColors.indigo700)
             return view
         }
+        if let zone = annotation as? UnifiedMapZoneAnnotation {
+            let view = mapView.dequeueReusableAnnotationView(
+                withIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier, for: annotation
+            ) as? MKMarkerAnnotationView
+            view?.clusteringIdentifier = nil
+            view?.markerTintColor = UIColor(MeeshyColors.indigo700)
+            view?.glyphImage = zone.count == nil ? UIImage(systemName: "mappin") : nil
+            view?.glyphText = zone.count.map(Self.countLabel)
+            view?.displayPriority = .required
+            return view
+        }
         guard let publication = annotation as? UnifiedMapPublicationAnnotation else { return nil }
         let view = mapView.dequeueReusableAnnotationView(
             withIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier, for: annotation
         ) as? MKMarkerAnnotationView
         view?.clusteringIdentifier = Self.clusteringIdentifier
+        view?.glyphText = nil
         view?.markerTintColor = UIColor(UnifiedMapKindChip.color(of: publication.kind))
         view?.glyphImage = UIImage(systemName: UnifiedMapKindChip.symbol(of: publication.kind))
         view?.displayPriority = .defaultHigh
@@ -322,9 +354,19 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
             touched(cluster, on: mapView)
             return
         }
+        if let zone = view.annotation as? UnifiedMapZoneAnnotation {
+            mapView.deselectAnnotation(zone, animated: false)
+            onTouch?(.zone(UnifiedMapPoint(latitude: zone.coordinate.latitude, longitude: zone.coordinate.longitude)))
+            return
+        }
         guard let publication = view.annotation as? UnifiedMapPublicationAnnotation else { return }
         mapView.deselectAnnotation(publication, animated: false)
         onTouch?(.publication(id: publication.publicationId))
+    }
+
+    /// Le nombre d'une zone, abrégé au-delà de 999 pour tenir dans l'épingle.
+    nonisolated static func countLabel(_ count: Int) -> String {
+        count < 1000 ? String(count) : "\(count / 1000)k+"
     }
 
     /// Une pastille s'écarte au zoom, sauf si ses épingles partagent un même point : elle rend alors la main, avec
