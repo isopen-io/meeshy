@@ -168,7 +168,7 @@ struct ProfileHighlightsRail: View {
         } else {
             ZStack {
                 tint.opacity(MeeshyOpacity.light)
-                Image(systemName: ProfileHighlightGlyph.systemImage(for: highlight.glyph))
+                Image(meeshySymbol: ProfileHighlightGlyph.systemImage(for: highlight.glyph))
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
                     .foregroundStyle(tint)
             }
@@ -182,7 +182,7 @@ nonisolated enum ProfileHighlightGlyph {
     static let fallback = "sparkles"
 
     private static let table: [String: String] = [
-        "map-pin": "mappin.and.ellipse", "buildings": "building.2", "film-strip": "film", "moon": "moon",
+        "map-pin": MeeshySymbol.pin, "buildings": "building.2", "film-strip": "film", "moon": "moon",
         "storefront": "storefront", "camera": "camera", "heart": "heart", "star": "star", "airplane": "airplane",
         "music-note": "music.note", "sun": "sun.max", "fork-knife": "fork.knife"
     ]

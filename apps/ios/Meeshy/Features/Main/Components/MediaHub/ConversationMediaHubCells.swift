@@ -88,7 +88,7 @@ struct MediaHubPlaceRow: View, Equatable {
     var body: some View {
         Button(action: openInMaps) {
             HStack(spacing: MeeshySpacing.md) {
-                Image(systemName: "mappin.circle.fill")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     .font(.title2)
                     .foregroundStyle(Color(hex: accentHex))
                     .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
@@ -128,7 +128,7 @@ struct MediaHubSegmentChip: View, Equatable {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: ConversationMediaHubCopy.icon(kind))
+            Image(meeshySymbol: ConversationMediaHubCopy.icon(kind))
                 .font(.caption.weight(.semibold))
                 .accessibilityHidden(true)
             Text(ConversationMediaHubCopy.kind(kind))
@@ -155,7 +155,7 @@ struct MediaHubStateView: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            Image(systemName: icon)
+            Image(meeshySymbol: icon)
                 .font(.largeTitle.weight(.light))
                 .foregroundStyle(isDark ? Color.white.opacity(MeeshyOpacity.medium) : MeeshyColors.indigo950.opacity(MeeshyOpacity.medium))
                 .accessibilityHidden(true)

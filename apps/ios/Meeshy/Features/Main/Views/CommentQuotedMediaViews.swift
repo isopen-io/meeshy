@@ -158,7 +158,7 @@ private struct CommentQuotedMediaThumbnail: View {
                         // taille figée y déborderait du carré au premier cran
                         // de Dynamic Type, et une taille relative ferait
                         // l'inverse — grossir sans que le carré suive.
-                        Image(systemName: citation.kind.symbolName)
+                        Image(meeshySymbol: citation.kind.symbolName)
                             .resizable()
                             .scaledToFit()
                             .frame(width: side * 0.42, height: side * 0.42)
