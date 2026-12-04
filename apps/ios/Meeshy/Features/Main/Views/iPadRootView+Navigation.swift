@@ -341,6 +341,8 @@ extension iPadRootView {
     }
 
     func handlePushNotificationTap(_ payload: NotificationPayload) {
+        if CircleSignalPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                    openConversation: { openConversation($0) }) { return }
         navigateFromNotification(RootView.NotificationNavContext(from: payload))
     }
 

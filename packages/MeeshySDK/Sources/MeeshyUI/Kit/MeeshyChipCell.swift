@@ -98,14 +98,14 @@ struct MeeshyChipFace<ID: Hashable & Sendable, ChipLabel: View>: View {
     private func content(ink: Color) -> some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             if let symbol = spec.chip.systemImage {
-                Image(systemName: symbol)
+                Image(meeshySymbol: symbol)
                     .font(MeeshyChipRecipe.font(size: spec.chip.isGlyphOnly ? MeeshyIconSize.md : MeeshyIconSize.sm, weight: .semibold))
                     .accessibilityHidden(true)
             }
             label(spec.chip, ink)
                 .font(MeeshyChipRecipe.font(size: fontSize, weight: .bold))
             if let symbol = spec.chip.trailing.systemImage {
-                Image(systemName: symbol)
+                Image(meeshySymbol: symbol)
                     .font(MeeshyChipRecipe.font(size: MeeshyIconSize.xs, weight: .semibold))
                     .accessibilityHidden(true)
             }

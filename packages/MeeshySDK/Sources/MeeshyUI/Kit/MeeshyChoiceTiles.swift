@@ -216,13 +216,13 @@ public struct MeeshyChoiceTile: View {
             Circle()
                 .fill(recipe.isSelected ? MeeshyColors.textPrimary(isDark: isDark) : accent.opacity(MeeshyOpacity.light))
                 .frame(width: 54, height: 54)
-                .overlay(Image(systemName: item.systemImage ?? "circle")
+                .overlay(Image(meeshySymbol: item.systemImage ?? "circle")
                     .font(MeeshyFont.relative(22))
                     .foregroundStyle(recipe.isSelected ? MeeshyColors.textPrimary(isDark: !isDark) : accent))
         case .option:
             if let image = item.systemImage {
                 Circle().fill(accent.opacity(MeeshyOpacity.light)).frame(width: 40, height: 40)
-                    .overlay(Image(systemName: image).foregroundStyle(accent))
+                    .overlay(Image(meeshySymbol: image).foregroundStyle(accent))
             }
         }
     }
@@ -230,7 +230,7 @@ public struct MeeshyChoiceTile: View {
     @ViewBuilder
     private func selectionMark(recipe: MeeshyChoiceTilesRecipe, accent: Color) -> some View {
         if isMultiple {
-            Image(systemName: recipe.isSelected ? "checkmark.circle.fill" : "circle")
+            Image(meeshySymbol: recipe.isSelected ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(recipe.isSelected ? accent : Color.secondary)
                 .padding(MeeshySpacing.sm)
         }

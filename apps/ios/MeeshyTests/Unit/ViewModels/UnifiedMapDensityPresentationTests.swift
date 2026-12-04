@@ -105,6 +105,19 @@ final class UnifiedMapDensityPresentationTests: XCTestCase {
         XCTAssertLessThanOrEqual(UnifiedMapDensityDiffusion.reachInCells, 1.5)
     }
 
+    func test_diffusion_holdsItsTintAcrossTheCore_soTheZoneReadsAsAPlace() {
+        let stops = UnifiedMapDensityDiffusion.stops(alpha: 1)
+        let core = stops.filter { $0.location <= 0.4 }
+
+        XCTAssertTrue(core.allSatisfy { $0.alpha >= 0.9 },
+                      "un cœur qui pâlit dès le centre ne laisse qu'un voile sans contour (retour porteur 2026-12-04)")
+    }
+
+    func test_diffusion_reach_staysCloseToTheCell_soZonesStaySeparate() {
+        XCTAssertLessThanOrEqual(UnifiedMapDensityDiffusion.reachInCells, 0.8,
+                                 "à presque une cellule, toutes les zones se fondent en une seule nappe")
+    }
+
     func test_diffusion_reach_scalesWithTheCell() {
         XCTAssertEqual(UnifiedMapDensityDiffusion.reachDegrees(cellDegrees: 0.1),
                        0.1 * UnifiedMapDensityDiffusion.reachInCells, accuracy: 0.000001)

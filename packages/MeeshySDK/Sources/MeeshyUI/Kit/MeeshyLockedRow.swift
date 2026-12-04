@@ -117,7 +117,7 @@ public struct MeeshyLockedRow: View {
         reading(recipe: recipe) {
             VStack(spacing: MeeshySpacing.sm) {
                 if let systemImage {
-                    Image(systemName: systemImage)
+                    Image(meeshySymbol: systemImage)
                         .meeshyScaledFont(recipe.thingGlyphSize)
                         .foregroundStyle(Color.secondary)
                 }

@@ -82,6 +82,10 @@ class SyncPillViewModelTest {
         val fall = object : SyncPillFallSource {
             override val announcements: Flow<SyncPillFallItem> = fallItems
         }
+        val unwellItems = MutableSharedFlow<SyncPillUnwellItem>(extraBufferCapacity = 8)
+        val unwell = object : SyncPillUnwellSource {
+            override val announcements: Flow<SyncPillUnwellItem> = unwellItems
+        }
     }
 
     @Before
@@ -103,6 +107,7 @@ class SyncPillViewModelTest {
             fallSource = f.fall,
             localTimeSource = f.localTime,
             sleepSource = f.sleep,
+            unwellSource = f.unwell,
         ) { testScheduler.currentTime }
         backgroundScope.launch { vm.uiState.collect { } }
         runCurrent()
@@ -198,6 +203,28 @@ class SyncPillViewModelTest {
         advanceTimeBy(6_001)
         runCurrent()
         assertThat(vm.uiState.value.rows).isEmpty()
+    }
+
+    @Test
+    fun `le malaise d'un Sang defile apres la chute, disparait et ne revient pas`() = runTest {
+        val f = Fakes()
+        val vm = viewModel(f)
+        f.phoneCallItems.emit(SyncPillPhoneCallItem("phone-call:u3:started:1", "u3", "Jacques est en appel"))
+        val unwell = SyncPillUnwellItem("unwell:u2:declared:1", "u2", "Awa ne se sent pas bien")
+        f.unwellItems.emit(unwell)
+        runCurrent()
+        assertThat(vm.uiState.value.rows.first().literalLabel).isEqualTo(unwell.label)
+        assertThat(vm.uiState.value.rows.first().glyph).isEqualTo(me.meeshy.sdk.model.syncpill.SyncPillGlyph.UNWELL)
+
+        val fall = SyncPillFallItem("fall:u4:detected:1", "u4", "Une chute a été détectée sur la montre de Sam")
+        f.fallItems.emit(fall)
+        runCurrent()
+        assertThat(vm.uiState.value.rows.map { it.literalLabel }.take(2)).containsExactly(fall.label, unwell.label).inOrder()
+
+        f.unwellItems.emit(unwell)
+        advanceTimeBy(6_001)
+        runCurrent()
+        assertThat(vm.uiState.value.rows.map { it.literalLabel }).doesNotContain(unwell.label)
     }
 
     @Test

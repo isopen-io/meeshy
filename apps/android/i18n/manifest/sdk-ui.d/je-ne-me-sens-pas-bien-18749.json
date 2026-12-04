@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "unwell_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_better",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_busy",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_duration",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_exclude",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_first",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_minor",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_never",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_stale",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_what",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_who",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_consent_withdraw",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_declare",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_own_since",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_pill",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_share_person",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_share_person_needs_consent",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_share_person_scope",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_since",
+          "status": "android-only"
+        },
+        {
+          "androidName": "unwell_someone",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

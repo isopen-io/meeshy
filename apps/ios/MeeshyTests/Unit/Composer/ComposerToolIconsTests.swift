@@ -37,7 +37,7 @@ final class ComposerToolIconsTests: XCTestCase {
         XCTAssertEqual(ComposerDocumentTool.emoji.symbolName, "face.smiling")
         XCTAssertEqual(ComposerDocumentTool.mention.symbolName, "at")
         XCTAssertEqual(ComposerDocumentTool.document.symbolName, "paperclip")
-        XCTAssertEqual(ComposerDocumentTool.place.symbolName, "mappin.and.ellipse")
+        XCTAssertEqual(ComposerDocumentTool.place.symbolName, "meeshy.pin")
         XCTAssertEqual(ComposerDocumentTool.microphone.symbolName, "mic")
     }
 

@@ -113,6 +113,17 @@ class PushTapDestinationTest {
     }
 
     @Test
+    fun `le signal neutre d un Sang ouvre sa fiche a defaut de conversation, sa levee rien`() {
+        assertThat(resolve(PushPayload(type = "circle_signal", userId = "u6")))
+            .isEqualTo(PushTapDestination.Profile("u6"))
+        assertThat(resolve(PushPayload(type = "circle_signal"))).isEqualTo(PushTapDestination.Notifications)
+        assertThat(resolve(PushPayload(type = "circle_signal_cleared", userId = "u6"))).isEqualTo(PushTapDestination.None)
+        assertThat(me.meeshy.sdk.model.unwell.UnwellContract.signalUserId(PushPayload(type = "circle_signal", userId = " u6 ")))
+            .isEqualTo("u6")
+        assertThat(me.meeshy.sdk.model.unwell.UnwellContract.signalUserId(PushPayload(type = "new_message", userId = "u6"))).isNull()
+    }
+
+    @Test
     fun `la question tout va bien ouvre l app sans autre destination`() {
         assertThat(resolve(PushPayload(type = "wellness_check", senderId = "me"))).isEqualTo(PushTapDestination.None)
     }

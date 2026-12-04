@@ -15,6 +15,9 @@
  *   (`RELATION_BLOOD_LOCKED_FEATURES`). Avant cet accord, un refus explicite déjà donné reste
  *   appliqué (décision par défaut B, #20367) : on ne présume pas d'accord depuis un refus.
  *
+ * Pour les features à garde LÉGALE (santé), le défaut se juge sur le LIEN RÉEL, sans le privilège
+ * d'équipe (G2, #18749) : un collègue sans lien n'est servi que par un accord stocké.
+ *
  * Le niveau effectif est celui de la LOI (équipe comprise, #16623) : un premier appel
  * le lit, un second juge avec le consentement résolu. La loi étant pure, l'appel
  * double ne coûte rien et garde UNE seule boucle de niveaux.
@@ -48,9 +51,24 @@ const unlockedByBundle = (params: { readonly feature: RelationFeature; readonly 
 
 /**
  * Les features dont l'ACCORD GLOBAL de l'émetteur est une garde LÉGALE (`legallyBlocked`), jamais une
- * coupure de confort : la chute (#18748) et le sommeil déduit (#18740, accord propre `User.sleepSharingConsentedAt`).
+ * coupure de confort : la chute (#18748), le sommeil déduit (#18740, accord propre `User.sleepSharingConsentedAt`)
+ * le malaise déclaré (#18749, accord propre `User.unwellAlertConsentedAt`) et mes pas du jour (#18750, accord
+ * propre `User.activitySharingConsentedAt`).
+ *
+ * Leur DÉFAUT se juge sur le LIEN RÉEL (`realLevel`), jamais sur le niveau d'équipe (#16623) : entre deux
+ * collègues sans lien, rien de la santé ne part sans un accord stocké (écart G2 de l'analyse de conformité
+ * du 2026-11-30, considérant 43 RGPD).
  */
-const LEGAL_GUARD_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.fall', 'device.sleep']);
+const LEGAL_GUARD_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.fall', 'device.sleep', 'health.unwell', 'health.activity']);
+
+/**
+ * Les features à garde légale dont le défaut ne vaut pas pour un émetteur mineur protégé (C7) : seul un
+ * accord stocké ouvre. Le malaise déclaré et mes pas du jour — la chute ne le porte pas encore (à trancher à part).
+ */
+const MINOR_STORED_ONLY_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.unwell', 'health.activity']);
+
+const defaultLevelOf = (params: { readonly feature: RelationFeature; readonly effectiveLevel: RelationLevel; readonly realLevel?: RelationLevel }): RelationLevel =>
+  LEGAL_GUARD_FEATURES.has(params.feature) ? params.realLevel ?? params.effectiveLevel : params.effectiveLevel;
 
 export const resolveEmitterConsent = (params: {
   readonly feature: RelationFeature;
@@ -69,15 +87,16 @@ export const resolveEmitterConsent = (params: {
   /** L'émetteur est mineur déclaré : les partages du rituel ne s'ouvrent que sur un accord stocké. */
   readonly emitterMinor?: boolean;
 }): Exclude<RelationConsent, 'unknown'> => {
-  // La chute (art. 9) et le sommeil déduit (art. 9 par inférence) exigent que l'appelant DISE leur garde légale : oubliée, elle ferme.
+  // La chute et le malaise (art. 9) et le sommeil déduit (art. 9 par inférence) exigent que l'appelant DISE leur garde légale : oubliée, elle ferme.
   if (params.legallyBlocked === true || (LEGAL_GUARD_FEATURES.has(params.feature) && params.legallyBlocked !== false)) return 'refused';
   const bundleOnly = RELATION_BUNDLE_ONLY_FEATURES.has(params.feature);
   if (bundleOnly && (params.emitterMinor === true || params.bloodBundleAccepted !== true)) return params.stored === true && params.globallyDisabled !== true ? 'granted' : 'refused';
   if (unlockedByBundle(params)) return 'granted';
   if (params.globallyDisabled === true || params.stored === false) return 'refused';
   if (params.stored === true) return 'granted';
+  if (params.emitterMinor === true && MINOR_STORED_ONLY_FEATURES.has(params.feature)) return 'refused';
   const floor = RELATION_LEVEL_DEFAULT_ON[params.feature];
-  return floor !== undefined && relationLevelIfAtLeast(params.effectiveLevel, floor) !== null ? 'granted' : 'refused';
+  return floor !== undefined && relationLevelIfAtLeast(defaultLevelOf(params), floor) !== null ? 'granted' : 'refused';
 };
 
 /**

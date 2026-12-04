@@ -48,6 +48,8 @@ public object NotificationTypeToggle {
         "wellness_check", "inactivity_alert",
         // L'alerte de sécurité de la chute détectée (#18748) et sa levée : même nature, aucun interrupteur par type.
         "safety_alert", "safety_alert_cleared",
+        // Le signal NEUTRE « {nom} a besoin de toi » (#18749, « je ne me sens pas bien ») et sa levée : même nature.
+        "circle_signal", "circle_signal_cleared",
     )
 
     private val GROUPS: List<ToggleGroup> = listOf(

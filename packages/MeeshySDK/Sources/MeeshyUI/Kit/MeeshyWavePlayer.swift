@@ -108,7 +108,7 @@ public struct MeeshyWavePlayer<Trailing: View>: View {
                                tone: glassTone)
         } else {
             Button(action: onToggle) {
-                Image(systemName: recipe.glyph)
+                Image(meeshySymbol: recipe.glyph)
                     .font(MeeshyWavePlayerRecipe.glyphFont(size: recipe.glyphSize))
                     .foregroundStyle(MeeshyColors.indigo950)
                     .frame(width: diameter, height: diameter)
