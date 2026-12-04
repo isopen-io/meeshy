@@ -2,7 +2,6 @@ package me.meeshy.app.feed
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.Badge
@@ -26,6 +25,7 @@ import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.CollapsibleHeaderDefaults
 import me.meeshy.ui.component.chrome.ScrollMotionVisibility
+import me.meeshy.ui.icons.MeeshyIcons
 
 /**
  * The Feed's collapsible top bar — a gradient "Feed" title that shrinks as the
@@ -103,7 +103,7 @@ internal fun FeedHeader(
                     enabled = actionsVisible,
                 )
                 FeedHeaderAction.MAP -> CollapsibleHeaderActionButton(
-                    icon = Icons.Filled.Map,
+                    icon = MeeshyIcons.Location, // le pin 📍 (iOS `mappin.and.ellipse`), et non plus le plan replié
                     contentDescription = stringResource(R.string.feed_header_map),
                     onClick = onOpenNearby,
                     enabled = actionsVisible,

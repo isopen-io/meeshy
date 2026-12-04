@@ -9,16 +9,19 @@ private func filledCircleGlyph(_ level: RelationLevel) -> String {
     level == .public ? VitrineSeenAsCopy.glyph(of: level) : VitrineSeenAsCopy.glyph(of: level) + ".fill"
 }
 
-/// « 🔥 Proche ▾ » sous le nom de l'autre : le cercle COMMUN (le plus bas des deux accords), en bouton accent du kit
-/// (K40), qui ouvre « Notre cercle ». Rien tant qu'aucun lien d'au moins Connaissance n'est servi : la pilule n'invente
-/// aucun niveau. Cache d'abord : le même store que « Mes cercles » la peint avant le réseau.
+/// « 🔥 Proche » sous le nom de l'autre : le cercle COMMUN (le plus bas des deux accords), en pastille du kit (K41).
+/// Rien tant qu'aucun lien d'au moins Connaissance n'est servi : la pilule n'invente aucun niveau. Cache d'abord : le
+/// même store que « Mes cercles » la peint avant le réseau.
+///
+/// Elle DIT le cercle, elle n'ouvre plus rien : « Notre cercle » s'ouvre au toucher de la pastille de
+/// cercle de l'avatar, juste au-dessus (`OurCircleChipPresenter`), et depuis la rangée « Notre cercle » de la face
+/// Actions. Deux boutons voisins pour la même feuille faisaient une action en double sur l'en-tête.
 struct ProfileRelationPillView: View {
     @StateObject private var viewModel: ProfileCircleViewModel
     let displayName: String
     /// Le lien montré, publié à la fiche depuis l'en-tête — toujours monté, quelle que soit la face lue (#18857) : la
     /// Vitrine sait dès le cache qu'écrire n'est plus une demande.
     @Binding var standing: ProfileRelationStanding
-    @State private var showsOurCircle = false
     /// L'accent de la fiche ouverte (#19674) : la pilule et « Notre cercle » prennent la couleur de la personne, comme
     /// la planche `Autre-Cercle` ; hors d'une fiche, la couleur du cercle.
     @Environment(\.meeshyProfileAccent) private var profileAccent
@@ -32,27 +35,23 @@ struct ProfileRelationPillView: View {
     var body: some View {
         Group {
             if let level = viewModel.shownLevel {
-                MeeshyButton(
-                    CircleLevelNames.title(of: level),
-                    systemImage: filledCircleGlyph(level),
+                MeeshyBadge(
+                    .label(CircleLevelNames.title(of: level)),
+                    leading: .systemImage(filledCircleGlyph(level)),
+                    surface: .solid,
                     kind: .accent,
-                    size: .s44,
                     tint: OurCircleTint.person(profileAccent, level: level),
-                    action: { showsOurCircle = true },
-                    trailing: { Image(systemName: "chevron.down") }
+                    size: .s28
                 )
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel([OurCircleCopy.scaleLabel, CircleLevelNames.title(of: level)].joined(separator: ", "))
-                .transition(.opacity)
+                .accessibilityIdentifier("profile.header.circle")
+                .meeshyPopTransition(anchor: .leading)
             }
         }
         .meeshyMotion(.morph, value: viewModel.shownLevel)
         .task(id: viewModel.userId) { await viewModel.load() }
         .adaptiveOnChange(of: viewModel.standing, initial: true) { _, read in standing = read }
-        .sheet(isPresented: $showsOurCircle) {
-            OurCircleSheet(viewModel: viewModel, displayName: displayName, accentHex: profileAccent)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        }
     }
 }
 
