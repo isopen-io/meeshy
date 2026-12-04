@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 913,
+  "routeCount": 920,
   "routes": [
     {
       "method": "DELETE",
@@ -617,6 +617,20 @@
       "method": "DELETE",
       "path": "/api/v1/me/delete-account",
       "module": "deleteAccountRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/me/health/unwell",
+      "module": "healthUnwellMeRoutes",
       "mountPrefix": "/api/v1/me",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
@@ -4465,6 +4479,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/health/unwell/settings",
+      "module": "healthUnwellMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/me/location/blood-settings",
       "module": "locationSettingsReadMeRoutes",
       "mountPrefix": "/api/v1/me",
@@ -5998,6 +6026,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/relations/:userId/unwell/settings",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/relations/battery",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
@@ -6181,6 +6223,20 @@
     {
       "method": "GET",
       "path": "/api/v1/relations/summary",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/relations/unwell",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
       "securityLevel": "inconnu",
@@ -10492,6 +10548,20 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/me/health/unwell",
+      "module": "healthUnwellMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/me/live-activity-tokens",
       "module": "liveActivityTokensMeRoutes",
       "mountPrefix": "/api/v1/me",
@@ -12378,6 +12448,20 @@
     },
     {
       "method": "PUT",
+      "path": "/api/v1/me/health/unwell/settings",
+      "module": "healthUnwellMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "PUT",
       "path": "/api/v1/me/location/blood-settings",
       "module": "bloodLocationMeRoutes",
       "mountPrefix": "/api/v1/me",
@@ -12799,6 +12883,20 @@
     {
       "method": "PUT",
       "path": "/api/v1/relations/:userId/sleep/settings",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/relations/:userId/unwell/settings",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
       "securityLevel": "inconnu",

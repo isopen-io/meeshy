@@ -30,6 +30,7 @@ public object ApiRoutesRelations {
     public const val BY_USER_ID_RITUAL: String = "relations/{userId}/ritual"
     public const val BY_USER_ID_SETTINGS: String = "relations/{userId}/settings"
     public const val BY_USER_ID_SLEEP_SETTINGS: String = "relations/{userId}/sleep/settings"
+    public const val BY_USER_ID_UNWELL_SETTINGS: String = "relations/{userId}/unwell/settings"
     public const val CONFIG: String = "relations/config"
     public const val DISTANCES: String = "relations/distances"
     public const val FALLS: String = "relations/falls"
@@ -44,4 +45,5 @@ public object ApiRoutesRelations {
     public const val ROOT: String = "relations"
     public const val SLEEP: String = "relations/sleep"
     public const val SUMMARY: String = "relations/summary"
+    public const val UNWELL: String = "relations/unwell"
 }

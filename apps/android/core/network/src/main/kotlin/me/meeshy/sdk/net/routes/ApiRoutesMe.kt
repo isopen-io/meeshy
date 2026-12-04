@@ -70,6 +70,8 @@ public object ApiRoutesMe {
     public const val HEALTH_FALL: String = "me/health/fall"
     public const val HEALTH_FALL_OK: String = "me/health/fall/ok"
     public const val HEALTH_FALL_SETTINGS: String = "me/health/fall/settings"
+    public const val HEALTH_UNWELL: String = "me/health/unwell"
+    public const val HEALTH_UNWELL_SETTINGS: String = "me/health/unwell/settings"
     public const val LOCATION_BLOOD: String = "me/location/blood"
     public const val LOCATION_BLOOD_SETTINGS: String = "me/location/blood-settings"
     public const val LOCATION_CONSULTATIONS: String = "me/location/consultations"

@@ -38,7 +38,7 @@ describe('B1 — qui perd l\'accès perd la bannière', () => {
   });
 
   it('la perte du rôle d\'équipe remplace la bannière du collègue', async () => {
-    const m = monde({ role: 'ANALYST' });
+    const m = monde({ role: 'ANALYST', accordsStockes: [ADMIN] });
     await m.rapporter();
     m.changerRole(ADMIN, 'USER');
     await reconcileFallOfAccount(m.deps, ADMIN);

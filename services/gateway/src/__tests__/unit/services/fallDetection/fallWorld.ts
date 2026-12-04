@@ -32,7 +32,7 @@ const LIENS: readonly CircleLink[] = [
 const ROLE: Readonly<Record<string, string>> = { [ANALYSTE]: 'ANALYST', [ADMIN]: 'ADMIN' };
 export const ACCORD = new Date('2026-11-19T09:00:00.000Z');
 
-export function monde(options: { readonly role?: string; readonly consenti?: boolean; readonly version?: string } = {}) {
+export function monde(options: { readonly role?: string; readonly consenti?: boolean; readonly version?: string; readonly accordsStockes?: readonly string[] } = {}) {
   const world = messagingWorld({
     links: LIENS,
     users: [PERSONNE, SANG, SANG_REFUSE, PROCHE, BLOQUEUR, ANALYSTE, ADMIN].map((id) => ({
@@ -43,7 +43,11 @@ export function monde(options: { readonly role?: string; readonly consenti?: boo
       ...(id === PERSONNE && options.consenti !== false ? { fallAlertConsentedAt: ACCORD, fallAlertConsentVersion: options.version ?? FALL_CONSENT_VERSION } : {}),
     })),
   });
-  const settings = table([{ ownerId: PERSONNE, otherId: SANG_REFUSE, fallShared: false }, { ownerId: PERSONNE, otherId: PROCHE, fallShared: true }]);
+  const settings = table([
+    { ownerId: PERSONNE, otherId: SANG_REFUSE, fallShared: false },
+    { ownerId: PERSONNE, otherId: PROCHE, fallShared: true },
+    ...(options.accordsStockes ?? []).map((otherId) => ({ ownerId: PERSONNE, otherId, fallShared: true })),
+  ]);
   const emissions: Emission[] = [];
   const pushes: FallPush[] = [];
   const cache = batteryCacheInMemory();

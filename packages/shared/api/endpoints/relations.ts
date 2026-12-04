@@ -66,6 +66,9 @@ export const byUserIdSettings = (userId: string): string => `/api/v1/relations/$
 /** GET · PUT /api/v1/relations/:userId/sleep/settings */
 export const byUserIdSleepSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/sleep/settings`;
 
+/** GET · PUT /api/v1/relations/:userId/unwell/settings */
+export const byUserIdUnwellSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/unwell/settings`;
+
 /** GET /api/v1/relations/config */
 export const config = '/api/v1/relations/config';
 
@@ -107,3 +110,6 @@ export const sleep = '/api/v1/relations/sleep';
 
 /** GET /api/v1/relations/summary */
 export const summary = '/api/v1/relations/summary';
+
+/** GET /api/v1/relations/unwell */
+export const unwell = '/api/v1/relations/unwell';

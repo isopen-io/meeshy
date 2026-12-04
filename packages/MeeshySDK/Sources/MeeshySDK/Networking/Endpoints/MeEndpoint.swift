@@ -70,6 +70,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case healthFall
     case healthFallOk
     case healthFallSettings
+    case healthUnwell
+    case healthUnwellSettings
     case liveActivityTokens
     case locationBlood
     case locationBloodSettings
@@ -163,6 +165,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .healthFall: return "/api/v1/me/health/fall"
         case .healthFallOk: return "/api/v1/me/health/fall/ok"
         case .healthFallSettings: return "/api/v1/me/health/fall/settings"
+        case .healthUnwell: return "/api/v1/me/health/unwell"
+        case .healthUnwellSettings: return "/api/v1/me/health/unwell/settings"
         case .liveActivityTokens: return "/api/v1/me/live-activity-tokens"
         case .locationBlood: return "/api/v1/me/location/blood"
         case .locationBloodSettings: return "/api/v1/me/location/blood-settings"

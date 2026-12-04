@@ -53,6 +53,7 @@ export const RELATION_FEATURES = [
   'device.localTime',
   'device.sleep',
   'device.motion',
+  'health.unwell',
   'acquaintance.auto',
 ] as const;
 
@@ -99,6 +100,7 @@ export const RELATION_FEATURE_MIN_LEVEL: Readonly<Record<RelationFeature, Relati
   'device.localTime': 'FRIEND',
   'device.sleep': 'CLOSE',
   'device.motion': 'BLOOD',
+  'health.unwell': 'BLOOD',
   'acquaintance.auto': 'PUBLIC',
 };
 
@@ -175,6 +177,7 @@ export const RELATION_EMITTER_CONSENT_FEATURES: ReadonlySet<RelationFeature> = n
   'health.fall',
   'device.sleep',
   'device.motion',
+  'health.unwell',
 ]);
 
 /**
@@ -191,6 +194,10 @@ export const RELATION_EMITTER_CONSENT_FEATURES: ReadonlySet<RelationFeature> = n
  * santé (art. 9 par inférence, analyse de conformité du 2026-11-30) ; seul un accord stocké de la paire,
  * sous l'accord GLOBAL propre de l'émetteur, l'ouvre — au Proche comme au Sang, en attendant le porteur.
  *
+ * Le malaise déclaré (`health.unwell`, #18749) y figure au Sang, mais seulement SOUS son accord global
+ * propre (garde légale, art. 9) : le défaut se juge alors sur le LIEN RÉEL — un collègue de l'équipe sans
+ * lien n'est servi que par un accord stocké (G2) —, et pas pour un émetteur mineur protégé (C7).
+ *
  * Écrite en LITTÉRAL : les miroirs Swift et Kotlin relisent cette table dans ce fichier.
  */
 export const RELATION_LEVEL_DEFAULT_ON: Readonly<Partial<Record<RelationFeature, RelationLevel>>> = {
@@ -205,6 +212,7 @@ export const RELATION_LEVEL_DEFAULT_ON: Readonly<Partial<Record<RelationFeature,
   'safety.inactivity': 'BLOOD',
   'device.call': 'BLOOD',
   'health.fall': 'BLOOD',
+  'health.unwell': 'BLOOD',
 };
 
 /**
@@ -241,6 +249,9 @@ export const RELATION_BUNDLE_ONLY_FEATURES: ReadonlySet<RelationFeature> = new S
  * Le mode de déplacement (`device.motion`, #18742) n'y figure PAS non plus : seul un accord stocké par
  * personne l'ouvre, au Sang, et il se retire pour une personne comme pour tous. Son entrée au pacte
  * (défaut actif + verrou) changerait `BLOOD_BUNDLE_VERSION` et attend une décision du porteur.
+ *
+ * Le malaise déclaré (`health.unwell`, #18749) n'y figure PAS : servi par défaut au Sang sous l'accord
+ * global, il se retire pour UN Sang sans rien rétrograder (analyse de conformité du 2026-11-30, § 3.1).
  */
 export const RELATION_BLOOD_LOCKED_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>([
   'bring',
@@ -281,6 +292,7 @@ export const RELATION_CONSENT_FEATURES: ReadonlySet<RelationFeature> = new Set<R
   'health.fall',
   'device.sleep',
   'device.motion',
+  'health.unwell',
 ]);
 
 /** Actions adressées à UNE AUTRE personne : elles n'ont aucun sens envers soi-même. */

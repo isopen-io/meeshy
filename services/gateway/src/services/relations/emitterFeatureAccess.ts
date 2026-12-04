@@ -1,6 +1,6 @@
 /**
  * QUI REÇOIT un état d'appareil de qui — la loi commune du téléphone injoignable (#18737), de
- * l'alerte d'inactivité (#18738), d'« en appel » (#18753), du mode de déplacement (#18742), de la chute détectée (#18748) et du sommeil déduit (#18740), sur le modèle de la batterie (`battery/batteryAccess.ts`) :
+ * l'alerte d'inactivité (#18738), d'« en appel » (#18753), du mode de déplacement (#18742), de la chute détectée (#18748), du sommeil déduit (#18740) et du malaise déclaré (#18749), sur le modèle de la batterie (`battery/batteryAccess.ts`) :
  * la loi par `pairAccessAmong` (niveau, blocage, équipe #16623), le consentement tri-état de
  * l'émetteur résolu par `resolveEmitterConsent`, sa coupure globale, et un compte désactivé ou
  * supprimé qui n'émet ni ne reçoit.
@@ -37,7 +37,8 @@ export type EmitterFeature =
   | { readonly feature: 'device.call'; readonly disabledColumn: 'callSharingDisabledAt' }
   | { readonly feature: 'device.motion'; readonly disabledColumn: 'motionSharingDisabledAt' }
   | { readonly feature: 'health.fall'; readonly emitterSwitch: EmitterSwitch }
-  | { readonly feature: 'device.sleep'; readonly emitterSwitch: EmitterSwitch };
+  | { readonly feature: 'device.sleep'; readonly emitterSwitch: EmitterSwitch }
+  | { readonly feature: 'health.unwell'; readonly emitterSwitch: EmitterSwitch };
 
 const globalSwitchOf = (spec: EmitterFeature): EmitterSwitch =>
   'emitterSwitch' in spec
