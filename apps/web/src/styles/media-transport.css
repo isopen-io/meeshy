@@ -55,6 +55,31 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
 }
 
+.media-transport-scrub {
+  position: absolute;
+  bottom: 100%;
+  margin-bottom: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  color: var(--color-on-media);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50% 0;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--motion-reduced-duration) var(--motion-reduced),
+    transform var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+.media-transport-scrub[data-shown='true'] {
+  opacity: 1;
+  transform: none;
+}
+
 /**
  * LE PLAY/PAUSE AU CENTRE DU MÉDIA — `cadreCenterPlayPause` : 64 de diamètre,
  * rendu plus transparent (55 %) pour ne pas cacher ce qu'on regarde
@@ -194,6 +219,7 @@
 @media (prefers-reduced-motion: reduce) {
   .media-transport-fill,
   .media-transport-thumb,
+  .media-transport-scrub,
   .media-viewer-center-toggle {
     transition: none;
   }

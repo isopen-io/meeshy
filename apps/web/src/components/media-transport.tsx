@@ -11,6 +11,7 @@ import '@/styles/media-transport.css';
 
 import { GlyphSvg } from './glyph';
 import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { ViewerActionButton } from './viewer-chrome';
 import { ViewerMenu } from './viewer-chrome-menu';
 
@@ -34,6 +35,10 @@ export type MediaTransportProps = {
  * forme que `VideoTransportControls.seekBar` a prise après le retour porteur du
  * 2026-09-13 (« on voit le recul sur les frames ») et que la directive « les
  * gestes de glissement sont progressifs et annulables » exige.
+ *
+ * LE DOIGT LIT OÙ IL EST (#21530) : tant qu'il parcourt, la position se dit
+ * dans une bulle de verre au-dessus de la pastille — en pause, la ligne
+ * d'informations ne montre que la durée totale, et le pouce la couvre.
  */
 export function MediaTransport({ playback, language }: MediaTransportProps) {
   const [scrubFraction, setScrubFraction] = useState<number | null>(null);
@@ -113,6 +118,16 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
       >
         <span className="media-transport-rail" aria-hidden />
         <span className="media-transport-fill" style={{ transform: `scaleX(${fraction})` }} aria-hidden />
+        <MeeshyGlass
+          as="span"
+          data-media-transport-scrub=""
+          data-shown={scrubFraction === null ? 'false' : 'true'}
+          aria-hidden="true"
+          className="media-transport-scrub"
+          style={{ left: `clamp(1.75rem, ${fraction * 100}%, calc(100% - 1.75rem))` }}
+        >
+          {scrubFraction === null ? '' : elapsedLabel}
+        </MeeshyGlass>
         <span
           className="media-transport-thumb"
           style={{ left: `${fraction * 100}%`, ...({ '--media-transport-progress': fraction } as CSSProperties) }}

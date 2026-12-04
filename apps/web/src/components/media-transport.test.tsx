@@ -154,6 +154,33 @@ describe('MediaTransport — le curseur de lecture', () => {
     expect(video.currentTime).toBe(45);
   });
 
+  test('en pause, le doigt qui parcourt lit sa position dans une bulle de verre ; le relâcher la vide (#21530)', async () => {
+    const { body, video } = mount();
+    await loadMetadata(video, 60);
+    const track = trackAt(body, 100, 100);
+    const bubble = (): HTMLElement => body.querySelector<HTMLElement>('[data-media-transport-scrub]')!;
+    expect(bubble().getAttribute('data-shown')).toBe('false');
+    expect(bubble().getAttribute('aria-hidden')).toBe('true');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointerdown', 150));
+    });
+    expect(bubble().getAttribute('data-shown')).toBe('true');
+    expect(bubble().textContent).toBe('0:30');
+    expect(bubble().className).toContain('glass');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointermove', 175));
+    });
+    expect(bubble().textContent).toBe('0:45');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointerup', 175));
+    });
+    expect(bubble().getAttribute('data-shown')).toBe('false');
+    expect(bubble().textContent).toBe('');
+  });
+
   test('un survol sans doigt posé ne déplace rien', async () => {
     const { body, video } = mount();
     await loadMetadata(video, 60);

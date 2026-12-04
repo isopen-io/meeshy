@@ -27,6 +27,7 @@ import {
   type StagePresentation,
   type ViewerZoom,
 } from '@/lib/view/media-stage';
+import { useShortStage } from '@/lib/view/short-stage';
 import { PROTECTED_ATTACHMENT_KEY, kindOf } from '@/lib/view/message';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -474,6 +475,7 @@ export default function MediaViewer({
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   const [infoSlot, setInfoSlot] = useState<HTMLElement | null>(null);
   const [notice, announce] = useNotice();
+  const shortStage = useShortStage();
   const language = currentInterfaceLanguage();
 
   const current = items[index];
@@ -706,9 +708,11 @@ export default function MediaViewer({
 
   const identity = carrierIdentity(currentCarrier);
   const footer = carrierFooter({ carrier: currentCarrier, ...(currentSceneEntry !== undefined ? { sceneEntry: currentSceneEntry } : {}) });
-  /* Répondre, Réagir, Transférer, Enregistrer, Créer, Imager : tout vit dans le rail (#12424, #16333). */
+  /* Répondre, Réagir, Transférer, Enregistrer, Créer, Imager : tout vit dans le rail (#12424, #16333), UNE fois
+     (#21530). Sur un plateau court, la colonne flottante replie Créer, Imager et Enregistrer derrière « … ». */
   const railOffered = page !== null && (page.offers.reply || page.offers.react || page.offers.compose || page.offers.share || page.offers.save || page.imager !== undefined);
-  const menuOffered = page !== null && (page.offers.save || (page.offers.share && page.share !== undefined) || page.imager !== undefined);
+  const folded = shortStage && currentSceneEntry === undefined && !audioPage;
+  const menuOffered = folded && page !== null && (page.offers.save || page.offers.compose || page.imager !== undefined);
   /* UNE VIDÉO QUI SE LIT (#9577) — sa page pose, par portail, le muet et « ⋯ »
      dans la colonne d'actions et la durée dans la ligne d'informations. Une
      scène n'a ni cotes ni poids ; une pièce masquée ne se lit pas. */
@@ -727,6 +731,7 @@ export default function MediaViewer({
               onClose={onClose}
               announce={announce}
               hidden={chromeHidden}
+              folded={folded}
               onOverlayChange={overlayChange('rail', current.id)}
             />
           </Suspense>
@@ -760,7 +765,7 @@ export default function MediaViewer({
       {...(accent === undefined ? {} : { style: { '--accent': accent } as CSSProperties })}
     >
       {/* Barre haute — le chrome COMMUN des plein écrans (#8879) : l'auteur et
-          l'heure, « … » (Enregistrer et Transférer y vivent, #12424), puis la croix EN FIN de
+          l'heure, « … » sur un plateau court seulement (ce que le rail a replié, #21530), puis la croix EN FIN de
           rangée. Dans le COULOIR noir au-dessus du plateau ; sa hauteur
           (`safe-top + 56`) est exactement `topCorridorHeight`. Elle cède au
           plein cadre ET au zoom (#8644) : inerte, donc intouchable autant
@@ -940,6 +945,7 @@ export default function MediaViewer({
           <div
             data-viewer-stage-rail=""
             data-viewer-rail-slot=""
+            {...(folded ? { 'data-viewer-short': '' } : {})}
             data-chrome-yields={floatingRail['data-chrome-yields']}
             inert={floatingRail.inert}
             className="media-viewer-stage-rail viewer-chrome pointer-events-none"
