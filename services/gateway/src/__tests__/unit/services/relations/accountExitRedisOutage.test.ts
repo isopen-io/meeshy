@@ -19,7 +19,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { sharedFormerEmitters } from '../../../../services/battery/batteryAccess';
 import { pendingBatteryExits, replayBatteryExits, stopBatteryExitReplay } from '../../../../services/battery/batteryExitReplay';
-import { reconcileBatteryOfAccount, type BatteryReaderContext, type BatteryRelayDeps } from '../../../../services/battery/batteryRelay';
+import { forgetBatteryOf, reconcileBatteryOfAccount, type BatteryReaderContext, type BatteryRelayDeps } from '../../../../services/battery/batteryRelay';
 import { readBatteryRecord, storeBatteryRecord, type BatteryCache, type BatteryRecord } from '../../../../services/battery/batteryStore';
 import { ADULT_BIRTH, circleLink, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { relationStore } from '../../../helpers/user-relation-store';
@@ -48,11 +48,13 @@ function redisPartage() {
 
 type Redis = ReturnType<typeof redisPartage>;
 
-/** Le cache d'UNE passerelle : Redis d'abord, sa mémoire en repli ; `getStrict` lève pendant la panne. */
+/**
+ * Le cache d'UNE passerelle : Redis d'abord, sa mémoire en repli ; `getStrict` lève pendant la panne, et les ENSEMBLES
+ * (client Redis natif en production) aussi.
+ */
 function passerelle(redis: Redis): BatteryCache {
   const memoire = new Map<string, string>();
-  const ensembles = new Map<string, Set<string>>();
-  const ici = () => (redis.down ? { entries: memoire, sets: ensembles } : redis);
+  const ici = () => (redis.down ? { entries: memoire } : redis);
   return {
     get: async (key) => ici().entries.get(key) ?? null,
     getStrict: async (key) => {
@@ -67,9 +69,18 @@ function passerelle(redis: Redis): BatteryCache {
       entries.set(key, value);
       return true;
     },
-    addMember: async (key, member) => void ici().sets.set(key, new Set([...(ici().sets.get(key) ?? []), member])),
-    removeMember: async (key, member) => void ici().sets.get(key)?.delete(member),
-    members: async (key) => [...(ici().sets.get(key) ?? [])],
+    addMember: async (key, member) => {
+      if (redis.down) throw new Error('redis down');
+      redis.sets.set(key, new Set([...(redis.sets.get(key) ?? []), member]));
+    },
+    removeMember: async (key, member) => {
+      if (redis.down) throw new Error('redis down');
+      redis.sets.get(key)?.delete(member);
+    },
+    members: async (key) => {
+      if (redis.down) throw new Error('redis down');
+      return [...(redis.sets.get(key) ?? [])];
+    },
   };
 }
 
@@ -176,7 +187,58 @@ describe('une sortie traitée pendant une panne Redis est rejouée au retour de 
   });
 });
 
+describe('un départ définitif pendant la panne (#21097, audit)', () => {
+  it('l\'oubli se rejoue APRÈS la réconciliation : les lecteurs reçoivent l\'effacement, puis l\'épisode quitte Redis', async () => {
+    const m = monde();
+    const a = m.depsDe(passerelle(m.redis));
+    await storeBatteryRecord(a.cache, PARTANT, servi([LECTEUR]));
+    m.redis.sets.set('battery:watched', new Set([PARTANT]));
+
+    m.redis.down = true;
+    m.partir();
+    await reconcileBatteryOfAccount(a, PARTANT, { formerEmitters: sharedFormerEmitters(a.prisma as never, PARTANT) });
+    await forgetBatteryOf(a, PARTANT).catch(() => undefined);
+    await m.purgerLesLiens();
+    m.redis.down = false;
+    await replayBatteryExits();
+
+    expect(await m.enRedis(PARTANT)).toBeNull();
+    expect([...(m.redis.sets.get('battery:watched') ?? [])]).toEqual([]);
+    expect(m.vers(LECTEUR)).toContain(SERVER_EVENTS.BATTERY_CLEARED);
+    expect(pendingBatteryExits()).toEqual([]);
+  });
+
+  it('une erreur de la base pendant la panne n\'empêche pas la mise en file', async () => {
+    const m = monde();
+    const a = m.depsDe(passerelle(m.redis));
+    m.redis.down = true;
+    m.partir();
+
+    await expect(reconcileBatteryOfAccount(a, PARTANT, { formerEmitters: async () => Promise.reject(new Error('mongo')) })).rejects.toThrow('mongo');
+
+    expect(pendingBatteryExits()).toEqual([PARTANT]);
+  });
+});
+
 describe('un verrou d\'émetteur resté pris pendant le volet lecteur demande un rejeu (#21097)', () => {
+  it('un verrou tenu par un processus mort au-delà du rejeu immédiat met la sortie en file, soldée une fois le verrou expiré', async () => {
+    const m = monde();
+    const cache = passerelle(m.redis);
+    const a = m.depsDe(cache);
+    await storeBatteryRecord(cache, SERVANT, servi([PARTANT]));
+    m.redis.entries.set(verrouDe(SERVANT), 'processus-mort');
+
+    m.partir();
+    await reconcileBatteryOfAccount(a, PARTANT, { formerEmitters: sharedFormerEmitters(a.prisma as never, PARTANT) });
+
+    expect((await m.enRedis(SERVANT))?.servedTo).toEqual([PARTANT]);
+    expect(pendingBatteryExits()).toEqual([PARTANT]);
+    m.redis.entries.delete(verrouDe(SERVANT));
+    await replayBatteryExits();
+    expect((await m.enRedis(SERVANT))?.servedTo).toEqual([]);
+    expect(pendingBatteryExits()).toEqual([]);
+  }, 10_000);
+
   it('le registre est réécrit sous le verrou une fois celui-ci relâché, sans attendre un autre pas', async () => {
     const m = monde();
     const cache = passerelle(m.redis);

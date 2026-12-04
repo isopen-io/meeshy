@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, it, expect } from '@jest/globals';
 import { BATTERY_CONFIG } from '@meeshy/shared/types/battery';
-import { noteBatteryExitToReplay, pendingBatteryExits, replayBatteryExits, stopBatteryExitReplay } from '../../../../services/battery/batteryExitReplay';
+import { extendBatteryExitReplay, noteBatteryExitToReplay, pendingBatteryExits, replayBatteryExits, stopBatteryExitReplay } from '../../../../services/battery/batteryExitReplay';
 
 const sortie = (userId: string, overrides: { reachable?: () => Promise<boolean>; replay?: () => Promise<void> } = {}) => ({
   userId,
@@ -41,6 +41,38 @@ describe('la file des sorties à rejouer (#21097)', () => {
     noteBatteryExitToReplay(sortie('a', { reachable: async () => false }), t0);
     noteBatteryExitToReplay(sortie('a', { reachable: async () => false }), t0 + BATTERY_CONFIG.stateTtlSeconds * 1000 + 1);
 
+    expect(pendingBatteryExits()).toEqual([]);
+  });
+
+  it('une sortie restée en file au-delà de la durée de vie n\'est plus rejouée, même si Redis n\'a jamais répondu', async () => {
+    const t0 = Date.parse('2026-12-04T13:00:00.000Z');
+    let rejouee = false;
+    noteBatteryExitToReplay(sortie('a', { replay: async () => void (rejouee = true) }), t0);
+
+    await replayBatteryExits(() => t0 + BATTERY_CONFIG.stateTtlSeconds * 1000 + 1);
+
+    expect(rejouee).toBe(false);
+    expect(pendingBatteryExits()).toEqual([]);
+  });
+
+  it('deux passes concurrentes ne rejouent la même sortie qu\'une fois', async () => {
+    let rejeux = 0;
+    noteBatteryExitToReplay(sortie('a', { replay: async () => new Promise<void>((resolve) => setTimeout(() => resolve(void (rejeux += 1)), 20)) }));
+
+    await Promise.all([replayBatteryExits(), replayBatteryExits()]);
+
+    expect(rejeux).toBe(1);
+  });
+
+  it('une étape ajoutée part APRÈS ce qui attendait déjà pour ce compte', async () => {
+    const ordre: string[] = [];
+    noteBatteryExitToReplay(sortie('a', { replay: async () => void ordre.push('réconcilier') }));
+    noteBatteryExitToReplay(sortie('b'));
+    extendBatteryExitReplay(sortie('a', { replay: async () => void ordre.push('oublier') }));
+
+    await replayBatteryExits();
+
+    expect(ordre).toEqual(['réconcilier', 'oublier']);
     expect(pendingBatteryExits()).toEqual([]);
   });
 
