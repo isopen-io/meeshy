@@ -80,6 +80,11 @@ public final class SharedAVPlayerManager: ObservableObject {
 
     public var attachmentId: String?
 
+    /// Les plein écrans qui présentent un média, par URL. Déclarés par les
+    /// surfaces (`holdForFullscreen`), jamais devinés par une bulle ; ils
+    /// survivent à `cleanup()`, qui ne connaît que la piste.
+    var fullscreenHolds: [String: Int] = [:]
+
     /// Heartbeat seam pour la capture d'engagement (LOT 2). Émet un
     /// `WatchSample` (position + offset monotone depuis le début de lecture)
     /// sur play / tick ~10s / pause / fin. Découplé de `reportWatchProgress`

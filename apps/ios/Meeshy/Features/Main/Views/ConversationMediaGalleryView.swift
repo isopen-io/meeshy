@@ -427,7 +427,10 @@ struct ConversationMediaGalleryView: View {
             prefetchNeighbors(around: currentIndex)
             trackImageOpen(leaving: nil, entering: currentPageID)
         }
-        .onDisappear { trackImageOpen(leaving: currentPageID, entering: nil) }
+        .onDisappear {
+            trackImageOpen(leaving: currentPageID, entering: nil)
+            stopActiveVideoAudio()
+        }
         .onReceive(videoManager.$activeURL) { videoManagerActiveURL = $0 }
         .onReceive(videoManager.$player) { videoManagerPlayer = $0 }
         .onReceive(videoManager.$isPlaying) {

@@ -152,6 +152,7 @@ internal struct _FullscreenRenderer: View {
             manager.reclaimFromPip(urlString: player.attachment.fileUrl)
         }
         .onDisappear { onDisappearTeardown() }
+        .holdsSharedVideoInFullscreen(player.attachment.fileUrl)
         .statusBarHidden(true)
         .settling($saveState, to: .idle, after: .seconds(2), animation: .default, when: { $0 == .saved || $0 == .failed })
     }
@@ -571,11 +572,8 @@ internal struct _FullscreenRenderer: View {
         // Reset loop défensif : sans ça, le flag persisterait jusqu'au prochain
         // load() et pourrait faire boucler une vidéo inline ouverte ensuite.
         manager.shouldLoop = false
-        let handedOff = pipHandedOff ?? manager.isPipActive
-        if SharedAVPlayerManager.fullscreenCloseDisposition(pipHandedOff: handedOff) == .stops {
-            // URL-gated : ne touche pas un autre média qui aurait pris le moteur.
-            manager.release(urlString: player.attachment.fileUrl)
-        }
+        // URL-gated : ne touche pas un autre média qui aurait pris le moteur.
+        manager.closeFullscreen(urlString: player.attachment.fileUrl, pipHandedOff: pipHandedOff ?? false)
         player.onClose?()
     }
 

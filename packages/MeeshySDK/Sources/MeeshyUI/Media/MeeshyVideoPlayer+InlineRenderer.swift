@@ -402,7 +402,9 @@ internal struct _InlineRenderer: View {
         // Note SwiftUI : `.onDisappear` ne fire pas quand un `fullScreenCover`
         // se présente au-dessus de la conversation — la cellule reste mountée
         // sous le cover. Donc ouvrir le fullscreen ne déclenche pas ce release.
-        manager.release(urlString: player.attachment.fileUrl)
+        // `releaseInline` : sans effet tant qu'un plein écran ou une fenêtre
+        // PiP joue cette piste — la bulle défile dessous sans les couper.
+        manager.releaseInline(urlString: player.attachment.fileUrl)
     }
 
     /// Ce que fait un toucher sur la vidéo HORS de ses contrôles.
