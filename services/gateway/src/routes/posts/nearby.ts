@@ -246,6 +246,7 @@ async function servedOwnPlacedPosts(
   const posts = await prisma.post.findMany({
     where: { id: { in: own.map((post) => post.id) }, authorId: viewerUserId, deletedAt: NOT_DELETED },
     select: postInclude,
+    take: own.length,
   });
   const postsById = new Map(posts.map((post) => [post.id, post]));
   return own.flatMap((placed) => {
