@@ -12,6 +12,7 @@ import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
 import { broadcastToUser } from '../../utils/socket-broadcast';
 import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { emailSecretLink } from '../../utils/email-secret-link';
 import type { KernelAlertRequest, KernelAttemptContext, KernelSideEffects } from './KernelVaultService';
 
 const logger = enhancedLogger.child({ module: 'KernelEffects' });
@@ -105,7 +106,8 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
           location: request.context?.location ?? null,
           device: request.context?.deviceLabel ?? null,
           ip: request.context?.ip ?? null,
-          destroyUrl: request.destroyToken ? `${frontendUrl}/kernel/destroy?token=${encodeURIComponent(request.destroyToken)}` : null,
+          // Le jeton voyage dans le FRAGMENT (#10859) : jamais journalisé, jamais dans un Referer.
+          destroyUrl: request.destroyToken ? emailSecretLink({ base: frontendUrl, path: '/kernel/destroy', secret: { token: request.destroyToken } }) : null,
         });
       } catch (error) {
         logger.error('kernel alert email failed', error);

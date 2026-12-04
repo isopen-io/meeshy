@@ -31,6 +31,10 @@ describe('chaque adresse composée par la passerelle a sa route', () => {
     expect(electedRoute('/settings/verify-email-change')).toBe('verifyEmailChange');
   });
 
+  test('/kernel/destroy (`kernel-effects.ts`, alertes My Kernel)', () => {
+    expect(electedRoute('/kernel/destroy')).toBe('kernelDestroy');
+  });
+
   test('/settings/notifications (`broadcast-sender.ts`) n’est pas pris pour /settings', () => {
     expect(electedRoute('/settings/notifications')).toBe('settingsNotifications');
     expect(electedRoute('/settings')).toBe('settings');
@@ -45,7 +49,7 @@ describe('chaque adresse composée par la passerelle a sa route', () => {
  */
 describe('la garde laisse passer chaque lien reçu', () => {
   test('quel que soit le statut de session', () => {
-    for (const routeKey of ['trackingLink', 'trackingLinkExpired', 'accountDeletion', 'verifyEmailChange', 'settingsNotifications']) {
+    for (const routeKey of ['trackingLink', 'trackingLinkExpired', 'accountDeletion', 'verifyEmailChange', 'kernelDestroy', 'settingsNotifications']) {
       for (const sessionStatus of ['anonymous', 'pending2fa', 'authenticated'] as const) {
         expect({ routeKey, sessionStatus, decision: resolveRouteAccess({ sessionStatus, source: 'gateway', routeKey }) }).toEqual({
           routeKey,
