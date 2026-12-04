@@ -586,7 +586,9 @@ describe('MediaViewer — la barre de lecture d’une vidéo (#6359)', () => {
 
     // Un toucher sur la scène le ramène — sans mettre en pause.
     await act(async () => {
-      currentPage(body).querySelector('video')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+      const video = currentPage(body).querySelector('video')!;
+      video.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+      video.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
     });
     expect(centerToggle(body).getAttribute('data-effaced')).toBe('false');
     expect(centerToggle(body).getAttribute('aria-label')).toBe('Pause');

@@ -183,7 +183,7 @@ public struct MeeshyCircleScale<Center: View, Marker: View>: View {
                     .monospacedDigit()
                     .foregroundStyle(ink)
             } else {
-                Image(systemName: level.systemImage)
+                Image(meeshySymbol: level.systemImage)
                     .meeshyScaledFont(MeeshyIconSize.md, weight: .semibold)
                     .foregroundStyle(ink)
             }
@@ -201,7 +201,7 @@ public struct MeeshyCircleScale<Center: View, Marker: View>: View {
             let ink: Color = MeeshyCircleScaleRecipe.usesDarkInk(intensity: intensity)
                 ? MeeshyColors.indigo950 : MeeshyColors.textPrimary(isDark: colorScheme == .dark)
             let capsule = HStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: level.systemImage).meeshyScaledFont(MeeshyIconSize.sm, weight: .semibold)
+                Image(meeshySymbol: level.systemImage).meeshyScaledFont(MeeshyIconSize.sm, weight: .semibold)
                 Text(verbatim: level.title).meeshyScaledFont(MeeshyFont.subheadSize, weight: .semibold).lineLimit(1)
             }
             .foregroundStyle(ink)
@@ -338,14 +338,14 @@ extension MeeshyCircleScale {
                 Circle().stroke(accent.opacity(MeeshyOpacity.medium),
                                 lineWidth: CGFloat(MeeshyCircleScaleRecipe.ladderHaloWidth))
                     .padding(-CGFloat(MeeshyCircleScaleRecipe.ladderHaloWidth))
-                Image(systemName: level.systemImage).foregroundStyle(MeeshyColors.indigo950)
+                Image(meeshySymbol: level.systemImage).foregroundStyle(MeeshyColors.indigo950)
             case .reached:
                 Circle().fill(.quaternary)
-                Image(systemName: level.systemImage).foregroundStyle(.secondary)
+                Image(meeshySymbol: level.systemImage).foregroundStyle(.secondary)
             case .ahead:
                 Circle().fill(.background)
                 Circle().strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                Image(systemName: level.systemImage).foregroundStyle(.tertiary)
+                Image(meeshySymbol: level.systemImage).foregroundStyle(.tertiary)
             }
         }
         .meeshyScaledFont(MeeshyIconSize.xs, weight: .semibold)

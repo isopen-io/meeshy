@@ -349,6 +349,8 @@ struct ConversationHeaderTagsRow: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             chips
             if showsEngagement, let peer = LocalTimePeer.direct(in: conversation) {
+                UnwellHeaderLine(userId: peer.userId)
+                DailyActivityHeaderLine(userId: peer.userId, name: peer.name)
                 LocalTimeHeaderLine(peer: peer)
                 SleepHeaderLine(userId: peer.userId)
                 MotionHeaderLine(userId: peer.userId)

@@ -18,7 +18,7 @@ import { blockCacheKey } from '../../utils/block-cache';
 import { invalidateSeparationAround } from '../../socketio/separatedRooms';
 import { evictReadersFromPostRoomsTheyLost } from '../../socketio/postRoomAccess';
 import { cancelAutoAcquaintanceOnBlock } from '../../services/relations/autoAcquaintance';
-import { forgetBloodBundleBetween, withdrawMotionConsentBetween, withdrawRitualSharesBetween } from '../../services/relations/ritualShareWithdrawal';
+import { forgetBloodBundleBetween, withdrawMotionConsentBetween, withdrawRitualSharesBetween, withdrawUnwellConsentBetween, withdrawActivityConsentBetween } from '../../services/relations/ritualShareWithdrawal';
 import { stopBringsAfterUserBlock } from '../bring';
 import { cutTalkiesOnBlock, talkieCutDepsOf } from '../../services/talkie/talkieCut';
 import { cutLiveLocationsOnBlock } from '../../services/liveLocation/liveLocationCut';
@@ -192,6 +192,10 @@ export async function bloquer(
     // #18742 — le mode de déplacement est traité comme la position : son accord stocké s'éteint aussi,
     // sans quoi le déblocage le rouvrirait sans geste à la personne qu'on vient de bloquer.
     await withdrawMotionConsentBetween(fastify.prisma, { actorId: moi, otherId: cibleId, at: new Date() });
+    // #18749 — l'accord stocké « je ne me sens pas bien » s'éteint de même : le déblocage ne le rouvre pas sans geste.
+    await withdrawUnwellConsentBetween(fastify.prisma, { actorId: moi, otherId: cibleId, at: new Date() });
+    // #18750 — l'accord stocké des pas du jour aussi.
+    await withdrawActivityConsentBetween(fastify.prisma, { actorId: moi, otherId: cibleId, at: new Date() });
     await forgetBloodBundleBetween(fastify.prisma, { actorId: moi, otherId: cibleId });
   } catch (error: unknown) {
     logError(fastify.log, '[BLOCKS] Ritual shares not withdrawn after block', error);

@@ -307,7 +307,7 @@ enum UnreadPillAttachment {
         case .video: return "video.fill"
         case .audio: return "waveform"
         case .file: return "doc.fill"
-        case .location: return "mappin.circle.fill"
+        case .location: return MeeshySymbol.pin
         }
     }
 

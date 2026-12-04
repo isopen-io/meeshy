@@ -600,7 +600,7 @@ struct NearbyEmptyStateCard: View {
         case .offline:         return "wifi.slash"
         case .signInRequired:  return "person.crop.circle.badge.questionmark"
         case .serviceUnavailable: return "exclamationmark.icloud"
-        case .noneInRadius:    return "mappin.slash"
+        case .noneInRadius:    return "location.slash"
         case .nothingOnTheMap: return "map"
         }
     }
@@ -698,7 +698,7 @@ struct NearbyPostRow: View {
                     }
                     if let label = post.location.flatMap({ $0.name ?? $0.address }), !label.isEmpty {
                         HStack(spacing: MeeshySpacing.xs) {
-                            Image(systemName: "mappin.circle.fill")
+                            Image(meeshySymbol: MeeshySymbol.pin)
                                 .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
                                 .accessibilityHidden(true)
                             Text(label).lineLimit(1)

@@ -162,6 +162,37 @@ describe('VideoTile — la lecture dans le fil ne garde que trois contrôles (#8
     expect(host.querySelector('[data-video-control="expand"]')?.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
   });
 
+  test('une fois la lecture partie, « Ouvrir en plein écran » n’est annoncé et tabulé qu’une fois (#21530)', async () => {
+    const host = mountTile(video('a-21'));
+    const named = (): readonly Element[] =>
+      [...host.querySelectorAll('button')].filter((button) => button.getAttribute('aria-label') === 'Ouvrir en plein écran' && button.getAttribute('aria-hidden') !== 'true' && button.tabIndex !== -1);
+    expect(named()).toHaveLength(1);
+    await click(host.querySelector('[data-video-control="play-pause"]'));
+    expect(named()).toHaveLength(1);
+    expect(named()[0]!.getAttribute('data-video-control')).toBe('expand');
+    const surface = host.querySelector<HTMLElement>('[data-video-surface]')!;
+    expect(surface.getAttribute('aria-hidden')).toBe('true');
+    expect(surface.tabIndex).toBe(-1);
+  });
+
+  test('une lecture qui attend ses données montre l’anneau du kit autour de ▶︎ (#21530)', async () => {
+    const host = mountTile(video('a-22'));
+    await click(host.querySelector('[data-video-control="play-pause"]'));
+    const element = host.querySelector('video')!;
+    Object.defineProperty(element, 'paused', { configurable: true, get: () => false });
+    await act(async () => void element.dispatchEvent(new Event('waiting')));
+    expect(host.querySelector('[data-video-buffering] [data-kit-progress-ring]')).not.toBeNull();
+    await act(async () => void element.dispatchEvent(new Event('playing')));
+    expect(host.querySelector('[data-video-buffering]')).toBeNull();
+  });
+
+  test('en RTL, la durée tient le coin de fin et les réactions le coin de début (#21530)', () => {
+    const host = mountTile(video('a-23'));
+    const duration = [...host.querySelectorAll('span')].find((span) => span.textContent === '0:12')!;
+    expect(duration.className).toContain('end-1.5');
+    expect(duration.className).not.toContain('right-');
+  });
+
   test('le son se coupe et se rétablit, sans ouvrir ni arrêter la vidéo', async () => {
     let expanded = 0;
     const host = mountTile(video('a-8'), () => {

@@ -78,6 +78,8 @@ struct ProfileActionsFace: View {
             PhoneCallSharingSettingsSection(accentColor: accentColor)
             LocalTimeSharingSettingsSection(accentColor: accentColor)
             FallConsentSettingsSection(accentColor: accentColor)
+            UnwellSettingsSection(accentColor: accentColor)
+            DailyActivitySettingsSection(accentColor: accentColor)
             SleepConsentSettingsSection(accentColor: accentColor)
             MotionSharingSettingsSection(accentColor: accentColor)
             privacyToggle(ProfileActionsCopy.notifyReturnTitle, systemImage: "bell",
@@ -117,7 +119,7 @@ struct ProfileActionsFace: View {
     private var positionRow: some View {
         let count = recipientCount
         let offersShare = ProfileActionsCopy.positionOffersShare(recipients: count, isGhost: ghost.isGhost)
-        return MeeshyToggleRow(ProfileActionsCopy.positionTitle, systemImage: "mappin.and.ellipse",
+        return MeeshyToggleRow(ProfileActionsCopy.positionTitle, systemImage: MeeshySymbol.pin,
                                subtitle: ProfileActionsCopy.positionSubtitle(recipients: count, isGhost: ghost.isGhost),
                                accessory: offersShare ? .value(ProfileActionsCopy.positionShare) : .chevron,
                                showsDivider: true, tint: accent, action: { mapOpening = .people })

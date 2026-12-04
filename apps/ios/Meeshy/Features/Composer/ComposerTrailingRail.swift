@@ -234,7 +234,7 @@ struct ComposerTrailingRail: View {
             action()
             HapticFeedback.light()
         } label: {
-            Image(systemName: symbol)
+            Image(meeshySymbol: symbol)
                 .font(.title3.weight(.semibold))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundColor(ComposerFloatingRailInk.floating(active: isOn, restTint: tint))
