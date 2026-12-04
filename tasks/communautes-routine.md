@@ -1301,3 +1301,20 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Lot : #20663 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), instruit et trouvé SOLDÉ par les lots voisins, sans code neuf. Chaque chemin qui fait entrer un tiers paie le budget des ajouts : rattachement à une communauté privée et bascule en privée (#20694, `routes/communities/core.ts`, `communitySalonAdoption.ts`), ajout un par un dans un salon et invitation (#20703, `participants-writes.ts`, `sharing-invite.ts`), sonnerie d'appel (#20740), débannissement qui fait rentrer (#20740, `participant-ban-core.ts`). Hors budget, avec raison écrite : l'entrée par lien (geste de la personne elle-même, `decisions/2026-11-28-…-20740.md`, en-tête de `utils/community-addition-budget.ts`).
 - Gates locales sur `dev` `2579c8cbe` : les douze suites du budget (#19812, #20464, #20694, #20703, #20705, #20740, #20795) — 12 suites, 222 témoins verts.
 - Prochain lot recommandé : #20704 attend le porteur (refus d'un geste plus gros que le plafond) ; sinon #19414 (Android « En commun ») une fois le client web fusionné, ou #21108 sur staging.
+
+## 2026-12-04 — réveil 13:01 UTC (troisième fil)
+
+- Début du run : aucune PR de la routine ouverte. Ce run avait écrit #20683 (publication en direct, web + témoin passerelle) sans l'avoir poussé quand un run parallèle l'a réservé (`claude/communautes-publication-en-direct`, 13:04) : cédé, travail local jeté. #19343 était réservé par deux autres branches.
+- Lot : #18318, constat N6 (état pressé), web seul. `PRESS_FEEDBACK` (`apps/web/src/lib/view/press-feedback.ts`) : échelle 0,97 sur `transform` en 100 ms ; sous « Réduire les animations », ni échelle ni transition, un voile d'opacité. Posé sur les 33 boutons et liens sans réponse au toucher de 12 fichiers (liste, bande de recherche, détail, onglets, adhésion, membres, invitation, création, réglages, publications, lien).
+- Garde : `apps/web/src/routes/community-press-feedback.test.ts`, inventaire AST de tout `<button>`, `<Link>`, `<a>` des écrans de communauté (rouge prouvé : 33 sites avant le code). Elle ne juge pas l'amplitude.
+- Reste de #18318 (issue ouverte) : N3 (retour par l'historique), N5 (invitation en route ou décision D-n), les M1 (fondus de la feuille, des confirmations, du panneau des gestes d'un membre, des lignes retirées, des pastilles de création, des messages d'état, des onglets).
+- Prochain lot recommandé : la suite de #18318 (N3 puis les fondus du détail), ou #21108 sur staging.
+
+## 2026-12-04 — réveil 13:02 UTC (session parallèle)
+
+- Début du run : aucune PR de la routine ouverte ; #19343 réservée à 13:02 par une session parallèle (`claude/communautes-en-commun-web`) : je cède.
+- Lot : #19311 (iOS) — quitter ou supprimer une communauté depuis ses réglages oublie ses publications gardées, la retire de « mes communautés », ne ferme l'écran qu'au succès ; un « rejoindre » lancé sous un compte ne s'écrit jamais dans « mes communautés » d'un autre.
+- `CommunitySettingsModeling.deleteCommunity()` / `leaveCommunity()` rendent `Bool` ; l'écran (`CommunitySettingsScreen`) ne ferme qu'à `true`, l'alerte dit l'échec. `CommunitySettingsViewModel` reçoit `postsCache` + `myCommunities` (couture de la fiche) : un départ réussi oublie `community:<id>` et retire la communauté de « mes communautés », un échec ne touche à rien.
+- `CommunityDetailViewModel.addToMyCommunities(_:joinedBy:)` : le lecteur est capturé au début du geste (jonction ou `community:member-joined`), l'écriture n'a lieu que s'il est toujours connecté.
+- Témoins : `CommunitySettingsViewModelTests` (+4), `CommunityDetailViewModelTests` (+2). iOS ne compile pas en conteneur : preuve par la CI de la PR #21437. Gardes de texte iOS vertes (house rules, cohésion, inscription des tests, couleur d'accent).
+- Constat en passant, porté sur #20683 : aucun client (web, iOS, Android) n'envoie `communityId` à la création d'une publication — l'onglet Publications ne peut se remplir que par la passerelle ; « publier dans une communauté » est la feature manquante, avant le direct.

@@ -160,8 +160,11 @@ public protocol CommunitySettingsModeling: ObservableObject {
     func save() async -> MeeshyCommunity?
     func uploadCompressedAvatar(_ data: Data) async
     func uploadCompressedBanner(_ data: Data) async
-    func deleteCommunity() async
-    func leaveCommunity() async
+    /// `true` quand la communauté est supprimée ; `false` sur un échec, que
+    /// l'écran dit sans se fermer (#19311).
+    func deleteCommunity() async -> Bool
+    /// `true` quand le lecteur l'a quittée ; `false` sur un échec (#19311).
+    func leaveCommunity() async -> Bool
 }
 
 @MainActor
