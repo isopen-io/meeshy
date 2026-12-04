@@ -1281,3 +1281,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes/users`, `src/__tests__/security`, `src/__tests__/route-manifest`, `src/routes/__tests__`, `src/__tests__/unit/services/relations`, `tsc-never-loaded` : 169 suites, 1 600 témoins verts.
 - Fin du run : dispatch `ci.yml` 46393692251 vert sur `48d5bcb86` (le job « Android coque » rejoué une fois : Maven Central avait rendu 429) ; `dev` (`f37e1a635`, aucun fichier commun) fusionnée dans la branche, `tsc` 0 et 110 suites touchées vertes sur l'arbre fusionné.
 - Prochain lot recommandé : #19343 (web : la fiche d'un autre montre ce que nous avons en commun) ou #21108 sur staging ; #21110 attend #21108 et #21107 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-12-04 — réveil 11:37 UTC (repris à 13:05 après une limite d'usage)
+
+- Début du run : aucune PR de la routine ouverte. #19343 (deux branches poussées à 13:02 et 13:03) et #20683 (branche poussée à 13:04) sont vivantes : cédés.
+- Lot : #18318 (web) — chaque bouton des communautés répond à l'appui (N6) et le chevron de retour revient à l'écran d'origine (N3). Les mouvements (M1) et l'invitation en route (N5) restent pour un lot suivant.
