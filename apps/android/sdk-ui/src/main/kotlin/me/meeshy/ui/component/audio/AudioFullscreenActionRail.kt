@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
@@ -148,7 +149,7 @@ internal fun AudioFullscreenActionRailSlot(
                 actions.compose(source)
                 onClose()
             },
-            modifier = Modifier.padding(bottom = lift),
+            modifier = Modifier.padding(bottom = lift.coerceAtLeast(0.dp)),
             onImager = {
                 actions.imager(source)
                 onClose()

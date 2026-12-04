@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +63,8 @@ public const val AUDIO_PROGRESS_RING_LABEL_TAG: String = "meeshy.audio.progress.
  * **L'anneau d'avancement d'un lecteur** ([AudioProgressRing]) : il entoure le bouton lecture/pause posé par [button],
  * part de midi et tourne dans le sens horaire. Le pourcentage se lit à midi, sur l'anneau ; avec [onFullscreen], le
  * toucher ouvre la vue plein écran, sinon il n'est qu'un libellé. [isLabelAnnounced] faux : le toucher reste servi mais le
- * lecteur d'écran ne l'entend pas (l'hôte porte déjà ce geste et cette valeur sur un autre nœud).
+ * lecteur d'écran ne l'entend pas (l'hôte porte déjà ce geste et cette valeur sur un autre nœud). La cible du libellé ne
+ * s'élargit qu'en largeur : élargie en hauteur, elle recouvrirait le centre du bouton et lui prendrait son toucher.
  *
  * [fraction] est lue au DESSIN : l'arc avance sans recomposer le bouton, et le libellé ne change qu'au pourcentage entier.
  * [showsProgress] faux (téléchargement) retire l'anneau et son libellé sans déplacer le bouton ; [visibility], lue au
@@ -157,27 +162,36 @@ private fun AudioProgressRingLabel(
             }
             .semantics { contentDescription = label }
     }
-    Box(
-        modifier = modifier
-            .testTag(AUDIO_PROGRESS_RING_LABEL_TAG)
-            .then(gesture)
-            .widthIn(min = AudioProgressRing.LABEL_MIN_WIDTH_DP.dp)
-            .heightIn(min = AudioProgressRing.LABEL_HEIGHT_DP.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = shown,
-            color = ink,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = AudioProgressRing.LABEL_FONT_SP.sp.boundedScale(),
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .clearAndSetSemantics { }
-                .background(fill, CircleShape)
-                .padding(horizontal = LabelSidePadding),
-        )
+    val base = LocalViewConfiguration.current
+    val narrow = remember(base) {
+        object : ViewConfiguration by base {
+            override val minimumTouchTargetSize: DpSize =
+                DpSize(base.minimumTouchTargetSize.width, AudioProgressRing.LABEL_HEIGHT_DP.dp)
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides narrow) {
+        Box(
+            modifier = modifier
+                .testTag(AUDIO_PROGRESS_RING_LABEL_TAG)
+                .then(gesture)
+                .widthIn(min = AudioProgressRing.LABEL_MIN_WIDTH_DP.dp)
+                .heightIn(min = AudioProgressRing.LABEL_HEIGHT_DP.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = shown,
+                color = ink,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = AudioProgressRing.LABEL_FONT_SP.sp.boundedScale(),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clearAndSetSemantics { }
+                    .background(fill, CircleShape)
+                    .padding(horizontal = LabelSidePadding),
+            )
+        }
     }
 }
 

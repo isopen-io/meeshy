@@ -102,12 +102,29 @@ class MeeshyVideoViewerComposeTest {
 
     @Test
     fun `the centre button pauses then resumes the video`() {
-        show()
+        lateinit var stage: VideoStageState
+        compose.setContent {
+            stage = rememberVideoStageState()
+            VideoViewerStage(
+                state = stage,
+                mediaUrl = "file:///sdcard/clip.mp4",
+                onTapMedia = {},
+                onControlsWanted = {},
+                onDismiss = {},
+            )
+        }
+        compose.runOnIdle {
+            stage.failed = false
+            stage.paused = false
+        }
 
         compose.onNodeWithContentDescription("Pause").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
+        assertThat(stage.paused).isTrue()
 
-        compose.onNodeWithContentDescription("Play").assertExists()
+        compose.onNodeWithContentDescription("Play").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertThat(stage.paused).isFalse()
     }
 
     @Test
