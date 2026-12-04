@@ -39,6 +39,7 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-30 | Une entrée refusée dans un salon de communauté dit la vraie raison (course ou panne), et les salons d'une communauté se lisent par index (passerelle) | voir réveil du 2026-11-30 01:37 | #20930 | voir réveil du 2026-11-30 01:37 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (web) | voir réveil du 2026-12-04 13:36 | #21454 | voir réveil du 2026-12-04 13:36 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (Android) | voir réveil du 2026-12-04 21:37 | #21456, #20751 | voir réveil du 2026-12-04 21:37 |
+| 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (iOS) | voir réveil du 2026-12-04 19:37 | #21455 | voir réveil du 2026-12-04 19:37 |
 
 ## 2026-11-07 — lot 1
 
@@ -1375,4 +1376,13 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - L'onglet : « Créer une publication » (`community_posts_create`, adoptée d'iOS `community.posts.empty.action`, sept langues) dans l'état vide et au-dessus de la liste, pour qui peut publier ; retour au détail à la fermeture du composeur.
 - Témoins : `CommunityPublicationTest` (3), `CommunityAccessTest` (+1), `ComposerHostRouteTest` (+3), `StoryComposerScenePostTest` (+2). Prouvés par `android.yml` uniquement (pas de compilateur Android en conteneur).
 - Limites écrites : l'onglet ne montre la publication qu'au prochain chargement (le direct Android est #20750) ; « Rouvrir » une publication non partie la rouvre hors de sa communauté (la ligne d'outbox, elle, garde `communityId`).
+
+## 2026-12-04 — réveil 19:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (les huit du jour fusionnées entre 19:23 et 19:25). Aucune branche vivante sur les chemins visés.
+- Lot : #21455, iOS seul (le web est #21454, Android #21456). `communityId` traverse toute la chaîne durable : `ComposerIntent.community(_:)` (porte du fil, posée dans la communauté) → `PublishIntent.document(communityId:)` → `FeedViewModel.publish` → `OfflineQueueing.enqueuePostMedia(communityId:)` → `CreatePostPayload.communityId` (gardé par `withUploadedMedia`) → `CreatePostBody.communityId` → `POST /posts`. La voie en ligne (`CreatePostRequest`) le porte aussi : le recensement `PublishChainCensusTests` passe à 20 des deux côtés.
+- Loi : `CommunityPublication` (`PublishIntent.swift`) — un POST ou un RÉEL part dans la communauté, une story ou un mood jamais ; l'action ne s'offre qu'à un membre ou au créateur (`CommunityDetailViewModel.mayPublish`, la règle `mayPublishInCommunity`). Le composer s'ouvre sur l'audience « Communautés » (`ComposerDocumentOpening.of(inCommunity:)`), que la mémoire du format n'élargit pas ; l'auteur peut encore en changer.
+- Écran : `CommunityPostsTab(canPublish:)` monte lui-même `DocumentComposerDoor` (hôte : `meeshyQuoteComposerHost`) avec un `FeedViewModel` publieur dont le cache n'écrit rien (le fil principal ne garde pas la carte d'une publication de communauté). « Créer une publication » dans l'état vide et au-dessus de la liste. La publication revient dans l'onglet par la socket (`admitArrival`, #20683). `CommunityDetailView(onCreatePost:)`, que personne ne passait, est retiré.
+- Témoins : `PublishIntentTests` (+5), `FeedViewModelPendingPublicationTests` (+2), `ComposerHydrationTests` (+1), `CommunityDetailViewModelTests` (+2), `OutboxDispatcherCreatePostEncodingTests` (+2), SDK `CreatePostPayloadFidelityTests` (+2). iOS ne compile pas en conteneur : preuve par les `workflow_dispatch` iOS et SDK.
+- Gardes de texte iOS vertes sur l'arbre fusionné : house rules (42), cohésion (aucune hausse), inscription des tests, couleurs.
 
