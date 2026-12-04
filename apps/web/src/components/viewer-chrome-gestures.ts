@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 
 import { predictedEndOf, type DragSample } from '@/lib/view/drag-velocity';
 import { DISMISS_THRESHOLD } from '@/lib/view/media-stage';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
  * **LE GESTE COMMUN DES VISIONNEUSES PLEIN ÉCRAN** (#8879,
@@ -27,6 +28,9 @@ export const VIEWER_DISMISS_PX = DISMISS_THRESHOLD;
 
 /** Le seuil de pagination — indépendant du seuil vertical : tourner une page n'est pas un geste de sortie. */
 export const VIEWER_PAGE_PX = 60;
+
+/** Le retour de la scène relâchée sous le seuil — le ressort de la table du kit (`kit-motion.css`). */
+export const SETTLE_TRANSITION = 'transform var(--motion-morph-duration) var(--motion-morph)';
 
 /** Au-delà, ce n'est plus un toucher : le clic qui suit le relâcher ne bascule pas le chrome. */
 export const VIEWER_TAP_SLOP_PX = 10;
@@ -110,14 +114,22 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
   const track = useRef<Track | null>(null);
   const moved = useRef(false);
 
+  /* LA SCÈNE REVIENT À SA PLACE, ELLE N'Y SAUTE PAS (#21530) : relâchée sous
+     le seuil, elle remonte par le ressort du kit ; rien en mouvement réduit. */
   const settle = (): void => {
     const follow = optionsRef.current.follow?.current;
-    if (follow !== null && follow !== undefined) follow.style.transform = '';
+    if (follow === null || follow === undefined) return;
+    if (follow.style.transform !== '' && !prefersReducedMotion()) {
+      follow.style.transition = SETTLE_TRANSITION;
+      follow.addEventListener('transitionend', () => follow.style.removeProperty('transition'), { once: true });
+    }
+    follow.style.transform = '';
   };
 
   const onPointerDown: PointerHandler = (event) => {
     if (optionsRef.current.enabled === false || !event.isPrimary) return;
     track.current = { startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, axis: 'pending', samples: [{ t: event.timeStamp, x: 0 }] };
+    optionsRef.current.follow?.current?.style.removeProperty('transition');
     moved.current = false;
   };
 

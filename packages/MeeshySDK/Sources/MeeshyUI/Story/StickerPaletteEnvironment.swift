@@ -223,7 +223,7 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
         case .music: return "music.note"
         case .time:    return "clock"
         case .weather: return "cloud.sun"
-        case .place:   return "mappin.and.ellipse"
+        case .place:   return MeeshySymbol.pin
         case .library: return "square.stack"
         }
     }

@@ -245,7 +245,7 @@ extension StickerPickerView {
     @ViewBuilder
     private func emptyState(symbole: String, texte: String) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: symbole)
+            Image(meeshySymbol: symbole)
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.secondary)
             Text(texte)
@@ -445,7 +445,7 @@ extension StickerPickerView {
                 Text(icone).font(MeeshyFont.relative(13))
                     .accessibilityHidden(true)
             } else if let symbole {
-                Image(systemName: symbole)
+                Image(meeshySymbol: symbole)
                     .meeshyScaledFont(11, weight: .semibold)
                     .foregroundStyle(MeeshyColors.brandGradient)
                     .accessibilityHidden(true)

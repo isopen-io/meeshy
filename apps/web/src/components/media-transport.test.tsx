@@ -154,6 +154,33 @@ describe('MediaTransport — le curseur de lecture', () => {
     expect(video.currentTime).toBe(45);
   });
 
+  test('en pause, le doigt qui parcourt lit sa position dans une bulle de verre ; le relâcher la vide (#21530)', async () => {
+    const { body, video } = mount();
+    await loadMetadata(video, 60);
+    const track = trackAt(body, 100, 100);
+    const bubble = (): HTMLElement => body.querySelector<HTMLElement>('[data-media-transport-scrub]')!;
+    expect(bubble().getAttribute('data-shown')).toBe('false');
+    expect(bubble().getAttribute('aria-hidden')).toBe('true');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointerdown', 150));
+    });
+    expect(bubble().getAttribute('data-shown')).toBe('true');
+    expect(bubble().textContent).toBe('0:30');
+    expect(bubble().className).toContain('glass');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointermove', 175));
+    });
+    expect(bubble().textContent).toBe('0:45');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointerup', 175));
+    });
+    expect(bubble().getAttribute('data-shown')).toBe('false');
+    expect(bubble().textContent).toBe('');
+  });
+
   test('un survol sans doigt posé ne déplace rien', async () => {
     const { body, video } = mount();
     await loadMetadata(video, 60);
@@ -227,7 +254,8 @@ describe('VideoRailControls — le menu vitesse et image dans l’image (#9577)'
     });
 
     expect(video.playbackRate).toBe(1.5);
-    expect(body.querySelector('[role="menu"]')).toBeNull();
+    expect(button(body, "Plus d'options")!.getAttribute('aria-expanded')).toBe('false');
+    expect(button(body, "Plus d'options")!.querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
   });
 
   test('un navigateur qui offre l’image dans l’image la propose, et la demande au navigateur', async () => {
@@ -267,7 +295,7 @@ describe('VideoRailControls — le menu vitesse et image dans l’image (#9577)'
       firstItem.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
 
-    expect(body.querySelector('[role="menu"]')).toBeNull();
+    expect(button(body, "Plus d'options")!.getAttribute('aria-expanded')).toBe('false');
     expect(parentKeys).toBe(0);
     expect(document.activeElement).toBe(button(body, "Plus d'options"));
   });

@@ -133,7 +133,7 @@ public struct MeeshyLabeledAction: View {
     @ViewBuilder
     private func disc(recipe: MeeshyLabeledActionRecipe, isPressed: Bool) -> some View {
         let face = MeeshyGlassButtonFace(kind: recipe.kind, size: .s48, glyphTint: tint, isPressed: isPressed) {
-            Image(systemName: systemImage).opacity(recipe.glyphOpacity)
+            Image(meeshySymbol: systemImage).opacity(recipe.glyphOpacity)
         }
         Group {
             if let badge, !badge.isEmpty {

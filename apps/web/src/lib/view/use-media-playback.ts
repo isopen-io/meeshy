@@ -29,6 +29,8 @@ import { shellVideoFloat } from './shell-video-float';
  */
 export type MediaPlaybackStatus = 'idle' | 'playing' | 'paused' | 'error';
 
+const HAVE_FUTURE_DATA = 3;
+
 /** L'image dans l'image : absente (`<audio>`, navigateur qui ne l'offre pas), offerte, ou en cours. */
 export type PictureInPictureState = 'unsupported' | 'inactive' | 'active';
 
@@ -43,6 +45,8 @@ export type MediaPlayback = {
   readonly muted: boolean;
   readonly rate: number;
   readonly pictureInPicture: PictureInPictureState;
+  /** La lecture est demandée mais l'image n'avance pas : le tampon se remplit (`waiting`, `stalled`). */
+  readonly buffering: boolean;
   /** La fraction consommée la plus haute RAPPORTÉE cette session (max
    * monotone — jamais décroissante, même règle que `MediaConsumptionStore`
    * iOS) ; `0` sans `report`. Combinée par l'hôte à la consommation SERVIE
@@ -326,6 +330,7 @@ export function useMediaPlayback(params: {
   const [muted, setMutedState] = useState(false);
   const [rate, setRateState] = useState(1);
   const [pictureInPicture, setPictureInPicture] = useState<PictureInPictureState>('unsupported');
+  const [buffering, setBuffering] = useState(false);
   const [reportedFraction, setReportedFraction] = useState(0);
   const [reportedComplete, setReportedComplete] = useState(false);
   const elementRef = useRef<HTMLMediaElement | null>(null);
@@ -467,6 +472,7 @@ export function useMediaPlayback(params: {
         setPosition(0);
         setDuration(0);
         setPictureInPicture('unsupported');
+        setBuffering(false);
         setStatus('idle');
         return;
       }
@@ -501,6 +507,7 @@ export function useMediaPlayback(params: {
        * dans cette fermeture.
        */
       const onPause = (): void => {
+        setBuffering(false);
         coordinator.release(claimId);
         setStatus((current) => (current === 'error' ? current : 'paused'));
         const positionMs = Math.round(element.currentTime * 1000);
@@ -508,6 +515,7 @@ export function useMediaPlayback(params: {
         attemptReport({ element, positionMs, complete: false, force: false });
       };
       const onEnded = (): void => {
+        setBuffering(false);
         coordinator.release(claimId);
         lastEmittedProgressRef.current = 1;
         setProgress(1);
@@ -520,6 +528,7 @@ export function useMediaPlayback(params: {
         attemptReport({ element, positionMs, complete: true, force: true });
       };
       const onError = (): void => {
+        setBuffering(false);
         coordinator.release(claimId);
         setStatus('error');
       };
@@ -554,6 +563,11 @@ export function useMediaPlayback(params: {
         if (tracksTime) setDuration(knownDuration(element));
         setPictureInPicture(pictureInPictureSupport(element));
       };
+      const onWaiting = (): void => setBuffering(!element.paused);
+      const onStalled = (): void => {
+        if (!element.paused && element.readyState < HAVE_FUTURE_DATA) setBuffering(true);
+      };
+      const onFlowing = (): void => setBuffering(false);
       const onVolumeChange = (): void => setMutedState(element.muted);
       const onRateChange = (): void => setRateState(element.playbackRate);
       // FLOTTER, C'EST PRENDRE LA LECTURE (#9575) : la surface qui jouait la
@@ -572,6 +586,10 @@ export function useMediaPlayback(params: {
         pause: onPause,
         ended: onEnded,
         error: onError,
+        waiting: onWaiting,
+        stalled: onStalled,
+        playing: onFlowing,
+        canplay: onFlowing,
         timeupdate: onTimeUpdate,
         loadedmetadata: onMetadata,
         durationchange: onMetadata,
@@ -683,6 +701,7 @@ export function useMediaPlayback(params: {
     muted,
     rate,
     pictureInPicture,
+    buffering,
     reportedFraction,
     reportedComplete,
     toggle,

@@ -49,6 +49,8 @@ struct ConnectionBanner: View {
     @ObservedObject private var sleepAnnouncements: SleepAnnouncementFeed
     /// La chute détectée d'un Sang et son retour (#18748) : même nature, même rotation, même extinction.
     @ObservedObject private var fallAnnouncements: FallAnnouncementFeed
+    /// « Awa ne se sent pas bien » (#18749) : même nature, même rotation, même extinction ; rien pour « Ça va mieux ».
+    @ObservedObject private var unwellAnnouncements: UnwellAnnouncementFeed
     @StateObject private var statusVM = ConnectionStatusViewModel()
     @StateObject private var syncPillVM = SyncPillViewModel()
     /// Source des frappes hors conversation. Injectée EXPLICITEMENT par
@@ -161,7 +163,8 @@ struct ConnectionBanner: View {
         phoneCallAnnouncements: PhoneCallAnnouncementFeed = .shared,
         localTimeAnnouncements: LocalTimeAnnouncementFeed = .shared,
         sleepAnnouncements: SleepAnnouncementFeed = .shared,
-        fallAnnouncements: FallAnnouncementFeed = .shared
+        fallAnnouncements: FallAnnouncementFeed = .shared,
+        unwellAnnouncements: UnwellAnnouncementFeed = .shared
     ) {
         self.inAppNotices = inAppNotices
         self.batteryAnnouncements = batteryAnnouncements
@@ -171,6 +174,7 @@ struct ConnectionBanner: View {
         self.localTimeAnnouncements = localTimeAnnouncements
         self.sleepAnnouncements = sleepAnnouncements
         self.fallAnnouncements = fallAnnouncements
+        self.unwellAnnouncements = unwellAnnouncements
         self.isStoryViewerPresenting = isStoryViewerPresenting
         self.onItemTap = onItemTap
         self.activeConversationId = activeConversationId
@@ -262,6 +266,7 @@ struct ConnectionBanner: View {
         }
 
         result.append(contentsOf: fallAnnouncements.entries)
+        result.append(contentsOf: unwellAnnouncements.entries)
         result.append(contentsOf: batteryAnnouncements.entries)
         result.append(contentsOf: phoneAnnouncements.entries)
         result.append(contentsOf: inactivityAnnouncements.entries)

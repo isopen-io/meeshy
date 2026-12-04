@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mes pas du jour (#18750, SAN-04) : android-only tant que les clés activity.* ne sont pas au catalogue iOS. Aucun mot de santé, aucune interprétation. -->
+<resources>
+    <string name="daily_activity_today">%1$s خطوة اليوم</string>
+    <string name="daily_activity_today_distance">%1$s خطوة · %2$s كم اليوم</string>
+    <string name="daily_activity_spoken">مشى %1$s %2$s خطوة اليوم</string>
+    <string name="daily_activity_spoken_distance">مشى %1$s %2$s خطوة اليوم، %3$s</string>
+    <string name="daily_activity_share_person">مشاركة خطواتي اليومية مع %1$s</string>
+    <string name="daily_activity_share_person_scope">خطوات ومسافة اليوم، مقرّبة. لا يُحفظ شيء بعده.</string>
+    <string name="daily_activity_share_person_needs_consent">فعّل أولاً «مشاركة خطواتي اليومية» في «أنا».</string>
+    <string name="daily_activity_consent_title">مشاركة خطواتي اليومية</string>
+    <string name="daily_activity_consent_what">ما يُشارك: خطواتك ومسافتك اليومية، كما يحسبها هاتفك.</string>
+    <string name="daily_activity_consent_rounding">مقرّبة: لأقرب مئة خطوة ولأقرب 100 م.</string>
+    <string name="daily_activity_consent_who">لمن: لكل أفراد دمك، الحاليين والقادمين.</string>
+    <string name="daily_activity_consent_exclude">يمكنك استبعاد أي فرد من دمك من ملفه الشخصي.</string>
+    <string name="daily_activity_consent_duration">إلى متى: اليوم فقط، بلا أي سجل.</string>
+    <string name="daily_activity_consent_server">يرى Meeshy هذه الأرقام: إنها غير مشفّرة من طرف إلى طرف.</string>
+    <string name="daily_activity_consent_device">هنا تُحسب الخطوات فقط، منذ أول فتح للتطبيق اليوم.</string>
+    <string name="daily_activity_consent_withdraw">للإيقاف: عطّله هنا. يتوقف فوراً وتُمحى خطواتك لدى الجميع.</string>
+    <string name="daily_activity_consent_minor">غير متاح قبل سن 15.</string>
+    <string name="daily_activity_consent_stale">تغيّر النص. أعد قراءته ثم فعّله.</string>
+    <string name="daily_activity_unavailable">هذا الهاتف لا يحسب الخطوات: لا يُشارك منه شيء.</string>
+    <string name="daily_activity_permission">اسمح بـ«النشاط البدني» في الإعدادات لحساب خطواتك.</string>
+    <string name="daily_activity_failed">تعذّر الحفظ. حاول مجدداً.</string>
+    <string name="daily_activity_busy">لحظة، ثم حاول مجدداً.</string>
+</resources>

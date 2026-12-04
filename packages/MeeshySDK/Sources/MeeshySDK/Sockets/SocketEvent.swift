@@ -1,4 +1,6 @@
 public enum SocketEvent: String, CaseIterable, Sendable {
+    case activityCleared = "activity:cleared"
+    case activityUpdated = "activity:updated"
     case attachmentStatusUpdated = "attachment-status:updated"
     case attachmentDeleted = "attachment:deleted"
     case attachmentReactionAdd = "attachment:reaction-add"
@@ -253,6 +255,8 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case translationRequest = "translation:request"
     case typingStart = "typing:start"
     case typingStop = "typing:stop"
+    case unwellCleared = "unwell:cleared"
+    case unwellDeclared = "unwell:declared"
     case userPreferencesReordered = "user:preferences-reordered"
     case userPreferencesUpdated = "user:preferences-updated"
     case userStatus = "user:status"
