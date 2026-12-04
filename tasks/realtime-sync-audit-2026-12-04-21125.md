@@ -102,6 +102,37 @@ règle qu'on n'a pas outillée.
 | `tsc --noEmit` passerelle, code de sortie LU | **0 erreur** (après les trois remèdes d'arbre ci-dessus) |
 | taille du fichier gardé | 338 lignes, dans le budget |
 
+## La CI n'a pas mesuré ce lot, et c'est à écrire
+
+Le run dispatché (47413565683, tête `22c1bddad`) porte **quatre** rouges, et
+**aucun n'est de ce lot** — chacun reproduit hors de la branche, et chacun a
+déjà son issue :
+
+| job | cause | preuve que ce n'est pas le lot | suivi |
+|---|---|---|---|
+| `Qualité TS (bun)` | dette `any` 487 / 481 (`KernelPrisma`) | reproduit sur `origin/dev` **détaché** (`baa598415`) ; le diff n'ajoute aucun `any` | #21513 |
+| `Tests · voie de parité` | `/kernel/destroy` émis, non servie | idem, reproduit sur `dev` détaché | #21509, #21514 |
+| `Playwright · tranche 3` | la MÊME adresse morte, par un autre script du shard | idem | #21514 |
+| `Playwright · tranche 4` | `doigt : un glissé fait défiler le carrousel des montages` | le diff ne porte **aucun** fichier `apps/web` ni `packages/shared` | #8736 (ouverte, ce gate est l'un de ses témoins) |
+
+**Et le premier a une conséquence qui dépasse son job.** `ci.yml` déclare
+`test: needs: [quality, changes]` : `Qualité TS` rouge ⇒ le job de tests est
+**SKIPPED**, matrice non déployée — le run le montre littéralement, le nom du
+job n'étant même pas interpolé (`skipped · Tests · ${{ matrix.package.name }}`).
+**Aucune tranche passerelle n'a donc tourné sur ce lot**, et c'est vrai de toute
+PR du dépôt dans cette fenêtre. C'est #16947 observé en vrai : la preuve passe
+de « rouge » à « non mesuré ».
+
+> **Un rouge qui SKIPPE coûte plus qu'un rouge qui tombe.** Les deux sont rouges
+> au tableau ; seul le second dit quelque chose du code. Devant un gate rouge,
+> la question n'est donc pas seulement « qu'est-ce qui est cassé ? » mais
+> **« qu'est-ce qui n'a plus été MESURÉ parce que ça l'était ? »** — et elle se
+> répond sur les `needs:` du workflow, pas sur le journal du job.
+
+La preuve de ce lot reste donc **locale**, sur l'arbre fusionné (table
+ci-dessus), et ce document le dit plutôt que de laisser croire à une preuve de
+gate. Elle sera à refaire en CI après #21513.
+
 ## Ce qui reste
 
 - **#21507** — la fermeture amont des deux fenêtres (ouverte par ce lot).
