@@ -285,4 +285,24 @@ Fond clair neutre (ou sombre du thème), cartes blanches, texte noir doux, et **
 6. Le chemin Android et web détaillé (ce jet décrit iOS en premier).
 7. La migration : aucune, tout est nouveau ; à confirmer par le relevé `schema-drift`.
 
+## 15. Mouvement : le rebond d'apparition (aligné sur #21479)
+
+Depuis #21479 (fusionnée dans `dev` le 2026-12-04), les composants **rebondissent en apparaissant et en disparaissant** : entrée sur le ressort `morph` (amorti 0,7, qui dépasse), sortie sur `rise` (0,86, plus sec), simple fondu court sous « Réduire les animations ». Les vues de cette conception l'emploient sans rien réécrire, par les points uniques déjà en place :
+
+| Plateforme | Point unique |
+|---|---|
+| iOS | `View.meeshyPopTransition()` / `AnyTransition.meeshyPop` (MeeshyUI) |
+| Android | `meeshyPopIn` / `meeshyPopOut` (`ReducedMotionTransitions.kt`) |
+| Web | `layerMotion()` pour menus, toasts et bandeaux ; fenêtres centrées et confirmations |
+
+| Rebondit | Reste en fondu (ou mouvement système) |
+|---|---|
+| S6 vignettes du bac de sélection, pastille de numéro de sélection, K60 pastille d'origine | voiles plein écran derrière S3c, S7, N14 |
+| S7, N14, K61 fenêtres de confirmation centrées | feuille Sources K56 (crans du système), photothèque système |
+| D1 les quatre pastilles de destination (apparition décalée de l'une à l'autre, dans l'ordre Envoyer, Publier, Garder, Enregistrer) | fonds d'écran et changement de segment |
+| N3 bulle « Code incorrect », N4 carte de danger, D4 toast « 12 éléments enregistrés » | N5 écran rouge du dernier essai (fondu : un rebond y serait déplacé) |
+| N7 cadenas d'une catégorie qui se déverrouille | contenu déchiffré du Kernel (apparition sans élan, pour ne pas attirer l'œil d'un tiers) |
+
+Le pavé K57 garde sa **secousse d'échec** (distincte du rebond) ; sous « Réduire les animations », la secousse est remplacée par la couleur, l'haptique et l'annonce VoiceOver. Aucun nouveau jeton de mouvement n'est créé.
+
 Sources externes : [RFC 9807, OPAQUE](https://www.rfc-editor.org/rfc/rfc9807.html) (juillet 2025) ; [opaque-ke](https://github.com/facebook/opaque-ke) ; [serenity-kit/opaque](https://github.com/serenity-kit/opaque) ; [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) (Argon2id).
