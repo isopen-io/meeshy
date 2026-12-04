@@ -351,8 +351,13 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       dialog().querySelector<HTMLButtonElement>('[data-viewer-reactions] button')!.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
+    const leavingTray = dialog().querySelector<HTMLElement>('[data-viewer-reactions]')!;
+    expect(leavingTray.hasAttribute('data-leaving')).toBe(true);
+    expect(leavingTray.hasAttribute('inert')).toBe(true);
+    expect(leavingTray.style.getPropertyValue('--layer-scale')).toBe('0.85');
     expect(document.activeElement?.getAttribute('data-viewer-action')).toBe('react');
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 230))));
+    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
     expect(dialog().querySelector('[data-viewer-notice="media.viewer.offline"]')?.textContent).toBe('Hors ligne — réessayez une fois connecté');
     const capsule = dialog().querySelector<HTMLElement>('[role="status"] [data-viewer-notice-capsule]')!;
     expect(capsule.className).toContain('glass');

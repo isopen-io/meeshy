@@ -9,6 +9,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
 import { performAttachmentReaction } from '@/lib/view/attachment-reaction';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import { QUICK_REACTIONS } from '@/lib/view/message-actions';
 import type { MediaViewerPage } from '@/lib/view/viewer-page-offers';
 import { href, navigate } from '@/routes/route-table';
@@ -223,6 +224,7 @@ function ActionRail({
     setOpen(!open);
   };
 
+  const tray = useLayerPresence(open ? true : null);
   const compose = useComposePiece(page, announce, onClose);
   const save = useSavePiece(page, announce);
   const { share } = page;
@@ -279,7 +281,7 @@ function ActionRail({
       label={translate(language, 'media.viewer.react')}
       actions={actions}
       hidden={hidden}
-      {...(open
+      {...(tray.value !== null
         ? {
             anchored: {
               action: 'react',
@@ -290,6 +292,7 @@ function ActionRail({
                   mine={mine}
                   labelOf={(emoji) => translate(language, 'media.viewer.react_with', { emoji })}
                   onPick={react}
+                  leaving={tray.leaving}
                 />
               ),
             },

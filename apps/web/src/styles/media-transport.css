@@ -1,8 +1,8 @@
 /**
  * LA BARRE DE LECTURE DE LA VISIONNEUSE (#6359, #9577) — la feuille voyage
  * avec son composant, jamais dans `app.css`. La barre ne porte que la piste,
- * d'un bord à l'autre de l'écran : 32 de haut pour le doigt, rail de 4,
- * pastille de 14. La pastille reste entière aux deux bouts (elle se déplace
+ * d'un bord à l'autre de l'écran : une bande de 32 dont la prise déborde de 6
+ * au-dessus et au-dessous (44 pour le doigt), rail de 4, pastille de 14. La pastille reste entière aux deux bouts (elle se déplace
  * sur la largeur moins son diamètre), jamais à demi hors de l'écran.
  */
 
@@ -22,6 +22,13 @@
   touch-action: none;
   cursor: pointer;
   outline-offset: 2px;
+}
+
+.media-transport-track::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block: -6px;
 }
 
 .media-transport-rail,
@@ -228,8 +235,24 @@
 
   .media-viewer-center-glyph,
   .media-viewer-buffering,
-  .media-viewer-paused-badge,
-  .media-viewer-seek-pulse {
+  .media-viewer-paused-badge {
     animation: none;
+  }
+
+  .media-viewer-seek-pulse {
+    animation-name: media-viewer-seek-fade;
+    --reduced-fade: 150ms;
+  }
+}
+
+@keyframes media-viewer-seek-fade {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
   }
 }

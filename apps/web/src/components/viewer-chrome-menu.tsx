@@ -200,6 +200,7 @@ export function ViewerReactionTray({
   mine,
   labelOf,
   onPick,
+  leaving = false,
 }: {
   readonly label: string;
   readonly reactions: readonly string[];
@@ -208,12 +209,15 @@ export function ViewerReactionTray({
   /** Le nom accessible de chaque émoji (« Réagir avec ❤️ »), traduit par l'hôte. */
   readonly labelOf: (emoji: string) => string;
   readonly onPick: (emoji: string) => void;
+  /** La traînée sort : inerte, en fondu (`useLayerPresence` de l'hôte). */
+  readonly leaving?: boolean;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
       data-viewer-reactions=""
+      {...layerMotion(leaving, { '--layer-scale': '0.85', '--layer-shift': '0 0' } as CSSProperties)}
       className={`${VIEWER_GLASS} flex max-w-[85vw] gap-1 overflow-x-auto rounded-full px-1`}
       onPointerDown={(event) => event.stopPropagation()}
       onPointerUp={(event) => event.stopPropagation()}
