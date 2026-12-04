@@ -11,7 +11,7 @@ import { callStore, isCallLive } from '@/lib/calls/call-store';
  * pause qu'on a soi-même posée : une pause voulue par l'utilisateur survit à
  * l'appel. Même forme que `useStoryHiddenTabPause`.
  */
-export function useCallFreezesStory(params: { readonly paused: boolean; readonly pause: () => void; readonly resume: () => void }): void {
+export function useStoryFreezes(params: { readonly paused: boolean; readonly pause: () => void; readonly resume: () => void; readonly coordinator?: unknown }): void {
   const { paused, pause, resume } = params;
   const live = useStore(callStore, (state) => isCallLive(state.call));
   const frozeRef = useRef(false);
