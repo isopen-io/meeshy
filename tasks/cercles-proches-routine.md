@@ -2764,6 +2764,6 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   candidats sous `USABLE_ACCOUNT_WHERE` avant le graphe ami et le graphe DM. Un auteur parti n'admet que lui-même, un
   lecteur parti (ami comme contact direct) est refusé, une lecture en panne refuse. Même règle que les cercles
   (`pairAccessAmong`, #20679), et un témoin le dit audience par audience.
-- Gates : 7 témoins rouges sur le code d'avant ; suites posts 447/447 ; 670 suites posts, notifications, social,
-  mentions, stories, fil, commentaires, réactions, entourage, 9 436 + 11 verts ; `tsc` passerelle 0.
+- Gates (arbre fusionné avec `dev` c9ac33229e) : 7 témoins rouges sur le code d'avant ; 736 suites posts, notifications, social,
+  mentions, stories, fil, commentaires, réactions, entourage, relations, 10 188/10 188 ; `tsc` passerelle 0.
 - Prochain lot : ce qui reste libre du jalon 2 (#21129, #18821, #21097 sont pris par d'autres sessions).
