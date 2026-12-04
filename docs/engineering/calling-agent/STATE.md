@@ -3480,3 +3480,32 @@ socket jusqu'au client.
 1. **PR de #21461** (empilée) : une fois #21462 fusionnée, fusionner `dev` dans la branche, lire son run `ci.yml`, puis fusionner la PR et fermer #21461.
 2. **#21468** (petit, sécurité), #21469, #21466 (versions de la CI, ce qui débloque des preuves honnêtes), #21467.
 3. Puis #21459 et #21460 (réserves du cycle 101), #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+
+## Cycle 103 — 2026-12-04
+
+- **Base** : `origin/dev` @ `b408c8d91`. Les PR #21462 et #21470 du cycle 102 étaient déjà fusionnées, et #21138, #21141, #21142 et #21461 fermées.
+- **Branche et PR** : `claude/determined-volta-bbvkxc`, PR **#21537** vers `dev`.
+- **Objectif** : **#21468**. `GET /v1/audio/{filename}` sert le fichier qu'il a vérifié, jamais un lien posé entre-temps.
+- **Livré** (traducteur seulement) :
+  - `audio_file_guard.find_served_audio_file` rend un `ServedAudioFile(fd, size)`. Le nom est ouvert une seule fois, relativement à un descripteur `O_DIRECTORY` de la racine, avec `O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC`.
+  - L'admission passe par `fstat` : fichier ordinaire (`S_ISREG`), `st_nlink == 1`. Une plateforme sans `O_NOFOLLOW`, `O_DIRECTORY` ou `dir_fd` ne sert rien.
+  - `served_audio_response.ServedAudioResponse` lit ce descripteur et le ferme dans le `finally` de `__call__`, y compris quand le client coupe.
+  - Perdus par rapport à `FileResponse` : `Range`, `ETag`, `Last-Modified`. Aucun appelant de `/v1/audio/` dans le dépôt.
+- **Tests** :
+  - Commits : rouge `61e8b7453` (4 échecs sur 9), vert `85bc4a313`, témoins de la QA `d34576e28`.
+  - Localement, sous FastAPI 0.128.0 et 0.162.5 : `135 passed, 1 xfailed`. L'orchestrateur a rejoué les suites du lot sous 0.128.0 : `105 passed`.
+  - CI : `ci.yml` en `workflow_dispatch` sur la branche.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations, toutes tuées. M9 (`st_nlink <= 2`) n'est tuée que par le témoin de lien dur unique ajouté par la QA.
+  - M10 (sans `O_NONBLOCK`) fait bloquer le run au lieu d'échouer.
+  - Réserves ouvertes :
+    - **#21534** : racine `translated` remplacée par un lien, défaut qui existait déjà sur `dev`, consigné en `xfail` strict ;
+    - **#21535** : corps plus long que `Content-Length` si le fichier grandit, et filet de fermeture du descripteur ;
+    - **#21536** : `pytest-timeout`.
+- **Limites** : rien n'a été vérifié sous uvicorn réel ni en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. **#21537** : si elle n'est pas fusionnée, lire le run `ci.yml` le plus récent sur la branche. S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21468.
+1. **#21534** (petit, sécurité, le xfail strict passe au vert), #21535, #21536, puis #21469, #21466 et #21467.
+2. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
