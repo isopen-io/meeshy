@@ -2754,3 +2754,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 02 UTC : la fiche d'une personne lit ses demandes de cercle par `peerId` (#19450)
+
+- Reprise : aucune PR de la routine ouverte ; à 13 h 02–13 h 04, quatre autres sessions venaient de réserver #21129
+  (trois branches), #18821 et #21097 — cédés (règle « celui qui n'a rien écrit cède »).
+- Lot : #19450. `GET /directory/friend-requests?peerId=` ne rend que les demandes entre l'appelant et cette personne
+  (combinable avec `direction`, `status`, `q`, curseur) ; `peerId` illisible ⇒ 400 avant toute requête ; personne en
+  relation de blocage ⇒ page vide sans interroger les demandes. Sans `peerId`, rien ne change. iOS : la fiche
+  (`ProfileCircleViewModel`) et la réponse depuis une notification de demande passent le filtre, et bornent la page
+  localement (un ancien serveur qui ignore le filtre ne fait jamais passer la demande d'un tiers). Web : rien à faire,
+  la fiche lit la relation servie avec le profil (#7122) ; Android : aucune carte de proposition sur la fiche.
+- Gates : 4 témoins rouges sur le code d'avant (5e, « sans `peerId` », vert des deux côtés par construction) ; 62
+  suites qui touchent les demandes 1 041/1 041 ; route-manifest et cliquets de routes 120/120 ; `tsc` passerelle 0.
+  iOS par la CI de la PR.
+- Prochain lot : #21129, #18821 et #21097 sont pris ; suivant du jalon : #19434 ou #19389 (serveur).
