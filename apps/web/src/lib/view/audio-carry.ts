@@ -3,8 +3,6 @@ import { createStore } from 'zustand/vanilla';
 
 import type { Attachment } from '@/lib/api/types';
 
-import { requestAudioFullscreen } from './audio-fullscreen-request';
-
 /**
  * LA LECTURE QUI SURVIT AU PLEIN ÉCRAN (#9256) — miroir du moteur iOS que
  * possède `ConversationAudioCoordinator` et non `AudioFullscreenView` (« Pas de
@@ -67,7 +65,6 @@ export function carryAudio(carried: CarriedAudio): void {
 }
 
 export function dropCarriedAudio(): void {
-  requestAudioFullscreen(null);
   audioCarryStore.setState({ carried: null, live: null });
 }
 
