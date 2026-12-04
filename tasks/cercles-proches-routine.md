@@ -2754,3 +2754,14 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 00 UTC : la voix d'un talkie reçu fige la story, sur le web (#21129)
+
+- Reprise : le réveil de 05 h 13 a été coupé par une limite d'usage avant d'écrire quoi que ce soit ; aucune PR de
+  la routine ouverte ; aucune branche vivante sur `apps/web/src/lib/view/` ni `routes/story.tsx`.
+- Lot : #21129 plutôt que #18821 (Android, prouvable seulement par la CI) : la tranche web se prouve en conteneur.
+  `useTalkieFreezesStory` lit l'interruption du coordinateur de média ; la règle « ce qui gèle la story la rend en
+  place, une pause voulue survit » devient un site unique, `useStoryFreezeWhile`, partagé avec le gel d'appel.
+- PR #21440. Gates : 5 témoins du hook + 1 témoin de route, rouges avant ; `tsc` web 0 ; suite web 37 356 verts,
+  1 rouge hérité (`act-leak-guard.test.ts`, sous-processus bun local).
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), puis reprise du jalon 2.
