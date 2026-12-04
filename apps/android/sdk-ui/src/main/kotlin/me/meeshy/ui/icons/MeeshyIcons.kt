@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.BarChart as FiBarChart
 import androidx.compose.material.icons.filled.Block as FiBlock
 import androidx.compose.material.icons.filled.Bolt as FiBolt
 import androidx.compose.material.icons.filled.BrokenImage as FiBrokenImage
+import androidx.compose.material.icons.filled.CalendarMonth as FiCalendarMonth
 import androidx.compose.material.icons.filled.Call as FiCall
 import androidx.compose.material.icons.filled.CallEnd as FiCallEnd
 import androidx.compose.material.icons.filled.Campaign as FiCampaign
@@ -398,6 +399,7 @@ public object MeeshyIcons {
     public val Brightness: ImageVector get() = Icons.Outlined.OuLightMode
     public val BrightnessFilled: ImageVector get() = Icons.Filled.FiLightMode
     public val BrokenImage: ImageVector get() = Icons.Filled.FiBrokenImage
+    public val Calendar: ImageVector get() = Icons.Filled.FiCalendarMonth
     public val Call: ImageVector get() = Icons.Filled.FiCall
     public val CallEnd: ImageVector get() = Icons.Filled.FiCallEnd
     public val Camera: ImageVector get() = Icons.Filled.FiPhotoCamera

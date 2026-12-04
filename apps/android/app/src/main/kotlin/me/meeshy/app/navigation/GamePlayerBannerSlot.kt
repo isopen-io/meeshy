@@ -1,7 +1,5 @@
 package me.meeshy.app.navigation
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -28,20 +27,22 @@ import me.meeshy.app.game.banner.GamePlayerBannerBar
 import me.meeshy.app.game.banner.GamePlayerBannerViewModel
 import me.meeshy.app.game.banner.PLAYER_BANNER_TAG
 import me.meeshy.app.navigation.graph.GameRoutes
-import me.meeshy.sdk.model.game.GamePlayerBanner
 import me.meeshy.sdk.model.game.GamePlayerBannerOpening
 import me.meeshy.sdk.model.game.GamePlayerBannerPlacement
-
-/** Le temps du fondu simple qui remplace la sortie lente sous « Supprimer les animations » (iOS `reducedFade`). */
-private const val REDUCED_FADE_MS: Int = 600
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 
 /**
  * Le bandeau du joueur a-t-il la place, maintenant ? (iOS `PlayerBannerPlacement.shows`) — un écran principal le porte
  * ([hosted]), ni la pastille d'appel ni le mini-lecteur n'occupent le haut ([free]), et son magasin le tient. La racine
- * le lit pour savoir si la destination dessous rend l'encart de la barre d'état.
+ * le lit pour savoir si la destination dessous rend l'encart de la barre d'état. Le magasin vit au niveau de l'activité :
+ * changer d'onglet ou ouvrir un fil ne le recrée pas, et ce site comme [GamePlayerBannerSlot] reçoivent le même.
  */
 @Composable
-internal fun rememberPlayerBannerShown(viewModel: GamePlayerBannerViewModel, hosted: Boolean, free: Boolean): Boolean {
+internal fun rememberPlayerBannerShown(
+    hosted: Boolean,
+    free: Boolean,
+    viewModel: GamePlayerBannerViewModel = hiltViewModel(),
+): Boolean {
     val wants by remember(viewModel) { viewModel.state.map { it.wantsToShow }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = viewModel.state.value.wantsToShow)
     return GamePlayerBannerPlacement.shows(hosted = hosted, free = free, hidden = false, lingering = wants)
@@ -53,14 +54,19 @@ internal fun rememberPlayerBannerShown(viewModel: GamePlayerBannerViewModel, hos
  * de la destination, qu'il pousse au lieu de la couvrir.
  *
  * - Il arrive par le ressort des barres du haut ; à la fin de son ouverture il s'en va LENTEMENT en remontant
- *   ([GamePlayerBannerOpening.EXIT_MS]), par un fondu simple sous « Supprimer les animations ».
+ *   ([GamePlayerBannerOpening.EXIT_MS]) ; sous « Supprimer les animations », [MeeshyAnimatedVisibility] rend le fondu court
+ *   de la maison, et le dernier bandeau reste peint pendant la sortie.
  * - La minuterie dort ce qui reste au bandeau, puis demande s'il est temps de partir ; elle repart à chaque ouverture ou
  *   rappel (`generation`).
  * - L'activité qui passe à l'arrière-plan et revient : une vraie absence rouvre le bandeau.
  * - Chaque pièce ouvre sa fiche (`GameRoutes.concept`) ; l'Offrande prête ouvre celle du Rêve qui la porte.
  */
 @Composable
-internal fun GamePlayerBannerSlot(visible: Boolean, viewModel: GamePlayerBannerViewModel, navController: NavHostController) {
+internal fun GamePlayerBannerSlot(
+    visible: Boolean,
+    navController: NavHostController,
+    viewModel: GamePlayerBannerViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel, state.generation) {
         val remaining = viewModel.remainingMs()
@@ -68,29 +74,18 @@ internal fun GamePlayerBannerSlot(visible: Boolean, viewModel: GamePlayerBannerV
         viewModel.closeIfDue()
     }
     ObserveAppPresence(viewModel)
-    val shown = rememberLastBanner(state.banner)
-    val reduceMotion = FeedOverlayTransition.reduceMotion
-    AnimatedVisibility(
-        visible = visible && state.banner != null,
-        enter = playerBannerEnter(reduceMotion),
-        exit = playerBannerExit(reduceMotion, endOfOpening = !state.lingering),
-    ) {
-        shown?.let { banner ->
-            GamePlayerBannerBar(
-                banner = banner,
-                onSelect = { piece -> navController.navigateSingleTop(GameRoutes.concept(piece.concept)) },
-                modifier = Modifier.statusBarsPadding().testTag(PLAYER_BANNER_TAG),
-            )
-        }
+    MeeshyAnimatedVisibility(
+        value = state.banner?.takeIf { visible },
+        enter = slideInVertically { -it } + fadeIn(),
+        exit = playerBannerExit(endOfOpening = !state.lingering),
+        label = "GamePlayerBanner",
+    ) { banner ->
+        GamePlayerBannerBar(
+            banner = banner,
+            onSelect = { piece -> navController.navigateSingleTop(GameRoutes.concept(piece.concept)) },
+            modifier = Modifier.statusBarsPadding().testTag(PLAYER_BANNER_TAG),
+        )
     }
-}
-
-/** Le dernier bandeau montré : il reste peint pendant sa sortie, même quand le magasin n'a plus rien à dire. */
-@Composable
-private fun rememberLastBanner(current: GamePlayerBanner?): GamePlayerBanner? {
-    val last = remember { arrayOfNulls<GamePlayerBanner>(1) }
-    if (current != null) last[0] = current
-    return last[0]
 }
 
 /** L'activité passe à l'arrière-plan et revient : le magasin le sait, et rouvre le bandeau après une vraie absence. */
@@ -110,12 +105,9 @@ private fun ObserveAppPresence(viewModel: GamePlayerBannerViewModel) {
     }
 }
 
-private fun playerBannerEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(tween(REDUCED_FADE_MS)) else slideInVertically { -it } + fadeIn()
-
 /** La fin de l'ouverture s'en va lentement ; tout autre départ (un appel, un fil) garde le ressort court des barres. */
-private fun playerBannerExit(reduceMotion: Boolean, endOfOpening: Boolean): ExitTransition = when {
-    reduceMotion -> fadeOut(tween(REDUCED_FADE_MS))
-    endOfOpening -> slideOutVertically(tween(GamePlayerBannerOpening.EXIT_MS.toInt())) { -it } + fadeOut(tween(GamePlayerBannerOpening.EXIT_MS.toInt()))
-    else -> slideOutVertically { -it } + fadeOut()
+private fun playerBannerExit(endOfOpening: Boolean): ExitTransition {
+    if (!endOfOpening) return slideOutVertically { -it } + fadeOut()
+    val slow = GamePlayerBannerOpening.EXIT_MS.toInt()
+    return slideOutVertically(tween(slow)) { -it } + fadeOut(tween(slow))
 }

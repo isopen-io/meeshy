@@ -480,7 +480,10 @@
    "symbol": "clock",
    "status": "mapped",
    "role": "Schedule",
-   "reason": "Icons.Outlined.Schedule"
+   "reason": "Icons.Outlined.Schedule ; la saison du Jeu, qu'iOS dessine avec `calendar` hors littéral (PlayerBannerView), prend Icons.Filled.CalendarMonth",
+   "aliases": [
+    "Calendar"
+   ]
   },
   {
    "symbol": "clock.arrow.circlepath",
@@ -2280,6 +2283,10 @@
    "directional": false
   },
   "BrokenImage": {
+   "origin": "material",
+   "directional": false
+  },
+  "Calendar": {
    "origin": "material",
    "directional": false
   },
