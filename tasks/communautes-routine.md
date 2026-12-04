@@ -1296,3 +1296,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Garde : `apps/web/src/routes/community-press-feedback.test.ts`, inventaire AST de tout `<button>`, `<Link>`, `<a>` des écrans de communauté (rouge prouvé : 33 sites avant le code). Elle ne juge pas l'amplitude.
 - Reste de #18318 (issue ouverte) : N3 (retour par l'historique), N5 (invitation en route ou décision D-n), les M1 (fondus de la feuille, des confirmations, du panneau des gestes d'un membre, des lignes retirées, des pastilles de création, des messages d'état, des onglets).
 - Prochain lot recommandé : la suite de #18318 (N3 puis les fondus du détail), ou #21108 sur staging.
+
+## 2026-12-04 — réveil 13:02 UTC (session parallèle)
+
+- Début du run : aucune PR de la routine ouverte ; #19343 réservée à 13:02 par une session parallèle (`claude/communautes-en-commun-web`) : je cède.
+- Lot : #19311 (iOS) — quitter ou supprimer une communauté depuis ses réglages oublie ses publications gardées, la retire de « mes communautés », ne ferme l'écran qu'au succès ; un « rejoindre » lancé sous un compte ne s'écrit jamais dans « mes communautés » d'un autre.
+- `CommunitySettingsModeling.deleteCommunity()` / `leaveCommunity()` rendent `Bool` ; l'écran (`CommunitySettingsScreen`) ne ferme qu'à `true`, l'alerte dit l'échec. `CommunitySettingsViewModel` reçoit `postsCache` + `myCommunities` (couture de la fiche) : un départ réussi oublie `community:<id>` et retire la communauté de « mes communautés », un échec ne touche à rien.
+- `CommunityDetailViewModel.addToMyCommunities(_:joinedBy:)` : le lecteur est capturé au début du geste (jonction ou `community:member-joined`), l'écriture n'a lieu que s'il est toujours connecté.
+- Témoins : `CommunitySettingsViewModelTests` (+4), `CommunityDetailViewModelTests` (+2). iOS ne compile pas en conteneur : preuve par la CI de la PR #21437. Gardes de texte iOS vertes (house rules, cohésion, inscription des tests, couleur d'accent).
+- Constat en passant, porté sur #20683 : aucun client (web, iOS, Android) n'envoie `communityId` à la création d'une publication — l'onglet Publications ne peut se remplir que par la passerelle ; « publier dans une communauté » est la feature manquante, avant le direct.
