@@ -62,20 +62,30 @@ nature de la marque. Le balayage « toute famille adressée à l'acteur a un
 producteur » itère l'ensemble LARGE ; celui qui interdit l'éventail de
 conversation garde l'ensemble ÉTROIT, avec sa raison écrite sur place.
 
-### La clé de dédup est PRÉFIXÉE, pas celle par défaut
+### La clé de dédup est PRÉFIXÉE, et sa raison a été corrigée dans le lot
 
-`consumed-by-reader:<messageId>`, et c'est la seule contrainte non évidente du
-lot. La file de l'ouvreur reçoit AUSSI les entrées anonymisées de ce même
-message — les ouvertures des AUTRES participants — sous
-`consumed:<messageId>:<compteur>`, donc une clé PAR OUVERTURE, qui ne se
-supplante pas d'une ouverture à l'autre.
+`consumed-by-reader:<messageId>`. La file de l'ouvreur reçoit AUSSI les entrées
+anonymisées de ce même message — les ouvertures des AUTRES participants — sous
+`consumed:<messageId>:<compteur>`. Perdre la nominative au profit d'une
+anonymisée coûterait à l'appareil absent **la seule chose qui scelle sa
+rangée** : `payload.userId`, le champ sur lequel le puits web sort.
 
-Sous la clé par défaut (`messageId`), `ENQUEUE_DEDUP_LUA` supplantant en place,
-une ouverture d'un tiers POSTÉRIEURE à la mienne remplacerait mon fait
-nominatif : mon appareil absent apprendrait le compteur neuf et perdrait **la
-seule chose qui scelle sa rangée** — `payload.userId`, le champ sur lequel le
-puits web sort. Le préfixe rend les deux ensembles DISJOINTS plutôt que de les
-ordonner, ce qu'aucune file ne garantit.
+**La première rédaction de cette section affirmait que la clé par défaut
+ENTRERAIT en collision avec ces entrées. C'est faux, et c'est mesuré** :
+l'identité de dédup est `(dedupKey ?? messageId, eventType)`
+(`deliveryQueueOrdering.dedupIdentity`), donc `<messageId>` et
+`consumed:<messageId>:<compteur>` sont déjà disjointes. Le lot s'était écrit un
+mécanisme qu'il n'avait pas vérifié — exactement ce que le dépôt reproche à un
+doc-comment qui ÉNONCE une contrainte sans la confronter à son producteur.
+
+Ce que le préfixe achète, et qui le justifie quand même : **la disjonction
+devient une propriété de CE producteur**, au lieu de dépendre de la forme de
+clé de l'AUTRE. Elle tient aujourd'hui par le compteur que `queuedFact`
+appose — rien ne l'y oblige. Le jour où quelqu'un simplifie cette clé, ou la
+retire pour revenir au défaut, les deux producteurs écrivent la même identité
+et la supplantation est **silencieuse** : aucun témoin ne la voit, et le
+symptôme est une rangée qui reste « non ouverte » sur un appareil. Un piège
+armé, désarmé pour le prix d'un préfixe — pas une collision réparée.
 
 Elle est STABLE en `messageId` : l'ouverture est un fait par
 (lecteur, message), posé une seule fois (`firstConsumption` garde l'unique

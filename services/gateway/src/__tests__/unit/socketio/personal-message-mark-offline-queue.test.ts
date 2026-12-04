@@ -430,14 +430,16 @@ describe('l’ouverture d’une vue unique atteint les AUTRES appareils de l’o
   /**
    * La clé de dédup nomme le fait « MOI, j'ai ouvert M » — jamais le compteur.
    *
-   * Les entrées ANONYMISÉES de l'éventail de conversation portent
-   * `consumed:<messageId>:<compteur>` : une clé PAR OUVERTURE, qui ne se
-   * supplante donc pas d'une ouverture à l'autre. Si la clé de ce lot pouvait
-   * les rencontrer, une ouverture de Bob postérieure à la mienne supplanterait
-   * mon fait nominatif dans MA file — ma tablette apprendrait le compteur neuf
-   * et perdrait la seule chose qui scelle sa rangée.
+   * Ce témoin ne garde PAS une collision d'aujourd'hui : l'identité de dédup
+   * est `(dedupKey ?? messageId, eventType)`, donc une clé par défaut
+   * (`<messageId>`) serait déjà disjointe des entrées anonymisées de
+   * l'éventail (`consumed:<messageId>:<compteur>`). Il garde la PROPRIÉTÉ qui
+   * rend cette disjonction indépendante de l'autre producteur : le jour où
+   * `queuedFact` simplifie sa clé ou revient au défaut, les deux écrivent la
+   * même identité dans la file de l'ouvreur et la supplantation est
+   * silencieuse — une rangée qui reste « non ouverte » sur un appareil.
    */
-  it('sa clé de dédup ne peut rencontrer aucune clé de l’éventail de conversation', async () => {
+  it('sa clé de dédup reste hors de l’espace de noms de l’éventail de conversation', async () => {
     await enqueueViewOnceOpenedMark({ userId: READER, state: openedState });
     await enqueueViewOnceOpenedMark({ userId: READER, state: { ...openedState, viewOnceCount: 2 } });
 

@@ -294,21 +294,31 @@ export async function enqueueStarMark(params: EnqueueStarMarkParams): Promise<vo
 /**
  * La clé de dédup du fait « MOI, j'ai ouvert ce message » (#20306).
  *
- * Elle NE PEUT PAS être la clé par défaut (`messageId`), et c'est la seule
- * contrainte non évidente de ce lot : la même file de l'ouvreur reçoit AUSSI
- * les entrées ANONYMISÉES de l'éventail de conversation pour ce même message —
- * les ouvertures des AUTRES participants — sous
- * `consumed:<messageId>:<compteur>` (`broadcastViewOnceFact.queuedFact`). Cette
- * forme-là porte le compteur, donc une clé PAR OUVERTURE, qui ne se supplante
- * pas d'une ouverture à l'autre.
+ * La file de l'ouvreur reçoit DEUX sortes d'entrées `consumed` pour un même
+ * message : celle-ci, nominative, et les ANONYMISÉES que l'éventail de
+ * conversation écrit quand un AUTRE participant ouvre — sous
+ * `consumed:<messageId>:<compteur>` (`broadcastViewOnceFact.queuedFact`).
+ * Perdre la nominative au profit d'une anonymisée coûterait à l'appareil
+ * absent **la seule chose qui scelle sa rangée** : `payload.userId`, le champ
+ * sur lequel le puits web sort (`applyMessageConsumed` : `data.userId !==
+ * viewerId ⇒ return`).
  *
- * Sous la clé par défaut, une ouverture de Bob POSTÉRIEURE à la mienne
- * supplanterait mon fait nominatif dans MA file : mon appareil absent
- * apprendrait le compteur neuf et perdrait la seule chose qui scelle sa
- * rangée — `payload.userId`, le champ sur lequel le puits web sort
- * (`applyMessageConsumed` : `data.userId !== viewerId ⇒ return`). Le préfixe
- * rend les deux ensembles DISJOINTS plutôt que de les ordonner, ce qu'aucune
- * file ne garantit.
+ * **Le préfixe n'est pas ce qui empêche cette perte aujourd'hui, et il faut le
+ * dire.** L'identité de dédup est `(dedupKey ?? messageId, eventType)`
+ * (`deliveryQueueOrdering.dedupIdentity`) : sous la clé par DÉFAUT, cette
+ * entrée vaudrait `<messageId>` et les anonymisées
+ * `consumed:<messageId>:<compteur>` — déjà disjointes. La première rédaction de
+ * ce commentaire affirmait la collision ; elle a été MESURÉE fausse dans le
+ * même lot.
+ *
+ * Ce que le préfixe achète est autre chose, et c'est ce qui le justifie : la
+ * disjonction devient une propriété de CE producteur, au lieu de dépendre de la
+ * forme de clé de l'AUTRE. Elle tient par le compteur que `queuedFact` appose —
+ * rien ne l'y oblige. Le jour où quelqu'un simplifie cette clé, ou la retire
+ * pour revenir au défaut, les deux producteurs écrivent la même identité et la
+ * supplantation est SILENCIEUSE : aucun témoin ne la voit, et le symptôme est
+ * une rangée qui reste « non ouverte » sur un appareil. C'est un piège armé,
+ * et il se désarme ici pour le prix d'un préfixe.
  *
  * Et elle est STABLE en `messageId` : l'ouverture est un fait par
  * (lecteur, message), posé une seule fois (`firstConsumption` garde l'unique
