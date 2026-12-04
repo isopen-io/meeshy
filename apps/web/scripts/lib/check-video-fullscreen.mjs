@@ -34,8 +34,11 @@ async function openViewer(page, tile) {
   await page.waitForFunction((selector) => Number.isFinite(document.querySelector(selector)?.duration), VIEWER_VIDEO, { timeout: 8000 });
 }
 
-const playsNow = (page, timeoutMs = 4000) => awaitCondition(page, (selector) => document.querySelector(selector)?.paused === false, VIEWER_VIDEO, { timeoutMs });
-const pausedNow = (page, timeoutMs = 3000) => awaitCondition(page, (selector) => document.querySelector(selector)?.paused === true, VIEWER_VIDEO, { timeoutMs });
+/* Le fait attendu est celui que le lecteur VOIT : l'élément ET le nom du bouton central, que React pose un rendu plus tard. */
+const playsNow = (page, timeoutMs = 4000) =>
+  awaitCondition(page, (selector) => document.querySelector(selector)?.paused === false && document.querySelector('[data-viewer-center-toggle]')?.getAttribute('aria-label') === 'Pause', VIEWER_VIDEO, { timeoutMs });
+const pausedNow = (page, timeoutMs = 3000) =>
+  awaitCondition(page, (selector) => document.querySelector(selector)?.paused === true && document.querySelector('[data-viewer-center-toggle]')?.getAttribute('aria-label') === 'Lire la vidéo', VIEWER_VIDEO, { timeoutMs });
 
 const videoState = (page) =>
   page.evaluate((selector) => {
@@ -249,7 +252,15 @@ async function rightToLeft({ browser, BASE, expect, setScheme, scheme, label }) 
   expect((await page.locator('[data-media-viewer]').getAttribute('data-viewer-index')) === '0', `${label} en arabe, ramener la pellicule à son début choisit la première pièce`);
   if (strip.index !== '0') {
     await page.keyboard.press('ArrowLeft');
-    await awaitCondition(page, () => document.querySelector('[data-media-viewer]')?.getAttribute('data-viewer-index') === '1', null, { timeoutMs: 2000 });
+    await awaitCondition(
+      page,
+      () => {
+        const rect = document.querySelector('[data-media-viewer][data-viewer-index="1"] [data-filmstrip-item][aria-current="true"]')?.getBoundingClientRect();
+        return rect !== undefined && rect.left >= 0 && rect.right <= window.innerWidth;
+      },
+      null,
+      { timeoutMs: 2000 },
+    );
     const back = await page.evaluate(() => {
       const rect = document.querySelector('[data-media-viewer] [data-filmstrip-item][aria-current="true"]')?.getBoundingClientRect();
       return { left: rect?.left, right: rect?.right, width: window.innerWidth };

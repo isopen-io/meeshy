@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
@@ -85,11 +85,13 @@ export function ViewerMenu({
      Précédent le referment seul, la visionneuse dessous reste ouverte. */
   useBackDismiss(() => change(false), { active: open });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     /* ÉCHAP FERME LE MENU, ET LUI SEUL — écouté en CAPTURE et arrêté : sans
        cela, la même touche remontait à la visionneuse, qui se refermait sous
-       le menu qu'on voulait seulement quitter. */
+       le menu qu'on voulait seulement quitter. Posé dans le commit qui ouvre
+       le menu (#6319) : aucune image ne le montre sans que la touche lui
+       appartienne. */
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
