@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.viewer
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,7 +27,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -45,6 +45,8 @@ import me.meeshy.ui.component.fullscreen.FullscreenScrims
 import me.meeshy.ui.component.fullscreen.icon
 import me.meeshy.ui.component.video.ReelVideoSurface
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -181,30 +183,35 @@ internal fun MediaViewerContent(
                 onExit = ::runExit,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
             )
-            Column(
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().graphicsLayer { alpha = if (zoomed) 0f else 1f },
+            AnimatedVisibility(
+                visible = !zoomed,
+                enter = meeshyReducedFadeIn(),
+                exit = meeshyReducedFadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
             ) {
-                if (onCommentMedia != null && canCommentMedia(page)) {
-                    FullscreenChromeButton(
-                        icon = FullscreenChromeSymbol.Reply.icon,
-                        label = stringResource(R.string.fullscreen_reply),
-                        onClick = { onCommentMedia(page) },
-                        modifier = Modifier.align(Alignment.End).padding(horizontal = MeeshySpacing.lg),
+                Column {
+                    if (onCommentMedia != null && canCommentMedia(page)) {
+                        FullscreenChromeButton(
+                            icon = FullscreenChromeSymbol.Reply.icon,
+                            label = stringResource(R.string.fullscreen_reply),
+                            onClick = { onCommentMedia(page) },
+                            modifier = Modifier.align(Alignment.End).padding(horizontal = MeeshySpacing.lg),
+                        )
+                    }
+                    ImageViewerMetadataBlock(
+                        author = page.attribution.name?.takeIf { it.isNotBlank() },
+                        timestamp = timestampFor(page)?.takeIf { it.isNotBlank() },
+                        caption = page.caption,
+                        captionKey = page.id,
+                        identity = page.attribution.name?.let { ImageViewerAuthor(userId = page.attribution.userId, avatarUrl = page.attribution.avatarUrl) },
+                    )
+                    MediaFilmstrip(
+                        pages = pages,
+                        current = pagerState.currentPage,
+                        accent = accent,
+                        onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
                     )
                 }
-                ImageViewerMetadataBlock(
-                    author = page.attribution.name?.takeIf { it.isNotBlank() },
-                    timestamp = timestampFor(page)?.takeIf { it.isNotBlank() },
-                    caption = page.caption,
-                    captionKey = page.id,
-                    identity = page.attribution.name?.let { ImageViewerAuthor(userId = page.attribution.userId, avatarUrl = page.attribution.avatarUrl) },
-                )
-                MediaFilmstrip(
-                    pages = pages,
-                    current = pagerState.currentPage,
-                    accent = accent,
-                    onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
-                )
             }
         }
     }

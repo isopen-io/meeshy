@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +77,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * en deçà, elle revient en ressort. Le menu ⋯ porte les [exits] que l'hôte lui confie (Enregistrer, Partager —
  * #13915) et lui rend celle qu'on touche ; sans sortie, pas de menu.
  *
+ * Le bouton du son, en haut, coupe et rend le son de la vidéo ; coupé, il s'annonce « sélectionné ».
+ *
  * Le Picture-in-Picture (iOS `MeeshyVideoPlayer` plein écran, #13814) : quitter l'application pendant la lecture, ou
  * toucher le bouton PiP, fait continuer la vidéo seule dans la fenêtre flottante, sans contrôles ; fermer la fenêtre la
  * met en pause. Une vidéo [secure] (protégée) n'a ni bouton ni fenêtre.
@@ -100,6 +103,7 @@ public fun MeeshyVideoViewer(
         var durationMs by remember { mutableLongStateOf(0L) }
         var scrubbing by remember { mutableStateOf(false) }
         var hideRearm by remember { mutableIntStateOf(0) }
+        var muted by rememberSaveable { mutableStateOf(false) }
         val pip = rememberVideoPictureInPicture(
             presentation = VideoPresentation.FULLSCREEN,
             isProtected = secure,
@@ -210,7 +214,7 @@ public fun MeeshyVideoViewer(
                 isActive = true,
                 rewindWhenInactive = false,
                 modifier = Modifier.fillMaxSize().graphicsLayer { translationY = dragY.value },
-                muted = false,
+                muted = muted,
                 paused = paused,
                 fit = true,
                 onPlayer = { handle = it },
@@ -251,6 +255,15 @@ public fun MeeshyVideoViewer(
                     onClose = leave,
                     modifier = Modifier.align(Alignment.TopCenter),
                     trailing = {
+                        FullscreenChromeButton(
+                            icon = if (muted) MeeshyIcons.VolumeOff else MeeshyIcons.VolumeUp,
+                            label = stringResource(if (muted) R.string.a11y_feed_video_sound_unmute else R.string.a11y_feed_video_sound_mute),
+                            onClick = {
+                                muted = !muted
+                                hideRearm++
+                            },
+                            isActive = muted,
+                        )
                         if (pip.offersButton) {
                             FullscreenChromeButton(
                                 icon = MeeshyIcons.PictureInPicture,

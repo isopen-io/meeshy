@@ -30,12 +30,14 @@ import me.meeshy.ui.motion.pressable
  *
  * [viaGesture] est pour la cellule qui porte AUSSI un geste séquencé de l'hôte (appui long puis
  * glisser) : un `clickable` consommerait le toucher et la séquence ne s'armerait jamais. Le tap
- * bref reste servi, et TalkBack aussi (action « cliquer » de la sémantique).
+ * bref reste servi, et TalkBack aussi (action « cliquer » de la sémantique). [pressScale] faux laisse l'hôte poser lui-même
+ * le rebond d'appui, en tête de sa chaîne, quand il découpe ou borde ce qu'il rend.
  */
 @Composable
 internal fun Modifier.fullscreenTappable(
     onClickLabel: String?,
     viaGesture: Boolean = false,
+    pressScale: Boolean = true,
     onClick: () -> Unit,
 ): Modifier {
     val interactive = LocalFullscreenChromeInteractive.current
@@ -46,10 +48,10 @@ internal fun Modifier.fullscreenTappable(
         currentOnClick()
     }
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed = if (pressScale) pressable() else this
     return when {
         !interactive -> this
-        viaGesture -> this
-            .pressable()
+        viaGesture -> pressed
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
@@ -59,8 +61,7 @@ internal fun Modifier.fullscreenTappable(
                 }
             }
 
-        else -> this
-            .pressable()
+        else -> pressed
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

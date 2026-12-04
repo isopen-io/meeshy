@@ -68,6 +68,17 @@ class MeeshyVideoViewerComposeTest {
     }
 
     @Test
+    fun `the sound button mutes the video and says so`() {
+        show()
+
+        compose.onNodeWithContentDescription("Mute the video").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Unmute the video").assertExists()
+        compose.onNodeWithContentDescription("Mute the video").assertDoesNotExist()
+    }
+
+    @Test
     fun `the more menu offers the exits of its host and hands back the one touched`() {
         show(exits = listOf(ImageViewerExit.Save, ImageViewerExit.Share))
 

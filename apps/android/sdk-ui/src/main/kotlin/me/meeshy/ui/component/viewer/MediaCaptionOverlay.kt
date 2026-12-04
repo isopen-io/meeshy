@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.caption.MediaCaptionLaw
 import me.meeshy.ui.R
+import me.meeshy.ui.component.fullscreen.fullscreenTappable
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -148,7 +149,7 @@ private fun CaptionAffordance(label: String, hint: String, onClick: () -> Unit) 
         style = MaterialTheme.typography.bodyMedium.copy(shadow = CaptionShadow),
         modifier = Modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clickable(onClick = onClick)
+            .fullscreenTappable(onClickLabel = hint, onClick = onClick)
             .semantics {
                 role = Role.Button
                 contentDescription = "$label. $hint"
