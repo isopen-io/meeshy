@@ -162,7 +162,19 @@ export function registerCommentRoutes(
       // cible que par `commentId`, donc le `:postId` du chemin peut nommer
       // n'importe quel post public tout en visant le fil d'un post privé.
       const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserConsumeThread(prisma, thread, currentUserId))) {
+      // TROISIÈME chemin de LECTURE d'un commentaire (#21498) — les deux autres
+      // (`POST …/translate`, `comment:reaction-request-sync`) interrogeaient
+      // déjà la loi des auteurs du fil ; celui-ci le DÉSIGNE sans le NOMMER,
+      // son `commentId` étant le point d'ancrage d'une liste. Sans cette porte,
+      // `getComments` taisait le commentaire d'un auteur séparé (#20205) et
+      // cette route servait quand même ses réponses de TIERS, plus la
+      // confirmation que le parent existe. Un lecteur sans compte n'a aucun
+      // blocage à lire : la loi ne se pose que sur un viewer nommé.
+      if (
+        !thread ||
+        !(await canUserConsumeThread(prisma, thread, currentUserId)) ||
+        (currentUserId !== undefined && (await threadContentAuthorsSeparatedFrom(prisma, thread, currentUserId)))
+      ) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 

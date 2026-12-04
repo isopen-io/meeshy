@@ -1,0 +1,118 @@
+# Cycle 230 — le troisième chemin de lecture d'un commentaire, et deux rouges de `dev` (#21498, #21492, #21532, #21549)
+
+**Date** : 2026-12-04 · **Branche** : `claude/exciting-planck-jy35jc` · **PR** : #21538
+
+## Comment ce cycle a commencé, et pourquoi pas par un balayage
+
+Le relevé d'ouverture n'a pas cherché un défaut : il a cherché **si `dev` était
+verte**, parce que le critère de fusion de cette routine en dépend. Elle ne
+l'était pas, à deux endroits, tous deux hérités du même lot fusionné une heure
+plus tôt (#21525, qui ferme #21509) :
+
+| rouge | job | cause |
+|---|---|---|
+| `interface_catalogs` 232,91 Ko > 232 | `Qualité TS (bun)` | onze clés `kernelDestroy.*` dans les sept catalogues que CHAQUE lecteur télécharge |
+| `EMAIL_LINK_PATHS` attendu à sept chemins | suite `apps/web` | `/kernel/destroy` est entré dans l'ensemble, le cliquet d'inventaire n'a pas suivi |
+
+> **Un lot qui répare une voie de parité la répare, et dépasse un budget dans le
+> même mouvement.** Ce n'est pas un reproche : c'est la forme habituelle d'un
+> plafond serré, et c'est pour cela que le budget existe. Ce qui compte est que
+> le rouge soit ATTRIBUÉ par une mesure, pas par une intuition — ici
+> « l'ENTRÉE de la construction est identique à celle de `dev` », une mesure plus
+> forte qu'un second run et qui coûte une commande.
+
+Les deux correctifs ont leur propre issue (#21532, #21549) et leur propre
+commit. Le premier suit le précédent du dépôt (`i18n-account-deletion-guide.ts`,
+#9921) : les libellés d'une page atteinte UNE fois, depuis un courriel, vivent
+dans un fragment importé par elle seule. Le plafond ne bouge pas — le monter
+était explicitement refusé par l'issue, et par la règle du `CLAUDE.md` racine
+sur son jumeau de taille.
+
+## Le lot du cycle : #21498
+
+Trouvé dans la famille que l'audit adversarial de la PR #20718 a ouverte le même
+jour. Son intérêt pour ce journal n'est pas le défaut — il est bien décrit dans
+l'issue — mais ce que le correctif a appris.
+
+### Le défaut
+
+Le commit de #20721 écrit que la loi des auteurs du fil vit là « que **seuls les
+chemins d'AJOUT et de LECTURE interrogent** ». Trois chemins LISENT un
+commentaire ; deux interrogeaient la loi. `GET …/comments/:commentId/replies`
+servait **200**, les réponses des TIERS à un commentaire que `getComments` tait
+(#20205), et la confirmation que le parent existe — l'oracle d'#21496 **avec du
+contenu**.
+
+### Ce que le lot ajoute à la doctrine
+
+- **Une phrase d'exhaustivité dans un commit est une affirmation, et elle était
+  fausse le jour où elle a été écrite.** Le remède n'est pas de la corriger mais
+  de la remplacer par une table DATÉE des chemins, accompagnée de la question
+  qui la tient à jour : *quels sont tous les gestes dont ce commentaire est
+  l'ARGUMENT ?* — la seule qui attrape un geste qui le DÉSIGNE sans le NOMMER
+  (un `parentId`, un point d'ancrage de liste), lequel n'apparaît par
+  construction dans aucune énumération d'appelants d'un verdict.
+- **Le témoin porte sur un blocage de l'auteur du COMMENTAIRE, jamais de celui
+  du POST.** Sur le second, `canUserConsumeThread` refuse déjà depuis #20717 :
+  un témoin posé là ne pourrait pas tomber — c'est la règle du témoin de RANG
+  (leçon 261) appliquée à une garde d'accès. D'où un double Prisma qui répond
+  PAR SUJET sur la clause `where.OR`.
+- **La loi ne se pose que sur un viewer NOMMÉ.** Cette route admet un lecteur
+  sans compte ; la séparation est une relation entre deux comptes, et la loi
+  exige un `viewerId: string`. L'exclure n'ouvre rien.
+
+### Le volet #21492, et pourquoi il va avec
+
+`threadContentAuthorsSeparatedFrom` n'interrogeait la loi des auteurs PORTÉS que
+si elle avait un `postId` — OPTIONNEL, donc **son absence DÉSARMAIT la garde**.
+Deux commits de la MÊME PR avaient tranché cette question dans les deux sens, et
+celui qui a raison est celui qui rend le champ REQUIS.
+
+Le témoin est un **cliquet de TYPE dans le module lui-même**, pas dans
+`__tests__` — que `tsconfig.json` exclut, si bien qu'une assertion posée là
+n'est jamais lue, donc jamais rouge. Il dit la polarité dans les DEUX sens, et
+aucun ne subsume l'autre : un thread sans `postId` doit être REFUSÉ, un
+`CommentThreadAcl` doit être ACCEPTÉ. Sans le second, un resserrement qui casse
+les quatre sites de production passerait pour un succès.
+
+`tsc --noEmit` est vert **sans qu'aucun site de production ait changé** : c'est
+la mesure que l'issue demandait, et elle confirme que le défaut était une porte
+laissée ouverte pour le cinquième appelant, pas un trou actuel.
+
+## Ce que le lot a trouvé chez le HARNAIS, et qui n'était dans aucune issue
+
+Le contrôle positif d'un fil de REPUBLICATION
+(`comments-audience.test.ts` § « les réponses d'un commentaire rangé sous une
+republication se ferment avec sa racine ») est passé au ROUGE au premier essai.
+**Pour une incomplétude du DOUBLE, pas pour une règle** : le nouveau chemin
+atteint `isBlockedWithContentAuthors`, qui lit `post.findMany` pour les SOURCES
+d'une republication ; le double ne le déclarait pas, l'appel levait, et le
+fail-CLOSED de cette loi répondait « séparé ».
+
+> **Un double partiel perd en silence tout ce que le module GAGNE** — quatrième
+> exemplaire au `CLAUDE.md` de la passerelle. Ici la perte s'est vue
+> BRUYAMMENT, ce qui est la bonne issue : la mauvaise aurait été un contrôle
+> positif vert sur un refus, c'est-à-dire un témoin qui atteste la fermeture
+> d'une porte qu'il croit ouverte.
+
+## Suivis ouverts
+
+- **#21497** — répondre sous le commentaire d'un auteur qui vous a bloqué reste
+  permis : c'est un chemin d'AJOUT, et `admitCommentHome` ne lit pas l'auteur du
+  commentaire PARENT. Même forme, autre unité.
+- **#21472** — le second rouge de la suite `apps/web` relevé par ce cycle
+  (`act-leak-guard`, la garde anti-cascade) est déjà suivi par son issue ; il
+  n'appartient pas à cette branche.
+- **#21496, #21495, #21501, #21499, #21498 bis** — le reste de la famille de
+  l'audit adversarial de #20718.
+
+## Preuve
+
+- `npx tsc --noEmit` (passerelle) : vert, et ROUGE sous la mutation que le
+  cliquet nomme (`readonly postId?: string` ⇒ `TS2344`).
+- Témoin d'#21498 : **2 rouges / 1 vert** avant le correctif (les deux sens du
+  blocage tombent, le contrôle positif passe), 3/3 après.
+- `npx jest src/__tests__/unit/routes/posts src/services/posts/__tests__` :
+  143 suites, 2 363 témoins verts.
+- Web : `interface_catalogs` 231,14 Ko sous 232, première peinture 102,31 Ko sous
+  103, `measure-weight.mjs` sort 0 ; `email-link-secret.test.ts` 19/19.
