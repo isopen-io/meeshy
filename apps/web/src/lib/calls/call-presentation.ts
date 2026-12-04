@@ -19,7 +19,7 @@ import type { ActiveCall } from './call-store';
  *   d'en dessous redevient vivante, intacte ;
  * - la LECTURE : ce qui joue hors de la couche d'appel se met en pause à
  *   l'arrivée de l'appel (`interruptPlayback`) ; la story gèle sa minuterie
- *   tant que l'appel vit (`useCallFreezesStory`).
+ *   tant que l'appel vit (`useInterruptionsFreezeStory`).
  */
 
 /** Au-dessus de la visionneuse de médias (`media-viewer.css`, 1000) et de la bannière in-app (1050). */
