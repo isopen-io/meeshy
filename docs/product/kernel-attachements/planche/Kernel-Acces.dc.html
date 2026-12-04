@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Ouvrir le Kernel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;box-sizing:border-box;border-radius:44px;background:#0E0E1A;border:1px solid #2A2A40;padding:20px 16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;position:relative}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#1A1A2E;border-radius:12px;padding:3px;gap:2px}
+.seg span{font-size:12px;font-weight:600;text-align:center;padding:8px 0;border-radius:9px;color:#B4B4C8}
+.seg span.on{background:#4F46E5;color:#fff}
+.chip{font-size:12px;padding:6px 10px;border-radius:999px;background:#1A1A2E;color:#C8C8DA}
+.chip.on{background:#E0E7FF;color:#1E1B4B;font-weight:600}
+.tile{border-radius:10px;position:relative;background:#2A2A44}
+.badge{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:600;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.62);color:#fff}
+.sel{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#4F46E5;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box}
+.lbl{font-size:13px;color:#A1A1B5}
+.btn{border:0;border-radius:14px;padding:14px;font:600 15px Inter,sans-serif;background:#4F46E5;color:#fff;cursor:pointer}
+.ghost{background:#1A1A2E;color:#E5E5F0}
+</style>
+</helmet>
+<div style="width:1760px;height:1040px;box-sizing:border-box;padding:40px;background:#07070F;font-family:Inter,sans-serif;color:#F5F5FA;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:baseline;gap:16px">
+<h1 style="margin:0;font-size:32px;font-weight:700">N · Ouvrir le Kernel</h1>
+<p style="margin:0;font-size:15px;color:#A1A1B5">Le code est la clé. Chaque essai passe par le serveur (OPAQUE), qui compte sans jamais voir le code.</p>
+</div>
+<div style="display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N1</b> · Création du code</div>
+<div class="ph" style="gap:18px">
+<span style="font-size:15px;color:#C8C8DA">Annuler</span>
+<div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:0 8px">
+<div style="width:56px;height:56px;border-radius:28px;background:#312E81;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#C7D2FE" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+<b style="font-size:20px">Crée le code de ton Kernel</b>
+<span style="font-size:13px;line-height:1.45;color:#B4B4C8">6 chiffres minimum. Personne ne pourra le retrouver, pas même Meeshy. Au 10e échec consécutif, tout est détruit.</span>
+</div>
+<div style="display:flex;gap:14px;justify-content:center"><span style="width:14px;height:14px;border-radius:7px;background:#818CF8"></span><span style="width:14px;height:14px;border-radius:7px;background:#818CF8"></span><span style="width:14px;height:14px;border-radius:7px;background:#818CF8"></span><span style="width:14px;height:14px;border-radius:7px;background:#818CF8"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span></div>
+<div style="font-size:12px;color:#A1A1B5;text-align:center">Évite 123456, 000000 et ta date de naissance</div>
+<div style="flex:1"></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 22px;padding:0 24px">
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">1</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">2</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">3</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">4</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">5</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">6</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">7</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">8</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">9</button>
+<button class="btn" style="border-radius:36px;height:68px;font-size:13px;background:transparent;color:#A1A1B5">Aa</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">0</button><button class="btn" aria-label="Effacer" style="border-radius:36px;height:68px;font-size:22px;background:transparent;color:#A1A1B5">⌫</button>
+</div>
+<div style="text-align:center;font-size:13px;color:#A5B4FC">Utiliser un code alphanumérique (recommandé)</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N3</b> · Ouverture, après 2 échecs</div>
+<div class="ph" style="gap:18px">
+<span style="font-size:15px;color:#C8C8DA">Fermer</span>
+<div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">
+<div style="width:56px;height:56px;border-radius:28px;background:#312E81;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#C7D2FE" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+<b style="font-size:20px">My Kernel</b>
+<span style="font-size:13px;color:#B4B4C8">Saisis ton code</span>
+</div>
+<div style="display:flex;gap:14px;justify-content:center"><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span></div>
+<div role="status" style="align-self:center;font-size:13px;font-weight:600;color:#FBBF24;background:#3A2A10;padding:8px 12px;border-radius:10px">Code incorrect · encore 1 essai avant une pause d'1 h</div>
+<div style="flex:1"></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 22px;padding:0 24px">
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">1</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">2</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">3</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">4</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">5</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">6</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">7</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">8</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">9</button>
+<button class="btn" style="border-radius:36px;height:68px;font-size:13px;background:transparent;color:#A1A1B5">Aa</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">0</button><button class="btn" aria-label="Effacer" style="border-radius:36px;height:68px;font-size:22px;background:transparent;color:#A1A1B5">⌫</button>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N4</b> · Pause imposée (5e échec)</div>
+<div class="ph" style="gap:16px">
+<span style="font-size:15px;color:#C8C8DA">Fermer</span>
+<div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding-top:20px">
+<b style="font-size:20px">Kernel en pause</b>
+<div style="font-size:48px;font-weight:700;font-variant-numeric:tabular-nums">11:42:07</div>
+<span style="font-size:13px;line-height:1.45;color:#B4B4C8">5 essais ratés de suite. Prochain essai possible demain à 01:21. Un courriel t'a été envoyé avec l'heure, le lieu et l'appareil.</span>
+</div>
+<div style="background:#1A1A2E;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px">
+<b style="font-size:13px;color:#C8C8DA">L'échelle</b>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;text-align:center;font-size:11px">
+<div style="background:#2A2A44;border-radius:8px;padding:8px 2px">3<br><b>1 h</b></div>
+<div style="background:#4F46E5;border-radius:8px;padding:8px 2px">5<br><b>12 h</b></div>
+<div style="background:#2A2A44;border-radius:8px;padding:8px 2px">7–9<br><b>48 h</b></div>
+<div style="background:#2A2A44;border-radius:8px;padding:8px 2px;grid-column:span 2;color:#FCA5A5">10<br><b>destruction</b></div>
+</div>
+</div>
+<div style="flex:1"></div>
+<div style="background:#2A1416;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px">
+<b style="font-size:14px;color:#FCA5A5">Ce n'était pas toi ?</b>
+<span style="font-size:13px;color:#E5C8C8">Détruis ton Kernel maintenant. On te demandera ton mot de passe Meeshy, pas le code.</span>
+<button class="btn" style="background:#B91C1C">Tout supprimer maintenant</button>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">N5</b> · Dernier avertissement (après 9 échecs)</div>
+<div class="ph" style="gap:18px;background:#2A0E12;border-color:#7F1D1D">
+<span style="font-size:15px;color:#FECACA">Annuler</span>
+<div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:0 8px">
+<b style="font-size:21px;color:#FECACA">Dernier essai</b>
+<span style="font-size:14px;line-height:1.45;color:#FDE2E2">Un échec de plus détruit définitivement ton Kernel : images, vidéos, documents et musiques. Rien ne pourra être récupéré.</span>
+</div>
+<div style="display:flex;gap:14px;justify-content:center"><span style="width:14px;height:14px;border-radius:7px;background:#FCA5A5"></span><span style="width:14px;height:14px;border-radius:7px;background:#FCA5A5"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span><span style="width:14px;height:14px;border-radius:7px;border:2px solid #4A4A62;box-sizing:border-box"></span></div>
+<div style="flex:1"></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 22px;padding:0 24px">
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">1</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">2</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">3</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">4</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">5</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">6</button>
+<button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">7</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">8</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">9</button>
+<button class="btn" style="border-radius:36px;height:68px;font-size:13px;background:transparent;color:#A1A1B5">Aa</button><button class="btn ghost" style="border-radius:36px;height:68px;font-size:26px">0</button><button class="btn" aria-label="Effacer" style="border-radius:36px;height:68px;font-size:22px;background:transparent;color:#A1A1B5">⌫</button>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

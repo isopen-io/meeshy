@@ -16,6 +16,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { Link } from '@/routes/route-table';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
@@ -88,6 +89,8 @@ export function BackLink({
   return (
     <Link
       to={to}
+      replace
+      onClick={returnToOrigin}
       aria-label={label}
       data-community-back
       className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}

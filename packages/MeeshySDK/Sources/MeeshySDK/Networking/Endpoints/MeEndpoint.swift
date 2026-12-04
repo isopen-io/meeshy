@@ -74,12 +74,29 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case healthFallSettings
     case healthUnwell
     case healthUnwellSettings
+    case kernel
+    case kernelAttempts
+    case kernelCodeFinish
+    case kernelCodeStart
+    case kernelDestroy
+    case kernelDestroyConfirm
+    case kernelItems
+    case kernelItemsById(id: String)
+    case kernelItemsByIdCommit(id: String)
+    case kernelItemsByIdPartsByN(id: String, n: String)
+    case kernelLock
+    case kernelSetupFinish
+    case kernelSetupStart
+    case kernelUnlockAbort
+    case kernelUnlockFinish
+    case kernelUnlockStart
     case liveActivityTokens
     case locationBlood
     case locationBloodSettings
     case locationConsultations
     case locationGhost
     case locationHistory
+    case mediaLibrary
     case meeshMint
     case onboarding
     case permissions
@@ -171,12 +188,29 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .healthFallSettings: return "/api/v1/me/health/fall/settings"
         case .healthUnwell: return "/api/v1/me/health/unwell"
         case .healthUnwellSettings: return "/api/v1/me/health/unwell/settings"
+        case .kernel: return "/api/v1/me/kernel"
+        case .kernelAttempts: return "/api/v1/me/kernel/attempts"
+        case .kernelCodeFinish: return "/api/v1/me/kernel/code/finish"
+        case .kernelCodeStart: return "/api/v1/me/kernel/code/start"
+        case .kernelDestroy: return "/api/v1/me/kernel/destroy"
+        case .kernelDestroyConfirm: return "/api/v1/me/kernel/destroy/confirm"
+        case .kernelItems: return "/api/v1/me/kernel/items"
+        case .kernelItemsById(let id): return "/api/v1/me/kernel/items/\(id)"
+        case .kernelItemsByIdCommit(let id): return "/api/v1/me/kernel/items/\(id)/commit"
+        case .kernelItemsByIdPartsByN(let id, let n): return "/api/v1/me/kernel/items/\(id)/parts/\(n)"
+        case .kernelLock: return "/api/v1/me/kernel/lock"
+        case .kernelSetupFinish: return "/api/v1/me/kernel/setup/finish"
+        case .kernelSetupStart: return "/api/v1/me/kernel/setup/start"
+        case .kernelUnlockAbort: return "/api/v1/me/kernel/unlock/abort"
+        case .kernelUnlockFinish: return "/api/v1/me/kernel/unlock/finish"
+        case .kernelUnlockStart: return "/api/v1/me/kernel/unlock/start"
         case .liveActivityTokens: return "/api/v1/me/live-activity-tokens"
         case .locationBlood: return "/api/v1/me/location/blood"
         case .locationBloodSettings: return "/api/v1/me/location/blood-settings"
         case .locationConsultations: return "/api/v1/me/location/consultations"
         case .locationGhost: return "/api/v1/me/location/ghost"
         case .locationHistory: return "/api/v1/me/location/history"
+        case .mediaLibrary: return "/api/v1/me/media-library"
         case .meeshMint: return "/api/v1/me/meesh/mint"
         case .onboarding: return "/api/v1/me/onboarding"
         case .permissions: return "/api/v1/me/permissions"

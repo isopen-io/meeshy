@@ -29,16 +29,21 @@
  * qui le rend non vacueux : sans lui, « Bob ne reçoit rien » serait aussi vrai
  * d'une diffusion qui n'atteint personne.
  *
- * `redis-server` absent du PATH ⇒ la suite se saute en le DISANT, comme sa
- * voisine : le cliquet `jest-ci-hidden-suites` interdit de faire grossir le tas
- * des suites que la CI ne joue jamais, donc elle ne peut pas vivre sous
+ * Le cliquet `jest-ci-hidden-suites` interdit de faire grossir le tas des
+ * suites que la CI ne joue jamais, donc elle ne peut pas vivre sous
  * `src/__tests__/integration/`.
+ *
+ * **Ce qu'on fait d'un `redis-server` absent n'est PAS la décision de cette
+ * suite** : `describeWithRedisServer` la porte (#21126). Hors CI, elle se saute
+ * en le disant. **Sous CI, elle rougit** — la CI installe le binaire depuis
+ * #21126, et jusqu'à ce lot cette suite s'y sautait elle-même, laissant sa
+ * propriété de sécurité gardée par personne tout en restant verte.
  *
  * @jest-environment node
  */
 
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, jest } from '@jest/globals';
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import { Server as HTTPServer, createServer } from 'http';
 import type { AddressInfo } from 'net';
 import { Server as SocketIOServer, type Socket as ServerSocket } from 'socket.io';
@@ -75,16 +80,9 @@ jest.mock('../../../validation/socket-event-schemas.js', () => ({
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { attachSocketIORedisAdapter, type SocketIORedisAdapterHandle } from '../../redis-adapter';
 import { StatusHandler } from '../StatusHandler';
+import { describeWithRedisServer } from '../../../__tests__/helpers/redis-server-suite';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const redisServerAvailable = spawnSync('redis-server', ['--version']).status === 0;
-const describeIfRedis = redisServerAvailable ? describe : describe.skip;
-
-if (!redisServerAvailable) {
-  // eslint-disable-next-line no-console
-  console.warn('[StatusHandler.crossNodeTypingAudience-21081] "redis-server" absent du PATH — suite sautée.');
-}
 
 const CONV_ID = '507f1f77bcf86cd799439011';
 const ALICE = '507f1f77bcf86cd799439012';
@@ -164,7 +162,7 @@ async function connectPeer(instance: Instance, personalRoomKey: string): Promise
   return peer;
 }
 
-describeIfRedis('#21081 — la frappe respecte la loi des cercles À TRAVERS les nœuds (Redis réel, deux instances)', () => {
+describeWithRedisServer('#21081 — la frappe respecte la loi des cercles À TRAVERS les nœuds (Redis réel, deux instances)', () => {
   let redisProcess: ChildProcessWithoutNullStreams;
   let redisUrl: string;
   let nodeA: Instance;

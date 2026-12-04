@@ -96,6 +96,9 @@ struct ConversationComposerPickers: ViewModifier {
                     onCancel: { composerState.showContactPicker = false }
                 )
             }
+            .sheet(isPresented: $composerState.showSourcesSheet) {
+                SourcesSheet { urls in onFileImport(.success(urls)) }
+            }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
                 onPhotos(items)
             }

@@ -74,6 +74,7 @@ jest.mock('../../../../utils/sanitize.js', () => ({
 import { registerCommentRoutes } from '../../../../routes/posts/comments';
 import { ConflictError } from '../../../../errors/custom-errors';
 import { REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -234,6 +235,10 @@ describe('POST /posts/:postId/comments/:commentId/like — adresse de diffusion'
         findUnique: postFindUnique,
         findFirst: jest.fn().mockResolvedValue(publicAcl),
       },
+      /* La porte de ces routes lit le blocage autour des DEUX auteurs du fil
+         (#20721) ; sans délégué la lecture lève et la garde refuse (fermée sur
+         l'échec), ce qui rendrait 404 le cas NOMINAL de ces témoins. */
+      user: noBlockUserDelegate(),
     } as any;
     broadcastCommentLiked = jest.fn() as jest.Mock;
     createCommentLikeNotification = jest.fn().mockResolvedValue(undefined) as jest.Mock;

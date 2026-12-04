@@ -1287,6 +1287,8 @@ export class PostService {
    * d'autrui, avec une ligne AdminAuditLog. Un modérateur ne peut PAS modifier
    * un poste — réécrire le texte de quelqu'un sous sa signature casserait
    * l'intégrité du contenu ; `updatePost` reste réservé à l'auteur.
+   *
+   * **AUCUNE RÈGLE DE BLOCAGE ICI, ET C'EST UNE DÉCISION ÉCRITE (#20720).** Supprimer SA publication ne concerne aucun blocage, et un modérateur n'est pas un lecteur : cette porte exige l'auteur ou un rôle de plateforme et ne lit aucune visibilité, donc elle n'appelle PAS `buildVisibilityFilter` — ce qui invalide la seconde raison écrite du refus de #7184 (« deux lectures à chaque suppression ») : le coût invoqué portait sur un appel qui n'existe pas. Un témoin gèle la décision par son COÛT (`unitaryAccessSeparation-20720.test.ts`).
    */
   async deletePost(postId: string, actorId: string, options: { actorRole: string; reason?: string }) {
     const post = await this.prisma.post.findFirst({

@@ -31,6 +31,7 @@ import {
   canUserInteractWithPost,
   canUserViewPost,
 } from '../../../../services/posts/postVisibility';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 const AUTHOR = 'u-author';
 
@@ -123,7 +124,10 @@ function makeGraphPrisma(graph: Graph = {}) {
     },
     post: { findFirst: jest.fn<any>(async () => null) },
     postComment: { findFirst: jest.fn<any>(async () => null) },
-    user: usableAccounts,
+    // Le graphe de ce monde dit l'amitié, le DM et la communauté ; il ne dit AUCUN blocage,
+    // et la porte de consommation en lit un (#20717) — par les trois méthodes, puisque ce
+    // fichier confronte le verdict unitaire au lot. `usableAccounts` (#20679) GARDE sa réponse.
+    user: { ...noBlockUserDelegate(), ...usableAccounts },
   } as any;
 }
 
@@ -389,10 +393,15 @@ describe('canUserViewPost — branche référence', () => {
   function makeReferencePrisma(reference: unknown) {
     return {
       userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-      user: usableAccounts,
       friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       participant: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       postMention: { findUnique: jest.fn<any>().mockResolvedValue(reference) },
+      // Être NOMMÉ ouvre la consommation — encore faut-il que la lecture de
+      // blocage réponde, sans quoi la branche référence se ferme (#20717). Les
+      // deux lectures cohabitent sous UNE clé : écrites en deux clés `user`, la
+      // seconde écrase la première en silence et `usableAccounts` (#20679)
+      // perd sa réponse.
+      user: { ...noBlockUserDelegate(), ...usableAccounts },
     } as any;
   }
 

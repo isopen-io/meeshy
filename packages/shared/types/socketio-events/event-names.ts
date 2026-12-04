@@ -679,6 +679,10 @@ export const SERVER_EVENTS = {
   // --- Décor de profil (#10632) : contour d'avatar et bannière équipés, synchronisés entre mes appareils ---
   PROFILE_DECOR_UPDATED: 'profile:decor-updated',
 
+  // --- My Kernel : l'état du coffre (verrouillé, détruit, code changé), sur `user:<moi>` seulement ---
+  // Chaque appareil efface alors ses caches et ses clés en mémoire. `KernelStateEventData` (`kernel.ts`).
+  KERNEL_STATE: 'kernel:state',
+
   // --- Mon profil (#18924) : langues, nom, photo et bannière, synchronisés entre mes appareils ---
   // Sur `user:<moi>` seulement — jamais vers les partenaires, qui ont `user:updated` et sa charge publique.
   // `ProfileUpdatedEventData` (`types/own-profile-sync.ts`) : l'instantané de ces champs et son `updatedAt`.

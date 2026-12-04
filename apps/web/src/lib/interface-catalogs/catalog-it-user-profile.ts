@@ -116,6 +116,21 @@ const itUserProfile = {
   'userProfile.relation.links.copied': 'Link copiato',
   'userProfile.relation.links.copyFailed': 'Impossibile copiare',
   'userProfile.relation.links.send': 'Invia il suo profilo',
+  'userProfile.inCommon.title': 'In comune',
+  'userProfile.inCommon.summary.conversations': '{count} conversazioni',
+  'userProfile.inCommon.summary.communities': '{count} community',
+  'userProfile.inCommon.summary.friends': '{count} amici',
+  'userProfile.inCommon.communities': 'Community',
+  'userProfile.inCommon.friends': 'Amici in comune',
+  'userProfile.inCommon.media': 'Media condivisi',
+  'userProfile.inCommon.members': '{count} membri',
+  'userProfile.inCommon.friendsOne': '{names} e 1 altro',
+  'userProfile.inCommon.friendsMany': '{names} e altri {count}',
+  'userProfile.inCommon.empty': 'Non avete ancora nulla in comune',
+  'userProfile.inCommon.firstMessage': 'Invia un primo messaggio',
+  'userProfile.inCommon.loading': 'Caricamento di ciò che avete in comune',
+  'userProfile.inCommon.photo': 'Foto condivisa',
+  'userProfile.inCommon.video': 'Video condiviso',
 } satisfies UserProfileCatalogSlice;
 
 export default itUserProfile;

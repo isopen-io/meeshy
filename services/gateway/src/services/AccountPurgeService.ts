@@ -22,6 +22,7 @@ import { eraseProfileLinkVisitsOf } from './profile-link-visits/profileLinkVisit
 import { eraseSentInvitationsOf } from './referrals/emailInvitations';
 import type { ShareLinkRevocationLive } from './cleanupExpiredData';
 import { bloodProximityRetractorOf } from './bloodLocation/bloodProximityRetraction';
+import { eraseKernelOf, type KernelBlobRemover } from './kernel/eraseKernelOf';
 
 const logger = enhancedLogger.child({ module: 'AccountPurgeService' });
 
@@ -77,6 +78,7 @@ export type AccountPurgeSummary = {
   readonly communityJoinRequestsDeleted: number;
   /** Ses préférences, statistiques, jetons d'authentification, marques personnelles, rôles d'agent et paliers (#4225). */
   readonly accountScopedRowsDeleted: number;
+  readonly kernelVaultsErased: number;
 };
 
 export type AccountPurgeOptions = {
@@ -94,6 +96,8 @@ export type AccountPurgeOptions = {
    * Best-effort chez l'appelant (`endSharedLocationAfter`) ; absent, rien n'est fait.
    */
   readonly endSharedLocation?: (userId: string) => Promise<void>;
+  /** Le stockage des parts chiffrées du coffre My Kernel ; celui du processus par défaut. */
+  readonly kernelBlobs?: KernelBlobRemover;
 };
 
 /**
@@ -157,7 +161,7 @@ export async function purgeAccountIsolatedData(
   options: AccountPurgeOptions = {},
 ): Promise<AccountPurgeSummary> {
   if (!isValidObjectId(userId)) throw new Error('INVALID_USER_ID');
-  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, contactAliases, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows] =
+  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, contactAliases, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows, kernelVaults] =
     await Promise.all([
       prisma.userSession.deleteMany({ where: { userId } }),
       prisma.pushToken.deleteMany({ where: { userId } }),
@@ -205,6 +209,8 @@ export async function purgeAccountIsolatedData(
       prisma.communityJoinRequest.deleteMany({ where: { userId } }),
       // #4225 : ce que seul ce compte lit, que la pierre tombale empêchait la cascade d'emporter.
       eraseAccountScopedRowsOf(prisma, userId),
+      // Audit de #21482 : son coffre My Kernel, ses clés enveloppées et ses parts chiffrées.
+      eraseKernelOf(prisma, userId, options.kernelBlobs),
       // #13937 : l'historique de position du Sang et le journal de ses consultations partent avec le compte.
       prisma.bloodLocationPoint.deleteMany({ where: { ownerId: userId } }),
       prisma.bloodLocationConsultation.deleteMany({ where: { OR: [{ observedId: userId }, { observerId: userId }] } }),
@@ -241,6 +247,7 @@ export async function purgeAccountIsolatedData(
     emailInvitationsDeleted: emailInvitations,
     communityJoinRequestsDeleted: communityJoinRequests.count,
     accountScopedRowsDeleted: accountScopedRows,
+    kernelVaultsErased: kernelVaults,
   };
 
   logger.info(
@@ -252,7 +259,7 @@ export async function purgeAccountIsolatedData(
       `packChoices=${packs.choicesDeleted} stickers=${packs.libraryDeleted} packSubmissions=${packs.submissionsDeleted} ` +
       `packsAnonymized=${packs.publishedAnonymized} packFiles=${packs.filesDeleted} packOwnerships=${packs.ownershipsDeleted} partnerProfiles=${packs.partnerProfilesDeleted} ` +
       `impressions=${readingTelemetry.impressions} engagements=${readingTelemetry.engagements} ` +
-      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} accountScopedRows=${accountScopedRows}`
+      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} accountScopedRows=${accountScopedRows} kernelVaults=${kernelVaults}`
   );
 
   return summary;

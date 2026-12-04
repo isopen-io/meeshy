@@ -208,6 +208,7 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case postTranslationUpdated = "post:translation-updated"
     case postUnliked = "post:unliked"
     case postUpdated = "post:updated"
+    case kernelState = "kernel:state"
     case presenceAppState = "presence:app-state"
     case presenceSnapshot = "presence:snapshot"
     case profileDecorUpdated = "profile:decor-updated"

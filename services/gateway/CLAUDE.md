@@ -481,6 +481,32 @@ l'appelant résout `undefined` qu'elle soit gardée ou non. Écouter
 `process.on('unhandledRejection')` autour de l'appel, puis franchir la phase
 « check » (`setImmediate`) — cf. `captureUnhandledRejections` dans le harnais.
 
+### Et une suite SAUTÉE est verte, donc son silence ne prouve rien (#21126)
+
+La règle de ce § porte sur un témoin qui ne peut pas TOMBER. Il en existe une
+forme plus discrète : un témoin qui ne peut pas être LANCÉ. Deux suites exigent
+un `redis-server` RÉEL — la fan-out inter-instances (#3723) et l'**EXCLUSION à
+travers les nœuds** (#21081, #16800), qui est une propriété de SÉCURITÉ qu'aucun
+double ne peut prouver. Les deux décidaient CHEZ ELLES de se sauter quand le
+binaire manquait du PATH ; la CI ne l'installait pas. Mesuré sur le run
+47342959710 : deux tranches rendaient « Test Suites: 1 skipped », et la propriété
+n'était gardée en CI par personne.
+
+**Le discriminant d'un saut est l'ENVIRONNEMENT, pas la disponibilité du
+binaire** : hors CI on saute en le disant, sous CI on ROUGIT en nommant l'étape
+qui l'installe. Site unique du verdict :
+`src/__tests__/helpers/redis-server-suite.ts`, à appeler par
+`describeWithRedisServer` — une suite ne refait pas sa sonde (cliquet
+`src/__tests__/redis-server-skip-single-site-guard.test.ts`, inventaire VIDE),
+et la ligne `apt` ne disparaît pas en silence (cliquet côté `shared` :
+`packages/shared/__tests__/ci/redis-server-installed-where-the-gateway-suite-runs.test.ts`).
+
+Les deux moitiés sont nécessaires et aucune ne subsume l'autre : installer le
+binaire sans faire rougir son absence répare l'INSTANT ; faire rougir sans
+l'installer casse le gate. Et il n'y a **pas d'échappatoire** par variable
+d'environnement — c'est ce que quelqu'un posera le jour où le rouge dérange.
+Détail : `tasks/lessons/le-discriminant-d-un-saut-de-suite-est-l-environnement-pas-la-disponibilite-du-binaire.md`.
+
 ## Caching Patterns (Obligatoire)
 
 Reference: `docs/superpowers/specs/2026-03-17-architecture-bible-design.md` Patterns G1-G7
