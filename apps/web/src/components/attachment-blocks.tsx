@@ -361,8 +361,8 @@ function VoiceAttachment({
           progress={progress}
           restingFraction={restingFraction}
           fallbackDuration={seconds}
-          phase={waiting && isPlaying ? 'buffering' : 'ready'}
-          toggleLabel={translate(uiLanguage, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+          phase={isError ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+          toggleLabel={translate(uiLanguage, isError ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(uiLanguage, 'media.audio.position')}
           expandLabel={translate(uiLanguage, 'media.viewer.open_fullscreen')}
           onToggle={toggle}
