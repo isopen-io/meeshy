@@ -1281,3 +1281,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes/users`, `src/__tests__/security`, `src/__tests__/route-manifest`, `src/routes/__tests__`, `src/__tests__/unit/services/relations`, `tsc-never-loaded` : 169 suites, 1 600 témoins verts.
 - Fin du run : dispatch `ci.yml` 46393692251 vert sur `48d5bcb86` (le job « Android coque » rejoué une fois : Maven Central avait rendu 429) ; `dev` (`f37e1a635`, aucun fichier commun) fusionnée dans la branche, `tsc` 0 et 110 suites touchées vertes sur l'arbre fusionné.
 - Prochain lot recommandé : #19343 (web : la fiche d'un autre montre ce que nous avons en commun) ou #21108 sur staging ; #21110 attend #21108 et #21107 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-12-04 — réveil 11:37 UTC (repris à 13:05 après une limite d'usage, quatrième fil)
+
+- Début du run : aucune PR de la routine ouverte. #19343 (deux branches) et #20683 réservés par des fils parallèles : cédés.
+- Lot pris : #18318. Le constat N6 (état pressé) avait été écrit ici aussi (`claude/communautes-18318-boutons-retour-mouvement`, 29 boutons, cliquet 894 → 865) ; un fil parallèle l'a ouvert en PR #21445 avec sa CI lancée : N6 lui est cédé, la branche reste sans PR.
+- Ce lot : N3, web seul. Le chevron du détail, de la création, des Membres et des Réglages revient à l'écran d'origine. `returnToOrigin` (`apps/web/src/lib/view/header-back.ts`) recule l'historique quand l'entrée précédente est dans Meeshy (même lecture que la sortie des Réels, `navigation.canGoBack`, `lib/reels/exit.ts`) ; sinon le `<Link replace>` remplace l'adresse par le parent, sans empiler d'entrée. Le lien garde son `href`.
+- Témoins : `apps/web/src/routes/community-back.test.tsx` (5 ; 4 rouges prouvés sur l'arbre d'avant : recul, remplacement sans empilement, Membres et Réglages).
+- Reste de #18318 : N5 (invitation en route ou décision D-n) et les fondus M1.
