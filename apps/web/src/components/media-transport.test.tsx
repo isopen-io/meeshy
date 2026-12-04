@@ -227,7 +227,8 @@ describe('VideoRailControls — le menu vitesse et image dans l’image (#9577)'
     });
 
     expect(video.playbackRate).toBe(1.5);
-    expect(body.querySelector('[role="menu"]')).toBeNull();
+    expect(button(body, "Plus d'options")!.getAttribute('aria-expanded')).toBe('false');
+    expect(button(body, "Plus d'options")!.querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
   });
 
   test('un navigateur qui offre l’image dans l’image la propose, et la demande au navigateur', async () => {
@@ -267,7 +268,7 @@ describe('VideoRailControls — le menu vitesse et image dans l’image (#9577)'
       firstItem.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
 
-    expect(body.querySelector('[role="menu"]')).toBeNull();
+    expect(button(body, "Plus d'options")!.getAttribute('aria-expanded')).toBe('false');
     expect(parentKeys).toBe(0);
     expect(document.activeElement).toBe(button(body, "Plus d'options"));
   });

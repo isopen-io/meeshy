@@ -463,6 +463,8 @@ export default function MediaViewer({
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const activePlayToggleRef = useRef<(() => void) | null>(null);
   const heldOpenAtRef = useRef<number | null>(null);
+  /* LE TOUCHER QUI REFERME UN MENU NE BASCULE PAS LE PLATEAU (#21530) : il a déjà servi. */
+  const menuClosedAtRef = useRef<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
 
   useBackDismiss(onClose);
@@ -657,12 +659,18 @@ export default function MediaViewer({
   // Tap sur la scène — bascule le plateau. Les contrôles du chrome coupent
   // eux-mêmes leurs événements (`viewer-chrome.tsx`) : le tap sur une action
   // réelle ne bascule rien. Un toucher qui a glissé n'est pas un tap.
-  const onStageClick = (): void => {
+  const stageTapAllowed = (): boolean => {
     const heldAt = heldOpenAtRef.current;
     heldOpenAtRef.current = null;
-    if (heldAt !== null && performance.now() - heldAt < CLICK_AFTER_HOLD_MS) return;
-    if (swipe.wasDrag() || audioPage) return;
-    setPresentation((p) => stageAfter(p, 'tap'));
+    if (heldAt !== null && performance.now() - heldAt < CLICK_AFTER_HOLD_MS) return false;
+    const menuClosedAt = menuClosedAtRef.current;
+    menuClosedAtRef.current = null;
+    if (menuClosedAt !== null && performance.now() - menuClosedAt < CLICK_AFTER_HOLD_MS) return false;
+    return !swipe.wasDrag() && !audioPage;
+  };
+  const toggleStage = (): void => setPresentation((p) => stageAfter(p, 'tap'));
+  const onStageClick = (): void => {
+    if (stageTapAllowed()) toggleStage();
   };
 
   /* LE CHROME CÈDE AU PLEIN CADRE ET AU ZOOM (#8644) : une image agrandie ne
@@ -675,8 +683,10 @@ export default function MediaViewer({
   const [overlay, setOverlay] = useState<{ readonly attachmentId: string; readonly rail: boolean; readonly menu: boolean }>({ attachmentId: '', rail: false, menu: false });
   const overlayChange =
     (slot: 'rail' | 'menu', attachmentId: string) =>
-    (open: boolean): void =>
+    (open: boolean): void => {
+      if (slot === 'menu' && !open) menuClosedAtRef.current = performance.now();
       setOverlay((now) => ({ ...(now.attachmentId === attachmentId ? now : { attachmentId, rail: false, menu: false }), [slot]: open }));
+    };
   const overlayHeld = overlay.attachmentId === current?.id && (overlay.rail || overlay.menu);
   const chromeIdle = useIdleChrome({ active: audioPage && audioPlaying, held: overlayHeld });
   const coversViewport = presentation.kind === 'full' && !audioPage && currentSceneEntry === undefined;
@@ -905,6 +915,8 @@ export default function MediaViewer({
                       slots={{ transport: transportSlot, rail: railSlot, info: infoSlot }}
                       showsFacts={(carrierAt?.(i) ?? carrier) !== undefined}
                       language={language}
+                      stageTap={{ allowed: stageTapAllowed, toggle: toggleStage }}
+                      onMenuOpenChange={overlayChange('menu', attachment.id)}
                     />
                   </Suspense>
                 ) : (

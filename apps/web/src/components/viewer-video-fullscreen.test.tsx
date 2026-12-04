@@ -66,7 +66,7 @@ afterEach(() => {
   document.dir = '';
 });
 
-async function mount(items: readonly Attachment[]): Promise<HTMLElement> {
+async function mount(items: readonly Attachment[], onClose: () => void = () => {}): Promise<HTMLElement> {
   const { play, pause } = HTMLMediaElement.prototype;
   HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
     this.dispatchEvent(new Event('play'));
@@ -84,7 +84,7 @@ async function mount(items: readonly Attachment[]): Promise<HTMLElement> {
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<MediaViewer items={items} startIndex={0} onClose={() => {}} languages={['fr']} fallbackLanguage="fr" carrier={carrier} />);
+    root.render(<MediaViewer items={items} startIndex={0} onClose={onClose} languages={['fr']} fallbackLanguage="fr" carrier={carrier} />);
   });
   await act(async () => {
     await import('./viewer-video-page');
@@ -134,4 +134,137 @@ describe('La page vidéo — appui long', () => {
   });
 });
 
-export { videoOf };
+describe('La page vidéo — tampon', () => {
+  test("une lecture qui attend ses données montre l'anneau du kit et garde le bouton central", async () => {
+    const dialog = await mount([clip('v')]);
+    Object.defineProperty(videoOf(dialog), 'paused', { configurable: true, get: () => false });
+    fire(videoOf(dialog), new Event('waiting'));
+    expect(dialog.querySelector('[data-buffering] [data-kit-progress-ring]')).not.toBeNull();
+    await wait(1100);
+    expect(centerOf(dialog).getAttribute('data-effaced')).toBe('false');
+    fire(videoOf(dialog), new Event('playing'));
+    expect(dialog.querySelector('[data-buffering]')).toBeNull();
+  });
+
+  test('en pause, `waiting` ne montre aucun anneau', async () => {
+    const dialog = await mount([clip('v')]);
+    click(centerOf(dialog));
+    Object.defineProperty(videoOf(dialog), 'paused', { configurable: true, get: () => true });
+    fire(videoOf(dialog), new Event('waiting'));
+    expect(dialog.querySelector('[data-buffering]')).toBeNull();
+  });
+});
+
+describe('La page vidéo — bouton central', () => {
+  test('sa face est le verre du kit, et le toucher vibre légèrement', async () => {
+    const dialog = await mount([clip('v')]);
+    expect(centerOf(dialog).querySelector('.kit-btn')).not.toBeNull();
+    cues.length = 0;
+    click(centerOf(dialog));
+    expect(cues).toEqual(['light']);
+    expect(playing(dialog)).toBe(false);
+  });
+});
+
+describe('La page vidéo — double tap latéral', () => {
+  const stageOf = (dialog: HTMLElement): HTMLElement => {
+    const page = videoOf(dialog).parentElement!;
+    page.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 600, width: 300, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    return page;
+  };
+  const withDuration = (dialog: HTMLElement, at: number): HTMLVideoElement => {
+    const video = videoOf(dialog);
+    let time = at;
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => 60 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => time, set: (next: number) => void (time = next) });
+    fire(video, new Event('loadedmetadata'));
+    fire(video, new Event('timeupdate'));
+    return video;
+  };
+  const tapAt = (el: Element, x: number) => fire(el, new MouseEvent('click', { bubbles: true, clientX: x, clientY: 300 }));
+
+  test('deux taps au tiers droit avancent de 10 s sans faire clignoter le plateau, avec un retour', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const video = withDuration(dialog, 20);
+    const stage = stageOf(dialog);
+    cues.length = 0;
+    tapAt(stage, 280);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
+    tapAt(stage, 280);
+    fire(stage, new MouseEvent('dblclick', { bubbles: true, clientX: 280, clientY: 300 }));
+    expect(video.currentTime).toBe(30);
+    expect(cues).toEqual(['light']);
+    expect(dialog.querySelector('[data-viewer-seek-pulse="forward"]')).not.toBeNull();
+    await wait(320);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
+  });
+
+  test('à la butée, le saut vibre encore', async () => {
+    const dialog = await mount([clip('v')]);
+    const video = withDuration(dialog, 0);
+    const stage = stageOf(dialog);
+    cues.length = 0;
+    tapAt(stage, 10);
+    tapAt(stage, 10);
+    expect(video.currentTime).toBe(0);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('un tap latéral simple bascule le plateau après la fenêtre du double tap ; au centre, aussitôt', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    withDuration(dialog, 20);
+    const stage = stageOf(dialog);
+    tapAt(stage, 280);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
+    await wait(320);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('hidden');
+    tapAt(stage, 150);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
+  });
+});
+
+describe('La page vidéo — son et vitesse dans la colonne', () => {
+  const controls = (dialog: HTMLElement) => dialog.querySelector<HTMLElement>('[data-viewer-video-controls]')!;
+  const more = (dialog: HTMLElement) => controls(dialog).querySelector<HTMLElement>('[data-viewer-action="more"]')!;
+
+  test("couper le son teinte le glyphe à l'accent, rebondit et vibre", async () => {
+    const dialog = await mount([clip('v')]);
+    const mute = controls(dialog).querySelector<HTMLElement>('[data-viewer-action="mute"]')!;
+    cues.length = 0;
+    click(mute);
+    const after = controls(dialog).querySelector<HTMLElement>('[data-viewer-action="mute"]')!;
+    expect(after.getAttribute('aria-pressed')).toBe('true');
+    expect(after.querySelector('[data-viewer-pop]')).not.toBeNull();
+    expect(after.querySelector<HTMLElement>('[data-viewer-disc]')!.style.color).toContain('--accent');
+    expect(cues).toEqual(['light']);
+  });
+
+  test('la vitesse choisie reste dite sur le disque « ⋯ », et le menu coche le choix', async () => {
+    const dialog = await mount([clip('v')]);
+    click(more(dialog));
+    const radios = Array.from(controls(dialog).querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+    expect(controls(dialog).querySelector('[role="group"]')!.getAttribute('aria-label')).toBe('Vitesse');
+    click(radios[2]!);
+    await wait(250);
+    expect(controls(dialog).querySelector('[role="menu"]')).toBeNull();
+    expect(more(dialog).querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
+  });
+
+  test('un toucher hors du menu le referme et laisse le plateau en place ; Échap aussi, sans fermer la visionneuse', async () => {
+    let closed = 0;
+    const dialog = await mount([clip('v'), photo('p')], () => void (closed += 1));
+    click(more(dialog));
+    expect(more(dialog).getAttribute('aria-expanded')).toBe('true');
+    const frame = frameOf(dialog);
+    fire(frame, pointer('pointerdown'));
+    fire(frame, pointer('pointerup'));
+    click(frame);
+    expect(more(dialog).getAttribute('aria-expanded')).toBe('false');
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
+    click(more(dialog));
+    fire(more(dialog), new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(more(dialog).getAttribute('aria-expanded')).toBe('false');
+    expect(closed).toBe(0);
+  });
+});

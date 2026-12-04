@@ -228,7 +228,7 @@ function DiscEffects({ glow, contour }: { readonly glow: string | undefined; rea
 }
 
 export function ViewerActionButton({ item }: { readonly item: ViewerAction }) {
-  const pops = usePops(item.glow !== undefined || item.contour !== undefined);
+  const pops = usePops(item.glow !== undefined || item.contour !== undefined || item.ink !== undefined);
   if (item.onPress === undefined) return null;
   const count = shownCount(item.count);
   const onPress = item.onPress;
