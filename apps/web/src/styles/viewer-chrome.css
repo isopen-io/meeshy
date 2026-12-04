@@ -166,6 +166,15 @@ button:active .viewer-disc {
   }
 }
 
+/* LES VITESSES EN RANGÉE (#21530) — sur un plateau court, cinq puces de 44. */
+.viewer-menu-chip {
+  color: var(--color-ios-ink);
+}
+
+.viewer-menu-chip[aria-checked='true'] {
+  background-color: color-mix(in srgb, var(--accent, var(--color-ios-brand)) 22%, transparent);
+}
+
 /* LE MENU TIENT DANS LA FENÊTRE (#21530) — sa hauteur est bornée à la zone
    sûre et il défile ; son décalage est posé par `ViewerMenu`. */
 .viewer-menu {

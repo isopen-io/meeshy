@@ -12,6 +12,7 @@ import { useMediaLoadFailure } from '@/lib/media/media-failure';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
 import { initialsOf } from '@/lib/view/conversation';
 import { nextFocusIndex } from '@/lib/view/focus-trap';
+import { trackLeapOf } from '@/lib/view/viewer-track-keys';
 import { useLongPress } from '@/lib/view/long-press';
 import { useCarryOnClose } from '@/lib/view/audio-carry-on-close';
 import { electDescription, type MediaCarrier } from '@/lib/view/media';
@@ -608,6 +609,13 @@ export default function MediaViewer({
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
+      return;
+    }
+    /* LA PISTE AU CLAVIER, QUEL QUE SOIT LE NOMBRE DE PIÈCES (#21530) : Maj+flèche, J et L sautent de 10 s. */
+    const leap = trackLeapOf(e);
+    if (leap !== null && activeSeekRef.current !== null) {
+      e.preventDefault();
+      activeSeekRef.current(leap);
       return;
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {

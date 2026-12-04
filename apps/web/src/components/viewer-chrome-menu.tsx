@@ -8,7 +8,7 @@ import { viewerMenuShift } from '@/lib/view/viewer-menu-placement';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
-import { VIEWER_GLASS, type ViewerProbe } from './viewer-chrome';
+import { VIEWER_GLASS, usePopsOn, type ViewerProbe } from './viewer-chrome';
 
 /**
  * **LE MENU « … » ET LA TRAÎNÉE D'ÉMOJIS DES VISIONNEUSES** (#8879) — deux
@@ -31,6 +31,8 @@ export type ViewerMenuItem = {
   readonly checked?: boolean | undefined;
   /** Le nom du groupe de choix : les entrées voisines du même nom partagent un `role="group"`. */
   readonly group?: string | undefined;
+  /** Le groupe se pose en RANGÉE de puces (plateau court) : mêmes rôles, même `aria-checked`. */
+  readonly row?: boolean | undefined;
 };
 
 type MenuSection = { readonly group: string | undefined; readonly items: readonly ViewerMenuItem[] };
@@ -71,6 +73,7 @@ export function ViewerMenu({
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const pops = usePopsOn(badge ?? null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const onOpenChangeRef = useRef(onOpenChange);
@@ -147,7 +150,7 @@ export function ViewerMenu({
         }}
         className="grid size-11 place-items-center rounded-full"
       >
-        <span className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full`} {...(busy ? { style: { opacity: 0.5 } } : {})}>
+        <span key={pops} className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full${pops === 0 ? '' : ' viewer-disc-pop'}`} {...(busy ? { style: { opacity: 0.5 } } : {})}>
           <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={18} />
           {badge === undefined || badge === null ? null : (
             <span
@@ -177,38 +180,51 @@ export function ViewerMenu({
           } as CSSProperties)}
         >
           {sectionsOf(shown).map((section) => {
-            const entries = section.items.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-                {...(item.checked === undefined ? {} : { 'aria-checked': item.checked })}
-                data-viewer-menu-item={item.key}
-                {...(item.destructive === true ? { 'data-destructive': 'true' } : {})}
-                onClick={(event) => {
+            const row = section.group !== undefined && section.items.every((item) => item.row === true);
+            const entries = section.items.map((item) => {
+              const base = {
+                type: 'button' as const,
+                role: item.checked === undefined ? 'menuitem' : 'menuitemradio',
+                ...(item.checked === undefined ? {} : { 'aria-checked': item.checked }),
+                'data-viewer-menu-item': item.key,
+                ...(item.destructive === true ? { 'data-destructive': 'true' } : {}),
+                onClick: (event: { stopPropagation: () => void }) => {
                   event.stopPropagation();
                   change(false);
                   item.onSelect?.();
-                }}
-                className={`flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-title ${item.checked === true ? 'font-semibold' : 'font-medium'}`}
-                style={{ color: item.destructive === true ? 'var(--color-error)' : 'var(--color-ios-ink)' }}
-              >
-                {item.checked !== undefined && item.glyph === null ? (
-                  <span aria-hidden="true" data-viewer-menu-check={item.checked ? 'true' : 'false'} className="grid size-4 place-items-center">
-                    {item.checked ? <Glyph name="check" size={16} /> : null}
-                  </span>
-                ) : item.glyph === null ? null : (
-                  <span aria-hidden="true" className="grid place-items-center" style={{ color: item.destructive === true ? 'inherit' : 'var(--color-ios-ink-2)' }}>
-                    {item.glyph}
-                  </span>
-                )}
-                {item.label}
-              </button>
-            ));
+                },
+              };
+              if (row) {
+                return (
+                  <button key={item.key} {...base} className={`viewer-menu-chip grid size-11 place-items-center rounded-full text-mini tabular-nums ${item.checked === true ? 'font-semibold' : 'font-medium'}`}>
+                    {item.label}
+                  </button>
+                );
+              }
+              return (
+                <button
+                  key={item.key}
+                  {...base}
+                  className={`flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-title ${item.checked === true ? 'font-semibold' : 'font-medium'}`}
+                  style={{ color: item.destructive === true ? 'var(--color-error)' : 'var(--color-ios-ink)' }}
+                >
+                  {item.checked !== undefined && item.glyph === null ? (
+                    <span aria-hidden="true" data-viewer-menu-check={item.checked ? 'true' : 'false'} className="grid size-4 place-items-center">
+                      {item.checked ? <Glyph name="check" size={16} /> : null}
+                    </span>
+                  ) : item.glyph === null ? null : (
+                    <span aria-hidden="true" className="grid place-items-center" style={{ color: item.destructive === true ? 'inherit' : 'var(--color-ios-ink-2)' }}>
+                      {item.glyph}
+                    </span>
+                  )}
+                  {item.label}
+                </button>
+              );
+            });
             return section.group === undefined ? (
               entries
             ) : (
-              <div key={`group:${section.group}`} role="group" aria-label={section.group} className="grid">
+              <div key={`group:${section.group}`} role="group" aria-label={section.group} {...(row ? { 'data-viewer-menu-row': '' } : {})} className={row ? 'flex justify-between px-1' : 'grid'}>
                 {entries}
               </div>
             );

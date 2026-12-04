@@ -287,6 +287,21 @@ describe('La page vidéo — son et vitesse dans la colonne', () => {
     expect(more(dialog).querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
   });
 
+  test('hors plateau court, les vitesses restent en colonne', async () => {
+    const dialog = await mount([clip('v')]);
+    click(more(dialog));
+    expect(controls(dialog).querySelector('[role="group"]')!.hasAttribute('data-viewer-menu-row')).toBe(false);
+  });
+
+  test('le disque « ⋯ » rebondit quand la vitesse choisie change, jamais à la première peinture', async () => {
+    const dialog = await mount([clip('v')]);
+    expect(more(dialog).querySelector('.viewer-disc')!.classList.contains('viewer-disc-pop')).toBe(false);
+    click(more(dialog));
+    click(Array.from(controls(dialog).querySelectorAll<HTMLElement>('[role="menuitemradio"]'))[4]!);
+    expect(more(dialog).querySelector('[data-viewer-badge]')!.textContent).toBe('2×');
+    expect(more(dialog).querySelector('.viewer-disc')!.classList.contains('viewer-disc-pop')).toBe(true);
+  });
+
   test('un toucher hors du menu le referme et laisse le plateau en place ; Échap aussi, sans fermer la visionneuse', async () => {
     let closed = 0;
     const dialog = await mount([clip('v'), photo('p')], () => void (closed += 1));
@@ -425,6 +440,31 @@ describe('La page vidéo — clavier', () => {
   test('à plusieurs pièces, les flèches paginent', async () => {
     const dialog = await mount([clip('v'), photo('p')]);
     fire(dialog, key('ArrowRight'));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+  });
+
+  test('à plusieurs pièces, Maj+flèche, J et L parcourent la piste sans paginer', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const video = videoOf(dialog);
+    Object.defineProperty(video, 'duration', { configurable: true, value: 42 });
+    fire(video, new Event('loadedmetadata'));
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(video.currentTime).toBe(10);
+    expect(dialog.querySelector('[data-viewer-seek-pulse="forward"]')).not.toBeNull();
+    fire(dialog, key('l'));
+    expect(video.currentTime).toBe(20);
+    fire(dialog, key('j'));
+    expect(video.currentTime).toBe(10);
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(video.currentTime).toBe(0);
+    expect(dialog.getAttribute('data-viewer-index')).toBe('0');
+  });
+
+  test('sur une image, Maj+flèche pagine et L ne fait rien', async () => {
+    const dialog = await mount([photo('p'), clip('v')]);
+    fire(dialog, key('l'));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('0');
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }));
     expect(dialog.getAttribute('data-viewer-index')).toBe('1');
   });
 });

@@ -30,14 +30,17 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
  *
  * UNE ACTION N'EST DITE QU'UNE FOIS (#21530, directive porteur du 2026-12-04,
  * qui supplante le doublon voulu par #12424). Le rail vertical porte, de haut
- * en bas et dans l'ordre d'iOS (`cadreActionColumn`), Réagir · Répondre ·
- * Créer avec ce média · Imager (#16333) · Enregistrer · Transférer, 40 de verre
+ * en bas et dans l'ordre d'iOS (`cadreActionColumn`, `GalleryRailExitActions`),
+ * Réagir · Répondre · Créer avec ce média · Enregistrer · Transférer · Imager
+ * (#16333, l'action rare après les deux sorties), 40 de verre
  * dans 44 de cible (`viewer-chrome.tsx`, #8879) ; une vidéo y ajoute dessous le
  * son et « ⋯ ». Au repos, la barre haute n'a pas de menu. Sur un plateau COURT
  * (`folded`, un téléphone en paysage), le rail ne garde que Réagir, Répondre et
  * Transférer ; Créer, Imager et Enregistrer se replient derrière UN menu : le
  * « … » de la barre haute pour une image, le « ⋯ » de la colonne pour une vidéo
- * (`videoMenu`), qui porte déjà la vitesse — jamais deux menus à l'écran. Transférer ouvre la feuille
+ * (`videoMenu`), qui porte déjà la vitesse — jamais deux menus à l'écran. Ce menu
+ * dit d'abord Enregistrer, Créer, Imager, puis les vitesses sur UNE rangée : il
+ * tient dans un plateau court sans défiler. Transférer ouvre la feuille
  * d'envoi commune (`openSendSheet`), que l'hôte a déjà remplie (`page.share`) ;
  * il s'appelle « Partager » quand la pièce n'est pas celle d'un message.
  * « Réagir » est une ACTION : il ouvre la traînée d'émojis, un choix la referme
@@ -148,7 +151,12 @@ function FoldedMenu({
       busy={compose.busy || save.busy}
       {...(inColumn ? { placement: 'beside' as const, probe: { 'data-viewer-action': 'more' }, badge: videoMenu?.badge ?? null } : {})}
       items={[
-        ...(videoMenu?.items ?? []),
+        {
+          key: 'save',
+          label: translate(language, 'media.viewer.save'),
+          glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.md} />,
+          onSelect: save.run,
+        },
         {
           key: 'compose',
           label: translate(language, 'media.viewer.compose'),
@@ -161,12 +169,7 @@ function FoldedMenu({
           glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={GLYPH_SIZE.md} />,
           onSelect: page.imager,
         },
-        {
-          key: 'save',
-          label: translate(language, 'media.viewer.save'),
-          glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.md} />,
-          onSelect: save.run,
-        },
+        ...(videoMenu?.items ?? []).map((item) => (item.group === undefined ? item : { ...item, row: true })),
       ]}
     />
   );
@@ -260,15 +263,6 @@ function ActionRail({
       busy: compose.busy,
       onPress: folded ? undefined : compose.run,
     },
-    /* LA BAGUETTE IMAGE LA PIÈCE (#16333) : le message et sa pièce, ou le média
-       nu, en carte image. Repliée sur un plateau court, elle garde dans le
-       menu « … » son icône d'image. */
-    {
-      action: 'imager',
-      label: translate(language, 'media.viewer.imager'),
-      glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
-      onPress: folded ? undefined : page.imager,
-    },
     {
       action: 'save',
       label: translate(language, 'media.viewer.save'),
@@ -281,6 +275,15 @@ function ActionRail({
       label: share === undefined ? '' : sendVerbOf(language, share),
       glyph: <GlyphSvg glyph={forwards ? THREAD_MENU_GLYPHS.arrowBendUpRight : FEED_GLYPHS.paperPlaneTilt} size={GLYPH_SIZE.lg} />,
       onPress: sendOf(page),
+    },
+    /* LA BAGUETTE IMAGE LA PIÈCE (#16333) : le message et sa pièce, ou le média
+       nu, en carte image. Repliée sur un plateau court, elle garde dans le
+       menu « … » son icône d'image. */
+    {
+      action: 'imager',
+      label: translate(language, 'media.viewer.imager'),
+      glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
+      onPress: folded ? undefined : page.imager,
     },
   ];
 

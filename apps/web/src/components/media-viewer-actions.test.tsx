@@ -175,13 +175,13 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(typeof sent?.save).toBe('function');
   });
 
-  test('« Imager » d’un média nu (#13881) : la baguette du rail, avant Partager, lance la composition de l’hôte', async () => {
+  test('« Imager » d’un média nu (#13881) : la baguette du rail, après Partager, lance la composition de l’hôte', async () => {
     const items = photos(['a']);
     const share: SendSheetRequest = { intent: 'share', payload: { kind: 'media', url: '/uploads/a.jpg', mime: 'image/jpeg', name: 'a.jpg', preview: { kind: 'image', thumbUrl: '/uploads/a.jpg' } } };
     const imaged: string[] = [];
     mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, { ...NO_MEDIA_OFFERS, share: true }, undefined, share), imager: () => imaged.push('a') }) });
     await settle();
-    expect(railOf()).toEqual(['imager', 'share']);
+    expect(railOf()).toEqual(['share', 'imager']);
     expect(topMenu()).toBeNull();
     act(() => {
       dialog().querySelector<HTMLElement>('[data-viewer-action="imager"]')!.click();
@@ -203,7 +203,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       restore = () => {};
     });
 
-    test('le rail ne garde que Réagir, Répondre et Transférer ; Créer, Imager et Enregistrer passent derrière « … », chacun dit une fois', async () => {
+    test('le rail ne garde que Réagir, Répondre et Transférer ; Enregistrer, Créer et Imager passent derrière « … », chacun dit une fois', async () => {
       shorten();
       const items = photos(['a']);
       const forward: SendSheetRequest = {
@@ -219,7 +219,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
         topMenu()!.click();
       });
       const keys = Array.from(dialog().querySelectorAll('[data-viewer-top-bar] [role="menuitem"]')).map((el) => el.getAttribute('data-viewer-menu-item'));
-      expect(keys).toEqual(['compose', 'imager', 'save']);
+      expect(keys).toEqual(['save', 'compose', 'imager']);
       expect(traceIn('[data-viewer-menu-item="imager"]')).toBe(traceOf(THREAD_MENU_GLYPHS.imageSquare.body));
       act(() => {
         dialog().querySelector<HTMLElement>('[data-viewer-menu-item="imager"]')!.click();
@@ -238,7 +238,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     };
     const menuButtons = (): readonly HTMLElement[] => Array.from(dialog().querySelectorAll<HTMLElement>('[data-viewer-menu-button]'));
 
-    test('sur une vidéo, un seul « ⋯ », dans la colonne : vitesses, image dans l’image, puis Créer, Imager, Enregistrer', async () => {
+    test('sur une vidéo, un seul « ⋯ », dans la colonne : Enregistrer, Créer, Imager, puis les vitesses sur une rangée', async () => {
       shorten();
       const { play, pause } = HTMLMediaElement.prototype;
       HTMLMediaElement.prototype.play = () => Promise.resolve();
@@ -256,7 +256,10 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
         expect(rail).toEqual(['react', 'reply', 'mute', 'more']);
         act(() => only.click());
         const keys = Array.from(dialog().querySelectorAll('[data-viewer-menu-item]')).map((el) => el.getAttribute('data-viewer-menu-item'));
-        expect(keys).toEqual(['speed-1', 'speed-1.25', 'speed-1.5', 'speed-1.75', 'speed-2', 'compose', 'imager', 'save']);
+        expect(keys).toEqual(['save', 'compose', 'imager', 'speed-1', 'speed-1.25', 'speed-1.5', 'speed-1.75', 'speed-2']);
+        const speeds = dialog().querySelector<HTMLElement>('[data-viewer-menu] [role="group"]')!;
+        expect(speeds.getAttribute('data-viewer-menu-row')).toBe('');
+        expect(Array.from(speeds.querySelectorAll('[role="menuitemradio"]')).map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
         act(() => dialog().querySelector<HTMLElement>('[data-viewer-menu-item="speed-1.5"]')!.click());
         expect(menuButtons()[0]!.querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
       } finally {
@@ -306,12 +309,12 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(traceIn('[data-viewer-action="compose"]')).not.toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));
   });
 
-  test('#16333 — la page qu’on sait imager porte la BAGUETTE au rail, après Créer : le toucher image le message et sa pièce', async () => {
+  test('#16333 — la page qu’on sait imager porte la BAGUETTE au rail, après les deux sorties : le toucher image le message et sa pièce', async () => {
     const items = photos(['a']);
     const imaged: string[] = [];
     mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, ALL, () => {}), imager: () => imaged.push('a') }) });
     await settle();
-    expect(railOf()).toEqual(['react', 'reply', 'compose', 'imager', 'save']);
+    expect(railOf()).toEqual(['react', 'reply', 'compose', 'save', 'imager']);
     const wand = dialog().querySelector<HTMLButtonElement>('[data-viewer-action="imager"]')!;
     expect(wand.getAttribute('aria-label')).toBe('Imager');
     expect(traceIn('[data-viewer-action="imager"]')).toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));

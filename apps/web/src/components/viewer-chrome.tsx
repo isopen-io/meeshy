@@ -204,15 +204,17 @@ const shownCount = (value: number | null | undefined): number | undefined =>
  * corrige PENDANT le rendu (motif React « ajuster l'état sur une prop »), sans
  * effet ni rendu de rattrapage.
  */
-function usePops(lit: boolean): number {
-  const [seen, setSeen] = useState({ lit, pops: 0 });
-  if (seen.lit !== lit) {
-    const next = { lit, pops: seen.pops + 1 };
+export function usePopsOn<T>(value: T): number {
+  const [seen, setSeen] = useState({ value, pops: 0 });
+  if (!Object.is(seen.value, value)) {
+    const next = { value, pops: seen.pops + 1 };
     setSeen(next);
     return next.pops;
   }
   return seen.pops;
 }
+
+const usePops = (lit: boolean): number => usePopsOn(lit);
 
 /** L'anneau et le halo — deux couches `aria-hidden` sous le glyphe : un décor ne parle pas au lecteur d'écran. */
 function DiscEffects({ glow, contour }: { readonly glow: string | undefined; readonly contour: string | undefined }) {
