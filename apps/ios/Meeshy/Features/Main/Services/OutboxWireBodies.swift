@@ -249,6 +249,11 @@ nonisolated struct CreatePostBody: Encodable {
     /// composer, relu sur la ligne (`CreatePostPayload`). `nil` omet la clé.
     let commentsDisabled: Bool?
 
+    /// **La communauté où la publication est posée** (#21455) — même clé
+    /// top-level `communityId` que le chemin direct (`CreatePostRequest`).
+    /// Relue sur la ligne (`CreatePostPayload`) ; `nil` omet la clé.
+    let communityId: String?
+
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         if let content, !content.isEmpty { try container.encode(content, forKey: .content) }
@@ -299,6 +304,9 @@ nonisolated struct CreatePostBody: Encodable {
         if let commentsDisabled {
             try container.encode(commentsDisabled, forKey: .commentsDisabled)
         }
+        if let communityId, !communityId.isEmpty {
+            try container.encode(communityId, forKey: .communityId)
+        }
     }
 
     enum CodingKeys: String, CodingKey {
@@ -309,5 +317,6 @@ nonisolated struct CreatePostBody: Encodable {
         case mediaAlt
         case allowSoundExtraction
         case commentsDisabled
+        case communityId
     }
 }
