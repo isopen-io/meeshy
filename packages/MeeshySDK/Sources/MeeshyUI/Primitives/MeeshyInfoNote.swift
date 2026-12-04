@@ -53,7 +53,7 @@ public struct MeeshyInfoNoteButton: View {
 
     public var body: some View {
         Button(action: onToggle) {
-            Image(systemName: isExpanded ? "info.circle.fill" : "info.circle")
+            Image(meeshySymbol: isExpanded ? "info.circle.fill" : "info.circle")
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .regular))
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)

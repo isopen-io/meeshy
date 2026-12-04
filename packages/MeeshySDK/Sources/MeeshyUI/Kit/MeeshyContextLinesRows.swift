@@ -72,7 +72,7 @@ public struct MeeshyContextReferenceLine: View, Equatable {
     private func segment(_ reference: MeeshyContextReference) -> some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             if let systemImage = reference.systemImage {
-                Image(systemName: systemImage).accessibilityHidden(true)
+                Image(meeshySymbol: systemImage).accessibilityHidden(true)
             }
             Text(reference.text).lineLimit(1)
         }
@@ -221,7 +221,7 @@ public struct MeeshyContextChip<Leading: View>: View {
         if let leading {
             leading.accessibilityHidden(true)
         } else if let systemImage = spec.systemImage {
-            Image(systemName: systemImage)
+            Image(meeshySymbol: systemImage)
                 .font(MeeshyFont.relative(MeeshyContextLinesRecipe.chipGlyphSize, weight: .semibold))
                 .accessibilityHidden(true)
         }

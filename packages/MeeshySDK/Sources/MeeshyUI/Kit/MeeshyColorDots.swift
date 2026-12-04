@@ -360,7 +360,7 @@ struct MeeshyColorDotDisc: View {
     @ViewBuilder
     private func glyph(diameter: Double) -> some View {
         if let systemImage = dot.systemImage {
-            Image(systemName: systemImage)
+            Image(meeshySymbol: systemImage)
                 .font(MeeshyColorDotsRecipe.glyphFont(diameter: diameter))
                 .foregroundStyle(MeeshyColorDotsRecipe.glyphInk(on: dot.fill, groupInk: ink))
                 .accessibilityHidden(true)

@@ -187,7 +187,7 @@ struct ParticipantProfileSheet: View {
                     row(icon: "globe", label: languageLabel, value: language.uppercased())
                 }
                 if let country = profile.country {
-                    row(icon: "mappin.and.ellipse", label: countryLabel, value: country)
+                    row(icon: MeeshySymbol.pin, label: countryLabel, value: country)
                 }
                 if let joinedAt = profile.joinedAt {
                     row(icon: "calendar", label: joinedLabel, value: joinedAt.formatted(date: .abbreviated, time: .shortened))
@@ -474,7 +474,7 @@ struct ParticipantProfileSheet: View {
 
     private func row(icon: String, label: String, value: String?, withheld: Bool = false) -> some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Image(systemName: icon)
+            Image(meeshySymbol: icon)
                 .font(MeeshyFont.fixedGlyph(MeeshyIconSize.xs))
                 .foregroundStyle(theme.textMuted)
                 .frame(width: 18)

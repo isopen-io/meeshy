@@ -271,7 +271,7 @@ private struct MeeshySegmentFace: View, Equatable {
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
             if let glyph {
-                Image(systemName: glyph)
+                Image(meeshySymbol: glyph)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                     .accessibilityHidden(true)
             }

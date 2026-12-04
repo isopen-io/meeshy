@@ -241,7 +241,7 @@ struct UnifiedMapSelfCard: View {
                                 surface: .outline, tint: tint, size: .s28)
                 }
                 if model.isFixedPoint {
-                    MeeshyBadge(.label(UnifiedMapSelfCopy.fixedPoint), leading: .systemImage("mappin"),
+                    MeeshyBadge(.label(UnifiedMapSelfCopy.fixedPoint), leading: .systemImage(MeeshySymbol.pin),
                                 surface: .outline, tint: tint, size: .s28)
                 }
                 if model.sharesBattery {
@@ -255,7 +255,7 @@ struct UnifiedMapSelfCard: View {
     private var actions: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             MeeshyLabeledAction(title: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
-                                systemImage: "mappin.and.ellipse", tint: tint, action: handlers.onManage)
+                                systemImage: MeeshySymbol.pin, tint: tint, action: handlers.onManage)
                 .accessibilityIdentifier("unifiedMap.self.manage")
             if model.isShared {
                 MeeshyLabeledAction(title: UnifiedMapSelfCopy.stopAll, systemImage: "stop.circle",
