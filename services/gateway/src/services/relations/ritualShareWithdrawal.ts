@@ -133,6 +133,7 @@ export async function withdrawRitualSharesOfUser(
   await prisma.relationFeatureSetting.updateMany({ where: { ...pairs, sleepShared: true }, data: { sleepShared: null } });
   await prisma.relationFeatureSetting.updateMany({ where: { ...pairs, motionShared: true }, data: { motionShared: null } });
   await prisma.relationFeatureSetting.updateMany({ where: { ...pairs, unwellShared: true }, data: { unwellShared: null } });
+  await prisma.relationFeatureSetting.updateMany({ where: { ...pairs, activityShared: true }, data: { activityShared: null } });
 }
 
 /**
@@ -210,6 +211,28 @@ export async function withdrawUnwellConsentBetween(
 }
 
 /**
+ * L'accord STOCKÉ des pas du jour (#18750) s'éteint quand le lien tombe sous le Sang ou qu'un blocage le
+ * coupe, comme celui du malaise : la colonne revient au défaut (`null`) — au Sang, les pas sont servis par
+ * défaut ; ailleurs, rien ne les rouvre sans un nouveau geste (G2). Une exclusion (`false`) n'est pas touchée.
+ * Daté chez l'acteur, sans date chez l'autre (RG-07).
+ */
+export async function withdrawActivityConsentBetween(
+  prisma: Pick<PrismaClient, 'relationFeatureSetting'>,
+  params: { readonly actorId: string; readonly otherId: string; readonly at: Date },
+): Promise<void> {
+  await Promise.all([
+    prisma.relationFeatureSetting.updateMany({
+      where: { ownerId: params.actorId, otherId: params.otherId, activityShared: true },
+      data: { activityShared: null, activityWithdrawnAt: params.at },
+    }),
+    prisma.relationFeatureSetting.updateMany({
+      where: { ownerId: params.otherId, otherId: params.actorId, activityShared: true },
+      data: { activityShared: null },
+    }),
+  ]);
+}
+
+/**
  * Le lien est tombé sous Proche (#13934, #16686) : l'accord de la CATÉGORIE d'écoute
  * s'éteint dans les deux sens — il a été donné à un Proche, pas au cercle d'en dessous,
  * et une remontée ultérieure ne le rallume pas sans un nouvel accord. Daté chez
@@ -246,6 +269,7 @@ export async function withdrawSharesAfterDrop(
   await withdrawRitualSharesBetween(prisma, pair);
   await withdrawMotionConsentBetween(prisma, pair);
   await withdrawUnwellConsentBetween(prisma, pair);
+  await withdrawActivityConsentBetween(prisma, pair);
   await forgetBloodBundleBetween(prisma, pair);
   if (params.level === 'CLOSE') return;
   await withdrawListeningCategoryBetween(prisma, pair);
@@ -265,6 +289,7 @@ const SHARE_ROW_SELECT = {
   sleepShared: true,
   motionShared: true,
   unwellShared: true,
+  activityShared: true,
   ...Object.fromEntries(RELATION_RITUAL_SHARES.map((share) => [share, true])),
 } as const;
 
@@ -276,6 +301,7 @@ type ShareRow = {
   readonly sleepShared?: boolean | null;
   readonly motionShared?: boolean | null;
   readonly unwellShared?: boolean | null;
+  readonly activityShared?: boolean | null;
 } & Partial<RitualSharesRow>;
 
 const revocationOf = (row: ShareRow, level: RelationLevel, now: Date): Record<string, boolean | Date | null> => ({
@@ -294,6 +320,9 @@ const revocationOf = (row: ShareRow, level: RelationLevel, now: Date): Record<st
     : {}),
   ...(level !== 'BLOOD' && row.unwellShared === true
     ? { unwellShared: null, unwellWithdrawnAt: now }
+    : {}),
+  ...(level !== 'BLOOD' && row.activityShared === true
+    ? { activityShared: null, activityWithdrawnAt: now }
     : {}),
 });
 

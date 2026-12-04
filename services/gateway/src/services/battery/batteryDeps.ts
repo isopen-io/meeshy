@@ -34,6 +34,8 @@ import { refreshSleepBetween } from '../sleep/sleepRelay';
 import { sleepRelayDepsOf } from '../sleep/sleepDeps';
 import { refreshUnwellBetween } from '../unwell/unwellRelay';
 import { unwellRelayDepsOf } from '../unwell/unwellDeps';
+import { refreshActivityBetween } from '../activity/activityRelay';
+import { activityRelayDepsOf } from '../activity/activityDeps';
 import { refreshMotionBetween } from '../motion/motionRelay';
 import { motionRelayDepsOf } from '../motion/motionDeps';
 import { refreshBloodDistanceBetween } from '../bloodDistance/bloodDistanceRelay';
@@ -195,7 +197,7 @@ export function batteryPullDepsOf(params: { readonly prisma: PrismaClient; reado
  * pour les gestes qui les rejouent ensemble (fin d'un rôle d'équipe, `revokeTeamSharesOf`).
  */
 export function deviceStateRelaysOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined }) {
-  return { battery: batteryRelayDepsOf(params), phoneReachability: phoneReachabilityRelayDepsOf(params), inactivity: inactivityRelayDepsOf(params), phoneCall: phoneCallRelayDepsOf(params), fall: fallRelayDepsOf(params), localTime: localTimeRelayDepsOf(params), sleep: sleepRelayDepsOf(params), motion: motionRelayDepsOf(params), bloodDistance: bloodDistanceDepsOf(params), unwell: unwellRelayDepsOf(params) };
+  return { battery: batteryRelayDepsOf(params), phoneReachability: phoneReachabilityRelayDepsOf(params), inactivity: inactivityRelayDepsOf(params), phoneCall: phoneCallRelayDepsOf(params), fall: fallRelayDepsOf(params), localTime: localTimeRelayDepsOf(params), sleep: sleepRelayDepsOf(params), motion: motionRelayDepsOf(params), bloodDistance: bloodDistanceDepsOf(params), unwell: unwellRelayDepsOf(params), activity: activityRelayDepsOf(params) };
 }
 
 type RefreshParams = { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined; readonly report: (error: unknown) => void };
@@ -277,6 +279,11 @@ export async function refreshBatteryAfter(
   }
   try {
     await refreshUnwellBetween(unwellRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
+  } catch (error) {
+    params.report(error);
+  }
+  try {
+    await refreshActivityBetween(activityRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
   } catch (error) {
     params.report(error);
   }

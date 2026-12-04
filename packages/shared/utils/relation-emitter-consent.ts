@@ -52,19 +52,20 @@ const unlockedByBundle = (params: { readonly feature: RelationFeature; readonly 
 /**
  * Les features dont l'ACCORD GLOBAL de l'émetteur est une garde LÉGALE (`legallyBlocked`), jamais une
  * coupure de confort : la chute (#18748), le sommeil déduit (#18740, accord propre `User.sleepSharingConsentedAt`)
- * et le malaise déclaré (#18749, accord propre `User.unwellAlertConsentedAt`).
+ * le malaise déclaré (#18749, accord propre `User.unwellAlertConsentedAt`) et mes pas du jour (#18750, accord
+ * propre `User.activitySharingConsentedAt`).
  *
  * Leur DÉFAUT se juge sur le LIEN RÉEL (`realLevel`), jamais sur le niveau d'équipe (#16623) : entre deux
  * collègues sans lien, rien de la santé ne part sans un accord stocké (écart G2 de l'analyse de conformité
  * du 2026-11-30, considérant 43 RGPD).
  */
-const LEGAL_GUARD_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.fall', 'device.sleep', 'health.unwell']);
+const LEGAL_GUARD_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.fall', 'device.sleep', 'health.unwell', 'health.activity']);
 
 /**
  * Les features à garde légale dont le défaut ne vaut pas pour un émetteur mineur protégé (C7) : seul un
- * accord stocké ouvre. Le malaise déclaré seulement — la chute ne le porte pas encore (à trancher à part).
+ * accord stocké ouvre. Le malaise déclaré et mes pas du jour — la chute ne le porte pas encore (à trancher à part).
  */
-const MINOR_STORED_ONLY_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.unwell']);
+const MINOR_STORED_ONLY_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.unwell', 'health.activity']);
 
 const defaultLevelOf = (params: { readonly feature: RelationFeature; readonly effectiveLevel: RelationLevel; readonly realLevel?: RelationLevel }): RelationLevel =>
   LEGAL_GUARD_FEATURES.has(params.feature) ? params.realLevel ?? params.effectiveLevel : params.effectiveLevel;

@@ -12,8 +12,10 @@
 package me.meeshy.sdk.net.routes
 
 public object ApiRoutesRelations {
+    public const val ACTIVITY: String = "relations/activity"
     public const val BATTERY: String = "relations/battery"
     public const val BY_USER_ID: String = "relations/{userId}"
+    public const val BY_USER_ID_ACTIVITY_SETTINGS: String = "relations/{userId}/activity/settings"
     public const val BY_USER_ID_BATTERY: String = "relations/{userId}/battery"
     public const val BY_USER_ID_BATTERY_PULL: String = "relations/{userId}/battery/pull"
     public const val BY_USER_ID_BATTERY_SETTINGS: String = "relations/{userId}/battery/settings"

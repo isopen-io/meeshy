@@ -37,6 +37,7 @@ import { reconcileSleepOfAccount, type SleepRelayDeps } from '../sleep/sleepRela
 import { reconcileMotionOfAccount, type MotionRelayDeps } from '../motion/motionRelay';
 import { reconcileBloodDistancesOfAccount, type BloodDistanceDeps } from '../bloodDistance/bloodDistanceRelay';
 import { reconcileUnwellOfAccount, type UnwellRelayDeps } from '../unwell/unwellRelay';
+import { reconcileActivityOfAccount, type ActivityRelayDeps } from '../activity/activityRelay';
 import { reconcileFallOfAccount, type FallRelayDeps } from '../fallDetection/fallRelay';
 import { RITUAL_SHARE_FEATURE } from './relationConsent';
 import { ACCOUNT_STATE_SELECT, isUsableTeamAccount } from './usableAccount';
@@ -94,7 +95,7 @@ export type TeamShareRevocationDb = SharesBeyondLinkDb & Pick<PrismaClient, 'use
 
 export async function revokeTeamSharesOf(
   prisma: TeamShareRevocationDb,
-  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly localTime?: LocalTimeRelayDeps; readonly sleep?: SleepRelayDeps; readonly motion?: MotionRelayDeps; readonly bloodDistance?: BloodDistanceDeps; readonly unwell?: UnwellRelayDeps; readonly formerEmitters?: FormerEmitters },
+  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly localTime?: LocalTimeRelayDeps; readonly sleep?: SleepRelayDeps; readonly motion?: MotionRelayDeps; readonly bloodDistance?: BloodDistanceDeps; readonly unwell?: UnwellRelayDeps; readonly activity?: ActivityRelayDeps; readonly formerEmitters?: FormerEmitters },
 ): Promise<void> {
   const account = await prisma.user.findUnique({ where: { id: params.userId }, select: { role: true, ...ACCOUNT_STATE_SELECT } });
   if (isUsableTeamAccount(account)) return;
@@ -112,6 +113,7 @@ export async function revokeTeamSharesOf(
     params.motion ? reconcileMotionOfAccount(params.motion, params.userId) : Promise.resolve(),
     params.bloodDistance ? reconcileBloodDistancesOfAccount(params.bloodDistance, params.userId) : Promise.resolve(),
     params.unwell ? reconcileUnwellOfAccount(params.unwell, params.userId, shared) : Promise.resolve(),
+    params.activity ? reconcileActivityOfAccount(params.activity, params.userId, shared) : Promise.resolve(),
   ]);
   const failure = reconciled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   const nowPlaying = params.nowPlaying;

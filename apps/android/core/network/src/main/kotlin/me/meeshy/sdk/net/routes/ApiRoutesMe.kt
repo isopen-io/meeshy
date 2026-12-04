@@ -24,6 +24,8 @@ public object ApiRoutesMe {
     public const val DELETE_ACCOUNT_CANCEL: String = "me/delete-account/cancel"
     public const val DELETE_ACCOUNT_CONFIRM: String = "me/delete-account/confirm"
     public const val DELETE_ACCOUNT_DELETE_NOW: String = "me/delete-account/delete-now"
+    public const val DEVICE_ACTIVITY: String = "me/device/activity"
+    public const val DEVICE_ACTIVITY_SETTINGS: String = "me/device/activity/settings"
     public const val DEVICE_ALIVE: String = "me/device/alive"
     public const val DEVICE_BATTERY: String = "me/device/battery"
     public const val DEVICE_BATTERY_SETTINGS: String = "me/device/battery/settings"

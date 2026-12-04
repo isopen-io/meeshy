@@ -24,6 +24,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case deleteAccountCancel
     case deleteAccountConfirm
     case deleteAccountDeleteNow
+    case deviceActivity
+    case deviceActivitySettings
     case deviceAlive
     case deviceBattery
     case deviceBatterySettings
@@ -119,6 +121,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .deleteAccountCancel: return "/api/v1/me/delete-account/cancel"
         case .deleteAccountConfirm: return "/api/v1/me/delete-account/confirm"
         case .deleteAccountDeleteNow: return "/api/v1/me/delete-account/delete-now"
+        case .deviceActivity: return "/api/v1/me/device/activity"
+        case .deviceActivitySettings: return "/api/v1/me/device/activity/settings"
         case .deviceAlive: return "/api/v1/me/device/alive"
         case .deviceBattery: return "/api/v1/me/device/battery"
         case .deviceBatterySettings: return "/api/v1/me/device/battery/settings"

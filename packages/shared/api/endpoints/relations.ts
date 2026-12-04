@@ -12,11 +12,17 @@
  * Les paramètres sont encodés ICI (encodeURIComponent) : passer la valeur brute.
  */
 
+/** GET /api/v1/relations/activity */
+export const activity = '/api/v1/relations/activity';
+
 /** GET /api/v1/relations/battery */
 export const battery = '/api/v1/relations/battery';
 
 /** GET /api/v1/relations/:userId */
 export const byUserId = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}`;
+
+/** GET · PUT /api/v1/relations/:userId/activity/settings */
+export const byUserIdActivitySettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/activity/settings`;
 
 /** GET /api/v1/relations/:userId/battery */
 export const byUserIdBattery = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery`;
