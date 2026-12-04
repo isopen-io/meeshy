@@ -29,7 +29,7 @@ struct AudioPlayerSpeedChip: View {
                 .foregroundStyle(chipFg)
                 .padding(.horizontal, isCompact ? 7 : 8)
                 .padding(.vertical, isCompact ? 2 : 3)
-                .meeshyGlass(in: Capsule(), tone: isDark ? .deep : .onLight, density: .dense,
+                .meeshyGlass(in: Capsule(), tone: .theme, density: .dense,
                              tint: isDefault ? nil : accent, isInteractive: true)
                 .frame(minHeight: AudioWaveformStripLayout.stripHeight)
                 .contentShape(Rectangle())
