@@ -44,7 +44,8 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
  * d'envoi commune (`openSendSheet`), que l'hôte a déjà remplie (`page.share`) ;
  * il s'appelle « Partager » quand la pièce n'est pas celle d'un message.
  * « Réagir » est une ACTION : il ouvre la traînée d'émojis, un choix la referme
- * et laisse son contour d'accent sur le disque.
+ * et laisse son contour d'accent sur le disque ; ce qu'on a posé se lit sur le
+ * plateau, dans le badge de réactions de la pièce (`viewer-reaction-badge.tsx`).
  *
  * Chaque geste dit son issue dans la région vivante UNIQUE de la visionneuse
  * (`announce`) : enregistrer, réagir ou composer peut échouer hors ligne, et un
@@ -185,6 +186,7 @@ function ActionRail({
   hidden,
   folded,
   onOverlayChange,
+  onMineChange,
 }: {
   readonly page: MediaViewerPage;
   readonly language: InterfaceLanguage;
@@ -193,6 +195,7 @@ function ActionRail({
   readonly hidden: boolean;
   readonly folded: boolean;
   readonly onOverlayChange?: ((open: boolean) => void) | undefined;
+  readonly onMineChange?: ((mine: readonly string[]) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const overlayChangeRef = useRef(onOverlayChange);
@@ -203,7 +206,12 @@ function ActionRail({
     overlayChangeRef.current?.(true);
     return () => overlayChangeRef.current?.(false);
   }, [open]);
-  const [mine, setMine] = useState<readonly string[]>(page.attachment.currentUserReactions ?? []);
+  const [mine, setMineState] = useState<readonly string[]>(page.attachment.currentUserReactions ?? []);
+  /* L'avance optimiste remonte à l'hôte : le badge du plateau la lit (#21530). */
+  const setMine = (next: readonly string[]): void => {
+    setMineState(next);
+    onMineChange?.(next);
+  };
   const [reactions, setReactions] = useState(rankedReactions);
   const reactButton = useRef<HTMLButtonElement | null>(null);
   const { offers } = page;
@@ -323,6 +331,7 @@ export default function ViewerMediaActions({
   folded = false,
   onOverlayChange,
   videoMenu,
+  onMineChange,
 }: {
   readonly slot: 'menu' | 'rail';
   readonly page: MediaViewerPage;
@@ -337,10 +346,12 @@ export default function ViewerMediaActions({
   readonly onOverlayChange?: (open: boolean) => void;
   /** Présent (même `null`, le temps que la page vidéo le remette) ⇒ le menu est le « ⋯ » UNIQUE de la colonne d'une vidéo : ses entrées d'abord, puis ce que le rail a replié. */
   readonly videoMenu?: ViewerVideoMenuModel | null;
+  /** Les réactions du lecteur viennent de changer, en avance sur le serveur. */
+  readonly onMineChange?: (mine: readonly string[]) => void;
 }) {
   return slot === 'menu' ? (
     <FoldedMenu page={page} language={language} onClose={onClose} announce={announce} onOverlayChange={onOverlayChange} videoMenu={videoMenu} />
   ) : (
-    <ActionRail page={page} language={language} onClose={onClose} announce={announce} hidden={hidden} folded={folded} onOverlayChange={onOverlayChange} />
+    <ActionRail page={page} language={language} onClose={onClose} announce={announce} hidden={hidden} folded={folded} onOverlayChange={onOverlayChange} onMineChange={onMineChange} />
   );
 }

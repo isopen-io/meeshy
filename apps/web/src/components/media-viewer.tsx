@@ -58,6 +58,8 @@ import { ViewerCaption } from './viewer-caption';
 import { ViewerInfoLine } from './viewer-info-line';
 import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from './viewer-chrome';
 import type { ViewerVideoMenuModel } from './viewer-video-menu';
+import { useStageFlip, useViewerLeave } from './media-viewer-motion';
+import { ViewerReactionBadge } from './viewer-reaction-badge';
 import { VIEWER_PAGE_PX, useViewerSwipe } from './viewer-chrome-gestures';
 import type { NoticeKey } from './viewer-media-actions';
 import { ViewerScenePage } from './viewer-scene-page';
@@ -479,6 +481,8 @@ export default function MediaViewer({
 
   useBackDismiss(onClose);
   useConversationViewingFocus();
+  const leave = useViewerLeave({ frameRef: trackRef, onClose, enters: opening?.opening.origin == null });
+  const [reacted, setReacted] = useState<{ readonly attachmentId: string; readonly mine: readonly string[] } | null>(null);
 
   const [transportSlot, setTransportSlot] = useState<HTMLElement | null>(null);
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
@@ -608,7 +612,7 @@ export default function MediaViewer({
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      onClose();
+      leave.close();
       return;
     }
     /* LA PISTE AU CLAVIER, QUEL QUE SOIT LE NOMBRE DE PIÈCES (#21530) : Maj+flèche, J et L sautent de 10 s. */
@@ -692,7 +696,8 @@ export default function MediaViewer({
   };
   const towardsNext = (dx: number): boolean => (rtl ? dx > 0 : dx < 0);
   const swipe = useViewerSwipe({
-    onDismiss: onClose,
+    onDismiss: leave.dismissByDrag,
+    holdsOnDismiss: true,
     onNext: () => goTo(index + 1),
     onPrevious: () => goTo(index - 1),
     horizontal: {
@@ -751,6 +756,7 @@ export default function MediaViewer({
   const coversViewport = presentation.kind === 'full' && !audioPage && currentSceneEntry === undefined;
   const corridorPlacement = coversViewport ? 'floating' : 'corridor';
   const chromeHidden = presentation.kind === 'full' || (zoomedId !== null && zoomedId === current?.id) || chromeIdle;
+  useStageFlip(trackRef, corridorPlacement);
   /* Un chrome effacé est INERTE : le focus qu'il tenait (la croix, posée à
      l'ouverture) tomberait au `<body>`, hors de la visionneuse — Échap n'y
      fermerait plus rien. Il revient à la visionneuse. */
@@ -793,6 +799,7 @@ export default function MediaViewer({
               hidden={chromeHidden}
               folded={folded}
               onOverlayChange={overlayChange('rail', current.id)}
+              onMineChange={(mine) => setReacted({ attachmentId: current.id, mine })}
             />
           </Suspense>
         ) : null}
@@ -836,7 +843,8 @@ export default function MediaViewer({
       className="media-viewer-layer fixed inset-0 flex flex-col bg-media-backdrop"
       onKeyDown={onKeyDown}
       tabIndex={-1}
-      {...(accent === undefined ? {} : { style: { '--accent': accent } as CSSProperties })}
+      {...leave.layer}
+      style={{ ...leave.style, ...(accent === undefined ? {} : ({ '--accent': accent } as CSSProperties)) }}
     >
       {/* Barre haute — le chrome COMMUN des plein écrans (#8879) : l'auteur et
           l'heure, « … » sur un plateau court seulement (ce que le rail a replié, #21530), puis la croix EN FIN de
@@ -849,7 +857,7 @@ export default function MediaViewer({
       <ViewerTopBar
         placement={corridorPlacement}
         hidden={chromeHidden}
-        exit={{ kind: 'close', label: translate(language, 'common.close'), onExit: onClose, buttonRef: closeButtonRef }}
+        exit={{ kind: 'close', label: translate(language, 'common.close'), onExit: leave.close, buttonRef: closeButtonRef }}
         {...(identity !== undefined ? { identity } : {})}
         {...(page !== null && menuOffered
           ? {
@@ -1025,6 +1033,13 @@ export default function MediaViewer({
             );
           })}
         </div>
+        {floatsRail && !maskedAttachment(current) ? (
+          <ViewerReactionBadge
+            attachment={page?.attachment ?? current}
+            mine={reacted !== null && reacted.attachmentId === current.id ? reacted.mine : null}
+            hidden={chromeHidden || (overlay.rail && overlay.attachmentId === current.id)}
+          />
+        ) : null}
         {floatingRail !== null ? (
           <div
             data-viewer-stage-rail=""

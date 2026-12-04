@@ -494,6 +494,48 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(react().querySelector('[data-viewer-contour]')).toBeNull();
   });
 
+  test('une réaction posée se lit sur le plateau : le badge paraît avec l’émoji choisi, cède à la traînée, et un refus le retire (#21530)', async () => {
+    const outcomes: ((outcome: 'ok' | 'refused') => void)[] = [];
+    setAttachmentReactionEmitter(() => new Promise((resolve) => outcomes.push(resolve)));
+    const items = photos(['a']);
+    mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, react: true }) });
+    await settle();
+    const badge = (): HTMLElement | null => dialog().querySelector<HTMLElement>('[data-viewer-stage] [data-attachment-reactions]');
+    expect(badge()).toBeNull();
+    act(() => {
+      dialog().querySelector<HTMLElement>('[data-viewer-action="react"]')!.click();
+    });
+    const first = dialog().querySelector<HTMLButtonElement>('[data-viewer-reactions] button')!;
+    const emoji = first.getAttribute('data-viewer-reaction')!;
+    await act(async () => {
+      first.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(badge()?.textContent).toContain(emoji);
+    expect(badge()?.getAttribute('data-mine')).toBe('true');
+    expect(badge()!.closest('[data-viewer-reaction-badge]')!.querySelector('.viewer-disc-pop')).not.toBeNull();
+    expect(badge()!.closest('[data-viewer-reaction-badge]')!.getAttribute('data-chrome-yields')).toBe('shown');
+    await act(async () => {
+      outcomes.forEach((resolve) => resolve('refused'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(badge()).toBeNull();
+  });
+
+  test('les réactions déjà servies se lisent dès l’ouverture, sans compter deux fois la mienne ; une pièce masquée n’annonce rien', async () => {
+    const reacted = { ...photos(['a'])[0]!, reactionSummary: { '❤️': 2, '😂': 1 }, currentUserReactions: ['❤️'] } as Attachment;
+    mount({ items: [reacted], startIndex: 0, actionsAt: () => pageOf(reacted, { ...NO_MEDIA_OFFERS, react: true }) });
+    await settle();
+    const badge = dialog().querySelector<HTMLElement>('[data-viewer-stage] [data-attachment-reactions]')!;
+    expect(badge.querySelector('[data-reaction-total]')!.textContent).toBe('3');
+    act(() => root.unmount());
+    container.remove();
+    const masked = { ...reacted, id: 'm', isBlurred: true } as Attachment;
+    mount({ items: [masked], startIndex: 0, actionsAt: () => pageOf(masked, NO_MEDIA_OFFERS) });
+    await settle();
+    expect(dialog().querySelector('[data-attachment-reactions]')).toBeNull();
+  });
+
   test('un tap sur une action ne bascule pas le plateau en plein cadre', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, react: true }) });

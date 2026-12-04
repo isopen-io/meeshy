@@ -2,8 +2,10 @@
  * LA VIDÉO EN PLEIN ÉCRAN, AU NAVIGATEUR (#21530) — ce que les témoins
  * unitaires ne peuvent pas dire : Chromium décode la vraie vidéo de `media-12`
  * (WebM 7 s) et c'est lui qui rend le foyer, la fin de lecture, la reprise à la
- * position, le tampon, le retour, la géométrie d'un menu sur un plateau court
- * et le défilement d'une pellicule de droite à gauche. `expect` et `setScheme`
+ * position, le tampon, le retour, la géométrie d'un menu sur un plateau court,
+ * le défilement d'une pellicule de droite à gauche, la pastille qui avance sans
+ * saut, la piste au clavier, et le mouvement de la couche (entrée, cadre,
+ * sortie) avec sa version réduite. `expect` et `setScheme`
  * sont remis par l'hôte (`check-thread-states.mjs`).
  */
 import { awaitCondition } from './await-fact.mjs';
@@ -106,10 +108,112 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
     document.querySelector(selector).muted = false;
   }, VIEWER_VIDEO);
 
-  // ===== V4 — Échap ferme la visionneuse ; le retour aussi, sans quitter la conversation =====
+  // ===== V10 — la pastille avance sans saut : sous la seconde elle a quitté 0, et deux relevés à 200 ms diffèrent =====
+  const fine = () => page.evaluate(() => Number(document.querySelector('.media-transport-track')?.style.getPropertyValue('--media-transport-progress') ?? 'NaN'));
+  await page.keyboard.press('Space');
+  await pausedNow(page);
+  await page.evaluate((selector) => {
+    document.querySelector(selector).currentTime = 0;
+  }, VIEWER_VIDEO);
+  await awaitCondition(page, () => Number(document.querySelector('.media-transport-track')?.style.getPropertyValue('--media-transport-progress')) === 0, null, { timeoutMs: 2000 });
+  await page.keyboard.press('Space');
+  await playsNow(page, 3000);
+  await awaitCondition(page, (selector) => (document.querySelector(selector)?.currentTime ?? 0) >= 0.4, VIEWER_VIDEO, { timeoutMs: 3000 });
+  const early = await page.evaluate((selector) => ({
+    time: document.querySelector(selector).currentTime,
+    fine: Number(document.querySelector('.media-transport-track').style.getPropertyValue('--media-transport-progress')),
+    whole: document.querySelector('.media-transport-track').getAttribute('aria-valuenow'),
+    thumb: document.querySelector('.media-transport-thumb').getBoundingClientRect().left,
+    track: document.querySelector('.media-transport-track').getBoundingClientRect().left,
+  }), VIEWER_VIDEO);
+  expect(early.time < 1 ? early.fine > 0 && early.thumb > early.track : early.fine > 0, `${label} sous la seconde, la pastille a déjà quitté 0 (${JSON.stringify(early)})`);
+  const firstFine = await fine();
+  await page.waitForFunction((before) => Number(document.querySelector('.media-transport-track')?.style.getPropertyValue('--media-transport-progress')) > before, firstFine, { timeout: 200 }).catch(() => {});
+  const secondFine = await fine();
+  expect(secondFine > firstFine, `${label} en lecture, deux relevés de la pastille à moins de 200 ms d'écart diffèrent (${firstFine} → ${secondFine})`);
+  expect((await page.evaluate(() => document.querySelector('.media-transport-thumb').style.left)) === '', `${label} la pastille ne se place plus par « left »`);
+
+  // ===== V11 — à plusieurs pièces, J recule de 10 s et Maj+flèche parcourt la piste, sans paginer =====
+  const pieces = await page.locator('[data-media-viewer] [data-filmstrip-item]').count();
+  const indexBefore = await page.locator('[data-media-viewer]').getAttribute('data-viewer-index');
+  await page.keyboard.press('Space');
+  await pausedNow(page);
+  await page.evaluate((selector) => {
+    document.querySelector(selector).currentTime = 5;
+  }, VIEWER_VIDEO);
+  await page.keyboard.press('j');
+  await awaitCondition(page, (selector) => (document.querySelector(selector)?.currentTime ?? 9) < 0.5, VIEWER_VIDEO, { timeoutMs: 2000 });
+  const leapt = await videoState(page);
+  expect(pieces > 1 && leapt !== null && leapt.currentTime < 0.5, `${label} à ${pieces} pièces, J recule de 10 s (${leapt?.currentTime} s)`);
+  await page.keyboard.press('Shift+ArrowRight');
+  await awaitCondition(page, (selector) => (document.querySelector(selector)?.currentTime ?? 0) > 5, VIEWER_VIDEO, { timeoutMs: 2000 });
+  expect(((await videoState(page))?.currentTime ?? 0) > 5, `${label} Maj+flèche droite avance sur la piste`);
+  expect((await page.locator('[data-media-viewer]').getAttribute('data-viewer-index')) === indexBefore, `${label} ces touches ne tournent pas la page`);
+  await page.evaluate((selector) => {
+    document.querySelector(selector).currentTime = 1;
+  }, VIEWER_VIDEO);
+
+  // ===== V12 — le tap qui bascule le plateau anime le cadre, qui finit dans la boîte du plein cadre =====
+  const frameBox = () => page.evaluate(() => {
+    const rect = document.querySelector('.media-viewer-track-frame').getBoundingClientRect();
+    return { top: Math.round(rect.top), height: Math.round(rect.height) };
+  });
+  const carded = await frameBox();
+  const stage = await page.locator('.media-viewer-track-frame').boundingBox();
+  await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height * 0.25);
+  const flipping = await page.evaluate(() => document.querySelector('.media-viewer-track-frame').getAnimations().length);
+  expect(flipping > 0, `${label} juste après le tap, le cadre est en mouvement (${flipping} animation)`);
+  await awaitCondition(page, () => document.querySelector('.media-viewer-track-frame').getAnimations().length === 0, null, { timeoutMs: 2000 });
+  const full = await frameBox();
+  expect(full.top === 0 && full.height > carded.height, `${label} à la fin, le cadre occupe le plein cadre (${JSON.stringify(carded)} → ${JSON.stringify(full)})`);
+  await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height * 0.25);
+  await awaitCondition(page, () => document.querySelector('[data-viewer-top-bar]')?.getAttribute('data-chrome-yields') === 'shown', null, { timeoutMs: 2000 });
+
+  // ===== V13 — réagir se lit sur le plateau : le badge paraît avec l'émoji choisi =====
+  if ((await page.locator('[data-media-viewer] [data-viewer-action="react"]').count()) > 0) {
+    await page.locator('[data-media-viewer] [data-viewer-action="react"]').click();
+    const first = page.locator('[data-viewer-reactions] [data-viewer-reaction]').first();
+    const emoji = await first.getAttribute('data-viewer-reaction');
+    await first.click();
+    const shownBadge = await awaitCondition(page, (picked) => document.querySelector('[data-media-viewer] [data-viewer-stage] [data-attachment-reactions]')?.textContent?.includes(picked) === true, emoji, { timeoutMs: 1500 });
+    expect(shownBadge, `${label} choisir ${emoji} fait paraître le badge de réactions sur le plateau`);
+    expect((await page.locator('[data-media-viewer] [data-viewer-action="react"] [data-viewer-contour]').count()) === 1, `${label} le disque « Réagir » garde son contour`);
+    const pausedCentre = await page.locator('[data-viewer-center-toggle]').getAttribute('data-effaced');
+    expect(pausedCentre === 'false', `${label} en portrait, le bouton central reste visible (${pausedCentre})`);
+  }
+
+  // ===== V4 — Échap ferme la visionneuse en fondu ; le retour aussi, sans quitter la conversation =====
   await page.keyboard.press('Escape');
+  const leavingNow = await page.evaluate(() => document.querySelector('[data-media-viewer]')?.getAttribute('data-leaving') ?? null);
+  expect(leavingNow === 'close', `${label} juste après Échap, la couche est encore montée et sort en fondu (${leavingNow})`);
   await page.waitForSelector('[data-media-viewer]', { state: 'detached', timeout: 3000 }).catch(() => {});
   expect((await viewerCount(page)) === 0, `${label} Échap ferme la visionneuse`);
+  await tile.click({ position: { x: 10, y: 10 } });
+  await page.waitForSelector('[data-media-viewer]');
+  await page.waitForFunction((selector) => (document.querySelector(selector)?.readyState ?? 0) >= 1, VIEWER_VIDEO, { timeout: 8000 });
+  expect((await page.locator('[data-media-viewer][data-enters]').count()) === 1, `${label} rouverte depuis la tuile, la couche entre en mouvement`);
+
+  // ===== V14 — glissée vers le bas au-delà du seuil, la scène poursuit sa descente jusqu'au démontage =====
+  const drag = await page.locator('.media-viewer-track-frame').boundingBox();
+  await page.evaluate(() => {
+    const frame = document.querySelector('.media-viewer-track-frame');
+    window.__frameCameBack = false;
+    window.__frameWatched = false;
+    new MutationObserver(() => {
+      if (frame.style.transform !== '') window.__frameWatched = true;
+      else if (window.__frameWatched && document.body.contains(frame)) window.__frameCameBack = true;
+    }).observe(frame, { attributes: true, attributeFilter: ['style'] });
+  });
+  await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height * 0.2 + 120, { steps: 4 });
+  await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height * 0.2 + 260, { steps: 4 });
+  await page.mouse.up();
+  const dragged = await page.evaluate(() => ({ leaving: document.querySelector('[data-media-viewer]')?.getAttribute('data-leaving') ?? null, transform: document.querySelector('.media-viewer-track-frame')?.style.transform ?? null }));
+  expect(dragged.leaving === 'drag' && /translateY\(/.test(dragged.transform ?? ''), `${label} relâchée au-delà du seuil, la couche sort et la scène descend encore (${JSON.stringify(dragged)})`);
+  await page.waitForSelector('[data-media-viewer]', { state: 'detached', timeout: 3000 }).catch(() => {});
+  expect((await viewerCount(page)) === 0, `${label} le glissé ferme la visionneuse`);
+  expect((await page.evaluate(() => window.__frameWatched === true && window.__frameCameBack === false)), `${label} la scène n'est jamais revenue à sa place avant le démontage`);
 
   // ===== V5 — reprise : la visionneuse reprend à l'image où la tuile en était, et la retrouve à la réouverture =====
   await tile.locator('[data-video-control="play-pause"]').click();
@@ -210,21 +314,46 @@ async function shortStage({ browser, BASE, expect, setScheme, scheme, label, vie
     const box = document.querySelector('[data-viewer-menu]');
     const rect = box.getBoundingClientRect();
     const items = Array.from(box.querySelectorAll('[data-viewer-menu-item]')).map((item) => {
-      item.scrollIntoView({ block: 'nearest' });
       const r = item.getBoundingClientRect();
-      return { key: item.getAttribute('data-viewer-menu-item'), top: r.top, bottom: r.bottom };
+      return { key: item.getAttribute('data-viewer-menu-item'), top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
     });
-    return { top: rect.top, bottom: rect.bottom, height: window.innerHeight, items };
+    return { top: rect.top, bottom: rect.bottom, height: window.innerHeight, width: window.innerWidth, scrolls: box.scrollHeight > box.clientHeight + 1, items };
   });
   expect(menu.top >= 0 && menu.bottom <= menu.height, `${label} ${size} : le menu tient dans la fenêtre (${menu.top} → ${menu.bottom} sur ${menu.height})`);
+  expect(!menu.scrolls, `${label} ${size} : le menu ne défile pas`);
   expect(
-    menu.items.length >= 5 && menu.items.every((item) => item.top >= menu.top - 0.5 && item.bottom <= menu.bottom + 0.5),
-    `${label} ${size} : chaque ligne du menu s'atteint, après défilement interne si besoin (${JSON.stringify(menu.items)})`,
+    menu.items.length >= 5 && menu.items.every((item) => item.top >= -0.5 && item.bottom <= menu.height + 0.5 && item.left >= -0.5 && item.right <= menu.width + 0.5),
+    `${label} ${size} : chaque entrée du menu est dans la fenêtre sans défilement préalable (${JSON.stringify(menu.items.map((item) => [item.key, Math.round(item.top), Math.round(item.bottom)]))})`,
   );
-  expect(menu.items[0]?.key === 'speed-1', `${label} ${size} : le menu commence par les vitesses (${menu.items.map((item) => item.key).join(', ')})`);
-  await page.locator('[data-viewer-menu-item="speed-1"]').scrollIntoViewIfNeeded();
+  expect(menu.items[0]?.key === 'save', `${label} ${size} : le menu commence par Enregistrer (${menu.items.map((item) => item.key).join(', ')})`);
+  const chips = menu.items.filter((item) => item.key.startsWith('speed-'));
+  expect(chips.length === 5 && chips.every((chip) => Math.abs(chip.top - chips[0].top) < 1 && chip.width >= 43.5 && chip.height >= 43.5), `${label} ${size} : les cinq vitesses tiennent sur une rangée de puces de 44 (${JSON.stringify(chips.map((chip) => [chip.key, Math.round(chip.width), Math.round(chip.top)]))})`);
   await page.locator('[data-viewer-menu-item="speed-1.25"]').click();
-  expect((await videoState(page))?.rate === 1.25, `${label} ${size} : la première vitesse du menu se choisit`);
+  expect((await videoState(page))?.rate === 1.25, `${label} ${size} : une vitesse de la rangée se choisit`);
+  await awaitCondition(page, () => document.querySelector('[data-media-viewer] [data-viewer-action="more"] .viewer-disc')?.classList.contains('viewer-disc-pop') === true, null, { timeoutMs: 1500 });
+  expect(await page.evaluate(() => document.querySelector('[data-media-viewer] [data-viewer-action="more"] .viewer-disc')?.classList.contains('viewer-disc-pop') === true), `${label} ${size} : le disque « ⋯ » rebondit quand la vitesse change`);
+
+  // ===== V15 — la traînée d'émojis ouverte efface le bouton central : deux verres ne se chevauchent pas =====
+  if ((await page.locator('[data-media-viewer] [data-viewer-action="react"]').count()) > 0) {
+    await page.evaluate(() => document.querySelector('[data-media-viewer]').focus());
+    await page.keyboard.press('Space');
+    await pausedNow(page);
+    expect((await page.locator('[data-viewer-center-toggle]').getAttribute('data-effaced')) === 'false', `${label} ${size} : en pause, le bouton central est visible`);
+    await page.locator('[data-media-viewer] [data-viewer-action="react"]').click();
+    await page.waitForSelector('[data-viewer-reactions]');
+    await awaitCondition(page, () => getComputedStyle(document.querySelector('[data-viewer-center-toggle]')).opacity === '0', null, { timeoutMs: 1500 });
+    const overlap = await page.evaluate(() => {
+      const centre = document.querySelector('[data-viewer-center-toggle]');
+      const tray = document.querySelector('[data-viewer-reactions]').getBoundingClientRect();
+      const box = centre.getBoundingClientRect();
+      const crosses = !(tray.right <= box.left || tray.left >= box.right || tray.bottom <= box.top || tray.top >= box.bottom);
+      return { crosses, opacity: getComputedStyle(centre).opacity, inert: centre.inert === true };
+    });
+    expect(overlap.opacity === '0' && overlap.inert, `${label} ${size} : traînée ouverte, le bouton central s'efface, inerte : deux verres ne se recoupent pas (${JSON.stringify(overlap)})`);
+    await page.locator('[data-media-viewer] [data-viewer-action="react"]').click();
+    await awaitCondition(page, () => document.querySelector('[data-viewer-center-toggle]')?.getAttribute('data-effaced') === 'false', null, { timeoutMs: 1500 });
+    expect((await page.locator('[data-viewer-center-toggle]').getAttribute('data-effaced')) === 'false', `${label} ${size} : traînée refermée, le bouton central revient`);
+  }
   await context.close();
 }
 
@@ -270,6 +399,24 @@ async function rightToLeft({ browser, BASE, expect, setScheme, scheme, label }) 
   await context.close();
 }
 
+async function reducedMotion({ browser, BASE, expect, setScheme, scheme, label }) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', reducedMotion: 'reduce' });
+  await setScheme(context, scheme);
+  const page = await context.newPage();
+  await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
+  const tile = await reachMessage(page, expect);
+  await openViewer(page, tile);
+
+  // ===== V16 — sous « Réduire les animations » : ni entrée, ni cadre animé, et la fermeture est immédiate =====
+  expect((await page.locator('[data-media-viewer][data-enters]').count()) === 0, `${label} mouvement réduit : la couche paraît sans entrée animée`);
+  const stage = await page.locator('.media-viewer-track-frame').boundingBox();
+  await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height * 0.25);
+  expect((await page.evaluate(() => document.querySelector('.media-viewer-track-frame').getAnimations().length)) === 0, `${label} mouvement réduit : le cadre change de boîte sans animation`);
+  await page.keyboard.press('Escape');
+  expect((await viewerCount(page)) === 0, `${label} mouvement réduit : Échap ferme sans délai`);
+  await context.close();
+}
+
 export async function checkVideoFullscreen({ browser, BASE, expect, setScheme, scheme }) {
   const label = `[plein écran vidéo/${scheme}]`;
   await portrait({ browser, BASE, expect, setScheme, scheme, label });
@@ -277,4 +424,5 @@ export async function checkVideoFullscreen({ browser, BASE, expect, setScheme, s
   await shortStage({ browser, BASE, expect, setScheme, scheme, label, viewport: { width: 844, height: 390 } });
   await shortStage({ browser, BASE, expect, setScheme, scheme, label, viewport: { width: 800, height: 360 } });
   await rightToLeft({ browser, BASE, expect, setScheme, scheme, label });
+  await reducedMotion({ browser, BASE, expect, setScheme, scheme, label });
 }

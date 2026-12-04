@@ -11,6 +11,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { audioCarryStore, dropCarriedAudio } from '@/lib/view/audio-carry';
 import type { MediaCarrier } from '@/lib/view/media';
 import { NO_MEDIA_OFFERS } from '@/lib/view/viewer-page-offers';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import MediaViewer from './media-viewer';
@@ -326,6 +327,7 @@ describe('Fermer pendant la lecture confie le vocal au mini-lecteur (#9256)', ()
     act(() => {
       dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await viewerLeaves();
     await settle();
 
     expect(dialog()).toBeNull();
@@ -345,6 +347,7 @@ describe('Fermer pendant la lecture confie le vocal au mini-lecteur (#9256)', ()
     act(() => {
       document.body.querySelector('[data-media-viewer]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await viewerLeaves();
     await settle();
 
     expect(page()).toBeNull();
