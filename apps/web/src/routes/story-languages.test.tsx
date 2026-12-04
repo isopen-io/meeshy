@@ -7,6 +7,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
 import { baseCall } from '@/lib/calls/engine-session';
 import { navigate } from '@/lib/router';
+import { mediaCoordinator } from '@/lib/view/media-coordinator';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Router } from './route-table';
@@ -212,6 +213,19 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     });
     await waitUntil(() => host.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') === 'st-amie-2');
     expect(host.querySelector('[data-story-action="translations"]')).toBeNull();
+  });
+});
+
+describe('/story/st-amie-1 — la voix d’un talkie reçu (#21129)', () => {
+  /* Jumelle de `PlaybackInterruption` iOS (#18820) : tant que le bandeau du talkie parle, la story ne défile pas ;
+     elle repart en place quand la voix se tait. */
+  test('le bandeau du talkie interrompt ⇒ la story se FIGE ; la voix se tait ⇒ elle repart', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    expect(host.querySelector('[data-story-scene]')?.hasAttribute('data-story-paused')).toBe(false);
+    const endVoice = await act(async () => mediaCoordinator.interrupt());
+    expect(host.querySelector('[data-story-scene]')?.getAttribute('data-story-paused')).toBe('true');
+    await act(async () => endVoice());
+    expect(host.querySelector('[data-story-scene]')?.hasAttribute('data-story-paused')).toBe(false);
   });
 });
 

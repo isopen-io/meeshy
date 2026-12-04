@@ -61,6 +61,7 @@ import {
 import { resolveStoryPlaybackHold } from '@/lib/stories/playback-hold';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
+import { useTalkieFreezesStory } from '@/lib/view/use-talkie-freezes-story';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
 import { useStoryActionRail } from '@/lib/view/use-story-action-rail';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
@@ -472,6 +473,8 @@ export default function StoryScreen() {
   useStoryHiddenTabPause({ paused, pause, resume });
   /* UN APPEL GÈLE LA STORY (#8727) — elle reprend en place à la fin de l'appel. */
   useCallFreezesStory({ paused, pause, resume });
+  /* LA VOIX D'UN TALKIE REÇU FIGE LA STORY (#21129) — elle repart en place quand la voix se tait. */
+  useTalkieFreezesStory({ paused, pause, resume });
 
   /**
    * **CE QUE LE GESTE DE RÉACTION APPREND DOIT S'ENTENDRE** (#7112, revue).
