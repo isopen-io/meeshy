@@ -16,6 +16,7 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { initialsOf } from '@/lib/view/conversation';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **INVITER DANS UNE COMMUNAUTÉ** (#6376) — miroir `CommunityInviteScreen`
@@ -94,7 +95,7 @@ export default function CommunityInviteSheet({
           disabled={already}
           onClick={() => toggle(person)}
           data-community-invite-candidate={person.id}
-          className="flex w-full items-center gap-3 px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:opacity-60"
+          className={`${PRESS_FEEDBACK} flex w-full items-center gap-3 px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:opacity-60`}
           style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--accent)' }}
         >
           <PeerAvatar presenceKey={person.id} ringRef={person.ring ?? null} initials={initialsOf(name)} color={communityAccent(name)} size={40} {...(person.avatar === null ? {} : { src: person.avatar })} />
@@ -148,7 +149,7 @@ export default function CommunityInviteSheet({
           aria-busy={busy}
           onClick={() => void submit()}
           data-community-invite-submit
-          className="rounded-chip px-3 text-body font-bold disabled:opacity-50"
+          className={`${PRESS_FEEDBACK} rounded-chip px-3 text-body font-bold disabled:opacity-50`}
           style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)' }}
         >
           {submitLabel}
