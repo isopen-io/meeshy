@@ -39,8 +39,6 @@ public struct VideoTransportControls: View {
     @GestureState private var isSeeking = false
     @State private var seekValue: Double = 0
 
-    private let speeds: [PlaybackSpeed] = [.x1_0, .x1_25, .x1_5, .x1_75, .x2_0]
-
     /// `placement` par DÉFAUT `.stacked` : les quatre surfaces qui montaient
     /// cette vue avant #6162 n'ont pas changé d'une ligne, et c'est ce qui rend
     /// la séparation sûre — le plateau de lecture est le seul hôte qui la
@@ -334,36 +332,8 @@ public struct VideoTransportControls: View {
             .accessibilityLabel(String(localized: "media.video.airplay", defaultValue: "AirPlay", bundle: .module))
     }
 
-    @ViewBuilder
     private var moreMenuContent: some View {
-            if TransportLayout.menuItems(for: controls).contains(.speed) {
-                Picker(String(localized: "media.video.speed", defaultValue: "Vitesse", bundle: .module), selection: Binding(
-                    get: { manager.playbackSpeed },
-                    set: { manager.setSpeed($0) }
-                )) {
-                    ForEach(speeds, id: \.rawValue) { speed in
-                        Text(speed.label).tag(speed)
-                    }
-                }
-            }
-            if TransportLayout.menuItems(for: controls).contains(.loop) {
-                Toggle(isOn: $manager.shouldLoop) {
-                    Label(String(localized: "media.video.loop", defaultValue: "Boucle", bundle: .module), systemImage: "repeat")
-                }
-            }
-            if TransportLayout.menuItems(for: controls).contains(.pip) {
-                Button {
-                    if manager.isPipActive { manager.stopPip() } else { manager.startPip() }
-                } label: {
-                    Label(
-                        manager.isPipActive
-                            ? String(localized: "media.video.pip.exit", defaultValue: "Quitter le Picture in Picture", bundle: .module)
-                            : String(localized: "media.video.pip.enter", defaultValue: "Picture in Picture", bundle: .module),
-                        systemImage: manager.isPipActive ? "pip.exit" : "pip.enter"
-                    )
-                }
-                .disabled(!AVPictureInPictureController.isPictureInPictureSupported())
-            }
+        VideoPlaybackMenuItems(manager: manager, controls: controls)
     }
 
     // MARK: - Seek bar (highPriorityGesture conservé — fix pager historique)
