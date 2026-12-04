@@ -191,45 +191,52 @@ struct UnifiedMapSelfCard: View {
         }
     }
 
+    /// Qui me voit, une personne par ligne (#21560) : son avatar complet (décor, présence, humeur, pastille de
+    /// cercle), son nom, ce qu'elle voit et jusqu'à quand, et son cercle. La toucher règle le partage avec elle.
     private var viewersRow: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             sectionTitle(UnifiedMapSelfCopy.viewers)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: MeeshySpacing.md) {
-                    ForEach(model.viewers) { viewer in
-                        viewerCell(viewer)
+            ScrollView(.vertical, showsIndicators: model.viewers.count > Self.visibleViewers) {
+                VStack(spacing: 0) {
+                    ForEach(Array(model.viewers.enumerated()), id: \.element.id) { index, viewer in
+                        viewerCell(viewer, showsDivider: index < model.viewers.count - 1)
                     }
                 }
             }
+            .frame(maxHeight: Self.viewerListMaximumHeight)
+            .fixedSize(horizontal: false, vertical: model.viewers.count <= Self.visibleViewers)
         }
     }
 
-    private func viewerCell(_ viewer: UnifiedMapSelfViewer) -> some View {
-        Button(action: { handlers.onViewer(viewer.id) }) {
-            HStack(spacing: MeeshySpacing.sm) {
+    static let visibleViewers = 4
+    static var viewerListMaximumHeight: CGFloat { CGFloat(visibleViewers) * (viewerAvatarSize + MeeshySpacing.md) }
+
+    private func viewerCell(_ viewer: UnifiedMapSelfViewer, showsDivider: Bool) -> some View {
+        MeeshyPersonRow(
+            title: viewer.name,
+            subtitle: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale),
+            size: .regular,
+            showsDivider: showsDivider,
+            onPress: { handlers.onViewer(viewer.id) },
+            avatar: {
                 UnifiedMapPersonAvatar(
                     userId: viewer.id,
                     face: faces[viewer.id] ?? UnifiedMapPersonFace(name: viewer.name, avatarURL: viewer.avatarURL),
                     size: Self.viewerAvatarSize)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: viewer.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(1)
-                    Text(verbatim: UnifiedMapSelfCopy.viewerDetail(viewer, locale: locale))
-                        .font(.caption)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(minHeight: MeeshyControlSize.tapTarget)
-            .contentShape(Rectangle())
+            },
+            trailing: { circleBadge(viewer.circle) })
+            .accessibilityIdentifier("unifiedMap.self.viewer.\(viewer.id)")
+    }
+
+    @ViewBuilder
+    private func circleBadge(_ circle: RelationLevel?) -> some View {
+        if let circle {
+            MeeshyBadge(.label(CircleLevelNames.title(of: circle)),
+                        leading: .systemImage(PersonLocationCard.circleSymbol(circle)),
+                        surface: .outline, tint: LocationMapTint.color(for: circle), size: .s28)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("unifiedMap.self.viewer.\(viewer.id)")
     }
 
     private var shownRow: some View {
@@ -273,5 +280,42 @@ struct UnifiedMapSelfCard: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(theme.textSecondary)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// LES RÉGLAGES DE MA POSITION (#21561), ouverts par la roue de ma fiche sans quitter la carte : ce qui part avec ma
+/// position — batterie, joignabilité, inactivité, appel, heure locale, chute, sommeil, mouvement. Les mêmes sections
+/// que « Ce que je partage avec mes proches » de mon profil, jamais redessinées.
+struct UnifiedMapLocationSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private let accent = MeeshyColors.brandPrimaryHex
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                    BatterySharingSettingsSection(accentColor: accent)
+                    PhoneReachabilitySharingSettingsSection(accentColor: accent)
+                    InactivityCheckSettingsSection(accentColor: accent)
+                    PhoneCallSharingSettingsSection(accentColor: accent)
+                    LocalTimeSharingSettingsSection(accentColor: accent)
+                    FallConsentSettingsSection(accentColor: accent)
+                    SleepConsentSettingsSection(accentColor: accent)
+                    MotionSharingSettingsSection(accentColor: accent)
+                }
+                .padding(MeeshySpacing.lg)
+            }
+            .navigationTitle(ProfileActionsCopy.sharingTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s36,
+                                      action: { dismiss() })
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .accessibilityIdentifier("unifiedMap.self.settingsSheet")
     }
 }

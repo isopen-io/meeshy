@@ -97,8 +97,29 @@ final class UnifiedMapViewModel: ObservableObject {
         return UnifiedMapPublicationPins.showsPins(mode: publicationMode, radiusKm: frame.radiusKm)
     }
 
-    /// La densité se montre dès que les épingles ne se montrent pas : jamais une carte sans publications.
-    var showsDensity: Bool { !showsPins }
+    /// La densité se montre sauf en mode épingles sur une vue serrée : jamais une carte sans publications.
+    var showsDensity: Bool {
+        guard let frame else { return true }
+        return UnifiedMapPublicationPins.showsDensity(mode: publicationMode, radiusKm: frame.radiusKm)
+    }
+
+    /// Les publications que la liste lit, de la plus proche du centre de la vue à la plus éloignée, pour les types
+    /// allumés ; vide hors du mode liste.
+    var listPublications: [NearbyPost] {
+        guard publicationMode == .list, let center = frame?.center else { return [] }
+        return framePublications
+            .compactMap { served in
+                UnifiedMapPublicationPin(served).flatMap { pin -> (NearbyPost, Double)? in
+                    guard enabledKinds.contains(pin.kind) else { return nil }
+                    let meters = LocationMapRules.distanceMeters(
+                        fromLatitude: center.latitude, fromLongitude: center.longitude,
+                        toLatitude: pin.point.latitude, toLongitude: pin.point.longitude)
+                    return (served, meters)
+                }
+            }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+    }
 
     /// Les calques de densité, par seau de teinte ; vide quand les épingles la remplacent.
     var densityPatches: [UnifiedMapDensityPatch] {
@@ -217,10 +238,10 @@ final class UnifiedMapViewModel: ObservableObject {
         people.regionChanged(frame.bounds)
     }
 
-    /// Les publications du cadre ne se demandent que si les épingles se montrent : en densité, en liste et sur une vue
-    /// trop large, aucune page ne part.
+    /// Les publications du cadre ne se demandent que sur une vue assez serrée : de loin, aucune page ne part.
     private func refreshFramePublications() {
-        guard let frame, showsPins else {
+        guard let frame,
+              UnifiedMapPublicationPins.loadsPublications(mode: publicationMode, radiusKm: frame.radiusKm) else {
             publications.clear()
             return
         }
