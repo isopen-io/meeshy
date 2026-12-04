@@ -1,8 +1,8 @@
-# La liste des réponses d'un commentaire interroge la loi des auteurs du fil (#21498)
+## La liste des réponses d'un commentaire interroge la loi des auteurs du fil (#21498)
 
 **Date** : 2026-12-04 · **Issues** : #21498, #21492 · **Famille** : #20721, #20216, #20205, #21496, #21497
 
-## Le constat
+### Le constat
 
 Le commit de #20721 écrit que la loi des auteurs du fil vit là « que **seuls les
 chemins d'AJOUT et de LECTURE interrogent** ». Il y a TROIS chemins de lecture
@@ -21,7 +21,7 @@ TIERS au commentaire caché — `withoutSeparatedAuthors` n'écarte que les lign
 **de Bob lui-même** — et la confirmation que le parent existe. C'est l'oracle
 d'existence d'#21496 **avec du contenu**.
 
-## La décision
+### La décision
 
 `GET …/replies` interroge `threadContentAuthorsSeparatedFrom`, comme ses deux
 voisines, et répond comme un commentaire absent (`404 COMMENT_NOT_FOUND`) — le
@@ -33,7 +33,7 @@ exige un `viewerId: string`. Le garder hors de l'interrogation n'ouvre rien — 
 anonyme passe déjà par `canUserConsumeThread`, et la séparation est une relation
 entre deux comptes.
 
-## Ce que la phrase du doc-comment devient
+### Ce que la phrase du doc-comment devient
 
 Elle cesse d'affirmer une exhaustivité et NOMME les chemins, dans une table
 datée. L'affirmation « ce sont LES chemins où la règle s'applique » est la
@@ -47,7 +47,7 @@ DÉSIGNE sans le NOMMER — un `parentId`, un point d'ancrage de liste — parce
 qu'un tel geste n'apparaît, par construction, dans aucune énumération
 d'appelants d'un verdict.
 
-## Le second volet : `postId` redevient REQUIS (#21492)
+### Le second volet : `postId` redevient REQUIS (#21492)
 
 `threadContentAuthorsSeparatedFrom` ne lisait la loi des auteurs PORTÉS que si
 elle avait un `postId`, et ce champ était OPTIONNEL : **son absence DÉSARMAIT la
@@ -71,7 +71,7 @@ doit être ACCEPTÉ. Vérifié rouge sous la mutation qu'il nomme
 constraint 'true'`).
 
 
-## La réparation de FORME : la porte n'a plus qu'un site
+### La réparation de FORME : la porte n'a plus qu'un site
 
 Le troisième appel répare l'instant. Il ne répare pas ce qui a produit le
 défaut : **sept gestes nomment un commentaire, et chacun recopiait la même
@@ -112,7 +112,7 @@ un fichier déjà hors budget est interdit : on extrait d'abord ». Le fichier
 passe à **990** : l'extraction était la réparation juste, et c'est le budget de
 taille qui l'a fait trouver.
 
-## Alternatives écartées
+### Alternatives écartées
 
 | alternative | pourquoi non |
 |---|---|
@@ -121,7 +121,7 @@ taille qui l'a fait trouver.
 | Poser la règle dans `canUserConsumeThread` | Elle fermerait aussi le RETRAIT d'une réaction, que le porteur garde PERMIS (#20721) : on enfermerait une réaction qu'on ne peut plus défaire. |
 | Rendre `viewerId` optionnel dans la loi pour couvrir l'anonyme | Une garde dont un paramètre absent change le verdict est exactement le défaut d'#21492, qu'on corrige dans le même lot. |
 
-## Ce que le lot a trouvé chez le HARNAIS, et qui n'était pas dans l'issue
+### Ce que le lot a trouvé chez le HARNAIS, et qui n'était pas dans l'issue
 
 Le contrôle positif d'un fil de REPUBLICATION
 (`comments-audience.test.ts` § « les réponses d'un commentaire rangé sous une
@@ -136,13 +136,13 @@ fail-CLOSED de cette loi répondait « séparé ».
 > bruyamment, ce qui est la bonne issue : la mauvaise serait un contrôle positif
 > vert sur un refus.
 
-## Ce qui reste ouvert
+### Ce qui reste ouvert
 
 **#21497** — répondre sous le commentaire d'un auteur qui vous a bloqué : c'est
 un chemin d'AJOUT, et sa porte (`admitCommentHome`) ne lit pas l'auteur du
 commentaire PARENT. Même forme, autre unité.
 
-## Le régime du RETRAIT, repris de l'autre bout (#21495, #21496)
+### Le régime du RETRAIT, repris de l'autre bout (#21495, #21496)
 
 La décision du porteur garde permis le retrait d'une réaction sur le fil d'un
 auteur qui vous a bloqué : « le geste ne sert rien du commentaire et défait ce
