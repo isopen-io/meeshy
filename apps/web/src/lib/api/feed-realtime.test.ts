@@ -252,6 +252,7 @@ describe('`post:created` — l’onglet Publications d’une communauté (#20683
     applyPostCreated(queryClient, { post: posee({ id: 'sans', communityId: null }) });
     applyPostCreated(queryClient, { post: posee({ id: 'amis', visibility: 'FRIENDS' }) });
     applyPostCreated(queryClient, { post: posee({ id: 'muette', visibility: undefined }) });
+    applyPostCreated(queryClient, { post: posee({ id: 'story', type: 'STORY' }) });
 
     expect(onglet(queryClient)).toEqual([]);
   });

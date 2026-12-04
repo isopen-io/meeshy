@@ -133,14 +133,14 @@ const enter = (queryClient: QueryClient, key: QueryKey, data: FeedInfiniteData, 
 
 /**
  * L'ONGLET PUBLICATIONS de la communauté où la publication est posée (#20683,
- * miroir de `CommunityPostsViewModel` iOS) : il ne sert que PUBLIC et
- * COMMUNITY (`communityFeed.ts`), une autre audience n'y entre pas. Racine
+ * miroir de `CommunityPostsViewModel` iOS) : il ne sert que les POST et REEL
+ * PUBLIC ou COMMUNITY (`communityFeed.ts`), rien d'autre n'y entre. Racine
  * recopiée de `communityPostsQueryKey` pour la même raison que `card-caches.ts`.
  */
 const communityTabOf = (payload: unknown): QueryKey | null => {
   const raw = objectOf(objectOf(payload)?.post);
   const communityId = raw?.communityId;
-  const shown = raw?.visibility === 'PUBLIC' || raw?.visibility === 'COMMUNITY';
+  const shown = (raw?.visibility === 'PUBLIC' || raw?.visibility === 'COMMUNITY') && (raw?.type === 'POST' || raw?.type === 'REEL');
   return shown && typeof communityId === 'string' && communityId !== '' ? ['community-posts', communityId] : null;
 };
 
