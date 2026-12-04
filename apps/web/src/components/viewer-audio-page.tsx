@@ -12,16 +12,17 @@ import { flag } from '@/lib/languages';
 import type { CarryProvider } from '@/lib/view/audio-carry-on-close';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { electAudio } from '@/lib/view/media';
-import { formatMediaTime, keyboardSeekTarget, PLAYBACK_SPEEDS, SEEK_STEP_SECONDS, seekFraction, speedLabel } from '@/lib/view/media-transport';
+import { formatMediaTime, keyboardSeekTarget, SEEK_STEP_SECONDS, seekFraction } from '@/lib/view/media-transport';
 import { waveformOf } from '@/lib/view/message';
-import { karaokeSegments, karaokeTone, rovingSegmentIndex, segmentSeekTarget, type KaraokeTone } from '@/lib/view/transcript-karaoke';
+import { KARAOKE_TONE_MS, karaokeSegments, karaokeTone, rovingSegmentIndex, segmentSeekTarget, type KaraokeTone } from '@/lib/view/transcript-karaoke';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
 import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { takeVideoHandoff } from '@/lib/view/video-handoff';
 
-import { Glyph, GlyphSvg } from './glyph';
-import { MEDIA_GLYPHS } from './glyphs-media';
+import { AudioSpeedPill } from './audio-speed-pill';
+import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { OnDemandNotice, TranscribeAction, TranslateOffers } from './viewer-audio-tools';
 
 /**
@@ -64,8 +65,10 @@ export type ViewerAudioPageProps = {
 };
 
 const WAVE_BARS = 48;
-const PLAY_DISC_PX = 64;
 const SKIP_DISC_PX = 48;
+const RING_PX = MEESHY_AUDIO_PLAY_RING.large.ring;
+const PLAY_DATA = { 'data-viewer-audio-play': '' } as const;
+const POSITION_DATA = { 'data-viewer-audio-position': '' } as const;
 const COLUMN_MAX_PX = 560;
 const TRANSCRIPT_MAX_PX = 168;
 
@@ -81,12 +84,6 @@ const contain = (event: SyntheticEvent): void => event.stopPropagation();
 const containKeys = (event: ReactKeyboardEvent): void => {
   if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
 };
-
-const discStyle = (size: number, filled: boolean): CSSProperties => ({
-  width: size,
-  height: size,
-  backgroundColor: filled ? 'color-mix(in srgb, var(--color-on-media) 20%, transparent)' : 'transparent',
-});
 
 const pillStyle = (selected: boolean): CSSProperties => ({
   minHeight: 44,
@@ -133,7 +130,7 @@ export default function ViewerAudioPage({
       ...(deps !== undefined ? { deps } : {}),
     },
   });
-  const { status, progress, position, duration, toggle, bind, seek, rate, setRate } = playback;
+  const { status, progress, position, duration, toggle, bind, seek, rate, setRate, waiting } = playback;
   const isPlaying = status === 'playing';
 
   useEffect(() => {
@@ -301,71 +298,8 @@ export default function ViewerAudioPage({
           ) : null}
         </div>
 
-        <div
-          aria-hidden
-          data-viewer-audio-wave
-          className="flex w-full cursor-pointer items-center gap-px"
-          style={{ height: 72 }}
-          onClick={contain}
-          onPointerDown={(event) => {
-            contain(event);
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            seekAt(event);
-          }}
-          onPointerMove={(event) => {
-            contain(event);
-            if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) seekAt(event);
-          }}
-          onPointerUp={contain}
-        >
-          {waves.map((height, index) => (
-            <span
-              key={index}
-              className="flex-1 rounded-full"
-              style={{
-                height: `${Math.max(10, height * 4)}%`,
-                backgroundColor: index / waves.length < fraction ? 'var(--accent, var(--color-ios-brand))' : 'var(--color-on-media)',
-                opacity: index / waves.length < fraction ? 1 : 0.35,
-              }}
-            />
-          ))}
-        </div>
-
-        <div className="flex items-center justify-center gap-10" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
-          <button
-            type="button"
-            data-viewer-audio-skip="back"
-            aria-label={translate(language, 'media.audio.skip_back')}
-            className="relative grid place-items-center rounded-full text-mini font-bold tabular-nums"
-            style={discStyle(SKIP_DISC_PX, false)}
-            onClick={() => seek(Math.max(0, position - SEEK_STEP_SECONDS))}
-          >
-            −{SEEK_STEP_SECONDS}
-          </button>
-          <button
-            type="button"
-            data-viewer-audio-play
-            aria-label={translate(language, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
-            className="grid place-items-center rounded-full"
-            style={discStyle(PLAY_DISC_PX, true)}
-            onClick={toggle}
-          >
-            {isPlaying ? <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={28} /> : <Glyph name="fillPlay" size={28} />}
-          </button>
-          <button
-            type="button"
-            data-viewer-audio-skip="forward"
-            aria-label={translate(language, 'media.audio.skip_forward')}
-            className="relative grid place-items-center rounded-full text-mini font-bold tabular-nums"
-            style={discStyle(SKIP_DISC_PX, false)}
-            onClick={() => seek(Math.min(totalSeconds, position + SEEK_STEP_SECONDS))}
-          >
-            +{SEEK_STEP_SECONDS}
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-2" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
-          <span
+        <div className="flex flex-col gap-1" onClick={contain} onKeyDown={containKeys}>
+          <div
             role="slider"
             tabIndex={0}
             aria-label={translate(language, 'media.audio.position')}
@@ -373,15 +307,19 @@ export default function ViewerAudioPage({
             aria-valuemax={Math.max(1, Math.round(totalSeconds))}
             aria-valuenow={Math.round(position)}
             aria-valuetext={`${formatMediaTime(position)} / ${formatMediaTime(totalSeconds)}`}
-            className="relative block w-full cursor-pointer"
-            style={{ height: 24 }}
+            data-viewer-audio-wave
+            className="viewer-audio-wave relative flex w-full cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-4"
+            style={{ height: 72 }}
             onPointerDown={(event) => {
+              contain(event);
               event.currentTarget.setPointerCapture?.(event.pointerId);
               seekAt(event);
             }}
             onPointerMove={(event) => {
+              contain(event);
               if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) seekAt(event);
             }}
+            onPointerUp={contain}
             onKeyDown={(event) => {
               const target = keyboardSeekTarget({ key: event.key, position, duration: totalSeconds });
               if (target === null) return;
@@ -390,32 +328,60 @@ export default function ViewerAudioPage({
               seek(target);
             }}
           >
-            <span className="absolute inset-x-0 rounded-full" style={{ top: 10, height: 4, backgroundColor: 'color-mix(in srgb, var(--color-on-media) 25%, transparent)' }} />
-            <span className="absolute start-0 rounded-full" style={{ top: 10, height: 4, width: `${fraction * 100}%`, backgroundColor: 'var(--accent, var(--color-ios-brand))' }} />
-            <span
-              className="absolute rounded-full bg-on-media"
-              style={{ top: 4, width: 16, height: 16, insetInlineStart: `calc(${fraction * 100}% - 8px)` }}
+            {waves.map((height, index) => (
+              <span
+                key={index}
+                className="flex-1 rounded-full"
+                style={{
+                  height: `${Math.max(10, height * 4)}%`,
+                  backgroundColor: index / waves.length < fraction ? 'var(--accent, var(--color-ios-brand))' : 'var(--color-on-media)',
+                  opacity: index / waves.length < fraction ? 1 : 0.35,
+                }}
+              />
+            ))}
+            <AudioWaveCounter media={audioElement} isPlaying={isPlaying} restingSeconds={0} seconds={position} data={POSITION_DATA} />
+          </div>
+          <span data-viewer-audio-duration className="self-end text-mini font-semibold tabular-nums opacity-70">
+            {formatMediaTime(totalSeconds)}
+          </span>
+        </div>
+
+        <div className="flex items-end justify-center gap-6" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
+          <span className="grid shrink-0 place-items-center" style={{ height: RING_PX, minWidth: SKIP_DISC_PX }}>
+            <AudioSpeedPill rate={rate} onRate={setRate} language={language} data={{ 'data-viewer-audio-speed': String(rate) }} />
+          </span>
+          <span className="grid shrink-0 place-items-center" style={{ height: RING_PX }}>
+            <MeeshyGlassButton
+              label={translate(language, 'media.audio.skip_back')}
+              glyph={<span className="text-mini font-bold tabular-nums">−{SEEK_STEP_SECONDS}</span>}
+              size={SKIP_DISC_PX}
+              onPress={() => seek(Math.max(0, position - SEEK_STEP_SECONDS))}
+              data={{ 'data-viewer-audio-skip': 'back' }}
             />
           </span>
-          <div className="flex justify-between text-mini font-semibold tabular-nums opacity-70">
-            <span data-viewer-audio-position>{formatMediaTime(position)}</span>
-            <span data-viewer-audio-duration>{formatMediaTime(totalSeconds)}</span>
-          </div>
-          <div className="flex flex-wrap justify-center gap-2" role="group" aria-label={translate(language, 'media.audio.speed')}>
-            {PLAYBACK_SPEEDS.map((speed) => (
-              <button
-                key={speed}
-                type="button"
-                data-viewer-audio-speed={speed}
-                aria-pressed={rate === speed}
-                className="rounded-full px-3 text-mini font-bold tabular-nums"
-                style={pillStyle(rate === speed)}
-                onClick={() => setRate(speed)}
-              >
-                {speedLabel(speed, language)}
-              </button>
-            ))}
-          </div>
+          <MeeshyAudioPlayRing
+            media={audioElement}
+            isPlaying={isPlaying}
+            progress={fraction}
+            fallbackDuration={totalSeconds}
+            phase={waiting && isPlaying ? 'buffering' : 'ready'}
+            size="large"
+            surface="glass"
+            toggleLabel={translate(language, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+            progressLabel={translate(language, 'media.audio.position')}
+            onToggle={toggle}
+            toggleData={PLAY_DATA}
+          />
+          <span className="grid shrink-0 place-items-center" style={{ height: RING_PX }}>
+            <MeeshyGlassButton
+              label={translate(language, 'media.audio.skip_forward')}
+              glyph={<span className="text-mini font-bold tabular-nums">+{SEEK_STEP_SECONDS}</span>}
+              size={SKIP_DISC_PX}
+              onPress={() => seek(Math.min(totalSeconds, position + SEEK_STEP_SECONDS))}
+              data={{ 'data-viewer-audio-skip': 'forward' }}
+            />
+          </span>
+          <span aria-hidden="true" className="shrink-0" style={{ minWidth: SKIP_DISC_PX }} />
         </div>
 
         {hasTranscript ? (
@@ -435,8 +401,8 @@ export default function ViewerAudioPage({
                       data-karaoke={karaokeTone(index, activeSegment)}
                       tabIndex={index === tabStop ? 0 : -1}
                       onFocus={() => setRovingIndex(index)}
-                      className="cursor-pointer"
-                      style={KARAOKE_STYLE[karaokeTone(index, activeSegment)]}
+                      className="cursor-pointer transition-[color,opacity]"
+                      style={{ ...KARAOKE_STYLE[karaokeTone(index, activeSegment)], transitionDuration: `${KARAOKE_TONE_MS}ms` }}
                       onClick={() => {
                         const target = segmentSeekTarget(segments, index);
                         if (target !== null) seek(target);

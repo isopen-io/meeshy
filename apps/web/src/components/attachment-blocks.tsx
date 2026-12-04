@@ -41,8 +41,6 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { fileWeightLabel } from '@/lib/view/file-weight';
 import { TRANSCRIPT_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
 
-import { Glyph, GlyphSvg } from './glyph';
-import { MEDIA_GLYPHS } from './glyphs-media';
 import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
@@ -199,7 +197,8 @@ function VoiceAttachment({
     attachment,
   });
   const { bind, reportedFraction } = own;
-  const { status, progress, toggle, position, duration, seek, rate, setRate, waiting } = carried ?? own;
+  const { status, progress, toggle, position, duration, seek, rate, setRate } = carried ?? own;
+  const waiting = carried ? false : own.waiting;
   const uiLanguage = currentInterfaceLanguage();
 
   /*
