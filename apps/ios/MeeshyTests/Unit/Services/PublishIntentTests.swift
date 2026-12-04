@@ -266,7 +266,7 @@ final class PublishIntentTests: XCTestCase {
                 visibilityUserIds: nil, originalLanguage: nil, mentions: nil, location: nil,
                 discoverabilityPrecision: nil, transcription: nil, storyEffects: nil,
                 mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil,
-                commentsDisabled: fermee)
+                commentsDisabled: fermee, communityId: nil)
         }
 
         XCTAssertEqual(intention(true).commentsDisabled, true)
