@@ -1,0 +1,138 @@
+package me.meeshy.app.contacts.circles
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.model.NearbyDensityByType
+import me.meeshy.sdk.model.NearbyDensityCell
+import me.meeshy.sdk.model.NearbyDensityCellSize
+import me.meeshy.sdk.model.location.GeoPoint
+import me.meeshy.sdk.model.relation.MapPublication
+import me.meeshy.sdk.model.relation.MapPublicationMode
+import me.meeshy.sdk.model.relation.PublicationKind
+import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.post.NearbyMapPost
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+/** La couche publications de la carte (#21570) — iso `UnifiedMapViewModel` (iOS, #21558). */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MapPublicationsViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+
+    @Before fun setUp() { Dispatchers.setMain(dispatcher) }
+
+    @After fun tearDown() { Dispatchers.resetMain() }
+
+    private val street = checkNotNull(SharedLocationBounds.of(2.34, 48.845, 2.36, 48.855))
+    private val country = checkNotNull(SharedLocationBounds.of(-4.0, 42.0, 8.0, 51.0))
+
+    private fun post(id: String, kind: PublicationKind, lat: Double) =
+        NearbyMapPost(MapPublication(id, kind, GeoPoint(lat, 2.35), null, null), post = null)
+
+    private class Calls {
+        val density = mutableListOf<NearbyDensityCellSize>()
+        val posts = mutableListOf<Double>()
+    }
+
+    private fun model(
+        calls: Calls = Calls(),
+        cells: NetworkResult<List<NearbyDensityCell>> = NetworkResult.Success(emptyList()),
+        posts: () -> NetworkResult<List<NearbyMapPost>> = { NetworkResult.Success(emptyList()) },
+    ) = MapPublicationsViewModel(
+        density = { _, _, _, size -> calls.density += size; cells },
+        posts = { _, _, radiusKm -> calls.posts += radiusKm; posts() },
+        calmMillis = 300L,
+    )
+
+    @Test
+    fun `une vue serree demande la densite et les publications du cadre, apres le calme`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls, posts = { NetworkResult.Success(listOf(post("p1", PublicationKind.POST, 48.85))) })
+
+        vm.frameChanged(street)
+        advanceTimeBy(299)
+        assertThat(calls.posts).isEmpty()
+        advanceUntilIdle()
+
+        assertThat(calls.density).containsExactly(NearbyDensityCellSize.NEIGHBORHOOD)
+        assertThat(calls.posts).hasSize(1)
+        assertThat(vm.state.value.mode).isEqualTo(MapPublicationMode.DENSITY)
+        assertThat(vm.state.value.showsDensity).isTrue()
+        assertThat(vm.state.value.pins.map { it.id }).containsExactly("p1")
+    }
+
+    @Test
+    fun `une vue large ne demande aucune publication et retire les epingles`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls, posts = { NetworkResult.Success(listOf(post("p1", PublicationKind.POST, 48.85))) })
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        vm.frameChanged(country)
+        advanceUntilIdle()
+
+        assertThat(calls.posts).hasSize(1)
+        assertThat(calls.density.last()).isEqualTo(NearbyDensityCellSize.REGION)
+        assertThat(vm.state.value.pins).isEmpty()
+    }
+
+    @Test
+    fun `en liste, les publications se lisent de la plus proche a la plus lointaine, sans epingle`() = scope.runTest {
+        val vm = model(posts = {
+            NetworkResult.Success(listOf(post("far", PublicationKind.POST, 48.854), post("near", PublicationKind.REEL, 48.8501)))
+        })
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        vm.cycleMode()
+        vm.cycleMode()
+
+        assertThat(vm.state.value.mode).isEqualTo(MapPublicationMode.LIST)
+        assertThat(vm.state.value.pins).isEmpty()
+        assertThat(vm.state.value.listed.map { it.publication.id }).containsExactly("near", "far").inOrder()
+    }
+
+    @Test
+    fun `eteindre un type le retire, et le dernier type allume le reste`() = scope.runTest {
+        val vm = model(posts = { NetworkResult.Success(listOf(post("p", PublicationKind.POST, 48.85), post("r", PublicationKind.REEL, 48.85))) })
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        vm.toggle(PublicationKind.POST)
+        vm.toggle(PublicationKind.STORY)
+        vm.toggle(PublicationKind.REEL)
+
+        assertThat(vm.state.value.enabled).containsExactly(PublicationKind.REEL)
+        assertThat(vm.state.value.pins.map { it.id }).containsExactly("r")
+    }
+
+    @Test
+    fun `un echec garde ce que la carte montrait deja`() = scope.runTest {
+        var reply: NetworkResult<List<NearbyMapPost>> = NetworkResult.Success(listOf(post("p1", PublicationKind.POST, 48.85)))
+        val vm = model(
+            cells = NetworkResult.Success(listOf(NearbyDensityCell(48.85, 2.35, 4, NearbyDensityByType(post = 4)))),
+            posts = { reply },
+        )
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        reply = NetworkResult.Failure(ApiError("hors ligne"))
+        vm.frameChanged(checkNotNull(SharedLocationBounds.of(2.341, 48.846, 2.361, 48.856)))
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.pins.map { it.id }).containsExactly("p1")
+        assertThat(vm.state.value.cells).hasSize(1)
+    }
+}
