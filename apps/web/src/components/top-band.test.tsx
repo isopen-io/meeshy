@@ -10,6 +10,7 @@ import { callStore } from '@/lib/calls/call-store';
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment } from '@/lib/api/types';
 import { carryAudio, dropCarriedAudio } from '@/lib/view/audio-carry';
+import { closeConversationPreview, openConversationPreview } from '@/lib/notifications/conversation-preview';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { playerBannerVisitStore } from '@/lib/view/player-banner-visit';
@@ -442,6 +443,17 @@ describe('le mini-lecteur entre et sort du bandeau, il ne surgit pas (#21529)', 
     expect(leaving?.querySelector('[data-mini-audio-time]')?.textContent).toBe('0:00');
     expect(leaving?.querySelector('[data-mini-audio-leaving-close]')).not.toBeNull();
     expect(leaving?.querySelector('button, audio, [role="progressbar"]')).toBeNull();
+  });
+
+  test('dans la conversation du vocal, le lecteur était effacé : la piste rendue ne fait surgir aucune silhouette', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    openConversationPreview('c-band');
+    await act(async () => carryAudio({ attachment: voice, trackUrl: '', trackLanguage: 'fr', positionMs: 0, rate: 1, title: 'Kwame', conversationId: 'c-band', messageId: 'm-band' }));
+    await waitFor(() => host.querySelector('[data-mini-audio-concealed]') !== null);
+    await act(async () => dropCarriedAudio());
+    const silhouette = host.querySelector('[data-mini-audio-leaving]');
+    closeConversationPreview();
+    expect(silhouette).toBeNull();
   });
 
   test('le créneau se vide à la fin de son animation de sortie, sans durée écrite à la main', async () => {

@@ -167,7 +167,7 @@ export function QuoteAudioPreview({
         aria-label={percent > 0 ? `${action}, ${meeshyProgressRingPercentText(percent, language)}` : action}
         aria-pressed={isPlaying}
         {...(isWaiting ? { 'aria-busy': 'true' as const } : {})}
-        className="btn-press flex items-end gap-1.5 rounded-full px-1.5 pb-0.5"
+        className="btn-press flex items-end gap-1.5 rounded-full pb-0.5 pe-1.5 ps-3 pt-0.5"
         style={{
           width: QUOTED_CARD_WIDTH,
           minHeight: QUOTE_AUDIO_TARGET_PX,

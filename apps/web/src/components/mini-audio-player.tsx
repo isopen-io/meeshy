@@ -256,13 +256,16 @@ export default function MiniAudioPlayerHost() {
       }),
     [],
   );
-  if (carried !== null) last.current = carried;
-  if (carried === null) return last.current === null ? null : <LeavingBar title={last.current.title} heard={heard.current} />;
-  const conversationId = carried.conversationId ?? null;
   const openConversationId = frontConversationId({
     previewConversationId,
     routeConversationId: route?.key === 'thread' ? (route.params.conversation ?? null) : null,
   });
+  if (carried !== null) last.current = carried;
+  if (carried === null) {
+    const left = last.current;
+    return left === null || concealsMiniPlayer({ carried: left, openConversationId }) ? null : <LeavingBar title={left.title} heard={heard.current} />;
+  }
+  const conversationId = carried.conversationId ?? null;
   const open = (id: string) => () => navigate(href('thread', { conversation: id }, { [THREAD_ANCHOR_PARAM]: carried.messageId ?? undefined }));
   return (
     <MiniAudioPlayer

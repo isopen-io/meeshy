@@ -61,5 +61,6 @@ export function commentMediaPage(params: {
   const { piece, commentId } = params;
   const base = standaloneSharePage(commentMediaAttachment(piece, commentId));
   if (base === null) return null;
+  if (isSound(piece)) return { ...base, transcribe: false };
   return isVisual(piece) && piece.fileUrl.trim() !== '' ? { ...base, imager: () => params.imager(piece) } : base;
 }
