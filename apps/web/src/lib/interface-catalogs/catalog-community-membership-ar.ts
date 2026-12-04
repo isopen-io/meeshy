@@ -11,7 +11,7 @@ const arCommunityMembership = {
   'community.membership.leave': 'مغادرة المجتمع',
   'community.membership.leave.confirm.title': 'مغادرة المجتمع؟',
   'community.membership.leave.confirm.body': 'لن تتمكن بعد الآن من الوصول إلى محادثات هذا المجتمع.',
-  'community.membership.leave.confirm.bodyKeeps': 'لن تكون عضوًا في هذا المجتمع بعد الآن. تبقى المحادثات التي انضممت إليها في قائمتك.',
+  'community.membership.leave.confirm.bodyKeeps': 'تبقى محادثاتك في هذا المجتمع في قائمتك.',
   'community.membership.leave.confirm.action': 'مغادرة',
   'community.membership.offline': 'غير متصل.',
   'community.membership.error': 'تعذّر ذلك. حاول مرة أخرى.',

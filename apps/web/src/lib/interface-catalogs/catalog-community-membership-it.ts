@@ -11,7 +11,7 @@ const itCommunityMembership = {
   'community.membership.leave': 'Lascia la community',
   'community.membership.leave.confirm.title': 'Lasciare la community?',
   'community.membership.leave.confirm.body': 'Non potrai più accedere alle conversazioni di questa community.',
-  'community.membership.leave.confirm.bodyKeeps': 'Non sarai più membro di questa community. Le conversazioni a cui ti sei unito restano nel tuo elenco.',
+  'community.membership.leave.confirm.bodyKeeps': 'Le tue conversazioni di questa community restano nel tuo elenco.',
   'community.membership.leave.confirm.action': 'Lascia',
   'community.membership.offline': 'Offline.',
   'community.membership.error': 'Non riuscito. Riprova.',

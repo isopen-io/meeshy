@@ -148,7 +148,7 @@ describe('CommunityMembershipAction — la confirmation de départ', () => {
 
   test('une communauté publique : on cesse d’être membre, les conversations rejointes restent', async () => {
     const text = await confirmationOf({ isPrivate: false });
-    expect(text).toContain('Vous ne serez plus membre de cette communauté.');
+    expect(text).toContain('Vos conversations de cette communauté');
     expect(text).toContain('restent dans votre liste');
     expect(text).not.toContain('ne pourrez plus accéder');
   });

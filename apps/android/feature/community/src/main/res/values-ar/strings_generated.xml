@@ -40,7 +40,7 @@
     <string name="community_detail_menu_settings">الإعدادات</string>
     <string name="community_invite_throttled">عدد كبير جدًا من الإضافات حاليًا. حاول لاحقًا.</string>
     <string name="community_join_link_paused">الانضمام عبر هذا الرابط متوقف.</string>
-    <string name="community_leave_confirm_keeps_conversations">لن تكون عضوًا في هذا المجتمع بعد الآن. تبقى المحادثات التي انضممت إليها في قائمتك.</string>
+    <string name="community_leave_confirm_keeps_conversations">تبقى محادثاتك في هذا المجتمع في قائمتك.</string>
     <string name="community_list_create_accessibility_label">إنشاء مجتمع</string>
     <string name="community_list_empty_create_button">إنشاء مجتمع</string>
     <string name="community_list_empty_title">لا توجد مجتمعات</string>

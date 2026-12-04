@@ -967,43 +967,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لن تكون عضوًا في هذا المجتمع بعد الآن. تبقى المحادثات التي انضممت إليها في قائمتك."
+            "value": "تبقى محادثاتك في هذا المجتمع في قائمتك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie sind dann kein Mitglied dieser Community mehr. Die Unterhaltungen, denen Sie beigetreten sind, bleiben in Ihrer Liste."
+            "value": "Ihre Unterhaltungen dieser Community bleiben in Ihrer Liste."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You will no longer be a member of this community. The conversations you joined stay in your list."
+            "value": "Your conversations from this community stay in your list."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dejarás de ser miembro de esta comunidad. Las conversaciones a las que te uniste siguen en tu lista."
+            "value": "Tus conversaciones de esta comunidad siguen en tu lista."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous ne serez plus membre de cette communauté. Les conversations que vous avez rejointes restent dans votre liste."
+            "value": "Vos conversations de cette communauté restent dans votre liste."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non sarai più membro di questa community. Le conversazioni a cui ti sei unito restano nel tuo elenco."
+            "value": "Le tue conversazioni di questa community restano nel tuo elenco."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você deixará de ser membro desta comunidade. As conversas em que você entrou continuam na sua lista."
+            "value": "Suas conversas desta comunidade continuam na sua lista."
           }
         }
       }
