@@ -2,15 +2,19 @@ import { useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
+import { impact } from '@/lib/view/haptics';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { PLAYBACK_SPEEDS, formatMediaTime, keyboardSeekTarget, seekFraction, speedLabel } from '@/lib/view/media-transport';
 import type { MediaPlayback } from '@/lib/view/use-media-playback';
 
+import '@/styles/kit-motion.css';
 import '@/styles/media-transport.css';
 
 import { GlyphSvg } from './glyph';
 import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
-import { VIEWER_GLASS } from './viewer-chrome';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
+import { ViewerActionButton } from './viewer-chrome';
+import { ViewerMenu } from './viewer-chrome-menu';
 
 export type MediaTransportProps = {
   readonly playback: MediaPlayback;
@@ -32,6 +36,10 @@ export type MediaTransportProps = {
  * forme que `VideoTransportControls.seekBar` a prise après le retour porteur du
  * 2026-09-13 (« on voit le recul sur les frames ») et que la directive « les
  * gestes de glissement sont progressifs et annulables » exige.
+ *
+ * LE DOIGT LIT OÙ IL EST (#21530) : tant qu'il parcourt, la position se dit
+ * dans une bulle de verre au-dessus de la pastille — en pause, la ligne
+ * d'informations ne montre que la durée totale, et le pouce la couvre.
  */
 export function MediaTransport({ playback, language }: MediaTransportProps) {
   const [scrubFraction, setScrubFraction] = useState<number | null>(null);
@@ -111,6 +119,16 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
       >
         <span className="media-transport-rail" aria-hidden />
         <span className="media-transport-fill" style={{ transform: `scaleX(${fraction})` }} aria-hidden />
+        <MeeshyGlass
+          as="span"
+          data-media-transport-scrub=""
+          data-shown={scrubFraction === null ? 'false' : 'true'}
+          aria-hidden="true"
+          className="media-transport-scrub"
+          style={{ left: `clamp(1.75rem, ${fraction * 100}%, calc(100% - 1.75rem))` }}
+        >
+          {scrubFraction === null ? '' : elapsedLabel}
+        </MeeshyGlass>
         <span
           className="media-transport-thumb"
           style={{ left: `${fraction * 100}%`, ...({ '--media-transport-progress': fraction } as CSSProperties) }}
@@ -121,101 +139,56 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
   );
 }
 
-const RAIL_BUTTON = 'pointer-events-auto grid size-11 place-items-center rounded-full';
-const RAIL_DISC = `${VIEWER_GLASS} viewer-disc grid place-items-center rounded-full`;
-
 /**
  * LE MUET ET « ⋯ » DE LA VIDÉO, DANS LA COLONNE D'ACTIONS (#9577) — sous
- * « Composer », au même verre et à la même cible que le reste du rail
- * (`ViewerActionButton`). Le muet est une bascule : `aria-pressed`, jamais un
- * libellé qui change (contrat du chrome commun). « ⋯ » porte la vitesse et
- * l'image dans l'image ; son menu s'ouvre du côté de la scène, jamais sur les
- * actions voisines.
+ * « Composer », par les MÊMES primitives que le reste du rail : le muet est un
+ * `ViewerActionButton` (bascule `aria-pressed`, encre d'accent et rebond quand
+ * le son est coupé, `VideoTransportControls.swift`), « ⋯ » est le `ViewerMenu`
+ * commun (Échap, toucher extérieur et retour le referment seul), ouvert du
+ * côté de la scène. La vitesse choisie reste dite sur son disque.
  */
-export function VideoRailControls({ playback, language }: MediaTransportProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+export function VideoRailControls({ playback, language, onMenuOpenChange }: MediaTransportProps & { readonly onMenuOpenChange?: ((open: boolean) => void) | undefined }) {
   const { muted, rate, pictureInPicture } = playback;
-  const pipOffered = pictureInPicture !== 'unsupported';
+  const speed = translate(language, 'media.video.speed');
 
   return (
     <>
-      <button
-        type="button"
-        data-viewer-action="mute"
-        aria-label={translate(language, 'media.video.mute')}
-        aria-pressed={muted}
-        className={RAIL_BUTTON}
-        onClick={() => playback.setMuted(!muted)}
-      >
-        <span className={RAIL_DISC}>
-          <GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={18} />
-        </span>
-      </button>
-
-      <div className="media-transport-more">
-        <button
-          ref={moreButtonRef}
-          type="button"
-          data-viewer-action="more"
-          aria-label={translate(language, 'media.video.more_options')}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          className={RAIL_BUTTON}
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          <span className={RAIL_DISC}>
-            <GlyphSvg glyph={MEDIA_TRANSPORT_GLYPHS.dotsThree} size={18} />
-          </span>
-        </button>
-        {menuOpen ? (
-          <div
-            role="menu"
-            aria-label={translate(language, 'media.video.more_options')}
-            className="media-transport-menu"
-            onKeyDown={(event) => {
-              // Échap referme CE menu : la visionneuse, qui ferme sur Échap,
-              // ne doit pas le recevoir en même temps.
-              if (event.key !== 'Escape') return;
-              event.preventDefault();
-              event.stopPropagation();
-              setMenuOpen(false);
-              moreButtonRef.current?.focus();
-            }}
-          >
-            <div role="group" aria-label={translate(language, 'media.video.speed')}>
-              {PLAYBACK_SPEEDS.map((speed) => (
-                <button
-                  key={speed}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={rate === speed}
-                  className="media-transport-menu-item"
-                  onClick={() => {
-                    playback.setRate(speed);
-                    setMenuOpen(false);
-                  }}
-                >
-                  {speedLabel(speed, language)}
-                </button>
-              ))}
-            </div>
-            {pipOffered ? (
-              <button
-                type="button"
-                role="menuitem"
-                className="media-transport-menu-item"
-                onClick={() => {
-                  playback.togglePictureInPicture();
-                  setMenuOpen(false);
-                }}
-              >
-                {translate(language, pictureInPicture === 'active' ? 'media.video.pip.exit' : 'media.video.pip.enter')}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      <ViewerActionButton
+        item={{
+          action: 'mute',
+          label: translate(language, 'media.video.mute'),
+          glyph: <GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={18} />,
+          pressed: muted,
+          ink: muted ? 'var(--accent, var(--color-ios-brand))' : undefined,
+          onPress: () => {
+            impact('light');
+            playback.setMuted(!muted);
+          },
+        }}
+      />
+      <ViewerMenu
+        label={translate(language, 'media.video.more_options')}
+        placement="beside"
+        probe={{ 'data-viewer-action': 'more' }}
+        badge={rate === 1 ? null : speedLabel(rate, language)}
+        onOpenChange={onMenuOpenChange}
+        items={[
+          ...PLAYBACK_SPEEDS.map((value) => ({
+            key: `speed-${value}`,
+            label: speedLabel(value, language),
+            glyph: null,
+            checked: rate === value,
+            group: speed,
+            onSelect: () => playback.setRate(value),
+          })),
+          {
+            key: 'pip',
+            label: translate(language, pictureInPicture === 'active' ? 'media.video.pip.exit' : 'media.video.pip.enter'),
+            glyph: <GlyphSvg glyph={MEDIA_TRANSPORT_GLYPHS.pictureInPicture} size={18} />,
+            onSelect: pictureInPicture === 'unsupported' ? undefined : playback.togglePictureInPicture,
+          },
+        ]}
+      />
     </>
   );
 }

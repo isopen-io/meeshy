@@ -221,7 +221,7 @@ struct MessageMoreSheet: View {
                     Button {
                         handleMoreItemTap(item)
                     } label: {
-                        Image(systemName: item.verb.symbol)
+                        Image(meeshySymbol: item.verb.symbol)
                             .font(.callout.weight(.semibold))
                             .foregroundColor(isActive ? color : theme.textSecondary)
                             .frame(width: 44, height: 44)
@@ -351,7 +351,7 @@ struct MessageMoreSheet: View {
                         )
                         .frame(width: 42, height: 42)
 
-                    Image(systemName: item.verb.symbol)
+                    Image(meeshySymbol: item.verb.symbol)
                         .font(.callout.weight(.semibold))
                         .foregroundColor(color)
                 }
@@ -427,7 +427,7 @@ struct MessageMoreSheet: View {
         let color = colorFor(item)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: item.verb.symbol)
+                Image(meeshySymbol: item.verb.symbol)
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(color)
                 Text(item.verb.label)

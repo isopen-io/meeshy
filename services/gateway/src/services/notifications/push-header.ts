@@ -16,6 +16,12 @@ export { loggableCollapseId, pushThreadFields } from './push-thread';
  */
 export const SAFETY_ALERT_PUSH_CATEGORY = 'MEESHY_SAFETY_ALERT';
 
+/**
+ * La catégorie iOS du SIGNAL DE CERCLE (« je ne me sens pas bien », #18749) et de sa levée : un push
+ * SEUL, sans ligne `Notification`. Son nom est NEUTRE : il traverse Apple, et rien n'y dit la santé.
+ */
+export const CIRCLE_SIGNAL_PUSH_CATEGORY = 'MEESHY_CIRCLE_SIGNAL';
+
 /** Les bannières qui annoncent le CONTENU d'un message — les seules qu'une catégorie de contenu concerne. */
 const CONTENT_BEARING_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'new_message', 'message_reply', 'reply', 'user_mentioned', 'mention',

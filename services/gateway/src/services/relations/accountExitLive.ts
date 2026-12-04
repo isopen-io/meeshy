@@ -32,6 +32,8 @@ import { reconcileLocalTimeOfAccount, type LocalTimeRelayDeps } from '../localTi
 import { reconcileSleepOfAccount, type SleepRelayDeps } from '../sleep/sleepRelay';
 import { reconcileMotionOfAccount, type MotionRelayDeps } from '../motion/motionRelay';
 import { reconcileBloodDistancesOfAccount, type BloodDistanceDeps } from '../bloodDistance/bloodDistanceRelay';
+import { reconcileUnwellOfAccount, type UnwellRelayDeps } from '../unwell/unwellRelay';
+import { reconcileActivityOfAccount, type ActivityRelayDeps } from '../activity/activityRelay';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
 export type AccountExitDeps = {
@@ -49,6 +51,10 @@ export type AccountExitDeps = {
   readonly motion?: MotionRelayDeps;
   /** La distance d'un Sang (#18752) ; absente, rien ne s'efface de ce côté. */
   readonly bloodDistance?: BloodDistanceDeps;
+  /** Le malaise déclaré (#18749) ; absent, rien ne s'efface de ce côté. */
+  readonly unwell?: UnwellRelayDeps;
+  /** Les pas du jour (#18750) ; absents, rien ne s'efface de ce côté. */
+  readonly activity?: ActivityRelayDeps;
   readonly report: (error: unknown) => void;
 };
 
@@ -95,6 +101,10 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
     if (motion) await attempt(deps, () => reconcileMotionOfAccount(motion, userId));
     const bloodDistance = deps.bloodDistance;
     if (bloodDistance) await attempt(deps, () => reconcileBloodDistancesOfAccount(bloodDistance, userId));
+    const unwell = deps.unwell;
+    if (unwell) await attempt(deps, () => reconcileUnwellOfAccount(unwell, userId, shared));
+    const activity = deps.activity;
+    if (activity) await attempt(deps, () => reconcileActivityOfAccount(activity, userId, shared));
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
@@ -133,6 +143,8 @@ export function accountExitDepsOf(params: { readonly prisma: PrismaClient; reado
     sleep: relays.sleep,
     motion: relays.motion,
     bloodDistance: relays.bloodDistance,
+    unwell: relays.unwell,
+    activity: relays.activity,
     report: params.report,
   };
 }

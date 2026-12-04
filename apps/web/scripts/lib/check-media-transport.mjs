@@ -194,13 +194,23 @@ export async function checkViewerVideoTransport({ browser, BASE, expect, setSche
   await page.locator('[data-viewer-video-controls]').getByRole('button', { name: "Plus d'options" }).click();
   await page.getByRole('menuitemradio', { name: '1,5×' }).click();
   expect((await viewerVideoState(page))?.playbackRate === 1.5, `${label} choisir 1,5× règle la vitesse de la vidéo`);
-  expect((await page.locator('[data-viewer-video-controls] [role="menu"]').count()) === 0, `${label} le menu se referme après le choix`);
+  const menuGone = () =>
+    page
+      .locator('[data-viewer-video-controls] [role="menu"]')
+      .waitFor({ state: 'detached', timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+  expect(await menuGone(), `${label} le menu se referme après le choix`);
+  expect(
+    (await page.locator('[data-viewer-video-controls] [data-viewer-action="more"] [data-viewer-badge]').textContent()) === '1,5×',
+    `${label} la vitesse choisie reste dite sur le disque « ⋯ » (#21530)`,
+  );
 
   // ===== T5 — Échap dans le menu referme le menu, jamais la visionneuse =====
   await page.locator('[data-viewer-video-controls]').getByRole('button', { name: "Plus d'options" }).click();
   await page.getByRole('menuitemradio', { name: '1×' }).focus();
   await page.keyboard.press('Escape');
-  expect((await page.locator('[data-viewer-video-controls] [role="menu"]').count()) === 0, `${label} Échap referme le menu`);
+  expect(await menuGone(), `${label} Échap referme le menu`);
   expect((await page.locator('[data-media-viewer]').count()) === 1, `${label} Échap dans le menu laisse la visionneuse ouverte`);
 
   // ===== T6 — le double tap latéral (#6369) avance/recule de 10 s, comme iOS =====
