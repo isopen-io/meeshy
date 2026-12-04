@@ -70,6 +70,8 @@ const pointerKeyOf = (userId: string): string => `shared-location-current:${tagO
 const generationKeyOf = (userId: string): string => `shared-location-gen:${tagOf(userId)}`;
 const retiringKeyOf = (userId: string): string => `shared-location-retiring:${tagOf(userId)}`;
 const seenKeyOf = (userId: string, sessionId: string): string => `shared-location-seen:${tagOf(userId)}:${sessionId}`;
+/** Ceux à qui une session a EFFECTIVEMENT émis un point (#19288) : noté après la relecture du pointeur, jamais avant. */
+const deliveredKeyOf = (userId: string, sessionId: string): string => `shared-location-seen:${tagOf(userId)}:delivered:${sessionId}`;
 const pointerKeys = (userId: string) => ({ generation: generationKeyOf(userId), pointer: pointerKeyOf(userId), retiring: retiringKeyOf(userId) });
 
 /**
@@ -149,6 +151,8 @@ export async function storeSharedLocation(cache: SharedLocationCache, userId: st
 /**
  * Rend `state` courant si la génération est encore `generation` — et, avec `expected`, si le pointeur désigne encore
  * cette session (`null` : aucune) ; rend la session REMPLACÉE (atomique). `moved` : seul le pointeur avait bougé.
+ * Avec `expectedSealed` (#19288), l'état rangé de `expected` doit aussi être celui qui a été lu, octet pour octet :
+ * une position écrite sur la session lue avant la prise rend `moved`.
  */
 export async function claimSharedLocation(
   cache: SharedLocationCache,
@@ -157,10 +161,12 @@ export async function claimSharedLocation(
   state: SharedLocationState,
   now: number,
   expected?: string | null,
+  expectedSealed?: string,
 ): Promise<{ readonly claimed: boolean; readonly displaced: string | null; readonly moved: boolean }> {
+  const expectedState = typeof expected === 'string' && expectedSealed !== undefined ? { expectedState: { key: keyOf(userId, expected), value: expectedSealed } } : {};
   const result = await cache.claim(
     pointerKeys(userId),
-    { generation, session: state.sessionId, ttlSeconds: ttlOf(state, now), ...(expected === undefined ? {} : { expected }) },
+    { generation, session: state.sessionId, ttlSeconds: ttlOf(state, now), ...(expected === undefined ? {} : { expected }), ...expectedState },
   );
   return { claimed: result.claimed, displaced: validSession(result.displaced), moved: result.moved === true };
 }
@@ -187,6 +193,7 @@ export async function retiringSharedLocationSessions(cache: SharedLocationCache,
 export async function forgetRetiredSharedLocationSession(cache: SharedLocationCache, userId: string, sessionId: string): Promise<void> {
   await cache.del(keyOf(userId, sessionId));
   await cache.del(seenKeyOf(userId, sessionId));
+  await cache.del(deliveredKeyOf(userId, sessionId));
   await cache.retired(retiringKeyOf(userId), sessionId);
 }
 
@@ -198,6 +205,20 @@ export async function markSharedLocationSeen(cache: SharedLocationCache, userId:
 /** Parmi `readerIds`, ceux que la session `sessionId` a servis (et à qui la fin n'est pas encore partie). */
 export async function sharedLocationSeenAmong(cache: SharedLocationCache, userId: string, sessionId: string, readerIds: readonly string[]): Promise<readonly string[]> {
   const flags = await cache.seenAmong(seenKeyOf(userId, sessionId), readerIds.map((id) => seenMemberOf(sessionId, id)));
+  return readerIds.filter((_, index) => flags[index] === true);
+}
+
+/**
+ * Note ceux à qui la session ÉMET un point, une fois le pointeur relu (#19288). « Servi » est noté AVANT la relecture,
+ * pour qu'un arrêt concurrent trouve le lecteur ; il ne dit donc pas qu'un point est parti. Celui-ci, si.
+ */
+export async function markSharedLocationDelivered(cache: SharedLocationCache, userId: string, state: SharedLocationState, readerIds: readonly string[], now: number): Promise<void> {
+  await cache.markSeen(deliveredKeyOf(userId, state.sessionId), readerIds.map((id) => seenMemberOf(state.sessionId, id)), ttlOf(state, now));
+}
+
+/** Parmi `readerIds`, ceux à qui la session `sessionId` a déjà émis au moins un point. */
+export async function sharedLocationDeliveredAmong(cache: SharedLocationCache, userId: string, sessionId: string, readerIds: readonly string[]): Promise<readonly string[]> {
+  const flags = await cache.seenAmong(deliveredKeyOf(userId, sessionId), readerIds.map((id) => seenMemberOf(sessionId, id)));
   return readerIds.filter((_, index) => flags[index] === true);
 }
 
@@ -237,6 +258,22 @@ function openStored(userId: string, sessionId: string, stored: string | null, no
 /** L'état rangé de la session `sessionId`, courante ou non, ou `null` (absent, échu, illisible, scellé pour un autre compte). */
 export async function readSharedLocationSession(cache: SharedLocationCache, userId: string, sessionId: string, now: number): Promise<SharedLocationState | null> {
   return openStored(userId, sessionId, await cache.get(keyOf(userId, sessionId)), now);
+}
+
+/**
+ * La session courante, son état ET sa valeur scellée telle que rangée (#19288) : la valeur sert à prendre le pointeur
+ * à condition que rien n'ait été écrit sur cette session depuis la lecture. `null` : rien de lisible.
+ */
+export async function readCurrentSharedLocationSealed(
+  cache: SharedLocationCache,
+  userId: string,
+  now: number,
+): Promise<{ readonly state: SharedLocationState; readonly sealed: string } | null> {
+  const sessionId = await currentSharedLocationSession(cache, userId);
+  if (sessionId === null) return null;
+  const sealed = await cache.get(keyOf(userId, sessionId));
+  const state = openStored(userId, sessionId, sealed, now);
+  return state && sealed !== null ? { state, sealed } : null;
 }
 
 /** La session courante de chacun, en UNE lecture groupée. */
