@@ -2883,3 +2883,9 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   mémoire périmée au retour).
 - Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
 
+- Fusion (réveil de 21 h 13 UTC) : la CI dispatchée sur 34a2b2233 (47412681712) n'avait que des rouges étrangers au
+  lot, tous nés du coffre My Kernel (d109a3316f) : « /kernel/destroy non servie » (voie de parité et Playwright
+  tranche 3, soldé sur `dev` par #21516/#21540/#21547) et `check-any-debt.sh` à 487 pour 481, que `dev` nu mesure
+  aussi (suivi #21513/#21555). `dev` (b9efb736cd) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : 96 suites
+  CacheStore, batterie, Redis et verrous, 998/998 ; `tsc` passerelle 0. #21442 fermée par la fusion.
+- Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
