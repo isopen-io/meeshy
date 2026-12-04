@@ -99,8 +99,12 @@ const ASYMETRIES: readonly {
       'chemin RETIRÉ du web par décision, jamais porté puis perdu : le battement applicatif du web a été '
       + "supprimé au cycle 78 — « le web en émettait un à 90 s, NU : aucun `latencyHintMs` calculable, aucun "
       + "écouteur pour l'ack », et la présence du web ne tient plus qu'au pong du moteur "
-      + '(`AuthHandler.handleEnginePong`). `CLIENT_EVENTS.HEARTBEAT` ne subsiste que pour iOS, qui en tire '
-      + 'son RTT. Écrire un écouteur ici remettrait le battement que ce cycle a retiré.',
+      + "(`AuthHandler.handleEnginePong`). Écrire un écouteur ici remettrait le battement que ce cycle a "
+      + "retiré. (Cette raison ajoutait « `CLIENT_EVENTS.HEARTBEAT` ne subsiste que pour iOS, qui en tire son "
+      + "RTT » : mesuré FAUX par #20791, Android émet le battement — `SocketManager.kt:301` — et écoute son "
+      + "ack l. 257. C'était le SECOND site de la phrase que #20791 a corrigée dans "
+      + "`AuthHandler.handleEnginePong` ; corriger une affirmation chez un porteur ne la corrige pas chez "
+      + "les autres, et seule l'ABSENCE du web est ici la mesure.)",
     events: ['heartbeat:ack'],
   },
   {
@@ -171,12 +175,33 @@ const ASYMETRIES: readonly {
       + 'notification) ; la parité par socket est une question produit, pas une dette mesurée.',
     events: [
       'admin-metrics:sample',
-      'error',
       'friend-request:accepted',
       'friend-request:new',
       'media:alt-translation-updated',
       'sticker:library-updated',
     ],
+  },
+  {
+    absents: ['android', 'ios'],
+    raison:
+      "le SONDAGE dans un message (#12638) : le web porte le premier lot client (#12639 — la bulle, le vote, "
+      + 'la feuille des résultats en direct). iOS et Android ont leurs lots clients ouverts sous le même '
+      + "milestone ; d'ici là ils relisent `GET /conversations/:id/messages/:messageId/poll`.",
+    events: ['poll:closed', 'poll:voted'],
+  },
+  {
+    absents: ['ios'],
+    raison:
+      "`error` était dans la famille d'au-dessus — « surfaces que le WEB SEUL porte » — et c'était FAUX "
+      + "d'Android depuis toujours : `apps/android/sdk-core/.../SocketManager.kt:265` y branche "
+      + '`socket.on(EVENT_ERROR)`, un gestionnaire VIVANT, dont la constante est déclarée l. 567. Le relevé '
+      + "ne pouvait pas le voir, et pour DEUX raisons à la fois (#20808) : la constante est LOCALE au "
+      + "fichier Kotlin, donc hors de la carte `SocketEventNames` que le helper résout, et sa valeur n'a "
+      + "pas de deux-points, donc hors du balayage littéral. L'asymétrie RESTE — iOS lit `response[\"error\"]` "
+      + "dans l'accusé d'un `emit` (`SocketAck.swift:24`), ce qui est le MÊME besoin par un autre canal : "
+      + "l'erreur y revient attachée à la requête qui l'a causée, jamais en enveloppe libre. Porter "
+      + "l'enveloppe sur iOS est une question produit, pas une dette mesurée.",
+    events: ['error'],
   },
   {
     absents: ['web', 'ios'],
@@ -243,6 +268,30 @@ const ASYMETRIES: readonly {
 const contract = readContractPayloads();
 const perPlatform = eventsNamedByPlatform();
 
+/**
+ * **LES DEUX RELEVÉS SE PRENNENT AU CHARGEMENT, ET LE SECOND L'A APPRIS EN CI**
+ * (#20808).
+ *
+ * `eventsNamedByClients()` était appelée DANS le témoin de structure, donc sous
+ * le délai de 5 s de vitest, quand `perPlatform` juste au-dessus est hors de
+ * tout délai. C'était le seul balayage en ligne des quatre gardes — toutes les
+ * autres prennent le leur au chargement — et #20808, en élargissant le relevé
+ * partagé aux noms sans deux-points, l'a fait basculer : vert sur un poste
+ * (10 s pour le fichier entier), ROUGE sur un runner de CI où 470 workers se
+ * disputent le disque, sur `Test timed out in 5000ms` et rien d'autre.
+ *
+ * Le témoin garde tout son sens : il compare toujours DEUX balayages calculés
+ * indépendamment, et c'est cela qui empêche les deux relevés de diverger. Seul
+ * le site d'appel change, et le coût du fichier devient uniforme plutôt que
+ * d'être borné pour un témoin et libre pour l'autre.
+ *
+ * > Un délai de test n'est pas un budget de performance : il ne borne que ce
+ * > qu'on a écrit DANS le témoin, et il se tait sur le même travail fait au
+ * > chargement. Quand il tombe, la question est « où ce travail vit-il ? »
+ * > avant d'être « combien coûte-t-il ? ».
+ */
+const namedByClients = eventsNamedByClients();
+
 const missingPlatforms = (event: string): readonly ClientPlatform[] =>
   CLIENT_PLATFORMS.filter((platform) => !perPlatform.get(platform)?.has(event));
 
@@ -276,7 +325,7 @@ describe("l'événement que deux clients lisent et que le troisième ignore (#18
   it("le relevé global est exactement l'UNION des relevés par plateforme", () => {
     const union = new Set<string>();
     for (const named of perPlatform.values()) for (const event of named) union.add(event);
-    expect([...eventsNamedByClients()].sort()).toEqual([...union].sort());
+    expect([...namedByClients].sort()).toEqual([...union].sort());
   });
 
   it("toute asymétrie mesurée figure à l'inventaire, avec la plateforme qui manque", () => {

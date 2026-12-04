@@ -139,10 +139,13 @@ class GamePhotoNotebook(
             return if ("ENOSPC" in text || "No space left" in text) NotebookKeepOutcome.NoSpace else NotebookKeepOutcome.Unavailable
         }
 
-        /** Le dossier du jeu d'un compte : `files/MeeshyGame/<compte>/Notebook`. */
-        fun folder(filesDir: File, userId: String?): File {
+        /** La Chronique d'un compte : `files/MeeshyGame/<compte>/Notebook`. */
+        fun folder(filesDir: File, userId: String?): File = File(accountFolder(filesDir, userId), "Notebook")
+
+        /** Le dossier du jeu d'un compte, `files/MeeshyGame/<compte>` : la Chronique, ses photos et ce que le jeu en retient. */
+        fun accountFolder(filesDir: File, userId: String?): File {
             val account = userId?.takeIf { it.isNotBlank() }?.let(GamePhotoNotebookIndex::sanitized) ?: "anonymous"
-            return File(File(File(filesDir, "MeeshyGame"), account), "Notebook")
+            return File(File(filesDir, "MeeshyGame"), account)
         }
     }
 }

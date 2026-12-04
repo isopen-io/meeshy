@@ -335,7 +335,7 @@ extension ConversationViewModel {
             },
             acknowledged: { [weak self] receipt in await self?.finalizeAcknowledged(receipt, outgoing: outgoing, context: context) },
             recover: { [weak self] error in
-                await self?.recover(from: error, outgoing: outgoing, payload: EndToEndSendSealer.sealedPlaceholderPayload, context: context, fallbackEligible: false)
+                await self?.recover(from: error, outgoing: outgoing, payload: EndToEndSendSealer.sealedPlaceholderPayload(clientMessageId: context.clientMessageId), context: context, fallbackEligible: false)
                     ?? .failure(.endToEndUnsealed(.sessionUnavailable))
             }
         ))

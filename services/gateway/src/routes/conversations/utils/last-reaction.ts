@@ -2,6 +2,7 @@ import { resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-
 import type { ConversationLastReaction } from '@meeshy/shared/types/conversation-preview';
 import { buildLastMessagePreviewTranslations, truncateMessagePreview } from './last-message-preview';
 import { isPreviewWithheld, resolvePreviewProtection } from './last-message-nature';
+import type { PersonalMaskVerdict } from '../../../services/personalMessageMasking';
 
 /**
  * La DERNIÈRE réaction d'une conversation, telle que la ligne de liste la dit
@@ -76,6 +77,23 @@ export interface LastReactionReader {
    * ni l'extrait ni même son existence.
    */
   readonly historyFloor: Date | null;
+  /**
+   * #20986 — le MASQUAGE PERSONNEL du message réagi pour CE lecteur
+   * (`services/personalMessageMasking.ts`).
+   *
+   * Loi DISTINCTE du plancher, et c'est pour ça qu'elle manquait : le plancher
+   * est une date, le masquage est deux tables (`UserMessageDeletion`,
+   * `UserConversationPreferences.clearHistoryBefore`) qu'aucun `deletedAt` ne
+   * croise. Le dépôt l'applique partout ailleurs sur la MÊME ligne de liste —
+   * `resolveVisibleLastMessages` pour l'aperçu REST,
+   * `resolvePersonalPreviewOverrides` pour l'aperçu poussé — et nulle part ici.
+   *
+   * Le champ est REQUIS parce que ses DEUX consommateurs l'ignoraient (le
+   * fan-out `conversation:updated` et `GET /conversations`) : un champ optionnel
+   * aurait laissé les deux compiler inchangés, c'est-à-dire aurait laissé le
+   * défaut en place sous une garde qui a l'air posée.
+   */
+  readonly personalMask: PersonalMaskVerdict;
 }
 
 /**
@@ -90,6 +108,22 @@ export function resolveConversationLastReaction(
 ): ConversationLastReaction | null {
   if (!row || row.message.deletedAt) return null;
   if (reader.historyFloor && row.message.createdAt < reader.historyFloor) return null;
+  // #20986 — fail-CLOSED, et l'arbitrage se dit plutôt que se copier.
+  //
+  // `masked` : ce lecteur a retiré ce message de sa vue (« supprimer pour moi »,
+  // « effacer l'historique »). Le lui rendre parce que quelqu'un y a réagi est
+  // PIRE que sur l'aperçu, qui ne porte que le DERNIER message du fil : le
+  // message réagi peut être n'importe lequel, et `GET /conversations` servait la
+  // même chose, donc aucun rafraîchissement ne réparait.
+  //
+  // `unknown` (la sonde n'a pas pu mesurer) se tait AUSSI, et c'est le contraire
+  // de l'arbitrage de l'aperçu poussé, délibérément : là-bas, dégrader en fermé
+  // ferait disparaître la ligne de liste de toute une conversation ; ici, ce
+  // qu'on perd est une ligne « Alice a réagi ❤️ » et ce qu'on risque est le
+  // TEXTE d'un message retiré. Les deux plateaux n'ont pas le même poids, donc
+  // les deux consommateurs de la sonde n'arbitrent pas pareil — c'est pourquoi
+  // elle rend un verdict et ne décide pas.
+  if (reader.personalMask !== 'visible') return null;
 
   const protection = resolvePreviewProtection(row.message, now);
   const withheld = isPreviewWithheld(protection);

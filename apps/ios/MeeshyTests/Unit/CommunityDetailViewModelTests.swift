@@ -719,6 +719,55 @@ final class CommunityDetailViewModelTests: XCTestCase {
 
         XCTAssertFalse(viewModel.linkArrivalPaused)
     }
+
+    // #19311 — « mes communautés » est celle du compte qui a fait le geste : un
+    // « rejoindre » encore en vol quand le compte change ne s'écrit pas chez
+    // l'autre.
+
+    private func accountSwitchSUT(switchesAccount: Bool) -> (CommunityDetailViewModel, AddedCommunities) {
+        let service = MockCommunityService()
+        service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", currentUserRole: "member"))
+        let reader = ReaderBox(id: "u-a")
+        let added = AddedCommunities()
+        let viewModel = CommunityDetailViewModel(
+            communityId: "c1", service: service, currentUserId: { reader.id },
+            postsCache: {
+                if switchesAccount { reader.id = "u-b" }
+                return nil
+            },
+            communityUpdates: Empty().eraseToAnyPublisher(), memberChanges: Empty().eraseToAnyPublisher(),
+            deletions: Empty().eraseToAnyPublisher(),
+            myCommunities: MyCommunitiesWrites(add: { added.ids.append($0.id) }, remove: { _ in })
+        )
+        return (viewModel, added)
+    }
+
+    func test_join_memeCompte_entreDansMesCommunautes() async {
+        let (viewModel, added) = accountSwitchSUT(switchesAccount: false)
+
+        await viewModel.joinCommunity()
+
+        XCTAssertEqual(added.ids, ["c1"])
+    }
+
+    func test_join_compteChangePendantLeGeste_nEcritRienChezLAutreCompte() async {
+        let (viewModel, added) = accountSwitchSUT(switchesAccount: true)
+
+        await viewModel.joinCommunity()
+
+        XCTAssertTrue(added.ids.isEmpty, "la communauté du compte A n'entre jamais dans « mes communautés » du compte B")
+    }
+}
+
+@MainActor
+private final class ReaderBox {
+    var id: String
+    init(id: String) { self.id = id }
+}
+
+@MainActor
+private final class AddedCommunities {
+    var ids: [String] = []
 }
 
 @MainActor

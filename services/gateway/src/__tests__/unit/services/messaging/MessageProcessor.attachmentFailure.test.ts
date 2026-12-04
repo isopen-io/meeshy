@@ -450,4 +450,42 @@ describe('MessageProcessor.saveMessage — l’échec d’une pièce jointe (#19
       expect(mockShouldProcess).toHaveBeenCalled();
     });
   });
+
+  describe('une messagerie déclarée se juge sur l’envoi (#21180)', () => {
+    const CALL_ID = '65a1b2c3d4e5f60718293a4b';
+    const callFindUnique = jest.fn() as jest.Mock<any>;
+    const callUpdateMany = jest.fn() as jest.Mock<any>;
+    const withCalls = { ...prisma, callSession: { findUnique: callFindUnique, updateMany: callUpdateMany } } as unknown as PrismaClient;
+    const sendVoicemail = () =>
+      new MessageProcessor(withCalls, undefined, {} as never).saveMessage({ ...baseData, content: '', attachmentIds: ['att-vm'] } as never);
+
+    beforeEach(() => {
+      callFindUnique.mockReset().mockResolvedValue({
+        conversationId: '507f1f77bcf86cd7994390ff', initiatorId: 'caller', mode: 'p2p', status: 'missed', endReason: 'missed',
+        answeredAt: null, startedAt: new Date(Date.now() - 60_000), endedAt: new Date(Date.now() - 30_000), voicemailMessageId: null,
+      });
+      callUpdateMany.mockReset().mockResolvedValue({ count: 1 });
+      attFindMany.mockImplementation(async (args: any) =>
+        args?.where?.audioKind === 'voicemail' ? [{ id: 'att-vm', voicemailCallId: CALL_ID }] : []);
+    });
+
+    it('fait un vocal ordinaire d’une messagerie rattachée à l’appel d’une autre conversation, sans réserver l’appel', async () => {
+      await sendVoicemail();
+
+      expect(attUpdateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['att-vm'] }, messageId: MSG_ID },
+        data: { audioKind: 'voice', voicemailCallId: null },
+      });
+      expect(callUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it('ne réserve aucun appel pour un message dont la liaison a échoué', async () => {
+      mockAssociateAttachmentsToMessage.mockRejectedValue(new Error('link failed'));
+
+      await expect(sendVoicemail()).rejects.toThrow('link failed');
+
+      expect(callFindUnique).not.toHaveBeenCalled();
+      expect(callUpdateMany).not.toHaveBeenCalled();
+    });
+  });
 });

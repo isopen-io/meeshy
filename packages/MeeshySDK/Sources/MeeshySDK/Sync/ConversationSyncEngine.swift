@@ -147,6 +147,11 @@ public protocol ConversationSyncEngineProviding: AnyObject, Sendable {
 
     /// Toutes les conversations qu'au moins une scène affiche.
     var openConversationIds: Set<String> { get }
+
+    /// Une vue unique ouverte SUR CET APPAREIL : le cache de fil et le cache de
+    /// traductions oublient son contenu, comme quand un autre appareil du
+    /// lecteur l'ouvre (#19305).
+    func forgetOpenedViewOnce(conversationId: String, messageId: String) async
 }
 
 public extension ConversationSyncEngineProviding {

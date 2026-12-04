@@ -156,3 +156,13 @@ struct MessagesServedClientMessageIdMigration: DatabaseMigration {
         }
     }
 }
+
+struct MessagesOriginMigration: DatabaseMigration {
+    let identifier = "messages_origin"
+
+    func migrate(_ db: Database) throws {
+        try db.alter(table: "messages") { t in
+            t.add(column: "origin", .text)
+        }
+    }
+}

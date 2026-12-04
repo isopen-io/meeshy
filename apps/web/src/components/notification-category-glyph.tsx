@@ -1,4 +1,4 @@
-import type { NotificationCategory } from '@/lib/notifications/categories';
+import { notificationFamily, type NotificationCategory } from '@/lib/notifications/categories';
 
 import { Glyph, GlyphSvg } from './glyph';
 import type { GlyphName } from './glyphs';
@@ -26,7 +26,20 @@ const CATEGORY_GLYPHS: Readonly<Record<NotificationCategory, CategoryGlyph>> = {
   system: { set: 'ecran', name: 'gear' },
 };
 
-export function CategoryGlyphView({ category, size }: { readonly category: NotificationCategory; readonly size: number }) {
-  const glyph = CATEGORY_GLYPHS[category];
+const TYPE_GLYPHS: Readonly<Record<string, CategoryGlyph>> = {
+  voicemail: { set: 'socle', name: 'phone' },
+};
+
+function GlyphOf({ glyph, size }: { readonly glyph: CategoryGlyph; readonly size: number }) {
   return glyph.set === 'socle' ? <Glyph name={glyph.name} size={size} /> : <GlyphSvg glyph={NOTIFICATIONS_GLYPHS[glyph.name]} size={size} />;
+}
+
+export function CategoryGlyphView({ category, size }: { readonly category: NotificationCategory; readonly size: number }) {
+  return <GlyphOf glyph={CATEGORY_GLYPHS[category]} size={size} />;
+}
+
+export const notificationBadgeKey = (type: string): string => (Object.hasOwn(TYPE_GLYPHS, type) ? type : notificationFamily(type));
+
+export function NotificationTypeGlyphView({ type, size }: { readonly type: string; readonly size: number }) {
+  return <GlyphOf glyph={TYPE_GLYPHS[type] ?? CATEGORY_GLYPHS[notificationFamily(type)]} size={size} />;
 }

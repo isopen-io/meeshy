@@ -64,7 +64,7 @@ import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
 import { useStoryActionRail } from '@/lib/view/use-story-action-rail';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
-import { useCallFreezesStory } from '@/lib/view/use-call-freezes-story';
+import { useInterruptionsFreezeStory } from '@/lib/view/use-interruptions-freeze-story';
 import { useStoryHiddenTabPause } from '@/lib/view/use-story-hidden-tab-pause';
 import { useStoryLanguage } from '@/lib/view/use-story-language';
 import { useStoryKeyboardShortcuts } from '@/lib/view/use-story-keyboard-shortcuts';
@@ -470,8 +470,8 @@ export default function StoryScreen() {
      `use-story-hidden-tab-pause.ts` (§ budget de la spécification #7116),
      comportement INCHANGÉ. */
   useStoryHiddenTabPause({ paused, pause, resume });
-  /* UN APPEL GÈLE LA STORY (#8727) — elle reprend en place à la fin de l'appel. */
-  useCallFreezesStory({ paused, pause, resume });
+  /* UN APPEL OU LA VOIX D'UN TALKIE GÈLE LA STORY (#8727, #21129) — elle reprend en place à la fin. */
+  useInterruptionsFreezeStory({ paused, pause, resume });
 
   /**
    * **CE QUE LE GESTE DE RÉACTION APPREND DOIT S'ENTENDRE** (#7112, revue).
@@ -502,7 +502,9 @@ export default function StoryScreen() {
   const viewersOpen = ownerRail.viewers.postId !== null;
   /* « ENVOYER » (#8884) : la feuille d'envoi commune, ouverte avec la story
      regardée ; la story boucle dessous (`engaged` plus bas, #9821). */
-  const storySend = useStorySend(currentStory);
+  /* « Partager » vit DANS la feuille d'envoi (#21307) : le fichier composé de MA story y passe. */
+  const { share: ownerShareOut, ...ownerRailHandlers } = ownerRail.handlers;
+  const storySend = useStorySend(currentStory, { shareOut: ownerShareOut });
   /* L'ANNEAU DU CŒUR SUR CHAQUE GESTE DÉJÀ FAIT (directive porteur
      2026-10-01) : la réaction vient de la story servie (`currentUserReactions`,
      tout émoji), le commentaire et l'envoi de ce que le lecteur a fait pendant
@@ -617,7 +619,7 @@ export default function StoryScreen() {
     announce,
     language: interfaceLanguage,
     openComments,
-    ownerHandlers: ownerRail.handlers,
+    ownerHandlers: ownerRailHandlers,
     forwardHandlers: storySend.handlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
@@ -853,7 +855,7 @@ export default function StoryScreen() {
             language={interfaceLanguage}
             onClose={dismissByUser}
             onSave={ownerRail.handlers.save}
-            onShare={ownerRail.handlers.share}
+            onShare={storySend.handlers.forward}
             onImager={ownerRail.imager}
             onToggleComments={commentSettings.onToggle}
             commentsDisabled={commentSettings.disabled}
@@ -906,6 +908,7 @@ export default function StoryScreen() {
             showsCaption={hasMedia}
             content={resolvedContent}
             mediaCaption={resolvedMediaCaption}
+            storyId={currentStory.id}
             trackingLinks={trackingLinks}
             onReply={
               rail.frozen !== null && rail.frozen.storyId === currentStory.id && rail.frozen.plan.showsReply

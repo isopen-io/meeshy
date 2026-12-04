@@ -288,6 +288,8 @@ const it = {
   'game.mission.personal.active': 'Finisce tra {remaining}',
   'game.mission.personal.completed': 'Compiuto',
   'game.mission.personal.missed': 'Mancato',
+  'game.mission.personal.window': 'Dalle {start} alle {end}',
+  'game.mission.personal.outside': 'Fuori fascia: questo gesto conta solo tra le {start} e le {end}.',
   'game.mission.reroll': 'Cambia · {price}',
   'game.mission.reroll.a11y': 'Cambia l’atto «{title}» per {price}',
   'game.chest.title': 'L’Offerta',

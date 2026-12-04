@@ -18,6 +18,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { PostVisibility } from '@meeshy/shared/prisma/client';
 import { resolveInteractionTarget, resolveConsumptionTarget } from '../postVisibility';
+import { usableAccountsFindMany } from '../../../__tests__/helpers/usable-accounts';
 
 const AUTHOR_ID = 'author-1';
 const ROOT_ID = 'root-post-1';
@@ -61,15 +62,10 @@ function makePrisma(byId: Record<string, FakePost | null>) {
         Promise.resolve(byId[where.id] ?? null)),
     },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    /* #20717 — le verdict de CONSOMMATION lit la séparation par blocage. Le
-       double la sert « aucun blocage », le cas NOMINAL de ces témoins ; sans
-       ce délégué la lecture lève et la garde refuse (fermée sur l'échec), ce
-       qui est le bon comportement et un mauvais harnais. */
-    user: {
-      findFirst: jest.fn<any>().mockResolvedValue(null),
-      findMany: jest.fn<any>().mockResolvedValue([]),
-      findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-    },
+    /* #20717 — le verdict de CONSOMMATION lit la séparation par blocage, « aucun blocage »
+       étant le cas NOMINAL de ces témoins ; sans le délégué la lecture lève et la garde
+       refuse (fermée sur l'échec). `usableAccountsFindMany` (#20679) garde sa réponse. */
+    user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() },
     friendRequest: { findFirst: jest.fn().mockResolvedValue(null) },
     communityMember: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
     participant: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },

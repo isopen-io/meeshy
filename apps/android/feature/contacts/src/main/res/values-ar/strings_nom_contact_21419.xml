@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_rename_action">إعادة التسمية</string>
+    <string name="contacts_rename_title">إعادة تسمية جهة الاتصال</string>
+    <string name="contacts_rename_field">الاسم</string>
+    <string name="contacts_rename_save">حفظ</string>
+    <string name="contacts_rename_cancel">إلغاء</string>
+    <string name="contacts_rename_failed">تعذّر حفظ الاسم.</string>
+</resources>

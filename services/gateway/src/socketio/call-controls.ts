@@ -14,6 +14,7 @@ import { registerCallModerationEvents } from './call-moderation-events';
 import { registerCallReactionEvents } from './call-reaction-events';
 import { callRoomRecipients, registerCallLiveFrameEvents } from './call-live-frame-events';
 import { callPreviewDependencies, registerCallPreviewEvents } from './call-preview-events';
+import type { ReactionMutationManager } from './broadcastReactionMutation';
 
 /**
  * Les contrôles d'un appel EN COURS — inviter (#8433), couper un micro
@@ -32,6 +33,19 @@ export type CallControlDeps = {
   readonly broadcastMessage?: () => ((message: unknown, conversationId: string) => Promise<void>) | null;
   /** #19650 — l'éventail d'arrivée d'un membre ajouté par l'appel. */
   readonly notificationService?: () => NotificationService | null;
+  /**
+   * #20982 — le transport des TROIS audiences d'une réaction (room, file hors
+   * ligne, remontée de liste), pour l'emoji posé pendant l'appel. Le manager le
+   * satisfait structurellement, sans que ce fichier importe sa classe.
+   *
+   * Le CHAMP est requis, la VALEUR peut manquer : c'est ici que vit la garde du
+   * compilateur que `setupCallEvents` ne pouvait pas porter (son paramètre
+   * optionnel y est justifié par une mesure). Un montage qui oublie le
+   * transport ne compile pas ; un gestionnaire monté sans manager — ce que font
+   * 44 suites — rend `undefined`, et `broadcastReactionMutation` le traite par
+   * un retour silencieux.
+   */
+  readonly reactionMutations: ReactionMutationManager | undefined;
 };
 
 export function registerCallControlEvents(
@@ -50,7 +64,7 @@ export function registerCallControlEvents(
       recordReaction: (callId, emoji) => recordCallReaction(prisma, callId, emoji),
       reflectOnBubble: async (callId, userId, emoji) => {
         bubbleReactions ??= import('../services/ReactionService').then(({ ReactionService }) => new ReactionService(prisma, null));
-        return reflectCallReactionOnBubble({ prisma, reactions: await bubbleReactions, io }, { callId, userId, emoji });
+        return reflectCallReactionOnBubble({ prisma, reactions: await bubbleReactions, reactionMutations: deps.reactionMutations }, { callId, userId, emoji });
       },
     },
     socket,

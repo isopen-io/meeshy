@@ -55,6 +55,7 @@ jest.mock('../../../../socketio/disconnectSession', () => ({
 }));
 
 import { updateUserPassword } from '../../../../routes/users/profile-credentials';
+import { SEASONED_SID, seasonedSessions } from './seasoned-caller-session';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const mockUser = { id: USER_ID, password: '$2b$12$hashedpassword' };
@@ -62,10 +63,11 @@ const CURRENT_TOKEN = 'current-session-token';
 
 async function buildApp(
   compte: { id: string; password: string | null } = mockUser,
-  sessionId?: string
+  sessionId: string | null = SEASONED_SID
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.decorate('prisma', {
+    userSession: seasonedSessions(USER_ID),
     user: {
       findUnique: jest.fn<any>().mockResolvedValue(compte),
       update: jest.fn<any>().mockResolvedValue(compte),
@@ -106,7 +108,7 @@ describe('PATCH /users/me/password — session revocation (#6435)', () => {
 
     expect(res.statusCode).toBe(200);
 
-    const parEnTete = { sessionId: null, sessionToken: CURRENT_TOKEN };
+    const parEnTete = { sessionId: SEASONED_SID, sessionToken: CURRENT_TOKEN };
     expect(mockGetUserSessions).toHaveBeenCalledWith(USER_ID, parEnTete);
     expect(mockInvalidateAllSessions).toHaveBeenCalledWith(USER_ID, parEnTete, 'password_changed');
 
@@ -119,25 +121,22 @@ describe('PATCH /users/me/password — session revocation (#6435)', () => {
     await app.close();
   });
 
-  it('revokes without excepting anyone when nothing names the current session', async () => {
-    mockGetUserSessions.mockResolvedValueOnce([
-      { id: 'session-only', isCurrentSession: false },
-    ]);
+  // #21181 — sans `sid`, la porte d'ancienneté refuse avant toute écriture :
+  // « révoquer sans épargner personne » n'est plus atteignable par cette route.
+  it('refuses, and revokes nothing, when nothing names the current session (#21181)', async () => {
+    mockInvalidateAllSessions.mockClear();
+    mockDisconnectSession.mockClear();
 
-    const app = await buildApp();
+    const app = await buildApp(mockUser, null);
     const res = await app.inject({
       method: 'PATCH',
       url: '/users/me/password',
       payload: { currentPassword: 'correctpassword', newPassword: 'Xk9$mQ2vLp8#nR4wZ' },
     });
 
-    expect(res.statusCode).toBe(200);
-    const personne = { sessionId: null, sessionToken: null };
-    expect(mockGetUserSessions).toHaveBeenCalledWith(USER_ID, personne);
-    expect(mockInvalidateAllSessions).toHaveBeenCalledWith(USER_ID, personne, 'password_changed');
-    expect(mockDisconnectSession).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId: 'session-only', userId: USER_ID })
-    );
+    expect(res.statusCode).toBe(401);
+    expect(mockInvalidateAllSessions).not.toHaveBeenCalled();
+    expect(mockDisconnectSession).not.toHaveBeenCalled();
 
     await app.close();
   });
@@ -164,7 +163,7 @@ describe('PATCH /users/me/password — session revocation (#6435)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(mockInvalidateAllSessions).toHaveBeenCalledWith(
-      USER_ID, { sessionId: null, sessionToken: CURRENT_TOKEN }, 'password_changed'
+      USER_ID, { sessionId: SEASONED_SID, sessionToken: CURRENT_TOKEN }, 'password_changed'
     );
     expect(mockDisconnectSession.mock.calls.map((call: any[]) => call[0].sessionId)).toEqual(['session-intruder']);
 
@@ -177,11 +176,11 @@ describe('PATCH /users/me/password — session revocation (#6435)', () => {
     mockInvalidateAllSessions.mockClear();
     mockDisconnectSession.mockClear();
     mockGetUserSessions.mockResolvedValueOnce([
-      { id: 'sid-current', isCurrentSession: true },
+      { id: SEASONED_SID, isCurrentSession: true },
       { id: 'session-other', isCurrentSession: false },
     ]);
 
-    const app = await buildApp(mockUser, 'sid-current');
+    const app = await buildApp(mockUser, SEASONED_SID);
     const res = await app.inject({
       method: 'PATCH',
       url: '/users/me/password',
@@ -189,7 +188,7 @@ describe('PATCH /users/me/password — session revocation (#6435)', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const parSid = { sessionId: 'sid-current', sessionToken: null };
+    const parSid = { sessionId: SEASONED_SID, sessionToken: null };
     expect(mockGetUserSessions).toHaveBeenCalledWith(USER_ID, parSid);
     expect(mockInvalidateAllSessions).toHaveBeenCalledWith(USER_ID, parSid, 'password_changed');
     expect(mockDisconnectSession.mock.calls.map((call: any[]) => call[0].sessionId)).toEqual(['session-other']);

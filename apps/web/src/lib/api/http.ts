@@ -108,6 +108,13 @@ export type ApiFailure = {
    */
   readonly withoutDeviceUserIds?: readonly string[];
   /**
+   * LES MÉDIAS BALAYÉS d'un `400 MEDIA_NOT_CLAIMED` (#13422), posés à la racine
+   * par `POST /posts` (`routes/posts/core.ts`) : des médias pré-téléversés que
+   * la passerelle a retirés après 24 h sans rattachement. Le studio les renvoie
+   * depuis l'appareil. Absents d'une ancienne passerelle, jamais fabriqués.
+   */
+  readonly mediaIds?: readonly string[];
+  /**
    * LA RAISON d'un refus du Jeu (`409 FLAME_PAUSE_NOT_ALLOWED` : `quarterly-limit`, `already-paused`, `no-flame`),
    * étalée à la racine par `sendError` et déclarée par `refusalResponse` (`routes/me/game-shared.ts`). Sans elle,
    * le joueur lit « pas maintenant » sans savoir que son trimestre est déjà pris (#20509).
@@ -196,6 +203,10 @@ export type HttpRequest = {
   /** Transmis à `fetch` : la requête survit au déchargement de la page
    * (`pagehide`), pour un dernier appel qu'on n'attendra pas (#10474). */
   readonly keepalive?: boolean;
+  /** Transmis à `fetch` : `'low'` pour un envoi de fond (télémétrie) qui ne
+   * doit pas disputer le réseau aux requêtes que l'utilisateur attend
+   * (#21151). Un navigateur qui ne la connaît pas l'ignore. */
+  readonly priority?: RequestPriority;
 };
 
 export type HttpTransportOptions = {
@@ -322,8 +333,8 @@ function suggestionsOf(envelope: Record<string, unknown>): readonly string[] {
   return brut.filter((valeur): valeur is string => typeof valeur === 'string');
 }
 
-function withoutDeviceUserIdsOf(envelope: Record<string, unknown>): readonly string[] | undefined {
-  const brut = envelope.withoutDeviceUserIds;
+function rootIdsOf(envelope: Record<string, unknown>, key: 'withoutDeviceUserIds' | 'mediaIds'): readonly string[] | undefined {
+  const brut = envelope[key];
   return Array.isArray(brut) ? brut.filter((valeur): valeur is string => typeof valeur === 'string') : undefined;
 }
 
@@ -433,6 +444,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
         headers,
         ...(signal !== undefined ? { signal } : {}),
         ...(req.keepalive === true ? { keepalive: true } : {}),
+        ...(req.priority !== undefined ? { priority: req.priority } : {}),
         ...(req.body !== undefined ? { body: formBody ?? JSON.stringify(req.body) } : {}),
       });
     } catch (error) {
@@ -493,7 +505,8 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     if (guestEnd !== null) options.onGuestAccessEnded?.(guestEnd);
 
     const field = fieldOf(envelope);
-    const withoutDeviceUserIds = withoutDeviceUserIdsOf(envelope);
+    const withoutDeviceUserIds = rootIdsOf(envelope, 'withoutDeviceUserIds');
+    const mediaIds = rootIdsOf(envelope, 'mediaIds');
     return {
       ok: false,
       status: response.status,
@@ -507,6 +520,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
         : {}),
       ...(envelope.emailOwner !== undefined && envelope.emailOwner !== null ? { emailOwner: envelope.emailOwner } : {}),
       ...(withoutDeviceUserIds === undefined ? {} : { withoutDeviceUserIds }),
+      ...(mediaIds === undefined ? {} : { mediaIds }),
       ...(typeof envelope.reason === 'string' && envelope.reason !== '' ? { reason: envelope.reason } : {}),
     };
   }

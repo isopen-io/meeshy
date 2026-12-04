@@ -16,6 +16,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { removePendingAttachment, replacePendingAttachment, type PendingAttachment } from '@/lib/send/attachments';
 import { withReplyMention, type CommentReplyTarget } from '@/lib/view/comment-reply-target';
+import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import type { CameraEngine } from '@/lib/stories/studio-camera-engine';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
@@ -530,9 +531,10 @@ export function CommentComposer({
           if (mention.onKeyDown(e.nativeEvent)) return;
           /* Entrée ENVOIE, Maj+Entrée saute une ligne — la convention du
              composeur du fil (`composer.tsx`), jamais une seconde. */
-          if (e.key !== 'Enter' || e.shiftKey) return;
+          const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
+          if (enter === 'none') return;
           e.preventDefault();
-          void submit();
+          if (enter === 'submit') void submit();
         }}
         className="max-h-32 min-h-11 flex-1 resize-none rounded-chip px-3 py-2.5 text-body focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{

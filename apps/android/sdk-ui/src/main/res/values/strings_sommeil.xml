@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le sommeil déduit (#18740, TEL-04) : android-only tant que les clés sleep.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="sleep_since_asleep">Asleep since %1$s</string>
+    <string name="sleep_since_awake">Awake since %1$s</string>
+    <string name="sleep_a11y">%1$s: %2$s</string>
+    <string name="sleep_pill_woke">%1$s: woke at %2$s</string>
+    <string name="sleep_pill_woke_someone">Someone Close: woke at %1$s</string>
+    <string name="sleep_share_person">Share my sleep with %1$s</string>
+    <string name="sleep_share_person_scope">Asleep or awake, and since when.</string>
+    <string name="sleep_share_person_needs_consent">Turn on Share my sleep in your profile first.</string>
+    <string name="sleep_consent_title">Share my sleep</string>
+    <string name="sleep_consent_what">Asleep or awake, and since when, inferred from night charging.</string>
+    <string name="sleep_consent_who">Only the Close and Blood you open it to, one by one.</string>
+    <string name="sleep_consent_withdraw">Turn it off here: it stops right away.</string>
+    <string name="sleep_consent_minor">Not available under 15.</string>
+    <string name="sleep_consent_stale">The text changed. Read it again, then turn it on.</string>
+    <string name="sleep_consent_failed">Couldn\'t save. Try again.</string>
+    <string name="sleep_correct_asleep">I\'m asleep</string>
+    <string name="sleep_correct_awake">I\'m awake</string>
+    <string name="sleep_correct_failed">Couldn\'t send. Try again.</string>
+</resources>

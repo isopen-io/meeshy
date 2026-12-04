@@ -95,6 +95,11 @@ nonisolated enum ProfileLinksCopy {
         let format = String(localized: "profile.links.created.active", defaultValue: "Actifs : %@", bundle: .main)
         return String(format: format, count.formatted())
     }
+    /// « Voir tous mes liens (148) » : la porte de l'aperçu de ma fiche vers « Mes liens » (#21396).
+    static func seeAllLinks(_ count: Int) -> String {
+        let format = String(localized: "profile.links.created.seeAll", defaultValue: "Voir tous mes liens (%@)", bundle: .main)
+        return String(format: format, count.formatted())
+    }
     static var filterLabel: String {
         String(localized: "profile.links.filter", defaultValue: "Filtrer par famille", bundle: .main)
     }

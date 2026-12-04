@@ -208,9 +208,12 @@ function makeAttachmentService() {
 
 function makeReadStatusService() {
   return {
-    getUnreadCountsForParticipants: jest.fn() as jest.Mock<any>,
+    // #20825 — un `jest.fn()` NU rend `undefined` : le fan-out LÈVE, son `catch`
+    // absorbe, et le témoin cesse en silence de traverser l'éventail.
+    measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true })) as jest.Mock<any>,
     markMessagesAsReceived: jest.fn() as jest.Mock<any>,
     getLatestMessageSummary: jest.fn() as jest.Mock<any>,
+    getConversationReadStatuses: jest.fn(async (_c: string, ids: string[]) => new Map(ids.map((id) => [id, { totalMembers: 2, receivedCount: 1, readCount: 0, readByAllAt: null }]))) as jest.Mock<any>,
   };
 }
 
@@ -301,6 +304,7 @@ describe('MessageHandler', () => {
     mockBuildPostReplyTo.mockReturnValue({ id: 'post-1' });
 
     deps = makeDeps();
+    (deps.privacyPreferencesService.shouldShowReadReceipts as jest.Mock<any>).mockResolvedValue(true);
     handler = new MessageHandler(deps);
     socket = makeSocket();
     callback = jest.fn();
@@ -343,7 +347,7 @@ describe('MessageHandler', () => {
       // broadcastNewMessage internals
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
     });
 
     it('calls callback with error on schema validation failure', async () => {
@@ -692,7 +696,7 @@ describe('MessageHandler', () => {
       });
       (agentDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (agentDeps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (agentDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (agentDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       const agentHandler = new MessageHandler(agentDeps);
 
@@ -725,7 +729,7 @@ describe('MessageHandler', () => {
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
     });
 
     it('returns error on schema validation failure', async () => {
@@ -976,7 +980,7 @@ describe('MessageHandler', () => {
     beforeEach(() => {
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue({ translations: [] });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([{ userId: USER_ID }]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (deps.privacyPreferencesService.shouldShowReadReceipts as jest.Mock<any>).mockResolvedValue(false);
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(new Map());
     });
@@ -1194,7 +1198,7 @@ describe('MessageHandler', () => {
       deps.socketToUser.set('socket-1', USER_ID);
       deps.connectedUsers.set(USER_ID, makeSocketUser());
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = makeMessage();
       await handler.broadcastNewMessage(msg as any, VALID_CONV_ID, socket);
@@ -1273,7 +1277,7 @@ describe('MessageHandler', () => {
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
     });
 
     it('does not block non-DM conversation type', async () => {
@@ -1359,7 +1363,7 @@ describe('MessageHandler', () => {
       mockValidateSocketEvent.mockReturnValue({ success: true, data: makeValidSendData() });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
     });
 
     it('uses participantId from socket user for anonymous users', async () => {
@@ -1395,9 +1399,9 @@ describe('MessageHandler', () => {
   // ── _updateUnreadCounts error swallowing ──────────────────────────────────
 
   describe('_updateUnreadCounts error handling (via broadcastNewMessage)', () => {
-    it('swallows errors from getUnreadCountsForParticipants', async () => {
+    it('swallows errors from measureUnreadCountsForParticipants', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([{ id: PARTICIPANT_ID, userId: USER_ID, joinedAt: new Date() }]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockRejectedValue(new Error('Redis down'));
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockRejectedValue(new Error('Redis down'));
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(new Map());
 
       const msg = {
@@ -1418,7 +1422,7 @@ describe('MessageHandler', () => {
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
     });
 
     it('handles response.success=false in callback', async () => {
@@ -1455,7 +1459,7 @@ describe('MessageHandler', () => {
   describe('_parseTranslations (via broadcastNewMessage)', () => {
     it('handles translations already in array form', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
         content: 'hi', originalLanguage: 'fr', messageType: 'text',
@@ -1472,7 +1476,7 @@ describe('MessageHandler', () => {
 
     it('handles translations in object form (lang → data)', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
         content: 'hi', originalLanguage: 'fr', messageType: 'text',
@@ -1490,7 +1494,7 @@ describe('MessageHandler', () => {
     it('handles null translations (fetches from DB)', async () => {
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue({ translations: [] });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
         content: 'hi', originalLanguage: 'fr', messageType: 'text',
@@ -1547,7 +1551,7 @@ describe('MessageHandler', () => {
 
     beforeEach(() => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
     });
 
     it('sérialise une carte Mongo en entrées `id`/`messageId`/`translatedContent` — la forme que le SDK iOS exige', async () => {
@@ -1622,7 +1626,7 @@ describe('MessageHandler', () => {
       for (const translations of [{}, null, 'not-an-object']) {
         jest.clearAllMocks();
         (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-        (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+        (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
         (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue({ translations: null });
 
         await handler.broadcastNewMessage(makeMongoTranslated({ translations }) as any, VALID_CONV_ID, socket);
@@ -1637,7 +1641,7 @@ describe('MessageHandler', () => {
   describe('_buildMessagePayload', () => {
     it('builds encrypted payload when isEncrypted + e2ee mode', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const msg = {
         id: 'msg-e2ee', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
         content: null, originalLanguage: 'fr', messageType: 'text',
@@ -1656,7 +1660,7 @@ describe('MessageHandler', () => {
 
     it('serializes attachments through serializeAttachmentForSocket', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const msg = {
         id: 'msg-att', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
         content: 'with att', originalLanguage: 'fr', messageType: 'text',
@@ -1704,7 +1708,7 @@ describe('MessageHandler', () => {
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await handler.handleMessageSendWithAttachments(socket, data as any, callback);
     }
@@ -1718,7 +1722,7 @@ describe('MessageHandler', () => {
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await handler.handleMessageSend(socket, makeValidSendData(), callback);
 
@@ -1754,7 +1758,7 @@ describe('MessageHandler', () => {
         if (callCount === 1) return Promise.reject(new Error('DB down'));
         return Promise.resolve([]);
       });
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -1785,12 +1789,11 @@ describe('MessageHandler', () => {
         .mockResolvedValueOnce([{ userId: recipient.userId }, { userId: USER_ID }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId, joinedAt: new Date() }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId }]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(
         new Map([[recipient.userId, { showReadReceipts: true }]])
       );
       (deps.readStatusService.markMessagesAsReceived as jest.Mock<any>).mockResolvedValue(undefined);
-      (deps.readStatusService.getLatestMessageSummary as jest.Mock<any>).mockResolvedValue({ deliveredCount: 1, readCount: 0 });
 
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -1806,7 +1809,7 @@ describe('MessageHandler', () => {
       expect(deps.readStatusService.markMessagesAsReceived).toHaveBeenCalledWith(
         recipient.id, VALID_CONV_ID, 'msg-1'
       );
-      expect(deps.readStatusService.getLatestMessageSummary).toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).toHaveBeenCalledWith(VALID_CONV_ID, ['msg-1'], null);
     });
 
     it('does not emit read-status when markMessagesAsReceived all rejected', async () => {
@@ -1815,7 +1818,7 @@ describe('MessageHandler', () => {
         .mockResolvedValueOnce([{ userId: USER_ID }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId, joinedAt: new Date() }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId }]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(
         new Map([[recipient.userId, { showReadReceipts: true }]])
       );
@@ -1831,7 +1834,7 @@ describe('MessageHandler', () => {
       await new Promise(resolve => setImmediate(resolve));
       await new Promise(resolve => setImmediate(resolve));
 
-      expect(deps.readStatusService.getLatestMessageSummary).not.toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).not.toHaveBeenCalled();
     });
 
     it('records the delivery of an opt-out recipient — the preference tells what is BROADCAST, not what is WRITTEN', async () => {
@@ -1840,7 +1843,7 @@ describe('MessageHandler', () => {
         .mockResolvedValueOnce([{ userId: USER_ID }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId, joinedAt: new Date() }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId }]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(
         new Map([[recipient.userId, { showReadReceipts: false }]])
       );
@@ -1867,7 +1870,7 @@ describe('MessageHandler', () => {
         .mockResolvedValueOnce([{ userId: USER_ID }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId, joinedAt: new Date() }])
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId }]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(
         new Map([[recipient.userId, { showReadReceipts: false }]])
       );
@@ -1883,7 +1886,7 @@ describe('MessageHandler', () => {
       await new Promise(resolve => setImmediate(resolve));
       await new Promise(resolve => setImmediate(resolve));
 
-      expect(deps.readStatusService.getLatestMessageSummary).not.toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).not.toHaveBeenCalled();
     });
 
     it('names an acker who SHARES receipts when an opt-out sits first in the list', async () => {
@@ -1898,7 +1901,7 @@ describe('MessageHandler', () => {
         .mockResolvedValueOnce([{ userId: USER_ID }])
         .mockResolvedValueOnce(rows.map(r => ({ ...r, joinedAt: new Date() })))
         .mockResolvedValueOnce(rows);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(
         new Map<string, { showReadReceipts: boolean }>([
           [optOut.userId, { showReadReceipts: false }],
@@ -1906,7 +1909,6 @@ describe('MessageHandler', () => {
         ])
       );
       (deps.readStatusService.markMessagesAsReceived as jest.Mock<any>).mockResolvedValue(undefined);
-      (deps.readStatusService.getLatestMessageSummary as jest.Mock<any>).mockResolvedValue({ deliveredCount: 2, readCount: 0 });
 
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -1936,7 +1938,7 @@ describe('MessageHandler', () => {
 
     it('does not auto-deliver when no senderId on message', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-nosender', conversationId: VALID_CONV_ID, senderId: null,
@@ -1968,7 +1970,7 @@ describe('MessageHandler', () => {
       });
       (agentDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (agentDeps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (agentDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (agentDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       // Delegates to the canonical resolveUsernamesToIds (SSOT). Case-insensitive
       // resolution against case-preserved usernames is asserted in that helper's
       // own unmocked unit test (MentionService.test.ts); here we assert the
@@ -2000,7 +2002,7 @@ describe('MessageHandler', () => {
       });
       (agentDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (agentDeps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (agentDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (agentDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       mockResolveUsernamesToIds.mockRejectedValue(new Error('DB error'));
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       const agentHandler = new MessageHandler(agentDeps);
@@ -2025,7 +2027,7 @@ describe('MessageHandler', () => {
       (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({ id: VALID_CONV_ID, identifier: 'my-channel' });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-norm', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2046,7 +2048,7 @@ describe('MessageHandler', () => {
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       deps.connectedUsers.set('user-x', makeSocketUser({ id: 'user-x', userId: 'user-x' }));
 
       const msg = {
@@ -2078,7 +2080,7 @@ describe('MessageHandler', () => {
       localDeps.socketToUser.set('socket-x', 'other-user');
       localDeps.connectedUsers.set(USER_ID, makeSocketUser());
       (localDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (localDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (localDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const h = new MessageHandler(localDeps);
 
       const msg = {
@@ -2101,7 +2103,7 @@ describe('MessageHandler', () => {
         .mockResolvedValueOnce([{ userId: USER_ID }]) // conversation:updated
         .mockResolvedValueOnce([{ id: recipient.id, userId: recipient.userId, joinedAt: new Date() }]) // _updateUnreadCounts
         .mockRejectedValueOnce(new Error('auto-deliver DB fail')); // _autoDeliverToOnlineRecipients
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-autofail', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2132,7 +2134,7 @@ describe('MessageHandler', () => {
       localDeps.socketToUser.set('socket-1', USER_ID);
       localDeps.connectedUsers.set(USER_ID, makeSocketUser());
       (localDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (localDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (localDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       return { handler: new MessageHandler(localDeps), io };
     }
 
@@ -2272,7 +2274,7 @@ describe('MessageHandler', () => {
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await handler.handleMessageSend(socket, makeValidSendData(), callback);
 
@@ -2297,7 +2299,7 @@ describe('MessageHandler', () => {
       });
       (d.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (d.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (d.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       return { agentClient, handler: new MessageHandler(d) };
     }
@@ -2343,7 +2345,7 @@ describe('MessageHandler', () => {
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await handler.handleMessageSendWithAttachments(socket, data as any, callback);
 
@@ -2365,7 +2367,7 @@ describe('MessageHandler', () => {
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await handler.handleMessageSend(socket, makeValidSendData(), callback);
 
@@ -2415,7 +2417,7 @@ describe('MessageHandler', () => {
       });
       (agentDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (agentDeps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (agentDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (agentDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (agentDeps.attachmentService.getAttachment as jest.Mock<any>).mockResolvedValue({ id: 'a1b2c3d4e5f6a1b2c3d4e5f0', uploadedBy: USER_ID });
 
       const h = new MessageHandler(agentDeps);
@@ -2435,7 +2437,7 @@ describe('MessageHandler', () => {
     it('builds payload with empty translations when DB fetch rejects', async () => {
       (deps.prisma.message.findUnique as jest.Mock<any>).mockRejectedValue(new Error('DB fail'));
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-trrj', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2461,7 +2463,7 @@ describe('MessageHandler', () => {
         id: 'src-conv-id', title: 'Source Chat', identifier: 'source', type: 'group', avatar: null,
       });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-fwdcv', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2489,7 +2491,7 @@ describe('MessageHandler', () => {
       localDeps.socketToUser.set('socket-1', USER_ID);
       localDeps.connectedUsers.set(USER_ID, makeSocketUser());
       (localDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (localDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (localDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-empty', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2529,7 +2531,7 @@ describe('MessageHandler', () => {
       localDeps.socketToUser.set('s1', 'other-local-user');
       localDeps.connectedUsers.set(USER_ID, makeSocketUser());
       (localDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (localDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (localDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const h = new MessageHandler(localDeps);
 
       const msg = {
@@ -2571,7 +2573,7 @@ describe('MessageHandler', () => {
           { id: 'part-registered', userId: USER_ID, joinedAt: new Date() },
         ]) // conversation:updated: one accountless
         .mockResolvedValue([]); // _updateUnreadCounts + _autoDeliver
-      (localDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (localDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const h = new MessageHandler(localDeps);
 
       const msg = {
@@ -2606,7 +2608,7 @@ describe('MessageHandler', () => {
       (localDeps.prisma.participant.findMany as jest.Mock<any>)
         .mockResolvedValueOnce([{ id: 'part-registered', userId: USER_ID, joinedAt: new Date() }])
         .mockResolvedValue([]);
-      (localDeps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (localDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       const h = new MessageHandler(localDeps);
 
       const msg = {
@@ -2636,12 +2638,11 @@ describe('MessageHandler', () => {
           { id: 'part-null-ad', userId: null },
           { id: 'part-real', userId: recipientUid },
         ]); // _autoDeliverToOnlineRecipients
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       (deps.privacyPreferencesService.getPreferencesForUsers as jest.Mock<any>).mockResolvedValue(
         new Map([[recipientUid, { showReadReceipts: true }]])
       );
       (deps.readStatusService.markMessagesAsReceived as jest.Mock<any>).mockResolvedValue(undefined);
-      (deps.readStatusService.getLatestMessageSummary as jest.Mock<any>).mockResolvedValue({ deliveredCount: 1, readCount: 0 });
 
       const msg = {
         id: 'msg-ad-nulluid', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2654,7 +2655,7 @@ describe('MessageHandler', () => {
       await new Promise(resolve => setImmediate(resolve));
 
       expect(deps.readStatusService.markMessagesAsReceived).toHaveBeenCalledTimes(1);
-      expect(deps.readStatusService.getLatestMessageSummary).toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).toHaveBeenCalledWith(VALID_CONV_ID, ['msg-ad-nulluid'], null);
     });
   });
 
@@ -2663,7 +2664,7 @@ describe('MessageHandler', () => {
   describe('_parseTranslations — null data entry (line 890 false branch)', () => {
     it('spreads empty object when translation value is null', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-nulltrans', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2681,7 +2682,7 @@ describe('MessageHandler', () => {
   describe('_buildMessagePayload — encryptedPayload inner ternary (line 957)', () => {
     it('spreads empty object when encryptionMetadata is null (inner ?? false branch)', async () => {
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       const msg = {
         id: 'msg-nullmeta', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2704,8 +2705,8 @@ describe('MessageHandler', () => {
       (deps.prisma.participant.findMany as jest.Mock<any>)
         .mockResolvedValueOnce([{ id: partId, userId: null, joinedAt: new Date() }]) // sharedParticipants (single query for CONVERSATION_UPDATED + _updateUnreadCounts)
         .mockResolvedValue([]); // _autoDeliver
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(
-        new Map([[partId, 2]])
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(
+        { counts: new Map([[partId, 2]]), complete: true }
       );
 
       const msg = {
@@ -2751,7 +2752,7 @@ describe('MessageHandler', () => {
           { id: offlinePartId, userId: offlineUserId, joinedAt: new Date() },
         ]) // sharedParticipants (CONVERSATION_UPDATED + _updateUnreadCounts)
         .mockResolvedValue([]); // _autoDeliverToOnlineRecipients
-      (d.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await h.broadcastNewMessage(makeMsg() as any, VALID_CONV_ID, socket);
 
@@ -2778,7 +2779,7 @@ describe('MessageHandler', () => {
           { id: onlinePartId, userId: onlineUserId, joinedAt: new Date() },
         ])
         .mockResolvedValue([]);
-      (d.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await h.broadcastNewMessage(makeMsg() as any, VALID_CONV_ID, socket);
 
@@ -2792,7 +2793,7 @@ describe('MessageHandler', () => {
           { id: offlinePartId, userId: offlineUserId, joinedAt: new Date() },
         ])
         .mockResolvedValue([]);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await expect(handler.broadcastNewMessage(makeMsg() as any, VALID_CONV_ID, socket)).resolves.toBeUndefined();
     });
@@ -2811,7 +2812,7 @@ describe('MessageHandler', () => {
           { id: anonPartId, userId: null, joinedAt: new Date() },
         ])
         .mockResolvedValue([]);
-      (d.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await h.broadcastNewMessage(makeMsg() as any, VALID_CONV_ID, socket);
 
@@ -2841,7 +2842,7 @@ describe('MessageHandler', () => {
           { id: anonPartId, userId: null, joinedAt: new Date() },
         ])
         .mockResolvedValue([]);
-      (d.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
 
       await h.broadcastNewMessage(makeMsg() as any, VALID_CONV_ID, socket);
 
@@ -2867,7 +2868,7 @@ describe('MessageHandler', () => {
       });
       (d.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (d.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (d.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       const h = new MessageHandler(d);
 
@@ -2887,7 +2888,7 @@ describe('MessageHandler', () => {
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
       (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(new Map());
+      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
     });
 
     it('passes createdAt string directly when not a Date instance (line 1144 false branch)', async () => {

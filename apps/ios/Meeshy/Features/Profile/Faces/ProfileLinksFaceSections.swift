@@ -82,9 +82,15 @@ struct ProfileAddressesRail: View {
 /// « Liens créés » (planche `Moi-Liens`) : l'en-tête et le compte des liens actifs, les filtres par famille (K04), puis
 /// un billet de rangée (K30) par lien, avec son chiffre — arrivées sur un plafond, clics, membres, filleuls —, sa jauge
 /// quand il est plafonné (K42) et son échéance. Copier se fait du billet ; toucher le billet ouvre son détail.
+///
+/// Sur ma fiche, un APERÇU (`previewLimit`, #21396) : les premiers billets du filtre, puis « Voir tous mes liens » qui
+/// pousse « Mes liens ». Là, sans limite, la liste entière vit dans une `LazyVStack` : des centaines de billets ne se
+/// construisent qu'au fil du défilement.
 struct ProfileCreatedLinks: View {
     @ObservedObject var model: ProfileLinksFaceModel
     let accent: Color
+    /// Combien de billets avant « Voir tous mes liens » ; `nil` : tous.
+    var previewLimit: Int?
     let onOpen: (Route) -> Void
     let onCreate: () -> Void
 
@@ -130,13 +136,34 @@ struct ProfileCreatedLinks: View {
         case .ready where model.summary.tickets.isEmpty:
             firstLink
         case .ready:
+            let visible = model.visibleTickets
+            let preview = ProfileCreatedLinksPreview.cut(serving: model.summary.serving(visible),
+                                                         stopped: model.summary.stopped(visible), limit: previewLimit)
             filters
-            tickets(model.summary.serving(model.visibleTickets))
-            stoppedSection(model.summary.stopped(model.visibleTickets))
+            tickets(preview.serving)
+            stoppedSection(preview.stopped, total: preview.stoppedTotal)
+            if preview.hiddenCount > 0 { seeAll(total: model.summary.tickets.count) }
         }
     }
 
+    /// « Voir tous mes liens (N) » : la page dédiée, avec la liste entière et ses filtres.
+    private func seeAll(total: Int) -> some View {
+        MeeshyButton(ProfileLinksCopy.seeAllLinks(total), systemImage: "list.bullet", kind: .outline, size: .s36,
+                     width: .fill, tint: accent, action: { onOpen(.links) })
+            .padding(.top, MeeshySpacing.xs)
+            .accessibilityIdentifier("profile.links.created.seeAll")
+    }
+
+    @ViewBuilder
     private func tickets(_ tickets: [LinksFaceTicket]) -> some View {
+        if previewLimit == nil {
+            LazyVStack(alignment: .leading, spacing: MeeshySpacing.md) { ticketRows(tickets) }
+        } else {
+            ticketRows(tickets)
+        }
+    }
+
+    private func ticketRows(_ tickets: [LinksFaceTicket]) -> some View {
         ForEach(tickets) { ticket in
             ProfileCreatedLinkTicket(ticket: ticket, accent: accent, locale: locale,
                                      destination: destination(of: ticket), onOpen: onOpen,
@@ -158,9 +185,9 @@ struct ProfileCreatedLinks: View {
     /// « À l'arrêt » (planche `Etat-Erreur` vue 4) : les liens pleins, en pause ou expirés passent sous ceux qui servent,
     /// sous leur propre en-tête et leur compte.
     @ViewBuilder
-    private func stoppedSection(_ stopped: [LinksFaceTicket]) -> some View {
+    private func stoppedSection(_ stopped: [LinksFaceTicket], total: Int) -> some View {
         if !stopped.isEmpty {
-            MeeshySectionHeader(title: ProfileLinksCopy.stoppedTitle, count: stopped.count, form: .overline)
+            MeeshySectionHeader(title: ProfileLinksCopy.stoppedTitle, count: total, form: .overline)
                 .padding(.top, MeeshySpacing.sm)
                 .accessibilityIdentifier("profile.links.stopped")
             tickets(stopped)
@@ -239,5 +266,31 @@ struct ProfileCreatedLinks: View {
         case .referral:
             return .route(.affiliate)
         }
+    }
+}
+
+// MARK: - L'aperçu de mes liens créés
+
+/// Ce que « Liens créés » montre (#21396) : sur ma fiche, les `limit` premiers billets — ceux qui servent d'abord,
+/// puis ceux à l'arrêt — et le compte de ce qui attend sur « Mes liens » ; sans limite, tout.
+nonisolated struct ProfileCreatedLinksPreview: Equatable {
+    /// Sur ma fiche : trois billets, puis la porte vers la page dédiée.
+    static let profileLimit = 3
+
+    let serving: [LinksFaceTicket]
+    let stopped: [LinksFaceTicket]
+    /// Tous les liens à l'arrêt du filtre, montrés ou non : le compte de leur en-tête.
+    let stoppedTotal: Int
+    let total: Int
+
+    var hiddenCount: Int { total - serving.count - stopped.count }
+
+    static func cut(serving: [LinksFaceTicket], stopped: [LinksFaceTicket], limit: Int?) -> ProfileCreatedLinksPreview {
+        let total = serving.count + stopped.count
+        let room = limit.map { max(0, $0) } ?? total
+        let shownServing = Array(serving.prefix(room))
+        let shownStopped = Array(stopped.prefix(room - shownServing.count))
+        return ProfileCreatedLinksPreview(serving: shownServing, stopped: shownStopped, stoppedTotal: stopped.count,
+                                          total: total)
     }
 }

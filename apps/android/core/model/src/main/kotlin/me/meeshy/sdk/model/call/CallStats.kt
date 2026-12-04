@@ -108,10 +108,12 @@ public data class CallStats(
          * - [roundTripTimeMs] (`currentRoundTripTime` ×1000) is read on the SELECTED
          *   pair ([selectedCandidatePair], #19899) — a probing pair listed after it no
          *   longer overwrites the live path's figure. When no pair is elected, or the
-         *   elected one lacks the field, the `candidate-pair` carrying it first in the
+         *   elected one lacks the field or carries an aberrant value (NaN, infinite,
+         *   negative, #20797), the `candidate-pair` carrying a valid one first in the
          *   election order (strongest `priority`, then smallest `id`, #20121) gives it —
-         *   never the report's order. No pair carrying it at all: the peer's
+         *   never the report's order. No pair carrying one at all: the peer's
          *   `remote-inbound-rtp` `roundTripTime`, first in [streamOrder] (#20348, web `readStats`).
+         *   A 0 is a measure and ends the fallback.
          * - [availableOutgoingBitrateBps] (`availableOutgoingBitrate`, truncated) is read
          *   ONLY on the selected pair, with no fallback (#20284, web `readStats`): a pair
          *   that carries no traffic holds a weak or stale estimate, and the video tier
@@ -124,7 +126,9 @@ public data class CallStats(
          * - `outbound-rtp` sums [outboundPacketsSent] and [bandwidth] (`bytesSent`).
          * - the codec shown is the first `inbound-rtp` in [streamOrder] whose non-empty
          *   [RawEntry.codecId] resolves to a `codec` entry's `mimeType`
-         *   (`"audio/opus"` → `"opus"`, #20221); none resolves → `null`.
+         *   (`"audio/opus"` → `"opus"`, #20221); none resolves (muted peer, one-way stream) →
+         *   the SENT codec, the first `outbound-rtp` of the same order (#20280, web
+         *   `receivedCodecMime`); still none → `null`.
          *
          * An empty list yields the all-zero snapshot. Missing numeric fields default
          * to `0`, and an aberrant one (NaN, infinite, negative) reads as unmeasured
@@ -170,13 +174,33 @@ public data class CallStats(
         private fun streamOrder(entries: List<RawEntry>): List<RawEntry> =
             entries.sortedWith(compareBy<RawEntry> { it.kind == "video" }.thenBy { it.id })
 
+        /**
+         * #20221, #20280 — le `mimeType` de la première entrée [type] de [streamOrder] dont le `codecId`
+         * non vide se résout dans [mimes] ; `null` sinon (web `receivedCodecMime`).
+         */
+        private fun streamCodecMime(type: String, entries: List<RawEntry>, mimes: Map<String, String>): String? =
+            streamOrder(entries.filter { it.type == type && !it.codecId.isNullOrEmpty() })
+                .firstNotNullOfOrNull { mimes[it.codecId] }
+
+        /** #20829 — le nom de codec d'un `mimeType` : le segment qui suit le premier `/`, sinon `null` (web `subtype`, iOS `codecName(fromMime:)`). */
+        internal fun codecName(mime: String): String? = mime.substringAfter('/', "").substringBefore('/').ifEmpty { null }
+
+        /** #20348, #20797 — une mesure n'est retenue que finie et `>= 0` ; un 0 est une mesure. */
+        private fun Double.isValidMeasure(): Boolean = isFinite() && this >= 0.0
+
+        /**
+         * #20797 — une mesure de paire, lue sur la paire élue ; absente d'elle ou aberrante (NaN, infinie,
+         * négative), sur la première paire de [electionOrder] qui en porte une valide ; `null` sinon, et
+         * l'appelant passe au repli. Jamais pour `availableOutgoingBitrate` (#20284).
+         */
         private fun pairMeasure(key: String, elected: RawEntry?, entries: List<RawEntry>): Double? =
-            elected?.values?.get(key) ?: electionOrder(entries).firstNotNullOfOrNull { it.values[key] }
+            (listOfNotNull(elected) + electionOrder(entries))
+                .firstNotNullOfOrNull { entry -> entry.values[key]?.takeIf { it.isValidMeasure() } }
 
         /** #20348 — le `roundTripTime` (s) du pair : le premier `remote-inbound-rtp` de [streamOrder] qui en porte un fini et `>= 0` (web `remoteRoundTripTime`). */
         private fun remoteRoundTripTime(entries: List<RawEntry>): Double? =
             streamOrder(entries.filter { it.type == "remote-inbound-rtp" })
-                .firstNotNullOfOrNull { entry -> entry.values["roundTripTime"]?.takeIf { it.isFinite() && it >= 0.0 } }
+                .firstNotNullOfOrNull { entry -> entry.values["roundTripTime"]?.takeIf { it.isValidMeasure() } }
 
         public fun reduce(entries: List<RawEntry>): CallStats {
             var packetsLost = 0
@@ -225,9 +249,9 @@ public data class CallStats(
                 }
             }
 
-            val resolvedCodec: String? = streamOrder(entries.filter { it.type == "inbound-rtp" && !it.codecId.isNullOrEmpty() })
-                .firstNotNullOfOrNull { codecMime[it.codecId] }
-                ?.let { mime -> mime.split("/").filter(String::isNotEmpty).lastOrNull() ?: mime }
+            val resolvedCodec: String? = (streamCodecMime("inbound-rtp", entries, codecMime)
+                ?: streamCodecMime("outbound-rtp", entries, codecMime))
+                ?.let(::codecName)
 
             val jitterMs =
                 if (audioJitterCount > 0) CallStatValue.measured((audioJitterSum / audioJitterCount) * 1000) else 0.0

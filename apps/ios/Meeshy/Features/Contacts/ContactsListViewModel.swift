@@ -44,7 +44,8 @@ final class ContactsListViewModel: ObservableObject {
             let query = searchQuery.lowercased()
             result = result.filter {
                 $0.username.lowercased().contains(query) ||
-                $0.name.lowercased().contains(query)
+                $0.name.lowercased().contains(query) ||
+                $0.shownName.lowercased().contains(query)
             }
         }
 
@@ -215,6 +216,36 @@ final class ContactsListViewModel: ObservableObject {
                 loadState = .error("Erreur lors du chargement")
             }
         }
+    }
+
+    // MARK: - Nom personnel
+
+    /// Renomme un ami pour le lecteur seul (#21418). Une saisie vide, ou égale à son nom de
+    /// profil, vide le nom personnel : la ligne suit de nouveau le profil.
+    /// La ligne change tout de suite ; le réseau confirme, ou elle revient à ce qu'elle était.
+    /// - Returns: `false` quand le serveur a refusé et que la ligne est revenue en arrière.
+    @discardableResult
+    func renameFriend(userId: String, to input: String) async -> Bool {
+        guard let friend = friends.first(where: { $0.id == userId }) else { return true }
+        let previous = friend.contactName
+        let requested: String? = ContactDisplayName.normalized(input).flatMap { $0 == friend.name ? nil : $0 }
+        guard requested != ContactDisplayName.normalized(previous ?? "") else { return true }
+
+        applyContactName(requested, to: userId)
+        do {
+            let served = try await friendService.setContactName(userId: userId, name: requested)
+            if served != requested { applyContactName(served, to: userId) }
+            return true
+        } catch {
+            applyContactName(previous, to: userId)
+            return false
+        }
+    }
+
+    private func applyContactName(_ name: String?, to userId: String) {
+        guard let index = friends.firstIndex(where: { $0.id == userId }) else { return }
+        friends[index] = friends[index].withContactName(name)
+        persistFriends()
     }
 
     // MARK: - Actions

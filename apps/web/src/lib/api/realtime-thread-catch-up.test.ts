@@ -8,6 +8,7 @@ import { liveQueryClient } from '@/test-support/live-query-client';
 import { localMessage, threadOf, threadPages } from '@/test-support/thread-cache';
 
 import { messagesQueryKey } from './messages';
+import { createNotificationLiveHandlers } from './notifications-live';
 import type { MessagesPage } from './messages-pages';
 import { applyMessageNew, applyMessageTranslation } from './realtime-apply';
 import { catchUpThreadMessage } from './realtime-thread-catch-up';
@@ -131,6 +132,28 @@ describe('#9291 — catchUpThreadMessage : un signal personnel qui nomme un mess
     await settle(client);
 
     expect(server.calls).toBe(before);
+    unsubscribe();
+  });
+
+  test('une messagerie d’appel manqué (#21239) est une arrivée de message : sa notification relit le fil', async () => {
+    const client = liveQueryClient();
+    const served = { messages: [older] as readonly Message[] };
+    const server = { calls: 0, respond: (): Promise<MessagesPage> => Promise.resolve(pageOf(served.messages)) };
+    const { unsubscribe } = openThread(client, server);
+    await settle(client);
+
+    served.messages = [older, fresh];
+    createNotificationLiveHandlers({ queryClient: client }).onNew({
+      id: 'n-vm',
+      type: 'voicemail',
+      title: 'Message de Awa après un appel manqué',
+      content: 'Message après un appel manqué',
+      context: { conversationId: 'c-a', messageId: 'm-1' },
+      state: { isRead: false, createdAt: '2026-10-04T06:01:00.000Z' },
+    });
+    await settle(client);
+
+    expect(threadOf(client, 'c-a')?.messages.map((m) => m.id)).toEqual(['m-0', 'm-1']);
     unsubscribe();
   });
 

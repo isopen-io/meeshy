@@ -241,14 +241,7 @@ nonisolated enum RiverConversationMapping {
                 layout: geometry.layout,
                 // #8283 — la face du média cité est élue par la règle PARTAGÉE
                 // des autres modes, qui refuse d'abord tout média protégé.
-                replyPreview: message.sealedForDisplay.replyTo.map(QuotedReplyPresentation.displayed).map {
-                    RiverReplyPreview(
-                        authorDisplayName: singleLine($0.authorName),
-                        text: singleLine($0.previewText),
-                        media: RiverQuotedMedia.resolve($0),
-                        capturesBlocked: $0.quotedCapture(quotedMessage: nil).shieldsCapture()
-                    )
-                },
+                replyPreview: message.sealedForDisplay.replyTo.map(QuotedReplyPresentation.displayed).map(replyPreview(of:)),
                 systemNotice: systemNotice(for: message, viewerId: viewerId, timeString: resolvedTime, text: text),
                 groupPosition: positions[bubble.messageId] ?? .solo,
                 // **#5058 — l'attribution d'un transfert, résolue par la
@@ -309,6 +302,19 @@ nonisolated enum RiverConversationMapping {
                 )
             )
         }
+    }
+
+    /// La citation d'une réponse — #8283 : la face du média cité est élue par la règle PARTAGÉE des autres modes,
+    /// qui refuse d'abord tout média protégé ; la carte d'un contenu Meeshy cité aussi, son adresse retirée du texte.
+    @MainActor
+    static func replyPreview(of reference: ReplyReference) -> RiverReplyPreview {
+        RiverReplyPreview(
+            authorDisplayName: singleLine(reference.authorName),
+            text: singleLine(QuotedReplyPresentation.displayedPreviewText(for: reference)),
+            media: RiverQuotedMedia.resolve(reference),
+            capturesBlocked: reference.quotedCapture(quotedMessage: nil).shieldsCapture(),
+            contentCard: QuotedReplyPresentation.contentCard(for: reference)
+        )
     }
 
     /// L'avis, prêt à peindre — non-nil UNIQUEMENT pour un message système.

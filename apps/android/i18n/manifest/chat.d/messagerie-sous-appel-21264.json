@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "androidName": "chat_voicemail_left", "status": "android-only" },
+        { "androidName": "chat_voicemail_left_after_call", "status": "android-only" }
+      ]
+    }
+  }
+}

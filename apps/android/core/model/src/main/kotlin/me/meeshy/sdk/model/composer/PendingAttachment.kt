@@ -1,6 +1,9 @@
 package me.meeshy.sdk.model.composer
 
 import me.meeshy.sdk.model.AttachmentMessageType
+import me.meeshy.sdk.model.AudioKind
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.media.UploadProvenance
 
 /** Famille d'une pièce en attente, dérivée de son type MIME. */
 enum class PendingAttachmentType {
@@ -47,10 +50,20 @@ data class PendingAttachment(
     val mediaStoreId: String? = null,
     /** La pièce sort de la caméra de l'application : déclaré au téléversement et à la publication. */
     val capturedInApp: Boolean = false,
+    /** Comment la pièce est née (#21177) : caméra du fil, photothèque, fichiers, partage ou collage ; `null` = non déclaré. */
+    val origin: ContentOrigin? = null,
+    /** La nature d'un audio (#21179) ; `null` pour toute autre pièce. */
+    val audioKind: AudioKind? = null,
+    /** L'appel qu'une messagerie suit (#21180) ; `null` pour toute autre pièce. */
+    val voicemailCallId: String? = null,
     val phase: PendingAttachmentPhase = PendingAttachmentPhase.Preparing,
 ) {
     val isReady: Boolean get() = phase is PendingAttachmentPhase.Ready
 
     /** Les fichiers de travail que cette pièce possède et qu'il faudra supprimer. */
     val ownedPaths: List<String> get() = listOfNotNull(localPath, thumbnailPath)
+
+    /** Ce que la pièce déclare au téléversement ; une capture vaut `captured` même posée par l'ancien drapeau. */
+    val provenance: UploadProvenance
+        get() = UploadProvenance(origin ?: ContentOrigin.CAPTURED.takeIf { capturedInApp }, audioKind, voicemailCallId)
 }

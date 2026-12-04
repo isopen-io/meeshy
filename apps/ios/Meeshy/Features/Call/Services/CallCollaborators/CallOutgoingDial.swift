@@ -15,6 +15,11 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
     nonisolated deinit {}
 
     private weak var call: CallManager?
+    private let drivingWarning: CallDrivingWarningProviding
+
+    init(drivingWarning: CallDrivingWarningProviding = CallDrivingWarning.shared) {
+        self.drivingWarning = drivingWarning
+    }
 
     func attach(to call: CallManager) {
         self.call = call
@@ -30,6 +35,9 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
     ///
     /// La caméra n'est jamais bloquante : un refus fait simplement composer en
     /// audio (la dégradation aval de `performLocalMediaStart` reste le filet).
+    ///
+    /// « Peut-être au volant » (#18754) passe AVANT le micro : un appel auquel
+    /// on renonce ne demande rien au système.
     @discardableResult
     func requestPermissionsThenStartCall(
         conversationId: String,
@@ -37,6 +45,10 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
         displayName: String,
         isVideo: Bool
     ) async -> Bool {
+        guard await drivingWarning.mayCall(userId: userId, displayName: displayName) else {
+            Logger.calls.info("[CALL] outgoing call withdrawn after the at-the-wheel warning")
+            return false
+        }
         guard await MediaPermissionCoordinator.ensureMicrophone() else {
             Logger.calls.warning("[CALL] outgoing call aborted: microphone permission refused")
             return false

@@ -286,7 +286,12 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 102 : #19205 ajoute `contact-exchange` — le partage sans contact (`POST /api/v1/me/contact-exchange`,
     // `POST /api/v1/contact-exchange/:token/accept`), derrière `CONTACT_EXCHANGE_ENABLED`. Aucun alias,
     // aucune route retirée ni renommée ; le manifeste gagne exactement ses deux routes.
-    expect(ROUTE_TABLE.length).toBe(102);
+    // 103 : #21314 ajoute `directory-suggestions` — les suggestions d'amis du jour (`GET /api/v1/directory/suggestions`,
+    // `POST /api/v1/directory/suggestions/:userId/dismiss`). Aucun alias, aucune route retirée ni renommée ;
+    // le manifeste gagne exactement ses deux routes.
+    // 104 : #21416 ajoute `directory-contact-name` — le nom personnel d'un contact
+    // (`PUT /api/v1/directory/people/:userId/contact-name`). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(104);
   });
 });
 

@@ -11,7 +11,7 @@
 |---|---|
 | **Base de départ** de chaque itération web | `origin/dev` (resync à chaque tour) |
 | **Cible de la PR** | `dev` |
-| Branche de travail de la session courante | `claude/practical-fermat-6d9m0i` |
+| Branche de travail de la session courante | `claude/practical-fermat-hdx5za` |
 
 **Pourquoi `dev` et non `main`.** La directive porteur (CLAUDE.md §🚦) tranche :
 `dev` **est le staging**, et Claude y est autonome sur tout — toute PR vers `dev`
@@ -62,7 +62,45 @@ normal.
 | **95w** | 2026-11-25 | `claude/practical-fermat-o90to9` | → `dev` | ✅ mergé |
 | **96w** | 2026-11-26 | `claude/practical-fermat-h4rohp` | [#20607](https://github.com/isopen-io/meeshy/pull/20607) → `dev` | ✅ mergé |
 | **97w** | 2026-11-27 | `claude/practical-fermat-3gkfko` | [#20648](https://github.com/isopen-io/meeshy/pull/20648) → `dev` | ✅ mergé |
-| **98w** | 2026-11-28 | `claude/practical-fermat-6d9m0i` | [#20793](https://github.com/isopen-io/meeshy/pull/20793) → `dev` | ⏳ ouverte |
+| **98w** | 2026-11-28 | `claude/practical-fermat-6d9m0i` | [#20793](https://github.com/isopen-io/meeshy/pull/20793) → `dev` | ✅ mergé |
+| **99w** | 2026-11-29 | `claude/practical-fermat-gud0kh` | [#20938](https://github.com/isopen-io/meeshy/pull/20938) → `dev` | ✅ mergé |
+| **100w** | 2026-11-30 | `claude/practical-fermat-hdx5za` | [#21111](https://github.com/isopen-io/meeshy/pull/21111) → `dev` | ⏳ ouverte |
+
+**100w** — i18n / typographie de la langue (dim. 5) / cohérence (dim. 6) / parité iOS : **le DERNIER
+pourcentage visible du produit non localisé.** `message-receipts-sheet.tsx` (`PlaybackRow`) peignait
+le % écouté/regardé en littéral `${Math.round(fraction*100)}%` — « 50% » collé — alors que **neuf**
+autres surfaces produit (`language-share-bar`, `call-quality-detail`, `meeshy-meter`,
+`conversation-stats-section`, `fall-view`, `inactivity-view`, `split-handle`,
+`call-network-journal-panel`) passent toutes par `Intl.NumberFormat({ style:'percent' })`. Conséquence :
+« 50% » collé au lieu de « 50 % » (espace fine insécable) en français/allemand, forme occidentale en
+arabe ; seul l'anglais coïncidait. Le % est `aria-hidden` (le progressbar porte la valeur accessible),
+donc seule l'étiquette visible change. Parité iOS : le % est localisé partout (`.percent` FormatStyle,
+`LocalizedNumber.percent`) — SAUF `MessageViewsConsumptionCard.swift:169` (même défaut brut → **défaut
+compagnon iOS** noté pour 101w). Correction : `percent = Math.round(fraction*100)` calculé une fois,
+`aria-valuenow={percent}` (entier nu, contrat ARIA), étiquette = `Intl.NumberFormat(lang,
+{ style:'percent', maximumFractionDigits:0 }).format(percent/100)`. Aucune clé i18n ajoutée (Intl pur).
+Témoin NEUF (axe langue, RED→GREEN) `message-receipts-sheet.test.tsx` « le % suit la langue d'interface »
+(fr ≠ « 50% » et == Intl ; en « N% » inchangé) ; 4 assertions `"${n}%"` existantes migrées via helper
+`localizedPercent`. Gates : `message-receipts-sheet` 18/18 · voisins 42/42 · `tsc` 0 · harmonie #8879 **0**.
+**Écarté, ne pas reproposer** : `compactCount` (propre), `inkOnAccent`/`inkOn` (jumelles délibérées
+provablement équivalentes, documentées, par couche), horloge `Intl.DateTimeFormat` (identique, non
+divergente). Analyse : `docs/analyses/uiux/2026-11-30-iteration-100w.md`.
+
+**99w** — cohérence (dim. 6) / maintenabilité site-unique (dim. 11) / a11y-i18n (dim. 5) / parité iOS :
+le repli d'une pièce vidéo (`VideoFallback`, `components/video-tile.tsx:48`) formatait sa taille
+**inline en Ko-seulement** (`Math.round(fileSize/1024)` + clé `media.size.kb`) — une vidéo de 5 Mo
+affichait « 4883 Ko », une pièce de 500 o « 0 Ko » — alors que le formateur **canonique** cross-client
+`formatPreviewFileSize` (`@meeshy/shared/utils/conversation-preview-strings`) échelonne B/Ko/Mo/Go par
+langue et est **déjà** consommé par `media-download-ask.tsx` (la MÊME pièce → « 4,8 Mo ») et
+`call-detail.ts`. Jumelle divergente → deux tailles pour une même pièce. Correction : `VideoFallback`
+délègue à `formatPreviewFileSize` ; la clé orpheline `media.size.kb` (unique consommateur) retirée des
+7 catalogues (épuration, parité `ShellLabelsCatalogSlice` conservée). Parité iOS : `MediaFormat.bytes`
+(`ByteCountFormatStyle(.file)`) échelonne déjà, aucun chemin Ko-seulement produit. Témoin NEUF (axe
+discriminant Mo) `video-tile.test.tsx` « sans durée, la taille échelonne en Mo » (RED « …4883 Ko » →
+GREEN « 4,8 Mo »). Gates : `video-tile` 18/18 · `interface-catalogs` 56/56 · `i18n-catalog` 12/12
+(49 946 assertions) · `tsc` 0 · harmonie #8879 0. **Famille « poids d'un fichier » soldée côté
+surfaces produit** ; `formatBytes` (admin, Intl locale + TB) laissé conforme. Analyse :
+`docs/analyses/uiux/2026-11-29-iteration-99w.md`.
 
 **98w** — cohérence (dim. 6) / maintenabilité site-unique (dim. 11) / a11y œil↔oreille /
 parité iOS (**FIN de la dette #20606**) : le **minuteur d'enregistrement vocal**
@@ -494,28 +532,56 @@ du code supprimé et ne se rejouent pas.** La routine repart d'une revue fraîch
 l'`apps/web` actuel (Vite + Preact). Toutes sont annotées `CORRIGÉ` et closes pour
 leur époque.
 
-## Prochaine itération : **99w** — revue fraîche de l'`apps/web`
+## Prochaine itération : **101w** — messages d'ERREUR en dur en français (priorité HAUTE)
 
-**Filons SOLDÉS : a11y/i18n `composeMessageLabel` (#20326), harmonie (#8879), ET
-les cinq formateurs `m:ss` (#20605 badge vidéo, #20606 export + composer-tray).**
-99w repart d'une **revue fraîche** de l'`apps/web` actuel (Vite + Preact), dans
-l'esprit de la routine : épuration (dim. 12, « logique épurée »), optimisation
-(performance/fluidité), cohérence de thème/positionnement, accessibilité, i18n
-(texte visible ou lu encore en dur), navigation/gestes. Mesurer contre iOS
-(`apps/ios` + MeeshySDK, **jamais modifiés**) pour la parité, jamais pour reviser iOS.
+**Cible désignée, relevée par une revue fan-out au 100w et plus grave que la typographie d'un % :**
+des **messages d'erreur en dur en français** servis par des écrans entièrement traduits — un
+utilisateur non-francophone lit du français sur un échec de connexion. Lot distinct (clés i18n
+neuves ×7), donc pas fondu dans 100w.
+- `apps/web/src/lib/view/auth-feedback.ts` : « Compte verrouillé — réessayez plus tard. »,
+  « Identifiants invalides. », « Trop de tentatives de connexion… », « Pas de connexion… »,
+  `AUTH_GENERIC_FAILURE_MESSAGE`, `PHONE_OWNERSHIP_CONFLICT_MESSAGE`,
+  `FORGOT_PASSWORD_RATE_LIMITED_MESSAGE`, `MAGIC_LINK_INVALID_MESSAGE` — rendus bruts par
+  `routes/login.tsx:412,495` (pourtant `translate(language,'login.*')` partout) et les flux
+  inscription/mot-de-passe-oublié/lien-magique.
+- `apps/web/src/lib/conversation-new/group.ts` : `GROUP_REFUSAL` (nom/description/participants),
+  `GROUP_CREATION_FAILED`, `GROUP_CREATION_OFFLINE` — rendus bruts par
+  `routes/conversation-new.tsx:303-305,318`.
+- À VÉRIFIER avant de corriger (chemin d'affichage non tracé) : `use-studio-uploads.ts:88`
+  (`'Module de téléversement indisponible'`), `send/send-sheet-run.ts:242,244`.
+- Correction type : router par une CLÉ i18n (×7 langues) au lieu d'une chaîne française ; le code
+  d'erreur choisit la clé, l'écran appelle `translate(language, key)`.
 
-**Méthode confirmée par 96w→98w** : la revue fraîche la plus rentable est la chasse
-aux JUMELLES DIVERGENTES (un concept réimplémenté en N sites qui dérivent). La
-famille `m:ss` est épuisée (tout converge sur `formatMediaTime` / `floorMediaSeconds`,
-socle `lib/view/seek-track.ts`). **Chercher d'autres familles de même forme** avant
-de conclure à une surface propre :
-- autres **formateurs recopiés** (tailles de fichier `o/Ko/Mo`, dates/heures relatives,
-  pourcentages, comptes abrégés `1,2 k`) ;
+**Défaut compagnon iOS à ouvrir en issue** (hors scope web) : `MessageViewsConsumptionCard.swift:169`
+peint le pourcentage en `%` brut, comme le faisait `message-receipts-sheet` avant 100w.
+
+**Filons SOLDÉS : a11y/i18n `composeMessageLabel` (#20326), harmonie (#8879),
+les cinq formateurs `m:ss` (#20605, #20606), la famille « poids d'un fichier »
+côté surfaces produit (#20935), ET le dernier pourcentage visible non localisé
+(100w — `message-receipts-sheet`).**
+Au-delà de la cible 101w ci-dessus, poursuivre la **revue fraîche** de l'`apps/web` actuel (Vite +
+Preact), dans l'esprit de la routine : épuration (dim. 12, « logique épurée »), optimisation
+(performance/fluidité), cohérence de thème/positionnement, accessibilité, i18n (texte visible ou lu
+encore en dur), navigation/gestes. Mesurer contre iOS (`apps/ios` + MeeshySDK, **jamais modifiés**)
+pour la parité, jamais pour reviser iOS.
+
+**Méthode confirmée par 96w→99w** : la revue fraîche la plus rentable est la chasse
+aux JUMELLES DIVERGENTES (un concept réimplémenté en N sites qui dérivent). Familles
+épuisées : `m:ss` (`formatMediaTime`/`floorMediaSeconds`, socle `lib/view/seek-track.ts`)
+et « poids d'un fichier » produit (`formatPreviewFileSize`, shared). **Chercher d'autres
+familles de même forme** avant de conclure à une surface propre :
+- autres **formateurs recopiés** encore non balayés (dates/heures relatives « il y a X »,
+  pourcentages, comptes abrégés `1,2 k`, pluriels) ;
 - **résolveurs de couleur / d'accent** réimplémentés hors de `lib/accent` / `conversation-colors` ;
 - **calculs d'état** (présence, lecture/non-lu, progression) recopiés côté client au lieu
   de dériver de la source servie.
-Partir d'`grep` sur `Math.round(`, `toFixed(`, `Intl.NumberFormat`, et sur les littéraux
-de couleur hors gate (`composer*`, hors périmètre #8879).
+Partir d'`grep` sur `Math.round(`, `toFixed(`, `Intl.NumberFormat`, `Intl.RelativeTimeFormat`,
+et sur les littéraux de couleur hors gate (`composer*`, hors périmètre #8879).
+
+**Écarté 99w, ne pas reproposer** : `lib/admin/interpret/numbers.ts formatBytes` est une
+famille **admin distincte** (Intl.NumberFormat, B→TB, locale) — elle n'entre en conflit avec
+aucune surface produit (l'admin a son propre système `formatPercent`/`formatMoney`/`formatBytes`).
+La fondre dans `formatPreviewFileSize` serait une régression (perte TB + Intl locale).
 
 **Toujours REMESURER le gate d'harmonie #8879 à l'ouverture** (`node scripts/check-design-harmony.mjs`) :
 0 après 91w→98w, mais il remonte dès que `dev` reçoit une poche de chrome neuve. S'il est

@@ -37,8 +37,23 @@ const sourcesOfTree = () =>
  * depuis l'étape du code SMS, la rangée des teintes et la carte de la série
  * (#18326), puis 938 depuis que toute la zone du kit répond à l'appui
  * (`press-kit-navigation.test.ts`), 930 quand les couches temps réel des contacts répondent, puis 913 et 17 avec la carte de visite, les cercles et la fiche (#18320), 905 quand les boutons pleins de l'entrée répondent (#18322), puis 904 avec l’épure de l’administration (#18531), et 899 quand la bulle de l’appel réduit perd ses boutons (#19696).
+ * La carte de contenu en conversation (#21165) en a posé cinq de plus (904) :
+ * la bande d'auteur et les deux compteurs de `ContentCardFaceOverlay`
+ * répondent désormais (901), mais les deux `<Link>` de `OpenLink`
+ * (`content-link-card.tsx`) restent muets par construction — un calque
+ * invisible étiré sous toute la carte n'a aucune image propre où montrer un
+ * retour, et la règle #18412 l'exige DANS l'image du bouton, pas sur un
+ * sibling. Dette nommée, pas un oubli : #21200. 898 sur l'arbre de la livraison
+ * novembre-décembre fusionné avec dev (48baff04a3) : compte remesuré, le lot en
+ * retire trois. Soldée par #21307 (896) : le calque porte désormais son propre
+ * voile à l'appui (`.content-card-press:active`), dans SON image — il couvre
+ * la face. Au #21317, la barre d'onglets et le filtre de Découvrir partent
+ * (deux boutons muets de moins), et chaque geste de la vue Amis et de la bande
+ * des suggestions répond à l'appui : 894 sur l'arbre fusionné avec dev (adfaa7e4).
+ * Au #18318, les écrans de communauté répondent au toucher (`PRESS_FEEDBACK`) :
+ * 865 sur l'arbre fusionné avec dev (c9ac33229e).
  */
-const PLAFOND = { mute: 899, durations: 17 } as const;
+const PLAFOND = { mute: 865, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

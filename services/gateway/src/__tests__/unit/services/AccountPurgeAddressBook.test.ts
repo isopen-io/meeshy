@@ -21,6 +21,7 @@ jest.mock('../../../utils/password-hash', () => ({
 }));
 
 import { purgeAccountIsolatedData } from '../../../services/AccountPurgeService';
+import { ACCOUNT_SCOPED_MODELS } from '../../../services/accountScopedErasure';
 import { GAME_PURGED_MODELS } from '../../../services/game/GamePurge';
 import { fakeFileStore, fakePackDb } from './pack-privacy.fakes';
 
@@ -89,12 +90,15 @@ function base() {
     bloodLocationPoint: table([]),
     bloodLocationConsultation: table([]),
     friendRequest: table([]),
+    friendSuggestion: table([]),
+    contactAlias: table([]),
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: table([]),
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.
     profileAddress: table([]),
     storyHighlight: table([]),
     communityJoinRequest: table([]),
+    ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, table([])])),
     trackingLink: table([]),
     trackingLinkClick: table([]),
     // Les visites du lien de profil (#19206) : aucune.

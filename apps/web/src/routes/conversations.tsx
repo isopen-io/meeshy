@@ -137,6 +137,9 @@ const pullTheList = (): Promise<void> => {
 /* Renommer et confirmer un blocage (#10593) : chargés au geste. */
 const ConversationRowDialogs = lazy(() => import('@/components/conversation-row-dialogs'));
 
+/* Les suggestions d'amis (#21316) : hors du chunk de la liste, peintes dès que leur module est là. */
+const FriendSuggestionsBand = lazy(() => import('@/components/friend-suggestions-band'));
+
 /**
  * `content-center` ET NON `place-items-center` SEUL (#5650, revue-correction)
  * — `grid flex-1 place-items-center` centre chaque enfant DANS SA RANGÉE, et
@@ -823,6 +826,13 @@ export default function ConversationsScreen() {
             />
           </li>
         ) : null}
+        {emptiness === 'empty-corpus' ? (
+          <li className="shrink-0">
+            <Suspense fallback={null}>
+              <FriendSuggestionsBand language={interfaceLanguage} announce={rowNotice.announce} />
+            </Suspense>
+          </li>
+        ) : null}
         {emptiness === 'empty-filter' ? (
           /* Status vide : jamais un spinner, jamais une phrase seule — un
              contour pointille de CONTROLE, un glyphe, une phrase, une sortie. */
@@ -906,6 +916,11 @@ export default function ConversationsScreen() {
               actions={actionsDeDemarrage(interfaceLanguage)}
               conversationCount={conversations.length}
             />
+            {/* LES SUGGESTIONS D'AMIS (#21316) — sous les actions de démarrage,
+                qui gardent leur seuil ; absentes tant qu'il n'y en a aucune. */}
+            <Suspense fallback={null}>
+              <FriendSuggestionsBand language={interfaceLanguage} announce={rowNotice.announce} />
+            </Suspense>
           </li>
         ) : null}
           </>

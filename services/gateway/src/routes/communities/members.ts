@@ -42,6 +42,7 @@ import { validatePagination } from '../../utils/pagination';
 import { activeMembershipOf } from './serialization';
 import { isCommunitySteward } from '../../services/community-entries';
 import { UnifiedAuthRequest } from '../../middleware/auth';
+import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
 
 /** #6375 — le créateur garde la main : ni rétrogradé ni retiré par un administrateur. */
 const CREATOR_PROTECTED = 'COMMUNITY_CREATOR_PROTECTED';
@@ -368,8 +369,7 @@ const community = await fastify.prisma.community.findFirst({
         member = await fastify.prisma.communityMember.update({
           where: { id: existingMember.id },
           data: {
-            isActive: true,
-            leftAt: null,
+            ...memberReturn(),
             joinedAt: new Date(),
             /* istanbul ignore next -- AddMemberSchema's `role` is `.optional().default(CommunityRole.MEMBER)`, so Zod's own parse() already guarantees a defined value here */
             role: (validatedData.role || CommunityRole.MEMBER) as string,
@@ -711,7 +711,7 @@ const community = await fastify.prisma.community.findFirst({
       const leftAt = new Date();
       await fastify.prisma.communityMember.update({
         where: { id: activeMembership.id },
-        data: { isActive: false, leftAt }
+        data: memberDeparture(leftAt)
       });
 
       // #16704 — retiré d'une communauté qui garde ses salons, on ne les lit plus.

@@ -19,6 +19,8 @@ import {
 } from '../../../../services/phoneCall/phoneCallRelay';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
+import { prepareAccountExit } from '../../../../services/relations/accountExitLive';
+import { accountExitDepsAround } from '../relations/accountExitWorld';
 
 const PERSONNE = '6400000000000000000000e1';
 const SANG = '6400000000000000000000b1';
@@ -81,6 +83,10 @@ function monde(options: { readonly role?: string; readonly coupee?: boolean; rea
     couper: () => {
       const row = world.users.rows.find((r) => r.id === PERSONNE);
       if (row) row.callSharingDisabledAt = new Date(now);
+    },
+    supprimer: (userId: string) => {
+      const row = world.users.rows.find((r) => r.id === userId);
+      if (row) Object.assign(row, { isActive: false, deletedAt: new Date(now) });
     },
     desactiver: (userId: string) => {
       const row = world.users.rows.find((r) => r.id === userId);
@@ -208,6 +214,39 @@ describe('le rattrapage et la perte d\'accès', () => {
     await m.rapporter(true);
     m.desactiver(SANG);
     await reconcilePhoneCallOfAccount(m.deps, SANG);
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_CALL_ENDED);
+  });
+});
+
+describe('quand la personne supprime son compte (#20832)', () => {
+  const partir = async (m: ReturnType<typeof monde>) => {
+    const finir = await prepareAccountExit(accountExitDepsAround(m.deps, { phoneCall: m.deps }), PERSONNE);
+    m.supprimer(PERSONNE);
+    await finir({ forget: true });
+  };
+
+  it('le Sang qui voyait l\'appel le voit s\'effacer, et l\'état n\'est plus servi', async () => {
+    const m = monde();
+    await m.rapporter(true);
+    await partir(m);
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_CALL_ENDED);
+    expect((await phoneCallSnapshotFor(m.deps, SANG)).items).toEqual([]);
+  });
+
+  it('un Sang qui l\'avait refusé et un Proche, qui ne le voyaient pas, ne reçoivent rien, pas même une fin', async () => {
+    const m = monde();
+    await m.rapporter(true);
+    await partir(m);
+    expect(m.vers(SANG_REFUSE)).toEqual([]);
+    expect(m.vers(PROCHE)).toEqual([]);
+  });
+
+  it('une désactivation (réversible) efface aussi l\'appel chez le Sang', async () => {
+    const m = monde();
+    await m.rapporter(true);
+    const finir = await prepareAccountExit(accountExitDepsAround(m.deps, { phoneCall: m.deps }), PERSONNE);
+    m.desactiver(PERSONNE);
+    await finir({ forget: false });
     expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_CALL_ENDED);
   });
 });

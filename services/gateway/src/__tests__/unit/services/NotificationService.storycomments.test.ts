@@ -99,6 +99,7 @@ jest.mock('../../../utils/logger', () => ({
 }));
 
 jest.mock('../../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../utils/logger-enhanced'),
   notificationLogger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
   securityLogger: { logViolation: jest.fn(), logAttempt: jest.fn(), logSuccess: jest.fn() },
 }));
@@ -109,6 +110,8 @@ import { CIRCLE_NOTIFY_KEYS } from '@meeshy/shared/utils/relation-levels';
 import { NOT_DELETED } from '../../../services/posts/softDelete';
 import { sharedFriendships } from '../../helpers/shared-friendships';
 import { aliveAndUnblocked, everyoneLinkedInThisBlock } from '../../helpers/linked-to-everyone';
+
+
 
 /** Entourage de l'AUTEUR réglé à « Ami » (#13929) ; les défauts : `notifs-cercles-13929.test.ts`. */
 const AUTHOR_ENTOURAGE_FRIEND = { notification: Object.fromEntries(CIRCLE_NOTIFY_KEYS.map((key) => [key, 'FRIEND'])) };

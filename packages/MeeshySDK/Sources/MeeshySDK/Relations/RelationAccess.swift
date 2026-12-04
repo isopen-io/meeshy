@@ -73,6 +73,9 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     case safetyInactivity = "safety.inactivity"
     case deviceCall = "device.call"
     case healthFall = "health.fall"
+    case deviceLocalTime = "device.localTime"
+    case deviceSleep = "device.sleep"
+    case deviceMotion = "device.motion"
     case acquaintanceAuto = "acquaintance.auto"
 
     /// `isRelationFeature` : une feature qu'un serveur plus récent ajoute n'est
@@ -87,13 +90,13 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// automatique CRÉE le premier lien : sa seule garde est l'âge déclaré.
     public var minimumLevel: RelationLevel {
         switch self {
-        case .presenceOnline, .gameBasic, .bring, .locationTemporary: return .friend
+        case .presenceOnline, .gameBasic, .bring, .locationTemporary, .deviceLocalTime: return .friend
         case .presenceDetailed, .gameSparksGlory, .notifyNewContent, .relayCommentersOnMyPosts,
              .audienceClose, .listeningCategory, .talkie, .together, .deviceBattery,
-             .deviceUnreachable: return .close
+             .deviceUnreachable, .deviceSleep: return .close
         case .relayMyCommentsElsewhere, .audienceBlood, .listeningTitle,
              .locationLive, .locationHistory, .locationProximity, .deviceBatteryPull,
-             .safetyInactivity, .deviceCall, .healthFall: return .blood
+             .safetyInactivity, .deviceCall, .healthFall, .deviceMotion: return .blood
         case .dmDirect, .dmReadReceipts, .dmTyping, .presenceDnd, .audienceAcquaintances: return .acquaintance
         case .acquaintanceAuto, .dmRequest, .callRing: return .public
         case .viewsIdentity: return .community
@@ -106,7 +109,8 @@ public enum RelationFeature: String, CaseIterable, Sendable {
         switch self {
         case .bring, .talkie, .listeningCategory, .listeningTitle,
              .locationLive, .locationTemporary, .locationHistory, .locationProximity,
-             .deviceBattery, .deviceBatteryPull, .deviceUnreachable, .safetyInactivity, .deviceCall, .healthFall: return true
+             .deviceBattery, .deviceBatteryPull, .deviceUnreachable, .safetyInactivity, .deviceCall, .healthFall,
+             .deviceSleep, .deviceMotion: return true
         default: return false
         }
     }
@@ -123,7 +127,10 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// Le niveau à partir duquel le consentement de l'ÉMETTEUR est accordé PAR DÉFAUT
     /// (`RELATION_LEVEL_DEFAULT_ON`, #20361) : chaque palier arrive avec ses fonctions actives,
     /// sans confirmation (la batterie dès Proche), réglables sous le Sang. `nil` = seul un accord
-    /// stocké ouvre. Le serveur résout ; le miroir sert à ne pas proposer ce qu'il refusera.
+    /// stocké ouvre — c'est le cas du sommeil déduit (`device.sleep`, #18740), au Proche comme au Sang, derrière son
+    /// accord global (la garde légale que seul le serveur juge) — et du mode de déplacement (`device.motion`, #18742),
+    /// ouvert à un Sang à la fois, jamais par défaut ni verrouillé. Le serveur résout ; le miroir sert à ne pas proposer
+    /// ce qu'il refusera.
     public var emitterConsentDefaultLevel: RelationLevel? {
         switch self {
         case .listeningCategory, .deviceBattery, .deviceUnreachable: return .close

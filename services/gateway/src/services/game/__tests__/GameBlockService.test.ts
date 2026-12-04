@@ -382,13 +382,14 @@ describe('GameBlockService.build — la mission personnelle (#9539)', () => {
     const db = fakeGameDb();
     seedUser(db, { engagementScore: 10 * 20 * 20, levelRecord: 20 });
 
-    const block = await buildWith(db, new Date('2026-10-05T06:00:00Z'));
+    // 3 h UTC : 5 h à Paris, avant le premier début permis (6 h) — la plage est à venir.
+    const block = await buildWith(db, new Date('2026-10-05T03:00:00Z'));
 
     expect(block).not.toBeNull();
     expect(gameBlockSchema.safeParse(block).success).toBe(true);
     expect(block!.missions.items).toHaveLength(3);
     expect(block!.missions.personal).toMatchObject({ state: 'upcoming' });
-    expect(Date.parse(block!.missions.personal!.endsAt) - Date.parse(block!.missions.personal!.startsAt)).toBe(2 * 60 * 60 * 1000);
+    expect(Date.parse(block!.missions.personal!.endsAt) - Date.parse(block!.missions.personal!.startsAt)).toBe(3 * 60 * 60 * 1000);
     expect(block!.chest.status).toBe('locked');
   });
 

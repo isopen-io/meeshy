@@ -1,3 +1,5 @@
+import { yieldToMain } from '@/lib/view/yield-to-main';
+
 import { encodeGif, quantize, type GifFrame } from './gif-encoder';
 import { layoutMessageCard, type CardLayout, type MessageCardInput } from './message-card-layout';
 import { videoAt } from './message-card-media-load';
@@ -174,7 +176,7 @@ export async function recordCardGif(params: {
   const count = Math.max(1, Math.floor((params.durationMs / 1000) * GIF_FPS));
   const delayMs = 1000 / GIF_FPS;
   const frames: GifFrame[] = [];
-  const yieldFrame = params.yieldFrame ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  const yieldFrame = params.yieldFrame ?? yieldToMain;
   for (let i = 0; i < count; i += 1) {
     const seeked = new Promise<void>((resolve) => {
       const done = () => resolve();
@@ -188,7 +190,7 @@ export async function recordCardGif(params: {
     frames.push({ indices: quantize(data, stage.canvas.width, stage.canvas.height), delayMs });
     await yieldFrame();
   }
-  const gif = encodeGif(stage.canvas.width, stage.canvas.height, frames);
+  const gif = await encodeGif(stage.canvas.width, stage.canvas.height, frames);
   return new Blob([gif], { type: 'image/gif' });
 }
 

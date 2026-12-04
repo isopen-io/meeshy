@@ -16,7 +16,7 @@ const postConversationNotice = jest.fn<any>(async () => null);
 jest.mock('../../../../services/conversations/conversationNotice', () => ({
   postConversationNotice: (...args: unknown[]) => postConversationNotice(...args),
   noticeActor: (p: { id: string; displayName: string }) => ({ participantId: p.id, displayName: p.displayName }),
-  noticeBroadcast: () => async () => undefined,
+  noticeDelivery: () => ({ broadcast: async () => undefined }),
 }));
 
 const resoudreSuccessionDuCreateur = jest.fn<any>();
@@ -555,5 +555,103 @@ describe('exitCommunitySalonsOf — tous les exclus sortent en UNE passe (#16740
 
     expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: 't-b' }, data: { isActive: false, leftAt: NOW } });
     expect(result.exitedConversationIds).toEqual([SALON_B]);
+  });
+});
+
+describe('exitCommunitySalonsOf — stillDeparting, la relecture du rattrapage (#16711)', () => {
+  it('ne ferme que les lignes de ceux que la relecture rend encore partants, relue APRÈS la lecture des lignes', async () => {
+    const prisma = prismaDouble({
+      lignes: [
+        ligne({ id: 'p-partant', conversationId: SALON_A, userId: PARTANT }),
+        ligne({ id: 'p-reinvite', conversationId: SALON_A, userId: RESTANT }),
+      ],
+    });
+    const stillDeparting = jest.fn<any>(async () => {
+      expect(prisma.participant.findMany).toHaveBeenCalled();
+      return new Set([PARTANT]);
+    });
+
+    const exit = await exitCommunitySalonsOf(
+      { prisma: prisma as never, socketIOHandler: null },
+      { communityId: COMMUNITY, userIds: [PARTANT, RESTANT], now: NOW, stillDeparting },
+    );
+    pending.push(exit.announcements);
+
+    expect(stillDeparting).toHaveBeenCalledWith([PARTANT, RESTANT]);
+    expect(fermees(prisma)).toEqual(['p-partant']);
+  });
+
+  it('personne d’encore partant : rien ne se ferme, rien ne s’annonce', async () => {
+    const prisma = prismaDouble({ lignes: [ligne({ id: 'p-reinvite', conversationId: SALON_A, userId: RESTANT })] });
+
+    const exit = await exitCommunitySalonsOf(
+      { prisma: prisma as never, socketIOHandler: null },
+      { communityId: COMMUNITY, userIds: [RESTANT], now: NOW, stillDeparting: async () => new Set() },
+    );
+    pending.push(exit.announcements);
+
+    expect(prisma.participant.updateMany).not.toHaveBeenCalled();
+    expect(exit.exitedConversationIds).toEqual([]);
+  });
+});
+
+/**
+ * #20900 — l'annonce nomme ce qui a été ÉCRIT. Un départ volontaire qui croise
+ * la sortie ferme une des lignes avant elle : l'écriture groupée en compte une
+ * de moins, et annoncer toute la tranche ferait partir un second « X a quitté »
+ * dans le salon que le départ volontaire a déjà annoncé.
+ */
+describe('exitCommunitySalons — #20900, l’annonce suit l’écriture', () => {
+  const deuxSalons = () => prismaDouble({
+    lignes: [
+      ligne({ id: 'p-a', conversationId: SALON_A, userId: PARTANT }),
+      ligne({ id: 'p-b', conversationId: SALON_B, userId: PARTANT }),
+    ],
+  });
+
+  it('une ligne fermée par un départ concurrent ne s’annonce pas une seconde fois', async () => {
+    const prisma = deuxSalons();
+    const lire = prisma.participant.findMany.getMockImplementation()!;
+    prisma.participant.updateMany.mockResolvedValueOnce({ count: 1 });
+    // p-b a été fermée par un départ volontaire, à SA date : seule p-a porte la date de cette sortie.
+    const fermeture: Record<string, Date> = { 'p-a': NOW, 'p-b': new Date(NOW.getTime() - 7) };
+    prisma.participant.findMany.mockImplementation(async (args: any) => (args.where.id
+      ? args.where.id.in.filter((id: string) => args.where.isActive === false && fermeture[id]?.getTime() === args.where.leftAt?.getTime()).map((id: string) => ({ id }))
+      : lire(args)));
+
+    const result = await sortir({ prisma: prisma as never, socketIOHandler: null }, { communityId: COMMUNITY, userId: PARTANT, now: NOW });
+    await result.announcements;
+
+    expect(prisma.participant.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['p-a', 'p-b'] }, isActive: false, leftAt: NOW },
+      select: { id: true },
+    });
+    expect(result.exitedConversationIds).toEqual([SALON_A]);
+    expect(postConversationNotice).toHaveBeenCalledTimes(1);
+    expect(postConversationNotice).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ conversationId: SALON_A }));
+  });
+
+  it('une écriture complète ne relit rien', async () => {
+    const prisma = deuxSalons();
+    const result = await sortir({ prisma: prisma as never, socketIOHandler: null }, { communityId: COMMUNITY, userId: PARTANT, now: NOW });
+    await result.announcements;
+
+    expect(prisma.participant.findMany).toHaveBeenCalledTimes(1);
+    expect(postConversationNotice).toHaveBeenCalledTimes(2);
+  });
+
+  it('une relecture qui lève ne fait rien annoncer (une annonce de trop est le défaut visé)', async () => {
+    const prisma = deuxSalons();
+    const lire = prisma.participant.findMany.getMockImplementation()!;
+    prisma.participant.updateMany.mockResolvedValueOnce({ count: 1 });
+    prisma.participant.findMany.mockImplementation(async (args: any) => {
+      if (args.where.id) throw new Error('mongo indisponible');
+      return lire(args);
+    });
+
+    const result = await sortir({ prisma: prisma as never, socketIOHandler: null }, { communityId: COMMUNITY, userId: PARTANT, now: NOW });
+    await result.announcements;
+
+    expect(postConversationNotice).not.toHaveBeenCalled();
   });
 });

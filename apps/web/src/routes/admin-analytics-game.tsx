@@ -1,19 +1,37 @@
 import { AdminChartTable } from '@/components/admin/charts/chart-card';
 import { AdminStatGrid } from '@/components/admin/stat-card';
 import { AdminEmptyState, AdminInlineNotice, AdminSkeleton } from '@/components/admin/states';
+import { INK3 } from '@/components/admin/tone';
 import { gameWindowOf } from '@/lib/admin/analytics-windows';
 import { gameStatsText, useGameStatsTexts, type GameStatsTexts } from '@/lib/admin/game-texts';
-import { formatCount, formatPercent } from '@/lib/admin/interpret/numbers';
+import { formatCount, formatDecimal, formatPercent } from '@/lib/admin/interpret/numbers';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { KpiPeriod } from '@/lib/api/admin-analytics';
-import { RETENTION_HORIZONS, gameBaselineKey, loadGameBaseline, type GameBaseline } from '@/lib/api/admin-analytics-game';
+import { RETENTION_HORIZONS, gameBaselineKey, loadGameBaseline, sparksPerEarner, type GameBaseline, type GameRetentionCell } from '@/lib/api/admin-analytics-game';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
-import { GAME_BASELINE_COHORT_WEEKS } from '@meeshy/shared/types/game-baseline';
+import { GAME_BASELINE_COHORT_WEEKS, GAME_BASELINE_MIN_CELL_ACCOUNTS } from '@meeshy/shared/types/game-baseline';
 
 import { Metric, StaleDataNotice, StatsBlock, StatsSection, useStatsQuery, type Block } from './admin-analytics-parts';
 
 const dayLabel = (day: string, language: AdminLanguage): string =>
   new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+
+const weekLabel = (day: string, language: AdminLanguage): string =>
+  new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+
+/** Le retour classique est servi, mais aucun compte n'a encore pu atteindre un horizon (#20638). */
+const classicPending = (data: GameBaseline): boolean =>
+  data.retention.some((cohort) => cohort.classic !== null) &&
+  data.retention.every((cohort) => RETENTION_HORIZONS.every((horizon) => (cohort.classic?.[horizon].eligible ?? 0) === 0));
+
+function ClassicPending({ language, texts, data }: { readonly language: AdminLanguage; readonly texts: GameStatsTexts; readonly data: GameBaseline }) {
+  if (!classicPending(data)) return null;
+  const text =
+    data.classicSince === null
+      ? gameStatsText(texts, 'admin.analytics.game.retention.classic.pending.none')
+      : gameStatsText(texts, 'admin.analytics.game.retention.classic.pending.since', { week: weekLabel(data.classicSince, language) });
+  return <AdminInlineNotice tone="neutral" text={text} data={{ 'data-admin-game-classic-pending': '' }} />;
+}
 
 function RetentionTable({ language, texts, data }: { readonly language: AdminLanguage; readonly texts: GameStatsTexts; readonly data: GameBaseline }) {
   if (data.retention.length === 0) {
@@ -27,27 +45,48 @@ function RetentionTable({ language, texts, data }: { readonly language: AdminLan
   const columns = [
     gameStatsText(texts, 'admin.analytics.game.retention.column.week'),
     gameStatsText(texts, 'admin.analytics.game.retention.column.accounts'),
-    ...RETENTION_HORIZONS.map((horizon) => gameStatsText(texts, `admin.analytics.game.retention.column.${horizon}`)),
+    ...RETENTION_HORIZONS.flatMap((horizon) => [
+      gameStatsText(texts, `admin.analytics.game.retention.column.${horizon}`),
+      gameStatsText(texts, `admin.analytics.game.retention.column.classic.${horizon}`),
+    ]),
   ];
+  const suppressed = gameStatsText(texts, 'admin.analytics.game.retention.suppressed', { min: formatCount(GAME_BASELINE_MIN_CELL_ACCOUNTS, language) });
+  const cellText = (cell: GameRetentionCell | undefined): string => (cell?.suppressed === true ? suppressed : formatPercent(cell?.rate, 'hundred', language));
   const rows = [...data.retention]
     .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
     .map((cohort) => [
       dayLabel(cohort.weekStart, language),
       formatCount(cohort.accounts, language),
-      ...RETENTION_HORIZONS.map((horizon) => formatPercent(cohort[horizon].rate, 'hundred', language)),
+      ...RETENTION_HORIZONS.flatMap((horizon) => [cellText(cohort[horizon]), cellText(cohort.classic?.[horizon])]),
     ]);
   return (
-    <div data-admin-game-retention-table>
-      <AdminChartTable table={{ caption: gameStatsText(texts, 'admin.analytics.game.retention.title'), columns, rows, noValue: gameStatsText(texts, 'admin.analytics.game.noValue') }} />
+    <div className="grid gap-3">
+      <p data-admin-game-retention-difference className="px-1 text-caption" style={{ color: INK3 }}>
+        {gameStatsText(texts, 'admin.analytics.game.retention.difference')}
+      </p>
+      <ClassicPending language={language} texts={texts} data={data} />
+      <div data-admin-game-retention-table>
+        <AdminChartTable table={{ caption: gameStatsText(texts, 'admin.analytics.game.retention.title'), columns, rows, noValue: gameStatsText(texts, 'admin.analytics.game.noValue') }} />
+      </div>
     </div>
   );
 }
 
 function DailyTable({ language, texts, data }: { readonly language: AdminLanguage; readonly texts: GameStatsTexts; readonly data: GameBaseline }) {
-  const columns = (['day', 'offerings', 'minted', 'spent'] as const).map((column) => gameStatsText(texts, `admin.analytics.game.daily.column.${column}`));
+  const columns = (['day', 'offerings', 'minted', 'spent', 'sparks', 'sparkEarners', 'sparksPerEarner'] as const).map((column) =>
+    gameStatsText(texts, `admin.analytics.game.daily.column.${column}`),
+  );
   const rows = [...data.daily]
     .sort((a, b) => b.day.localeCompare(a.day))
-    .map((day) => [dayLabel(day.day, language), formatCount(day.offeringsOpened, language), formatCount(day.meeshesMinted, language), formatCount(day.meeshesSpent, language)]);
+    .map((day) => [
+      dayLabel(day.day, language),
+      formatCount(day.offeringsOpened, language),
+      formatCount(day.meeshesMinted, language),
+      formatCount(day.meeshesSpent, language),
+      formatCount(day.sparksEarned, language),
+      formatCount(day.sparkEarners, language),
+      formatDecimal(sparksPerEarner(day), language, 1),
+    ]);
   return (
     <div data-admin-game-daily-table>
       <AdminChartTable table={{ caption: gameStatsText(texts, 'admin.analytics.game.daily.title'), columns, rows, noValue: gameStatsText(texts, 'admin.analytics.game.noValue') }} />
@@ -83,7 +122,7 @@ function GameBody({ language, texts, block }: { readonly language: AdminLanguage
       </StatsSection>
       {data === undefined ? null : (
         <>
-          <StatsSection id="game-retention" title={gameStatsText(texts, 'admin.analytics.game.retention.title')} note={gameStatsText(texts, 'admin.analytics.game.retention.hint')} noteQuestion={question}>
+          <StatsSection id="game-retention" title={gameStatsText(texts, 'admin.analytics.game.retention.title')} note={gameStatsText(texts, 'admin.analytics.game.retention.hint', { min: formatCount(GAME_BASELINE_MIN_CELL_ACCOUNTS, language) })} noteQuestion={question}>
             <RetentionTable language={language} texts={texts} data={data} />
           </StatsSection>
           <StatsSection id="game-daily" title={gameStatsText(texts, 'admin.analytics.game.daily.title')} note={gameStatsText(texts, 'admin.analytics.game.daily.hint')} noteQuestion={question}>
@@ -98,7 +137,8 @@ function GameBody({ language, texts, block }: { readonly language: AdminLanguage
 /**
  * **L'ONGLET JEU** (#20618, #17363) — le point de départ du Jeu tel que la
  * passerelle l'agrège : retour à 1, 7 et 30 jours par semaine d'inscription, les
- * Offrandes et les Meeshes par jour, les Flammes longues, les comptes en « Jeu
+ * Offrandes, les Meeshes et les étincelles gagnées par joueur
+ * actif, jour par jour (#20629), les Flammes longues, les comptes en « Jeu
  * masqué » et sans notifications de jeu. Des agrégats sans identité ; un taux
  * qu'aucun compte n'a encore pu atteindre se dit « — ».
  */

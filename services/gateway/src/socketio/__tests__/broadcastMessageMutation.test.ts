@@ -3,7 +3,27 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { broadcastMessageMutation } from '../broadcastMessageMutation';
 
 import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
-type Emitted = { room: string; event: string; payload: any };
+type Emitted = { room: string | string[]; event: string; payload: any; excepted?: string[] };
+
+/**
+ * « Cette émission ATTEINT-elle cette room ? » — et non « la nomme-t-elle »,
+ * qui est la question que `room === …` posait et qui cesse d'être la bonne dès
+ * que la branche de room adresse PLUSIEURS rooms (#20824).
+ *
+ * Les deux conditions sont nécessaires, et c'est le témoin de la citation
+ * SCELLÉE qui l'a montré : la diffusion commune NOMME désormais la room
+ * personnelle du lecteur échu — elle fait partie de l'audience — et l'en
+ * RETIRE par `except`. Un prédicat qui ne lirait que les adresses compterait
+ * ce lecteur deux fois (la commune et sa variante scellée) et manquerait la
+ * propriété que le témoin garde : il ne reçoit QUE la scellée.
+ *
+ * Même forme que le prédicat du fichier frère (`…historyFloor.test.ts` :
+ * `rooms.includes(room) && !excepts.includes(room)`).
+ */
+const reaches = (emitted: Emitted, room: string): boolean => {
+  const named = Array.isArray(emitted.room) ? emitted.room.includes(room) : emitted.room === room;
+  return named && !(emitted.excepted ?? []).includes(room);
+};
 
 function makeManager(
   sink: Emitted[],
@@ -98,14 +118,20 @@ describe('broadcastMessageMutation', () => {
     });
 
     // (1) live room emit
+    // #20824 — l'audience d'une ÉDITION rejoint celle de ses quatre jumelles
+    // d'ids (#18556, #19943, #20007) : la room de conversation SUIVIE des rooms
+    // personnelles des participants vivants, qu'un lecteur garde en quittant le
+    // fil pour la liste. L'assertion portait `room: 'conversation:conv-1'`
+    // seule ; elle est rouverte SCIEMMENT, l'élargissement étant le lot — même
+    // forme et même raison que celle de `deleted` juste en dessous.
     expect(emitted).toContainEqual({
-      room: 'conversation:conv-1',
+      room: ['conversation:conv-1', 'user:user-B'],
       event: SERVER_EVENTS.MESSAGE_EDITED,
       payload,
     });
     // (2) conversation-list preview refresh, on the participant's user room
     expect(emitted.some(
-      (e) => e.room === 'user:user-B' && e.event === SERVER_EVENTS.CONVERSATION_UPDATED,
+      (e) => reaches(e, 'user:user-B') && e.event === SERVER_EVENTS.CONVERSATION_UPDATED,
     )).toBe(true);
     // (3) offline replay
     expect(enqueue).toHaveBeenCalledWith({
@@ -272,7 +298,7 @@ describe('broadcastMessageMutation', () => {
  * disparaître pendant que sa pastille continuait de le compter, indéfiniment
  * (la liste web tourne en `staleTime: Infinity`).
  *
- * Le décompte lui-même était déjà juste — `getUnreadCountsForParticipants`
+ * Le décompte lui-même était déjà juste — `measureUnreadCountsForParticipants`
  * filtre `deletedAt: null` — il ne manquait que de le REDEMANDER.
  *
  * L'exclusion porte sur l'AUTEUR (`authorId`), jamais sur l'acteur : un
@@ -403,10 +429,10 @@ describe('broadcastMessageMutation — message:edited d’une réponse dont la c
     });
 
     const edited = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
-    const toRoom = edited.find((e) => e.room === 'conversation:conv-1');
+    const toRoom = edited.find((e) => reaches(e, 'conversation:conv-1'));
     expect(toRoom?.excepted).toEqual(['user:user-B']);
     expect(toRoom?.payload.replyTo.content).toBe('le code du coffre est 4271');
-    const toB = edited.filter((e) => e.room === 'user:user-B');
+    const toB = edited.filter((e) => reaches(e, 'user:user-B'));
     expect(toB).toHaveLength(1);
     expect(toB[0].payload.replyTo).toMatchObject({ content: '', deletedAt: CONSUMED, attachments: [] });
     // #8630 — la réponse meurt avec ce qu'elle cite, pour B : l'édition ne la ressuscite pas.
@@ -482,7 +508,7 @@ describe('broadcastMessageMutation — hygiène de champ (#16689)', () => {
     });
 
     const toRoom = emitted.find(
-      (e) => e.event === SERVER_EVENTS.MESSAGE_EDITED && e.room === 'conversation:conv-1'
+      (e) => e.event === SERVER_EVENTS.MESSAGE_EDITED && reaches(e, 'conversation:conv-1')
     );
     expect(toRoom).toBeDefined();
     expect(toRoom!.payload).not.toHaveProperty('clientMessageId');

@@ -125,7 +125,7 @@ final class PresenceManagerTests: XCTestCase {
         "Main/Views/FriendRequestListView.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Main/Components/ContactCardView.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Main/Components/ConversationCard/ConversationLinkCardBody.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
-        "Main/Components/ContentCard/ContentLinkCardBody.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
+        "Main/Components/ContentCard/ContentLinkCardFaceOverlay.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Links/Views/ShareLinkArrivalsSection.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Main/Views/VisitorContentView.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "MeeshyUI/JoinFlow/InviteLanding/InviteInviterHeader.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
@@ -146,6 +146,8 @@ final class PresenceManagerTests: XCTestCase {
         "MeeshyUI/Profile/LinksFaceStack.swift": "visage d'un lien — il dit qui est venu, jamais qui est en ligne ; `LinksFaceMember` ne porte aucune présence",
         "MeeshyUI/Profile/ProfileInCommonParts.swift": "amis en commun — `InCommonFriend` ne porte aucune présence servie",
         "MeeshyUI/Community/CommunityJoinRequestsSection.swift": "demande d'entrée — `APICommunityJoinRequest` ne porte aucune présence servie (non-membre)",
+        "SharedLocation/Map/LocationMapPinsLayer.swift": "fond du badge d'une épingle — l'épingle porte déjà la présence servie, l'avatar complet ne la redouble pas (#21325)",
+        "Contacts/FriendSuggestionCard.swift": "suggestion d'ami — `FriendSuggestion` ne porte aucune présence, par contrat (#21314)",
     ]
 
     func test_everyPeerAvatar_passesTheServedPresence_orIsNamedWithItsReason() throws {

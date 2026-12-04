@@ -225,7 +225,7 @@ fun ReelsScreen(
                 onOpen = { id -> onOpenPost(id) },
                 onEdit = onEditPost,
                 // « Partager » (menu « ⋯ ») : la feuille du système, avec le lien suivi de l'utilisateur.
-                onShare = { reel -> shareOut(reel.shareCard(context)) },
+                onShare = { reel -> shareLauncher?.open(ShareSubject.Card(reel.shareCard(context))) ?: shareOut(reel.shareCard(context)) },
             )
             if (!inVideoWindow) FeedbackToastHost(toasts = viewModel.toasts, modifier = Modifier.navigationBarsPadding())
         }

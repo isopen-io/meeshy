@@ -74,7 +74,6 @@ struct ReelsPlayerView: View {
     @State private var sentReel: SharedContentWrapper?
     /// Reel ids whose share request is currently in flight, so a double-tap of the
     /// share button can't fire two mints (mirrors the feed's `postShareInFlightIds`).
-    @State private var shareInFlightIds: Set<String> = []
     /// Flux « Enregistrer en local » du menu « … » de la barre haute.
     @StateObject private var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
     /// La fenêtre de préchargement (#9702) : l'horloge des visites traverse
@@ -189,7 +188,7 @@ struct ReelsPlayerView: View {
                 onCommentSent: { viewModel.didSendComment(postId: $0) }, entity: .reel(reel.id)
             )
         }
-        .modifier(ReelShareSheets(outgoing: $shareableLink, sent: $sentReel, onClose: onClose))
+        .modifier(ReelShareSheets(outgoing: $shareableLink, sent: $sentReel, onClose: onClose, onSave: sentReelSave))
         .mediaSaveFlow(mediaSaveCoordinator)
         .postEditCover(item: $editingReel) { reel, draft in
             await viewModel.updatePost(reel.id, content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
@@ -255,26 +254,6 @@ struct ReelsPlayerView: View {
     }
 
     // MARK: Share
-
-    /// Reel share — mirrors the feed's `sharePostWithLink`. Guards against a
-    /// double-tap, fires haptic immediately, then mints the deduplicated tracking
-    /// link via the view-model and presents the system share sheet. On failure it
-    /// still surfaces the raw post URL so the user always has something to share.
-    @MainActor
-    private func shareReel(_ reel: FeedPost) {
-        guard !shareInFlightIds.contains(reel.id) else { return }
-        shareInFlightIds.insert(reel.id)
-        HapticFeedback.light()
-        Task {
-            defer { Task { @MainActor in shareInFlightIds.remove(reel.id) } }
-            if let shortUrl = await viewModel.shareLink(for: reel),
-               let url = URL(string: shortUrl) {
-                shareableLink = ShareableLink(url: url, fileSource: .post(reel))
-            } else if let raw = ShareableLink.fallback(forPostId: reel.id, fileSource: .post(reel)) {
-                shareableLink = raw
-            }
-        }
-    }
 
     // MARK: Save
 
@@ -389,6 +368,14 @@ struct ReelsPlayerView: View {
         viewModel.reels.first { $0.id == viewModel.currentId }
     }
 
+    /// « Enregistrer » le réel envoyé, depuis la vue d'envoi (#21306).
+    private var sentReelSave: (() -> Void)? {
+        guard case .card(let card)? = sentReel?.subject,
+              let reel = viewModel.reels.first(where: { $0.id == card.contentId }),
+              PostSaveAction.route(for: reel, coordinator: mediaSaveCoordinator) != .unavailable else { return nil }
+        return { PostSaveAction.perform(reel, coordinator: mediaSaveCoordinator) }
+    }
+
     private var backControls: some View {
         ZStack(alignment: .topLeading) {
             // Left-edge drag strip — "retour angle gauche". Confined to the
@@ -428,7 +415,7 @@ struct ReelsPlayerView: View {
                     ReelMoreOptionsMenu(
                         viewModel: viewModel,
                         reel: reel,
-                        onShare: { shareReel(reel) },
+                        onShare: { sentReel = ReelSend.open(reel) },
                         onEdit: { editingReel = reel },
                         onOpenDetail: onOpenDetail.map { handler in { handler(reel.id) } },
                         canSaveMedia: PostSaveAction.route(for: reel, coordinator: mediaSaveCoordinator) != .unavailable,

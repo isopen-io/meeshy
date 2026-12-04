@@ -10,4 +10,5 @@
     <string name="push_comment_unsent_title">Comment not sent</string>
     <string name="push_comment_unsent_hint">Tap to open the post — your text is kept</string>
     <string name="push_reply_kept_as_draft">Reply kept as a draft</string>
+    <string name="push_banner_addressee">For %1$s</string>
 </resources>

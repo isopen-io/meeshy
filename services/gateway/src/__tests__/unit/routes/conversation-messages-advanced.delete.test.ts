@@ -11,7 +11,6 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 const mockResolveConversationId = jest.fn<any>();
 const mockCanAccessConversation = jest.fn<any>();
 const mockTransformTranslationsToArray = jest.fn<any>().mockReturnValue([]);
-const mockMessageValidationHook = jest.fn<any>();
 
 const mockSendSuccess = jest.fn<any>((reply: any, data: any) => {
   reply._body = { success: true, data };
@@ -89,7 +88,6 @@ jest.mock('../../../utils/translation-transformer', () => ({
 }));
 
 jest.mock('../../../middleware/rate-limiter', () => ({
-  messageValidationHook: (...args: any[]) => mockMessageValidationHook(...args),
 }));
 
 jest.mock('../../../routes/conversations/utils/access-control', () => (jest.requireActual('../../helpers/acces-conversation-double') as any)

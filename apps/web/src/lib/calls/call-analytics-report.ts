@@ -57,6 +57,13 @@ function mediaFields(telemetry: Telemetry, averageRtt: number, averagePacketLoss
 
 const share = (count: number, total: number): number => nonNegative(count / total);
 
+const CODEC_WIRE_LIMIT = 50;
+
+const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+
+const boundedCodec = (codec: string): string =>
+  codec.length <= CODEC_WIRE_LIMIT ? codec : codec.slice(0, isHighSurrogate(codec.charCodeAt(CODEC_WIRE_LIMIT - 1)) ? CODEC_WIRE_LIMIT - 1 : CODEC_WIRE_LIMIT);
+
 export function analyticsPayload(telemetry: Telemetry, context: AnalyticsContext): CallAnalyticsEvent {
   const { samples, levels, connectedAt } = telemetry;
   const since = (from: number | null): number => (connectedAt === null || from === null ? -1 : Math.max(0, connectedAt - from));
@@ -72,7 +79,7 @@ export function analyticsPayload(telemetry: Telemetry, context: AnalyticsContext
     averageRtt,
     averagePacketLoss,
     maxPacketLoss: nonNegative(telemetry.maxLoss),
-    codec: (telemetry.codec ?? 'unknown').slice(0, 50),
+    codec: boundedCodec(telemetry.codec ?? 'unknown'),
     effectsUsed: telemetry.effects,
     filtersUsed: telemetry.effects.some(isColorFilter),
     transcriptionUsed: telemetry.captionsShown,

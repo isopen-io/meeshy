@@ -15,6 +15,8 @@ struct ContactsListTab: View {
     @Environment(\.routerCommands) private var router
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @Environment(\.colorScheme) private var colorScheme
+    @State private var renameTarget: FriendRequestUser?
+    @State private var renameText = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +24,19 @@ struct ContactsListTab: View {
             content
         }
         .task { await viewModel.loadFriends() }
+        .modifier(FriendRenameAlert(target: $renameTarget, text: $renameText) { friend, name in
+            Task { await rename(friend, to: name) }
+        })
+    }
+
+    private func rename(_ friend: FriendRequestUser, to name: String) async {
+        guard await !viewModel.renameFriend(userId: friend.id, to: name) else { return }
+        FeedbackToastManager.shared.showError(String(localized: "contacts.list.rename.error", defaultValue: "Impossible de renommer ce contact", bundle: .main))
+    }
+
+    private func beginRename(_ friend: FriendRequestUser) {
+        renameText = friend.shownName
+        renameTarget = friend
     }
 
     // MARK: - Filter Chips
@@ -109,6 +124,7 @@ struct ContactsListTab: View {
                             presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
                             isDark: colorScheme == .dark,
                             onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
+                            onRename: { beginRename(friend) },
                             onMoodTap: statusViewModel.moodTapHandler(for: friend.id)
                         )
                         .equatable() }
@@ -148,6 +164,7 @@ private struct ContactRow: View, Equatable {
     let presence: PresenceState
     let isDark: Bool
     let onOpen: () -> Void
+    let onRename: () -> Void
     let onMoodTap: ((CGPoint) -> Void)?
 
     private var theme: ThemeManager { ThemeManager.shared }
@@ -158,7 +175,7 @@ private struct ContactRow: View, Equatable {
     }
 
     var body: some View {
-        let name = user.name
+        let name = user.shownName
         let color = DynamicColorGenerator.colorForName(name)
         return Button(action: onOpen) {
             HStack(spacing: MeeshySpacing.mdPlus) {
@@ -205,12 +222,17 @@ private struct ContactRow: View, Equatable {
             .padding(.vertical, MeeshySpacing.md)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(action: onRename) {
+                Label(String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main), systemImage: "pencil")
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(contactRowAccessibilityLabel(user, presence: presence))
     }
 
     private func contactRowAccessibilityLabel(_ user: FriendRequestUser, presence: PresenceState) -> String {
-        var parts = [user.name, "@\(user.username)"]
+        var parts = [user.shownName, "@\(user.username)"]
         if presence == .online {
             parts.append(String(localized: "contacts.list.online.lower", defaultValue: "en ligne", bundle: .main))
         } else if let lastActive = user.lastActiveAt {
@@ -219,5 +241,34 @@ private struct ContactRow: View, Equatable {
             parts.append(String(localized: "contacts.list.offline.lower", defaultValue: "hors ligne", bundle: .main))
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - Renommer un ami
+
+/// L'alerte « Renommer » d'un ami (#21418) : le champ part du nom affiché ; valider un texte le
+/// change, valider un champ vide rend à la personne son nom de profil.
+private struct FriendRenameAlert: ViewModifier {
+    @Binding var target: FriendRequestUser?
+    @Binding var text: String
+    let onSubmit: (FriendRequestUser, String) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            String(localized: "contacts.list.rename.title", defaultValue: "Renommer ce contact", bundle: .main),
+            isPresented: Binding(
+                get: { target != nil },
+                set: { if !$0 { target = nil } }
+            ),
+            presenting: target
+        ) { friend in
+            TextField(friend.name, text: $text)
+            Button(String(localized: "common.save", defaultValue: "Enregistrer", bundle: .main)) {
+                onSubmit(friend, text)
+            }
+            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
+        } message: { _ in
+            Text(String(localized: "contacts.list.rename.message", defaultValue: "Toi seul le vois. Laisse vide pour afficher le nom de profil.", bundle: .main))
+        }
     }
 }

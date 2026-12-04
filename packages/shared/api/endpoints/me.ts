@@ -63,8 +63,26 @@ export const deviceCall = '/api/v1/me/device/call';
 /** GET · PUT /api/v1/me/device/call/settings */
 export const deviceCallSettings = '/api/v1/me/device/call/settings';
 
+/** POST /api/v1/me/device/motion */
+export const deviceMotion = '/api/v1/me/device/motion';
+
+/** GET · PUT /api/v1/me/device/motion/settings */
+export const deviceMotionSettings = '/api/v1/me/device/motion/settings';
+
 /** GET · PUT /api/v1/me/device/reachability/settings */
 export const deviceReachabilitySettings = '/api/v1/me/device/reachability/settings';
+
+/** POST /api/v1/me/device/sleep */
+export const deviceSleep = '/api/v1/me/device/sleep';
+
+/** GET · PUT /api/v1/me/device/sleep/settings */
+export const deviceSleepSettings = '/api/v1/me/device/sleep/settings';
+
+/** PUT /api/v1/me/device/time-zone */
+export const deviceTimeZone = '/api/v1/me/device/time-zone';
+
+/** GET · PUT /api/v1/me/device/time-zone/settings */
+export const deviceTimeZoneSettings = '/api/v1/me/device/time-zone/settings';
 
 /** GET /api/v1/me/engagement */
 export const engagement = '/api/v1/me/engagement';
@@ -99,6 +117,12 @@ export const gameFlameRelight = '/api/v1/me/game/flame/relight';
 
 /** PUT /api/v1/me/game/frames/atmosphere */
 export const gameFramesAtmosphere = '/api/v1/me/game/frames/atmosphere';
+
+/** GET /api/v1/me/game/group-challenges/:conversationId */
+export const gameGroupChallengesByConversationId = (conversationId: string): string => `/api/v1/me/game/group-challenges/${encodeURIComponent(conversationId)}`;
+
+/** POST /api/v1/me/game/group-challenges/:conversationId/choose */
+export const gameGroupChallengesByConversationIdChoose = (conversationId: string): string => `/api/v1/me/game/group-challenges/${encodeURIComponent(conversationId)}/choose`;
 
 /** POST /api/v1/me/game/guide/seen */
 export const gameGuideSeen = '/api/v1/me/game/guide/seen';

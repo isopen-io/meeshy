@@ -288,6 +288,8 @@ const de = {
   'game.mission.personal.active': 'Endet in {remaining}',
   'game.mission.personal.completed': 'Erfüllt',
   'game.mission.personal.missed': 'Verpasst',
+  'game.mission.personal.window': 'Von {start} bis {end}',
+  'game.mission.personal.outside': 'Außerhalb deines Zeitfensters: Das zählt nur zwischen {start} und {end}.',
   'game.mission.reroll': 'Tauschen · {price}',
   'game.mission.reroll.a11y': 'Den Akt „{title}“ für {price} tauschen',
   'game.chest.title': 'Die Gabe',

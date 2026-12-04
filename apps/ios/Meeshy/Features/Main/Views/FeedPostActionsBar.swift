@@ -36,8 +36,12 @@ struct FeedPostActionsBar: View, Equatable {
     let sendSubject: ShareSubject
     let onImager: (() -> Void)?
     let onImagerQuick: (() -> Void)?
+    /// « Enregistrer » dans la vue d'envoi (#21306) : le média du post, s'il en a un.
+    let onSaveMedia: (() -> Void)?
     private let offersImager: Bool
     private let offersImagerQuick: Bool
+    /// Lu par `==`, non isolé : la fermeture, isolée sur le MainActor, n'y est pas lisible.
+    private let offersSaveMedia: Bool
 
     // Lecture directe sans @ObservedObject — même règle que la carte hôte.
     private var theme: ThemeManager { ThemeManager.shared }
@@ -69,7 +73,8 @@ struct FeedPostActionsBar: View, Equatable {
         onBookmark: ((String) -> Void)?,
         sendSubject: ShareSubject,
         onImager: (() -> Void)? = nil,
-        onImagerQuick: (() -> Void)? = nil
+        onImagerQuick: (() -> Void)? = nil,
+        onSaveMedia: (() -> Void)? = nil
     ) {
         self.postId = postId
         self.accentColor = accentColor
@@ -95,8 +100,10 @@ struct FeedPostActionsBar: View, Equatable {
         self.sendSubject = sendSubject
         self.onImager = onImager
         self.onImagerQuick = onImagerQuick
+        self.onSaveMedia = onSaveMedia
         self.offersImager = onImager != nil
         self.offersImagerQuick = onImagerQuick != nil
+        self.offersSaveMedia = onSaveMedia != nil
     }
 
     nonisolated static func == (lhs: FeedPostActionsBar, rhs: FeedPostActionsBar) -> Bool {
@@ -118,6 +125,7 @@ struct FeedPostActionsBar: View, Equatable {
             && lhs.isShareInFlight == rhs.isShareInFlight
             && lhs.offersImager == rhs.offersImager
             && lhs.offersImagerQuick == rhs.offersImagerQuick
+            && lhs.offersSaveMedia == rhs.offersSaveMedia
     }
 
     var body: some View {
@@ -289,7 +297,7 @@ struct FeedPostActionsBar: View, Equatable {
             // — un bouton sans lecteur à piloter serait décoratif.
         }
         .padding(.top, MeeshySpacing.xs)
-        .modifier(MeeshySendSheet(sent: $sent))
+        .modifier(MeeshySendSheet(sent: $sent, onSave: onSaveMedia))
     }
 
     @ViewBuilder

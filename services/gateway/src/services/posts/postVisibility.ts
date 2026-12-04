@@ -6,6 +6,7 @@
  */
 
 import { snapshotAuthorNotSeparated } from './separatedCompanions';
+import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { PrismaClient, PostType, PostVisibility } from '@meeshy/shared/prisma/client';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { doUsersShareCommunity, isCommunityReadableBy } from './communityVisibility';
@@ -271,6 +272,10 @@ async function matchesPostAudience(
       if (post.visibility === PostVisibility.EXCEPT && post.visibilityUserIds.includes(userId)) {
         return false;
       }
+      // L'état du compte se juge comme dans les cercles (`pairAccess`) et comme dans
+      // l'admission d'un lot (`filterPostConsumers`) : un auteur ou un lecteur parti
+      // ferme Amis et Sauf (#20806).
+      if (!(await bothAccountsUsable(prisma, post.authorId, userId))) return false;
       if (await amitieAcceptee(prisma, post.authorId, userId)) return true;
       // Le contact DM n'est consulté qu'en second — l'amitié est le cas
       // dominant et coûte une seule requête bornée.
@@ -280,6 +285,23 @@ async function matchesPostAudience(
 
     default:
       return false;
+  }
+}
+
+/**
+ * L'auteur ET le lecteur sont-ils des comptes utilisables, sous `USABLE_ACCOUNT_WHERE` —
+ * la même lecture que `filterPostConsumers` ? Une lecture en échec rend `false`.
+ */
+async function bothAccountsUsable(prisma: PostAclPrisma, authorId: string, viewerId: string): Promise<boolean> {
+  try {
+    const rows = await prisma.user.findMany({
+      where: { id: { in: [authorId, viewerId] }, ...USABLE_ACCOUNT_WHERE },
+      select: { id: true },
+    });
+    const usable = new Set(rows.map((row) => row.id));
+    return usable.has(authorId) && usable.has(viewerId);
+  } catch {
+    return false;
   }
 }
 

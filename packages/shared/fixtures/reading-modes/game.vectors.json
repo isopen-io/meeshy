@@ -16011,6 +16011,127 @@
       }
     },
     {
+      "_label": "guide « flame-goal-reached » : objectif 7 atteint, la première fois",
+      "input": {
+        "law": "guide-v2",
+        "event": {
+          "kind": "flame-goal-reached",
+          "target": 7,
+          "next": 14
+        },
+        "seen": []
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "speaker": "duo",
+        "mood": "proud",
+        "action": "see-flame",
+        "data": {
+          "target": 7,
+          "next": 14
+        },
+        "presentation": "full"
+      }
+    },
+    {
+      "_label": "guide « flame-goal-reached » : objectif 7 atteint, déjà salué par sa clé",
+      "input": {
+        "law": "guide-v2",
+        "event": {
+          "kind": "flame-goal-reached",
+          "target": 7,
+          "next": 14
+        },
+        "seen": [
+          "flame-goal-next-7"
+        ]
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "speaker": "duo",
+        "mood": "proud",
+        "action": "see-flame",
+        "data": {
+          "target": 7,
+          "next": 14
+        },
+        "presentation": "short"
+      }
+    },
+    {
+      "_label": "guide « flame-goal-reached » : objectif 7 atteint, le genre seul vu",
+      "input": {
+        "law": "guide-v2",
+        "event": {
+          "kind": "flame-goal-reached",
+          "target": 7,
+          "next": 14
+        },
+        "seen": [
+          "flame-goal-reached"
+        ]
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "speaker": "duo",
+        "mood": "proud",
+        "action": "see-flame",
+        "data": {
+          "target": 7,
+          "next": 14
+        },
+        "presentation": "full"
+      }
+    },
+    {
+      "_label": "guide « flame-goal-reached » : objectif 14 atteint après le salut du 7",
+      "input": {
+        "law": "guide-v2",
+        "event": {
+          "kind": "flame-goal-reached",
+          "target": 14,
+          "next": 30
+        },
+        "seen": [
+          "flame-goal-next-7"
+        ]
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "speaker": "duo",
+        "mood": "proud",
+        "action": "see-flame",
+        "data": {
+          "target": 14,
+          "next": 30
+        },
+        "presentation": "full"
+      }
+    },
+    {
+      "_label": "guide « flame-goal-reached » : dernier objectif atteint, sans marche suivante",
+      "input": {
+        "law": "guide-v2",
+        "event": {
+          "kind": "flame-goal-reached",
+          "target": 365,
+          "next": null
+        },
+        "seen": []
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "speaker": "duo",
+        "mood": "proud",
+        "action": "see-flame",
+        "data": {
+          "target": 365,
+          "next": null
+        },
+        "presentation": "full"
+      }
+    },
+    {
       "_label": "choix d'une carte, cas 1",
       "input": {
         "law": "guide-choose",
@@ -16249,6 +16370,127 @@
       }
     },
     {
+      "_label": "choix d'une carte, objectif de Flamme, cas 1",
+      "input": {
+        "law": "guide-choose",
+        "events": [
+          {
+            "kind": "flame-goal-reached",
+            "target": 7,
+            "next": 14
+          },
+          {
+            "kind": "flame-freeze-gift",
+            "freezes": 1
+          }
+        ],
+        "seen": []
+      },
+      "expected": {
+        "key": "flame-freeze-gift",
+        "presentation": "full"
+      }
+    },
+    {
+      "_label": "choix d'une carte, objectif de Flamme, cas 2",
+      "input": {
+        "law": "guide-choose",
+        "events": [
+          {
+            "kind": "league-promoted",
+            "from": "quartz",
+            "to": "ambre",
+            "rank": 3,
+            "weekKey": "2026-10-12"
+          },
+          {
+            "kind": "flame-goal-reached",
+            "target": 7,
+            "next": 14
+          }
+        ],
+        "seen": []
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "presentation": "full"
+      }
+    },
+    {
+      "_label": "choix d'une carte, objectif de Flamme, cas 3",
+      "input": {
+        "law": "guide-choose",
+        "events": [
+          {
+            "kind": "flame-goal-reached",
+            "target": 7,
+            "next": 14
+          },
+          {
+            "kind": "league-promoted",
+            "from": "quartz",
+            "to": "ambre",
+            "rank": 3,
+            "weekKey": "2026-10-12"
+          }
+        ],
+        "seen": [
+          "flame-goal-next-7"
+        ]
+      },
+      "expected": {
+        "key": "league-promoted",
+        "presentation": "full"
+      }
+    },
+    {
+      "_label": "choix d'une carte, objectif de Flamme, cas 4",
+      "input": {
+        "law": "guide-choose",
+        "events": [
+          {
+            "kind": "flame-goal-reached",
+            "target": 14,
+            "next": 30
+          },
+          {
+            "kind": "atlas-stamp",
+            "language": "ja",
+            "stamped": 4,
+            "total": 89
+          }
+        ],
+        "seen": [
+          "flame-goal-next-7",
+          "flame-goal-reached"
+        ]
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "presentation": "full"
+      }
+    },
+    {
+      "_label": "choix d'une carte, objectif de Flamme, cas 5",
+      "input": {
+        "law": "guide-choose",
+        "events": [
+          {
+            "kind": "flame-goal-reached",
+            "target": 7,
+            "next": 14
+          }
+        ],
+        "seen": [
+          "flame-goal-next-7"
+        ]
+      },
+      "expected": {
+        "key": "flame-goal-reached",
+        "presentation": "short"
+      }
+    },
+    {
       "_label": "moment photo de « league-first »",
       "input": {
         "law": "photo-moment",
@@ -16426,6 +16668,36 @@
         "event": {
           "kind": "offering-kept",
           "easedDays": 3
+        }
+      },
+      "expected": {
+        "emblem": null,
+        "id": null
+      }
+    },
+    {
+      "_label": "moment photo de l’objectif de Flamme atteint",
+      "input": {
+        "law": "photo-moment",
+        "event": {
+          "kind": "flame-goal-reached",
+          "target": 7,
+          "next": 14
+        }
+      },
+      "expected": {
+        "emblem": null,
+        "id": null
+      }
+    },
+    {
+      "_label": "moment photo du dernier objectif de Flamme atteint",
+      "input": {
+        "law": "photo-moment",
+        "event": {
+          "kind": "flame-goal-reached",
+          "target": 365,
+          "next": null
         }
       },
       "expected": {

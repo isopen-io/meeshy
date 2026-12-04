@@ -23,6 +23,9 @@
  *
  * - `DELETE /admin/users/:userId/sessions` — « tout fermer » d'un membre en
  *   un geste (#9613) : toutes ses sessions, toutes ses sockets.
+ * - `POST /admin/users/:userId/sessions/revoke` — fermer la SÉLECTION cochée
+ *   (#21181), sans condition d'ancienneté : chaque socket fermé coupé, une
+ *   ligne d'audit `scope: 'some'`, le membre informé.
  *
  * La révocation est une ÉCRITURE visant un compte : `requireHierarchy`
  * s'applique sans exception à énumérer (règle du fichier voisin
@@ -40,11 +43,17 @@
  *  - un membre déconnecté par l'administration en est toujours informé, sans
  *    que l'administrateur soit nommé (`informMemberOfTeamClosure`).
  */
-import type { FastifyInstance } from 'fastify';
-import { UserAuditAction } from '@meeshy/shared/types';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { UserAuditAction, errorResponseSchema } from '@meeshy/shared/types';
 import type { UserAuditService } from '../../services/admin/user-audit.service';
 import { GEOLOCATION_ATTRIBUTION } from '@meeshy/shared/utils/client-session';
 import { invalidateAllSessions, invalidateSession } from '../../services/SessionService';
+import {
+  sessionSelectionBodySchema,
+  sessionSelectionResponseSchema,
+  sessionSelectionSchema,
+} from '../auth/session-selection';
+import type { TeamClosureScope } from '../../services/auth/team-session-closure';
 import {
   informMemberOfTeamClosure,
   TEAM_CLOSURE_EMAIL_WINDOW_SECONDS,
@@ -59,7 +68,7 @@ import { requireUserViewAccess } from '../../middleware/admin-user-auth.middlewa
 import { requirePermission, requireHierarchy } from '../../middleware/authorize';
 import { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import { validatePagination } from '../../utils/pagination';
-import { sendNotFound, sendInternalError, sendSuccess, sendPaginatedSuccess } from '../../utils/response';
+import { sendBadRequest, sendError, sendNotFound, sendInternalError, sendSuccess, sendPaginatedSuccess } from '../../utils/response';
 import { logError, logWarn } from '../../utils/logger.js';
 
 type Deps = {
@@ -136,7 +145,23 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
   const claimEmailSlot = (userId: string, alertType: string) =>
     getCacheStore().setnx(`team-session-closure-email:${userId}:${alertType}`, '1', TEAM_CLOSURE_EMAIL_WINDOW_SECONDS);
 
-  const informMember = (userId: string, scope: 'one' | 'all', sessionIds: readonly string[], revokedCount: number) => {
+  /**
+   * #21181 — la console ne ferme pas les sessions de SON PROPRE compte : ces
+   * routes n'ont pas de condition d'ancienneté, et `requireHierarchy` laisse
+   * passer la cible « soi ». Un compte de l'équipe volé fermerait sinon,
+   * depuis un appareil d'une heure, les appareils anciens du titulaire. Ses
+   * propres sessions se ferment par `/auth/sessions…`, sous la règle des 72 h.
+   */
+  const refuseOwnSessions = async (request: FastifyRequest, reply: FastifyReply) => {
+    const actorId = (request as UnifiedAuthRequest).authContext?.registeredUser?.id;
+    const { userId } = request.params as { userId?: string };
+    if (!actorId || !userId || actorId.toLowerCase() !== userId.toLowerCase()) return;
+    return sendError(reply, 403, 'Close your own sessions from your account settings', {
+      code: 'SELF_SESSIONS_USE_ACCOUNT',
+    });
+  };
+
+  const informMember = (userId: string, scope: TeamClosureScope, sessionIds: readonly string[], revokedCount: number) => {
     void informMemberOfTeamClosure({ prisma: fastify.prisma, emailService, claimEmailSlot }, { userId, scope, sessionIds, revokedCount })
       .catch((error) => logWarn(fastify.log, '[ADMIN] member not informed of session closure', error));
   };
@@ -203,6 +228,7 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
       fastify.authenticate,
       requireUserViewAccess,
       requirePermission('canViewSensitiveData'),
+      refuseOwnSessions,
       requireHierarchy({ param: 'userId' })
     ]
   }, async (request, reply) => {
@@ -276,6 +302,7 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
       fastify.authenticate,
       requireUserViewAccess,
       requirePermission('canViewSensitiveData'),
+      refuseOwnSessions,
       requireHierarchy({ param: 'userId' })
     ]
   }, async (request, reply) => {
@@ -312,6 +339,88 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
       return sendSuccess(reply, { revokedCount });
     } catch (error) {
       logError(fastify.log, 'Error revoking all user sessions', error);
+      return sendInternalError(reply, 'Internal server error', { message: 'Failed to revoke user sessions' });
+    }
+  });
+
+  /**
+   * POST /admin/users/:userId/sessions/revoke — fermer les sessions cochées
+   * d'un membre (#21181). Seules ses sessions encore valides se ferment ; un
+   * identifiant d'un autre compte n'est jamais lu.
+   */
+  fastify.post<{
+    Params: { userId: string };
+    Body: { sessionIds: string[] };
+  }>('/admin/users/:userId/sessions/revoke', {
+    schema: {
+      body: sessionSelectionBodySchema,
+      response: {
+        200: sessionSelectionResponseSchema,
+        400: errorResponseSchema,
+        401: errorResponseSchema,
+        403: errorResponseSchema,
+        404: errorResponseSchema,
+        500: errorResponseSchema,
+      },
+    },
+    preHandler: [
+      fastify.authenticate,
+      requireUserViewAccess,
+      requirePermission('canViewSensitiveData'),
+      refuseOwnSessions,
+      requireHierarchy({ param: 'userId' })
+    ]
+  }, async (request, reply) => {
+    try {
+      const parsed = sessionSelectionSchema.safeParse(request.body);
+      if (!parsed.success) return sendBadRequest(reply, 'Invalid session selection', { code: 'VALIDATION_ERROR' });
+
+      const authContext = (request as UnifiedAuthRequest).authContext as UnifiedAuthContext;
+      const { userId } = request.params;
+
+      const userExists = await fastify.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+      if (!userExists) {
+        return sendNotFound(reply, 'Utilisateur non trouvé');
+      }
+
+      const wanted = [...new Set(parsed.data.sessionIds)];
+      const owned = await fastify.prisma.userSession.findMany({
+        where: { userId, isValid: true, id: { in: wanted } },
+        select: { id: true },
+        take: wanted.length,
+      });
+      const ownedIds = new Set(owned.map((session: { id: string }) => session.id));
+
+      const io = fastify.socketIOHandler?.getManager?.()?.getIO();
+      const revokedSessionIds: string[] = [];
+      for (const sessionId of wanted.filter((id) => ownedIds.has(id))) {
+        if (!(await invalidateSession(sessionId, 'admin_revoke'))) continue;
+        revokedSessionIds.push(sessionId);
+        await disconnectSession({
+          io,
+          userId,
+          sessionId,
+          reason: 'admin_revoke',
+          onError: (error) => logWarn(fastify.log, '[ADMIN] socket cut failed on selected revoke', error),
+        });
+      }
+
+      if (revokedSessionIds.length > 0) {
+        await userAuditService.createAuditLog({
+          userId,
+          adminId: authContext.registeredUser!.id,
+          action: UserAuditAction.REVOKE_SESSION,
+          entityId: userId,
+          metadata: { scope: 'some', sessionIds: revokedSessionIds, revokedCount: revokedSessionIds.length },
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent']
+        });
+        informMember(userId, 'some', revokedSessionIds, revokedSessionIds.length);
+      }
+
+      return sendSuccess(reply, { revokedCount: revokedSessionIds.length, revokedSessionIds });
+    } catch (error) {
+      logError(fastify.log, 'Error revoking selected user sessions', error);
       return sendInternalError(reply, 'Internal server error', { message: 'Failed to revoke user sessions' });
     }
   });

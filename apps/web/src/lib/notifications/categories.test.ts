@@ -107,6 +107,15 @@ describe('« X était sur Meeshy récemment » (#8285)', () => {
   });
 });
 
+describe('un message laissé après un appel manqué (#21180, #21239)', () => {
+  test('`voicemail` se range sous « Messages », à la teinte des messages', () => {
+    expect(categoryQuery('messages').types?.split(',')).toContain('voicemail');
+    expect(categoryAccepts('messages', { type: 'voicemail', state: { isRead: false } })).toBe(true);
+    expect(categoryAccepts('calls', { type: 'voicemail', state: { isRead: false } })).toBe(false);
+    expect(notificationAccent('voicemail')).toBe(notificationAccent('new_message'));
+  });
+});
+
 describe('une ligne reçue appartient-elle à une catégorie ?', () => {
   const ligne = (type: string, isRead: boolean) => ({ type, state: { isRead } });
 

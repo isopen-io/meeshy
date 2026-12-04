@@ -274,6 +274,7 @@ export function notificationTitle(notification: NotificationRecord): string {
  */
 export const MESSAGE_NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
   'new_message',
+  'voicemail',
   'message_reply',
   'reply',
   'user_mentioned',

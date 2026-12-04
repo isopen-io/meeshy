@@ -24,6 +24,8 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
     var respondResult: Result<FriendRequest, Error> = .failure(NSError(domain: "test", code: 0))
     var deleteResult: Result<Void, Error> = .success(())
     var sendEmailInvitationResult: Result<Void, Error> = .success(())
+    /// `nil` par défaut : le serveur rend le nom DEMANDÉ. Posé, il rend ce résultat tel quel.
+    var setContactNameResult: Result<String?, Error>?
 
     // MARK: - Call Tracking
 
@@ -55,6 +57,11 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
 
     var sendEmailInvitationCallCount = 0
     var lastInvitationEmail: String?
+
+    var setContactNameCallCount = 0
+    var lastSetContactNameUserId: String?
+    /// Les noms REÇUS, dans l'ordre ; `nil` = une demande de vidage.
+    var setContactNameNames: [String?] = []
 
     // MARK: - Protocol Conformance
 
@@ -178,6 +185,14 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
         try sendEmailInvitationResult.get()
     }
 
+    func setContactName(userId: String, name: String?) async throws -> String? {
+        setContactNameCallCount += 1
+        lastSetContactNameUserId = userId
+        setContactNameNames.append(name)
+        guard let setContactNameResult else { return name }
+        return try setContactNameResult.get()
+    }
+
     // MARK: - Reset
 
     func reset() {
@@ -203,5 +218,9 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
         lastDeleteRequestId = nil
         sendEmailInvitationCallCount = 0
         lastInvitationEmail = nil
+        setContactNameCallCount = 0
+        lastSetContactNameUserId = nil
+        setContactNameNames = []
+        setContactNameResult = nil
     }
 }

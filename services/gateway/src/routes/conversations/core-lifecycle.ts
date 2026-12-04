@@ -55,8 +55,9 @@ import { EngagementService } from '../../services/engagement/EngagementService';
 import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/talkieCut';
 import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
-import { postConversationNotice, noticeActor, noticeBroadcast } from '../../services/conversations/conversationNotice';
+import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice';
 import { directLookupWheres, firstFound } from '../../services/conversations/directPair';
+import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 import { highestRankedConversation } from '../../services/conversations/highestRanked';
 import {
   decideCreationRegime,
@@ -449,7 +450,7 @@ export function registerCreateConversationRoute(
           }
         }
       }));
-
+      if (type === 'direct' && uniqueParticipantIds.length === 1) await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: userId, userB: uniqueParticipantIds[0], notYetVisibleTo: [uniqueParticipantIds[0]] });
       // #14490 — un tête-à-tête né `e2ee` fait passer la PAIRE en bout en bout pour la
       // porte du talkie : sa voix en clair déjà ouverte s'arrête à l'instant.
       if (type === 'direct' && regime.mode === 'e2ee') {
@@ -845,7 +846,7 @@ export function registerUpdateConversationRoute(
         ];
         for (const kind of notices) {
           await postConversationNotice(
-            { prisma, broadcast: noticeBroadcast(fastify.socketIOHandler) },
+            { prisma, ...noticeDelivery(fastify.socketIOHandler) },
             { conversationId, notice: { kind, actor: noticeActor(membership) } },
           );
         }

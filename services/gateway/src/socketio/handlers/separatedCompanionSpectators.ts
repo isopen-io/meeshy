@@ -6,7 +6,7 @@
  * l'aperçu des commentaires) une charge amputée de ce seul compagnon. Il le
  * fait en excluant ces lecteurs de la charge commune — par `except` sur leur
  * room `user:`, qui porte sur TOUTES les adresses de l'émission,
- * `ROOMS.post(postId)` comprise — puis en servant à chacun la sienne.
+ * la room du post comprise — puis en servant à chacun la sienne.
  *
  * **Cette seconde moitié n'itère que `recipients`**, seule liste énumérable.
  * Un spectateur présent dans la room du post SANS être dans l'audience sortait
@@ -19,7 +19,11 @@
  * Banc : `socket.io` 4.8.4 + `@socket.io/redis-adapter` 8.3.0 (les versions du
  * dépôt), 200 appels par ligne, commandes Redis comptées sur le client `pub`.
  *
- * | adaptateur | latence moyenne | commandes Redis / appel |
+ * **Le coût a DEUX termes, et le premier relevé n'avait mesuré que le petit**
+ * (#20814 B3). L'ALLER-RETOUR est indépendant du nombre de sockets ; le TRAVAIL
+ * ne l'est pas.
+ *
+ * | adaptateur | aller-retour | commandes Redis / appel |
  * |---|---|---|
  * | mémoire (défaut) | 2–6 µs | 0 |
  * | Redis, **1 nœud** | 63–71 µs | **1** (`PUBSUB NUMSUB`) |
@@ -27,11 +31,29 @@
  *
  * La production attache l'adaptateur Redis (`docker-compose.prod.yml` pose
  * `REDIS_URL`) avec UNE réplique : `fetchSockets()` y fait sa lecture locale,
- * un `serverCount()`, voit `numSub <= 1` et s'arrête — un aller-retour Redis,
- * indépendant du nombre de sockets de la room. C'est ce chiffre qui a permis de
- * retenir la forme EXACTE plutôt que d'amputer la room du post de TOUS ses
- * compagnons : ~70 µs sur un chemin d'édition qui paie déjà deux lectures Mongo
- * (`pairsAround`) dans la même branche.
+ * un `serverCount()`, voit `numSub <= 1` et s'arrête.
+ *
+ * **Le terme DOMINANT est le balayage**, et il dépend de la room :
+ * `fetchSockets` parcourt tous ses sockets (O(N),
+ * `socket.io-adapter/in-memory-adapter.js`), puis ce module les apparie aux
+ * lecteurs séparés. Mesuré par l'audit de #20779, avec UN seul lecteur séparé
+ * et la boucle d'avant (toujours `socket.rooms`) :
+ *
+ * | room | boucle d'avant | boucle qui prend le plus petit |
+ * |---|---|---|
+ * | 500 sockets × 44 rooms | 753 µs | 200 µs |
+ * | 2 000 × 124 | 2 544 µs | 247 µs |
+ * | 5 000 × 204 | **12 375 µs** | 1 724 µs |
+ *
+ * Soit **35× à 175× le « ~70 µs » publié par #20779**, dont le banc tenait dans
+ * 1 à 25 sockets — deux à trois ordres de grandeur sous une room de post
+ * public. {@link lecteursSeparesDe} prend désormais le plus petit des deux
+ * ensembles par socket.
+ *
+ * > **Un banc qui mesure la DÉPENDANCE ne mesure pas le DÉPÔT.** Les trois
+ * > lignes Redis ci-dessus étaient exactes et vérifiées dans la source de
+ * > l'adaptateur ; elles décrivaient le terme qui ne domine pas. Devant une
+ * > table de coût, demander **ce qui CROÎT**, pas ce qui a été chronométré.
  *
  * **Au-delà d'un nœud, le coût change de nature** : l'adaptateur publie une
  * requête, attend les `numSub - 1` réponses — chacune portant le `handshake`
@@ -66,6 +88,13 @@ const logger = enhancedLogger.child({ module: 'SeparatedCompanionSpectators' });
  */
 const PREFIXE_ROOM_PERSONNELLE = ROOMS.user('');
 
+/**
+ * Le préfixe de la room de FIL, dérivé lui aussi — il sert à répondre « cette
+ * socket-ci est-elle atteinte par la boucle de #20711 ? », et c'est la
+ * correction de #20814 B1.
+ */
+const PREFIXE_ROOM_DE_FIL = ROOMS.feed('');
+
 /** Un socket de la room du post, tel que `fetchSockets()` le rend. */
 export type PostRoomSocket = {
   readonly id: string;
@@ -89,8 +118,16 @@ export type SeparatedSpectator = {
 
 export type SeparatedCompanionSpectatorsInput = {
   readonly io: PostRoomSpectatorsIO;
-  /** `ROOMS.post(postId)` — l'adresse non énumérable. */
-  readonly postRoom: string;
+  /**
+   * L'identifiant du post. **Le module compose SA propre adresse**
+   * (`ROOMS.post(postId)`), et c'est #20814 B2 : tant qu'il recevait la room
+   * déjà composée, ses deux seules occurrences de `ROOMS.post(` étaient des
+   * doc-comments — l'entrée de ce fichier au cliquet de la room du post était
+   * tenue par de la PROSE, et reformuler deux commentaires la faisait tomber.
+   * La composition a lieu APRÈS le court-circuit, donc le cas nominal ne la
+   * paie pas (#20814 N5).
+   */
+  readonly postId: string;
   /** Les lecteurs qu'un blocage sépare d'un compagnon (`companions.keys()`). */
   readonly separatedFromCompanion: ReadonlySet<string>;
   /**
@@ -112,6 +149,74 @@ export type SeparatedCompanionSpectatorsInput = {
   /** Les rooms `user:` que l'axe de l'AUTEUR exclut : elles ne reçoivent RIEN. */
   readonly closedRooms: readonly string[];
 };
+
+/**
+ * **CE QUE « DÉJÀ SERVI » VEUT DIRE, ET POURQUOI ÇA SE LIT SUR LA SOCKET**
+ * (#20814 B1).
+ *
+ * #20779 soustrayait l'audience ENTIÈRE sur cette phrase : « tout utilisateur
+ * connecté se tient dans sa propre `ROOMS.feed(soi)`, donc la boucle de #20711
+ * l'a déjà atteint ». **Elle est mesurée FAUSSE** : `feed:unsubscribe` existe
+ * (`SocialEventsHandler.handleFeedUnsubscribe` → `socket.leave`), iOS et
+ * Android l'émettent tous deux en quittant l'écran du fil, et le dépôt le
+ * documente (`FeedViewModelTests`, « quitter le feed émet `feed:unsubscribe`
+ * mais le socket reste connecté »).
+ *
+ * Un lecteur de l'audience qui a quitté le fil puis ouvert le détail du post
+ * n'était donc atteint par AUCUNE des deux boucles — le symptôme même de
+ * #20779, et sur une population PLUS GRANDE que celle qu'il servait : il faut
+ * être ami de l'auteur, ce que le spectateur inconnu n'est pas.
+ *
+ * La question juste n'est pas « ce lecteur est-il dans l'audience ? » mais
+ * **« CETTE socket est-elle dans la feed room qui la servirait ? »** — et la
+ * socket porte ses rooms, donc la réponse est déjà en main.
+ *
+ * > **Une prémisse sur le COMPORTEMENT CLIENT se vérifie dans le client.**
+ * > « Tout connecté est dans sa feed room » décrivait ce que `feed:subscribe`
+ * > FAIT, sans chercher son jumeau — et le jumeau d'un `subscribe` porte son
+ * > nom.
+ *
+ * L'AUTEUR, lui, sort INCONDITIONNELLEMENT : son écho part toujours sur sa feed
+ * room, exemption écrite de #20430, et non parce qu'une boucle l'a servi.
+ */
+function dejaAtteintSurCetteSocket(
+  readerId: string,
+  socket: PostRoomSocket,
+  dansLAudience: ReadonlySet<string>,
+): boolean {
+  return dansLAudience.has(readerId) && socket.rooms.has(`${PREFIXE_ROOM_DE_FIL}${readerId}`);
+}
+
+/**
+ * Les lecteurs séparés que CETTE socket porte, en parcourant **le plus petit**
+ * des deux ensembles (#20814 B3).
+ *
+ * La première rédaction parcourait toujours `socket.rooms`, et un socket porte
+ * **une room `conversation:<id>` par participation vivante, SANS PLAFOND**
+ * (`join-user-conversations.ts` n'a aucun `take`). Mesuré par l'audit : 0,75 ms
+ * à 500 sockets, 2,5 ms à 2 000, **12,4 ms à 5 000** — 35× à 175× le coût que
+ * le lot publiait, synchrone sur la boucle d'événements, à chaque édition.
+ *
+ * Les deux ensembles peuvent être grands pour des raisons INDÉPENDANTES : les
+ * rooms d'un socket suivent ses conversations, `apart` suit les blocages de la
+ * plateforme autour des compagnons du post. Aucun n'est « le petit » par
+ * nature, d'où le choix PAR SOCKET, sur deux lectures de `.size` en O(1).
+ */
+function lecteursSeparesDe(
+  socket: PostRoomSocket,
+  separatedFromCompanion: ReadonlySet<string>,
+): readonly string[] {
+  if (separatedFromCompanion.size <= socket.rooms.size) {
+    return [...separatedFromCompanion].filter((id) => socket.rooms.has(`${PREFIXE_ROOM_PERSONNELLE}${id}`));
+  }
+  const trouves: string[] = [];
+  for (const room of socket.rooms) {
+    if (!room.startsWith(PREFIXE_ROOM_PERSONNELLE)) continue;
+    const readerId = room.slice(PREFIXE_ROOM_PERSONNELLE.length);
+    if (separatedFromCompanion.has(readerId)) trouves.push(readerId);
+  }
+  return trouves;
+}
 
 /**
  * Rend les sockets de la room du post à servir À PART, une entrée par socket —
@@ -143,30 +248,32 @@ export async function separatedCompanionSpectators(
 ): Promise<readonly SeparatedSpectator[]> {
   if (input.separatedFromCompanion.size === 0) return [];
 
-  let sockets: readonly PostRoomSocket[];
+  /* #20814 N3 — le `try` couvre TOUT ce qui touche la réponse de l'adaptateur,
+     pas seulement l'appel. La première rédaction n'entourait que `fetchSockets`,
+     en affirmant « l'échec retombe sur l'état d'avant » : une réponse malformée
+     (`sockets` non itérable, `socket.rooms` absent) aurait levé HORS du `catch`
+     et remonté en rejet de `emitPostToAudience`. Aucun appelant ne tombait —
+     les six de production portent un `.catch` — mais l'affirmation était plus
+     large que la garde. */
   try {
-    sockets = await input.io.in(input.postRoom).fetchSockets();
+    const sockets = await input.io.in(ROOMS.post(input.postId)).fetchSockets();
+    const dansLAudience = new Set(input.audience);
+    const fermees = new Set(input.closedRooms);
+    const aServir: SeparatedSpectator[] = [];
+    for (const socket of sockets) {
+      for (const readerId of lecteursSeparesDe(socket, input.separatedFromCompanion)) {
+        if (fermees.has(`${PREFIXE_ROOM_PERSONNELLE}${readerId}`)) continue;
+        if (readerId === input.authorId) continue;
+        if (dejaAtteintSurCetteSocket(readerId, socket, dansLAudience)) continue;
+        aServir.push({ socketId: socket.id, readerId });
+      }
+    }
+    return aServir;
   } catch (err) {
     logger.warn('Énumération de la room du post impossible — aucun spectateur séparé servi', {
-      postRoom: input.postRoom,
+      postId: input.postId,
       err,
     });
     return [];
   }
-
-  const dejaServis = new Set(input.audience);
-  dejaServis.add(input.authorId);
-  const fermees = new Set(input.closedRooms);
-  const aServir: SeparatedSpectator[] = [];
-  for (const socket of sockets) {
-    for (const room of socket.rooms) {
-      if (!room.startsWith(PREFIXE_ROOM_PERSONNELLE)) continue;
-      if (fermees.has(room)) continue;
-      const readerId = room.slice(PREFIXE_ROOM_PERSONNELLE.length);
-      if (!input.separatedFromCompanion.has(readerId)) continue;
-      if (dejaServis.has(readerId)) continue;
-      aServir.push({ socketId: socket.id, readerId });
-    }
-  }
-  return aServir;
 }

@@ -12,14 +12,16 @@
 const frContentCard = {
   'content.card.loading': 'Chargement du contenu',
   'content.card.unavailable': 'Ce contenu n’est plus disponible',
-  'content.card.hint': 'Ouvre le contenu',
+  'content.card.send': 'Envoyer',
+  'content.card.open': 'Ouvrir',
   'content.card.of.post': 'Publication de {author}',
   'content.card.of.story': 'Story de {author}',
-  'content.card.favorites.one': '{count} favori',
-  'content.card.favorites.other': '{count} favoris',
-  'content.card.saved': 'enregistré',
   'content.card.slideshow': 'Diaporama',
   'content.card.slideshow.page': 'Page {index} sur {count}',
+  'content.card.like': 'J’aime',
+  'content.card.favorite': 'Favori',
+  'content.card.viewed': 'vue par vous',
+  'content.card.viewers': 'Voir qui l’a vue',
 } as const;
 
 export type ContentCardCatalogSlice = Readonly<Record<keyof typeof frContentCard, string>>;

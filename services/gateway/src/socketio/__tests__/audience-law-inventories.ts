@@ -27,19 +27,31 @@
  * cliquet en bruit (règle du balayage des schémas de réponse).
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
-  'socketio/handlers/StatusHandler.ts#0':
-    "`_getBlockedSocketIdsInRoom` rend les sockets à EXCLURE d'une diffusion de frappe : " +
-    'resserrer réduirait la liste de refus. Et le même relevé décide `typerIsRegistered`, ' +
-    "donc laquelle des deux lois s'applique — un frappeur actif-et-banni y basculerait de " +
-    'la loi des cercles vers la règle de blocage seule, strictement plus faible.',
+  'routes/conversations/polls.ts#1':
+    "Liste de REFUS du sondage en tête-à-tête (#12638) : les membres dont un blocage " +
+    "ferme la création, la même lecture que `messages-send.ts` pour l'envoi. Une liste " +
+    "de refus se construit sur le sur-ensemble (`isActive` nu, sans borne) : resserrer " +
+    "à la participation vivante, ou borner par `take`, ferait manquer la contrepartie " +
+    "bloquée et le blocage tomberait en silence. Elle n'est lue que pour un direct.",
   'socketio/conversationAudienceRooms.ts#1':
     "`scanActiveParticipants` sert les listes de REFUS, qui se construisent sur le " +
     "sur-ensemble : resserrer ici retirerait un membre banni de l'exclusion, donc lui " +
-    'servirait le contenu par la file hors ligne. Son unique consommateur est ' +
-    "`translationReaders.excludedQueueKeys` (#20050) ; l'audience du même appel, elle, " +
+    'servirait le contenu par la file hors ligne. Ses consommateurs sont ' +
+    "`translationReaders.excludedQueueKeys` (#20050) et, depuis #20990, " +
+    '`StatusHandler._typingAudienceVerdict` ; l\'audience du même appel, elle, ' +
     "passe par `scanLiveParticipants`, qui ÉPELLE la loi. L'entrée vivait sur " +
     '`translationReaders.ts#1` jusqu\'à ce que la lecture manuscrite y soit remplacée par ' +
-    'cet appel — une DÉCISION déménage avec le site qu\'elle motive, elle ne disparaît pas.',
+    'cet appel — une DÉCISION déménage avec le site qu\'elle motive, elle ne disparaît pas. ' +
+    'C\'est arrivé une SECONDE fois avec #20990, et la raison que portait ' +
+    '`StatusHandler.ts#0` déménage ici avec elle : cette liste rend les sockets à EXCLURE ' +
+    "d'une diffusion de frappe, donc resserrer réduirait le refus ; et le même relevé " +
+    'décide `typerIsRegistered`, donc laquelle des deux lois s\'applique — un frappeur ' +
+    'actif-et-banni y basculerait de la loi des cercles vers la règle de blocage seule, ' +
+    'strictement plus faible. Le site ne BORNE pas moins pour autant, et la borne a BOUGÉ ' +
+    'une fois de plus : #20990 l\'avait rétrécie aux CONNEXIONS DU NŒUD, ce que la ligne ' +
+    'suivante faisait déjà en mémoire ; #21081 la porte aux OCCUPANTS DE LA ROOM, la même ' +
+    'quantité à l\'échelle de la grappe et un sur-ensemble strictement plus petit — la ' +
+    'portée node-locale laissait un lecteur refusé connecté ailleurs hors de l\'exclusion.',
   'services/calls/callRingPolicy.ts#0':
     '`callRingPolicy` relève les membres d\'un tête-à-tête pour en DÉDUIRE le destinataire à tester, et ' +
     'REFUSER l\'appel quand il n\'accepte pas les inconnus (`CALLEE_REFUSES_NON_CONTACTS`). Un pair que le ' +
@@ -91,7 +103,13 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "cette même route, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
     'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
     "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",
-  'socketio/handlers/MessageHandler.ts#1':
+  // Rang 0 depuis #21006, et c'est la clé qui a bougé, pas la lecture : le lot a
+  // EXTRAIT la remise automatique du handler (`socketio/autoDeliveryReceipt.ts`),
+  // or son audience était la requête de rang 0 de ce fichier. La clé étant
+  // `fichier#rang-de-la-requête`, **un lot qui DÉPLACE une requête reclasse
+  // l'inventaire exactement comme un lot qui change le discriminant** — ce que
+  // le `CLAUDE.md` dit du second vaut du premier.
+  'socketio/handlers/MessageHandler.ts#0':
     '`_isDirectMessageBlocked` est le JUMEAU socket du précédent, au mot près, et prend la même ' +
     'réponse pour la même raison. Les deux transports du même geste portent la même décision — un ' +
     "commentaire ne documente que l'exemplaire qu'il touche (cycle 85).",

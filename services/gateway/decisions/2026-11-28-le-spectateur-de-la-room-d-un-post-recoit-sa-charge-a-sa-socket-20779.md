@@ -17,10 +17,17 @@ de la charge commune sans en recevoir aucune autre : **zéro livraison**. Avant
 régression de confidentialité, c'est une édition qui cesse d'apparaître en
 direct pour qui a bloqué un commentateur ou un auteur republié.
 
-Qui : quiconque a ouvert le détail d'un post, le reel viewer, la feuille de
-commentaires ou le lecteur de story d'un post PUBLIC d'un inconnu (`post:join`
+Qui : quiconque a ouvert le détail d'un post PUBLIC d'un inconnu (`post:join`
 est gaté par visibilité côté serveur) et a bloqué un des trois commentateurs de
 son aperçu ou l'auteur de sa source republiée.
+
+**Et SEULEMENT le détail d'un post** — cette phrase annonçait d'abord « le reel
+viewer, la feuille de commentaires ou le lecteur de story », et son audit l'a
+mesurée trop large (#20814 N6) : des huit appels de `emitPostToAudience`, seul
+`broadcastPostUpdated` passe `postRoom`. Un spectateur de STORY ou de STATUS
+n'est servi ni avant ni après ce lot, et `story:updated` / `status:updated`
+n'adressent pas la room du post (décision de #20430, inchangée). Ce n'était pas
+une régression : une sur-évaluation du périmètre livré.
 
 ### La mesure qui a tranché, et elle était le critère de fin
 
@@ -162,3 +169,72 @@ La raison déclarée de `socialEmissionCore.ts` a été mise à jour dans le mê
 mouvement : elle ÉNUMÉRAIT « les quatre primitives d'adresse », et une
 énumération corrigée reste une énumération — celle-ci nomme désormais la
 cinquième et dit qu'elle n'adresse pas la room mais la lit.
+
+
+---
+
+### Ce que l'audit adversarial a cassé APRÈS la fusion (#20814)
+
+Le lot est passé par `auditeur-adversarial` ; l'audit a été lancé avant la
+fusion et rendu **après** elle, l'auto-merge du dépôt (#9226) ayant fusionné la
+PR dès la CI verte. **Verdict BLOQUANT, et il avait raison sur trois points.**
+Corrigés en avant par #20814 ; ce qui suit est ce que ce lot-ci avait écrit de
+faux.
+
+#### B1 — la prémisse du lot était fausse, et le défaut restait ouvert pour l'AUDIENCE
+
+Ce lot soustrayait l'audience ENTIÈRE sur cette phrase, écrite deux fois :
+« tout utilisateur connecté se tient dans sa propre `ROOMS.feed(soi)`
+(`feed:subscribe`), donc la boucle de #20711 l'a déjà atteint ».
+
+**`feed:unsubscribe` existe** (`SocialEventsHandler.handleFeedUnsubscribe` →
+`socket.leave`), iOS et Android l'émettent tous deux en quittant l'écran du fil,
+et le dépôt le documente (`FeedViewModelTests`). Un lecteur de l'audience qui a
+quitté le fil puis ouvert le détail du post n'était atteint par AUCUNE des deux
+boucles : **zéro livraison**, le symptôme même que ce lot devait fermer — et sur
+une population PLUS GRANDE que celle qu'il servait, puisqu'il faut être ami de
+l'auteur, ce que le spectateur inconnu n'est pas.
+
+> **Une prémisse sur le COMPORTEMENT CLIENT se vérifie dans le client, pas dans
+> le serveur.** La phrase décrivait ce que `feed:subscribe` FAIT, sans chercher
+> son jumeau — et le jumeau d'un `subscribe` porte son nom. C'est « cette entité
+> a-t-elle une JUMELLE ? » appliqué à un *verbe de room*, la cinquième forme de
+> cette question après la table, le site, le moment et le médium.
+
+La question juste n'est pas « ce lecteur est-il dans l'audience ? » mais **« CETTE
+socket est-elle dans la feed room qui la servirait ? »**, et la socket porte ses
+rooms : la réponse était déjà en main.
+
+#### B3 — la mesure de coût NIAIT son terme dominant
+
+« Une commande, indépendante du nombre de sockets de la room », « ~70 µs »,
+« c'est du bruit ». La partie Redis est exacte et vérifiée dans la source de
+l'adaptateur — **et elle décrit le terme qui ne domine pas.** `fetchSockets`
+parcourt tous les sockets de la room (O(N)) et la boucle les apparie room par
+room, un socket portant une room `conversation:` par participation vivante SANS
+PLAFOND. Mesuré : **753 µs à 500 sockets, 2 544 µs à 2 000, 12 375 µs à 5 000** —
+35× à 175× le chiffre publié. Le banc de ce lot tenait dans 1 à 25 sockets.
+
+> **Un banc qui mesure la DÉPENDANCE ne mesure pas le DÉPÔT.** Devant une table
+> de coût, demander **ce qui CROÎT**, pas ce qui a été chronométré. Et c'était la
+> TROISIÈME affirmation de coût de ce lot à ne pas tenir sur le chemin, après la
+> couche de court-circuit dupliquée et le spread `[...recipients, authorId]` —
+> les deux premières corrigées par le lot lui-même, la troisième d'un ordre de
+> grandeur plus grande.
+
+#### B2 — la cinquième nature du cliquet certifiait une propriété non mesurée
+
+`'lecture-de-room'` a été ajoutée sans toucher au discriminant du balayage. Les
+deux seules occurrences de `ROOMS.post(` du module étaient des **doc-comments**
+(il RECEVAIT la room composée) : l'entrée de l'inventaire était tenue par de la
+PROSE, et un site neuf de cette nature passait 7/7 verts. Réparé par la
+CONCEPTION — le module compose `ROOMS.post(postId)` lui-même — et non par un
+élargissement du discriminant, essayé puis **rejeté sur mesure** (subsumé dans un
+sens, faux positif dans l'autre).
+
+#### Et trois gardes que rien ne tenait
+
+Les huit `await` de `emitPostToAudience` (mutation : **0 rouge**), l'ADRESSE
+énumérée (mutation : **0 rouge** — le double d'`io` ignorait son argument), et
+un `catch` plus étroit que l'affirmation qu'il portait. Les trois sont tenus
+depuis #20814.

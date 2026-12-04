@@ -69,6 +69,21 @@ export const ensureHappyDomRegistered = (options?: RegisterOptions): void => {
   installNodePortrait(globalThis.Node.prototype);
 };
 
+/**
+ * DEUX FICHIERS QUI SE CHEVAUCHENT NE SE VOLENT PAS LE DOM GLOBAL (#21431).
+ *
+ * `claims` était jusqu'ici une « période de calme » : `releaseHappyDomIfRegistered`
+ * ne regardait que si personne n'avait RÉCLAMÉ à nouveau pendant les deux tours
+ * d'horloge de l'attente, jamais si un réclamant plus ANCIEN comptait encore sur
+ * le DOM — chaque site ne réclame qu'UNE fois, dans son `beforeAll`, donc aucune
+ * réclamation nouvelle n'arrivait jamais, et le premier `afterAll` à finir
+ * désenregistrait sous les pieds d'un fichier encore en cours. `claims` est
+ * maintenant un VRAI compteur de réclamations en cours : on ne désenregistre
+ * que quand il retombe à zéro — l'attente de deux tours reste utile pour
+ * laisser une réclamation déjà programmée (mais pas encore exécutée) s'ajouter
+ * avant qu'on ne tranche.
+ */
+
 const INSPECT = Symbol.for('nodejs.util.inspect.custom');
 const PORTRAIT_LENGTH = 240;
 
@@ -112,9 +127,9 @@ const letSchedulerRun = async (): Promise<void> => {
 
 export const releaseHappyDomIfRegistered = async (): Promise<void> => {
   if (!GlobalRegistrator.isRegistered) return;
-  const claimed = claims;
+  claims = Math.max(0, claims - 1);
   await letSchedulerRun();
-  if (claims === claimed && GlobalRegistrator.isRegistered) {
+  if (claims === 0 && GlobalRegistrator.isRegistered) {
     await GlobalRegistrator.unregister();
   }
 };

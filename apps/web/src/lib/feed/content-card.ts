@@ -1,9 +1,12 @@
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 import { isContentKind, type ContentKind } from '@meeshy/shared/utils/content-link';
+import { buildPostTranslationRecord } from '@meeshy/shared/utils/conversation-helpers';
+import { publicationVisualSeed, type PublicationVisualSeed } from '@meeshy/shared/utils/publication-visual-seed';
 
 import type { FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { attachmentSrc } from '@/lib/api/media-url';
+import { served } from '@/lib/api/prism';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { objectMediaIdentity } from '@/lib/canvas/carrier';
 import { parseCanvasDocument, type CanvasDocument } from '@/lib/canvas/document';
@@ -52,6 +55,8 @@ export type ContentCardAuthor = {
   readonly initials: string;
   readonly accentColor: string;
   readonly id?: string;
+  /** Le pseudo : l'avatar et le nom ouvrent le profil (`/u/<pseudo>`). */
+  readonly username?: string;
   readonly avatarSrc?: string;
   readonly ring: ServedProfileDecorItem | null;
 };
@@ -62,7 +67,25 @@ export type ContentCardText = {
   /** La langue dans laquelle `full` est servi (`lang` du texte peint). */
   readonly language: string;
   readonly originalLanguage: string;
+  /** Le texte tel que l'auteur l'a écrit. */
+  readonly original: string;
+  /** Ses traductions, `langue → texte` : la langue choisie sur le message qui porte la carte s'y lit (`cardTextIn`). */
+  readonly translations: Readonly<Record<string, string>>;
 };
+
+/**
+ * **LE TEXTE QUE LA CARTE MONTRE** (#21305, retour porteur sur la build 1994 ;
+ * miroir de `ContentCard.shownText(in:)` du SDK iOS) — la carte n'a pas de
+ * drapeaux à elle : la langue choisie sur le MESSAGE qui la porte, si le
+ * contenu l'a (une traduction, ou son original) ; sinon, et sans choix, le
+ * texte que le Prisme du lecteur a servi.
+ */
+export function cardTextIn(text: ContentCardText, chosenLanguage: string | undefined): { readonly body: string; readonly language: string } {
+  const prism = { body: text.full, language: text.language };
+  if (chosenLanguage === undefined || chosenLanguage === '') return prism;
+  const chosen = served({ preferredLanguages: [chosenLanguage], originalLanguage: text.originalLanguage, translations: text.translations, original: text.original });
+  return chosen.language.toLowerCase() === chosenLanguage.toLowerCase() ? { body: chosen.text.trim(), language: chosen.language } : prism;
+}
 
 export type ContentCardMedia = {
   /** `PostMedia.id` — celui qu'un objet de scène désigne par `postMediaId`. */
@@ -80,10 +103,10 @@ export type ContentCardMedia = {
   readonly maxHeight: number;
 };
 
+/** Les trois compteurs de la face : le compteur de commentaires n'est pas sur la carte (décision du 2026-11-30, #21165). */
 export type ContentCardStats = {
   readonly views: number;
   readonly likes: number;
-  readonly comments: number;
   /** `bookmarkCount` — il n'y a pas d'autre compteur de favoris. */
   readonly favorites: number;
 };
@@ -122,6 +145,8 @@ export type ContentCardScene = { readonly document: CanvasDocument; readonly car
 export type ContentCardModel = {
   /** La publication que le lien désigne : c'est elle que le geste ouvre. */
   readonly postId: string;
+  /** L'auteur de CETTE publication (le républicateur d'une republication nue) : ses vues sont les siennes. */
+  readonly ownerId?: string;
   /** Le type de cette publication, qui choisit sa porte — `null` : inconnu, le détail. */
   readonly routeType: ContentKind | null;
   /** Le même type pour la pastille et le libellé ; un type inconnu se dit « publication ». */
@@ -133,6 +158,11 @@ export type ContentCardModel = {
   readonly media?: ContentCardMedia;
   readonly stats: ContentCardStats;
   readonly bookmarked: boolean;
+  readonly liked: boolean;
+  /** `null` : la passerelle n'a pas dit si le lecteur l'a vue — aucun liseré, aucune affirmation. */
+  readonly viewed: boolean | null;
+  /** La graine du visuel Imager d'une face sans média : l'identifiant du contenu MONTRÉ, jamais son texte. */
+  readonly seed: PublicationVisualSeed;
   readonly visual: ContentCardVisual;
   readonly scene?: ContentCardScene;
 };
@@ -183,6 +213,7 @@ function authorOf(author: Shown['author']): ContentCardAuthor {
     initials: initialsOf(name),
     accentColor: authorAccentColor(id, name),
     ...(id === undefined ? {} : { id }),
+    ...(handle === undefined ? {} : { username: handle }),
     ...(avatar === undefined ? {} : { avatarSrc: attachmentSrc(avatar) }),
     ring: servedRingOf(author),
   };
@@ -278,8 +309,14 @@ function visualOf(pages: readonly ContentCardMedia[], sound: ContentCardSound | 
 function textOfShown(shown: Shown, preferredLanguages: readonly string[]): ContentCardText | undefined {
   const content = textOf(shown.content);
   if (content === undefined) return undefined;
-  const served = resolveFeedText({ preferredLanguages, originalLanguage: shown.originalLanguage, translations: shown.translations, content });
-  return { full: served.text.trim(), language: served.language, originalLanguage: shown.originalLanguage ?? '' };
+  const prism = resolveFeedText({ preferredLanguages, originalLanguage: shown.originalLanguage, translations: shown.translations, content });
+  return {
+    full: prism.text.trim(),
+    language: prism.language,
+    originalLanguage: shown.originalLanguage ?? '',
+    original: content.trim(),
+    translations: buildPostTranslationRecord(shown.translations),
+  };
 }
 
 export function contentCardModelOf(
@@ -304,8 +341,10 @@ export function contentCardModelOf(
     .filter(isVisual)
     .map((item) => cardMediaOf(item, isPortrait(shownKind), 0));
   const visual = visualOf(pages, soundOf(shown, shownId), scene?.document);
+  const ownerId = textOf(post.author?.id);
   return {
     postId: post.id,
+    ...(ownerId === undefined ? {} : { ownerId }),
     routeType,
     type: routeType ?? 'POST',
     author: authorOf(shown.author),
@@ -316,10 +355,12 @@ export function contentCardModelOf(
     stats: {
       views: countOf(post.viewCount),
       likes: countOf(post.likeCount),
-      comments: countOf(post.commentCount),
       favorites: countOf(post.bookmarkCount),
     },
     bookmarked: post.isBookmarkedByMe === true,
+    liked: post.isLikedByMe === true,
+    viewed: typeof post.isViewedByMe === 'boolean' ? post.isViewedByMe : null,
+    seed: publicationVisualSeed({ id: shownId }),
     visual,
     ...(scene === undefined ? {} : { scene }),
   };

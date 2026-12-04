@@ -12,12 +12,14 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { sessionStore } from '@/lib/api/session';
 import type { Conversation } from '@/lib/api/types';
 import { departureKindsOf, departureStore, type DepartureKind } from '@/lib/conversation-departure';
+import { useGamePrefs } from '@/lib/game/preferences';
 import { conversationStore, effectiveFlagsOf } from '@/lib/conversation-store';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateConversationManage } from '@/lib/i18n-conversation-manage-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { peerOf } from '@/lib/view/conversation';
 import { managementOf } from '@/lib/view/conversation-management';
+import { mayAskGroupChallenge } from '@/lib/view/group-challenge';
 import { rowConversationActions } from '@/lib/view/row-actions';
 import { shareConversationLink, type ConversationShareOutcome } from '@/lib/view/conversation-share-link';
 import type { PortailPartage } from '@/lib/view/invitation';
@@ -50,6 +52,10 @@ const ConversationStatsSection = lazy(() => import('./conversation-stats-section
  * explication ni son catalogue ne voyagent avec la feuille tant qu'elle n'est
  * pas montrée. Placée, comme la rangée de sécurité d'iOS, sous les actions.
  */
+/* LE DÉFI DU GROUPE (#21069) — chargé à la demande, pour un groupe seulement : un tête-à-tête n'en paie aucun octet. */
+const ConversationGroupChallengeSection = lazy(() =>
+  import('./conversation-group-challenge-section').then((m) => ({ default: m.ConversationGroupChallengeSection })),
+);
 const ConversationEncryptionSection = lazy(() => import('./conversation-encryption-section').then((m) => ({ default: m.ConversationEncryptionSection })));
 
 /**
@@ -64,6 +70,12 @@ const ConversationFallSection = lazy(() => import('./fall-panel').then((m) => ({
 const ConversationInactivitySection = lazy(() => import('./inactivity-panel').then((m) => ({ default: m.ConversationInactivitySection })));
 /** « EN APPEL » DE L'AUTRE (#18753) — dans un direct avec un Sang : l'état servi, jamais avec qui, et « Montrer que je suis en appel ». */
 const ConversationPhoneCallSection = lazy(() => import('./phone-call-panel').then((m) => ({ default: m.ConversationPhoneCallSection })));
+const ConversationLocalTimeSection = lazy(() => import('./local-time-panel').then((m) => ({ default: m.ConversationLocalTimeSection })));
+const ConversationSleepSection = lazy(() => import('./sleep-panel').then((m) => ({ default: m.ConversationSleepSection })));
+/** LE MODE DE DÉPLACEMENT DE L'AUTRE (#18742) — dans un direct avec un Sang : l'état servi, jamais où, et « Partager mon mode de déplacement ». */
+const ConversationMotionSection = lazy(() => import('./motion-panel').then((m) => ({ default: m.ConversationMotionSection })));
+/** LA DISTANCE D'UN SANG (#18752) — dans un direct avec un Sang : « à 3,2 km » tant que le serveur la sert ; aucun réglage. */
+const ConversationDistanceSection = lazy(() => import('./blood-distance-panel').then((m) => ({ default: m.ConversationDistanceSection })));
 
 /**
  * **LES DÉTAILS D'UNE CONVERSATION** (#7829) — premier incrément de
@@ -179,6 +191,8 @@ export function ConversationDetailsSheet({
    */
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || deps.source === 'fixtures';
   const canViewStats = signedIn;
+  const { hidden: gameHidden } = useGamePrefs();
+  const askGroupChallenge = mayAskGroupChallenge({ type: conversation.type, signedIn, gameHidden });
   const batteryPeer = peerOf(conversation, viewerId);
   const batteryPeerId = batteryPeer?.userId ?? batteryPeer?.user?.id ?? undefined;
   const createdOn = createdOnOf(conversation.createdAt, language);
@@ -299,6 +313,10 @@ export function ConversationDetailsSheet({
             <ConversationFallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationInactivitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationPhoneCallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationLocalTimeSection userId={batteryPeerId} language={language} />
+            <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationMotionSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationDistanceSection userId={batteryPeerId} name={title} language={language} />
             <ConversationPhoneReachabilitySection userId={batteryPeerId} language={language} />
             <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={deps} />
           </Suspense>
@@ -312,6 +330,12 @@ export function ConversationDetailsSheet({
           {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
           {...(canJumpTo === undefined ? {} : { canJumpTo })}
         />
+
+        {askGroupChallenge ? (
+          <Suspense fallback={null}>
+            <ConversationGroupChallengeSection conversationId={conversation.id} deps={deps} />
+          </Suspense>
+        ) : null}
 
         {canViewStats ? (
           <Suspense fallback={null}>

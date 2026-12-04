@@ -161,6 +161,7 @@ extension ConversationSyncEngine {
             viewOnceCount: event.viewOnceCount
         ))
         if let opened = Self.viewOnceOpenedMutation(for: event, readerId: await currentUserId()) {
+            await forgetOpenedViewOnce(conversationId: event.conversationId, messageId: event.messageId)
             await realtimeMessagePersistor?(opened)
         }
         _messagesDidChange.send(event.conversationId)

@@ -14,6 +14,7 @@ import me.meeshy.sdk.media.MediaAdoption
 import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.mediahub.ConversationMediaHubIndex
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.socket.SendMessageAck
 import me.meeshy.sdk.model.sync.LiveReceiptsContinuity
 import me.meeshy.sdk.model.ReadStatusSummary
@@ -203,6 +204,7 @@ class MessageRepository internal constructor(
         clientMessageId: String? = null,
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
+        origin: ContentOrigin? = null,
     ): String = history.returnToPresent(conversationId).let { sends.sendOptimistic(
         conversationId = conversationId,
         content = content,
@@ -222,6 +224,7 @@ class MessageRepository internal constructor(
         clientMessageId = clientMessageId,
         attachmentReplyToId = attachmentReplyToId,
         copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
+        origin = origin,
     ) }
 
     /** Un texte optimiste qui dit s'il est EN FILE (#20182) : la redirection chiffré → lisible n'annonce que ce qui partira. */

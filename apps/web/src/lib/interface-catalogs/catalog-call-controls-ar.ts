@@ -48,6 +48,7 @@ const ar = {
   'callControls.error.alreadyIn': '{name} موجود بالفعل في المكالمة',
   'callControls.error.full': 'المكالمة ممتلئة',
   'callControls.error.rateLimited': 'محاولات كثيرة: أعد المحاولة بعد قليل',
+  'callControls.error.unavailable': 'تعذّر التحقق: أعد المحاولة بعد قليل',
   'callControls.error.denied': 'ليس لديك هذا الحق في هذه المكالمة',
   'callControls.error.notActive': 'لم تعد المكالمة نشطة',
   'callControls.error.gone': 'لم يعد {name} في المكالمة',

@@ -44,6 +44,9 @@
   "friend-requests/:bucket": {
    "named": "@tanstack#InfiniteData<FriendRequestsPage, string | null>"
   },
+  "friend-suggestions": {
+   "ref": "__type"
+  },
   "hashtags/:tag": {
    "named": "@tanstack#InfiniteData<HashtagPage, number>"
   },
@@ -52,6 +55,23 @@
   },
   "notifications/:category": {
    "named": "@tanstack#InfiniteData<NotificationsPage, NotificationsPageParam>"
+  },
+  "polls/:conversationId/:messageId": {
+   "union": [
+    {
+     "intersection": [
+      {
+       "ref": "__type"
+      },
+      {
+       "ref": "PollResults"
+      }
+     ]
+    },
+    {
+     "primitive": "null"
+    }
+   ]
   },
   "posts/:id/comments": {
    "named": "@tanstack#InfiniteData<CommentPage, CommentPageParam>"
@@ -1989,6 +2009,25 @@
       ]
      }
     },
+    "isViewedByMe": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "false"
+       },
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "true"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "likeCount": {
      "optional": true,
      "type": {
@@ -2639,6 +2678,22 @@
        },
        {
         "primitive": "string"
+       }
+      ]
+     }
+    },
+    "contactName": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
        }
       ]
      }

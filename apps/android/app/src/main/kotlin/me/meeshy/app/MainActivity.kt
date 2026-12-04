@@ -42,9 +42,14 @@ import me.meeshy.app.navigation.LaunchLinkAdoption
 import me.meeshy.app.navigation.VisitorContentPresenter
 import me.meeshy.app.navigation.VisitorLinkGate
 import me.meeshy.sdk.auth.AuthRepository
+import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.model.auth.LoginAccountIntent
+import me.meeshy.sdk.model.push.PushAccountRoute
 import me.meeshy.app.navigation.WarmDeepLink
 import me.meeshy.app.push.LaunchIntentProof
 import me.meeshy.app.push.MeeshyFcmService
+import me.meeshy.app.push.OtherAccountPushTap
+import me.meeshy.app.push.PendingTapAdoption
 import me.meeshy.app.push.PushTapConsumer
 import me.meeshy.app.push.PushTapExtras
 import me.meeshy.app.shortcuts.DynamicShortcutsPublisher
@@ -58,6 +63,15 @@ import me.meeshy.sdk.fall.FallSettingsGateway
 import me.meeshy.sdk.fall.FallStore
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
 import me.meeshy.sdk.inactivity.InactivityStore
+import me.meeshy.sdk.localtime.LocalTimeSettingsGateway
+import me.meeshy.sdk.localtime.LocalTimeStore
+import me.meeshy.sdk.sleep.SleepReporting
+import me.meeshy.sdk.sleep.SleepSettingsGateway
+import me.meeshy.sdk.sleep.SleepStore
+import me.meeshy.sdk.motion.MotionActivitySource
+import me.meeshy.sdk.motion.MotionSettingsGateway
+import me.meeshy.sdk.motion.MotionStore
+import me.meeshy.sdk.blooddistance.BloodDistanceStore
 import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
 import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
@@ -82,6 +96,15 @@ import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
 import me.meeshy.ui.component.inactivity.LocalInactivitySettings
 import me.meeshy.ui.component.inactivity.LocalInactivityStore
+import me.meeshy.ui.component.localtime.LocalLocalTimeSettings
+import me.meeshy.ui.component.localtime.LocalLocalTimeStore
+import me.meeshy.ui.component.sleep.LocalSleepReporting
+import me.meeshy.ui.component.sleep.LocalSleepSettings
+import me.meeshy.ui.component.sleep.LocalSleepStore
+import me.meeshy.ui.component.motion.LocalMotionActivitySource
+import me.meeshy.ui.component.motion.LocalMotionSettings
+import me.meeshy.ui.component.motion.LocalMotionStore
+import me.meeshy.ui.component.blooddistance.LocalBloodDistanceStore
 import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
 import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
 import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
@@ -159,6 +182,37 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var phoneCallSettings: PhoneCallSettingsGateway
 
+    /** L'heure locale des Amis (#18739) : [LocalLocalTimeStore] la fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var localTimeStore: LocalTimeStore
+
+    @Inject
+    lateinit var localTimeSettings: LocalTimeSettingsGateway
+
+    /** Le sommeil déduit des Proches (#18740) : [LocalSleepStore] le fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var sleepStore: SleepStore
+
+    @Inject
+    lateinit var sleepSettings: SleepSettingsGateway
+
+    @Inject
+    lateinit var sleepReporting: SleepReporting
+
+    /** Le mode de déplacement des Sangs (#18742) : [LocalMotionStore] le fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var motionStore: MotionStore
+
+    @Inject
+    lateinit var motionSettings: MotionSettingsGateway
+
+    @Inject
+    lateinit var motionActivitySource: MotionActivitySource
+
+    /** La distance des Sangs (#18752) : [LocalBloodDistanceStore] la fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var bloodDistanceStore: BloodDistanceStore
+
     /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
     @Inject
     lateinit var fallStore: FallStore
@@ -202,6 +256,13 @@ class MainActivity : ComponentActivity() {
     /** La suite d'un toucher de push : ouverture sur le bus, puis notification marquée lue. */
     @Inject
     lateinit var pushTapConsumer: PushTapConsumer
+
+    /** #21303 : le toucher de la bannière d'un autre compte enregistré passe sur ce compte avant d'ouvrir quoi que ce soit. */
+    @Inject
+    lateinit var otherAccountTap: OtherAccountPushTap
+
+    @Inject
+    lateinit var loginHandoffs: LoginHandoffs
 
     /** L'identifiant serveur de la notification dont le toucher a produit [launchRoute]. */
     private var pendingTapNotificationId: String? = null
@@ -256,7 +317,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         InboundIntentGate.admit(intent, launchProof::admits, composerSeedStore::holds)
         val restored = savedInstanceState != null
-        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent), restored)
+        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent, acts = !restored), restored)
+        if (!restored) adoptPendingAccountTap()
         if (!restored) divertVisitorLink(intent, atLaunch = true)
         LaunchLinkAdoption.adopt(intent, linkDispatcher, restored)?.let { if (warmDeepLink == null) warmDeepLink = it }
         // Restaurée, l'activité relit l'intent ORIGINAL : la demande d'appel a déjà été présentée, elle ne revient pas.
@@ -300,6 +362,15 @@ class MainActivity : ComponentActivity() {
                         LocalInactivitySettings provides inactivitySettings,
                         LocalPhoneCallStore provides phoneCallStore,
                         LocalPhoneCallSettings provides phoneCallSettings,
+                        LocalLocalTimeStore provides localTimeStore,
+                        LocalLocalTimeSettings provides localTimeSettings,
+                        LocalSleepStore provides sleepStore,
+                        LocalSleepSettings provides sleepSettings,
+                        LocalSleepReporting provides sleepReporting,
+                        LocalMotionStore provides motionStore,
+                        LocalMotionSettings provides motionSettings,
+                        LocalMotionActivitySource provides motionActivitySource,
+                        LocalBloodDistanceStore provides bloodDistanceStore,
                         LocalFallStore provides fallStore,
                         LocalFallSettings provides fallSettings,
                         LocalConversationViewers provides conversationViewing.viewers,
@@ -346,14 +417,39 @@ class MainActivity : ComponentActivity() {
      * secret dans l'adresse de l'intent : la route le recueille, et l'intent est VIDE de son adresse aussitot, pour
      * que ni une restauration de l'activite ni une relecture ne rejoue un jeton a usage unique.
      */
-    private fun launchRouteOf(intent: Intent): String? {
+    private fun launchRouteOf(intent: Intent, acts: Boolean = true): String? {
         val extras = intent.launchExtras()
+        val accountRoute = otherAccountTap.route(extras.tap.recipientUserId)
+        if (accountRoute != PushAccountRoute.Active) {
+            // La bannière d'un autre compte : jamais sa destination ici, jamais consommée par la session active.
+            if (acts && accountRoute.leavesActiveSession) {
+                val tap = PushTapExtras.data(intent)
+                lifecycleScope.launch { otherAccountTap.open(accountRoute, tap) }
+            }
+            return null
+        }
         wellnessTapAnswer.onTap(extras.tap)
         val tapRoute = LaunchRouter.route(extras, sessionRepository.currentUserId)
         pendingTapNotificationId = extras.tap.notificationId.takeIf { tapRoute != null && extras.callId.isNullOrBlank() }
         val route = tapRoute ?: LaunchRouter.routeForDeepLink(intent.dataString)
         if (LaunchRouter.opensWithoutSession(route)) intent.data = null
         return route
+    }
+
+    /**
+     * #21303 — au démarrage qui suit une bascule demandée par une bannière : sa destination s'ouvre sous le compte repris
+     * (et s'y marque lue), ou la connexion se pré-remplit sur le compte nommé. Rien sous un autre compte.
+     */
+    private fun adoptPendingAccountTap() {
+        when (val adoption = otherAccountTap.adoptPending()) {
+            is PendingTapAdoption.Open -> if (launchRoute == null) {
+                val extras = LaunchExtras.fromTap(adoption.data)
+                launchRoute = LaunchRouter.route(extras, authRepository.activeUserId)
+                pendingTapNotificationId = extras.tap.notificationId.takeIf { launchRoute != null }
+            }
+            is PendingTapAdoption.SignIn -> loginHandoffs.account.hold(LoginAccountIntent.Account(adoption.accountId))
+            PendingTapAdoption.None -> Unit
+        }
     }
 
     /** Un lien d'appel est une demande a usage unique : l'intent est vide de son adresse des qu'elle est recueillie. */

@@ -150,7 +150,8 @@ final class AttachmentSendRunner: AttachmentSendRunning {
                 ),
                 protection: batch.protection,
                 originalLanguage: batch.language,
-                reusedClientMessageId: MessageID(send.tempId)
+                reusedClientMessageId: MessageID(send.tempId),
+                origin: batch.textOrigin
             )).isAccepted
         } catch {
             return await handleGroupFailure(error, send: send, in: batch, outbox: outbox)
@@ -227,7 +228,8 @@ final class AttachmentSendRunner: AttachmentSendRunning {
             protection: batch.protection,
             originalLanguage: batch.language,
             reusedClientMessageId: batch.textTempId.map { MessageID($0) },
-            location: batch.place
+            location: batch.place,
+            origin: batch.textOrigin
         )).isAccepted
         callbacks.restorePlace(batch.place, ok)
         return ok

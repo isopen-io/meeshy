@@ -59,11 +59,30 @@ const ATTACHMENT = {
  * audit (#20020 en ouvre le suivi).
  *
  * Elles sont donc routées vers une table PERMISSIVE, reconnues à leur
- * projection — `joinedAt` / `historyVisibleFrom` / `shareLinkId`, qu'aucune
- * lecture d'AUDIENCE ne demande. Le compte de lectures asserté plus bas ne
- * mesure ainsi que ce que ce lot gouverne.
+ * projection. Le compte de lectures asserté plus bas ne mesure ainsi que ce que
+ * ce lot gouverne.
+ *
+ * **`shareLinkId` a quitté cette liste au lot #20855, et `joinedAt` au lot
+ * #20906** — la loi des liens a besoin des deux. C'est une leçon de harnais : l'audience ADMISE le projette désormais elle-même (la porte des
+ * liens en a besoin), si bien que le discriminant de ROUTAGE du double s'est
+ * mis à reconnaître la lecture qu'il devait compter — quatre témoins sont
+ * tombés en annonçant « zéro lecture d'audience » alors que la lecture avait
+ * bien eu lieu, routée vers la table vide.
+ *
+ * Le marqueur restant est SÛR pour une raison vérifiable, pas par chance :
+ * `historyVisibleFrom` n'appartient qu'au plancher d'historique
+ * (`HISTORY_FLOOR_PARTICIPANT_SELECT`), et aucune lecture d'audience ne le
+ * demande. `joinedAt` et `shareLinkId`, eux, ont tous deux fini par être
+ * demandés par une audience — **deux colonnes perdues en deux lots, et c'est le
+ * motif qui doit alerter** : un marqueur est un pari sur ce que personne
+ * d'autre ne demandera, et un seul marqueur instruit vaut mieux que trois
+ * plausibles.
+ *
+ * > Un double qui ROUTE sur une projection parie que personne d'autre ne la
+ * > demandera. Le pari se perd en silence, et il se perd dans le sens qui
+ * > inquiète le moins : « rien n'a été lu ».
  */
-const READERSHIP_SELECT_MARKERS = ['joinedAt', 'historyVisibleFrom', 'shareLinkId'];
+const READERSHIP_SELECT_MARKERS = ['historyVisibleFrom'];
 
 const isReadershipRead = (args: { readonly select?: Record<string, unknown> }): boolean =>
   READERSHIP_SELECT_MARKERS.some((key) => args.select != null && key in args.select);

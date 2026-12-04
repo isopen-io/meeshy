@@ -10,6 +10,11 @@ const ptPublicEntry = {
   'welcome.signIn.hint': 'Abre a tela de login',
   'login.offline': 'Offline — não é possível entrar no momento.',
   'login.title': 'Entrar',
+  'login.error.offline': 'Sem conexão. Verifique sua rede e tente novamente.',
+  'login.error.locked': 'Conta bloqueada — tente novamente mais tarde.',
+  'login.error.rateLimited': 'Muitas tentativas de login. Tente novamente em alguns minutos.',
+  'login.error.invalidCredentials': 'Credenciais inválidas.',
+  'login.error.generic': 'Falha ao entrar — tente novamente em instantes. ({code})',
   'login.twoFactor.title': 'Autenticação em dois fatores',
   'login.twoFactor.lead': 'Digite o código do seu aplicativo de autenticação.',
   'login.twoFactor.code': 'Código de 6 dígitos',
@@ -48,6 +53,7 @@ const ptPublicEntry = {
   'magicLink.resend.label': 'Reenviar o link',
   'magicLink.cancel': 'Cancelar',
   'magicLink.linkExpired': 'Link expirado, solicite um novo',
+  'magicLink.expiresIn': 'O link expira em {time}',
 } satisfies Readonly<Record<keyof typeof frPublicEntry, string>>;
 
 export default ptPublicEntry;

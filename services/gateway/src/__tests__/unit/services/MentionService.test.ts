@@ -41,6 +41,8 @@ jest.mock('../../../services/CacheStore', () => {
 });
 
 // Mock logger
+// L'admission vit dans son unité (#21037) ; ici on juge les SUGGESTIONS. Témoins de l'admission : `conversationReaderAdmission.test.ts`.
+jest.mock('../../../services/conversations/conversationReaderAdmission', () => ({ ...jest.requireActual<object>('../../../services/conversations/conversationReaderAdmission'), readerAdmittedToConversation: jest.fn(async () => true) }));
 jest.mock('../../../utils/logger', () => ({
   logger: {
     info: jest.fn(),
@@ -119,7 +121,6 @@ describe('MentionService', () => {
 
     prisma = new PrismaClient();
     prisma.conversation.findUnique.mockResolvedValue({ id: 'conv-123', type: 'public' });
-    prisma.participant.findFirst.mockResolvedValue({ id: 'membership-current' });
 
     service = new MentionService(prisma);
   });

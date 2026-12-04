@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.app.game.photo.GamePhotoInvitationsHost
 import me.meeshy.app.game.photo.GamePhotoNotebooking
 import me.meeshy.app.game.photo.GamePhotoNotebooks
 import me.meeshy.core.common.DefaultDispatcher
@@ -30,6 +31,7 @@ import me.meeshy.sdk.model.game.engagement.ApiEngagementProgress
 import me.meeshy.sdk.model.game.photo.GamePhotoNotebookIndex
 import me.meeshy.sdk.model.game.photo.NotebookEntry
 import me.meeshy.sdk.model.game.photo.NotebookStatus
+import me.meeshy.sdk.session.SessionRepository
 
 /** `Loading` : rien de connu encore, le squelette ; `Ready` : ce que le cache sait, même vide. */
 enum class GameNotebookPhase { Loading, Ready }
@@ -88,13 +90,22 @@ class GameNotebookViewModel internal constructor(
     val notebook: GamePhotoNotebooking,
     private val defaultDispatcher: CoroutineDispatcher,
     private val thumbnail: (ByteArray) -> Bitmap? = ::listThumbnail,
+    /** La visite de la Chronique éteint sa pastille (`GamePhotoInvitations.carnetVisited`), comme `carnetVisited` sur le web. */
+    private val visited: () -> Unit = {},
 ) : ViewModel() {
 
     @Inject constructor(
         repository: EngagementProgressRepository,
         notebooks: GamePhotoNotebooks,
+        invitations: GamePhotoInvitationsHost,
+        session: SessionRepository,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-    ) : this(repository, notebooks.current(), defaultDispatcher)
+    ) : this(
+        repository,
+        notebooks.current(),
+        defaultDispatcher,
+        visited = { session.currentUserId?.takeIf { it.isNotEmpty() }?.let(invitations.invitations::carnetVisited) },
+    )
 
     private val syncFailed = MutableStateFlow(false)
     private val shelf = MutableStateFlow(NotebookShelf())
@@ -111,9 +122,12 @@ class GameNotebookViewModel internal constructor(
         reload()
     }
 
-    /** Relit la Chronique de l'appareil — à l'ouverture, et au retour du déroulé photo. */
+    /** Relit la Chronique de l'appareil — à l'ouverture, et au retour du déroulé photo. Chaque lecture éteint la pastille. */
     fun reload() {
-        viewModelScope.launch { refresh(removalFailed = shelf.value.removalFailed) }
+        viewModelScope.launch {
+            withContext(defaultDispatcher) { visited() }
+            refresh(removalFailed = shelf.value.removalFailed)
+        }
     }
 
     fun remove(entry: NotebookEntry) {

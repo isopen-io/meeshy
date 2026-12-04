@@ -23,10 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import me.meeshy.feature.auth.R
 import me.meeshy.sdk.model.auth.SavedAccount
-import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.auth.SavedAccountIdentity
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -35,6 +34,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 @Composable
 internal fun SavedAccountsPicker(
     accounts: List<SavedAccount>,
+    keptAccountIds: Set<String>,
     errorText: String?,
     onAccountTap: (SavedAccount) -> Unit,
     onAccountRemove: (String) -> Unit,
@@ -45,6 +45,7 @@ internal fun SavedAccountsPicker(
         accounts.forEach { account ->
             SavedAccountRow(
                 account = account,
+                isKept = account.id in keptAccountIds,
                 onTap = { onAccountTap(account) },
                 onRemove = { onAccountRemove(account.id) },
                 modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.md),
@@ -72,6 +73,7 @@ internal fun SavedAccountsPicker(
 @Composable
 internal fun SavedAccountRow(
     account: SavedAccount,
+    isKept: Boolean,
     onTap: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
@@ -94,21 +96,11 @@ internal fun SavedAccountRow(
                     )
                     .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
             ) {
-                MeeshyAvatar(name = account.shortName, size = 44.dp, imageUrl = account.avatarUrl)
-
-                Column(modifier = Modifier.padding(start = MeeshySpacing.md).weight(1f)) {
-                    Text(
-                        text = account.shortName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MeeshyTheme.tokens.textPrimary,
-                    )
-                    Text(
-                        text = "@${account.username}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MeeshyTheme.tokens.textMuted,
-                    )
-                }
+                SavedAccountIdentity(
+                    account = account,
+                    statusLabel = if (isKept) stringResource(R.string.login_account_row_signed_in) else null,
+                    modifier = Modifier.weight(1f),
+                )
 
                 Icon(
                     imageVector = MeeshyIcons.ChevronForward,

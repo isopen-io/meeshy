@@ -2,7 +2,8 @@
  * LE TYPE DE CONTENU D'UN MESSAGE (#11205), dérivé en UN site — ce que le
  * message EST ; ce qu'un lecteur en FAIT est `messageActionsFor`. Ordre de
  * lecture : supprimé, système (dont l'appel), formes de la métadonnée
- * (sticker, lieu — écrit en `text` par le serveur, #7590 —, sondage), pièces
+ * (sticker, lieu — écrit en `text` par le serveur, #7590 —, sondage, typé
+ * `poll` par la passerelle depuis #12638), pièces
  * jointes, texte.
  */
 
@@ -83,7 +84,7 @@ function kindOf(message: MessageContentSubject, metadata: Readonly<Record<string
   if (message.messageType === 'system') return CALL_KINDS.has(metadata.kind) ? 'call' : 'system';
   if (message.messageType === 'sticker' || present(metadata.sticker)) return 'sticker';
   if (message.messageType === 'location' || present(metadata.location)) return 'location';
-  if (present(metadata.poll)) return 'poll';
+  if (message.messageType === 'poll' || present(metadata.poll)) return 'poll';
   const pieces = piecesOf(message);
   const [only] = pieces;
   if (pieces.length > 1) return 'multi';

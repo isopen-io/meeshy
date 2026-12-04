@@ -13,14 +13,22 @@ import MeeshyUI
 ///
 /// Sans en-tête de face (#19782) : ni avatar, ni « Mes liens » en grand, ni pseudo — la fiche les porte déjà au-dessus,
 /// et la page « Mes liens » poussée a le sien.
-struct ProfileLinksFace: View {
+///
+/// Sur ma fiche (#21396), « Liens créés » n'est qu'un APERÇU (`createdLinksLimit`) qui mène à « Mes liens », et
+/// l'`interlude` (« Montrer ») se pose entre le billet et mes liens créés : des centaines de liens ne repoussent plus
+/// les réglages de la face Actions.
+struct ProfileLinksFace<Interlude: View>: View {
     let user: MeeshyUser?
     let accentColor: String
     /// « Mes adresses » : sur la page « Mes liens » ; sur ma fiche, la Vitrine les porte.
     let showsAddresses: Bool
+    /// Le nombre de liens créés montrés avant « Voir tous mes liens » ; `nil` : tous (la page « Mes liens »).
+    let createdLinksLimit: Int?
     /// Une demande de création venue d'ailleurs (le bouton à côté du sélecteur de faces) : ouverte, puis consommée.
     let createRequested: Binding<Bool>
     let onOpen: (Route) -> Void
+    /// Ce qui se pose entre le billet de mon lien et mes liens créés.
+    private let interlude: Interlude
 
     @StateObject private var links: ProfileLinksFaceModel
     @ObservedObject private var addresses: ProfileAddressesStore
@@ -28,15 +36,18 @@ struct ProfileLinksFace: View {
     @State private var presented: ProfileLinksPresented?
     @State private var sent: SharedContentWrapper?
 
-    init(user: MeeshyUser?, accentColor: String, showsAddresses: Bool = true,
+    init(user: MeeshyUser?, accentColor: String, showsAddresses: Bool = true, createdLinksLimit: Int? = nil,
          createRequested: Binding<Bool> = .constant(false),
          links: ProfileLinksFaceModel? = nil, addresses: ProfileAddressesStore = .shared,
-         visits: ProfileLinkVisitsModel? = nil, onOpen: @escaping (Route) -> Void) {
+         visits: ProfileLinkVisitsModel? = nil, onOpen: @escaping (Route) -> Void,
+         @ViewBuilder interlude: () -> Interlude) {
         self.user = user
         self.accentColor = accentColor
         self.showsAddresses = showsAddresses
+        self.createdLinksLimit = createdLinksLimit
         self.createRequested = createRequested
         self.onOpen = onOpen
+        self.interlude = interlude()
         _links = StateObject(wrappedValue: links ?? ProfileLinksFaceModel())
         _addresses = ObservedObject(wrappedValue: addresses)
         _visits = StateObject(wrappedValue: visits ?? ProfileLinkVisitsModel())
@@ -58,9 +69,11 @@ struct ProfileLinksFace: View {
                                      onManage: { onOpen(.myAddresses) })
                     .meeshyCascade(rank: 2)
             }
-            ProfileCreatedLinks(model: links, accent: accent, onOpen: onOpen,
-                                onCreate: { presented = .create })
+            interlude
                 .meeshyCascade(rank: 3)
+            ProfileCreatedLinks(model: links, accent: accent, previewLimit: createdLinksLimit, onOpen: onOpen,
+                                onCreate: { presented = .create })
+                .meeshyCascade(rank: 4)
         }
         .meeshyCascadeFace()
         .task { await loadAll() }
@@ -141,6 +154,18 @@ struct ProfileLinksFace: View {
     private func sendProfile(_ link: ProfileLink) {
         guard let user else { return }
         sent = SharedContentWrapper(subject: .card(ProfileLinksShare.card(of: user, link: link)))
+    }
+}
+
+extension ProfileLinksFace where Interlude == EmptyView {
+    /// La face sans interlude : la page « Mes liens ».
+    init(user: MeeshyUser?, accentColor: String, showsAddresses: Bool = true, createdLinksLimit: Int? = nil,
+         createRequested: Binding<Bool> = .constant(false),
+         links: ProfileLinksFaceModel? = nil, addresses: ProfileAddressesStore = .shared,
+         visits: ProfileLinkVisitsModel? = nil, onOpen: @escaping (Route) -> Void) {
+        self.init(user: user, accentColor: accentColor, showsAddresses: showsAddresses,
+                  createdLinksLimit: createdLinksLimit, createRequested: createRequested, links: links,
+                  addresses: addresses, visits: visits, onOpen: onOpen, interlude: { EmptyView() })
     }
 }
 

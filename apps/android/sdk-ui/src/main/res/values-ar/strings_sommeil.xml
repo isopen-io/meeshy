@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le sommeil déduit (#18740, TEL-04) : android-only tant que les clés sleep.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="sleep_since_asleep">نائم منذ %1$s</string>
+    <string name="sleep_since_awake">مستيقظ منذ %1$s</string>
+    <string name="sleep_a11y">%1$s: %2$s</string>
+    <string name="sleep_pill_woke">%1$s: استيقاظ عند %2$s</string>
+    <string name="sleep_pill_woke_someone">أحد المقرّبين: استيقاظ عند %1$s</string>
+    <string name="sleep_share_person">مشاركة نومي مع %1$s</string>
+    <string name="sleep_share_person_scope">نائم أو مستيقظ، ومنذ متى.</string>
+    <string name="sleep_share_person_needs_consent">فعّل أولًا مشاركة نومي في ملفك الشخصي.</string>
+    <string name="sleep_consent_title">مشاركة نومي</string>
+    <string name="sleep_consent_what">نائم أو مستيقظ، ومنذ متى، مستنتج من الشحن الليلي.</string>
+    <string name="sleep_consent_who">للمقرّبين وأهل الدم الذين أفتحها لهم فقط، واحدًا واحدًا.</string>
+    <string name="sleep_consent_withdraw">أوقفها هنا: تتوقف فورًا.</string>
+    <string name="sleep_consent_minor">غير متاح لمن هم دون 15 عامًا.</string>
+    <string name="sleep_consent_stale">تغيّر النص. اقرأه مجددًا ثم فعّل.</string>
+    <string name="sleep_consent_failed">تعذّر الحفظ. أعد المحاولة.</string>
+    <string name="sleep_correct_asleep">أنا نائم</string>
+    <string name="sleep_correct_awake">أنا مستيقظ</string>
+    <string name="sleep_correct_failed">تعذّر الإرسال. أعد المحاولة.</string>
+</resources>

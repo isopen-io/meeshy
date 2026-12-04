@@ -45,6 +45,7 @@ import {
 import { canRelightByEffort, relightByEffort, servedEffortRelight, wholeDreamDays } from '@meeshy/shared/utils/game/flame-effort';
 import { canPauseFlame, flamePauseOf, pauseEndedBy, restedLastActiveDay, type FlamePause } from '@meeshy/shared/utils/game/flame-pause';
 import { addDays } from '@meeshy/shared/utils/game/day-prng';
+import { neutralDaysIn, restedDay, type NeutralDayRange } from '@meeshy/shared/utils/neutral-days';
 import {
   canChooseFlameGoal,
   chooseFlameGoal,
@@ -109,6 +110,8 @@ export type FlameFacts = {
   readonly lastGestureDay: string | null;
   /** La dernière veille annoncée, `null` sans veille. */
   readonly pause: FlamePause | null;
+  /** Les jours neutres d'une coupure de production, dans le fuseau du compte (#21187). */
+  readonly neutral: readonly NeutralDayRange[];
   /** L'objectif de Flamme retenu (#20520), `null` sans objectif. */
   readonly goal: FlameGoal | null;
   readonly freezes: number;
@@ -133,19 +136,21 @@ export function flameFactsOf(row: FlameUserRow, now: Date): FlameFacts {
   const today = dayKeyOf(now, row.timezone);
   const lastGestureDay = row.lastStreakDate ? civilDayKey(row.lastStreakDate) : null;
   const pause = flamePauseOf(row);
+  const neutral = neutralDaysIn(row.timezone);
   return {
     today,
     streak: count(row.currentStreakDays),
     longest: count(row.longestStreakDays),
-    lastActiveDay: restedLastActiveDay({ lastActiveDay: lastGestureDay, through: today, pause }),
+    lastActiveDay: restedLastActiveDay({ lastActiveDay: lastGestureDay, through: today, pause, neutral }),
     lastGestureDay,
     pause,
+    neutral,
     goal: flameGoalOf(row),
     freezes: count(row.flameFreezes),
     lastRelightDay: row.lastRelightDay ?? null,
     freezeGiftDay: row.flameFreezeGiftDay ?? null,
     brokenStreak: row.brokenStreakDays ?? null,
-    brokenLastDay: row.brokenStreakLastDay ?? null,
+    brokenLastDay: restedDay({ day: row.brokenStreakLastDay ?? null, through: today, ranges: neutral }),
   };
 }
 
@@ -186,7 +191,13 @@ export type StreakPlan = {
 /** La transition de série du geste du jour, appliquée à l'état courant. */
 export function planStreak(facts: FlameFacts): StreakPlan {
   // Le jour du geste n'est jamais en veille — le geste la termine : la veille ne compte que jusqu'à hier.
-  const lastActiveDay = restedLastActiveDay({ lastActiveDay: facts.lastGestureDay, through: addDays(facts.today, -1), pause: facts.pause });
+  const lastActiveDay = restedLastActiveDay({
+    lastActiveDay: facts.lastGestureDay,
+    through: addDays(facts.today, -1),
+    pause: facts.pause,
+    neutral: facts.neutral,
+  });
+  const brokenLastDay = restedLastActiveDay({ lastActiveDay: facts.lastGestureDay, through: addDays(facts.today, -1), pause: facts.pause });
   const ended = pauseEndedBy(facts.pause, facts.today);
   const transition = advanceFlame({
     lastActiveDay,
@@ -221,8 +232,8 @@ export function planStreak(facts: FlameFacts): StreakPlan {
       ...(gift.gifted ? { flameFreezeGiftDay: facts.today } : {}),
       ...(ended === null ? {} : { flamePauseUntil: ended.until }),
       ...(goal === facts.goal ? {} : { flameGoalBrokenOn: goal?.brokenOn ?? null }),
-      ...(transition.outcome === 'broken' && transition.lostStreak > 0 && lastActiveDay !== null
-        ? { brokenStreakDays: transition.lostStreak, brokenStreakLastDay: lastActiveDay }
+      ...(transition.outcome === 'broken' && transition.lostStreak > 0 && brokenLastDay !== null
+        ? { brokenStreakDays: transition.lostStreak, brokenStreakLastDay: brokenLastDay }
         : {}),
     },
   };

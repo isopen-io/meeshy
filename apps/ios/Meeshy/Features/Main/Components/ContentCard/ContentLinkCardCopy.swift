@@ -65,16 +65,46 @@ enum ContentLinkCardCopy {
         String(localized: "contentCard.stat.favorites", defaultValue: "\(count) favoris", bundle: .main)
     }
 
-    /// Un seul élément pour VoiceOver : « Publication de X. Texte. 1 234 vues,
-    /// 5 j'aime, 12 favoris, dans vos favoris » — les compteurs que la carte
-    /// MONTRE, avec leur accord du catalogue, jamais l'abrégé visuel.
+    /// « Vu » : la passerelle dit que le lecteur a vu la publication.
+    static var viewedByYou: String {
+        String(localized: "message-detail.views.watched", defaultValue: "Vu", bundle: .main)
+    }
+
+    static var like: String {
+        String(localized: "reels.action.like", defaultValue: "J'aime", bundle: .main)
+    }
+
+    static var favorite: String {
+        String(localized: "action.favorite", defaultValue: "Favori", bundle: .main)
+    }
+
+    static var send: String {
+        String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main)
+    }
+
+    static var sendHint: String {
+        String(localized: "a11y.feed.post.send.hint", defaultValue: "Envoie cette publication dans une conversation Meeshy", bundle: .main)
+    }
+
+    static var viewProfile: String {
+        String(localized: "bubble.avatar.viewProfile", defaultValue: "Voir le profil", bundle: .main)
+    }
+
+    static var viewers: String {
+        String(localized: "story.viewer.views.title", defaultValue: "Vues", bundle: .main)
+    }
+
+    static var likeFailure: String {
+        String(localized: "feed.like.error", defaultValue: "Impossible d'aimer la publication", bundle: .main)
+    }
+
+    /// La carte se dit en une phrase (planche § 7.3) : « Publication de X. Texte.
+    /// 1 234 vues, Vu ». Le j'aime et le favori se disent sur leurs boutons, avec
+    /// leur chiffre et leur état ; les vues, qui ne se basculent pas, se disent ici.
     static func accessibilityLabel(for card: ContentCard) -> String {
         let counters: [String?] = [
             views(card.stats.views),
-            card.stats.likes > 0 ? PostStatAccessibility.likesLabel(card.stats.likes) : nil,
-            card.stats.comments > 0 ? PostStatAccessibility.commentsLabel(card.stats.comments) : nil,
-            favorites(card.stats.bookmarks),
-            card.isBookmarkedByMe ? saved : nil,
+            card.isViewedByMe == true ? viewedByYou : nil,
         ]
         let body = [card.moodEmoji, card.text].compactMap { $0 }.joined(separator: " ")
         let sentences: [String] = [

@@ -179,6 +179,7 @@ export type RawMessageRow = MessageProtectionRow & {
   originalLanguage?: string | null;
   messageType?: string | null;
   messageSource?: string | null;
+  origin?: string | null;
   metadata?: unknown;
   isEdited?: boolean | null;
   editedAt?: Date | null;
@@ -223,6 +224,7 @@ export type MappedMessageRow = MessageProtectionRow & {
   originalLanguage: string;
   messageType?: string | null;
   messageSource?: string | null;
+  origin: string | null;
   metadata?: unknown;
   isEdited?: boolean | null;
   editedAt?: Date | null;

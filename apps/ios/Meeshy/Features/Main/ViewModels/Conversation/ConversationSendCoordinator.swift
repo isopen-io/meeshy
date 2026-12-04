@@ -65,7 +65,9 @@ final class ConversationSendCoordinator: ConversationSendCoordinatorProviding {
             originalLanguage: context.language,
             isEncrypted: false,
             clientMessageId: tempId,
-            location: outgoing.location
+            location: outgoing.location,
+            sticker: nil,
+            origin: outgoing.declaredOrigin?.rawValue
         ) {
             await recordSendAttempt(tempId, transport: .socketFirst, startedAt: startedAt, outcome: .success)
             return SentMessageReceipt(
@@ -115,7 +117,8 @@ final class ConversationSendCoordinator: ConversationSendCoordinatorProviding {
             isEncrypted: payload.isEncrypted,
             clientMessageId: tempId,
             location: outgoing.location,
-            sticker: outgoing.sticker
+            sticker: outgoing.sticker,
+            origin: outgoing.declaredOrigin?.rawValue
         )
         await recordSendAttempt(
             tempId,

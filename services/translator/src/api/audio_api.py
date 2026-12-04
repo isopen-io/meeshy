@@ -4,7 +4,7 @@ Endpoints REST pour transcription, TTS et clonage vocal
 Compatible avec le format OpenAI API
 """
 
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException
+from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -17,6 +17,7 @@ import base64
 import tempfile
 import shutil
 
+from api.service_auth import require_service_token
 from utils.voice_cache_guard import INVALID_USER_ID_DETAIL, VoiceCacheIdRejected, guard_voice_cache_id
 
 logger = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ def create_audio_router(
         translation_service: Service de traduction ML
         audio_pipeline: Pipeline audio complet
     """
-    router = APIRouter(prefix="/v1", tags=["Audio"])
+    router = APIRouter(prefix="/v1", tags=["Audio"], dependencies=[Depends(require_service_token)])
 
     # Répertoires temporaires
     # Use relative paths for local dev, /app for Docker

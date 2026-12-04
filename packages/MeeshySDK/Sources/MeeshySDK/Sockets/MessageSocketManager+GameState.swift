@@ -1,7 +1,7 @@
 import Foundation
 
 // Extrait de `MessageSocketManager.swift`, hors budget de taille : le lot #10898 ajoute `game:updated` (#10900), le lot
-// #16425 `game:missions-updated`.
+// #16425 `game:missions-updated`, le lot #21256 `group-challenge:progressed`.
 // Responsabilité tenue ici : l'état du Jeu changé AILLEURS — une frappe, un gain, une reprise, un prestige ou une dépense
 // faits sur un autre appareil ou par la passerelle.
 
@@ -33,18 +33,38 @@ public struct GameUpdatedEvent: Decodable, Sendable, Equatable {
 /// `game:missions-updated` (#16425) — `{ dayKey }`, émis sur la room personnelle quand une mission du jour avance. Il ne
 /// porte pas l'état : il dit « relis tes défis ». Un `dayKey` absent ou illisible se lit `nil` et l'événement passe quand
 /// même — le relire coûte une lecture, le perdre laisse un défi figé à l'écran.
+///
+/// `personalOutsideWindow` (#21268, facultatif) : un geste qui aurait fait avancer « Pour toi » est arrivé HORS de sa
+/// plage. Seul un `true` le dit ; un serveur d'avant ne l'envoie pas.
 public struct GameMissionsUpdatedEvent: Decodable, Sendable, Equatable {
     public let dayKey: String?
+    public let personalOutsideWindow: Bool
 
-    public init(dayKey: String?) {
+    public init(dayKey: String?, personalOutsideWindow: Bool = false) {
         self.dayKey = dayKey
+        self.personalOutsideWindow = personalOutsideWindow
     }
 
-    private enum CodingKeys: String, CodingKey { case dayKey }
+    private enum CodingKeys: String, CodingKey { case dayKey, personalOutsideWindow }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         dayKey = (try? c.decodeIfPresent(String.self, forKey: .dayKey)) ?? nil
+        personalOutsideWindow = (try? c.decodeIfPresent(Bool.self, forKey: .personalOutsideWindow)) == true
+    }
+}
+
+/// `group-challenge:progressed` (#21222, client iOS #21256) — `{ conversationId, weekKey }`, émis dans la room d'une
+/// conversation quand un geste fait avancer le défi de groupe de la semaine. Il ne porte pas l'état et ne nomme
+/// personne : il dit « relis la semaine de cette conversation ». Sans conversation, la charge ne désigne rien et ne
+/// passe pas ; un `weekKey` absent n'empêche pas la relecture.
+public struct GroupChallengeProgressedEvent: Decodable, Sendable, Equatable {
+    public let conversationId: String
+    public let weekKey: String?
+
+    public init(conversationId: String, weekKey: String?) {
+        self.conversationId = conversationId
+        self.weekKey = weekKey
     }
 }
 
@@ -53,6 +73,8 @@ public extension Notification.Name {
     static let gameStateUpdated = Notification.Name("me.meeshy.gameStateUpdated")
     /// `game:missions-updated` — l'objet de la notification est un `GameMissionsUpdatedEvent`.
     static let gameMissionsUpdated = Notification.Name("me.meeshy.gameMissionsUpdated")
+    /// `group-challenge:progressed` — l'objet de la notification est un `GroupChallengeProgressedEvent`.
+    static let groupChallengeProgressed = Notification.Name("me.meeshy.groupChallengeProgressed")
 }
 
 /// Les routes du Jeu tiennent dans la TABLE, pas dans le gestionnaire : elles ne livrent qu'à `NotificationCenter` et
@@ -66,6 +88,9 @@ extension MessageSocketRoutes {
             },
             m.route(.gameMissionsUpdated, GameMissionsUpdatedEvent.self) { _, event in
                 NotificationCenter.default.post(name: .gameMissionsUpdated, object: event)
+            },
+            m.route(.groupChallengeProgressed, GroupChallengeProgressedEvent.self) { _, event in
+                NotificationCenter.default.post(name: .groupChallengeProgressed, object: event)
             },
         ]
     }

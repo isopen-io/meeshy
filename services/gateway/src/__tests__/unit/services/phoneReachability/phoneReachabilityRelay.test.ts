@@ -25,6 +25,9 @@ import {
 } from '../../../../services/phoneReachability/phoneReachabilityRelay';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
+import { readReachability } from '../../../../services/phoneReachability/phoneReachabilityStore';
+import { prepareAccountExit } from '../../../../services/relations/accountExitLive';
+import { accountExitDepsAround } from '../relations/accountExitWorld';
 
 const EMETTEUR = '6400000000000000000000e1';
 const SANG = '6400000000000000000000b1';
@@ -166,6 +169,10 @@ function monde(options: {
     perdre,
     prouver,
     lectures,
+    supprimer: (userId: string) => {
+      const row = world.users.rows.find((r) => r.id === userId);
+      if (row) Object.assign(row, { isActive: false, deletedAt: new Date(T0) });
+    },
     desactiver: (userId: string) => {
       const row = world.users.rows.find((r) => r.id === userId);
       if (row) row.deactivatedAt = new Date(T0);
@@ -486,5 +493,43 @@ describe('qui perd l\'accès perd l\'état et ses notifications', () => {
     expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_REACHABLE);
     expect(m.vers(PROCHE_CONSENTI).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_REACHABLE);
     expect(await phoneReachabilitySnapshotFor(m.deps, SANG)).toEqual({ items: [] });
+  });
+});
+
+describe('quand la personne supprime son compte (#20832)', () => {
+  const partir = async (m: ReturnType<typeof monde>) => {
+    const finir = await prepareAccountExit(accountExitDepsAround(m.deps, { phoneReachability: m.deps }), EMETTEUR);
+    m.supprimer(EMETTEUR);
+    await finir({ forget: true });
+  };
+
+  it('le Sang et le Proche consenti qui voyaient l\'injoignabilité la voient s\'effacer, notifications retirées', async () => {
+    const m = monde();
+    await m.perdre();
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_UNREACHABLE);
+    await partir(m);
+    expect(m.vers(SANG).at(-1)).toEqual({ room: ROOMS.user(SANG), event: SERVER_EVENTS.PHONE_REACHABLE, data: { userId: EMETTEUR } });
+    expect(m.vers(PROCHE_CONSENTI).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_REACHABLE);
+    expect(m.retraits).toEqual(expect.arrayContaining([{ emitterId: EMETTEUR, readerId: SANG }]));
+  });
+
+  it('un Proche qui l\'avait refusée et un Ami ne reçoivent rien', async () => {
+    const m = monde();
+    await m.perdre();
+    await partir(m);
+    expect(m.vers(PROCHE)).toEqual([]);
+    expect(m.vers(AMI)).toEqual([]);
+  });
+
+  it('une réconciliation qui lève garde le registre et la surveillance : le balayage soldera, l\'oubli n\'efface rien', async () => {
+    const m = monde();
+    await m.perdre();
+    const enPanne = { ...m.deps, prisma: { ...m.deps.prisma, relationFeatureSetting: { findMany: async () => { throw new Error('mongo down'); } } } as unknown as typeof m.deps.prisma };
+    const rapports: unknown[] = [];
+    const finir = await prepareAccountExit(accountExitDepsAround(m.deps, { phoneReachability: enPanne }, (error) => rapports.push(error)), EMETTEUR);
+    m.supprimer(EMETTEUR);
+    await finir({ forget: true });
+    expect(rapports.length).toBeGreaterThan(0);
+    expect((await readReachability(m.deps.cache, EMETTEUR))?.servedTo).toEqual(expect.arrayContaining([SANG]));
   });
 });

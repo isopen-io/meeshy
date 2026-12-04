@@ -153,12 +153,15 @@ private struct ProfileTogetherSection: View {
 // MARK: - Son téléphone
 
 /// « Son téléphone », dès Proche : la batterie et le réseau en tuiles (les mêmes que la Vitrine), la cause probable
-/// d'une injoignabilité, « Me prévenir s'il devient injoignable », puis mes partages avec lui.
+/// d'une injoignabilité, « Me prévenir s'il devient injoignable », puis mes partages avec lui. Dès Ami, son heure
+/// locale quand elle diffère de la mienne (#18739) — seule, sous Proche.
 private struct ProfilePhoneSection: View {
     let request: ProfileLiveRequest
     @StateObject private var circle: ProfileCircleViewModel
     @State private var battery: BatteryReaderState?
     @State private var unreachable: PhoneReachabilityState?
+    @State private var localTimeZone: String?
+    @Environment(\.colorScheme) private var colorScheme
 
     init(request: ProfileLiveRequest) {
         self.request = request
@@ -168,15 +171,23 @@ private struct ProfilePhoneSection: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear.frame(height: 0).accessibilityHidden(true)
-            if circle.offersBattery || circle.offersPhoneReachability {
+            if circle.offersBattery || circle.offersPhoneReachability || circle.offersSleep || circle.offersMotion {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     section(now: context.date)
+                }
+            } else if localTimeZone != nil {
+                TimelineView(.everyMinute) { context in
+                    localTimeOnlySection(now: context.date)
                 }
             }
         }
         .task(id: request.userId) {
             battery = nil
             for await next in BatteryLiveState.stream(of: request.userId).values { battery = next }
+        }
+        .task(id: request.userId) {
+            localTimeZone = nil
+            for await next in LocalTimeLiveState.stream(of: request.userId).values { localTimeZone = next }
         }
         .task(id: request.userId) {
             unreachable = nil
@@ -194,6 +205,14 @@ private struct ProfilePhoneSection: View {
             FallDetailSection(userId: request.userId)
             InactivityAlertDetailSection(userId: request.userId)
             PhoneCallDetailSection(userId: request.userId)
+            LocalTimeDetailSection(userId: request.userId)
+            if circle.offersSleep {
+                SleepDetailSection(userId: request.userId)
+            }
+            if circle.offersMotion {
+                MotionDetailSection(userId: request.userId)
+            }
+            BloodDistanceDetailSection(userId: request.userId, name: request.displayName)
             if let board = ProfileLiveBoard.resolve(
                 level: circle.toolGateLevel, place: nil,
                 battery: circle.offersBattery ? ProfileLiveSourceRules.battery(battery, now: now) : nil,
@@ -228,11 +247,35 @@ private struct ProfilePhoneSection: View {
             if circle.offersPhoneCall {
                 ProfilePhoneCallRow(userId: request.userId, tint: request.tint)
             }
+            if circle.offersSleep {
+                ProfileSleepRow(userId: request.userId, tint: request.tint)
+            }
+            if circle.offersMotion {
+                ProfileMotionRow(userId: request.userId, tint: request.tint)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, MeeshySpacing.xxl)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("profile.actions.phone")
+    }
+}
+
+extension ProfilePhoneSection {
+
+    /// Sous Proche, la section ne porte que son heure locale : ni titre ni trou quand elle est la mienne (loi 4).
+    @ViewBuilder
+    fileprivate func localTimeOnlySection(now: Date) -> some View {
+        if let line = LocalTimeDisplay.line(theirs: localTimeZone, mine: TimeZone.current.identifier, at: now) {
+            VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                MeeshySectionHeader(title: ProfileActionsWording.phone)
+                LocalTimeDetailCard(line: line, isDark: colorScheme == .dark).equatable()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, MeeshySpacing.xxl)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("profile.actions.localTime")
+        }
     }
 }
 

@@ -137,7 +137,9 @@ final class SharedLocationsMapViewModel: ObservableObject {
     }
 
     /// À l'apparition : le monde fait foi, une fin survenue carte fermée s'efface partout.
-    func appeared() async {
+    /// Rend `false` quand le rattrapage n'a pas abouti : ce qui est gardé reste peint.
+    @discardableResult
+    func appeared() async -> Bool {
         await live.catchUp(within: nil)
     }
 

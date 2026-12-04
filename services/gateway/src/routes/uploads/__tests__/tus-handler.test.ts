@@ -322,6 +322,8 @@ describe('registerTusRoutes — onUploadCreate / onUploadFinish', () => {
     });
   });
 
+  // « origine et nature déclarées par TUS » → tus-handler-declared-provenance.test.ts (#21209)
+
   // ── Ce que la RÉPONSE promet, et ce qu'elle portait ──────────────────────
 
   describe('corps de réponse — les champs que `UploadedAttachmentResponse` déclare REQUIS', () => {

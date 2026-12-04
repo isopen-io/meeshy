@@ -57,6 +57,13 @@ nonisolated enum LocationMapFan {
     }
 }
 
+/// L'HABIT COMPLET D'UNE ÉPINGLE (#21325, carte unifiée) : le contour de story et le décor de profil servis de chaque
+/// personne, lus en valeurs. L'épingle ne les ouvre pas : la toucher choisit la personne, la story s'ouvre de la fiche.
+struct LocationMapPinDress {
+    let storyState: (String) -> StoryRingState
+    let ring: (String) -> ServedProfileDecorItem?
+}
+
 /// LES ÉPINGLES AU-DESSUS DE LA CARTE (#18872) : chaque personne est son avatar (K36) posé là où la carte montre sa
 /// position SERVIE, entourée du flou servi à l'échelle de la carte ; la mienne est une petite épingle « own ». Rien ne
 /// se dessine hors champ, et rien ne se dessine avant que la carte ait dit ce qu'elle montre.
@@ -70,12 +77,20 @@ struct LocationMapPinsLayer: View {
     var me: SharedLocationFix?
     /// Ce que dit mon épingle : ma position part-elle, et vers la personne regardée ?
     var meShare: LocationMapOwnShare = .notShared
+    /// Mon visage sur mon épingle (#21420) : `nil`, l'épingle de soi du kit ; servi, mon avatar complet.
+    var meFace: UnifiedMapPersonFace?
+    var meId: String?
+    var meIsSelected = false
+    /// Toucher mon épingle : l'hôte ouvre ma fiche.
+    var onSelectMe: (() -> Void)?
     var focusedName: String?
     /// Hors ligne, chaque épingle servie n'est plus que la dernière position connue.
     var isOffline = false
     var onSelect: ((String) -> Void)?
     /// Un appui long sur l'avatar d'un Proche ou d'un Sang lui parle par talkie (#19885) ; `nil` : la carte n'en propose pas.
     var talkie: TalkieSender?
+    /// L'avatar COMPLET (story, décor servi, pastille de cercle) ; `nil` : l'épingle nue des écrans existants.
+    var dress: LocationMapPinDress?
     /// La fin du dernier appui long (`.distantFuture` pendant qu'il dure) : le relâchement qui le termine n'ouvre pas la
     /// personne.
     @State private var heldAt: Date?
@@ -125,7 +140,7 @@ struct LocationMapPinsLayer: View {
             } },
             content: { LocationMapPinAvatar(pin: pin, travels: pin.id == travellingId, size: Self.diameter(pin.id == selectedId),
                                             showsLife: false) },
-            badge: { pinLife(pin) },
+            badge: { pinLife(pin, isStale: freshness == .lastKnown) },
             above: { EmptyView() },
             below: { EmptyView() }
         )
@@ -134,13 +149,14 @@ struct LocationMapPinsLayer: View {
     }
 
     /// Le point de présence, et par-dessus l'avatar ce que vit la personne (#19885). L'épingle découpe son contenu en
-    /// cercle : la vie se pose dans son badge, qui ne l'est pas, à la taille de l'avatar.
-    private func pinLife(_ pin: SharedLocationPin) -> some View {
+    /// cercle : la vie se pose dans son badge, qui ne l'est pas, à la taille de l'avatar. L'habit complet s'y pose
+    /// aussi (#21325) : son contour, son décor et sa pastille de cercle débordent du disque. Le point de présence
+    /// reste celui de l'épingle, et le mouvement monte en haut à gauche pour laisser sa place à la pastille de cercle.
+    private func pinLife(_ pin: SharedLocationPin, isStale: Bool) -> some View {
         let diameter = CGFloat(Self.diameter(pin.id == selectedId))
-        return Color.clear
-            .frame(width: diameter, height: diameter)
+        return LocationMapPinDressedFace(pin: pin, diameter: diameter, isStale: isStale, dress: dress)
             .overlay(alignment: .bottomTrailing) { MeeshyMapPinPresenceDot(color: pin.presence?.dotColor) }
-            .overlay(alignment: .bottomLeading) {
+            .overlay(alignment: dress == nil ? .bottomLeading : .topLeading) {
                 if let motion = LocationMotionGlyph.drawn(pin.shownMotion()) { LocationMotionBadge(motion: motion) }
             }
             .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter))
@@ -148,9 +164,20 @@ struct LocationMapPinsLayer: View {
             .allowsHitTesting(false)
     }
 
+    @ViewBuilder
     private var ownPin: some View {
-        MeeshyMapPin(label: LocationMapCopy.myPosition(meShare, name: focusedName), kind: .own) {
-            MeeshyMapPinOwnContent()
+        let label = LocationMapCopy.myPosition(meShare, name: focusedName)
+        let hint = onSelectMe == nil ? nil : UnifiedMapSelfCopy.open
+        if let meFace, let meId {
+            MeeshyMapPin(label: label, isLive: meShare != .notShared, isSelected: meIsSelected, hint: hint,
+                         onPress: onSelectMe) {
+                UnifiedMapPersonAvatar(userId: meId, face: meFace, size: CGFloat(Self.diameter(meIsSelected)))
+                    .accessibilityHidden(true)
+            }
+        } else {
+            MeeshyMapPin(label: label, kind: .own, isSelected: meIsSelected, hint: hint, onPress: onSelectMe) {
+                MeeshyMapPinOwnContent()
+            }
         }
     }
 
@@ -209,6 +236,30 @@ struct LocationMapPinAvatar: View {
                      presenceState: pin.presence)
             .accessibilityHidden(true)
             .modifier(PeerLiveOverlays(userId: showsLife ? pin.id : nil, avatarSize: CGFloat(size)))
+    }
+}
+
+/// Le fond du badge d'une épingle, à la taille de l'avatar : vide pour l'épingle nue, l'avatar complet sinon — sans
+/// présence (l'épingle porte la sienne), sans geste (l'épingle porte le sien), muet (l'épingle se nomme elle-même).
+private struct LocationMapPinDressedFace: View {
+    let pin: SharedLocationPin
+    let diameter: CGFloat
+    let isStale: Bool
+    let dress: LocationMapPinDress?
+
+    var body: some View {
+        Group {
+            if let dress {
+                MeeshyAvatar(name: pin.name, context: .custom(diameter),
+                             accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL,
+                             storyState: dress.storyState(pin.id), ring: dress.ring(pin.id), circleUserId: pin.id)
+                    .saturation(isStale ? 0 : 1)
+                    .accessibilityHidden(true)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: diameter, height: diameter)
     }
 }
 

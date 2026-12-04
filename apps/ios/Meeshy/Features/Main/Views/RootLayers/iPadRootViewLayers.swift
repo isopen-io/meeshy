@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -111,6 +112,11 @@ struct iPadStoryAndLifecycleLayer: ViewModifier {
                 guard pending, isConversationOpen else { return }
                 onRevealFeed()
             }
+            // #21306 — même révélation pour le Feed positionné sur un post.
+            .adaptiveOnChange(of: router.pendingFeedFocusPostId) { _, postId in
+                guard postId != nil, isConversationOpen else { return }
+                onRevealFeed()
+            }
             .onAppear {
                 onAppear()
                 // La fenêtre vient de retrouver sa largeur : le fil ouvert en largeur compacte revient dans sa colonne.
@@ -161,6 +167,7 @@ struct iPadSheetsLayer: ViewModifier {
                 )
             }
             .modifier(PersonMapCover(router: router)) // La carte d'une personne, ouverte par une notification (#20540).
+            .modifier(UnifiedMapCover(router: router)) // La carte unifiée, ouverte par le bouton de Chats (#21326).
             .profileCover(item: $router.deepLinkProfileUser) { user in
                 UserProfileSheet(
                     user: user,
@@ -171,10 +178,7 @@ struct iPadSheetsLayer: ViewModifier {
                         AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
                             router.deepLinkProfileUser = nil
                             router.push(.postDetail(post.id, post))
-                        }, onOpenReel: { reel, reels in
-                            // Parité RootView : un réel s'ouvre dans le lecteur, pas en détail plat.
-                            ProfilePostsOpener.openReel(reel, in: reels) { router.deepLinkProfileUser = nil }
-                        }))
+                        }, leavingHost: { router.deepLinkProfileUser = nil }))
                     },
                     onCall: { request in
                         router.deepLinkProfileUser = nil
@@ -300,7 +304,10 @@ struct iPadCoversAndChromeLayer: ViewModifier {
                 playerBannerHosted: PlayerBannerPlacement.hostsOnTablet(
                     conversationIsOpen: activeConversationId != nil, panelRoute: rightPanelRoute,
                     reelsAreOpen: reelsPresenter.launch != nil),
-                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) }
+                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) },
+                storyViewerOpen: storyViewerCoordinator.pendingRequest != nil,
+                storyComposerOpening: storyViewModel.$showStoryComposer.eraseToAnyPublisher(),
+                onPhotoInvitationSettings: { router.openGame(at: .gamePage(.settings)) }
             ))
             // L'onboarding post-inscription (#7729) — le même hôte que sur
             // iPhone, au même rang : APRÈS la pastille et la présentation

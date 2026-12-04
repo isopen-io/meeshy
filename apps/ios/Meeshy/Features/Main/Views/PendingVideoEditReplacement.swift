@@ -41,7 +41,8 @@ nonisolated enum PendingVideoEditReplacement {
                 width: ancienne.width,
                 height: ancienne.height,
                 duration: result.duration > 0 ? Int(result.duration * 1000) : ancienne.duration,
-                thumbnailColor: ancienne.thumbnailColor
+                thumbnailColor: ancienne.thumbnailColor,
+                origin: ancienne.origin
             )
         }
         return Outcome(files: fichiers, attachments: pieces,

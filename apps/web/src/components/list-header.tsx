@@ -1,6 +1,8 @@
 import { useState } from 'react';
 
-import { Glyph } from '@/components/glyph';
+import { FriendsDoor } from '@/components/friends-door';
+import { Glyph, GlyphSvg } from '@/components/glyph';
+import { LENS_PREVIEW_GLYPHS } from '@/components/glyphs-lens-preview';
 import { RailTitleSlot } from '@/components/rail-title-slot';
 import { ShareLinkSheet } from '@/components/share-link-sheet';
 import type { StoryRailProps } from '@/components/story-rail';
@@ -39,6 +41,11 @@ import { Link } from '@/routes/route-table';
  * l'original iOS est à 40, un écart de la cible que la charte du dépôt ne
  * recopie pas).
  */
+export const LIST_TITLE = 'Chats';
+
+/** Les portes de l'en-tête : carte, amis, partage, nouvelle conversation, Progression. */
+export const LIST_HEADER_DOORS = 5;
+
 export function ListHeader({
   pinned,
   railProps,
@@ -59,9 +66,29 @@ export function ListHeader({
        d'un disque de 32, et ses 6 px d'air suffisent à séparer les disques —
        la planche « List » les pose sans écart. Les 24 px rendus au titre le
        font tenir entier dans la colonne de 24rem du cadre côte à côte (il y
-       manquait 7 px : « Meeshy Ch… ») et sur un téléphone de 375 px. */
+       manquait 7 px : « Meeshy Ch… ») et sur un téléphone de 375 px.
+
+       « CHATS », ET CINQ PORTES (#21315) : le titre court rend la place de
+       deux portes de plus, la carte des amis et la vue Amis. À 375 px, cinq
+       portes de 44, cinq écarts de 4 et 32 de marge laissent 103 px au titre ;
+       « Chats » en demande 82 à sa taille pleine (`rail-title-slot.test.tsx`). */
     <header className="flex shrink-0 items-center gap-1 px-4 pt-3 pb-2">
-      <RailTitleSlot title="Meeshy Chats" pinned={pinned} railProps={railProps} />
+      <RailTitleSlot title={LIST_TITLE} pinned={pinned} railProps={railProps} />
+      <Link
+        to="sharedLocations"
+        data-list-map
+        aria-label={translate(language, 'list.header.map')}
+        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <span
+          className="grid size-8 place-items-center rounded-chip"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
+        >
+          <GlyphSvg glyph={LENS_PREVIEW_GLYPHS.mapPin} size={16} />
+        </span>
+      </Link>
+      <FriendsDoor language={language} />
       <button
         type="button"
         onClick={() => setShareSheetOpen(true)}

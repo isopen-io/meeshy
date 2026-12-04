@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_header_map">خريطة المنشورات</string>
+    <string name="feed_header_friends">الأصدقاء</string>
+    <string name="feed_header_friends_pending">الأصدقاء، طلبات معلّقة: %1$d</string>
+</resources>

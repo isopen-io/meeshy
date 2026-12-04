@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import me.meeshy.ui.R
+import me.meeshy.ui.component.contentcard.ContentLinkCard
+import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -50,9 +53,12 @@ internal fun BubbleReplySection(
         content.replyToMediaKind == ReplyMediaKind.File -> stringResource(R.string.bubble_reply_attachment)
         else -> null
     }
+    val card = content.replyToContentLink.takeIf { !content.replyToDeleted }
+    val cards = LocalContentLinkCards.current
+    val showsCard = card != null && cards != null
     val replyText = content.replyToText?.takeIf { it.isNotBlank() }
         ?: mediaLabel
-        ?: stringResource(R.string.bubble_message_deleted)
+        ?: if (showsCard) "" else stringResource(R.string.bubble_message_deleted)
     ReplyPreview(
         senderName = content.replyToSenderName,
         previewText = replyText,
@@ -63,6 +69,15 @@ internal fun BubbleReplySection(
         onPlayVoice = voice?.let { audio -> onQuotedAudioClick?.let { click -> { click(audio) } } },
         modifier = Modifier.padding(bottom = MeeshySpacing.xs),
     )
+    // Répondre à un message-carte montre la carte, la réponse dessous — comme une image citée (iOS
+    // `QuotedContentLinkCard`). Son toucher ouvre le flux du contenu ; le reste de la citation saute au cité.
+    if (card != null && cards != null) {
+        ContentLinkCard(
+            target = card,
+            cards = cards,
+            modifier = Modifier.fillMaxWidth().padding(bottom = MeeshySpacing.xs),
+        )
+    }
 }
 
 @Composable
@@ -132,13 +147,15 @@ private fun ReplyPreview(
                             .size(14.dp),
                     )
                 }
-                Text(
-                    text = previewText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = accentColor.copy(alpha = 0.8f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (previewText.isNotEmpty()) {
+                    Text(
+                        text = previewText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = accentColor.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (onPlayVoice != null) {

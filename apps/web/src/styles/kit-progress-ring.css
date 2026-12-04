@@ -1,0 +1,98 @@
+/* L'ANNEAU DE PROGRESSION (K09) — une piste, un arc qui avance depuis midi, un
+   chiffre ou ce que l'hôte pose au centre. Aucun verre, aucun geste (rien ne se
+   touche : `pointer-events: none`) : seul l'arc
+   change de longueur (`stroke-dasharray`, 200 ms linéaire) et le balayage TOURNE
+   (`transform`). Les tailles, traits et épaisseurs viennent de
+   `meeshy-progress-ring-recipe.ts` ; les couleurs ne viennent que des jetons. */
+@layer components {
+  .kit-progress-ring {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    contain: layout paint;
+    pointer-events: none;
+  }
+
+  .kit-progress-ring__svg,
+  .kit-progress-ring__sweep {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    transform: rotate(-90deg);
+  }
+
+  .kit-progress-ring__track {
+    stroke: var(--ios-on-media);
+    opacity: 0.3;
+  }
+
+  .kit-progress-ring__arc[data-animates] {
+    transition: stroke-dasharray 200ms linear;
+  }
+
+  .kit-progress-ring__sweep[data-spins] {
+    animation: kit-progress-ring-spin 1.1s linear infinite;
+  }
+
+  .kit-progress-ring__scrim {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--ios-scrim);
+  }
+
+  .kit-progress-ring__center {
+    position: relative;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    overflow: hidden;
+  }
+
+  .kit-progress-ring__digits {
+    position: relative;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--kit-progress-ring-ink);
+  }
+
+  .kit-progress-ring__digits--micro {
+    font-size: calc(var(--ios-font-micro) * var(--kit-progress-ring-digit-scale, 1));
+  }
+
+  .kit-progress-ring__digits--small {
+    font-size: calc(var(--ios-font-small) * var(--kit-progress-ring-digit-scale, 1));
+  }
+
+  @keyframes kit-progress-ring-spin {
+    from {
+      transform: rotate(-90deg);
+    }
+    to {
+      transform: rotate(270deg);
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .kit-progress-ring__track {
+      opacity: 0.6;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-progress-ring__arc[data-animates] {
+      transition: none;
+    }
+
+    .kit-progress-ring__sweep[data-spins] {
+      animation: none;
+    }
+  }
+}

@@ -357,7 +357,9 @@ export default async function userDeletionsRoutes(
       400: errorResponseSchema,
       403: errorResponseSchema,
       404: errorResponseSchema,
-      500: errorResponseSchema
+      500: errorResponseSchema,
+      // #20930 — la relecture de l'appartenance à la communauté a levé : réessayer.
+      503: errorResponseSchema
     }
   } as const;
 

@@ -25,7 +25,9 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
 }));
 
-const ROOM = 'post:507f191e810c19729de20779';
+const POST_ID = '507f191e810c19729de20779';
+/** Ce que le module DOIT composer lui-même — jamais ce qu'on lui passe (#20814 B2). */
+const ROOM = `post:${POST_ID}`;
 
 const socket = (id: string, userId: string, extra: readonly string[] = []): PostRoomSocket => ({
   id,
@@ -61,7 +63,7 @@ const appel = (
 ) =>
   separatedCompanionSpectators({
     io: surface.io,
-    postRoom: ROOM,
+    postId: POST_ID,
     separatedFromCompanion: new Set(separes),
     audience: dejaServis,
     authorId: auteur,

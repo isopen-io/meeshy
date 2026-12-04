@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from service_token import service_client  # noqa: E402
 
 from services.voice_clone.voice_clone_audio import VoiceCloneAudioProcessor
 from services.voice_clone.voice_clone_cache import VoiceCloneCacheManager
@@ -95,7 +96,6 @@ class TestGatewayProfileNeverReachesTheDisk:
 class TestDeleteProfileSymlink:
     def test_delete_refuses_a_symlinked_user_dir_and_keeps_its_target(self, cache, monkeypatch):
         from fastapi import FastAPI
-        from fastapi.testclient import TestClient
 
         from api.voice_api import create_voice_api_router
 
@@ -111,7 +111,7 @@ class TestDeleteProfileSymlink:
         app = FastAPI()
         app.include_router(create_voice_api_router(voice_clone_service=service))
 
-        response = TestClient(app, raise_server_exceptions=False).delete(
+        response = service_client(app, raise_server_exceptions=False).delete(
             "/api/v1/voice/profile", headers={"Authorization": "Bearer jwt.aB3-_xYz"}
         )
         assert response.status_code == 400

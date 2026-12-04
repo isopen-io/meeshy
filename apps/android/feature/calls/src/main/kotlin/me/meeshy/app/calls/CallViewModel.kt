@@ -629,6 +629,9 @@ class CallViewModel @Inject constructor(
 
     /** Le serveur-id de l'appel en cours (vide avant que l'ACK ne le donne) : la clé par appel des surfaces. */
     val activeCallId: String get() = callId
+
+    /** L'appel en cours (ou qui vient de finir) est un appel de groupe : aucune messagerie ne s'y laisse (#21180). */
+    val isGroupCall: Boolean get() = coordinator.isGroupCall
     val localVideoTrack get() = coordinator.localVideoTrack
 
     /** Le zoom de MA caméra (objectifs, pincement) : lu par les feuilles, jamais par l'écran entier. */

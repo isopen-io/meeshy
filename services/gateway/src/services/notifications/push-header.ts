@@ -50,6 +50,7 @@ export function pushCategoryForNotificationType(
   if (contentCategory && CONTENT_BEARING_TYPES.has(type)) return contentCategory;
   switch (type) {
     case 'new_message':
+    case 'voicemail':
     case 'message_reply':
     case 'reply':
     case 'message_forwarded':

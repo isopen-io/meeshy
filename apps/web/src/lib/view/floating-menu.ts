@@ -59,12 +59,12 @@ export type FloatingDestination = {
   /**
    * Le compteur VIVANT que le barreau porte en pastille — miroir de
    * `RootMenuLadderEntry.badge` (`RootMenuLadderEntry.swift:78-84`), et comme
-   * lui DEUX : `unreadNotifications` sur « Notifications » (#6219), et
-   * `pendingFriendRequests` sur « Découvrir » (#6321), arrivé avec sa source —
-   * le panier des demandes reçues de `friend-requests.ts` (#6363). La table
-   * reste pure : c'est l'échelle qui résout la valeur au rendu.
+   * `unreadNotifications` sur « Notifications » (#6219). Le compte des demandes
+   * d'amitié reçues a quitté l'échelle avec le barreau « Découvrir » (#21315) :
+   * il est porté par la porte « Amis » des en-têtes (`friends-door.tsx`). La
+   * table reste pure : c'est l'échelle qui résout la valeur au rendu.
    */
-  readonly badge?: 'unreadNotifications' | 'pendingFriendRequests';
+  readonly badge?: 'unreadNotifications';
   /**
    * Le SIGNAL sans chiffre que le barreau porte en point — miroir de `RootMenuLadderEntry.signalsGameAttention`
    * (iOS) et `RootMenuLadderEntry.signalsGameAttention` (Android) : seul « Ma Légende » le porte, quand l'Offrande
@@ -106,15 +106,6 @@ export const CALLS_DESTINATION: FloatingDestination = {
   glyph: { set: 'socle', name: 'phone' },
 };
 
-export const DISCOVER_DESTINATION: FloatingDestination = {
-  key: 'discover',
-  route: 'discover',
-  labelKey: 'root.menu.discover',
-  tint: 'var(--ios-purple-600)',
-  glyph: { set: 'flottant', name: 'binoculars' },
-  badge: 'pendingFriendRequests',
-};
-
 export const COMMUNITIES_DESTINATION: FloatingDestination = {
   key: 'communities',
   route: 'communities',
@@ -150,13 +141,16 @@ export const GAME_DESTINATION: FloatingDestination = {
   signal: 'gameAttention',
 };
 
-/** Les SEPT barreaux, dans l'ordre d'iOS. */
+/**
+ * Les SIX barreaux, dans l'ordre d'iOS. « Découvrir » en est sorti (#21315) :
+ * la vue Amis s'ouvre depuis la porte « Amis » des en-têtes, et son adresse
+ * `/discover` reste servie.
+ */
 export const MENU_LADDER: readonly FloatingDestination[] = [
   GAME_DESTINATION,
   LINKS_DESTINATION,
   NOTIFICATIONS_DESTINATION,
   CALLS_DESTINATION,
-  DISCOVER_DESTINATION,
   COMMUNITIES_DESTINATION,
   SETTINGS_DESTINATION,
 ];

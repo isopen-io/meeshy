@@ -32,6 +32,8 @@ final class OnboardingViewModel: ObservableObject {
     @Published private(set) var lastReward: OnboardingReward?
     @Published var greetingDraft = ""
     @Published private(set) var greetingState: OnboardingSendState = .idle
+    /// « Réessayer » renvoie le salut COMPOSÉ, sous sa clé (#6915).
+    private let greetingComposition = ComposedMessageSubmitter()
     @Published private(set) var storyState: OnboardingStoryState = .idle
     @Published private(set) var requestedProfileIds: Set<String> = []
     @Published private(set) var failedProfileId: String?
@@ -70,13 +72,13 @@ final class OnboardingViewModel: ObservableObject {
     private let messages: any MessageServiceProviding
     private let friends: any FriendServiceProviding
     private let users: any UserServiceProviding
-    private let progress: any EngagementProgressProviding
+    let progress: any EngagementProgressProviding
     private let permission: any OnboardingNotificationPermitting
     private let pickTemplate: (Int) -> Int
     private let applyUser: (MeeshyUser) -> Void
     private let settled: any OnboardingSettledStoring
     private let auth: any AuthServiceProviding
-    private let pause: @MainActor (Duration) async -> Void
+    let pause: @MainActor (Duration) async -> Void
     private let contacts: any ContactSyncProviding
     private let directory: any ContactDirectoryServiceProviding
     private let birthDates: any BirthDateServiceProviding
@@ -99,8 +101,8 @@ final class OnboardingViewModel: ObservableObject {
     private var awaitsRoute = false
     /// Le score serveur relu en dernier : un gain affiché est une DIFFÉRENCE
     /// entre deux lectures, jamais un barème recopié (#7908).
-    private var knownScore: Int?
-    private var servedElanFactor = 1
+    var knownScore: Int?
+    var servedElanFactor = 1
     /// Ce que la passerelle annonce pour chaque geste à l'élan courant (#7908).
     private var servedStepRewards: APIOnboardingStepRewards?
 
@@ -580,10 +582,13 @@ final class OnboardingViewModel: ObservableObject {
         // la détection du pipeline qui la trouve.
         let declaredLanguage = greetingDraft == composedGreeting ? OnboardingGreeting.contentLanguage : nil
         do {
-            _ = try await messages.send(
-                conversationId: conversationId,
-                request: SendMessageRequest(content: text, originalLanguage: declaredLanguage)
-            )
+            let delivered = try await greetingComposition.submit(text) { clientMessageId in
+                _ = try await messages.send(
+                    conversationId: conversationId,
+                    request: SendMessageRequest(content: text, originalLanguage: declaredLanguage, clientMessageId: clientMessageId)
+                )
+            }
+            guard delivered != nil else { return }
             greetingState = .sent
             producedSomething = true
             let points = await creditedPoints(weight: OnboardingRewards.greeting, served: servedStepRewards?.global)
@@ -765,39 +770,6 @@ final class OnboardingViewModel: ObservableObject {
         _ = await permission.request()
         await showNext()
         await record(.notifications, .done)
-    }
-
-    // MARK: - Le crédit réel (#7908)
-
-    private func readScoreBaseline() async {
-        guard let current = try? await progress.fetchProgress() else { return }
-        knownScore = current.level.engagementScore
-        servedElanFactor = Self.factor(current.elan)
-    }
-
-    /// Ce que le serveur a crédité pour un geste : l'écart entre deux lectures
-    /// de la progression, élan compris. Tant que le crédit n'est pas visible,
-    /// l'annonce retombe sur ce que `/me/onboarding` a SERVI pour ce geste
-    /// (`stepRewards`), sinon sur le barème multiplié par l'élan servi — jamais
-    /// le barème nu.
-    private func creditedPoints(weight: Int, served: Int?) async -> Int {
-        let estimate = served ?? weight * servedElanFactor
-        guard let before = knownScore else { return estimate }
-        for attempt in 0..<Self.creditReadAttempts {
-            if attempt > 0 { await pause(Self.creditReadDelay) }
-            guard let current = try? await progress.fetchProgress() else { continue }
-            let score = current.level.engagementScore
-            guard score > before else { continue }
-            knownScore = score
-            servedElanFactor = Self.factor(current.elan)
-            return score - before
-        }
-        knownScore = before + estimate
-        return estimate
-    }
-
-    private static func factor(_ elan: APIEngagementProgress.Elan?) -> Int {
-        max(1, Int((elan?.factor ?? 1).rounded()))
     }
 
     // MARK: - Récapitulatif

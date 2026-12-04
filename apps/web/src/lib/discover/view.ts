@@ -1,28 +1,39 @@
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 
 /**
- * **LES RÈGLES PURES DE LA DÉCOUVERTE** (#6363) — miroir de
- * `PeopleDiscoveryView` (les trois onglets), de `RequestsTab` (le filtre
- * Reçues / Envoyées) et d'`UserRelationshipResolver` (ce qu'une personne est
- * pour le lecteur), sans DOM ni requête.
+ * **LES RÈGLES PURES DE LA VUE AMIS** (#6363, #21317) — ce que l'adresse
+ * ouvre, et ce qu'une personne est pour le lecteur
+ * (`UserRelationshipResolver`), sans DOM ni requête.
  */
 
-/** `circles` (#13938) — « Mes cercles » : iOS l'ajoute au hub People (`PeopleTab.circles`, en dernier) ; le web n'a pas de hub People, Découvrir en est le miroir. */
-export const DISCOVER_TABS = ['discover', 'requests', 'blocked', 'circles'] as const;
-export type DiscoverTab = (typeof DISCOVER_TABS)[number];
 export const DISCOVER_TAB_PARAM = 'onglet';
-
-/** iOS ouvre `PeopleDiscoveryView(initialTab: .discover)` : l'onglet absent ou inconnu est « Découvrir ». */
-export function discoverTabFromSearch(raw: string | null): DiscoverTab {
-  return DISCOVER_TABS.find((tab) => tab === raw) ?? 'discover';
-}
-
-export const REQUEST_FILTERS = ['received', 'sent'] as const;
-export type RequestFilter = (typeof REQUEST_FILTERS)[number];
 export const REQUEST_FILTER_PARAM = 'demandes';
 
-export function requestFilterFromSearch(raw: string | null): RequestFilter {
-  return REQUEST_FILTERS.find((filter) => filter === raw) ?? 'received';
+/** Les trois vues de `/discover` : la liste des amis à traiter, et les deux listes à part. */
+export type FriendsView = 'friends' | 'blocked' | 'circles';
+
+/** La section qu'une adresse d'avant désignait, vers laquelle la liste se place à l'ouverture. */
+export type FriendsFocus = 'received' | 'sent' | null;
+
+export type FriendsDestination = { readonly view: FriendsView; readonly focus: FriendsFocus };
+
+/**
+ * **LES ADRESSES D'AVANT RESTENT SERVIES** (#21317, rétrocompatibilité #9223).
+ * `/discover` portait quatre onglets dans `?onglet=` et un filtre dans
+ * `?demandes=` ; c'est UNE liste désormais. Une notification déjà délivrée, un
+ * lien du profil ou un favori ouvrent toujours le bon endroit :
+ *
+ * | adresse d'avant | ce qu'elle ouvre |
+ * |---|---|
+ * | `?onglet=requests` (`&demandes=received`) | la liste, placée sur « À répondre » |
+ * | `?onglet=requests&demandes=sent` | la liste, placée sur « En attente » |
+ * | `?onglet=blocked`, `?onglet=circles` | la liste à part, inchangée |
+ * | `?onglet=discover`, absent, inconnu | la liste |
+ */
+export function friendsDestinationFromSearch(tab: string | null, filter: string | null): FriendsDestination {
+  if (tab === 'blocked' || tab === 'circles') return { view: tab, focus: null };
+  if (tab === 'requests') return { view: 'friends', focus: filter === 'sent' ? 'sent' : 'received' };
+  return { view: 'friends', focus: null };
 }
 
 export type Relationship =
@@ -42,7 +53,7 @@ export type RelationshipIndex = {
 };
 
 /**
- * L'INDEX se bâtit depuis les MÊMES paniers que l'onglet « Demandes » et la
+ * L'INDEX se bâtit depuis les MÊMES paniers que les sections de demandes et la
  * pastille : une personne passe « En attente » dans la recherche à l'instant où
  * la demande entre dans le panier des envoyées, et redevient « Ajouter » à
  * l'instant où elle en sort. Deux sources, et un geste aurait pu dire deux
@@ -78,7 +89,22 @@ export function relationshipOf(index: RelationshipIndex, userId: string): Relati
   return { kind: 'none' };
 }
 
-/** `sender?.name ?? "Inconnu"` d'iOS : nom affiché, sinon identifiant, sinon le repli fourni par l'appelant. */
+/** Le nom de PROFIL : nom affiché, sinon identifiant, sinon rien. */
+export function profileNameOf(person: PersonSummary | null): string | null {
+  if (person === null) return null;
+  return person.displayName ?? (person.username === '' ? null : person.username);
+}
+
+/**
+ * **LE NOM SOUS LEQUEL UNE PERSONNE S'AFFICHE** (#21417) — le site unique : le
+ * nom que le lecteur lui donne s'il n'est pas vide, sinon son nom de profil.
+ */
+export function shownNameOf(person: PersonSummary | null): string | null {
+  const given = person?.contactName?.trim() ?? '';
+  return given === '' ? profileNameOf(person) : given;
+}
+
+/** `sender?.name ?? "Inconnu"` d'iOS : le nom affiché, sinon le repli fourni par l'appelant. */
 export function personNameOf(person: PersonSummary | null, unknown: string): string {
-  return person?.displayName ?? (person === null || person.username === '' ? unknown : person.username);
+  return shownNameOf(person) ?? unknown;
 }

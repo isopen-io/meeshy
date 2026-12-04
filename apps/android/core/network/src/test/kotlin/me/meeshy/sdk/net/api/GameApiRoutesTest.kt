@@ -189,6 +189,24 @@ class GameApiRoutesTest {
     }
 
     @Test
+    fun `le defi de groupe lit la semaine d une conversation et poste le choix avec son intention`() = runTest {
+        val http = RecordingHttp()
+        val api = game(http)
+
+        api.groupChallengeWeek("6650a1b2c3d4e5f601234567")
+        api.chooseGroupChallenge(
+            "6650a1b2c3d4e5f601234567",
+            me.meeshy.sdk.model.game.GroupChallengeChooseRequest("req-12345678", "group-voice"),
+        )
+
+        assertThat(http.requests.map { it.method to it.path }).containsExactly(
+            "GET" to "/api/v1/me/game/group-challenges/6650a1b2c3d4e5f601234567",
+            "POST" to "/api/v1/me/game/group-challenges/6650a1b2c3d4e5f601234567/choose",
+        ).inOrder()
+        assertThat(http.requests[1].body).isEqualTo("""{"requestId":"req-12345678","templateKey":"group-voice"}""")
+    }
+
+    @Test
     fun `le calendrier rejoue l ETag et le 304 se rend sans corps`() = runTest {
         val http = RecordingHttp(status = 304, responseBody = "")
         val api = game(http)

@@ -22,7 +22,10 @@ import deviceBatteryMeRoutes from './device-battery';
 import deviceReachabilityMeRoutes from './device-reachability';
 import wellnessMeRoutes from './wellness';
 import deviceCallMeRoutes from './device-call';
+import deviceTimeZoneMeRoutes from './device-time-zone';
 import healthFallMeRoutes from './health-fall';
+import deviceSleepMeRoutes from './device-sleep';
+import deviceMotionMeRoutes from './device-motion';
 import liveActivityTokensMeRoutes from './live-activity-tokens';
 import { createUnifiedAuthMiddleware } from '../../middleware/auth';
 import { handleGetMe, meRouteSharedOptions } from './get-me';
@@ -47,8 +50,11 @@ export default async function meRoutes(fastify: FastifyInstance) {
   await fastify.register(deviceReachabilityMeRoutes);
   await fastify.register(wellnessMeRoutes);
   await fastify.register(deviceCallMeRoutes);
+  await fastify.register(deviceTimeZoneMeRoutes);
   // #18748 : la chute détectée par la montre, sous l'accord explicite de la personne.
   await fastify.register(healthFallMeRoutes);
+  await fastify.register(deviceSleepMeRoutes);
+  await fastify.register(deviceMotionMeRoutes);
   // #19463 : le jeton d'Activité en direct d'un partage de position, clos par la passerelle à sa fin.
   await fastify.register(liveActivityTokensMeRoutes);
 

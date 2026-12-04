@@ -101,6 +101,10 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // `GET /api/v1/relations/:userId/battery` — l'état d'UN Proche, lu par la fiche iOS (`RelationsEndpoint.byUserIdBattery`,
   // #14147) ; le web tient l'état de tous par l'instantané (`relations.battery`) et la socket, sans relecture unitaire.
   'relations.byUserIdBattery',
+  // `POST /api/v1/me/device/motion` — le mode de déplacement ne part que d'un TÉLÉPHONE (#18742) : le SDK iOS
+  // (`MeEndpoint.deviceMotion`, CoreMotion) et Android le lisent ; le web REÇOIT et n'émet aucun relevé (aucune API
+  // de navigateur ne lit l'activité de façon fiable).
+  'me.deviceMotion',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -565,8 +569,7 @@ const PENDING_CLIENT_ENTRIES = {
   'lens.credits': { issue: 14095, reason: 'GET /lens/credits — le crédit des médias reçus, lu par la bulle web' },
   'lens.partnersByPartnerIdLogo': { issue: 14095, reason: 'GET /lens/partners/:partnerId/logo — le logo du double filigrane' },
   'lens.usageBySlug': { issue: 14095, reason: 'POST /lens/usage/:slug — le ping d’usage de la caméra web (le GET suit #14097)' },
-  // … et le profil partenaire, la file de vérification et ses deux gestes, que la console web portera (#14097).
-  'lens.partnersMe': { issue: 14097, reason: 'GET|PUT /lens/partners/me — le profil du partenaire, écrit depuis le web' },
+  // … et la file de vérification et ses deux gestes, que la console web portera (#14097) ; le profil du partenaire a son appelant web depuis #16440.
   'lens.partnersPending': { issue: 14097, reason: 'GET /lens/partners/pending — la file de vérification de la console' },
   'lens.partnersByUserIdVerify': { issue: 14097, reason: 'POST /lens/partners/:userId/verify — vérifier l’état vu' },
   'lens.partnersByUserIdRevoke': { issue: 14097, reason: 'POST /lens/partners/:userId/revoke — retirer une vérification' },
@@ -616,6 +619,10 @@ const PENDING_CLIENT_ENTRIES = {
   'users.byIdInCommon': { issue: 19234, reason: 'GET /users/:id/in-common — nos communautés, nos amis et nos médias en commun, lus par la fiche d’un autre (web, iOS, Android)' },
   // Le lien d'entrée d'une communauté se met en pause (#19661, routine Communautés) : la passerelle sert la bascule
   // avant la rangée « Actif » de la fiche du lien et le message de l'arrivant (#20255).
+  // Fermer une SÉLECTION de sessions (#21181, chapeau #21178) : la passerelle sert les deux routes, et le refus
+  // d'ancienneté, avant le lot web qui portera les cases à cocher, côté membre et côté console (#21183).
+  'auth.sessionsRevoke': { issue: 21183, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (web)' },
+  'admin.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web)' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et

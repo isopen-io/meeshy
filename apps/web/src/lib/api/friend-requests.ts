@@ -23,7 +23,7 @@ import type { ApiResult, HttpTransport } from './http';
  * pas sur la liste des appelants qui retardent son retrait.
  *
  * **TROIS PANIERS, trois questions** — les demandes REÇUES en attente (la liste
- * « Reçues », la pastille du barreau « Découvrir » et le compte du profil lisent
+ * « Reçues », la pastille de la porte « Amis » et le compte du profil lisent
  * CE panier et nul autre), les ENVOYÉES en attente, et les ACCEPTÉES dans les
  * deux sens (qui est déjà un contact). Chaque page porte cent lignes, le plafond
  * de la route (`LIMITE_MAX_DEMANDES`) : la passerelle ne sert aucun compte.
@@ -46,6 +46,12 @@ export type PersonSummary = {
   readonly avatar: string | null;
   /** Le contour équipé servi avec la personne (#10945) ; absent sans contour (#10946). */
   readonly ring?: ServedProfileDecorItem;
+  /**
+   * Le nom que LE LECTEUR donne à cette personne (#21417) : son carnet, ou son
+   * choix. `null` = aucun ; ABSENT = la charge ne le sert pas (recherche,
+   * bloqués, fiche publique), et la surface n'offre alors pas de le changer.
+   */
+  readonly contactName?: string | null;
 };
 
 export type FriendRequestRecord = {
@@ -85,14 +91,22 @@ const WirePerson = z.object({
   username: z.string(),
   displayName: optionalText,
   avatar: optionalText,
+  contactName: optionalText,
 });
 
 export function decodePerson(raw: unknown): PersonSummary | null {
   const parsed = WirePerson.safeParse(raw);
   if (!parsed.success) return null;
-  const { id, username, displayName, avatar } = parsed.data;
+  const { id, username, displayName, avatar, contactName } = parsed.data;
   const ring = servedRingOf(raw);
-  return { id, username, displayName: textOrNull(displayName), avatar: textOrNull(avatar), ...(ring === null ? {} : { ring }) };
+  return {
+    id,
+    username,
+    displayName: textOrNull(displayName),
+    avatar: textOrNull(avatar),
+    ...(ring === null ? {} : { ring }),
+    ...(contactName === undefined ? {} : { contactName: textOrNull(contactName) }),
+  };
 }
 
 const WireRequest = z.object({

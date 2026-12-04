@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "settings.switchAccount.title",
+          "androidName": "settings_switch_account_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.switchAccount.message",
+          "androidName": "settings_switch_account_message",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "accounts.add",
+          "androidName": "settings_accounts_add",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "accounts.row.current",
+          "androidName": "settings_account_row_current",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "accounts.row.signed_in",
+          "androidName": "settings_account_row_signed_in",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

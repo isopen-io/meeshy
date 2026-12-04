@@ -109,7 +109,7 @@ function makePrisma(readPreferences: () => Promise<ReadonlyArray<unknown>>) {
 
 const readStatusService = {
   getLatestMessageSummary: jest.fn<() => Promise<typeof SUMMARY>>().mockResolvedValue(SUMMARY),
-  getUnreadCount: jest.fn<() => Promise<number>>().mockResolvedValue(3),
+  measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 3, complete: true }),
 };
 
 async function diffuser(readPreferences: () => Promise<ReadonlyArray<unknown>>) {

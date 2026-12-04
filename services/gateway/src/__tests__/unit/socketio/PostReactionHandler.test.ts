@@ -128,9 +128,9 @@ function createMockPrisma() {
       findFirst: jest.fn(),
     },
     postComment: { findFirst: jest.fn() },
-    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    // #20717 — « aucun blocage » : la porte de consommation LIT, et ferme sur l'échec.
-    user: noBlockUserDelegate(),
+    // #20717 — « aucun blocage » : la porte de consommation LIT, et ferme sur l'échec. Le
+    // `findMany` des comptes utilisables (#20679) garde sa réponse.
+    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) }, user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(async ({ where }: any) => (where?.isActive === true ? (where.id?.in ?? []).map((id: string) => ({ id })) : [])) },
     friendRequest: {
       findFirst: jest.fn(),
     },
@@ -829,6 +829,7 @@ describe('PostReactionHandler', () => {
       expect(callback).toHaveBeenCalledWith({ success: true });
     });
 
+    // accessRevokedDuringJoin → PostReactionHandler.postRoomAccess.test.ts
     it('test_handleJoinPost_malformedPostId_callbackError', async () => {
       const socket = createMockSocket();
       const data = { postId: 'not-a-valid-id' };

@@ -2373,3 +2373,479 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   Suivis ouverts : #20804 (présence d'un compte supprimé en attente de purge), #20805 (écoute et batterie non effacées
   quand un compte devient inutilisable), #20806 (audiences de post Amis et Sauf).
 - Prochain lot : #20804 ; puis les lots iOS de la position après #20514.
+- Fusion : PR #20809 fusionnée dans `dev` au réveil de 13 h 13 (c3264c8cc), `ci.yml` 46141983991 verte sur 5674db3f8 ;
+  #20679 fermée.
+
+## 2026-11-28 — réveil de 13 h 13 : la présence d'un compte dont la suppression est demandée ne sort plus (#20804)
+
+- Reprise : #20809 (#20679) menée à la fusion (CI verte, arbre fusionné avec `dev` 58d033df0 : 8 suites 179/179,
+  `tsc` 0). Aucune autre PR de la routine ouverte ; aucune branche vivante sur `PresenceVisibilityService.ts`.
+- Lot : #20804, passerelle. `PresenceVisibilityService` juge `isUsableAccount` et plus `deactivatedAt` seul :
+  `resolveForTarget` lit l'état du compte de la cible (rôle et âge seulement pour un lecteur de l'équipe),
+  `resolveForTargets` (donc `presence:snapshot`) et `_broadcastUserStatus` jugent la même loi. Même régime qu'un compte
+  désactivé : masqué à tout le monde, ADMIN et le compte lui-même compris (l'issue disait « sauf ADMIN » et « comme un
+  compte désactivé », qui se contredisent : la seconde, déjà gravée dans la loi partagée, l'emporte). Une ligne absente
+  n'est pas jugée, comme avant.
+- Doubles de test : neuf suites rendaient des comptes sans `isActive`, que la loi lit désormais comme inutilisables ;
+  complétés, la loi n'a pas bougé.
+- Fusion : PR #20819 fusionnée dans `dev` (b896cfd94), `ci.yml` 46150419327 verte ; #20804 fermée.
+
+## 2026-11-28 — réveil de 17 h 13 : l'écoute et la batterie d'un compte parti s'effacent chez ceux qui les voyaient (#20805)
+
+- Reprise : aucune PR de la routine ouverte ; aucune branche vivante sur `services/nowPlaying` ni la batterie.
+- Lot : #20805, passerelle. Après l'écriture qui rend un compte inutilisable, la loi de paire refuse tout lecteur : une
+  audience recalculée APRÈS était vide, et l'écoute restait affichée 15 minutes chez le Sang et le Proche.
+  `services/relations/accountExitLive.ts` capture l'audience de l'écoute AVANT l'écriture (`prepareAccountExit`,
+  `withAccountExit`), puis efface : `now-playing:cleared` vers les seuls lecteurs capturés, `reconcileBatteryOfAccount`
+  (registre `servedTo`) et, pour un départ définitif, l'épisode de batterie oublié. Branché sur les quatre écrivains qui
+  rendent un compte inutilisable : désactivation et suppression par l'équipe (ban compris, via `updateStatus`), route
+  `purge`, fin de grâce. Le câblage admin sort de `routes/admin/users.ts` vers `user-departure-deps.ts` (budget de taille).
+- Audit adversarial : non bloquant, trois corrections faites dans le lot — l'audience se capture même sans écoute en cours
+  (une publication tombant entre la capture et l'écriture restait affichée) ; le retrait des notifications de batterie
+  porte sur tout candidat qui ne voit plus (un épisode clos vide le registre) ; à la fin de grâce, l'effacement suit la
+  révocation des sessions (une socket ouverte rangeait de nouveau un relevé). Suivis ouverts : #20832 (injoignabilité,
+  inactivité, appel et chute à la suppression par la personne), #20833 (la collecte refuse un compte inutilisable),
+  #20834 (registre « servie à » pour l'écoute).
+- Prochain lot : #20832, puis #20833.
+
+## 2026-11-28 — réveil de 17 h 13 UTC : la sortie d'un compte efface injoignabilité, inactivité, appel et chute (#20832)
+
+- Reprise : #20835 (#20805) fusionnée par le porteur (c5fa180d7) ; aucune PR de la routine ouverte ; aucune branche
+  vivante sur `accountExitLive.ts` ni les quatre relais.
+- Lot : #20832, passerelle. La fin de `prepareAccountExit` rejoue `reconcile*OfAccount` pour l'injoignabilité,
+  l'inactivité, l'appel en cours et la chute (registres « servie à », relus après l'écriture : la loi refuse alors tout
+  lecteur) et oublie la surveillance d'injoignabilité pour un départ définitif. `accountExitDepsOf` prend les relais de
+  `deviceStateRelaysOf` : fin de grâce, `purge` et chemin admin reçoivent tous les quatre, avant la purge des liens.
+- Audit adversarial : non bloquant. Corrigé dans le lot : une réconciliation d'injoignabilité qui lève n'est plus suivie
+  de l'oubli (registre et surveillance gardés, le balayage solde). Suivi ouvert : #20840 (volet lecteur des collègues de
+  l'équipe, fenêtre registre/écriture).
+- Gates : 4 témoins rouges avant le correctif, chaque mutation (une réconciliation retirée) refait tomber le sien ;
+  témoin de panne rouge avant le second correctif ; 54 suites, 688/688 ; `tsc` passerelle 0 ; budgets de taille verts.
+- Prochain lot : #20833 (la collecte refuse un compte inutilisable), puis #20840, #20834.
+
+## 2026-11-28 — réveil de 19 h 13 : un compte inutilisable ne range plus rien (#20833)
+
+- Reprise : PR #20841 (#20832) ouverte, sa CI tournait sur 63b1bea89 et le réveil de 17 h 13 la menait encore ;
+  cédée à ce réveil vivant (aucune écriture sur sa branche). Le lot choisi évite ses fichiers (`accountExitLive.ts`,
+  tests des relais) : témoins dans un fichier neuf.
+- Lot : #20833, passerelle. Les six collectes (écoute, batterie, injoignabilité, inactivité, appel, chute) jugent
+  `isUsableAccount` de l'émetteur avant de ranger, dans les portes qui existaient déjà (coupure globale, accord, délai)
+  : aucune porte neuve. L'écoute répond l'indisponibilité ordinaire, la batterie « non suivie » : rien ne dit l'état
+  du compte. `nowPlayingRelay.usableAccounts` lit `ACCOUNT_STATE_SELECT` au lieu de sa copie locale.
+- Audit adversarial : non bloquant ; corrigé dans le lot : fermer la collecte d'appel et d'inactivité effaçait l'état
+  en silence, et ceux à qui il était servi le gardaient affiché sans plus rien pour le leur retirer. La branche fermée
+  émet désormais `phone-call:ended` et `inactivity:cleared` (plus le retrait des notifications) vers le registre rangé.
+  Le balayage d'inactivité garde le délai seul (la sortie réconcilie via #20832). Suivi ouvert : #20852 (écoute et
+  batterie jugées hors verrou, `markBatteryAlive`/`sweepBatteryOff`).
+- Gates : témoin 7/7 (4 rouges avant, 2 rouges sous la mutation qui retire l'effacement) ; relais et relations
+  128 suites 1 711/1 711, puis 32 suites 266/266 après correction ; `tsc` passerelle 0.
+- #20841 fusionnée pendant ce réveil (c24bbf912) ; `dev` c24bbf912 fusionnée dans la branche, gates rejoués sur
+  l'arbre fusionné.
+- Prochain lot : #20840, puis #20852, #20834.
+- 20 h 58 : `ci.yml` vert sur le dernier commit (la tranche 2 de Playwright a rougi une fois sur
+  `check-story-self-rail`, étranger au lot, verte au second passage) ; `dev` fusionnée de nouveau ; PR #20853
+  FUSIONNÉE dans `dev` (9d484c71c), #20833 fermée.
+
+## 2026-11-28 — réveil de 21 h 13 UTC : la sortie d'un compte de l'équipe solde ce que ses collègues lui servaient (#20840)
+
+- Reprise : #20853 fusionnée au réveil précédent ; aucune PR de la routine ouverte ; aucune branche vivante sur les
+  cinq relais.
+- Lot : #20840, passerelle. Volet LECTEUR : `formerEmittersOf` (`battery/batteryAccess.ts`, Proches et Sangs ∪ tout
+  compte de rôle d'équipe) sert les cinq `reconcile*OfAccount` ; l'injoignabilité, l'inactivité et l'appel partaient
+  de `batteryCandidatesOf`, qui ne rend plus aucun collègue à un compte parti ou rétrogradé. Batterie et chute
+  faisaient l'union à la main : elles appellent la même fonction. Volet ÉMETTEUR : l'appel, l'inactivité et la chute
+  retirent les lecteurs hors audience SOUS le verrou de l'émetteur (le rapport et le pas du balayage jugent leur
+  audience sous ce même verrou) ; l'injoignabilité garde son volet hors verrou, rattrapé au tick.
+- Gates : `accountExitTeamReader.test.ts` 5/5, tous rouges sans le correctif (dont l'appel jugé avant la sortie et
+  rangé après, qui partait chez le Sang) ; relais, relations, sortie de compte, Bring : 74 suites, 929/929 ; `tsc`
+  passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une `ReachabilityBusyError` sur un émetteur interrompait
+  tout le volet lecteur (désormais `settleEach`, une lecture sans verrou d'abord, notifications retirées avant la
+  boucle) ; le volet émetteur de l'injoignabilité ne se rattrapait PAS au tick en cas de suppression (il calcule
+  désormais son départ sous verrou). Suivi ouvert : #20866 (fenêtre de 500 comptes de `teamAccountIds`).
+- PR #20865 : `ci.yml` 46191594591 vert sur 50cc7b766 (23/23) ; `dev` 32a61c765 fusionnée ensuite (aucun fichier
+  commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+- Prochain lot : #20852 (écoute et batterie jugées hors verrou), puis #20834, #20866.
+
+## 2026-11-28 — réveil de 23 h 13 UTC : l'écoute et la batterie jugent l'état du compte sous le verrou (#20852)
+
+- Reprise : #20865 (#20840) fusionnée au réveil précédent (964bfe60b) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `nowPlayingRelay.ts` ni `batteryRelay.ts`.
+- Lot : #20852, passerelle. L'écoute (sans verrou) relit l'état du compte APRÈS avoir rangé : une sortie écrite
+  entre-temps efface ce qui vient d'être rangé, et rien ne part ; une sortie postérieure efface elle-même. La batterie
+  juge `collectionClosed` dans `advanceLocked`, sous le verrou que prend l'oubli de la sortie, pour les trois entrées
+  (relevé, signe de vie, balayage) : fermée, rien n'avance, l'émetteur sort de la surveillance, et l'épisode encore
+  rangé s'efface (effacement et retrait chez qui le voyait).
+- Audit adversarial : non bloquant. Corrigé dans le lot : refuser un pas sans effacer laissait une désactivation
+  (`forget: false`) resservir, à une réactivation dans les 24 h, un « critique » mesuré avant la sortie
+  (`closeCollectedEpisode`, témoin de réactivation). Suivi ouvert : #20879 (émissions d'écoute et de batterie parties
+  hors verrou après la sortie, antérieur au lot).
+- Gates : `accountExitCollectionLock.test.ts` 7/7 (4 rouges avant le correctif, 3 rouges sous la mutation qui retire
+  l'effacement) ; relais et relations 100 suites, 1 089/1 089 ; `tsc` passerelle 0. Balayage large (1 298 suites) :
+  5 suites rouges, toutes de conversion d'image (`heif-convert`, `avifenc`, `jpegtran` absents du conteneur).
+- Prochain lot : #20834 (l'écoute sait à qui elle a été servie), puis #20879, #20866.
+- PR #20881 : `ci.yml` 46201711421 vert sur 7601bf849 (26/26) ; `dev` 5e041095b fusionnée ensuite (aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+
+## 2026-11-29 — réveil de 01 h 13 UTC : l'écoute partagée sait à qui elle a été servie (#20834)
+
+- Reprise : #20881 (#20852) fusionnée au réveil précédent (3331ffc2a) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `nowPlayingRelay.ts` ni `nowPlayingStore.ts`.
+- Lot : #20834, passerelle. L'état scellé de l'écoute porte `servedTo` (scellé avec lui, jamais projeté), rangé AVANT
+  l'émission. Baisse, blocage, retrait d'accord (`refreshNowPlayingBetween`), arrêt (`clearNowPlayingOf`), sortie de
+  compte (`clearNowPlayingFor`) et republication effacent chez qui l'a reçue, jamais chez qui ne l'a pas reçue ; le
+  rattrapage inscrit son lecteur ; la réécriture du registre n'allonge pas la durée de vie. Un état rangé avant le
+  registre (15 min au plus après déploiement) retombe sur l'audience recalculée ou la capture.
+- Gates : `nowPlayingServedTo.test.ts` 10/10 (8 rouges avant le correctif ; retirer la lecture du registre dans le
+  rafraîchissement refait tomber 4 témoins, dans la sortie de compte 1) ; `tsc` passerelle 0.
+- Audit adversarial : BLOQUANT, corrigé dans le lot. Sans verrou, la réécriture du registre par un rattrapage ou un
+  rafraîchissement ressuscitait un état arrêté (A) ou écrasait une republication (C), et l'audience jugée avant le
+  rangement servait un Proche baissé pendant la publication (B). Toute écriture de l'écoute d'un émetteur passe
+  désormais sous son verrou court (`withNowPlayingLock`, via `withCacheLock`) ; les retraits unissent registre et
+  capture (ou audience courante) ; une écriture de registre refusée n'empêche plus l'effacement (E). Quatre témoins
+  de course, tous rouges sur le premier correctif, verts sous le verrou.
+- Gates : `nowPlaying` 41/41 ; `tsc` passerelle 0.
+
+- PR #20899 : `ci.yml` 46211585874 vert sur 5a0e92f43 (26/26) ; `dev` 24a17f99b fusionnée ensuite (aucun fichier
+  commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev` (aa8cc1a57) ; #20834 fermée.
+- Prochain lot : #20879 (à réinstruire : le verrou de ce lot couvre l'écoute), puis #20866.
+
+## 2026-11-29 — réveil de 03 h 13 UTC : une sortie de compte n'est plus doublée par une émission de batterie (#20879)
+
+- Reprise : #20899 (#20834) fusionnée au réveil précédent (aa8cc1a57) ; son entrée de journal restée sur la branche
+  du réveil précédent (165b54a90) est reprise ici. Aucune PR de la routine ouverte ; aucune branche vivante sur
+  `batteryRelay.ts` ni `nowPlayingRelay.ts`.
+- Lot : #20879, passerelle. L'éventail de la batterie (hors verrou) rejuge la collecte juste avant de servir (fermée ou
+  illisible : rien ne part) et après ses pushs (fermée entre-temps : l'épisode s'efface sous le verrou, et chaque
+  lecteur servi par ce pas reçoit l'effacement et perd sa notification, même retiré du registre par la
+  réconciliation). `reconcileBatteryOfAccount` lit et retouche le registre de l'émetteur sous `withBatteryLock` ; un
+  verrou pris n'interrompt plus le volet lecteur. L'écoute n'avait plus rien à corriger : depuis #20834 elle émet sous
+  son verrou juste après la relecture du compte, et la sortie efface après elle ; un témoin garde l'ordre.
+- Gates : `accountExitEmissionOrder.test.ts` 5/5 (3 rouges avant le correctif ; chacune des trois mutations — sans
+  premier jugement, sans second, réconciliation sans verrou — en refait tomber un) ; batterie, relations, écoute :
+  40 suites, 376/376 ; sorties de compte : 9 suites, 157/157 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : un verrou resté pris (processus tombé) retenait tout
+  `battery:cleared` de la réconciliation — le registre se relit désormais sans verrou et l'effacement part ; un premier
+  jugement illisible perdait l'alerte critique de l'épisode — il sert désormais (le jugement sous verrou était ouvert,
+  le second compense) ; un second jugement illisible se retente une fois. Témoin du verrou pris au-delà du budget
+  (rouge sous la mutation). Suivi ouvert : #20912 (rafraîchissements de batterie hors verrou, second jugement
+  illisible deux fois, réactivation éclair).
+- Gates après audit : `accountExitEmissionOrder.test.ts` 6/6 ; batterie, relations, écoute, sorties de compte :
+  49 suites, 534/534 ; `tsc` passerelle 0. `dev` b9503d87a contenu.
+- PR #20913 : `ci.yml` 46220295216 vert sur a0e92df44 (26/26) ; `dev` 6411f6dc0 fusionnée ensuite (Android et docs seulement, aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+- Prochain lot : #20866 (fenêtre de 500 comptes de `teamAccountIds`), puis #20912.
+
+## 2026-11-29 — réveil de 05 h 13 UTC : la réconciliation d'un compte lit toute l'équipe (#20866)
+
+- Reprise : #20913 (#20879) fusionnée au réveil précédent (8e65764a8) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `teamPeers.ts`.
+- Lot : #20866, passerelle. `teamAccountIds` lit l'équipe ENTIÈRE, par pages de 500 (`orderBy id`, curseur
+  `id > dernier`), au lieu d'une fenêtre `take: 500` sans ordre : les cinq `reconcile*OfAccount` (via
+  `formerEmittersOf`) et `forgetTeamCircles` soldent chaque collègue. Une page qui échoue lève (repli inchangé) ; une
+  base qui n'avance pas arrête la lecture. Le double `table()` honore un `orderBy` à une clé (et refuse un tableau).
+- Gates : `accountExitTeamWindow.test.ts` 4/4 (3 rouges avant le correctif) ; suites relations et monde des cercles :
+  78 suites, 849/849 ; relais batterie, chute, appel, injoignabilité, inactivité : 25 suites, 294/294 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : garde d'avancement du curseur, double qui refuse un
+  `orderBy` en tableau. Suivi ouvert : #20923 (même fenêtre côté liens dans `formerEmittersOf`, index sur `role`,
+  fenêtre de `teamPeerCandidates`).
+- Prochain lot : #20912, puis #20923.
+
+## 2026-11-29 — réveil de 07 h 13 UTC : les rafraîchissements de la batterie passent sous le verrou de l'émetteur (#20912)
+
+- Reprise : #20924 (#20866) fusionnée au réveil précédent (af987bedb) ; aucune PR de la routine ouverte ; aucune
+  branche ni PR ouverte ne touche `services/gateway/src/services/battery/`.
+- Lot : #20912, passerelle. `refreshBatteryBetween` et `refreshBatteryAudience` jugent l'accès, lisent le registre,
+  émettent et le réécrivent sous `withBatteryLock` de l'émetteur : la réconciliation d'une sortie, qui prend le même
+  verrou, passe avant (le jugement voit la sortie) ou après (elle lit le gain rangé et l'efface). La réconciliation
+  d'un LECTEUR efface sous le verrou de chaque émetteur. Un verrou resté pris (`BatteryBusyError`) laisse partir les
+  pertes d'accès (effacement, retrait) sans réécrire le registre, et ne sert aucun gain. Un second jugement de la
+  collecte illisible deux fois remet chaque lecteur servi au registre et garde l'émetteur surveillé : le balayage
+  rejoue la collecte, et une collecte fermée efface et retire chez eux (`keepServedUnderWatch`).
+- Gates : `batteryRefreshUnderLock.test.ts` 7/7 (5 rouges avant le correctif ; chacune des trois mutations — lecteur
+  sans verrou, rafraîchissement sans verrou, sans rattrapage du balayage — en refait tomber un) ; batterie, relations,
+  écoute, sorties de compte, cercles : 82 suites, 916/916 ; `tsc` passerelle 0.
+- Laissé ouvert, borné au pas suivant : la réactivation éclair (sortie, réconciliation, réactivation avant le second
+  jugement) — le registre porte de nouveau le lecteur, le pas suivant le sert ou l'efface.
+- Audit adversarial : non bloquant pour les critères de #20912, avec un constat élevé hérité de `dev`, corrigé dans le
+  lot. L'audience est figée sous le verrou et l'éventail part après : un lecteur qui perdait l'accès entre les deux
+  (sortie de son compte, retrait du partage) recevait quand même l'état et le push critique, sans compensation. Après
+  avoir servi, le registre se relit sous le verrou, et chaque lecteur servi sorti du registre reçoit l'effacement et le
+  retrait (`settleDepartedDuringServing`). Aussi corrigé : un verrou pris ne retire plus la surveillance du balayage
+  dans `keepServedUnderWatch`. Suivi ouvert : #20944 (lecteurs remis au registre, section sous verrou allongée, gain
+  refusé sous verrou pris, réactivation éclair).
+- Gates après audit : `batteryRefreshUnderLock.test.ts` 10/10 (3 rouges de plus avant ces corrections, chaque mutation
+  en refait tomber) ; 82 suites, 919/919 ; `tsc` passerelle 0.
+- Prochain lot : #20923, puis #20944.
+- PR #20946 (réveil de 09 h 13 UTC) : `ci.yml` 46238056253 vert sur dece66447 ; `dev` c8928d567 fusionnée ensuite
+  (aucun fichier commun), gates rejoués sur l'arbre fusionné (batterie, relations, sorties de compte : 60 suites,
+  642/642 ; `tsc` passerelle 0), puis fusion dans `dev`.
+
+## 2026-11-29 — réveil de 11 h 13 UTC : une sortie de compte se solde au-delà de 500 liens, et l'équipe se lit par index (#20923)
+
+- Reprise : #20946 (#20912) fusionnée au réveil précédent (4f6ce2850) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `friendship.ts`, `teamPeers.ts` ni `batteryAccess.ts`.
+- Lot : #20923, passerelle et schéma. `formerEmittersOf` lit sa moitié « liens » par `liensStockesAuMoins`
+  (`friendship.ts`) : toutes les lignes `UserRelation` dont les DEUX accords valent au moins Proche, page après page
+  dans l'ordre des ids (sur-ensemble exact des liens effectifs ≥ Proche : une demande acceptée ne vaut jamais plus
+  qu'Ami). `teamPeerCandidates` garde sa borne d'audience de 500, VOULUE (une base mal peuplée ne fait jamais partir
+  un éventail plus large), sur une fenêtre stable : ordre des ids, seuls les comptes utilisables comptent ; lecture
+  partagée avec `teamAccountIds` (`readTeamPages`). Index `User (role, _id)` (`User_role_id_idx`) et sa migration
+  mongosh idempotente, à jouer sur le staging ; en production, feu vert du porteur et sauvegarde vérifiée d'abord.
+- Gates : `formerEmittersLinkWindow.test.ts` 5/5 (2 rouges avant le correctif ; tri inversé, tri absent, filtre d'un
+  seul côté et lecture d'une seule page en refont tomber chacun) ; `accountExitTeamWindow.test.ts` 6/6 (2 rouges
+  avant) ; migration 5/5 ; relations, batterie, relais de sortie, cercles : 142 suites, 1 459/1 459 ; `tsc` 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : le double `userRelation` ignorait le sens du tri, le
+  témoin de bout en bout lisait l'émetteur soldé dès la première page, un lien Proche d'un seul côté n'était pas
+  témoin, la migration nommait le conteneur de production. Suivi ouvert : #20973 (coût d'une sortie à milliers de
+  liens : énumération partagée, registre lu avant le verrou, index de paire par `_id`).
+- Prochain lot : #20944, puis #20973.
+
+## 2026-11-29 — réveil de 13 h 13 UTC : PR #20974 (#20923) menée à la fusion
+
+- Reprise : PR #20974 ouverte au réveil précédent ; `ci.yml` 46257419362 vert sur 260b5c7ad. `dev` fd44f5b9f fusionnée
+  dans la branche (aucun fichier commun), gates rejoués sur l'arbre fusionné : batterie, relations, migrations :
+  63 suites, 504/504 ; les trois suites du lot : 29/29 ; `tsc` passerelle 0. Puis fusion dans `dev`, #20923 fermée.
+- La migration `2026-11-29-user-role-id-index.mongodb.js` n'est jouée ni en staging ni en production par ce lot.
+- Prochain lot : #20944, puis #20973.
+
+## 2026-11-29 — réveil de 15 h 13 UTC : le rattrapage de la batterie ne remet au registre que ce que la loi sert (#20944)
+
+- Reprise : #20974 (#20923) fusionnée au réveil précédent ; aucune PR de la routine ouverte ; aucune branche ni PR
+  ouverte ne touche `services/gateway/src/services/battery/`.
+- Lot : #20944, passerelle (`batteryRelay.ts`). `keepServedUnderWatch` lit la loi AVANT le verrou et ne remet au
+  registre que les lecteurs servis qu'elle sert encore ; les autres reçoivent l'effacement et le retrait ; un épisode
+  clos ne récupère aucune liste, sauf loi illisible (alors tous restent au registre sous surveillance, le balayage
+  tranche). `refreshBatteryAudience` lit les candidats une fois (`audienceWithCandidatesOf`) et retire HORS du verrou.
+  Le repli sous verrou pris qui a refusé un gain OU émis une perte sans réécrire le registre se rejoue UNE fois sous
+  le verrou (`underEmitterLock`, `RefreshOutcome.needsLock`) ; au-delà, le pas suivant tranche. La réactivation éclair
+  reste bornée au pas suivant (arbitrage écrit dans #20944).
+- Gates : `batteryCatchUpBounded.test.ts` 8/8 (5 rouges avant le correctif, puis 2 de plus après l'audit ; chaque
+  mutation — tous remis, liste remise sur épisode clos, sans rejeu, sans rejeu de perte, court-circuit de phase sans
+  loi — en refait tomber un) ; batterie, relations, sorties de compte : 51 suites, 481/481 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une perte émise sous verrou pris n'était pas rejouée (un pas
+  concurrent pouvait ranger et servir le lecteur bloqué), la loi illisible sur épisode clos perdait la compensation du
+  balayage, la loi lue sous le verrou, un rejeu qui avalait toute erreur. Suivi ouvert : #21003 (latence du rejeu
+  sur les routes, retrait différé sans borne de date, panne du cache des partages de position).
+- Prochain lot : #20973, puis #21003.
+
+## 2026-11-29 — réveil de 17 h 13 UTC : une sortie de compte à milliers de liens se solde en une énumération (#20973)
+
+- Reprise : #21004 (#20944) fusionnée au réveil précédent (852412af6) ; aucune PR de la routine ouverte ; aucune
+  branche ni PR ouverte ne touche `services/gateway/src/services/battery/` ni les quatre autres relais.
+- Lot : #20973, passerelle et schéma. `sharedFormerEmitters` (`batteryAccess.ts`) lit `formerEmittersOf` une fois par
+  sortie et la remet aux cinq relais (`prepareAccountExit`, `revokeTeamSharesOf`) ; une lecture qui échoue n'est pas
+  gardée, le relais suivant relit. Le volet lecteur de la batterie lit le verrou de l'émetteur (`batteryLockHeld`)
+  PUIS son registre, et ne prend le verrou que d'un émetteur qui porte le lecteur ou dont le verrou est pris (les
+  quatre autres relais lisaient déjà le registre avant d'écrire). Index `UserRelation (userLowId, _id)` et
+  `(userHighId, _id)` et leur migration mongosh idempotente, à jouer sur le staging ; en production, feu vert du
+  porteur et sauvegarde vérifiée d'abord. Aucune migration jouée par ce lot.
+- Banc (monde en mémoire, 5 000 liens, sortie complète) : pages de liens lues 55 → 11, verrous d'émetteur pris
+  5 002 → 2, appels au cache de la batterie 20 009 → 10 009. Le temps du banc (≈ 41 s dans les deux cas) mesure le
+  double Prisma en mémoire, pas Redis ni Mongo : la mesure réelle se fait sur le staging, après la migration.
+- Gates : `accountExitOneEnumeration.test.ts` 5/5 (4 rouges avant le correctif ; lire le registre seul, ou le
+  registre avant le verrou, refait tomber le témoin du verrou pris) ; migration 5/5 ; batterie, relations, quatre
+  relais, sorties de compte, admin, écoute, Bring : 113 suites, 1 192/1 192 ; `tsc` passerelle 0 ; `prisma validate` 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une désactivation ou une suppression par l'équipe
+  énumérait deux fois (sortie puis `revokeTeamSharesOf`) — `UserManagementService` remet désormais la même lecture
+  aux deux ; l'ordre « verrou puis registre » n'avait pas de témoin qui tombe à l'inversion (un entrelacement
+  l'a) ; la migration créait la collection absente ; le commentaire promettait un invariant que
+  `keepServedUnderWatch` ne tient pas. Suivi ouvert : #21019 (rattrapage qui lit la loi avant son verrou, `explain`
+  de la requête Prisma réelle et mesure sur le staging après migration, double passe des cinq réconciliations,
+  repli silencieux de `get`).
+- Gates après audit : témoins du lot 6/6, migration 6/6, `user-management-account-exit` 6/6 (2 rouges sans le
+  correctif) ; 207 suites voisines, 3 261/3 261 ; `tsc` passerelle 0.
+- Prochain lot : #21003, puis #21019.
+
+## 2026-11-29 — réveil de 21 h 13 UTC : un rafraîchissement de la batterie ne retarde pas la route (#21003)
+
+- Reprise : #21020 (#20973) fusionnée (c4906de09) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `services/gateway/src/services/battery/`.
+- Lot : #21003, passerelle. Les deux sens d'une paire se rafraîchissent ensemble (deux verrous distincts) ;
+  `refreshBatteryReaders` juge le sens émetteur → lecteurs d'un partage de position en UNE lecture de la loi
+  sous UNE prise du verrou (`refreshReaders`), les sens inverses en parallèle. Budget écrit : sous un verrou
+  resté pris, une paire rend la main en une attente (~1 s) au lieu de deux, et N lecteurs en un budget au lieu
+  de N.
+- Arbitrages écrits (critères 2 et 3 de #21003) : le retrait reste SANS borne de date — un pas jugé avant la perte
+  peut pousser après elle, et `createdAt` ne date pas le jugement d'audience ; une lecture ratée des accords de
+  partage vaut « aucun accord » (effacement, rattrapé au pas suivant).
+- Audit adversarial : deux bloquants sur le premier jet, corrigés dans le lot. B1 — le retrait borné par
+  `createdAt <= judgedAt` laissait la notification d'un pas périmé chez qui avait perdu l'accès (rejoué par un
+  témoin). B2 — paralléliser N rafraîchissements du même émetteur faisait tomber les derniers en repli (41/50
+  servis), d'où la prise unique.
+- Gates : `batteryRefreshBudget.test.ts` 5/5 (la mutation « en série » refait tomber les deux témoins de budget,
+  2 077 ms et 4 269 ms) ; batterie, relations, partages de position, joignabilité, inactivité, routes : 1 070
+  suites, 15 763/15 763 ; `tsc` passerelle 0.
+- Prochain lot : #21019.
+
+## 2026-11-29 — réveil de 23 h 13 UTC : le rattrapage de la batterie relit la loi sous son verrou (#21019)
+
+- Reprise : #21052 (#21003) fusionnée (10346697a) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `services/gateway/src/services/battery/`.
+- Lot : #21019, passerelle. `keepServedUnderWatch` lit la loi SOUS le verrou de l'émetteur : une sortie de compte
+  écrite entre une lecture faite avant lui et sa prise, puis réconciliée, ne voit plus le compte parti remis au
+  registre. Même précédent que `advanceLocked`, qui lit déjà la loi sous le verrou ; le TTL de 10 s n'est pas plus
+  serré que sur ce chemin.
+- Point 3 de #21019 (double passe des cinq réconciliations sur une désactivation) : implémenté puis RETIRÉ sur l'audit.
+  La seconde passe de `revokeTeamSharesOf` est un filet porteur : une réconciliation qui se replie sous un verrou
+  d'émetteur resté pris se résout sans lever, et une reprise d'injoignabilité qui lit l'audience avant son verrou
+  peut ranger le compte parti juste après la sortie. Arbitrage écrit dans `teamShareGrant.ts` et dans #21019.
+- Gates : `batteryCatchUpBounded.test.ts` 10/10 (le témoin d'entrelacement tombe sur le code d'avant : le registre
+  garde le Proche parti) ; batterie, relations, admin, quatre relais, écoute, Bring : 180 suites, 3 029/3 029 ;
+  `tsc` passerelle 0.
+- Audit adversarial : non bloquant sur le point 1 ; deux constats moyens sur le point 3, d'où son retrait. Suivi
+  ouvert : #21064 (migrations et `explain` sur le staging, verrou de batterie illisible qui vaut « libre »,
+  `refreshPhoneReachabilityAudience` qui lit l'audience avant son verrou).
+- Prochain lot : #21064 (le volet code : reprise d'injoignabilité sous verrou, `get` de verrou fail-closed), puis
+  reprise du jalon 2.
+
+## 2026-11-30 — réveil de 03 h 13 UTC : un verrou de batterie illisible vaut « pris » (#21064, volet code)
+
+- Reprise : #21065 (#21019) fusionnée (84b9b519b), #21019 fermée ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `services/gateway/src/services/battery/` ni `CacheStore.ts`.
+- Lot : #21064 point 2, passerelle. `CacheStore.getStrict` rend la valeur gardée en mémoire pendant une panne,
+  sinon celle de Redis, et LÈVE quand Redis est configuré et ne répond pas (là où `get` répond « absent ») ;
+  `batteryLockHeld` lit par lui et répond « pris » sur une lecture qui lève : le volet lecteur d'une sortie passe
+  sous le verrou (une attente) au lieu de sauter un émetteur qui range peut-être le compte parti.
+- Audit adversarial : un bloquant sur le premier jet, corrigé dans le lot. B1 — disjoncteur Redis OUVERT, son
+  repli rend `null` sans lever : `getStrict` répondait « absent » et le verrou « libre » pendant 20 s après trois
+  échecs de n'importe quelle fonctionnalité. `getStrict` lève désormais quand le disjoncteur n'a rien demandé à
+  Redis (témoin sous le VRAI disjoncteur). Aussi : Redis d'abord, la mémoire en repli (une copie locale périmée
+  ne masque plus la valeur de Redis), la lecture illisible est journalisée. Suivi ouvert : #21097 (pendant une
+  vraie panne, ni le verrou ni le registre ne sont partagés entre processus ; `BatteryBusyError` dans le volet
+  lecteur ne demande pas de rejeu).
+- Gates : `accountExitOneEnumeration.test.ts` 7/7 (le nouveau témoin tombe sur le code d'avant et sous la
+  mutation « illisible vaut libre ») ; `getStrict` 5/5 + 1 sous le vrai disjoncteur (tombe sans la garde
+  « rien demandé ») ; 268 suites qui touchent `CacheStore` ou la batterie, 4 677/4 677 ; `tsc` passerelle 0.
+- Reste de #21064 : point 1 (migrations des index et `explain` sur le staging, mesure à 5 000 liens), qui ne se
+  prouve pas en conteneur.
+- Prochain lot : reprise du jalon 2.
+
+## 2026-11-30 — réveil de 05 h 13 UTC : #21098 menée à la fusion
+
+- Reprise : #21098 ouverte, CI verte sur f5b13fd26 mais en retard de trois fusions sur `dev` (défi de groupe,
+  appel en panne, réaction). `dev` (c5b450ec6) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : `tsc`
+  passerelle 0, 126 suites (CacheStore, batterie, relations, sorties de compte, défi de groupe), 1 706/1 706,
+  dette `any` 484 = référence, catalogue TS 269 = référence.
+- Prochain lot : reprise du jalon 2 (ou #21097), #21064 point 1 reste au staging.
+
+## 2026-11-30 — réveil de 07 h 13 UTC : le talkie reçu se coupe ou se répond depuis le bandeau du haut, sur le web (#18822)
+
+- Reprise : #21098 fusionnée (41a090c11) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `apps/web/src/components/talkie-*` ni `apps/web/src/lib/talkie/`.
+- Lot : #18822, jumelle web de #18820 (iOS, fusionnée 0d4f0ab2d8). Le bandeau du talkie reçu porte un micro « Parler »
+  à maintenir, seulement si l'émission vers ce correspondant est ouverte (dès Proche, AAC encodable, pas de
+  `TALKIE_NOT_ALLOWED`) ; répondre fait taire la voix reçue et le bandeau reste, sans « Couper », jusqu'à ce que la
+  réponse soit partie. Le coordinateur de média gagne `interrupt()` : tant que le bandeau a quelqu'un à montrer, le
+  vocal, la vidéo, le réel ou le lecteur natif se met en pause, puis reprend (sauf si l'utilisateur a lancé autre chose
+  entre-temps, ou si le lecteur a quitté la page) ; une séance « Ensemble » se tait sans s'arrêter (une pause partirait
+  chez l'autre).
+- Gates : témoins rouges sur le code d'avant (coordinateur 6, lecteurs 4, bandeau 4 sur 6) ; `tsc` web 0 ; suite web
+  35 706 verts, 1 rouge hérité (`act-leak-guard.test.ts`, sous-processus bun 1.4.4) ; build et poids verts ;
+  harmonie verte.
+- Ce qui reste : la timeline d'une story ne gèle pas pendant la voix (le lecteur de story réclame sans pause, iOS la
+  gèle) ; hors de l'app, un navigateur ne peut pas mettre en pause les autres onglets ; Android (#18821).
+
+## 2026-11-30 — réveil de 09 h 13 UTC : #21130 (bandeau du talkie sur le web, #18822) menée à la fusion
+
+- Reprise : #21130 en brouillon, `ci.yml` (`workflow_dispatch` 46374772898) vert sur 0597602bf ; personne n'avait
+  écrit sur la branche depuis. Aucune autre PR de la routine ouverte.
+- `dev` (4baa4e848) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : `tsc` web 0 ; suites talkie,
+  `lib/view`, `lib/together` 4 572/4 572 ; suite web entière 35 710/35 711, le seul rouge est l'héritage connu
+  `act-leak-guard.test.ts` (sous-processus bun local).
+- #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
+  se fige pendant la voix du talkie sur le web).
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : une story se fige pendant la voix d'un talkie reçu, sur le web (#21129)
+
+- Reprise : le réveil du 2026-12-01 a été coupé après un correctif de cliquet (#21208, déjà dans `dev`) ; aucune PR
+  de la routine ouverte ; aucune branche vivante sur `apps/web/src/lib/view/use-*-freeze*` ni `routes/story.tsx`.
+- Lot : #21129, suivi de #18822. `useCallFreezesStory` devient `useInterruptionsFreezeStory` : la story se fige tant
+  qu'un appel vit OU qu'un talkie reçu parle (`mediaCoordinator.interrupted()`, lu par `useSyncExternalStore`), et
+  reprend en place à la fin de la DERNIÈRE cause ; une pause voulue survit ; une story ouverte pendant la voix
+  s'ouvre figée. Une seule horloge de gel, pas deux hooks qui se reprendraient l'un l'autre.
+- Gates : 3 témoins rouges sur le code d'avant ; `tsc` web 0 ; `src/lib/view`, `src/routes`, `lib/calls`,
+  `lib/talkie` 12 445/12 445.
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie, prouvé par `android.yml`).
+
+## 2026-12-04 — réveil de 13 h 02 UTC : une sortie de compte traitée pendant une panne Redis est rejouée (#21097)
+
+- Reprise : aucune PR de la routine ouverte ; #21129 réservée à 13 h 02 par deux branches vivantes
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : ce run cède et prend #21097.
+- Lot : #21097, passerelle. Pendant une vraie panne Redis, chaque passerelle lit et écrit SA mémoire de repli : la
+  réconciliation d'une sortie de compte n'effaçait rien de ce que Redis garde, et le compte parti restait au registre
+  partagé au retour de Redis. Une sonde stricte (`batteryCacheReachable`, `getStrict` sur une clé témoin) au début et à
+  la fin met la sortie dans une file LOCALE (`batteryExitReplay.ts`), rejouée toutes les 15 s dès que Redis répond, avec
+  les émetteurs lus au moment de la sortie (la purge des liens suit). L'oubli d'un départ définitif fait pendant la
+  panne se rejoue APRÈS la réconciliation. Le volet lecteur dont le verrou d'émetteur reste pris demande désormais un
+  rejeu sous verrou (`clearReaderFrom` rend `needsLock`), et un verrou encore pris après ce rejeu met la sortie en file.
+- Audit adversarial : un bloquant et trois majeurs sur le premier jet. Corrigés dans le lot : verrou mort au-delà du
+  rejeu immédiat, oubli non rejoué (l'épisode d'un compte supprimé revenait dans Redis pour 24 h), mise en file hors
+  `finally`, borne de durée contrôlée à chaque passe, passes concurrentes, file pleine qui jetait la plus récente.
+  Suivi ouvert : #21442 (après une coupure de plus de ~8 s, `CacheStore` abandonne Redis jusqu'au redémarrage ; la file
+  n'est alors rejouée qu'après redémarrage, qui la vide).
+- Gates : témoins rouges sur le code d'avant (4 sur 5 du premier jet, puis chaque correctif d'audit sous sa mutation) ;
+  15 témoins du lot verts ; suites batterie, sorties de compte et `CacheStore` (323 suites, 5 264 témoins) vertes avant
+  la fusion de `dev`, puis rejouées sur l'arbre fusionné (c9ac33229) : 323 suites, 5 270 témoins verts ; `tsc` passerelle 0.
+- Prochain lot : #21442, sinon reprise du jalon 2 (#18821 Android du bandeau du talkie, si personne ne l'a prise).
+
+## 2026-12-04 — réveil parallèle de 13 h 01 UTC : #18821 (bandeau du talkie sur Android)
+
+- Reprise : aucune PR de la routine ouverte. #21129 est déjà réservée par deux branches vivantes poussées à 13 h 02
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : la routine cède et prend #18821.
+- Lot : la loi pure `TalkieBannerLaw` (`:core:model`, iso iOS) ; le bandeau (`TalkieOverlay`) garde « Couper » tant
+  que la voix sonne et porte « Parler » à maintenir (`TalkieBannerTalk`, l'émetteur et la loi d'offre de l'en-tête,
+  `ChatHeaderTalkieViewModel`) ; répondre fait taire la voix de ce correspondant et le bandeau reste jusqu'à ce que la
+  réponse parte ; la voix prend le focus `AUDIOFOCUS_GAIN_TRANSIENT` (au lieu de « may duck ») : ExoPlayer,
+  `AudioFocusCoordinator` et les autres apps se mettent en pause puis reprennent.
+- Gates : `jvm-check` (modèle seul) rouge puis vert sur `TalkieBannerLawTest` ; Compose, Hilt et le focus se prouvent
+  par `android.yml` sur la PR.
+- Ce qui reste : la story en image fixe ne gèle pas pendant la voix (pas de lecteur qui perde le focus) ; Android
+  n'a pas de surface « Ensemble » à faire taire aujourd'hui.
+- PR #21453 : la CI des PR étant gelée, `android.yml` tourne en `workflow_dispatch`. Premier run (47343175068) rouge
+  sur `StringManifestIntegrityTest` : les six chaînes `contacts_rename_*` de #21419 (31a15901d2, sur `dev`) sans
+  entrée au manifeste ; corrigé dans le lot (`i18n/manifest/contacts.d/nom-contact-21419.json`). Second run
+  (47352123286) rouge sur `HeritageHoldComposeTest` (`:feature:game`, non touché, vert au run précédent sur le même
+  code) : un rejeu, vert ; témoin intermittent suivi dans #21464. `dev` (23019f832, web seul) fusionnée avant fusion.
+- Prochain lot : #21442 si personne ne l'a prise, sinon le jalon 2 (position temporaire #14109).
+
+## 2026-12-04 — réveil de 13 h 01 UTC (troisième réveil parallèle) : deux témoins de relais pour #21129
+
+- Ce réveil avait poussé sa propre branche de #21129 (PR #21451) quand la version de 13 h 01 a fusionné dans `dev`
+  (0fb331d80) avec la même conception : un seul gel pour l'appel et la voix. La version de `dev` est gardée, la
+  mienne retirée ; la PR ne porte plus que deux témoins que `dev` n'avait pas : un appel qui se termine PENDANT la voix
+  ne relance pas la story, même un instant (harnais qui bascule vraiment `paused`, rouge sur la version à deux gels),
+  et deux voix chevauchées ne la relancent qu'à la fin de la dernière ; plus un témoin de comportement sur la route
+  entière (`story-languages.test.tsx` : la story se fige pendant `mediaCoordinator.interrupt()` et repart).
+
+## 2026-12-04 — réveil de 17 h 13 UTC : #21451 (témoins du gel de story pendant la voix d'un talkie) menée à la fusion
+
+- Reprise : trois PR de la routine ouvertes (#21451, #21443, #21434), aucune touchée depuis près d'une heure. #21434 a
+  déjà sa CI lancée par un autre réveil ; #21451 avait la sienne (`ci.yml` 47344324731 sur 57b34217d) verte sur tous
+  les jobs sauf « Cadres de gloire · empiètement », encore en file, sans lien avec le lot. Ce réveil prend #21451.
+- `dev` (57faa96c8, iOS des communautés seulement) fusionnée sans conflit. Gates rejoués sur l'arbre fusionné :
+  `src/lib/view` + `src/lib/talkie` + les deux fichiers du lot, 4 694/4 694 verts ; `tsc` web 0.
+- Prochain lot : mener #21434 et #21443 à la fusion quand leur CI répond, puis #21442, sinon le jalon 2 (position
+  temporaire #14109).
+
+## 2026-12-04 — réveil de 13 h 02 UTC : les audiences Amis et Sauf jugent l'état du compte (#20806)
+
+- Reprise : le run du 2026-12-02 s'était coupé sans rien pousser. Aucune PR de la routine ouverte. Plusieurs sessions
+  parallèles ont réservé, dans les deux minutes du réveil, #21129 (quatre branches), #18821 et #21097 : ce run cède
+  et prend #20806, qu'aucune branche n'écrit.
+- Lot : `filterPostConsumers` (`services/posts/postAudience.ts`) lit les comptes utilisables parmi l'auteur et les
+  candidats sous `USABLE_ACCOUNT_WHERE` avant le graphe ami et le graphe DM. Un auteur parti n'admet que lui-même, un
+  lecteur parti (ami comme contact direct) est refusé, une lecture en panne refuse. Même règle que les cercles
+  (`pairAccessAmong`, #20679), et un témoin le dit audience par audience.
+- Gates (arbre fusionné avec `dev` c9ac33229e) : 7 témoins rouges sur le code d'avant ; 736 suites posts, notifications, social,
+  mentions, stories, fil, commentaires, réactions, entourage, relations, 10 188/10 188 ; `tsc` passerelle 0.
+- Audit adversarial : un bloquant, corrigé dans le lot. Le verdict unitaire (`canUserViewPost` / `canUserConsumePost`,
+  `postVisibility.ts`) ne jugeait pas l'état du compte pour Amis et Sauf : le lot faisait diverger l'admission d'un lot
+  et le verdict d'un lecteur. `matchesPostAudience` lit désormais les deux comptes sous la même clause, et deux témoins
+  de parité le gardent (rouges sur le code d'avant). Un témoin évalue aussi `USABLE_ACCOUNT_WHERE` sur un document où
+  `deletedAt` et `deactivatedAt` sont absents. Douze doubles Prisma reçoivent `usableAccountsFindMany`
+  (`__tests__/helpers/usable-accounts.ts`). Reste noté par l'audit : ONLY et COMMUNITY ne jugent l'état du compte dans
+  aucune des deux formes (cohérent, antérieur au lot).
+- Suite passerelle entière : 3 274/3 282 suites ; les rouges sont les six suites des binaires absents du conteneur
+  (`heif-convert`, `avifenc`, `jpegtran`), le budget de taille (corrigé, deux doubles en ligne) et le cliquet `tsc` des
+  tests, qui tombe sous la charge de la suite entière et passe seul.
+- Prochain lot : ce qui reste libre du jalon 2 (#21129, #18821, #21097 sont pris par d'autres sessions).

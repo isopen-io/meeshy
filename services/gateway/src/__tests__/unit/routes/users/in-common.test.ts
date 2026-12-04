@@ -190,7 +190,14 @@ const prisma = () =>
       }),
     },
     friendRequest: table(() => []),
-    communityMember: table(() => store.members),
+    communityMember: {
+      ...table(() => store.members),
+      groupBy: jest.fn(async (args: AnyRow) => {
+        const rows = store.members.filter((r) => matches(r, args.where));
+        const ids = [...new Set(rows.map((r) => r.communityId))];
+        return ids.map((communityId) => ({ communityId, _count: { _all: rows.filter((r) => r.communityId === communityId).length } }));
+      }),
+    },
     community: table(() => store.communities),
     participant: table(() => store.participants),
     conversation: table(() => store.conversations),
@@ -306,8 +313,84 @@ describe('les communautés en commun', () => {
       state: 'open',
       circle: 'COMMUNITY',
       total: 1,
-      items: [{ id: 'c1', identifier: 'mshy_a', name: 'Alpha', avatar: null, isPrivate: true }],
+      items: [{ id: 'c1', identifier: 'mshy_a', name: 'Alpha', avatar: null, isPrivate: true, memberCount: 2 }],
     });
+  });
+
+  const twoInCommon = () => {
+    store = baseStore('PUBLIC');
+    store.communities = [
+      { id: 'c1', identifier: 'mshy_a', name: 'Alpha', avatar: 'a.png', isPrivate: true, isActive: true, deletedAt: null },
+      { id: 'c2', identifier: 'mshy_b', name: 'Bravo', avatar: null, isPrivate: false, isActive: true, deletedAt: null },
+    ];
+    store.members = [
+      ...['c1', 'c2'].flatMap((communityId) => [
+        { userId: V, communityId, isActive: true },
+        { userId: T, communityId, isActive: true },
+      ]),
+      { userId: F1, communityId: 'c1', isActive: true },
+      { userId: F2, communityId: 'c1', isActive: true },
+      { userId: F3, communityId: 'c1', isActive: false },
+      { userId: F4, communityId: 'c2', isActive: false },
+    ];
+  };
+
+  it('chaque communauté servie porte son effectif ACTIF — ni les partis, ni les retirés', async () => {
+    twoInCommon();
+    await build();
+    const { body } = await get(T, '?parts=communities');
+    expect(body.data.parts.communities.items).toEqual([
+      { id: 'c1', identifier: 'mshy_a', name: 'Alpha', avatar: 'a.png', isPrivate: true, memberCount: 4 },
+      { id: 'c2', identifier: 'mshy_b', name: 'Bravo', avatar: null, isPrivate: false, memberCount: 2 },
+    ]);
+  });
+
+  it('l’effectif se compte en UNE lecture indexée, sur les seules communautés de la page', async () => {
+    twoInCommon();
+    const db = prisma() as AnyRow;
+    app = Fastify();
+    app.decorate('prisma', db as never);
+    app.decorate('authenticate', async (request: AnyRow) => {
+      request.authContext = { isAuthenticated: true, registeredUser: { id: V } };
+    });
+    await getUserInCommon(app);
+    await app.ready();
+    const res = await app.inject({ method: 'GET', url: `/users/${T}/in-common?parts=communities&listLimit=1` });
+    const part = (res.json() as AnyRow).data.parts.communities;
+    expect(part.total).toBe(2);
+    expect(part.items).toEqual([{ id: 'c1', identifier: 'mshy_a', name: 'Alpha', avatar: 'a.png', isPrivate: true, memberCount: 4 }]);
+    expect(db.communityMember.groupBy).toHaveBeenCalledTimes(1);
+    expect(db.communityMember.groupBy).toHaveBeenCalledWith({
+      by: ['communityId'],
+      where: { communityId: { in: ['c1'] }, isActive: true },
+      _count: { _all: true },
+    });
+    expect(db.community.findMany.mock.calls.every(([args]: AnyRow[]) => !('_count' in (args.select ?? {})))).toBe(true);
+  });
+
+  it('une partie verrouillée ne compte rien', async () => {
+    twoInCommon();
+    store.relations = [];
+    store.members = store.members.filter((m) => m.userId !== V);
+    const db = prisma() as AnyRow;
+    app = Fastify();
+    app.decorate('prisma', db as never);
+    app.decorate('authenticate', async (request: AnyRow) => {
+      request.authContext = { isAuthenticated: true, registeredUser: { id: V } };
+    });
+    await getUserInCommon(app);
+    await app.ready();
+    const res = await app.inject({ method: 'GET', url: `/users/${T}/in-common?parts=communities` });
+    expect((res.json() as AnyRow).data.parts.communities).toEqual({ state: 'locked', circle: 'COMMUNITY' });
+    expect(db.communityMember.groupBy).not.toHaveBeenCalled();
+  });
+
+  it('une communauté sans aucune ligne active comptée sert 0, jamais l’absence', async () => {
+    twoInCommon();
+    await build();
+    (app as AnyRow).prisma.communityMember.groupBy.mockResolvedValueOnce([{ communityId: 'c2', _count: { _all: 2 } }]);
+    const { body } = await get(T, '?parts=communities');
+    expect(body.data.parts.communities.items.map((c: AnyRow) => c.memberCount)).toEqual([0, 2]);
   });
 });
 

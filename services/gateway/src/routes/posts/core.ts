@@ -67,9 +67,11 @@ import { parseSharedPlace, type SharedPlace } from '../../services/location/shar
 import { WIRE_BROADCAST, isCanvasV3, unclaimedCanvasMediaIds } from '../../services/posts/storyEffectsV3';
 import { broadcastPostRemoval } from '../../socketio/broadcastPostRemoval';
 import { announceCitedPostWithdrawal } from '../../socketio/announceCitedPostWithdrawal';
+import { reevaluatePostRoomsAfterEdit } from '../../socketio/postRoomAccess';
 import { logError, logWarn } from '../../utils/logger.js';
 import { isBlockedWithAny } from '../../utils/blocking';
 import { mayPublishInCommunity } from '../../services/posts/communityFeed';
+import { MEDIA_NOT_CLAIMED, MediaNotClaimedError } from '../../services/posts/unpublishableMedia';
 import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget, releaseOnlyUnlinkedBudget, spendOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
 import { spendOnlyUnlinkedBudgetOnEdit } from './onlyUnlinkedBudgetOnEdit';
 
@@ -609,6 +611,7 @@ export function registerCoreRoutes(
         return sendError(reply, 422, 'The composition does not qualify as a reel', { code: REEL_NOT_QUALIFIED });
       }
       if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
+      if (error instanceof MediaNotClaimedError) return sendBadRequest(reply, 'A requested media is gone - upload it again', { code: MEDIA_NOT_CLAIMED, details: { mediaIds: error.mediaIds } });
       // Le cmid a bien été appliqué, mais son résultat n'est plus relisible
       // (contenu supprimé, expiré, ou hors de la tranche ACL du lecteur) et
       // l'op DIVERGE — la rejouer recréerait une ligne que l'auteur a fait
@@ -790,6 +793,7 @@ export function registerCoreRoutes(
         },
       });
 
+      reevaluatePostRoomsAfterEdit({ io: fastify.socketIOHandler?.getManager?.()?.getIO(), prisma, report: (err: unknown) => logWarn(fastify.log, '[PUT /posts/:postId]: post room not re-evaluated', err) }, postId, parsed.data);
       // Le jeu FINAL, relu APRÈS la réconciliation. `updatePost` rend son
       // document DANS sa transaction, donc d'avant : servir sa relation
       // laissait une référence révoquée affichée chez tous les lecteurs, que

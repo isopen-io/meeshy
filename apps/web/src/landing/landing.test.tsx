@@ -51,6 +51,17 @@ const OLD_ENTER_WITHOUT_ACCOUNT: Readonly<Record<LandingLanguage, string>> = {
   ar: 'الدخول دون حساب',
 };
 
+/** Le titre de la première étape d'AVANT #21170, qui décrivait le formulaire d'entrée sans compte retiré par #10784. */
+const OLD_FIRST_STEP: Readonly<Record<LandingLanguage, string>> = {
+  fr: 'Votre nom',
+  en: 'Your name',
+  es: 'Tu nombre',
+  pt: 'Seu nome',
+  de: 'Dein Name',
+  it: 'Il tuo nome',
+  ar: 'اسمك',
+};
+
 const escapeAttribute = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 
@@ -64,6 +75,12 @@ describe('le document prérendu, par langue (#10002)', () => {
       const html = documentFor(language);
       const copy = LANDING_COPY[language];
       const url = `${ORIGIN}${landingPath(language)}`;
+
+      test('le schéma sombre est déclaré au navigateur avant la feuille (#21151)', () => {
+        const declaration = '<meta name="color-scheme" content="dark light">';
+        expect(head(html)).toContain(declaration);
+        expect(html.indexOf(declaration)).toBeLessThan(html.indexOf('<style>'));
+      });
 
       test('title, description ≤ 155 et canonical', () => {
         expect(head(html)).toContain('<title>');
@@ -137,9 +154,9 @@ describe('le document prérendu, par langue (#10002)', () => {
         }
       });
 
-      test('un QR code vers /world, légendé et décrit dans la langue de la page, dans le héros ET dans la section World Wide (#10784)', () => {
+      test('UN QR code vers /world, légendé et décrit dans la langue de la page, dans le héros seulement — la section World Wide ne le répète plus (#10784, #21170)', () => {
         const figures = [...body.matchAll(/<figure[^>]*data-world-qr[^>]*>[\s\S]*?<\/figure>/g)].map((m) => m[0]);
-        expect(figures).toHaveLength(2);
+        expect(figures).toHaveLength(1);
         for (const figure of figures) {
           expect(figure).toContain('data-world-entry');
           expect(figure).toMatch(/<img[^>]*src="\/world-qr\.svg"/);
@@ -148,7 +165,25 @@ describe('le document prérendu, par langue (#10002)', () => {
           expect(figure).not.toMatch(/<a[^>]*>\s*<img/);
         }
         expect(body.indexOf('data-world-qr')).toBeLessThan(body.indexOf('id="world"'));
-        expect(body.lastIndexOf('data-world-qr')).toBeGreaterThan(body.indexOf('id="world"'));
+      });
+
+      test('les trois étapes commencent par le QR et son lien, pas par un formulaire disparu (#21170, planche § 4)', () => {
+        expect(copy.steps[0].text).toContain('meeshy.me/world');
+        for (const step of copy.steps) expect(step.title).not.toBe(OLD_FIRST_STEP[language]);
+        const steps = /<section id="comment"[\s\S]*?<\/section>/.exec(body)?.[0] ?? '';
+        expect(steps.indexOf(escapeAttribute(copy.steps[0].title))).toBeGreaterThan(-1);
+      });
+
+      test('la section World Wide propose « Créer un compte » en bouton principal, « Mes conversations » à un compte (#21170, planche § 4)', () => {
+        const world = /<section id="world"[\s\S]*?<\/section>/.exec(body)?.[0] ?? '';
+        expect(world).toMatch(/<a href="\/signup" class="ld-btn ld-btn--primary ld-btn--large"[^>]*data-session-visitor/);
+        expect(world).toMatch(/<a href="\/chats" class="ld-btn ld-btn--primary ld-btn--large"[^>]*data-session-member/);
+        expect(world).not.toContain('data-world-qr');
+      });
+
+      test('chaque atout porte son pictogramme décoratif, tu aux lecteurs d’écran (#21170, planche § 4)', () => {
+        const icons = [...body.matchAll(/<span class="ld-feature-ico" aria-hidden="true">/g)];
+        expect(icons).toHaveLength(copy.features.length);
       });
 
       test('sous chaque QR, le lien de partage en clair vers /world — un lien texte, jamais un bouton (#10811)', () => {
@@ -392,7 +427,7 @@ describe('le script de la landing — GET /world (#10000)', () => {
     });
     await settle();
     expect(visible('[data-world-presence]')).toBe(false);
-    expect(qrShown()).toEqual([true, true]);
+    expect(qrShown()).toEqual([true]);
     expect(trace.assigned).toEqual([]);
   });
 
@@ -402,7 +437,7 @@ describe('le script de la landing — GET /world (#10000)', () => {
       response: { status: 404, body: { success: false, error: 'x', code: 'WORLD_UNAVAILABLE', message: 'x' } },
     });
     await settle();
-    expect(qrShown()).toEqual([false, false]);
+    expect(qrShown()).toEqual([false]);
     expect(document.querySelectorAll('[data-world-entry]:not([hidden])').length).toBe(0);
     expect(visible('[data-world-unavailable]')).toBe(true);
   });
@@ -411,7 +446,7 @@ describe('le script de la landing — GET /world (#10000)', () => {
     test(`${failure === 'network' ? 'une panne réseau' : 'une 500'} laisse les QR en place, sans relance`, async () => {
       const { trace, settle } = harness({ language: 'fr', responses: [failure] });
       await settle();
-      expect(qrShown()).toEqual([true, true]);
+      expect(qrShown()).toEqual([true]);
       expect(visible('[data-world-unavailable]')).toBe(false);
       expect(trace.fetches).toBe(1);
     });
@@ -486,6 +521,6 @@ describe('le script MINIFIÉ que le prérendu inline (#10003)', () => {
       script: () => minified,
     });
     await closed.settle();
-    expect(qrShown()).toEqual([false, false]);
+    expect(qrShown()).toEqual([false]);
   });
 });

@@ -417,7 +417,7 @@ final class ProfileSectionsTests: XCTestCase {
     func test_postsList_authorTap_isNeverAnInertButton_andTheFilterUsesAMotionToken() throws {
         let list = try code("Meeshy/Features/Profile/Views/ProfileUserPostsList.swift")
         XCTAssertFalse(list.contains("onTapAuthor: { _ in }"))
-        XCTAssertTrue(list.contains("onTapAuthor: { authorId in openAuthor(authorId, of: post) }"))
+        XCTAssertTrue(list.contains("onTapAuthor: ProfileAuthorTap.action(for: post, listedUserId: userId) { openProfile($0) }"))
         XCTAssertFalse(list.contains("withAnimation(.spring("))
     }
 
@@ -1083,9 +1083,9 @@ final class TrackingLinkInsightsTests: XCTestCase {
 
     func test_createdLinks_putTheStoppedOnesUnderTheirOwnHeader() throws {
         let face = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Profile/Faces/ProfileLinksFaceSections.swift"))
-        XCTAssertTrue(face.contains("tickets(model.summary.serving(model.visibleTickets))"), "ceux qui servent d'abord")
-        XCTAssertTrue(face.contains("stoppedSection(model.summary.stopped(model.visibleTickets))"), "« À l'arrêt » dessous")
-        XCTAssertTrue(face.contains("MeeshySectionHeader(title: ProfileLinksCopy.stoppedTitle, count: stopped.count"))
+        XCTAssertTrue(face.contains("tickets(preview.serving)"), "ceux qui servent d'abord")
+        XCTAssertTrue(face.contains("stoppedSection(preview.stopped, total: preview.stoppedTotal)"), "« À l'arrêt » dessous")
+        XCTAssertTrue(face.contains("MeeshySectionHeader(title: ProfileLinksCopy.stoppedTitle, count: total"))
     }
 
     func test_contactlessUnavailable_isAStateBlock_thenTheQRInstead_withShowMyQR() throws {

@@ -2,8 +2,10 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
 
 import { BLOCKED_USERS_QUERY_KEY, blockUser, unblockUser, type BlockedData } from './blocks';
+import { cleanContactName, setContactName } from './contact-name';
 import { PUBLIC_PROFILE_QUERY_PREFIX, type PublicProfileView, type ServedRelation } from './public-profile';
 import {
+  FRIEND_REQUEST_BUCKETS,
   friendRequestsQueryKey,
   respondToFriendRequest,
   sendFriendRequest,
@@ -15,6 +17,7 @@ import {
   type FriendRequestsDeps,
   type PersonSummary,
 } from './friend-requests';
+import { FRIEND_SUGGESTIONS_QUERY_KEY, dismissFriendSuggestion, type FriendSuggestionsResponse } from './friend-suggestions';
 
 /**
  * **LES GESTES D'AMITIÉ, OPTIMISTES ET IDEMPOTENTS** (#6363) — CLAUDE.md §
@@ -23,7 +26,7 @@ import {
  * `ConnectionActionView.sendRequest` et `BlockedViewModel.unblock`.
  *
  * **Le même cache que la pastille.** Accepter ou refuser RETIRE la ligne du
- * panier des reçues, que la pastille du barreau « Découvrir » et le compte du
+ * panier des reçues, que la pastille de la porte « Amis » et le compte du
  * profil lisent : ils baissent au tap, pas au retour de la passerelle.
  *
  * **Idempotents : un double tap = UNE requête.** Tant qu'un geste est en vol
@@ -358,6 +361,75 @@ export function performUnblock({ person, deps }: { readonly person: PersonSummar
     patchProfileBlocked(deps.queryClient, person.id, false);
 
     const result = await unblockUser(deps, person.id);
+    if (!result.ok) {
+      restore(deps.queryClient, snapshot);
+      return 'failed';
+    }
+    return 'done';
+  });
+}
+
+/**
+ * **ÉCARTER UNE SUGGESTION** (#21316) — la carte quitte la bande et la vue
+ * Amis au geste ; la passerelle ne la reproposera pas avant son délai. Un
+ * échec la remet à sa place.
+ */
+export function performDismissSuggestion({ userId, deps }: { readonly userId: string; readonly deps: FriendActionDeps }): Promise<FriendActionOutcome> {
+  return once(`dismiss:${userId}`, async () => {
+    if (!deps.isOnline()) return 'offline';
+    const snapshot = snapshotOf(deps.queryClient, [FRIEND_SUGGESTIONS_QUERY_KEY]);
+    deps.queryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, (data) =>
+      data === undefined ? data : { ...data, suggestions: data.suggestions.filter((suggestion) => suggestion.id !== userId) },
+    );
+
+    const result = await dismissFriendSuggestion(deps, userId);
+    if (!result.ok) {
+      restore(deps.queryClient, snapshot);
+      return 'failed';
+    }
+    return 'done';
+  });
+}
+
+const renamed = (person: PersonSummary | null, userId: string, contactName: string | null): PersonSummary | null =>
+  person === null || person.id !== userId ? person : { ...person, contactName };
+
+const withContactName = (data: FriendRequestsData | undefined, userId: string, contactName: string | null): FriendRequestsData | undefined =>
+  data === undefined
+    ? data
+    : {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          requests: page.requests.map((row) =>
+            row.senderId !== userId && row.receiverId !== userId
+              ? row
+              : { ...row, sender: renamed(row.sender, userId, contactName), receiver: renamed(row.receiver, userId, contactName) },
+          ),
+        })),
+      };
+
+/**
+ * **RENOMMER QUELQU'UN POUR SOI** (#21417) — le nom change au geste dans
+ * chaque panier qui porte la personne ; un texte vide le VIDE et le nom de
+ * profil revient. Un échec rend le nom d'avant.
+ */
+export function performRenameContact({
+  userId,
+  name,
+  deps,
+}: {
+  readonly userId: string;
+  readonly name: string | null;
+  readonly deps: FriendActionDeps;
+}): Promise<FriendActionOutcome> {
+  return once(`rename:${userId}`, async () => {
+    if (!deps.isOnline()) return 'offline';
+    const contactName = cleanContactName(name);
+    const snapshot = snapshotOf(deps.queryClient, FRIEND_REQUEST_BUCKETS.map(friendRequestsQueryKey));
+    FRIEND_REQUEST_BUCKETS.forEach((bucket) => update(deps.queryClient, bucket, (data) => withContactName(data, userId, contactName)));
+
+    const result = await setContactName(deps, userId, contactName);
     if (!result.ok) {
       restore(deps.queryClient, snapshot);
       return 'failed';

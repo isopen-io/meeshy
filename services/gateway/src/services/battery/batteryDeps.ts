@@ -18,7 +18,7 @@ import { SOCKET_SESSION_ID } from '../../socketio/disconnectSession';
 import { batteryContextReaderOf } from './batteryContext';
 import { batteryPusherOf } from './batteryPush';
 import type { BatteryPullDeps } from './batteryPull';
-import { captureBatteryAccess, refreshBatteryBetween, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
+import { captureBatteryAccess, refreshBatteryBetween, refreshBatteryReaders, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
 import type { BatteryCache } from './batteryStore';
 import { phoneReachabilityRelayDepsOf } from '../phoneReachability/phoneReachabilityDeps';
 import { sharedBatteryGrantsAmong } from '../sharedLocation/sharedLocationBattery';
@@ -28,6 +28,14 @@ import { inactivityRelayDepsOf } from '../inactivityCheck/inactivityDeps';
 import { refreshInactivityBetween } from '../inactivityCheck/inactivityRelay';
 import { phoneCallRelayDepsOf } from '../phoneCall/phoneCallDeps';
 import { refreshPhoneCallBetween } from '../phoneCall/phoneCallRelay';
+import { refreshLocalTimeBetween } from '../localTime/localTimeRelay';
+import { localTimeRelayDepsOf } from '../localTime/localTimeDeps';
+import { refreshSleepBetween } from '../sleep/sleepRelay';
+import { sleepRelayDepsOf } from '../sleep/sleepDeps';
+import { refreshMotionBetween } from '../motion/motionRelay';
+import { motionRelayDepsOf } from '../motion/motionDeps';
+import { refreshBloodDistanceBetween } from '../bloodDistance/bloodDistanceRelay';
+import { bloodDistanceDepsOf } from '../bloodDistance/bloodDistanceDeps';
 import { fallRelayDepsOf } from '../fallDetection/fallDeps';
 import { refreshFallBetween } from '../fallDetection/fallRelay';
 
@@ -43,6 +51,7 @@ const nativeSets = (): SetClient | null => {
 
 const lazyCache: BatteryCache = {
   get: (key) => getCacheStore().get(key),
+  getStrict: (key) => getCacheStore().getStrict(key),
   set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds),
   del: (key) => getCacheStore().del(key),
   setnx: (key, value, ttlSeconds) => getCacheStore().setnx(key, value, ttlSeconds),
@@ -184,7 +193,7 @@ export function batteryPullDepsOf(params: { readonly prisma: PrismaClient; reado
  * pour les gestes qui les rejouent ensemble (fin d'un rôle d'équipe, `revokeTeamSharesOf`).
  */
 export function deviceStateRelaysOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined }) {
-  return { battery: batteryRelayDepsOf(params), phoneReachability: phoneReachabilityRelayDepsOf(params), inactivity: inactivityRelayDepsOf(params), phoneCall: phoneCallRelayDepsOf(params), fall: fallRelayDepsOf(params) };
+  return { battery: batteryRelayDepsOf(params), phoneReachability: phoneReachabilityRelayDepsOf(params), inactivity: inactivityRelayDepsOf(params), phoneCall: phoneCallRelayDepsOf(params), fall: fallRelayDepsOf(params), localTime: localTimeRelayDepsOf(params), sleep: sleepRelayDepsOf(params), motion: motionRelayDepsOf(params), bloodDistance: bloodDistanceDepsOf(params) };
 }
 
 type RefreshParams = { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined; readonly report: (error: unknown) => void };
@@ -244,21 +253,32 @@ export async function refreshBatteryAfter(
     await refreshFallBetween(fallRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
   } catch (error) {
     params.report(error);
+  }  try {
+    await refreshLocalTimeBetween(localTimeRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
+  } catch (error) {
+    params.report(error);
+  }
+  try {
+    await refreshSleepBetween(sleepRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
+  } catch (error) {
+    params.report(error);
+  }
+  try {
+    await refreshMotionBetween(motionRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
+  } catch (error) {
+    params.report(error);
+  }
+  try {
+    await refreshBloodDistanceBetween(bloodDistanceDepsOf(params), { userA: pair.userA, userB: pair.userB });
+  } catch (error) {
+    params.report(error);
   }
 }
 
 /**
- * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour chacun des
- * lecteurs touchés, la batterie de la paire : `changed` vers qui gagne l'épisode en cours,
- * `cleared` vers qui le voyait et ne le voit plus. Un échec par lecteur est signalé et n'arrête pas les autres.
+ * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour les lecteurs
+ * touchés, la batterie de la paire — en une prise du verrou de l'émetteur (#21003, {@link refreshBatteryReaders}).
  */
 export async function refreshBatteryForReaders(params: RefreshParams, emitterId: string, readerIds: readonly string[]): Promise<void> {
-  const relay = batteryRelayDepsOf(params);
-  for (const readerId of readerIds) {
-    try {
-      await refreshBatteryBetween(relay, { userA: emitterId, userB: readerId });
-    } catch (error) {
-      params.report(error);
-    }
-  }
+  await refreshBatteryReaders(batteryRelayDepsOf(params), { emitterId, readerIds, report: params.report });
 }

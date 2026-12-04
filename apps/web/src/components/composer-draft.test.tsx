@@ -135,6 +135,58 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
       expect(last.protection).toEqual({ blurred: true });
     });
 
+    const sendOrigin = (draftText: string | null, ...edits: readonly ((field: HTMLTextAreaElement) => void)[]): unknown => {
+      let sent: { origin?: unknown } | null = null;
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => {
+        root.render(
+          <Composer
+            onSend={(p) => {
+              sent = p;
+            }}
+            preferred={['fr']}
+            {...(draftText === null ? {} : { draft: { text: draftText, language: 'fr', protection: {} } })}
+          />,
+        );
+      });
+      const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
+      edits.forEach((edit) => act(() => edit(field)));
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')!.click();
+      });
+      expect(sent).not.toBeNull();
+      return sent!.origin;
+    };
+
+    const typeInto = (field: HTMLTextAreaElement, value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    test('un brouillon restauré ne déclare aucune origine : on ne sait plus s’il a été tapé ou collé (#21177)', () => {
+      expect(sendOrigin('collé hier, restauré aujourd’hui')).toBeUndefined();
+    });
+
+    test('un brouillon restauré qu’on complète reste sans origine', () => {
+      expect(sendOrigin('reprise', (field) => typeInto(field, 'reprise et suite'))).toBeUndefined();
+    });
+
+    test('un brouillon restauré vidé puis retapé redevient tapé', () => {
+      expect(
+        sendOrigin(
+          'reprise',
+          (field) => typeInto(field, ''),
+          (field) => typeInto(field, 'tout frappé'),
+        ),
+      ).toBe('typed');
+    });
+
+    test('sans brouillon, un texte frappé part tapé', () => {
+      expect(sendOrigin(null, (field) => typeInto(field, 'frappé'))).toBe('typed');
+    });
+
     test('envoi ⇒ rapporté VIDE (purge du brouillon)', () => {
       const reports: DraftReport[] = [];
       const el = mountWithDraft((r) => reports.push(r));

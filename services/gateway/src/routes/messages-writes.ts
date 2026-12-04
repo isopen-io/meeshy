@@ -365,11 +365,12 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // `broadcastMessageMutation({ eventType: 'edited' })` dans le MÊME
       // gestionnaire, si bien qu'elle avait son `message:edited` gardé et son
       // `mention:created` nu.
-      emitMentionCreated({
+      await emitMentionCreated({
         readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
           logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
         ),
         io: socketIOHandler?.getManager()?.getIO(),
+        prisma,
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,
         conversationId: message.conversationId,

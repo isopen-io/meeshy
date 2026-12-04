@@ -376,6 +376,15 @@ function throttledRefusal(outcome: CallAdmissionOutcome): CallInvitationRefusal 
   return null;
 }
 
+/**
+ * Une admission qui n'a pas fait entrer : la relecture d'appartenance en panne
+ * (`unavailable`) n'est pas un refus, elle se dit « réessayez » (#21089) ; tout
+ * le reste refuse.
+ */
+function admissionRefusal(outcome: CallAdmissionOutcome): CallInvitationRefusal {
+  return outcome === 'unavailable' ? { ok: false, code: 'SERVICE_UNAVAILABLE' } : { ok: false, code: 'PERMISSION_DENIED' };
+}
+
 /** La conversation où l'invité sonne — après l'avoir fait entrer, ou après la bascule de l'appel (#19650). */
 async function joinCallConversation(
   deps: CallInviteEventDeps,
@@ -395,7 +404,7 @@ async function joinCallConversation(
     });
     const throttled = throttledRefusal(outcome);
     if (throttled) return throttled;
-    return typeof outcome === 'string' && ADMITTED.has(outcome) ? stay : { ok: false, code: 'PERMISSION_DENIED' };
+    return typeof outcome === 'string' && ADMITTED.has(outcome) ? stay : admissionRefusal(outcome);
   }
 
   const presentUserIds = grant.session.participants.flatMap((p) => (!p.leftAt && p.participant?.userId ? [p.participant.userId] : []));
@@ -415,5 +424,5 @@ async function joinCallConversation(
   });
   const throttled = throttledRefusal(admitted);
   if (throttled) return throttled;
-  return typeof admitted === 'string' && ADMITTED.has(admitted) ? { conversationId: outcome.conversationId, moved: true, title: null } : { ok: false, code: 'PERMISSION_DENIED' };
+  return typeof admitted === 'string' && ADMITTED.has(admitted) ? { conversationId: outcome.conversationId, moved: true, title: null } : admissionRefusal(admitted);
 }

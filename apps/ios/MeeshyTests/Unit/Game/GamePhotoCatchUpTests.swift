@@ -237,6 +237,23 @@ final class GamePhotoCatchUpTests: XCTestCase {
         XCTAssertEqual(sut.occupiedBytes, 3_200_000)
     }
 
+    @MainActor
+    private final class Visits {
+        nonisolated deinit {}
+
+        var count = 0
+    }
+
+    func test_notebookLoad_visitsTheCarnet_soItsNoticeGoesOut() async {
+        let visits = Visits()
+        let sut = GameNotebookViewModel(notebook: MockGamePhotoNotebook(), currentUserId: "u1", standing: { nil },
+                                        visited: { visits.count += 1 })
+
+        await sut.load()
+
+        XCTAssertEqual(visits.count, 1, "ouvrir la Chronique éteint sa pastille, comme sur le web")
+    }
+
     func test_notebookLoad_aLockedStep_namesTheStepToTakeFirst() async {
         let notebook = MockGamePhotoNotebook()
         let sut = GameNotebookViewModel(notebook: notebook, currentUserId: "u1", standing: { PhotoCatchUpStanding(minted: 12) })

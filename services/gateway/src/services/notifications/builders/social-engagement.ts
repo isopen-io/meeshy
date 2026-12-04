@@ -52,7 +52,7 @@ export async function createPostLikeNotification(
   if (params.actorId === params.postAuthorId) return null;
 
   // Anti-spam: throttle reaction notifications per sender→recipient pair
-  if (!deps.shouldCreateReactionNotification(params.actorId, params.postAuthorId)) {
+  if (!(await deps.shouldCreateReactionNotification(params.actorId, params.postAuthorId))) {
     return null;
   }
 
@@ -534,7 +534,7 @@ export async function createCommentReactionNotification(
   if (params.commentAuthorId === params.reactorUserId) return;
 
   // Anti-spam: throttle reaction notifications per sender→recipient pair
-  if (!deps.shouldCreateReactionNotification(params.reactorUserId, params.commentAuthorId)) {
+  if (!(await deps.shouldCreateReactionNotification(params.reactorUserId, params.commentAuthorId))) {
     return;
   }
 

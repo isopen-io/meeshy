@@ -63,10 +63,16 @@ import me.meeshy.ui.component.fall.FallPersonSection
 import me.meeshy.ui.component.fall.FallPersonSurface
 import me.meeshy.ui.component.inactivity.InactivityPersonSection
 import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.localtime.LocalTimePersonLine
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
+import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
 import me.meeshy.ui.theme.MeeshyMotion
@@ -242,6 +248,22 @@ internal fun ProfileSheetLoadedContent(
                                 name = header.displayName,
                                 surface = PhoneCallPersonSurface.PROFILE,
                             )
+                            // Son heure locale (#18739) : seulement quand nos heures diffèrent maintenant.
+                            LocalTimePersonLine(userId = profile.id)
+                            // Son sommeil (#18740) : « Dort depuis 23:40 », et « Partager mon sommeil avec X » dès Proche.
+                            SleepPersonSection(
+                                userId = profile.id,
+                                name = header.displayName,
+                                surface = SleepPersonSurface.PROFILE,
+                            )
+                            // Son mode de déplacement (#18742) : son état, et le partage au Sang, jamais pré-coché.
+                            MotionPersonSection(
+                                userId = profile.id,
+                                name = header.displayName,
+                                surface = MotionPersonSurface.PROFILE,
+                            )
+                            // Sa distance (#18752) : « à 3,2 km », rien sans état ou une fois expiré.
+                            BloodDistancePersonLine(userId = profile.id, name = header.displayName)
                         }
                         AnimatedContent(
                             targetState = tabs.selected,

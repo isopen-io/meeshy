@@ -117,6 +117,9 @@ export const sessions = '/api/v1/auth/sessions';
 /** DELETE /api/v1/auth/sessions/:sessionId */
 export const sessionsBySessionId = (sessionId: string): string => `/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`;
 
+/** POST /api/v1/auth/sessions/revoke */
+export const sessionsRevoke = '/api/v1/auth/sessions/revoke';
+
 /** POST /api/v1/auth/verification/status */
 export const verificationStatus = '/api/v1/auth/verification/status';
 

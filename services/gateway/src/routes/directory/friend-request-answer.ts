@@ -16,6 +16,7 @@ import { forgetFriends } from '../../services/relations/relationCaches';
 import { isBlockedBetween } from '../../utils/blocking';
 import { INCLUDE_PARTIES, servirParties, type Resultat } from './friend-request-parties';
 import { implicitConversationRegime } from '../../services/conversations/creationRegime';
+import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 
 export const isRecordNotFound = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2025';
@@ -313,6 +314,11 @@ async function accepterAuNiveau(
   }
 
   const conversation = await conversationDirecte(fastify, demande.senderId, demande.receiverId);
+
+  // #21414 — chacun voit ce fil sous le nom que son carnet d'adresses donne à l'autre.
+  if (conversation && !replayed) {
+    await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: demande.senderId, userB: demande.receiverId });
+  }
 
   if (!replayed) {
     notifications?.emitFriendRequestAccepted({

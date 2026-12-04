@@ -78,8 +78,17 @@ const estLAxeDeLAuteur = (args: any): boolean => {
   return Array.isArray(ids) && ids.length === 1 && ids[0] === AUTEUR;
 };
 
-/** Qui se tient dans la room du post : un socket, et les rooms qu'il a rejointes. */
-type Spectateur = { readonly id: string; readonly userId: string };
+/**
+ * Qui se tient dans la room du post : un socket, son lecteur, et s'il est
+ * encore dans sa propre feed room.
+ *
+ * **`dansSaFeedRoom: false` n'est pas un cas de laboratoire** (#20814 B1) :
+ * `feed:unsubscribe` existe (`SocialEventsHandler.handleFeedUnsubscribe` →
+ * `socket.leave`), et iOS comme Android l'émettent en quittant l'écran du fil.
+ * Un lecteur de l'AUDIENCE dans cet état n'est atteint par AUCUNE des deux
+ * boucles — #20779 l'avait soustrait sur la foi d'une prémisse fausse.
+ */
+type Spectateur = { readonly id: string; readonly userId: string; readonly dansSaFeedRoom?: boolean };
 
 function fauxPrisma(blocages: Blocages, panneAxeAuteur = false) {
   return {
@@ -124,11 +133,22 @@ function fauxPrisma(blocages: Blocages, panneAxeAuteur = false) {
  * la charge part à la SOCKET et non à la feed room.
  */
 function fauxIo(emissions: Emission[], spectateurs: readonly Spectateur[], panneFetch = false) {
+  /**
+   * **Le double RETIENT la room qu'on lui demande, et c'est #20814 N2.**
+   * Il l'ignorait (`in: () => ({ fetchSockets })`), si bien que la mutation
+   * `ROOMS.post(postRoom.id)` → `ROOMS.feed(postRoom.id)` laissait TOUT vert :
+   * la seule adresse dont la lecture décide à QUI part une charge de contenu
+   * n'était confrontée à rien.
+   */
+  const roomsEnumerees: string[] = [];
   const fetchSockets = jest.fn(async () => {
     if (panneFetch) throw new Error('timeout reached while waiting for fetchSockets response');
+    /* Seuls les sockets de la room DEMANDÉE répondent — un `in()` qui rend la
+       room du post quelle que soit l'adresse ne pourrait pas voir la mutation. */
+    if (!roomsEnumerees.includes(`post:${POST_ID}`)) return [];
     return spectateurs.map((s) => ({
       id: s.id,
-      rooms: new Set([s.id, `user:${s.userId}`, `feed:${s.userId}`, `post:${POST_ID}`]),
+      rooms: new Set([s.id, `user:${s.userId}`, `post:${POST_ID}`, ...(s.dansSaFeedRoom === false ? [] : [`feed:${s.userId}`])]),
     }));
   });
   const operateur = (rooms: string[], exclues: string[]): any => ({
@@ -140,8 +160,15 @@ function fauxIo(emissions: Emission[], spectateurs: readonly Spectateur[], panne
     },
   });
   return {
-    io: { to: (r: string | string[]) => operateur([r].flat(), []), in: () => ({ fetchSockets }) },
+    io: {
+      to: (r: string | string[]) => operateur([r].flat(), []),
+      in: (r: string) => {
+        roomsEnumerees.push(r);
+        return { fetchSockets };
+      },
+    },
     fetchSockets,
+    roomsEnumerees,
   };
 }
 
@@ -179,13 +206,13 @@ async function diffuser(
   options: { panneFetch?: boolean; panneAxeAuteur?: boolean } = {},
 ) {
   const emissions: Emission[] = [];
-  const { io, fetchSockets } = fauxIo(emissions, spectateurs, options.panneFetch ?? false);
+  const { io, fetchSockets, roomsEnumerees } = fauxIo(emissions, spectateurs, options.panneFetch ?? false);
   const handler = new SocialEventsHandler({
     io: io as any,
     prisma: fauxPrisma(blocages, options.panneAxeAuteur ?? false),
   });
   await handler.broadcastPostUpdated(post, AUTEUR);
-  return { emissions, fetchSockets };
+  return { emissions, fetchSockets, roomsEnumerees };
 }
 
 /**
@@ -290,6 +317,38 @@ describe('#20779 — le spectateur hors audience, séparé d’un compagnon', ()
     expect(emissions.some((e) => e.rooms.includes(SOCKET_AMI.id))).toBe(false);
     expect(recuPar(emissions, SOCKET_AMI).length).toBe(1);
     expect(texteRecuPar(emissions, SOCKET_AMI)).not.toContain(TEXTE_COMMENTE);
+  });
+
+  /**
+   * **#20814 B1 — la prémisse de #20779 était fausse, et voici ce qu'elle
+   * coûtait.** « Tout connecté est dans sa feed room » soustrayait l'audience
+   * ENTIÈRE ; `feed:unsubscribe` la rend fausse, et la population concernée est
+   * plus GRANDE que celle que le lot servait (il faut être ami de l'auteur, ce
+   * que le spectateur inconnu n'est pas).
+   */
+  it('un lecteur de l’AUDIENCE sorti de sa feed room, resté dans la room du post, reçoit son édition', async () => {
+    const amiSorti: Spectateur = { id: 'socket-de-A', userId: AMI, dansSaFeedRoom: false };
+    const { emissions } = await diffuser({ [AMI]: [COMPAGNON] }, [amiSorti], avecCommentaires());
+    expect(emissions.some((e) => e.rooms.includes(amiSorti.id))).toBe(true);
+    expect(JSON.stringify(emissions.filter((e) => e.rooms.includes(amiSorti.id)))).not.toContain(TEXTE_COMMENTE);
+  });
+
+  it('… et il garde l’aperçu de l’autre commentateur', async () => {
+    const amiSorti: Spectateur = { id: 'socket-de-A', userId: AMI, dansSaFeedRoom: false };
+    const { emissions } = await diffuser({ [AMI]: [COMPAGNON] }, [amiSorti], avecCommentaires());
+    expect(JSON.stringify(emissions.filter((e) => e.rooms.includes(amiSorti.id)))).toContain(TEXTE_AUTRE);
+  });
+
+  it('un lecteur de l’audience ENCORE dans sa feed room n’est pas servi à sa socket (pas de doublon)', async () => {
+    const { emissions } = await diffuser({ [AMI]: [COMPAGNON] }, [SOCKET_AMI], avecCommentaires());
+    expect(emissions.some((e) => e.rooms.includes(SOCKET_AMI.id))).toBe(false);
+    expect(recuPar(emissions, SOCKET_AMI).length).toBe(1);
+  });
+
+  /** #20814 N2 — l'ADRESSE énumérée, que rien ne confrontait. */
+  it('c’est la room du POST qui est énumérée, pas une autre', async () => {
+    const { roomsEnumerees } = await diffuser({ [SPECTATEUR]: [COMPAGNON] }, [SOCKET_S], avecCommentaires());
+    expect(roomsEnumerees).toEqual([`post:${POST_ID}`]);
   });
 
   it('la room n’est PAS énumérée quand personne n’est séparé d’un compagnon (coût nul)', async () => {

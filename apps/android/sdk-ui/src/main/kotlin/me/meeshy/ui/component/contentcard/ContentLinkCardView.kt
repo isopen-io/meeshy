@@ -41,6 +41,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import me.meeshy.ui.theme.hexColor
+import me.meeshy.sdk.model.contentcard.AccentOnMedia
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -79,24 +83,31 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.MeeshyThemeTokens
 
 private val CardMaxWidth = 280.dp
-private val AvatarSize = 20.dp
 private val PlaySize = 36.dp
 private val PlayGlyphSize = 22.dp
 private val PillIconSize = 12.dp
-private val StatIconSize = 13.dp
 private val UnavailableIconSize = 16.dp
-private val SkeletonMediaHeight = 120.dp
 private val SkeletonLineWidth = 140.dp
 private val SkeletonLineHeight = 12.dp
-private val MoodEmojiSize = 28.sp
 private const val SurfaceAlpha = 0.96f
 private const val ScrimAlpha = 0.55f
 
+/** L'accent de repli quand l'hôte ne dit pas celui de sa conversation : l'indigo de Meeshy. */
+internal const val DefaultCardAccentHex = "#6366F1"
+
 /**
- * La carte d'un post, d'un réel, d'une story ou d'une humeur dans une bulle ou sous le texte d'un post (iOS
- * `ContentLinkCard`, contrat #19331 § 4) : le média en tête (vignette, ▶ et durée, « +N », pastille du genre), puis
- * l'auteur et sa date, le texte du Prisme et les compteurs. Un toucher ouvre le contenu ; l'appui long reste celui de
- * l'hôte ([onLongPress], le menu du message dans une bulle) ; TalkBack la lit d'un tenant.
+ * La carte d'un post, d'un réel, d'une story ou d'une humeur dans une bulle ou sous le texte d'un post (#21165, planche
+ * `docs/product/planche-carte-publication-en-conversation.html` § 1, revue par le porteur, #21338 ; iOS
+ * `ContentLinkCardBody`) : la FACE — le média, ou sans média le visuel Imager tiré de la graine — avec l'auteur posé
+ * dessus en haut et les compteurs en bas (👁 · ❤ · Envoyer · 🔖), puis, SEULEMENT si le contenu a un texte, la zone du
+ * bas qui porte ce texte. Aucune barre d'action, aucun type, aucun drapeau : la description se lit dans la langue que
+ * les drapeaux du MESSAGE ont choisie ([textLanguage]), sinon dans celle que le Prisme a servie.
+ *
+ * Un toucher FRANC sur la face ouvre le FLUX du contenu ([onOpen]) ; un glissé commencé sur elle part à la bulle, et
+ * l'appui long reste celui de l'hôte ([onLongPress]), le menu du message (#21175). L'avatar et le nom ouvrent le
+ * profil ; ♥ et 🔖 se basculent ; Envoyer ouvre la vue d'envoi Meeshy ([onSend]) ; 👁 n'ouvre les spectateurs que sur
+ * MA publication ([onOpenViewers] présent). Arrêts TalkBack : la carte (une phrase, avec « Voir le profil », « Envoyer »,
+ * « Vues » et les pages du diaporama en actions), ♥, Envoyer, 🔖 et le lecteur d'un son.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -105,6 +116,14 @@ internal fun ContentLinkCardView(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
+    accentHex: String = DefaultCardAccentHex,
+    engagement: ContentLinkCardEngagement = ContentLinkCardEngagement.of(card),
+    textLanguage: String? = null,
+    onOpenProfile: () -> Unit = {},
+    onOpenViewers: (() -> Unit)? = null,
+    onToggleLike: () -> Unit = {},
+    onToggleBookmark: () -> Unit = {},
+    onSend: () -> Unit = {},
 ) {
     val tokens = MeeshyTheme.tokens
     val pageCount = (card.visual as? ContentCardVisual.Slideshow)?.pages?.size ?: 0
@@ -112,55 +131,110 @@ internal fun ContentLinkCardView(
     val current = pager.currentPage
     val scope = rememberCoroutineScope()
     val position = if (pageCount > 1) stringResource(R.string.content_card_a11y_slide_position, current + 1, pageCount) else null
-    val spoken = listOfNotNull(spokenLabel(card), position).joinToString(". ")
+    val spoken = listOfNotNull(spokenLabel(card, textLanguage), position).joinToString(". ")
     val hint = stringResource(R.string.content_card_a11y_open)
     val nextLabel = stringResource(R.string.feed_carousel_next)
     val previousLabel = stringResource(R.string.feed_carousel_previous)
+    val profileLabel = stringResource(R.string.content_card_view_profile)
+    val viewersLabel = stringResource(R.string.content_card_viewers)
+    val sendLabel = stringResource(R.string.content_card_send)
+    val ring = remember(accentHex) { hexColor(AccentOnMedia.hex(accentHex), fallback = MeeshyPalette.White) }
     val turn: (Int) -> Boolean = { target ->
         scope.launch { pager.scrollToPage(target) }
         true
     }
+    val opens = Modifier
+        .let { surface ->
+            if (onLongPress == null) {
+                surface.clickable(onClickLabel = hint, onClick = onOpen)
+            } else {
+                surface.combinedClickable(onClickLabel = hint, onLongClick = onLongPress, onClick = onOpen)
+            }
+        }
     Column(modifier = modifier.cardSurface(tokens)) {
-        (card.visual as? ContentCardVisual.Sound)?.let { ContentLinkCardSound(it, card.type) }
-        Column(
-            modifier = Modifier
-                .let { surface ->
-                    if (onLongPress == null) {
-                        surface.clickable(onClickLabel = hint, onClick = onOpen)
-                    } else {
-                        surface.combinedClickable(onClickLabel = hint, onLongClick = onLongPress, onClick = onOpen)
-                    }
-                }
-                .clearAndSetSemantics {
+        Box(Modifier.fillMaxWidth()) {
+            Box(
+                modifier = opens.clearAndSetSemantics {
                     contentDescription = spoken
                     role = Role.Button
-                    if (pageCount > 1) {
-                        customActions = listOfNotNull(
-                            CustomAccessibilityAction(nextLabel) { turn(current + 1) }.takeIf { current < pageCount - 1 },
-                            CustomAccessibilityAction(previousLabel) { turn(current - 1) }.takeIf { current > 0 },
-                        )
-                    }
+                    onClick(label = hint) { onOpen(); true }
+                    customActions = listOfNotNull(
+                        CustomAccessibilityAction(profileLabel) { onOpenProfile(); true },
+                        CustomAccessibilityAction(sendLabel) { onSend(); true },
+                        onOpenViewers?.let { open -> CustomAccessibilityAction(viewersLabel) { open(); true } },
+                        CustomAccessibilityAction(nextLabel) { turn(current + 1) }.takeIf { pageCount > 1 && current < pageCount - 1 },
+                        CustomAccessibilityAction(previousLabel) { turn(current - 1) }.takeIf { pageCount > 1 && current > 0 },
+                    )
                 },
-        ) {
-            ContentLinkCardPicture(card, pager)
-            Body(card, tokens)
+            ) {
+                ContentLinkCardFace(card, pager)
+            }
+            ContentLinkCardVeils()
+            (card.visual as? ContentCardVisual.Sound)?.let { sound ->
+                ContentLinkCardSound(sound, Modifier.align(Alignment.Center).padding(horizontal = MeeshySpacing.smPlus))
+            }
+            ContentLinkCardAuthorBand(card, relativeDate(card.createdAtIso), onOpenProfile, Modifier.align(Alignment.TopCenter))
+            ContentLinkCardStatsBand(
+                views = card.stats.views,
+                isViewed = card.stats.isViewedByMe == true,
+                engagement = engagement,
+                ring = ring,
+                likeLabel = stringResource(R.string.content_card_like),
+                favoriteLabel = stringResource(R.string.content_card_favorite),
+                sendLabel = sendLabel,
+                onOpenViewers = onOpenViewers,
+                onToggleLike = onToggleLike,
+                onSend = onSend,
+                onToggleBookmark = onToggleBookmark,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
+        ContentLinkCardTextZone(card, textLanguage)
     }
 }
 
+/**
+ * **La zone du bas : le texte du contenu, et rien d'autre** (#21338, retour du porteur du 2026-12-02) — absente quand le
+ * contenu n'a pas de texte. Ni type, ni copier, ni ouvrir, ni drapeau : la langue se choisit sur les drapeaux du message.
+ * Le texte ne navigue pas : il se lit, et TalkBack le lit sous la carte quand on veut le relire seul.
+ */
+@Composable
+private fun ContentLinkCardTextZone(card: ContentCard, language: String?) {
+    val text = card.textIn(language).takeIf { it.isNotEmpty() } ?: return
+    val tokens = MeeshyTheme.tokens
+    Text(
+        text,
+        color = tokens.textPrimary,
+        fontSize = MeeshyFontSize.subhead,
+        maxLines = if (card.visual is ContentCardVisual.None) TextLinesWithoutMedia else TextLinesUnderMedia,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus)
+            .testTag(TextZoneTag),
+    )
+}
+
+internal const val TextZoneTag = "content-link-card-text"
+private const val TextLinesWithoutMedia = 6
+private const val TextLinesUnderMedia = 3
+
 /** Le squelette, sur cache vide seulement : la forme de la carte, sans roue. */
 @Composable
-internal fun ContentLinkCardSkeleton(modifier: Modifier = Modifier) {
+internal fun ContentLinkCardSkeleton(modifier: Modifier = Modifier, type: PostType? = null) {
     val tokens = MeeshyTheme.tokens
     val spoken = stringResource(R.string.skeleton_feed_post_loading)
     Column(modifier = modifier.cardSurface(tokens).semantics { contentDescription = spoken }) {
-        MeeshySkeletonBox(Modifier.fillMaxWidth().height(SkeletonMediaHeight), shape = RoundedCornerShape(0.dp))
+        MeeshySkeletonBox(Modifier.fillMaxWidth().height(skeletonFaceHeight(type)), shape = RoundedCornerShape(0.dp))
         Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), modifier = Modifier.padding(MeeshySpacing.md)) {
             MeeshySkeletonBox(Modifier.width(SkeletonLineWidth).height(SkeletonLineHeight))
             MeeshySkeletonBox(Modifier.fillMaxWidth().height(SkeletonLineHeight))
         }
     }
 }
+
+/** La hauteur de la face attendue, devinée d'après le lien (planche § 7.5) : 260 pour un réel ou une story, sinon 160. */
+internal fun skeletonFaceHeight(type: PostType?): Dp = if (type == PostType.REEL || type == PostType.STORY) 260.dp else 160.dp
 
 /** Le contenu n'est plus servi au lecteur : une ligne atténuée, sans porte, qui ne répète jamais le lien. */
 @Composable
@@ -191,13 +265,12 @@ private fun Modifier.cardSurface(tokens: MeeshyThemeTokens): Modifier {
 }
 
 @Composable
-internal fun MediaBlock(media: ContentCardMedia, type: PostType) {
+internal fun MediaBlock(media: ContentCardMedia) {
     val locale = rememberReaderLocale()
     Box(Modifier.fillMaxWidth().mediaFrame(media.aspectRatio, media.maxHeightDp.dp)) {
         MediaPicture(media)
-        KindPill(type, overMedia = true, modifier = Modifier.align(Alignment.TopStart).padding(MeeshySpacing.sm))
         if (media.extraCount > 0) {
-            ScrimPill("+" + LocalizedNumber.exact(media.extraCount, locale), Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.sm))
+            ScrimPill("+" + LocalizedNumber.exact(media.extraCount, locale), Modifier.align(Alignment.TopEnd).padding(top = FaceLayout.bandHeight, end = MeeshySpacing.sm))
         }
     }
 }
@@ -223,7 +296,7 @@ internal fun BoxScope.VideoSigns(media: ContentCardMedia) {
     val locale = rememberReaderLocale()
     PlayGlyph(Modifier.align(Alignment.Center))
     media.durationSeconds?.let { seconds ->
-        ScrimPill(LocalizedNumber.duration(seconds, locale = locale), Modifier.align(Alignment.BottomEnd).padding(MeeshySpacing.sm))
+        ScrimPill(LocalizedNumber.duration(seconds, locale = locale), Modifier.align(Alignment.BottomEnd).padding(bottom = FaceLayout.bandHeight, end = MeeshySpacing.sm))
     }
 }
 
@@ -237,84 +310,12 @@ internal fun Modifier.mediaFrame(aspectRatio: Float, maxHeight: Dp): Modifier = 
 }
 
 @Composable
-private fun Body(card: ContentCard, tokens: MeeshyThemeTokens) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
-    ) {
-        AuthorLine(card, tokens)
-        if (card.moodEmoji != null || card.text.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-                card.moodEmoji?.let { emoji -> Text(emoji, fontSize = MoodEmojiSize) }
-                if (card.text.isNotEmpty()) {
-                    Text(
-                        card.text,
-                        color = tokens.textPrimary,
-                        fontSize = MeeshyFontSize.subhead,
-                        maxLines = card.textMaxLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        StatsLine(card.stats, tokens)
-    }
-}
-
-@Composable
-private fun AuthorLine(card: ContentCard, tokens: MeeshyThemeTokens) {
-    val date = relativeDate(card.createdAtIso)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-        if (card.visual is ContentCardVisual.None) KindPill(card.type, overMedia = false)
-        MeeshyAvatar(name = card.author.name, size = AvatarSize, imageUrl = card.author.avatarUrl)
-        Text(
-            card.author.name,
-            color = tokens.textPrimary,
-            fontSize = MeeshyFontSize.small,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        date?.let { label ->
-            Text("·", color = tokens.textSecondary, fontSize = MeeshyFontSize.small)
-            Text(label, color = tokens.textSecondary, fontSize = MeeshyFontSize.small, maxLines = 1)
-        }
-    }
-}
-
-@Composable
 private fun relativeDate(iso: String?): String? {
     val strings = rememberRelativeTimeStrings()
     return remember(iso, strings) {
         isoToEpochMillisOrNull(iso)?.let { millis ->
             RelativeTimeFormat.short(millis, System.currentTimeMillis(), ZoneId.systemDefault(), Locale.getDefault(), strings)
         }
-    }
-}
-
-/** 👁 vues (toujours) · ♥ j'aime et 💬 commentaires (s'il y en a) · 🔖 favoris (toujours, plein si le lecteur l'a enregistré). */
-@Composable
-private fun StatsLine(stats: ContentCardStats, tokens: MeeshyThemeTokens) {
-    val locale = rememberReaderLocale()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
-        Stat(MeeshyIcons.Eye, stats.views, locale, tokens.textSecondary)
-        if (stats.likes > 0) Stat(MeeshyIcons.HeartFilled, stats.likes, locale, tokens.textSecondary)
-        if (stats.comments > 0) Stat(MeeshyIcons.ChatBubbleOutline, stats.comments, locale, tokens.textSecondary)
-        Stat(
-            icon = if (stats.isBookmarkedByMe) MeeshyIcons.BookmarkFilled else MeeshyIcons.Bookmark,
-            count = stats.bookmarks,
-            locale = locale,
-            tint = if (stats.isBookmarkedByMe) tokens.warning else tokens.textSecondary,
-        )
-    }
-}
-
-@Composable
-private fun Stat(icon: ImageVector, count: Int, locale: Locale, tint: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs)) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(StatIconSize))
-        Text(CompactCountFormat.text(count, locale), color = tint, fontSize = MeeshyFontSize.footnote, maxLines = 1)
     }
 }
 
@@ -361,20 +362,23 @@ private fun PlayGlyph(modifier: Modifier) {
     }
 }
 
-/** « {Genre} de {Auteur}. {texte}. {n} vues, {m} favoris[, enregistré] » — le libellé UNIQUE de la carte. */
+/** « {Genre} de {Auteur} » : la tête de la phrase que TalkBack dit. */
 @Composable
-private fun spokenLabel(card: ContentCard): String {
-    val byAuthor = when (card.type) {
-        PostType.POST -> stringResource(R.string.content_card_a11y_post_by, card.author.name)
-        PostType.REEL -> stringResource(R.string.content_card_a11y_reel_by, card.author.name)
-        PostType.STORY -> stringResource(R.string.content_card_a11y_story_by, card.author.name)
-        PostType.STATUS -> stringResource(R.string.content_card_a11y_mood_by, card.author.name)
-    }
-    val text = listOfNotNull(card.moodEmoji, card.text.takeIf { it.isNotEmpty() }).joinToString(" ").takeIf { it.isNotEmpty() }
+internal fun authorTitle(card: ContentCard): String = when (card.type) {
+    PostType.POST -> stringResource(R.string.content_card_a11y_post_by, card.author.name)
+    PostType.REEL -> stringResource(R.string.content_card_a11y_reel_by, card.author.name)
+    PostType.STORY -> stringResource(R.string.content_card_a11y_story_by, card.author.name)
+    PostType.STATUS -> stringResource(R.string.content_card_a11y_mood_by, card.author.name)
+}
+
+/** « {Genre} de {Auteur}. {texte}. {n} vues[, Vu] » — le libellé UNIQUE de la carte ; ♥ et 🔖 se disent sur leurs boutons. */
+@Composable
+private fun spokenLabel(card: ContentCard, language: String?): String {
+    val byAuthor = authorTitle(card)
+    val text = listOfNotNull(card.moodEmoji, card.textIn(language).takeIf { it.isNotEmpty() }).joinToString(" ").takeIf { it.isNotEmpty() }
     val counts = listOfNotNull(
         pluralStringResource(R.plurals.content_card_a11y_views, card.stats.views, card.stats.views),
-        stringResource(R.string.content_card_a11y_saves, card.stats.bookmarks),
-        stringResource(R.string.content_card_a11y_saved).takeIf { card.stats.isBookmarkedByMe },
+        stringResource(R.string.content_card_a11y_viewed_by_you).takeIf { card.stats.isViewedByMe == true },
     ).joinToString(", ")
     return listOfNotNull(byAuthor, text, counts).joinToString(". ")
 }

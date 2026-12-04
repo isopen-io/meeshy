@@ -18,7 +18,7 @@ enum ProfileFaceAction: Hashable {
 ///
 /// Faite du kit : les actions libellées en grille (K32), les rangées à interrupteur et à chevron (K06), les en-têtes de
 /// section (K44), le bouton de sortie (K40). Le billet de mon lien de profil et mes liens créés se posent au-dessus
-/// d'elle (#20177). Une action n'a qu'une place : Partager est au bouton du
+/// d'elle (#20177), et « Montrer » (`ProfileShowSection`) entre le billet et mes liens créés (#21396). Une action n'a qu'une place : Partager est au bouton du
 /// sélecteur ; Mon QR et Sans contact au billet de mon lien ; Voir comme, Modifier et Réglages sur la bannière ; mon
 /// activité et ma Légende sur la Vitrine. « Montrer » garde Scanner (par les présentations des liens, #19469), Ma carte
 /// et Mon statut ; « Ma position » dit son état et mène à la carte de mes proches ; le mode fantôme global me masque à
@@ -29,8 +29,6 @@ struct ProfileActionsFace: View {
     let user: MeeshyUser?
     let stats: UserStats?
     let accentColor: String
-    /// Vrai là où le modèle des statuts est servi : « Mon statut » ouvre alors le composer de mood.
-    var canSetMood: Bool = false
     let onAction: (ProfileFaceAction) -> Void
 
     @ObservedObject var prefs: UserPreferencesManager
@@ -39,19 +37,14 @@ struct ProfileActionsFace: View {
     @StateObject private var ownPosition = OwnLastPositionReader()
 
     /// « Carte de mes proches » (#18872) : la carte est une action, ouverte en plein écran.
-    @State private var showsNearbyMap = false
-    /// Scanner : les présentations des liens, rejouées ici.
-    @State private var presented: ProfileLinksPresented?
-    @State private var sent: SharedContentWrapper?
+    @State private var mapOpening: UnifiedMapOpening?
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var accent: Color { Color(hex: accentColor) }
-    private var profileLink: ProfileLink? { ProfileLink(username: user?.username) }
     private var recipientCount: Int { sharing.roster.pruned(now: Date()).recipients.count }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xxl) {
-            showSection.meeshyCascade(rank: 1)
             sharingSection.meeshyCascade(rank: 2)
             whoSeesMeSection.meeshyCascade(rank: 3)
             if ProfilePackShortcuts.isShown(viewerId: user?.id, profileUserId: user?.id) {
@@ -64,29 +57,7 @@ struct ProfileActionsFace: View {
                 .meeshyCascade(rank: 6)
         }
         .meeshyCascadeFace()
-        .fullScreenCover(isPresented: $showsNearbyMap) { NearbyMapScreen() }
-        .modifier(ProfileLinksPresentations(
-            user: user, link: profileLink, accentColor: accentColor, presented: $presented, sent: $sent,
-            onOpen: { onAction(.route($0)) }, onCreated: {}
-        ))
-    }
-
-    // MARK: - Montrer
-
-    private var showSection: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            MeeshySectionHeader(title: ProfileActionsCopy.showTitle)
-            MeeshyActionGrid(columns: .fixed(4)) {
-                MeeshyLabeledAction(title: ProfileActionsCopy.scan, systemImage: "qrcode.viewfinder",
-                                    tint: accent, action: { presented = .scanner })
-                MeeshyLabeledAction(title: ProfileActionsCopy.myMap, systemImage: "map",
-                                    tint: accent, action: { showsNearbyMap = true })
-                if canSetMood {
-                    MeeshyLabeledAction(title: ProfileActionsCopy.mood, systemImage: "face.smiling",
-                                        tint: accent, action: { onAction(.mood) })
-                }
-            }
-        }
+        .fullScreenCover(item: $mapOpening) { UnifiedMapPeopleDoor(opening: $0) }
     }
 
     // MARK: - Ce que je partage avec mes proches
@@ -105,7 +76,10 @@ struct ProfileActionsFace: View {
             PhoneReachabilitySharingSettingsSection(accentColor: accentColor)
             InactivityCheckSettingsSection(accentColor: accentColor)
             PhoneCallSharingSettingsSection(accentColor: accentColor)
+            LocalTimeSharingSettingsSection(accentColor: accentColor)
             FallConsentSettingsSection(accentColor: accentColor)
+            SleepConsentSettingsSection(accentColor: accentColor)
+            MotionSharingSettingsSection(accentColor: accentColor)
             privacyToggle(ProfileActionsCopy.notifyReturnTitle, systemImage: "bell",
                           subtitle: nil, keyPath: \.notifyContactsOnReturn, divider: false)
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
@@ -126,10 +100,10 @@ struct ProfileActionsFace: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     ProfileWhereHero(title: ProfileActionsCopy.positionTitle,
                                      stamp: instant.flatMap { ProfileWhereStamp.of($0, now: context.date) },
-                                     now: context.date, onTap: { showsNearbyMap = true }) {
+                                     now: context.date, onTap: { mapOpening = .me }) {
                         ProfileOwnPositionMiniature(fix: fix,
                                                     share: LocationMapOwnShare.resolve(recipientIds: recipients, focusedUserId: nil),
-                                                    height: ProfileWhereHero<EmptyView>.height, onTap: { showsNearbyMap = true })
+                                                    height: ProfileWhereHero<EmptyView>.height, onTap: { mapOpening = .me })
                     }
                 }
                 .accessibilityIdentifier("profile.actions.positionMap")
@@ -146,7 +120,7 @@ struct ProfileActionsFace: View {
         return MeeshyToggleRow(ProfileActionsCopy.positionTitle, systemImage: "mappin.and.ellipse",
                                subtitle: ProfileActionsCopy.positionSubtitle(recipients: count, isGhost: ghost.isGhost),
                                accessory: offersShare ? .value(ProfileActionsCopy.positionShare) : .chevron,
-                               showsDivider: true, tint: accent, action: { showsNearbyMap = true })
+                               showsDivider: true, tint: accent, action: { mapOpening = .people })
             .accessibilityIdentifier("profile.actions.position")
     }
 
@@ -220,5 +194,48 @@ struct ProfileActionsFace: View {
                             tint: accent, action: { onAction(.security) })
             .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
         }
+    }
+}
+
+// MARK: - Montrer
+
+/// « Montrer » (#19469) : Scanner, Ma carte et Mon statut. Posée entre le billet de mon lien et mes liens créés
+/// (#21396) : ce que je montre vient avant la liste de ce que j'ai créé, qui peut compter des centaines de liens.
+/// Scanner rejoue les présentations des liens, jamais redessinées ; Ma carte ouvre la carte de mes proches.
+struct ProfileShowSection: View {
+    let user: MeeshyUser?
+    let accentColor: String
+    /// Vrai là où le modèle des statuts est servi : « Mon statut » ouvre alors le composer de mood.
+    var canSetMood: Bool = false
+    let onAction: (ProfileFaceAction) -> Void
+
+    @State private var mapOpening: UnifiedMapOpening?
+    @State private var presented: ProfileLinksPresented?
+    @State private var sent: SharedContentWrapper?
+
+    private var accent: Color { Color(hex: accentColor) }
+    private var profileLink: ProfileLink? { ProfileLink(username: user?.username) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            MeeshySectionHeader(title: ProfileActionsCopy.showTitle)
+            MeeshyActionGrid(columns: .fixed(4)) {
+                MeeshyLabeledAction(title: ProfileActionsCopy.scan, systemImage: "qrcode.viewfinder",
+                                    tint: accent, action: { presented = .scanner })
+                MeeshyLabeledAction(title: ProfileActionsCopy.myMap, systemImage: "map",
+                                    tint: accent, action: { mapOpening = .people })
+                if canSetMood {
+                    MeeshyLabeledAction(title: ProfileActionsCopy.mood, systemImage: "face.smiling",
+                                        tint: accent, action: { onAction(.mood) })
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fullScreenCover(item: $mapOpening) { UnifiedMapPeopleDoor(opening: $0) }
+        .modifier(ProfileLinksPresentations(
+            user: user, link: profileLink, accentColor: accentColor, presented: $presented, sent: $sent,
+            onOpen: { onAction(.route($0)) }, onCreated: {}
+        ))
+        .accessibilityIdentifier("profile.actions.show")
     }
 }

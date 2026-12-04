@@ -29,6 +29,7 @@ export const HAPTIC_CUES = {
   medium: [20],
   rigid: [30],
   success: [14, 48, 22],
+  warning: [24, 40, 24],
 } as const satisfies Readonly<Record<string, readonly number[]>>;
 
 export type HapticCue = keyof typeof HAPTIC_CUES;
@@ -63,6 +64,7 @@ const NATIVE_CUES: Readonly<Record<HapticCue, NativeCue>> = {
   medium: { method: 'impact', options: { style: 'MEDIUM' } },
   rigid: { method: 'impact', options: { style: 'HEAVY' } },
   success: { method: 'notification', options: { type: 'SUCCESS' } },
+  warning: { method: 'notification', options: { type: 'WARNING' } },
 };
 
 const sendNative = (call: (options: object) => Promise<unknown>, options: object): boolean => {
@@ -115,6 +117,8 @@ export const impact = (strength: ImpactStrength, host?: VibrateHost): boolean =>
   !reducedMotion() && driverFor(host).cue(strength);
 
 export const success = (host?: VibrateHost): boolean => !reducedMotion() && driverFor(host).cue('success');
+
+export const warning = (host?: VibrateHost): boolean => !reducedMotion() && driverFor(host).cue('warning');
 
 /** Un motif libre — réservé aux chorégraphies qui ont le leur (le jeu). */
 export const playPattern = (ms: readonly number[], host?: VibrateHost): boolean =>

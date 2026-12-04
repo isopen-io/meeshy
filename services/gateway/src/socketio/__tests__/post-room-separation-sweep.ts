@@ -151,6 +151,15 @@ export const POST_ROOM_SITES: readonly PostRoomSite[] = [
       'la modération et non pour le BLOCAGE. Suivi de l’éviction au blocage : #20458.',
   },
   {
+    file: 'socketio/postRoomAccess.ts',
+    kind: 'adhesion',
+    raison:
+      'Des `leave` : quand l’audience d’une publication change ou qu’un lien se rompt (#7416), ' +
+      'les sockets que le verdict d’ENTRÉE (`resolveConsumptionTarget`) refuse désormais sortent ' +
+      'de sa salle. Aucune émission, aucune charge : c’est la jumelle du retrait par la ' +
+      'modération, pour l’accès de LECTURE et non pour la séparation (#20458).',
+  },
+  {
     file: 'socketio/handlers/SocialEventsHandler.ts',
     kind: 'emission-gouvernee',
     raison:
@@ -241,8 +250,41 @@ const walk = (dir: string): string[] =>
 const ROOM_FACTORIES = ['commentBroadcastRooms', 'postRoomsOf'] as const;
 
 /**
- * Les fichiers de production qui ADRESSENT la room d'un post — directement
- * (`ROOMS.post(`) ou par une fabrique.
+ * **LIRE la room est une façon de la TOUCHER** (#20814 B2).
+ *
+ * #20779 a ajouté la nature `lecture-de-room` sans toucher au discriminant, et
+ * l'audit a mesuré les deux conséquences :
+ *
+ * 1. l'entrée de `separatedCompanionSpectators.ts` était tenue par de la
+ *    PROSE — ses deux seules occurrences de `ROOMS.post(` étaient des
+ *    doc-comments, puisqu'il RECEVAIT la room déjà composée. Reformuler ces
+ *    deux commentaires, code intact, faisait rougir « aucun site MORT » ;
+ * 2. un fichier de production NEUF qui énumère une room de post passait
+ *    **7/7 verts** : invisible, non réclamé, non classé.
+ *
+ * **La réparation est dans le MODULE, pas dans ce discriminant** : il compose
+ * désormais `ROOMS.post(postId)` lui-même, donc son entrée repose sur du CODE
+ * et tout lecteur futur qui compose son adresse de la même façon est relevé par
+ * la première clause. Élargir le discriminant à `fetchSockets(` a été ESSAYÉ et
+ * REJETÉ sur mesure : conjoint à une mention de room il est **subsumé** (les 22
+ * appelants de `fetchSockets` du dépôt ont été relevés, un seul mentionne une
+ * room de post — celui-ci) ; et conjoint au littéral `post:` il rend un FAUX
+ * POSITIF, `MeeshySocketIOManager` lisant `ROOMS.user(` avec, pour seule
+ * mention, un commentaire sur le nom d'événement `post:liked`. C'est très
+ * exactement « un balayage qui cherche UN idiome mesure sa popularité, pas une
+ * propriété » (cycle 107), et l'ajouter aurait été du théâtre.
+ *
+ * **QUATRIÈME trou, à écrire puisqu'il subsiste** : un lecteur qui reçoit la
+ * room en PARAMÈTRE OPAQUE, sans jamais nommer `ROOMS.post`, reste invisible.
+ * C'est la forme que ce module avait avant #20814 ; elle est fermée ici par la
+ * conception, pas par l'outil. Un futur lecteur qui la reprend échappe au
+ * relevé — et aucun discriminant textuel ne peut l'attraper, parce qu'il n'y a
+ * rien à lire.
+ */
+/**
+ * Les fichiers de production qui TOUCHENT la room d'un post — en l'adressant
+ * directement (`ROOMS.post(`) ou par une fabrique. Un LECTEUR qui compose son
+ * adresse relève de la première clause.
  */
 export function sweepPostRoomFiles(): readonly string[] {
   return walk(GATEWAY_SRC)

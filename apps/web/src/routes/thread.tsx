@@ -24,7 +24,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
 import { markCaughtUp } from '@/lib/api/receipts';
 import { clearConversationBanners } from '@/lib/notifications/conversation-banners';
-import { consumeViewOnceOptimistic } from '@/lib/api/view-once';
+import { consumeViewOnceOptimistic, type ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { sessionStore } from '@/lib/api/session';
 import { requestDeparture } from '@/lib/conversation-departure';
 import { useComposerAccess } from '@/lib/send/use-composer-access';
@@ -80,6 +80,7 @@ import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { useNewerMessages } from '@/lib/view/use-newer-messages';
 import { useReadTracking } from '@/lib/view/use-read-tracking';
 import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-after-read-consumption';
+import { useViewOnceQueue } from '@/lib/view/use-view-once-queue';
 import { useEngagementRevalidation } from '@/lib/view/use-conversation-engagement';
 import { selfSenderOf, viewerParticipationOf } from '@/lib/view/self-sender';
 import { resumeThreadTarget, useUnreadBoundary } from '@/lib/view/unread-boundary';
@@ -208,11 +209,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * dans `consumeViewOnceOptimistic` (`lib/api/view-once.ts`), qui écrit la
    * consommation au CACHE de requêtes avant tout réseau, la DIT au serveur
    * (`POST …/messages/:messageId/consume`) et la défait sur un refus
-   * permanent. `threadData.messages` (dérivé du MÊME cache par `select`)
-   * reflète l'écriture au rendu suivant, sans second état à tenir
-   * synchronisé ; cet écran n'en garde que la garde HORS LIGNE, la seule
-   * moitié qui soit à lui (`online`, D-16 — une révélation dont la
-   * confirmation ne peut pas partir ne s'accorde pas).
+   * permanent ; une panne la met en file (`useViewOnceQueue`, #8015), et la
+   * garde HORS LIGNE (D-16) y vit aussi : l'écran ne passe que `online`.
    */
   /**
    * LA DESTRUCTION D'UN ÉPHÉMÈRE, EN TROIS PHASES (#7468) — le crochet tient
@@ -222,12 +220,11 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * plus que le consommer — il tenait `expiredIds` à la main jusqu'ici.
    */
   const { destroyingIds, expiredIds, noteExpired: onEphemeralExpired } = useEphemeralDestruction();
-  const consume = useCallback(
-    async (messageId: string): Promise<boolean> => {
-      if (!online) return false;
-      return consumeViewOnceOptimistic({ conversationId, messageId, deps: { ...apiDeps, queryClient } });
-    },
-    [online, queryClient, conversationId],
+  const viewOnceQueue = useViewOnceQueue({ conversationId, messages: threadData.messages, viewerId: viewer.id ?? undefined, queryClient });
+  const consume = useCallback<ConsumeViewOnceHandler>(
+    async (messageId, moment) =>
+      consumeViewOnceOptimistic({ conversationId, messageId, moment, online, deps: { ...apiDeps, queryClient, viewOnceQueue } }),
+    [online, queryClient, conversationId, viewOnceQueue],
   );
 
   /**
