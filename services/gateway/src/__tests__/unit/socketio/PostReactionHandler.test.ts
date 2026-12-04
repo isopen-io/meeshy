@@ -129,7 +129,7 @@ function createMockPrisma() {
     postComment: {
       findFirst: jest.fn(),
     },
-    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) }, user: { findMany: jest.fn<any>(async ({ where }: any) => (where?.isActive === true ? (where.id?.in ?? []).map((id: string) => ({ id })) : [])) },
     friendRequest: {
       findFirst: jest.fn(),
     },
