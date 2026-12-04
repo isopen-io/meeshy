@@ -408,7 +408,7 @@ final class FriendServiceCursorListingTests: XCTestCase {
 
     func test_friendRequests_parPersonne_unAncienServeurNeFaitPasPasserLaDemandeDUnTiers() async throws {
         mock.stub("/directory/friend-requests", result: page([
-            makeFriendRequest(id: "de-user-1"),
+            makeFriendRequestBetween(id: "de-user-1", senderId: "user-1", receiverId: "user-2"),
             makeFriendRequestBetween(id: "d-un-tiers", senderId: "tiers", receiverId: "user-2")
         ]))
 
