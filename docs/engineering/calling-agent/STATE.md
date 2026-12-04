@@ -3535,9 +3535,10 @@ socket jusqu'au client.
   - Réserve ouverte : **#21628** (le repli sur la racine `OUTPUT_DIR` sert tout fichier ordinaire au nom admis).
 - **Limites** : aucune preuve CI encore ; rien n'a été vérifié sous uvicorn réel, sur macOS, ni en déploiement.
 
+- **Fusion** : le porteur a fusionné la PR #21629 dans `dev` (`51e18b225`), et avec elle les commits de #21537. #21468 et #21534 sont fermées. La fumée rejouée sur `dev` @ `6d221c4aa` donne `59 passed`. Le run 47447880353 de la branche empilée, devenu inutile, a été annulé.
+
 ### Cycle suivant : par où reprendre
 
-0. **#21537** : lire le run 47447880353 (ou en relancer un). Les cinq jobs « Traducteur · » doivent être **verts et non sautés**. Fusionner alors `dev` dans la branche, puis la PR, et fermer #21468.
-1. **PR de #21534** (empilée) : une fois #21537 fusionnée, fusionner `dev` dans la branche, relancer `ci.yml` en `workflow_dispatch`, puis fusionner la PR et fermer #21534.
-2. #21535, #21536, #21469, #21466 (versions de la CI : écarte les 25 échecs du venv réduit), #21467 puis #21628.
-3. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+0. Lire le run `ci.yml` 47450132784 sur `dev` (`6d221c4aa`). Les cinq jobs « Traducteur · » doivent être **verts et non sautés** : c'est la seule preuve CI de #21468 et de #21534. Un rouge du traducteur se corrige en priorité.
+1. #21535, #21536, #21469, #21466 (versions de la CI : elle écarte les 25 échecs du venv réduit), #21467, puis #21628.
+2. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
