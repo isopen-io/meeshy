@@ -113,8 +113,6 @@ export const ACTOR_ADDRESSED_EVENT_TYPES = [
   'consumed',
 ] as const satisfies readonly QueuedEventType[];
 
-export type ActorAddressedEventType = (typeof ACTOR_ADDRESSED_EVENT_TYPES)[number];
-
 /**
  * L'événement serveur qu'une entrée de file rejoue. L'absence d'`eventType`
  * vaut `'new'` — la forme héritée.
