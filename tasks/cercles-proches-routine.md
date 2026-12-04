@@ -2889,3 +2889,7 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   aussi (suivi #21513/#21555). `dev` (b9efb736cd) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : 96 suites
   CacheStore, batterie, Redis et verrous, 998/998 ; `tsc` passerelle 0. #21442 fermée par la fusion.
 - Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
+
+## 2026-12-04 — réveil de 23 h 13 UTC : une liste seule ne ressert rien d'inchangé et ne fait pas reculer le point (#19288)
+
+- Reprise : aucune PR de la routine ouverte (#21505 fusionnée). Lot réservé : #19288 (jalon 2, position temporaire).
