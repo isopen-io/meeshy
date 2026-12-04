@@ -92,7 +92,7 @@ export function RailTitleSlot({
       </h1>
       {band.value !== null ? (
         <div
-          {...layerMotion(band.leaving, { '--dialog-fade-ms': `${HIDDEN_CHROME_EASE_OUT_MS}ms`, '--layer-shift': '0 0' } as CSSProperties)}
+          {...layerMotion(band.leaving, { '--dialog-fade-ms': `${HIDDEN_CHROME_EASE_OUT_MS}ms`, '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties)}
           className="absolute inset-0 flex items-center"
           onFocusCapture={(e) => {
             const cible = e.target instanceof Element ? e.target.closest('[data-story-author]') : null;

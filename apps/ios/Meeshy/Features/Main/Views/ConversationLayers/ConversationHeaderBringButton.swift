@@ -30,7 +30,7 @@ struct ConversationHeaderBringButton: View {
                     .buttonStyle(.plain)
                     .meeshyTapTarget()
                     .disabled(bring.isSending)
-                    .transition(.scale.combined(with: .opacity))
+                    .meeshyPopTransition()
                     .accessibilityLabel(label)
                     .accessibilityAddTraits(state == .ringing ? [.isButton, .updatesFrequently] : .isButton)
                     .accessibilityIdentifier("conversation.header.bring")
