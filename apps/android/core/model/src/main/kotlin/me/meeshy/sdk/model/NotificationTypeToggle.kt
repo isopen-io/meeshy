@@ -50,6 +50,8 @@ public object NotificationTypeToggle {
         "safety_alert", "safety_alert_cleared",
         // Le signal NEUTRE « {nom} a besoin de toi » (#18749, « je ne me sens pas bien ») et sa levée : même nature.
         "circle_signal", "circle_signal_cleared",
+        // « Dispo pour un appel » (#18743) et sa fin : le serveur décide de l'audience, aucun interrupteur par type.
+        "call_availability", "call_availability_ended",
     )
 
     private val GROUPS: List<ToggleGroup> = listOf(

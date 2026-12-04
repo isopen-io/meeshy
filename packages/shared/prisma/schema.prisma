@@ -2549,6 +2549,10 @@ model RelationFeatureSetting {
   activityShared             Boolean?
   /// Quand ce partage a été RETIRÉ (trace).
   activityWithdrawnAt        DateTime?
+  /// « Dispo pour un appel » de `ownerId` vu par `otherId` (#18743, TEL-07) : nul = le défaut (servi dès Ami,
+  /// équipe #16623 comprise), `false` = cette personne est EXCLUE. Un « oui » réécrit nul : il n'y a rien à
+  /// accorder au-delà du défaut. Optionnel, sans migration.
+  callAvailabilityShared     Boolean?
   /// Partage du MODE DE DÉPLACEMENT de `ownerId` à `otherId` (#18742), TRI-ÉTAT : nul = le défaut du niveau
   /// effectif (accordé entre Sangs et dans l'équipe), `true` = accordé, `false` = refusé (réglable tant que
   /// l'accord au palier n'est pas donné). Optionnel, sans migration.

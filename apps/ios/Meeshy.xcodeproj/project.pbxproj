@@ -271,6 +271,18 @@
 		0BB3CF98D3A54DE9C280602E /* EphemeralBurnWindSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14767FF04EC77A0F99D8A5E /* EphemeralBurnWindSource.swift */; };
 		0BBF942BB89A9BF01F6B675B /* ComposerSceneFraming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 748086EFE619C0EE4967235B /* ComposerSceneFraming.swift */; };
 		0BC7B6343A6E0ECBA749F571 /* QuotedReplyPresentation+DynamicType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68CED021DAD72DAC83F1E9C1 /* QuotedReplyPresentation+DynamicType.swift */; };
+		D16C0F6C6D70C30597374EE4 /* CallAvailabilityAnnouncementFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 432029052A7555187A3CCEE2 /* CallAvailabilityAnnouncementFeed.swift */; };
+		9B85D46F56A15A52245F7A21 /* CallAvailabilityCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857B89D6BD18B6E919012152 /* CallAvailabilityCenter.swift */; };
+		4822AFA2EC1E6341F9324E28 /* CallAvailabilityPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8760A2FC83AEA1CF9FE71C5C /* CallAvailabilityPush.swift */; };
+		2B58A59759C09564B0A0AB11 /* CallAvailabilitySettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12CF8C2F2C6717DDC39B9D97 /* CallAvailabilitySettingsSection.swift */; };
+		5CEE94F03D0BFB9B2668FBCB /* CallAvailabilitySettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E56BFD29F34500D3D4D21E2 /* CallAvailabilitySettingsViewModel.swift */; };
+		700736854436E421DB08F6CA /* CallAvailabilityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F45BBA867257DE563E1EDC /* CallAvailabilityViews.swift */; };
+		129C40B7E29FAC3649EE553D /* CallAvailabilityWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = D271AF820E880D7974818185 /* CallAvailabilityWording.swift */; };
+		5882FD457F88C73714495538 /* ProfileCallAvailabilityRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AC9FF9F385E987745EAA922 /* ProfileCallAvailabilityRow.swift */; };
+		AA9CDA13684D011A6F8D1409 /* CallAvailabilityCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D35BA3DED513B08E70DB5DB /* CallAvailabilityCenterTests.swift */; };
+		C4A725FCEC43054EF92453BB /* CallAvailabilityDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BAA56B6BF0C6E38D072145 /* CallAvailabilityDisplayTests.swift */; };
+		FDB7E4913EC80C56BCB3D323 /* CallAvailabilitySettingsViewModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F56130A99EA555732CCEA69E /* CallAvailabilitySettingsViewModelsTests.swift */; };
+		8D20F3E702CD45C9E653B7F7 /* MockCallAvailabilityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D539F536865DE3D12EF65A5E /* MockCallAvailabilityService.swift */; };
 		0BCA33047EDEEF64D18F2A55 /* ConversationViewModelReplyReferenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F336D679B6D974858F1AE3A4 /* ConversationViewModelReplyReferenceTests.swift */; };
 		0BCD51BFFBC5449FBCF4768B /* TypingAnnouncementLawTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010AF76307DD5888162C5E2A /* TypingAnnouncementLawTests.swift */; };
 		0BE2D0F2157FFBFE635BD16B /* A11yLabelComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2E5B4D973A2F4BFA092AF6B /* A11yLabelComposerTests.swift */; };
@@ -5861,6 +5873,18 @@
 		1C30585A9BD6B8138B28083F /* StoryRecompositionSeeding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryRecompositionSeeding.swift; sourceTree = "<group>"; };
 		1C44F61C53AC45EAE2C42AD8 /* ConversationViewModelLiveEphemeralExpiryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationViewModelLiveEphemeralExpiryTests.swift; sourceTree = "<group>"; };
 		1C633A746DA8F9811FAAA412 /* UnifiedMapDensityLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapDensityLoader.swift; sourceTree = "<group>"; };
+		432029052A7555187A3CCEE2 /* CallAvailabilityAnnouncementFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilityAnnouncementFeed.swift; sourceTree = "<group>"; };
+		857B89D6BD18B6E919012152 /* CallAvailabilityCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilityCenter.swift; sourceTree = "<group>"; };
+		8760A2FC83AEA1CF9FE71C5C /* CallAvailabilityPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilityPush.swift; sourceTree = "<group>"; };
+		12CF8C2F2C6717DDC39B9D97 /* CallAvailabilitySettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilitySettingsSection.swift; sourceTree = "<group>"; };
+		4E56BFD29F34500D3D4D21E2 /* CallAvailabilitySettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilitySettingsViewModel.swift; sourceTree = "<group>"; };
+		D9F45BBA867257DE563E1EDC /* CallAvailabilityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilityViews.swift; sourceTree = "<group>"; };
+		D271AF820E880D7974818185 /* CallAvailabilityWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilityWording.swift; sourceTree = "<group>"; };
+		1AC9FF9F385E987745EAA922 /* ProfileCallAvailabilityRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileCallAvailabilityRow.swift; sourceTree = "<group>"; };
+		0D35BA3DED513B08E70DB5DB /* CallAvailabilityCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilityCenterTests.swift; sourceTree = "<group>"; };
+		43BAA56B6BF0C6E38D072145 /* CallAvailabilityDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilityDisplayTests.swift; sourceTree = "<group>"; };
+		F56130A99EA555732CCEA69E /* CallAvailabilitySettingsViewModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAvailabilitySettingsViewModelsTests.swift; sourceTree = "<group>"; };
+		D539F536865DE3D12EF65A5E /* MockCallAvailabilityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockCallAvailabilityService.swift; sourceTree = "<group>"; };
 		1C673527D191F4B0AE3056E4 /* ProfilePublicationGenre.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePublicationGenre.swift; sourceTree = "<group>"; };
 		1C8EC49CB4FA91FDAA1EDDE5 /* StoryPublishFixtureCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryPublishFixtureCleanup.swift; sourceTree = "<group>"; };
 		1C96A1E2F865CF17071D43B4 /* ReadingModeChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingModeChip.swift; sourceTree = "<group>"; };
@@ -11205,6 +11229,16 @@
 			path = WebRTC;
 			sourceTree = "<group>";
 		};
+		3F11B77325C532CB9F1692FA /* CallAvailability */ = {
+			isa = PBXGroup;
+			children = (
+				0D35BA3DED513B08E70DB5DB /* CallAvailabilityCenterTests.swift */,
+				43BAA56B6BF0C6E38D072145 /* CallAvailabilityDisplayTests.swift */,
+				F56130A99EA555732CCEA69E /* CallAvailabilitySettingsViewModelsTests.swift */,
+			);
+			path = CallAvailability;
+			sourceTree = "<group>";
+		};
 		143C24725FE7000995B1AD86 /* Persistence */ = {
 			isa = PBXGroup;
 			children = (
@@ -12192,6 +12226,7 @@
 				F6E42477E5E276F0EDD42BCA /* MockTranslationService.swift */,
 				C917CC032F4520D0A9DBC81D /* MockTwoFactorService.swift */,
 				3EAC8254935DD93013539E92 /* MockUnwellService.swift */,
+				D539F536865DE3D12EF65A5E /* MockCallAvailabilityService.swift */,
 				26A5F625C4594441D10FA4D1 /* MockUserDirectorySearch.swift */,
 				EF8A66CA1FA5141095888311 /* MockUserService.swift */,
 				8B582A84AEFB2ADD2C520139 /* MockVoiceProfileService.swift */,
@@ -12301,6 +12336,7 @@
 				5083FD9E2F80799FCBA54364 /* Talkie */,
 				9CE28E7A3DAB38C782F36782 /* Together */,
 				B996766B63D3844B07D0CF2E /* Unwell */,
+				3F11B77325C532CB9F1692FA /* CallAvailability */,
 				D431B818D9A1056ACF67B1B1 /* ViewModels */,
 				0D84F8ADB66F6FE7CE49623D /* Views */,
 				1A05BD6489C319E726C5AE7D /* Vitrine */,
@@ -15885,6 +15921,21 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		2B23CA7504E5D2012A21A8C7 /* CallAvailability */ = {
+			isa = PBXGroup;
+			children = (
+				432029052A7555187A3CCEE2 /* CallAvailabilityAnnouncementFeed.swift */,
+				857B89D6BD18B6E919012152 /* CallAvailabilityCenter.swift */,
+				8760A2FC83AEA1CF9FE71C5C /* CallAvailabilityPush.swift */,
+				12CF8C2F2C6717DDC39B9D97 /* CallAvailabilitySettingsSection.swift */,
+				4E56BFD29F34500D3D4D21E2 /* CallAvailabilitySettingsViewModel.swift */,
+				D9F45BBA867257DE563E1EDC /* CallAvailabilityViews.swift */,
+				D271AF820E880D7974818185 /* CallAvailabilityWording.swift */,
+				1AC9FF9F385E987745EAA922 /* ProfileCallAvailabilityRow.swift */,
+			);
+			path = CallAvailability;
+			sourceTree = "<group>";
+		};
 		BEA1187ADB72D2EF448ADBC6 /* Profile */ = {
 			isa = PBXGroup;
 			children = (
@@ -16701,6 +16752,7 @@
 				75F09EE5158A5DD0059DBD2C /* Together */,
 				CCB016676D3EA20922CE7505 /* UnifiedMap */,
 				BC2B69EB5AB826C674C8AF08 /* Unwell */,
+				2B23CA7504E5D2012A21A8C7 /* CallAvailability */,
 				B1536A9573605CB0DCE03FE4 /* Vitrine */,
 			);
 			path = Features;
@@ -18989,6 +19041,14 @@
 				55105CA17FC0E155E00FAEB6 /* FallAnnouncementFeed.swift in Sources */,
 				F6FD6E8198C088CE99184221 /* FallConsentSettingsSection.swift in Sources */,
 				2C762D70D61928427D0F6D17 /* FallDetectionCenter.swift in Sources */,
+				D16C0F6C6D70C30597374EE4 /* CallAvailabilityAnnouncementFeed.swift in Sources */,
+				9B85D46F56A15A52245F7A21 /* CallAvailabilityCenter.swift in Sources */,
+				4822AFA2EC1E6341F9324E28 /* CallAvailabilityPush.swift in Sources */,
+				2B58A59759C09564B0A0AB11 /* CallAvailabilitySettingsSection.swift in Sources */,
+				5CEE94F03D0BFB9B2668FBCB /* CallAvailabilitySettingsViewModel.swift in Sources */,
+				700736854436E421DB08F6CA /* CallAvailabilityViews.swift in Sources */,
+				129C40B7E29FAC3649EE553D /* CallAvailabilityWording.swift in Sources */,
+				5882FD457F88C73714495538 /* ProfileCallAvailabilityRow.swift in Sources */,
 				3DD671ED59DC2A60FCABA152 /* FallDetectionWording.swift in Sources */,
 				209368312381C020D1E3B292 /* FallViews.swift in Sources */,
 				7E3DF2C8EB96973747A6DD34 /* FeedAmbientBackdrop.swift in Sources */,
@@ -21487,6 +21547,10 @@
 				9CB22CFD1C7F0B03989CC5CC /* FakeOfflineMessageQueue.swift in Sources */,
 				0E6DC13253A2E24E6E1213D1 /* FallConsentSettingsViewModelTests.swift in Sources */,
 				643AA2E3264DBA4D672315EF /* FallDetectionCenterTests.swift in Sources */,
+				AA9CDA13684D011A6F8D1409 /* CallAvailabilityCenterTests.swift in Sources */,
+				C4A725FCEC43054EF92453BB /* CallAvailabilityDisplayTests.swift in Sources */,
+				FDB7E4913EC80C56BCB3D323 /* CallAvailabilitySettingsViewModelsTests.swift in Sources */,
+				8D20F3E702CD45C9E653B7F7 /* MockCallAvailabilityService.swift in Sources */,
 				ED9EF75B897853F08904FB45 /* FeatureFlagGateTests.swift in Sources */,
 				BDE0C161B26D8DAC65AC0F1D /* FeedButtonAnchorTests.swift in Sources */,
 				84DB1E7A027B74661C274E0E /* FeedInlineComposerGuardTests.swift in Sources */,
