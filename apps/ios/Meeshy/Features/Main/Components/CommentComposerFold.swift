@@ -99,7 +99,7 @@ struct CommentComposerFoldModifier: ViewModifier {
             if isFolded {
                 unfoldButton
                     .padding(.vertical, MeeshySpacing.sm)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.6)
             }
             content
                 .environment(\.composerFoldControl, foldControl(isFolded: isFolded))

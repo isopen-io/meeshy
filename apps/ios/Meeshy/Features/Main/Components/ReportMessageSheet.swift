@@ -144,7 +144,7 @@ struct ReportMessageSheet: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
                         .foregroundColor(accent)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                         .accessibilityHidden(true)
                 }
             }

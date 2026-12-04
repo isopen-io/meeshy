@@ -105,7 +105,7 @@ struct GlobalSearchView: View {
                             .foregroundStyle(MeeshyColors.error)
                     }
                     .accessibilityLabel(String(localized: "accessibility.clear_search", defaultValue: "Effacer la recherche"))
-                    .transition(.scale.combined(with: .opacity))
+                    .meeshyPopTransition()
                 }
             }
             .padding(.horizontal, MeeshySpacing.mdPlus)
