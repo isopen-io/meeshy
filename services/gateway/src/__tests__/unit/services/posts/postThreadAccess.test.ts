@@ -24,6 +24,7 @@ import {
   canUserInteractWithPost,
 } from '../../../../services/posts/postVisibility';
 import { doUsersShareDirectConversation } from '../../../../services/posts/directContactVisibility';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 const AUTHOR = 'u-author';
 const VIEWER = 'u-viewer';
@@ -55,6 +56,7 @@ function makePrisma(opts: {
       findFirst: jest.fn<any>().mockResolvedValue(opts.comment ?? null),
     },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    user: { findMany: usableAccountsFindMany() },
     friendRequest: {
       findFirst: jest.fn<any>().mockResolvedValue(opts.friends ? { id: 'fr-1' } : null),
     },

@@ -14,6 +14,15 @@ protocol ComposerFrameSourcing: AnyObject, Sendable {
     /// l'objectif, jamais sur la gigue du fil qui la relaie.
     nonisolated func setFrameHandler(_ handler: (@Sendable (_ presentedAt: TimeInterval) -> Void)?,
                                      for owner: ObjectIdentifier)
+    /// Le quart de tour qui redresse le VISAGE dans `latestImage()` (OPUS-14) :
+    /// une trame de l'objectif est debout pour l'appareil debout ; tenu couché,
+    /// le visage y est couché et le suivi doit le chercher tourné.
+    nonisolated var faceRotation: Int { get }
+}
+
+extension ComposerFrameSourcing {
+    /// Une photo figée, une boucle enregistrée : déjà debout à l'horizon.
+    nonisolated var faceRotation: Int { 0 }
 }
 
 /// **La cadence permise, sur une échéance glissante** (#9349).

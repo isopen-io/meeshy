@@ -189,7 +189,7 @@ export function MagicLinkPanel({
   const fieldError = outcome?.kind === 'invalid-email' ? translate(language, 'magicLink.email.invalid') : undefined;
   const banner = bannerFor(outcome, language);
   const hint = howItWorks(language);
-  const stepMotion = stepChanged ? layerMotion(false, { '--layer-shift': '0 0' } as CSSProperties) : null;
+  const stepMotion = stepChanged ? layerMotion(false, { '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties) : null;
 
   if (step === 'waiting') {
     const expired = deadline !== null && remaining <= 0;

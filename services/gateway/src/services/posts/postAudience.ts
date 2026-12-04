@@ -6,6 +6,7 @@ import { pairAccessAmong } from '../relations/pairAccess';
 import type { RelationAccess } from '@meeshy/shared/utils/relation-access';
 import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
 import { teamPeersAdmitted } from '../relations/teamPeers';
+import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { filterCommunityPostReadersAmong } from './communityVisibility';
 import { filterDirectContactIdsAmong } from './directContactVisibility';
 
@@ -97,6 +98,11 @@ export interface PostAudienceParams {
  * et la lecture du lien DM n'est pas même tentée. Même table que le verdict
  * unitaire (`canUserViewPost`) et le filtre de liste (`buildPostVisibilityOrFilter`).
  *
+ * **L'état du compte se juge pour TOUTES les audiences de graphe** (#20806) : un
+ * auteur ou un lecteur inactif, supprimé ou désactivé ferme `FRIENDS` et `EXCEPT`
+ * (et leur repli inconnu) comme il ferme les cercles par `pairAccessAmong` (#20679).
+ * Une seule règle pour une même question, et le contact DM n'y échappe pas.
+ *
  * **L'auteur est toujours admis**, y compris sur un `PRIVATE` : il possède le
  * post. Rien dans le graphe ne l'affirme (on n'est pas ami avec soi-même), donc
  * la règle est explicite.
@@ -156,7 +162,14 @@ export async function filterPostConsumers(params: PostAudienceParams): Promise<s
   const judged = others.filter((id) => !excluded(id));
   if (judged.length === 0) return admit(() => false);
 
-  const levels = await levelsAmong(prisma, authorId, judged);
+  // Même juge de l'état du compte que les audiences de cercle (`pairAccessAmong`,
+  // #20679) : un auteur ou un lecteur inutilisable ferme l'admission (#20806).
+  const usableIds = await usableAmong(prisma, [authorId, ...judged]);
+  if (!usableIds?.has(authorId)) return admit(() => false);
+  const live = judged.filter((id) => usableIds.has(id));
+  if (live.length === 0) return admit(() => false);
+
+  const levels = await levelsAmong(prisma, authorId, live);
   if (!levels) return admit(() => false);
   const friendIds = new Set(
     [...levels].filter(([, level]) => relationLevelIfAtLeast(level, 'FRIEND') !== null).map(([id]) => id)
@@ -166,7 +179,7 @@ export async function filterPostConsumers(params: PostAudienceParams): Promise<s
   // l'amitié n'a rien dit. Un lot entièrement composé d'amis ne coûte donc
   // aucune requête de plus qu'avant, et l'auteur aux 5 000 contacts n'est
   // jamais déplié : la borne `in` porte sur les seuls candidats restants.
-  const residual = judged.filter((id) => !friendIds.has(id));
+  const residual = live.filter((id) => !friendIds.has(id));
   const directContactIds = await filterDirectContactIdsAmong(prisma, authorId, residual);
 
   // Une panne du graphe DM ne détruit PAS les amitiés déjà établies : elle ne
@@ -176,6 +189,24 @@ export async function filterPostConsumers(params: PostAudienceParams): Promise<s
   const admittedByDm = directContactIds ?? new Set<string>();
 
   return admit((id) => !excluded(id) && (friendIds.has(id) || admittedByDm.has(id)));
+}
+
+/**
+ * Les comptes UTILISABLES parmi `ids`, sous `USABLE_ACCOUNT_WHERE` — la moitié `where`
+ * de la loi que `pairAccessAmong` juge par `isUsableAccount`, la même que les éventails
+ * de notification lisent (#14234). Un id que la lecture ne rend pas vaut parti. `null`
+ * quand la lecture échoue : l'appelant refuse.
+ */
+async function usableAmong(prisma: PostAudiencePrisma, ids: readonly string[]): Promise<ReadonlySet<string> | null> {
+  try {
+    const rows = await prisma.user.findMany({
+      where: { id: { in: [...new Set(ids)] }, ...USABLE_ACCOUNT_WHERE },
+      select: { id: true },
+    });
+    return new Set(rows.map((row) => row.id));
+  } catch {
+    return null;
+  }
 }
 
 /**

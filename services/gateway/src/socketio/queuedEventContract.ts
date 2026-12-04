@@ -82,6 +82,38 @@ export const PERSONAL_MARK_EVENT_TYPES = ['starred', 'hidden-for-me', 'restored-
 export type PersonalMarkEventType = (typeof PERSONAL_MARK_EVENT_TYPES)[number];
 
 /**
+ * Les familles dont le compte ACTEUR est, EN TOUT OU EN PARTIE, sa propre
+ * audience — donc celles qui doivent passer par la porte INCONDITIONNELLE
+ * (`enqueuePersonalMessageMark`), quoi que dise `connectedUsers`.
+ *
+ * **C'est l'énumération que la règle du préambule ci-dessus gouverne
+ * vraiment**, et elle est strictement plus large que
+ * `PERSONAL_MARK_EVENT_TYPES` : `message:consumed` satisfait exactement le
+ * défaut que celui-ci décrit — son ouvreur est le compte acteur — et il en est
+ * resté dehors jusqu'à #20306.
+ *
+ * ─── LE DISCRIMINANT DES DEUX ────────────────────────────────────────────
+ *
+ * Le nombre d'AUDIENCES, pas la nature de la marque :
+ *
+ * | | audiences | portes |
+ * |---|---|---|
+ * | `PERSONAL_MARK_EVENT_TYPES` | le lecteur SEUL | la porte inconditionnelle, et elle seule |
+ * | `ACTOR_ADDRESSED_EVENT_TYPES` ∖ les trois | le lecteur **et** les participants | les DEUX, avec deux charges |
+ *
+ * Fondre les deux ensembles en un rendrait FAUX le doc-comment de
+ * `PERSONAL_MARK_EVENT_TYPES` — « jamais par `enqueueForOfflineParticipants` »,
+ * vrai des trois, faux de `consumed`, qui en a besoin pour servir le compteur
+ * ANONYMISÉ aux absents. Et cela ferait passer pour la mauvaise raison le
+ * témoin qui garde cette phrase : `broadcastViewOnceFact` n'épelle pas
+ * `enqueueForOfflineParticipants`, il y arrive par le manager.
+ */
+export const ACTOR_ADDRESSED_EVENT_TYPES = [
+  ...PERSONAL_MARK_EVENT_TYPES,
+  'consumed',
+] as const satisfies readonly QueuedEventType[];
+
+/**
  * L'événement serveur qu'une entrée de file rejoue. L'absence d'`eventType`
  * vaut `'new'` — la forme héritée.
  *

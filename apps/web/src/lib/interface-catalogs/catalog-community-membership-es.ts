@@ -71,6 +71,7 @@ const esCommunityMembership = {
   'community.posts.tab.posts': "Publicaciones",
   'community.posts.loading': "Cargando las publicaciones",
   'community.posts.empty.title': "Sin publicaciones aún",
+  'community.posts.create': "Crear una publicación",
   'community.posts.error.title': "No se pudieron cargar las publicaciones",
   'community.posts.error.offline': "Sin conexión: las publicaciones aparecerán cuando vuelva la red.",
   'community.posts.retry': "Reintentar",
