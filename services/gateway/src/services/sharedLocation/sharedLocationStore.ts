@@ -71,7 +71,7 @@ const generationKeyOf = (userId: string): string => `shared-location-gen:${tagOf
 const retiringKeyOf = (userId: string): string => `shared-location-retiring:${tagOf(userId)}`;
 const seenKeyOf = (userId: string, sessionId: string): string => `shared-location-seen:${tagOf(userId)}:${sessionId}`;
 /** Ceux à qui une session a EFFECTIVEMENT émis un point (#19288) : noté après la relecture du pointeur, jamais avant. */
-const deliveredKeyOf = (userId: string, sessionId: string): string => `${seenKeyOf(userId, sessionId)}:delivered`;
+const deliveredKeyOf = (userId: string, sessionId: string): string => `shared-location-seen:${tagOf(userId)}:delivered:${sessionId}`;
 const pointerKeys = (userId: string) => ({ generation: generationKeyOf(userId), pointer: pointerKeyOf(userId), retiring: retiringKeyOf(userId) });
 
 /**

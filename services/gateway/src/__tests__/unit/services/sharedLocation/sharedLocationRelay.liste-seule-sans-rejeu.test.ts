@@ -199,7 +199,7 @@ describe('une liste seule ne tait que ceux qui ont REÇU un point de la session 
     const m = monde();
     await demarrer(m);
     const session = m.cache.pointeurDe(EMETTEUR);
-    const livres = [...m.cache.sets.keys()].filter((key) => key.endsWith(`${session}:delivered`));
+    const livres = [...m.cache.sets.keys()].filter((key) => key.endsWith(`:delivered:${session}`));
     expect(livres).toHaveLength(1);
     m.cache.sets.delete(livres[0]);
     m.emissions.length = 0;
