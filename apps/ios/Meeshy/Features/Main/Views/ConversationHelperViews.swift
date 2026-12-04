@@ -107,7 +107,7 @@ struct ThemedBackButton: View {
                         )
                         .padding(.trailing, MeeshySpacing.xsPlus)
                         .accessibilityHidden(true)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 }
             }
             .frame(minWidth: compactMode ? 24 : 40, minHeight: 40)

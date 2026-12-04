@@ -5,7 +5,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoEncryption
@@ -26,6 +25,7 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.friend.FriendRequestsBadge
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
+import me.meeshy.ui.icons.MeeshyIcons
 
 private val ACTION_DIAMETER = ConversationHeaderMetrics.ACTION_DIAMETER_DP.dp
 private val ACTION_ICON = ConversationHeaderMetrics.ACTION_ICON_DP.dp
@@ -77,7 +77,7 @@ internal fun ConversationListHeader(
                     enabled = actionsVisible,
                 )
                 ConversationHeaderAction.FRIENDS_MAP -> CollapsibleHeaderActionButton(
-                    icon = Icons.Filled.Map,
+                    icon = MeeshyIcons.Location, // le pin 📍 (iOS `mappin.and.ellipse`), et non plus le plan replié
                     contentDescription = stringResource(R.string.conversations_header_friends_map),
                     onClick = onOpenFriendsMap,
                     enabled = actionsVisible,

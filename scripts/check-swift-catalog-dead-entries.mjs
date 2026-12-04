@@ -621,7 +621,7 @@ const PENDING_CLIENT_ENTRIES = {
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
 // présentée, `GameService.acknowledgePhotoMomentsPresented`).
-const BASELINE_DEAD_ENTRIES = 325;
+const BASELINE_DEAD_ENTRIES = 324;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

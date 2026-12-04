@@ -2826,3 +2826,26 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `src/lib/view` + `src/lib/talkie` + les deux fichiers du lot, 4 694/4 694 verts ; `tsc` web 0.
 - Prochain lot : mener #21434 et #21443 à la fusion quand leur CI répond, puis #21442, sinon le jalon 2 (position
   temporaire #14109).
+
+## 2026-12-04 — réveil de 13 h 02 UTC : les audiences Amis et Sauf jugent l'état du compte (#20806)
+
+- Reprise : le run du 2026-12-02 s'était coupé sans rien pousser. Aucune PR de la routine ouverte. Plusieurs sessions
+  parallèles ont réservé, dans les deux minutes du réveil, #21129 (quatre branches), #18821 et #21097 : ce run cède
+  et prend #20806, qu'aucune branche n'écrit.
+- Lot : `filterPostConsumers` (`services/posts/postAudience.ts`) lit les comptes utilisables parmi l'auteur et les
+  candidats sous `USABLE_ACCOUNT_WHERE` avant le graphe ami et le graphe DM. Un auteur parti n'admet que lui-même, un
+  lecteur parti (ami comme contact direct) est refusé, une lecture en panne refuse. Même règle que les cercles
+  (`pairAccessAmong`, #20679), et un témoin le dit audience par audience.
+- Gates (arbre fusionné avec `dev` c9ac33229e) : 7 témoins rouges sur le code d'avant ; 736 suites posts, notifications, social,
+  mentions, stories, fil, commentaires, réactions, entourage, relations, 10 188/10 188 ; `tsc` passerelle 0.
+- Audit adversarial : un bloquant, corrigé dans le lot. Le verdict unitaire (`canUserViewPost` / `canUserConsumePost`,
+  `postVisibility.ts`) ne jugeait pas l'état du compte pour Amis et Sauf : le lot faisait diverger l'admission d'un lot
+  et le verdict d'un lecteur. `matchesPostAudience` lit désormais les deux comptes sous la même clause, et deux témoins
+  de parité le gardent (rouges sur le code d'avant). Un témoin évalue aussi `USABLE_ACCOUNT_WHERE` sur un document où
+  `deletedAt` et `deactivatedAt` sont absents. Douze doubles Prisma reçoivent `usableAccountsFindMany`
+  (`__tests__/helpers/usable-accounts.ts`). Reste noté par l'audit : ONLY et COMMUNITY ne jugent l'état du compte dans
+  aucune des deux formes (cohérent, antérieur au lot).
+- Suite passerelle entière : 3 274/3 282 suites ; les rouges sont les six suites des binaires absents du conteneur
+  (`heif-convert`, `avifenc`, `jpegtran`), le budget de taille (corrigé, deux doubles en ligne) et le cliquet `tsc` des
+  tests, qui tombe sous la charge de la suite entière et passe seul.
+- Prochain lot : ce qui reste libre du jalon 2 (#21129, #18821, #21097 sont pris par d'autres sessions).

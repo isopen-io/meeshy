@@ -18,6 +18,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { PostVisibility } from '@meeshy/shared/prisma/client';
 import { resolveInteractionTarget, resolveConsumptionTarget } from '../postVisibility';
+import { usableAccountsFindMany } from '../../../__tests__/helpers/usable-accounts';
 
 const AUTHOR_ID = 'author-1';
 const ROOT_ID = 'root-post-1';
@@ -61,6 +62,7 @@ function makePrisma(byId: Record<string, FakePost | null>) {
         Promise.resolve(byId[where.id] ?? null)),
     },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    user: { findMany: usableAccountsFindMany() },
     friendRequest: { findFirst: jest.fn().mockResolvedValue(null) },
     communityMember: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
     participant: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },

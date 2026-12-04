@@ -44,6 +44,7 @@
     "@meeshy/shared": "workspace:*",
     "@parse/node-apn": "^8.2.0",
     "@prisma/client": "^6.19.3",
+    "@serenity-kit/opaque": "1.1.0",
     "@signalapp/libsignal-client": "0.106.2",
     "@socket.io/redis-adapter": "^8.3.0",
     "@tus/file-store": "^2.1.2",
