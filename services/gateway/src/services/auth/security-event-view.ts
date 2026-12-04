@@ -77,6 +77,28 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   PHONE_TRANSFERRED_OUT: 'third_party',
   // Revendication d'adresse e-mail (services/auth/email-claim.ts)
   EMAIL_RELEASED_BY_CLAIM: 'third_party',
+  // My Kernel (KernelVaultService) — #21619. Le discriminant n'est PAS « y
+  // avait-il une session de compte ? » : les SEPT producteurs vivent derrière
+  // `fastify.authenticate`, donc cette question ne sépare rien. C'est la paire
+  // `SESSION_TRUSTED` / `SESSION_TRUSTED_FAILED` ci-dessus qui donne la règle du
+  // registre : un acte MENÉ AU BOUT derrière un secret ⇒ `holder` ; une
+  // TENTATIVE ⇒ `unproven`, session ouverte ou non.
+  KERNEL_CREATED: 'holder',
+  KERNEL_UNLOCKED: 'holder',
+  // Les deux changements de code exigent une session de COFFRE
+  // (`requireSession`), donc le code a déjà été prouvé.
+  KERNEL_CODE_CHANGED: 'holder',
+  KERNEL_CATEGORY_CODE_CHANGED: 'holder',
+  KERNEL_UNLOCK_FAILED: 'unproven',
+  // `KERNEL_LOCKED` naît DANS le chemin d'échec et porte le MÊME `context` que
+  // la tentative qui l'a déclenché : la trace est celle de qui a échoué.
+  KERNEL_LOCKED: 'unproven',
+  // `KERNEL_DESTROYED` a TROIS raisons pour un seul type — `FAILURES` (la trace
+  // est celle de l'attaquant), `USER_REQUEST` et `EMAIL_LINK`. Un type unique
+  // prend son cas le PIRE : classer `holder` servirait au titulaire une trace
+  // qui n'est pas la sienne dès que le coffre tombe par épuisement des essais.
+  // Scinder le type serait changer la feature, pas la classer — suivi #21620.
+  KERNEL_DESTROYED: 'unproven',
   // Système et équipe
   ACCOUNT_UNLOCKED: 'system',
   SESSION_CLOSED_BY_TEAM: 'system',
