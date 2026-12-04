@@ -200,7 +200,7 @@ struct ConversationSearchFieldHost: View {
                     .scaleEffect(1.0)
             }
             .accessibilityLabel(String(localized: "accessibility.clear_search", defaultValue: "Effacer la recherche"))
-            .transition(.scale.combined(with: .opacity))
+            .meeshyPopTransition()
         }
     }
 }

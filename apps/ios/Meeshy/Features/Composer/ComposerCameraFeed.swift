@@ -1,6 +1,8 @@
 import AVFoundation
 import CoreImage
 import QuartzCore
+import SwiftUI
+import UIKit
 
 /// **La dernière trame de l'objectif, pour l'aperçu en direct** (#9329).
 ///
@@ -24,6 +26,9 @@ nonisolated final class ComposerCameraFeed: NSObject, AVCaptureVideoDataOutputSa
     /// sur l'état publié : pendant une bascule, une trame de l'ancien objectif
     /// ne se redresse pas comme celles du nouveau (#9464).
     private var latestPosition: AVCaptureDevice.Position = .back
+    /// Le quart de tour qui redresse le visage, selon la tenue de l'appareil
+    /// (OPUS-14) ; posé depuis le fil principal par `ComposerFaceUprightFeed`.
+    private var tenue = 0
     private var active = false
     /// Une bascule attend la prochaine trame de l'ancien objectif, look ou non.
     private var wantsHold = false
@@ -75,6 +80,20 @@ nonisolated final class ComposerCameraFeed: NSObject, AVCaptureVideoDataOutputSa
         lock.lock()
         defer { lock.unlock() }
         return space
+    }
+
+    /// La tenue lue sur le fil principal : l'aperçu cherche le visage tourné
+    /// d'autant (OPUS-14).
+    var faceRotation: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return tenue
+    }
+
+    func hold(faceRotation degrees: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        tenue = degrees
     }
 
     /// La trame la plus récente, redressée comme l'aperçu système — selon
@@ -201,4 +220,55 @@ nonisolated final class ComposerCameraFeed: NSObject, AVCaptureVideoDataOutputSa
         announce(at: CACurrentMediaTime())
     }
     #endif
+}
+
+/// **Le visage de l'aperçu suit la tenue de l'appareil** (OPUS-14).
+///
+/// Les trames du guetteur sont redressées pour un appareil DEBOUT
+/// (`ComposerLiveLookRule.orientation`). Couché, le visage y est couché d'un
+/// quart de tour : cherché tel quel, le suivi ne le trouve pas et l'effet
+/// disparaît de l'aperçu, alors que la photo, redressée à l'horizon, le reçoit.
+/// L'interface reste en portrait au viseur : l'aperçu montre le monde tourné
+/// dans le MÊME sens pour les deux objectifs (l'avant est un miroir), donc une
+/// seule table, en degrés horaires comme `CallFrameOrientation`.
+nonisolated enum ComposerFaceUprightRule {
+
+    /// Le quart de tour pour une tenue ; `nil` quand la tenue ne dit rien (à
+    /// plat, inconnue).
+    static func rotation(for orientation: UIDeviceOrientation) -> Int? {
+        switch orientation {
+        case .portrait: return 0
+        case .landscapeLeft: return 270
+        case .landscapeRight: return 90
+        case .portraitUpsideDown: return 180
+        default: return nil
+        }
+    }
+
+    /// À plat, l'appareil reste tenu comme il l'était.
+    static func heldRotation(_ orientation: UIDeviceOrientation, last: Int) -> Int {
+        rotation(for: orientation) ?? last
+    }
+}
+
+/// Pose la tenue de l'appareil sur le guetteur tant que le viseur est là.
+struct ComposerFaceUprightFeed: ViewModifier {
+    let feed: ComposerCameraFeed
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+                hold()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+                hold()
+            }
+            .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+    }
+
+    private func hold() {
+        feed.hold(faceRotation: ComposerFaceUprightRule.heldRotation(UIDevice.current.orientation,
+                                                                     last: feed.faceRotation))
+    }
 }

@@ -176,7 +176,7 @@ extension StoryCardView {
         VStack(spacing: 0) {
             if isFolded {
                 composerUnfoldButton
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.6)
             }
 
             StoryComposerBarView(

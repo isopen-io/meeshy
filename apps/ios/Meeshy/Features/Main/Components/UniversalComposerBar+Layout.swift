@@ -26,7 +26,7 @@ extension UniversalComposerBar {
                     showsVoice: resolvedShowVoice, isDark: style == .dark, mutedColor: theme.textMuted,
                     accent: servedAccent, secondary: servedSecondary,
                     onVoice: { expandAndStartRecording() }, onWrite: { expandComposer() })
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.6)
             } else {
                 expandedComposer
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -407,7 +407,7 @@ extension UniversalComposerBar {
             custom
                 .padding(.horizontal, MeeshySpacing.sm)
                 .padding(.top, MeeshySpacing.xs)
-                .transition(.scale.combined(with: .opacity))
+                .meeshyPopTransition()
         } else if !allAttachments.isEmpty {
             attachmentsPreview
                 .transition(.move(edge: .bottom).combined(with: .opacity))
