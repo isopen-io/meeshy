@@ -157,14 +157,64 @@ dangereux. Le prix est assumé et écrit : le titulaire ne voit plus la trace
 d'une destruction qu'il a lui-même demandée, et s'il faut la lui rendre, le type
 se SCINDE.
 
+
+## Le septième lot, et la phrase d'une décision lue de trop près
+
+#21495 et #21496 ferment le RETRAIT. Leur intérêt n'est pas le défaut mais ce
+qu'ils disent d'une DÉCISION : le porteur a tranché « retirer SA réaction reste
+permis — le geste ne sert rien du commentaire et défait ce que le lecteur avait
+posé avant le blocage », et cette phrase a été implémentée **littéralement**,
+c'est-à-dire sans sa condition.
+
+Quand il n'y a RIEN à défaire, le chemin REST sert l'agrégat du commentaire,
+diffuse un événement qui NOMME le lecteur, et écrit ; et les deux accusés du
+chemin socket distinguaient « rien à retirer » d'« introuvable » — un bit
+d'existence par requête.
+
+> **La justification d'une décision en porte la condition d'application.**
+> « Le geste ne sert rien du commentaire » est vrai *quand il y a quelque chose
+> à défaire*, et c'est la seule lecture sous laquelle la décision reste la
+> décision. L'implémenter sans la condition, c'est l'étendre à un geste que le
+> porteur n'a pas décrit — et la décision devient l'argument qui protège le
+> défaut.
+
+La réparation ne retourne donc rien : séparé, le régime ne passe que s'il y a
+une réaction à retirer. La décision est préservée mot pour mot.
+
+### Et le rouge a corrigé quatre harnais, pas la production
+
+Le changement de régime a fait rougir trois suites dont les NOMS disaient
+« retirer SON like reste permis » : leurs doubles ne déclaraient pas la
+réaction de l'acteur, donc elles exerçaient « retirer un like JAMAIS POSÉ » et
+auraient attesté le contraire de leur nom. Un quatrième n'avait **aucun**
+`prisma.user` — la loi y levait et son fail-closed répondait « séparé » — et son
+résultat de retrait omettait `removedEmoji`, décrivant un retrait qui ne retire
+rien.
+
+> Quand un changement de règle fait rougir un témoin, la première question n'est
+> pas « faut-il adapter le témoin ? » mais **« le scénario que son double
+> exerce est-il celui que son nom annonce ? »**. Quatre fois sur quatre dans ce
+> cycle, il ne l'était pas — et c'est le rouge qui l'a dit, ce qui est la bonne
+> issue.
+
+**Troisième fois dans le même cycle qu'un double partiel décide d'un verdict de
+sécurité** (après `post.findMany` d'#21498 et les doubles ci-dessus). Ce n'est
+plus une anecdote : une loi fail-CLOSED transforme chaque colonne absente d'un
+double en REFUS, donc en témoin vert quand le témoin attend un refus, et en
+rouge trompeur quand il attend un succès. Les deux sont faux pour la même
+raison.
+
 ## Suivis ouverts
 
 - **#21472** — le second rouge de la suite `apps/web` relevé par ce cycle
   (`act-leak-guard`, la garde anti-cascade) est déjà suivi par son issue ; il
   n'appartient pas à cette branche.
-- **#21496, #21495, #21501, #21499** — le reste de la famille de l'audit
-  adversarial de #20718, dont les deux oracles d'existence sur un retrait de
-  réaction jamais posée.
+- **#21501** (le même oracle sur une PUBLICATION fermée par un blocage) et
+  **#21499** (une lecture de blocage SÉRIELLE et redondante sur le chemin
+  nominal d'ouverture d'une publication) — le reste de la famille de l'audit
+  adversarial de #20718. Le premier est la JUMELLE au niveau POST de ce que
+  #21495 vient de fermer au niveau COMMENTAIRE : à prendre en entier, pas par
+  recopie.
 - **Scinder `KERNEL_DESTROYED`** si la trace d'une destruction demandée par le
   titulaire doit lui être servie (#21562). À ouvrir si le besoin est réel ; ne
   pas le deviner.

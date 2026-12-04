@@ -806,8 +806,10 @@ export function registerCommentRoutes(
       // `thread.postId` et non `:postId`, pour la même raison qu'à la pose : la
       // garde d'audience a déjà résolu le post DEPUIS le commentaire, et c'est
       // cette valeur qui adresse la room et sert de clé de cache aux clients.
+      // `&& result.removedEmoji` : un `unliked` décrit une TRANSITION (#21495,
+      // la forme que les jumelles du niveau POST appliquaient déjà).
       const socialEvents = fastify.socialEvents;
-      if (socialEvents && result.authorId) {
+      if (socialEvents && result.authorId && result.removedEmoji) {
         safeBroadcast('comment:unliked', () => {
           socialEvents.broadcastCommentUnliked({
             postId: thread.postId,

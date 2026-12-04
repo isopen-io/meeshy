@@ -141,3 +141,57 @@ fail-CLOSED de cette loi répondait « séparé ».
 **#21497** — répondre sous le commentaire d'un auteur qui vous a bloqué : c'est
 un chemin d'AJOUT, et sa porte (`admitCommentHome`) ne lit pas l'auteur du
 commentaire PARENT. Même forme, autre unité.
+
+## Le régime du RETRAIT, repris de l'autre bout (#21495, #21496)
+
+La décision du porteur garde permis le retrait d'une réaction sur le fil d'un
+auteur qui vous a bloqué : « le geste ne sert rien du commentaire et défait ce
+que le lecteur avait posé avant le blocage ».
+
+**Cette phrase n'est vraie que lorsqu'il y a quelque chose à défaire.** Mesuré
+par l'audit adversarial de la même PR :
+
+| chemin | ce qu'un retrait qui ne retire RIEN rendait |
+|---|---|
+| `DELETE …/comments/:commentId/like` | `200`, le `likeCount` exact et la carte emoji → compte d'un commentaire tu au lecteur ; un `comment:unliked` diffusé dans la room du post, qui NOMME le lecteur, pour une réaction jamais posée ; un `postComment.update` (`syncCommentLikeCounters`) |
+| `comment:reaction-remove` | deux accusés DISTINCTS — `{success:true}` (rien à retirer) contre `{success:false, error:'Comment not found'}` (introuvable) : **un bit d'existence par requête**, soit la surveillance d'un identifiant détenu d'avant le blocage |
+
+Le régime `interact-undo` porte donc la nuance que la décision suppose :
+**séparé, on ne passe que si le lecteur a RÉELLEMENT une réaction à défaire.**
+La décision est préservée mot pour mot ; ce qui disparaît est le geste qui ne
+défait rien, et il disparaît sous la forme d'un commentaire ABSENT — la seule
+qui ne remplace pas une fuite par un oracle.
+
+Deux propriétés de coût, écrites parce qu'elles décident de la forme :
+
+- **la lecture ne se paie que là où elle décide** : pas de blocage ⇒ pas de
+  question. Le cas nominal — l'immense majorité — ne paie rien, et les deux
+  autres régimes jamais ;
+- **fail-CLOSED** : une lecture qui ne conclut pas répond « rien à défaire »,
+  donc refuse. Un retrait refusé se rejoue ; une confirmation d'existence
+  servie ne se reprend pas.
+
+Second volet, dans la route : `comment:unliked` ne part plus que si quelque
+chose a été retiré. **Un `unliked` décrit une TRANSITION** — et la forme juste
+était déjà écrite, appliquée et MOTIVÉE chez les deux jumelles du niveau POST
+(`routes/posts/interactions.ts` : « Rien retiré ⇒ rien annoncé »). Deux sites
+implémentaient la même règle, un seul l'appliquait : c'est la question « cette
+entité a-t-elle une JUMELLE ? » posée dans le sens inverse de l'habituel —
+ici la jumelle avait raison et c'est le site principal qui divergeait.
+
+### Trois harnais que ce volet a corrigés, et pourquoi c'étaient des harnais
+
+Le changement de régime a fait rougir trois suites dont les NOMS disaient
+« retirer SON like reste permis ». Leurs doubles ne déclaraient pas la réaction
+de l'acteur : le scénario qu'elles exerçaient était donc « retirer un like
+JAMAIS POSÉ », et elles auraient attesté le contraire de leur nom. Un
+quatrième harnais, celui de la diffusion, n'avait **aucun** `prisma.user` — la
+loi y levait, et son fail-closed répondait « séparé » ; son `UNLIKE_RESULT`
+omettait de plus `removedEmoji`, décrivant un retrait qui ne retire rien.
+
+> **Un double qui rend une charge utile INVENTÉE propage la fiction** (§ du
+> `CLAUDE.md` de la passerelle). Quand un changement de règle fait rougir un
+> témoin, la première question n'est pas « faut-il adapter le témoin ? » mais
+> **« le scénario que son double exerce est-il celui que son nom annonce ? »**.
+> Ici il ne l'était pas, et c'est le rouge qui l'a dit.
+
