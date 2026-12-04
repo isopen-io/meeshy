@@ -2,14 +2,13 @@ package me.meeshy.ui.component.audio
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,13 +20,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -41,6 +44,7 @@ import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.DurationFormat
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
+import me.meeshy.sdk.model.waveform.WaveformBarsLayout
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.LocalMediaBaseUrl
@@ -58,8 +62,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.boundedScale
 
 private const val PROGRESS_TICK_MS: Long = 200L
-private val TRACK_BAND_HEIGHT = 20.dp
-private val TRACK_HEIGHT = 4.dp
+private val WAVE_BAND_HEIGHT = 28.dp
 
 /**
  * La lecture d'un échantillon de voix, pure et sans lecteur : progression bornée `0..1`, horloge
@@ -204,6 +207,9 @@ internal fun VoiceSampleControls(
     val label = stringResource(if (isPlaying) R.string.fullscreen_pause else R.string.fullscreen_play)
     val reduceMotion = LocalReduceMotion.current
     val tokens = MeeshyTheme.tokens
+    val bars = remember { WaveformBarsLayout.heights(emptyList(), WaveformBarsLayout.barCount(isCompact = true)) }
+    val restInk = accent.copy(alpha = MeeshyOpacity.medium)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
@@ -238,16 +244,25 @@ internal fun VoiceSampleControls(
                 }
             }
         }
-        Box(modifier = Modifier.weight(1f).height(TRACK_BAND_HEIGHT), contentAlignment = Alignment.Center) {
-            Box(
+        Box(modifier = Modifier.weight(1f).height(WAVE_BAND_HEIGHT), contentAlignment = Alignment.Center) {
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(TRACK_HEIGHT)
-                    .clip(RoundedCornerShape(TRACK_HEIGHT))
-                    .background(accent.copy(alpha = MeeshyOpacity.medium))
+                    .height(WAVE_BAND_HEIGHT)
                     .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
             ) {
-                Box(Modifier.fillMaxWidth(fraction).height(TRACK_HEIGHT).background(accent))
+                val slot = size.width / bars.size
+                val barWidth = WaveformBarsLayout.barWidthDp(slot.toDp().value).dp.toPx()
+                bars.forEachIndexed { index, heightDp ->
+                    val height = heightDp.dp.toPx()
+                    val column = if (rtl) bars.size - 1 - index else index
+                    drawRoundRect(
+                        color = if (WaveformBarsLayout.isPlayed(index, bars.size, fraction.toDouble())) accent else restInk,
+                        topLeft = Offset(column * slot + (slot - barWidth) / 2f, (size.height - height) / 2f),
+                        size = Size(barWidth, height),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                    )
+                }
             }
             AudioOutlinedText(
                 text = clock,
