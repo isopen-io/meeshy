@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +20,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.sdk.model.fullscreen.FullscreenVideoGestures
 import me.meeshy.sdk.model.fullscreen.VideoStageLaw
 import me.meeshy.sdk.model.playback.PipAspect
@@ -28,11 +28,14 @@ import me.meeshy.sdk.model.playback.VideoPresentation
 import me.meeshy.ui.R
 import me.meeshy.ui.component.chrome.FullscreenTopBar
 import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
+import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
 import me.meeshy.ui.component.viewer.ImageViewerExit
 import me.meeshy.ui.component.viewer.ImageViewerMoreMenu
 import me.meeshy.ui.component.viewer.ViewerDialog
+import me.meeshy.ui.component.viewer.ViewerExitNotice
+import me.meeshy.ui.component.viewer.ViewerExitNoticeCapsule
 import me.meeshy.ui.component.viewer.viewerDialogProperties
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
@@ -47,7 +50,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * Le bouton lecture/pause est au centre, cerclé de l'avancement, le pourcentage à midi ; il s'efface une seconde après
  * le début de la lecture. Un toucher sur l'image montre ou cache les commandes, deux touchers sur un bord sautent de dix
  * secondes ([MediaStageSeek]). La piste du bas se glisse au doigt ([VideoScrubTrack]) ; les commandes s'effacent après
- * quelques secondes de lecture, jamais pendant un glissement.
+ * trois secondes de lecture ([VideoStageChromeAutoHide]) — jamais pendant un glissement, tant que la vidéo charge, ni sous
+ * un lecteur d'écran.
  *
  * Un glissement vers le bas au-delà du seuil de [FullscreenVideoGestures] ferme la vidéo, comme la visionneuse d'images ;
  * en deçà, elle revient en ressort. Le menu ⋯ porte les [exits] que l'hôte lui confie (Enregistrer, Partager —
@@ -55,7 +59,7 @@ import me.meeshy.ui.theme.MeeshySpacing
  *
  * Le bouton du son, en haut, coupe et rend le son de la vidéo ; coupé, il s'annonce « sélectionné ». Au bout, la vidéo
  * s'arrête au début, en pause, commandes montrées : elle ne reboucle pas. [isBusy] : une sortie est en cours, le menu ⋯
- * le montre.
+ * le montre ; son résultat ([notice]) se dit dans une capsule sous ce menu, chrome effacé ou non.
  *
  * Le Picture-in-Picture (iOS `MeeshyVideoPlayer` plein écran, #13814) : quitter l'application pendant la lecture, ou
  * toucher le bouton PiP, fait continuer la vidéo seule dans la fenêtre flottante, sans contrôles ; fermer la fenêtre la
@@ -69,13 +73,14 @@ public fun MeeshyVideoViewer(
     exits: List<ImageViewerExit> = emptyList(),
     onExit: (ImageViewerExit) -> Unit = {},
     isBusy: Boolean = false,
+    notice: ViewerExitNotice? = null,
 ) {
     ViewerDialog(
         onDismissRequest = onDismiss,
         properties = viewerDialogProperties(secure),
     ) {
         val stage = rememberVideoStageState()
-        var controlsShown by remember { mutableStateOf(true) }
+        var chrome by remember { mutableStateOf(FullscreenChromeState.Initial) }
         val pip = rememberVideoPictureInPicture(
             presentation = VideoPresentation.FULLSCREEN,
             isProtected = secure,
@@ -83,21 +88,16 @@ public fun MeeshyVideoViewer(
             fallback = PipAspect.LANDSCAPE,
             onWindowClosed = {
                 stage.paused = true
-                controlsShown = true
+                chrome = chrome.revealing()
             },
         )
         val dragging by remember(stage) { derivedStateOf { VideoStageLaw.isDragging(stage.dragY.value) } }
-        val chromeShown = VideoStageLaw.chromeShown(controlsShown, pip.inPip, dragging)
+        val chromeShown = VideoStageLaw.chromeShown(chrome.showsChrome, pip.inPip, dragging)
         val density = LocalDensity.current
         val leave: () -> Unit = this::dismiss
         val dismissDistancePx = with(density) { FullscreenVideoGestures.DISMISS_DISTANCE.dp.toPx() }
 
-        LaunchedEffect(controlsShown, stage.paused, stage.scrubbing, stage.hideRearm) {
-            if (controlsShown && !stage.paused && !stage.scrubbing) {
-                delay(CONTROLS_HIDE_MILLIS)
-                controlsShown = false
-            }
-        }
+        VideoStageChromeAutoHide(state = stage, chrome = chrome, onAutoHide = { chrome = chrome.autoHiding() }, isActive = !pip.inPip)
 
         Box(
             modifier = Modifier
@@ -111,8 +111,8 @@ public fun MeeshyVideoViewer(
             VideoViewerStage(
                 state = stage,
                 mediaUrl = mediaUrl,
-                onTapMedia = { controlsShown = !controlsShown },
-                onControlsWanted = { controlsShown = true },
+                onTapMedia = { chrome = chrome.tappingMedia() },
+                onControlsWanted = { chrome = chrome.revealing() },
                 onDismiss = leave,
                 secure = secure,
                 showsCenter = !pip.inPip,
@@ -123,7 +123,7 @@ public fun MeeshyVideoViewer(
             )
             FullscreenChromeVisibility(
                 visible = chromeShown,
-                onReveal = { controlsShown = true },
+                onReveal = { chrome = chrome.revealing() },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 FullscreenTopBar(
@@ -149,10 +149,21 @@ public fun MeeshyVideoViewer(
                         .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
                 )
             }
+            if (!pip.inPip) {
+                ViewerExitNoticeCapsule(
+                    notice = notice,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(
+                            top = FullscreenChromeDimens.topInset + FullscreenChromeDimens.tapTarget + MeeshySpacing.sm,
+                            end = FullscreenChromeDimens.edgeInset,
+                        ),
+                )
+            }
         }
     }
 }
 
 /** How much of the black stage fades while a swipe down follows the finger (as the image viewer). */
 private const val STAGE_FADE_ON_DRAG = 0.6f
-private const val CONTROLS_HIDE_MILLIS = 3_000L

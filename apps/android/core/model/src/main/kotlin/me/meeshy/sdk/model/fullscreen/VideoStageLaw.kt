@@ -1,5 +1,10 @@
 package me.meeshy.sdk.model.fullscreen
 
+import kotlin.time.Duration
+
+/** Ce que porte le centre d'une vidéo plein écran : lecture/pause cerclée, attente, ou « Réessayer ». */
+public enum class VideoStageCenter { PlayPause, Waiting, Retry }
+
 /** L'état de repos d'une vidéo plein écran arrivée au bout. */
 public data class VideoStageRest(
     val paused: Boolean,
@@ -41,6 +46,36 @@ public object VideoStageLaw {
         !secure && carrierAllows && (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true))
 
     public fun clockMoved(shownMs: Long, liveMs: Long): Boolean = shownMs / 1_000L != liveMs / 1_000L
+
+    /** Un échec gagne sur l'attente : une vidéo illisible propose de réessayer, elle ne tourne pas sans fin. */
+    public fun center(buffering: Boolean, failed: Boolean): VideoStageCenter = when {
+        failed -> VideoStageCenter.Retry
+        buffering -> VideoStageCenter.Waiting
+        else -> VideoStageCenter.PlayPause
+    }
+
+    /** L'anneau et son pourcentage disent l'AVANCEMENT : ils se taisent tant que rien n'avance. */
+    public fun showsProgress(center: VideoStageCenter): Boolean = center == VideoStageCenter.PlayPause
+
+    /** Une attente ou un échec reste à l'écran : le centre ne s'efface pas avec la lecture. */
+    public fun centerStays(center: VideoStageCenter): Boolean = center != VideoStageCenter.PlayPause
+
+    /**
+     * Le délai d'effacement du chrome d'une vidéo plein écran : celui du plein écran audio
+     * ([AudioFullscreenChromeTiming], jamais sous un lecteur d'écran), armé seulement pendant une lecture qui avance —
+     * ni en pause, ni sous le doigt, ni pendant le glissement de fermeture, ni tant qu'elle charge ou a échoué.
+     */
+    public fun autoHideDelay(
+        chrome: FullscreenChromeState,
+        paused: Boolean,
+        scrubbing: Boolean,
+        dragging: Boolean,
+        center: VideoStageCenter,
+        screenReaderRunning: Boolean,
+    ): Duration? {
+        val advancing = !paused && !scrubbing && !dragging && center == VideoStageCenter.PlayPause
+        return AudioFullscreenChromeTiming.autoHideDelay(chrome, advancing, screenReaderRunning)
+    }
 }
 
 /** Le pouce de la piste d'une vidéo plein écran : posé au bout de la partie jouée, il grossit sous le doigt. */

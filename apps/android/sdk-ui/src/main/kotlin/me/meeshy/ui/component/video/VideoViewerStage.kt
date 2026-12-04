@@ -12,6 +12,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,18 +35,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.sdk.model.fullscreen.FullscreenVideoGestures
 import me.meeshy.sdk.model.fullscreen.MediaStageSeek
 import me.meeshy.sdk.model.fullscreen.SwipeDownOutcome
 import me.meeshy.sdk.model.fullscreen.VideoScrub
+import me.meeshy.sdk.model.fullscreen.VideoStageCenter
 import me.meeshy.sdk.model.fullscreen.VideoStageLaw
 import me.meeshy.sdk.model.media.formatMediaDurationMillis
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.audio.AudioProgressRingFrame
+import me.meeshy.ui.component.audio.rememberScreenReaderRunning
+import me.meeshy.ui.component.fullscreen.FullscreenChromeAutoHide
 import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenPlayPauseButton
 import me.meeshy.ui.component.fullscreen.rememberFullscreenPlayPauseFade
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
@@ -54,6 +62,12 @@ import me.meeshy.ui.theme.MeeshyMotionToken
 
 /** La scène de la vidéo plein écran, où se lisent le toucher et le glissement vers le bas. */
 public const val VIDEO_VIEWER_STAGE_TAG: String = "meeshy.video.viewer.stage"
+
+/** L'anneau d'attente posé autour du bouton central tant que la vidéo charge. */
+public const val VIDEO_VIEWER_WAITING_TAG: String = "meeshy.video.viewer.waiting"
+
+/** Le bouton « Réessayer » qui remplace le bouton central d'une vidéo qui n'a pas pu se lire. */
+public const val VIDEO_VIEWER_RETRY_TAG: String = "meeshy.video.viewer.retry"
 
 /**
  * L'état d'une vidéo plein écran, partagé par sa scène ([VideoViewerStage]), sa piste ([VideoStageTrack]) et son bouton
@@ -69,6 +83,9 @@ internal class VideoStageState(mutedState: MutableState<Boolean>) {
     var durationMs: Long by mutableLongStateOf(0L)
     var scrubbing: Boolean by mutableStateOf(false)
     var hideRearm: Int by mutableIntStateOf(0)
+    var buffering: Boolean by mutableStateOf(false)
+    var failed: Boolean by mutableStateOf(false)
+    val center: VideoStageCenter get() = VideoStageLaw.center(buffering, failed)
     var muted: Boolean by mutedState
     val dragY: Animatable<Float, AnimationVector1D> = Animatable(0f)
 
@@ -89,6 +106,18 @@ internal class VideoStageState(mutedState: MutableState<Boolean>) {
         progress = VideoScrub.fraction(position, duration)
         if (VideoStageLaw.clockMoved(positionMs, position)) positionMs = position
         durationMs = duration
+    }
+
+    fun fail() {
+        failed = true
+        paused = true
+    }
+
+    fun retry() {
+        handle?.retry()
+        failed = false
+        paused = false
+        hideRearm++
     }
 
     fun rest() {
@@ -114,6 +143,8 @@ internal fun rememberVideoStageState(key: Any? = null): VideoStageState {
  * Le bouton central et son anneau suivent l'image pendant le glissement et s'estompent avec le fond.
  *
  * La vidéo ne reboucle pas : au bout, elle se met en pause au début et demande ses commandes ([onControlsWanted]).
+ * Tant qu'elle charge, l'anneau d'avancement se tait et un anneau d'attente tourne autour du bouton ; si elle ne peut
+ * pas se lire, le centre devient « Réessayer » ([VideoStageLaw.center]).
  * L'avancement est relu à chaque image tant que le lecteur joue ; au repos, quatre fois par seconde.
  */
 @Composable
@@ -139,7 +170,8 @@ internal fun VideoViewerStage(
     val currentControlsWanted = rememberUpdatedState(onControlsWanted)
     val currentDismiss = rememberUpdatedState(onDismiss)
     val currentDragProgress = rememberUpdatedState(onDragProgress)
-    val centerShown = playPauseFade.isVisible && showsCenter
+    val center = state.center
+    val centerShown = (playPauseFade.isVisible || VideoStageLaw.centerStays(center)) && showsCenter
     val ringAlpha by animateFloatAsState(
         targetValue = if (centerShown) 1f else 0f,
         animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = reduceMotion),
@@ -149,8 +181,13 @@ internal fun VideoViewerStage(
     var playing by remember(handle) { mutableStateOf(handle?.isPlaying == true) }
 
     DisposableEffect(handle) {
-        val stop = handle?.observePlaying { playing = it }
-        onDispose { stop?.invoke() }
+        val stopPlaying = handle?.observePlaying { playing = it }
+        val stopBuffering = handle?.observeBuffering { state.buffering = it }
+        onDispose {
+            stopPlaying?.invoke()
+            stopBuffering?.invoke()
+            state.buffering = false
+        }
     }
     LaunchedEffect(handle, playing, state.scrubbing) {
         val live = handle ?: return@LaunchedEffect
@@ -247,6 +284,10 @@ internal fun VideoViewerStage(
                 currentControlsWanted.value()
             },
             loops = VideoStageLaw.LOOPS,
+            onPlaybackError = {
+                state.fail()
+                currentControlsWanted.value()
+            },
         )
         if (showsCenter) {
             AudioProgressRingFrame(
@@ -257,20 +298,81 @@ internal fun VideoViewerStage(
                 isLive = true,
                 modifier = Modifier.graphicsLayer { translationY = state.dragY.value },
                 labelInk = MeeshyMediaChromeColors.MediaBackdrop,
+                showsProgress = VideoStageLaw.showsProgress(center),
                 visibility = { VideoStageLaw.centerAlpha(ringAlpha, state.dragY.value, dismissDistancePx) },
             ) {
-                FullscreenPlayPauseButton(
-                    isPlaying = !state.paused,
-                    visible = centerShown,
-                    onToggle = {
-                        haptics.light()
-                        state.paused = !state.paused
-                        state.hideRearm++
-                    },
-                )
+                if (center == VideoStageCenter.Retry) {
+                    FullscreenChromeButton(
+                        icon = MeeshyIcons.Refresh,
+                        label = stringResource(R.string.viewer_retry),
+                        onClick = {
+                            haptics.light()
+                            state.retry()
+                        },
+                        modifier = Modifier.testTag(VIDEO_VIEWER_RETRY_TAG),
+                    )
+                } else {
+                    FullscreenPlayPauseButton(
+                        isPlaying = !state.paused,
+                        visible = centerShown,
+                        onToggle = {
+                            haptics.light()
+                            state.paused = !state.paused
+                            state.hideRearm++
+                        },
+                    )
+                    VideoStageWaitingRing(
+                        waiting = center == VideoStageCenter.Waiting,
+                        reduceMotion = reduceMotion,
+                        fade = { VideoStageLaw.centerAlpha(1f, state.dragY.value, dismissDistancePx) },
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * L'effacement du chrome d'une vidéo plein écran, le même pour la vidéo d'un message et la page vidéo de la galerie :
+ * [VideoStageLaw.autoHideDelay] dit quand il s'arme (jamais sous un lecteur d'écran), [FullscreenChromeAutoHide] l'attend.
+ */
+@Composable
+internal fun VideoStageChromeAutoHide(
+    state: VideoStageState,
+    chrome: FullscreenChromeState,
+    onAutoHide: () -> Unit,
+    isActive: Boolean = true,
+) {
+    val screenReader = rememberScreenReaderRunning()
+    val dragging by remember(state) { derivedStateOf { VideoStageLaw.isDragging(state.dragY.value) } }
+    val armed = isActive && VideoStageLaw.autoHideDelay(
+        chrome = chrome,
+        paused = state.paused,
+        scrubbing = state.scrubbing,
+        dragging = dragging,
+        center = state.center,
+        screenReaderRunning = screenReader,
+    ) != null
+    FullscreenChromeAutoHide(state = chrome, isPlaying = armed, onAutoHide = onAutoHide, restartKey = state.hideRearm)
+}
+
+/** L'attente d'une vidéo qui charge : l'anneau indéterminé du kit, à la place de l'anneau d'avancement. */
+@Composable
+private fun VideoStageWaitingRing(waiting: Boolean, reduceMotion: Boolean, fade: () -> Float) {
+    val shown by animateFloatAsState(
+        targetValue = if (waiting) 1f else 0f,
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = reduceMotion),
+        label = "videoViewerWaitingAlpha",
+    )
+    if (!waiting && shown == 0f) return
+    MeeshyProgressRing(
+        progress = null,
+        label = stringResource(R.string.kit_wave_player_buffering),
+        modifier = Modifier.testTag(VIDEO_VIEWER_WAITING_TAG).graphicsLayer { alpha = shown * fade() },
+        diameter = AudioProgressRing.diameterDp(CENTER_BUTTON_DIAMETER.value).dp,
+        showsPercent = false,
+        tone = MeeshyGlassTone.Deep,
+    )
 }
 
 /** La piste d'une vidéo plein écran, branchée sur l'état de sa scène : on s'y déplace, le temps s'y lit au centre. */

@@ -6,4 +6,5 @@
     <string name="audio_editor_skip_forward">Avanti di 5 secondi</string>
     <string name="audio_editor_error_dismiss">Nascondi il messaggio</string>
     <string name="audio_editor_mode_label">Modalità di modifica</string>
+    <string name="viewer_share_failed">Impossibile condividere. Riprova.</string>
 </resources>

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,8 +88,8 @@ private val FILMSTRIP_EDGE = 12.dp
 private val CAPTION_MAX_EXPANDED_HEIGHT = 220.dp
 
 /**
- * La barre haute du plein écran : la croix au début (disque de verre du kit), le menu ⋯ des
- * sorties à la fin. Pas de compteur « n / N » : la pellicule du bas montre la position.
+ * La barre haute du plein écran : la croix au début (disque de verre du kit), puis à la fin ce que
+ * l'hôte y pose ([trailing] : le son d'une page vidéo) et le menu ⋯ des sorties. Pas de compteur « n / N » : la pellicule du bas montre la position.
  */
 @Composable
 internal fun ImageViewerTopBar(
@@ -99,6 +100,7 @@ internal fun ImageViewerTopBar(
     modifier: Modifier = Modifier,
     menuOpen: Boolean = false,
     onMenuOpenChange: ((Boolean) -> Unit)? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier = modifier
@@ -108,11 +110,17 @@ internal fun ImageViewerTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         FullscreenCloseButton(onClick = onClose)
-        if (exits.isNotEmpty()) {
-            if (onMenuOpenChange != null) {
-                ImageViewerMoreMenuContent(exits, isBusy, onExit, menuOpen, onMenuOpenChange)
-            } else {
-                ImageViewerMoreMenu(exits = exits, isBusy = isBusy, onExit = onExit)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(FullscreenChromeDimens.barSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            trailing()
+            if (exits.isNotEmpty()) {
+                if (onMenuOpenChange != null) {
+                    ImageViewerMoreMenuContent(exits, isBusy, onExit, menuOpen, onMenuOpenChange)
+                } else {
+                    ImageViewerMoreMenu(exits = exits, isBusy = isBusy, onExit = onExit)
+                }
             }
         }
     }

@@ -10,7 +10,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.ui.component.audio.AUDIO_PROGRESS_RING_LABEL_TAG
 import me.meeshy.ui.component.viewer.ImageViewerExit
+import me.meeshy.ui.component.viewer.VIEWER_EXIT_NOTICE_TAG
+import me.meeshy.ui.component.viewer.ViewerExitNotice
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,5 +115,48 @@ class MeeshyVideoViewerComposeTest {
         show()
 
         compose.onNodeWithTag(VIDEO_SCRUB_TRACK_TAG).assertExists()
+    }
+
+    @Test
+    fun `the result of an exit is said in a capsule under the more menu`() {
+        compose.setContent {
+            MeeshyVideoViewer(
+                mediaUrl = "file:///sdcard/clip.mp4",
+                onDismiss = {},
+                exits = listOf(ImageViewerExit.Save),
+                notice = ViewerExitNotice("Saved to gallery"),
+            )
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(VIEWER_EXIT_NOTICE_TAG).assertExists()
+    }
+
+    @Test
+    fun `without a result the video shows no capsule`() {
+        show()
+
+        compose.onNodeWithTag(VIEWER_EXIT_NOTICE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a video that could not be read offers to try again in place of its centre button and its ring`() {
+        lateinit var stage: VideoStageState
+        compose.setContent {
+            stage = rememberVideoStageState()
+            VideoViewerStage(
+                state = stage,
+                mediaUrl = "file:///sdcard/clip.mp4",
+                onTapMedia = {},
+                onControlsWanted = {},
+                onDismiss = {},
+            )
+        }
+        compose.runOnIdle { stage.fail() }
+
+        compose.onNodeWithTag(VIDEO_VIEWER_RETRY_TAG).assertExists()
+        compose.onNodeWithContentDescription("Pause").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Play").assertDoesNotExist()
+        compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertDoesNotExist()
     }
 }

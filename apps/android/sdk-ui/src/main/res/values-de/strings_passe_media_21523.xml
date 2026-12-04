@@ -6,4 +6,5 @@
     <string name="audio_editor_skip_forward">5 Sekunden vor</string>
     <string name="audio_editor_error_dismiss">Meldung ausblenden</string>
     <string name="audio_editor_mode_label">Bearbeitungsmodus</string>
+    <string name="viewer_share_failed">Teilen nicht möglich. Bitte erneut versuchen.</string>
 </resources>

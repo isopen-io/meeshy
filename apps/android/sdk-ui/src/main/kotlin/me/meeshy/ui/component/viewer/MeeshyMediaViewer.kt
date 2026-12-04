@@ -2,11 +2,9 @@ package me.meeshy.ui.component.viewer
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +43,7 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
 import me.meeshy.ui.component.fullscreen.icon
+import me.meeshy.ui.component.video.VideoStageChromeAutoHide
 import me.meeshy.ui.component.video.VideoStageSoundButton
 import me.meeshy.ui.component.video.VideoStageTrack
 import me.meeshy.ui.component.video.VideoViewerStage
@@ -58,7 +57,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * **LE plein écran des médias sociaux** — fil, détail, commentaire et reel l'ouvrent avec la MÊME composition
  * ([SocialMediaGallery], un site unique côté modèle). Fond noir, glisser horizontal entre les pages typées :
  * image (zoom, glisser vers le bas pour fermer), vidéo (la scène de la vidéo plein écran : lecture/pause cerclée de
- * l'avancement, piste, son, glisser vers le bas pour fermer, aucune boucle) ou scène ([scenePage], l'emplacement que le lot de
+ * l'avancement, piste, son en haut comme la vidéo d'un message, chrome qui s'efface après trois secondes de lecture,
+ * glisser vers le bas pour fermer, aucune boucle) ou scène ([scenePage], l'emplacement que le lot de
  * scène branche ; sans lui, la vignette). En pied : l'auteur de la page, sa légende servie par le Prisme (repliable,
  * « Développer »), puis la pellicule soulignée de l'[accent].
  *
@@ -131,6 +131,12 @@ internal fun MediaViewerContent(
     val page = pages[pagerState.currentPage.coerceIn(0, pages.lastIndex)]
     val videoStage = rememberVideoStageState(key = page.id)
     val showsVideoControls = page.kind == GalleryPageKind.VIDEO && page.url != null
+    VideoStageChromeAutoHide(
+        state = videoStage,
+        chrome = chrome,
+        onAutoHide = { chrome = chrome.autoHiding() },
+        isActive = showsVideoControls && dragProgress == 0f,
+    )
     val exits = ImageViewerExits.offered(
         isExportable = page.isExportable,
         canSave = onImageSaved != null && GalleryImageSaver.isSupported,
@@ -197,6 +203,7 @@ internal fun MediaViewerContent(
                 isBusy = busy,
                 onExit = ::runExit,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                trailing = { if (showsVideoControls) VideoStageSoundButton(videoStage) },
             )
             AnimatedVisibility(
                 visible = !zoomed,
@@ -214,14 +221,10 @@ internal fun MediaViewerContent(
                         )
                     }
                     if (showsVideoControls) {
-                        Row(
+                        VideoStageTrack(
+                            state = videoStage,
                             modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
-                            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            VideoStageTrack(state = videoStage, modifier = Modifier.weight(1f))
-                            VideoStageSoundButton(videoStage)
-                        }
+                        )
                     }
                     ImageViewerMetadataBlock(
                         author = page.attribution.name?.takeIf { it.isNotBlank() },

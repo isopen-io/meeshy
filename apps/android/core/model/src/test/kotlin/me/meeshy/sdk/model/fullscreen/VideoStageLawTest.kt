@@ -59,4 +59,74 @@ class VideoStageLawTest {
         assertThat(VideoStageLaw.mayExport(secure = false, carrierAllows = true, url = "file:///data/v.mp4")).isFalse()
         assertThat(VideoStageLaw.mayExport(secure = false, carrierAllows = true, url = "")).isFalse()
     }
+
+    @Test
+    fun `le centre dit ce que fait la vidéo - elle charge, elle a échoué, ou elle se joue`() {
+        assertThat(VideoStageLaw.center(buffering = false, failed = false)).isEqualTo(VideoStageCenter.PlayPause)
+        assertThat(VideoStageLaw.center(buffering = true, failed = false)).isEqualTo(VideoStageCenter.Waiting)
+        assertThat(VideoStageLaw.center(buffering = false, failed = true)).isEqualTo(VideoStageCenter.Retry)
+        assertThat(VideoStageLaw.center(buffering = true, failed = true)).isEqualTo(VideoStageCenter.Retry)
+    }
+
+    @Test
+    fun `l'anneau d'avancement et son pourcentage se taisent tant que la vidéo ne se joue pas`() {
+        assertThat(VideoStageLaw.showsProgress(VideoStageCenter.PlayPause)).isTrue()
+        assertThat(VideoStageLaw.showsProgress(VideoStageCenter.Waiting)).isFalse()
+        assertThat(VideoStageLaw.showsProgress(VideoStageCenter.Retry)).isFalse()
+    }
+
+    @Test
+    fun `une vidéo qui charge ou qui a échoué garde son centre à l'écran`() {
+        assertThat(VideoStageLaw.centerStays(VideoStageCenter.PlayPause)).isFalse()
+        assertThat(VideoStageLaw.centerStays(VideoStageCenter.Waiting)).isTrue()
+        assertThat(VideoStageLaw.centerStays(VideoStageCenter.Retry)).isTrue()
+    }
+
+    @Test
+    fun `le chrome s'efface après trois secondes de lecture`() {
+        val delay = VideoStageLaw.autoHideDelay(
+            FullscreenChromeState.Initial, paused = false, scrubbing = false, dragging = false, center = VideoStageCenter.PlayPause, screenReaderRunning = false,
+        )
+
+        assertThat(delay).isEqualTo(FullscreenChromeMetrics.AUTO_HIDE_DELAY)
+    }
+
+    @Test
+    fun `le chrome ne s'efface ni en pause, ni sous le doigt, ni pendant le glissement de fermeture`() {
+        fun delay(paused: Boolean = false, scrubbing: Boolean = false, dragging: Boolean = false) = VideoStageLaw.autoHideDelay(
+            FullscreenChromeState.Initial, paused = paused, scrubbing = scrubbing, dragging = dragging, center = VideoStageCenter.PlayPause, screenReaderRunning = false,
+        )
+
+        assertThat(delay(paused = true)).isNull()
+        assertThat(delay(scrubbing = true)).isNull()
+        assertThat(delay(dragging = true)).isNull()
+    }
+
+    @Test
+    fun `le chrome ne s'efface pas tant que la vidéo charge ou a échoué`() {
+        fun delay(center: VideoStageCenter) = VideoStageLaw.autoHideDelay(
+            FullscreenChromeState.Initial, paused = false, scrubbing = false, dragging = false, center = center, screenReaderRunning = false,
+        )
+
+        assertThat(delay(VideoStageCenter.Waiting)).isNull()
+        assertThat(delay(VideoStageCenter.Retry)).isNull()
+    }
+
+    @Test
+    fun `sous un lecteur d'écran le chrome d'une vidéo ne s'efface jamais de lui-même`() {
+        val delay = VideoStageLaw.autoHideDelay(
+            FullscreenChromeState.Initial, paused = false, scrubbing = false, dragging = false, center = VideoStageCenter.PlayPause, screenReaderRunning = true,
+        )
+
+        assertThat(delay).isNull()
+    }
+
+    @Test
+    fun `un chrome déjà effacé n'arme rien`() {
+        val delay = VideoStageLaw.autoHideDelay(
+            FullscreenChromeState.Initial.autoHiding(), paused = false, scrubbing = false, dragging = false, center = VideoStageCenter.PlayPause, screenReaderRunning = false,
+        )
+
+        assertThat(delay).isNull()
+    }
 }

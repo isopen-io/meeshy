@@ -9,7 +9,8 @@
         { "androidName": "audio_editor_skip_back", "status": "android-only" },
         { "androidName": "audio_editor_skip_forward", "status": "android-only" },
         { "androidName": "audio_editor_error_dismiss", "status": "android-only" },
-        { "androidName": "audio_editor_mode_label", "status": "android-only" }
+        { "androidName": "audio_editor_mode_label", "status": "android-only" },
+        { "androidName": "viewer_share_failed", "status": "android-only" }
       ]
     }
   }
