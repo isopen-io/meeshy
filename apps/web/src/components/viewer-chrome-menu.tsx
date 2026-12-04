@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
-import { GlyphSvg } from './glyph';
+import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 import { VIEWER_GLASS, type ViewerProbe } from './viewer-chrome';
 
@@ -166,10 +166,14 @@ export function ViewerMenu({
                   item.onSelect?.();
                 }}
                 className={`flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-start text-title ${item.checked === true ? 'font-semibold' : 'font-medium'}`}
-                style={{ color: item.destructive === true ? 'var(--color-error)' : item.checked === true ? 'var(--accent, var(--color-ios-brand))' : 'var(--color-ios-ink)' }}
+                style={{ color: item.destructive === true ? 'var(--color-error)' : 'var(--color-ios-ink)' }}
               >
-                {item.glyph === null ? null : (
-                  <span aria-hidden="true" className="grid place-items-center" style={{ color: item.destructive === true || item.checked === true ? 'inherit' : 'var(--color-ios-ink-2)' }}>
+                {item.checked !== undefined && item.glyph === null ? (
+                  <span aria-hidden="true" data-viewer-menu-check={item.checked ? 'true' : 'false'} className="grid size-4 place-items-center">
+                    {item.checked ? <Glyph name="check" size={16} /> : null}
+                  </span>
+                ) : item.glyph === null ? null : (
+                  <span aria-hidden="true" className="grid place-items-center" style={{ color: item.destructive === true ? 'inherit' : 'var(--color-ios-ink-2)' }}>
                     {item.glyph}
                   </span>
                 )}

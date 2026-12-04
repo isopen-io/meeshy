@@ -65,9 +65,8 @@
 }
 
 /* LE DISQUE RÉPOND SOUS LE DOIGT (#21530) — le verre dessiné ne réagit pas
-   seul : il s'enfonce et s'éclaircit, comme `glass-call-disc`. */
+   seul : il s'enfonce. */
 button:active .viewer-disc {
-  --glass-density: 58%;
   transform: scale(0.92);
 }
 
