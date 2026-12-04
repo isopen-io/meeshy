@@ -149,7 +149,7 @@ export function BannerAudioPlayer({
         isPlaying={playing}
         progress={fraction}
         fallbackDuration={duration}
-        phase={playback.waiting && playing ? 'buffering' : 'ready'}
+        phase={playback.buffering && playing ? 'buffering' : 'ready'}
         size="compact"
         tint={accent}
         toggleLabel={playing ? words.pause : words.play}

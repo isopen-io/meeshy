@@ -237,7 +237,7 @@ struct ComposerSceneRoundGlyph: View {
     static let veil: Double = 0.38
 
     var body: some View {
-        Image(systemName: symbol)
+        Image(meeshySymbol: symbol)
             .font(.body.weight(.semibold))
             .foregroundStyle(isOn ? .white : tint)
             .frame(width: Self.size, height: Self.size)

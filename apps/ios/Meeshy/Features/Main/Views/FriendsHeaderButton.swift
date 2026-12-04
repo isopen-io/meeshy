@@ -117,7 +117,7 @@ struct FriendsHeaderButton: View {
 /// pas un plan replié. Le plan (`map.fill`) se lisait « plan / itinéraire » ; le pin dit « où sont les gens et les
 /// publications », ce que la carte unifiée montre. Une seule valeur, pour que les trois en-têtes ne divergent pas.
 enum MapPinGlyph {
-    static let systemImage = "mappin.and.ellipse"
+    static let systemImage = MeeshySymbol.pin
 }
 
 // MARK: - Le bouton Carte des amis

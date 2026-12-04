@@ -29,7 +29,7 @@ export function AttachmentReactionBadge({ attachment }: { readonly attachment: A
       data-mine={badge.mine ? 'true' : 'false'}
       role="img"
       aria-label={`${label} : ${badge.total}`}
-      className="pointer-events-none absolute bottom-[5px] left-[5px] z-[1] flex items-center gap-px rounded-full px-[5px] py-[2px] leading-none"
+      className="pointer-events-none absolute bottom-[5px] start-[5px] z-[1] flex items-center gap-px rounded-full px-[5px] py-[2px] leading-none"
       style={
         badge.mine
           ? {

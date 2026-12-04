@@ -130,7 +130,7 @@ export default function ViewerAudioPage({
       ...(deps !== undefined ? { deps } : {}),
     },
   });
-  const { status, progress, position, duration, toggle, bind, seek, rate, setRate, waiting } = playback;
+  const { status, progress, position, duration, toggle, bind, seek, rate, setRate, buffering: waiting } = playback;
   const isPlaying = status === 'playing';
 
   useEffect(() => {

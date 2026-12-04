@@ -84,7 +84,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
       ...(deps !== undefined ? { deps } : {}),
     },
   });
-  const { status, progress, position, duration, rate, toggle, bind, seek, setRate, waiting } = playback;
+  const { status, progress, position, duration, rate, toggle, bind, seek, setRate, buffering: waiting } = playback;
   const isPlaying = status === 'playing';
 
   const startRef = useRef({ toggle, setRate });

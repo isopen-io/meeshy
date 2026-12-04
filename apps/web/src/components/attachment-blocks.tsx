@@ -199,7 +199,7 @@ function VoiceAttachment({
   });
   const { bind, reportedFraction } = own;
   const { status, progress, toggle, position, duration, seek, rate, setRate } = carried ?? own;
-  const waiting = carried ? false : own.waiting;
+  const waiting = carried ? false : own.buffering;
   const uiLanguage = currentInterfaceLanguage();
 
   /*
