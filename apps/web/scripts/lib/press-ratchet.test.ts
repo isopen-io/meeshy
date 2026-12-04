@@ -53,7 +53,7 @@ const sourcesOfTree = () =>
  * Au #18318, les écrans de communauté répondent au toucher (`PRESS_FEEDBACK`) :
  * 865 sur l'arbre fusionné avec dev (c9ac33229e).
  */
-const PLAFOND = { mute: 865, durations: 17 } as const;
+const PLAFOND = { mute: 855, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
