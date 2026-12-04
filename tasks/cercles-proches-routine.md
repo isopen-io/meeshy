@@ -2769,6 +2769,6 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : témoin rouge sur le code d'avant (`servedTo` gardait le compte parti), vert après ; 15 suites qui touchent
   la batterie, 120/120 ; suites batterie + relations 43 suites, 368/368 ; `tsc` passerelle 0.
 - Audit adversarial : aucun bloquant ni majeur. Deux mineurs pris dans le lot : le témoin ne dépend plus de
-  `LOCK_ATTEMPTS` (il refuse le verrou jusqu’u repli), et il fixe le double `battery:cleared` (inoffensif : sans
-  annonce ni push, vers le compte parti seul). Coût mesuré par l’udit : ~2 s par émetteur dont le verrou reste pris.
+  `LOCK_ATTEMPTS` (il refuse le verrou jusqu’au repli), et il fixe le double `battery:cleared` (inoffensif : sans
+  annonce ni push, vers le compte parti seul). Coût mesuré par l’audit : ~2 s par émetteur dont le verrou reste pris.
 - Reste de #21097 : point 1 (une sortie traitée pendant une vraie panne Redis, rejouée au retour de Redis).
