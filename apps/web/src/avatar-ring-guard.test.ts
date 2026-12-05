@@ -36,6 +36,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/conversation-settings-section.tsx', combien: 1, pourquoi: ENTITE },
   { fichier: 'routes/user-profile-in-common.tsx', combien: 2, pourquoi: 'une communauté en commun et nos amis en commun sur la fiche d’un AUTRE : la partie ne sert ni anneau ni contour, seulement l’identité (`GET /users/:id/in-common`, #19343)' },
   { fichier: 'routes/communities-parts.tsx', combien: 2, pourquoi: ENTITE },
+  { fichier: 'routes/community-add-conversation.tsx', combien: 1, pourquoi: ENTITE },
   { fichier: 'routes/share-link-form.tsx', combien: 2, pourquoi: ENTITE },
   { fichier: 'routes/user-profile-conversations.tsx', combien: 1, pourquoi: ENTITE },
   { fichier: 'components/vitrine-preview.tsx', combien: 1, pourquoi: 'l’aperçu « Voir comme » dit ce que les cercles OUVRENT (ses rangées) ; le contour équipé reste celui de la fiche sous la feuille, non rejoué ici — suivi #19169' },

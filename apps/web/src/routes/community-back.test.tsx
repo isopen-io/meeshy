@@ -82,6 +82,20 @@ describe('le chevron d’une communauté', () => {
   });
 });
 
+describe('le chevron posé sur la bannière', () => {
+  test('porte le verre du kit, pas un disque teinté à la main', async () => {
+    const host = await mounter.mount(<BackLink to="communities" label="Retour" overMedia />);
+    const back = host.querySelector<HTMLElement>('[data-community-back]');
+    expect(back?.querySelector('.kit-btn')).not.toBeNull();
+    expect(back?.innerHTML).not.toContain('--color-scrim');
+  });
+
+  test('hors bannière, garde le disque de l’en-tête', async () => {
+    const host = await mounter.mount(<BackLink to="communities" label="Retour" />);
+    expect(host.querySelector('[data-community-back] .kit-btn')).toBeNull();
+  });
+});
+
 const APP = fileURLToPath(new URL('../..', import.meta.url));
 
 describe('les chevrons des écrans Membres et Réglages', () => {

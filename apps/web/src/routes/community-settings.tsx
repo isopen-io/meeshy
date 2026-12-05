@@ -25,8 +25,10 @@ import {
   type UpdateSettingsOutcome,
 } from '@/lib/api/community-settings';
 import { apiDeps } from '@/lib/api/deps';
+import { attachmentSrc } from '@/lib/api/media-url';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
+import { swapPreviewForServed } from '@/lib/communities/served-image';
 import { findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCommunitySettings, type CommunitySettingsCatalogKey } from '@/lib/i18n-community-settings-catalog';
@@ -37,7 +39,7 @@ import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
 import { useParams } from '@/lib/router';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityDetailSkeleton, CommunityRefused, PrivacyToggle } from '@/routes/communities-parts';
-import { SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton, type UploadingImages } from '@/routes/community-settings-parts';
+import { COMMUNITY_SETTINGS_FORM_ID, SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton, type UploadingImages } from '@/routes/community-settings-parts';
 import { href, Link, navigate } from '@/routes/route-table';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
@@ -171,14 +173,19 @@ export default function CommunitySettingsScreen() {
     uploads.current = { ...uploads.current, [kind]: controller };
     setPreviews((current) => ({ ...current, [kind]: preview }));
     setNotice(null);
-    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal }).finally(() => URL.revokeObjectURL(preview));
-    if (controller.signal.aborted) return;
-    setPreviews((current) => withoutKind(current, kind));
+    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal });
     if (outcome.status === 'uploaded') {
-      setImages((current) => ({ ...current, [kind]: outcome.url }));
-      setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
+      const apply = () => {
+        setPreviews((current) => withoutKind(current, kind));
+        setImages((current) => ({ ...current, [kind]: outcome.url }));
+        setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
+      };
+      await swapPreviewForServed({ src: attachmentSrc(outcome.url), preview, signal: controller.signal, apply });
       return;
     }
+    URL.revokeObjectURL(preview);
+    if (controller.signal.aborted) return;
+    setPreviews((current) => withoutKind(current, kind));
     if (outcome.status === 'cancelled') return;
     setNotice(
       outcome.status === 'offline'
@@ -233,6 +240,8 @@ export default function CommunitySettingsScreen() {
   };
   const busy = saving || deleting || previews.avatar !== undefined || previews.banner !== undefined;
 
+  const editable = !gone && community !== undefined && draft !== null && canEditSettingsOf(community, viewerId);
+
   const body =
     gone || (refused && (community === undefined || draft === null)) ? (
       <CommunityRefused language={language} />
@@ -243,6 +252,7 @@ export default function CommunitySettingsScreen() {
     ) : (
       <>
         <form
+          id={COMMUNITY_SETTINGS_FORM_ID}
           noValidate
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
@@ -313,9 +323,8 @@ export default function CommunitySettingsScreen() {
           <GroupedSection id="community-settings-privacy" title={translateCommunitySettings(language, 'community.settings.section.privacy')} icon={<Glyph name="lock" size={14} />} card={false}>
             <PrivacyToggle language={language} isPrivate={draft.isPrivate} onToggle={(isPrivate) => edit({ isPrivate })} />
           </GroupedSection>
-          <SettingsSaveButton language={language} saving={saving} disabled={busy || !online || !changed} />
         </form>
-        <SettingsDangerZone language={language} disabled={busy || !online} onDelete={() => setConfirmingDelete(true)} />
+        <SettingsDangerZone language={language} disabled={busy || !online} deleting={deleting} onDelete={() => setConfirmingDelete(true)} />
       </>
     );
 
@@ -346,20 +355,23 @@ export default function CommunitySettingsScreen() {
             )}
           </h1>
         </div>
+        {editable ? <SettingsSaveButton language={language} saving={saving} disabled={busy || !online || !changed} /> : null}
       </header>
+      <div className="mx-auto w-full max-w-xl shrink-0 px-4">
+        <p
+          role={general?.tone ?? 'status'}
+          aria-live="polite"
+          data-community-settings-notice={general?.key ?? ''}
+          className="pb-2 text-center text-caption empty:hidden"
+          style={{ color: general?.tone === 'alert' ? ERROR_INK : 'var(--color-ios-ink-2)' }}
+        >
+          {general === null ? '' : translateCommunitySettings(language, general.key)}
+        </p>
+      </div>
       <main id="contenu" className="flex-1 overflow-y-auto pb-safe">
         <div className="mx-auto grid max-w-xl gap-6 px-4 pb-24 pt-2">
-          {online ? null : <CommunitiesOfflineNotice language={language} />}
+          {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
           {body}
-          <p
-            role={general?.tone ?? 'status'}
-            aria-live="polite"
-            data-community-settings-notice={general?.key ?? ''}
-            className="text-center text-caption empty:hidden"
-            style={{ color: general?.tone === 'alert' ? ERROR_INK : 'var(--color-ios-ink-2)' }}
-          >
-            {general === null ? '' : translateCommunitySettings(language, general.key)}
-          </p>
         </div>
       </main>
       {(['avatar', 'banner'] as const).map((kind) => (
