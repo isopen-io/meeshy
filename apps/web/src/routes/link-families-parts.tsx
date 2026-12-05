@@ -483,7 +483,7 @@ export function FamilyEmpty({
         <Link
           to={cta.to}
           data-family-empty-create
-          className="flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
         >
           <LinksGlyph name="plusCircle" size={18} />
@@ -719,7 +719,7 @@ export function FamilyRefused({
       </p>
       <Link
         to={back.to}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         {back.label}

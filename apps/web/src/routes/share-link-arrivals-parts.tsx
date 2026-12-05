@@ -111,7 +111,7 @@ export function arrivalsFooterState(params: {
   return params.isFetchNextPageError ? 'failed' : 'more';
 }
 
-const FOOTER_BUTTON = 'grid min-h-11 place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2';
+const FOOTER_BUTTON = 'btn-press grid min-h-11 place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /** Le pied de liste — la suite à charger (aussi déclenchée au défilement), en cours, en échec. */
 export function ArrivalsFooter({ language, state, onMore }: { readonly language: InterfaceLanguage; readonly state: ArrivalsFooterState; readonly onMore: () => void }) {

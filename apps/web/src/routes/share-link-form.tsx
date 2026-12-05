@@ -441,7 +441,7 @@ export function CreateLinkButton({ language, submitting, disabled }: { readonly 
       data-link-submit
       disabled={disabled}
       aria-disabled={disabled}
-      className="flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled ? 0.55 : 1 }}
     >
       <LinksGlyph name="link" size={18} />

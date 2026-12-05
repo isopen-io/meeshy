@@ -52,7 +52,7 @@ export const INVITE_CARD_STYLE = {
  * claire, celle que mesurent les gates (`contrast.mjs` ne lit que la couleur). */
 export const INVITE_ACTION_BACKGROUND = 'linear-gradient(135deg, var(--ios-indigo-600), color-mix(in srgb, var(--ios-purple-600) 75%, var(--color-media-backdrop)))';
 export const INVITE_ACTION_FLOOR = 'var(--ios-indigo-600)';
-export const INVITE_OUTLINE_BUTTON = `flex items-center justify-center gap-2 rounded-field px-4 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`;
+export const INVITE_OUTLINE_BUTTON = `btn-press flex items-center justify-center gap-2 rounded-field px-4 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`;
 export const INVITE_OUTLINE_STYLE = {
   minHeight: 46,
   backgroundColor: 'var(--color-ios-card)',

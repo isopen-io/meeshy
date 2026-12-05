@@ -283,7 +283,7 @@ export function GuestSubmit({
         data-guest-submit
         disabled={disabled}
         aria-busy={busy}
-        className="grid w-full place-items-center rounded-bubble text-body font-extrabold text-ios-on-brand transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid w-full place-items-center rounded-bubble text-body font-extrabold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           minHeight: 54,
           backgroundColor: 'var(--ios-indigo-600)',
