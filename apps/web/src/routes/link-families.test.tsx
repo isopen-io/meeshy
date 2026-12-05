@@ -13,6 +13,8 @@ import { communityInfoRows } from './community-link';
 import { CommunityLinkRow } from './community-links';
 import { BreakdownCard, DetailActions, DetailHero, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
 import { LinkActiveRow } from './links-active-row';
+import { LinksSectionStates } from './links-section-states';
+import { TrackingClicksChart, TrackingFigures } from './tracking-link-insights';
 import { CopyActionGlyph } from './links-parts';
 import { RecentClicks, utmRows } from './my-tracking-link';
 import { TrackingLinkRow } from './my-tracking-links';
@@ -225,5 +227,69 @@ describe('l’interrupteur « Actif »', () => {
     expect(off).toContain('Le lien ne redirige plus personne');
     const on = renderToStaticMarkup(<LinkActiveRow language="fr" isActive tint="red" disabled={false} inactiveHint="Le lien ne redirige plus personne" onToggle={noop} />);
     expect(on).not.toContain('Le lien ne redirige plus personne');
+  });
+});
+
+describe('la fiche d’un lien de suivi, Statistiques', () => {
+  const STATS = { totalClicks: 12, uniqueClicks: 9, countries: [{ label: 'France', count: 8 }, { label: 'Cameroun', count: 4 }], devices: [], browsers: [], socialSources: [] };
+
+  test('une bande de trois chiffres : clics, visiteurs uniques, pays', () => {
+    const text = renderToStaticMarkup(<TrackingFigures language="fr" link={trackingLink()} stats={STATS} isLoading={false} />).replace(/<[^>]+>/gu, '');
+    expect(text).toMatch(/12\s*clics/u);
+    expect(text).toMatch(/9\s*visiteurs uniques/u);
+    expect(text).toMatch(/2\s*pays/u);
+  });
+
+  test('stats pas encore servies : les pays ne s’inventent pas', () => {
+    const html = renderToStaticMarkup(<TrackingFigures language="fr" link={trackingLink({ totalClicks: 3 })} stats={null} isLoading={false} />);
+    expect(html).toContain('—');
+  });
+
+  test('la courbe des clics : une période à choisir, un résumé, le dernier clic en légende', () => {
+    const now = new Date('2026-10-10T12:00:00.000Z');
+    const html = renderToStaticMarkup(
+      <TrackingClicksChart
+        language="fr"
+        clicks={[{ clickedAt: '2026-10-09T12:00:00.000Z' }, { clickedAt: '2026-10-10T08:00:00.000Z' }]}
+        lastClickedAt="2026-10-10T08:00:00.000Z"
+        isLoading={false}
+        now={now}
+      />,
+    );
+    expect(html).toContain('Les clics');
+    expect(html).toContain('7 j');
+    expect(html).toContain('2 clics sur la période');
+    expect(html).toContain('data-tracking-last-click');
+  });
+
+  test('aucun clic : la courbe le dit', () => {
+    const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt={null} isLoading={false} now={new Date()} />);
+    expect(html).toContain('Aucun clic sur la période');
+  });
+});
+
+describe('une section de mesures dans ses trois temps', () => {
+  const states = (over: { isPending?: boolean; isError?: boolean; hasData?: boolean }) =>
+    renderToStaticMarkup(
+      <LinksSectionStates language="fr" name="recent" isPending={over.isPending ?? false} isError={over.isError ?? false} hasData={over.hasData ?? false} onRetry={noop}>
+        <p data-content="">contenu</p>
+      </LinksSectionStates>,
+    );
+
+  test('première lecture : un squelette du kit à sa place, rien ne surgit ensuite', () => {
+    const html = states({ isPending: true });
+    expect(html).toContain('data-kit-skeleton');
+    expect(html).toContain('aria-busy="true"');
+  });
+
+  test('échec sans cache : « Réessayer », jamais le silence', () => {
+    expect(states({ isError: true })).toContain('Réessayer');
+  });
+
+  test('servie : le contenu entre en fondu', () => {
+    const html = states({ hasData: true, isError: true });
+    expect(html).toContain('data-content');
+    expect(html).toContain('link-fade-in');
+    expect(html).not.toContain('Réessayer');
   });
 });

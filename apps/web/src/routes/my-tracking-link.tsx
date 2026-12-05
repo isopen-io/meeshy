@@ -41,13 +41,14 @@ import {
   DetailSkeleton,
   FamilyRefused,
   FamilySection,
-  FamilyStats,
   InfoList,
   TRACKING_TINT,
   type InfoRow,
 } from '@/routes/link-families-parts';
 import { CopyActionGlyph, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { LinkActiveRow, LinkDeleteButton } from '@/routes/links-active-row';
+import { LinksSectionStates } from '@/routes/links-section-states';
+import { TrackingClicksChart, TrackingFigures } from '@/routes/tracking-link-insights';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { TrackingLinkEditSheet } from '@/routes/my-tracking-link-edit';
 import { href, navigate } from '@/routes/route-table';
@@ -224,6 +225,7 @@ export default function MyTrackingLinkScreen() {
 
   const title = link === undefined ? translateLinkFamilies(language, 'links.hub.tracking.title') : trackingDisplayNameOf(link);
   const served = stats.data ?? null;
+  const now = useMemo(() => new Date(), []);
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
@@ -263,22 +265,18 @@ export default function MyTrackingLinkScreen() {
                 ]}
               />
               <LinkActiveRow language={language} isActive={link.isActive} tint={TRACKING_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.tracking.inactiveHint')} disabled={!online} onToggle={() => toggle(link)} />
-              <FamilySection id="tracking-stats-title" title={translate(language, 'links.detail.stats')}>
-                <FamilyStats
-                  language={language}
-                  tint={TRACKING_TINT}
-                  items={[
-                    { stat: 'total', glyph: <LinksGlyph name="cursorClick" size={20} />, value: served?.totalClicks ?? link.totalClicks, label: translateLinkFamilies(language, 'linkFamilies.tracking.totalClicks') },
-                    { stat: 'unique', glyph: <LinksGlyph name="userCheck" size={20} />, value: served?.uniqueClicks ?? link.uniqueClicks, label: translateLinkFamilies(language, 'linkFamilies.tracking.uniqueClicks') },
-                  ]}
-                />
-                <p data-tracking-last-click className="ps-1 text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-                  {link.lastClickedAt === null
-                    ? translateLinkFamilies(language, 'linkFamilies.tracking.noClick')
-                    : translateLinkFamilies(language, 'linkFamilies.tracking.lastClick', { date: formatDate(language, link.lastClickedAt) })}
-                </p>
-              </FamilySection>
-              {served === null || served.totalClicks === 0 ? null : (
+              <TrackingFigures language={language} link={link} stats={served} isLoading={stats.isPending} />
+              <TrackingClicksChart language={language} clicks={clicks.data ?? []} lastClickedAt={link.lastClickedAt} isLoading={clicks.isPending && clicks.data === undefined} now={now} />
+              <LinksSectionStates
+                language={language}
+                name="breakdowns"
+                isPending={stats.isPending}
+                isError={stats.isError && served === null}
+                hasData={served !== null && served.totalClicks > 0}
+                aspect={3.2}
+                onRetry={() => void stats.refetch()}
+              >
+                {served === null ? null : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <BreakdownCard language={language} name="countries" title={translateLinkFamilies(language, 'linkFamilies.tracking.countries')} glyph={<LinksGlyph name="globe" size={13} />} tint="var(--ios-indigo-400)" items={served.countries} />
                   <BreakdownCard
@@ -295,12 +293,20 @@ export default function MyTrackingLinkScreen() {
                     <BreakdownCard language={language} name="social" title={translateLinkFamilies(language, 'linkFamilies.tracking.social')} glyph={<LinksGlyph name="shareNetwork" size={13} />} tint="var(--color-warning)" items={served.socialSources} />
                   )}
                 </div>
-              )}
-              {clicks.data === undefined || clicks.data.length === 0 ? null : (
+                )}
+              </LinksSectionStates>
+              <LinksSectionStates
+                language={language}
+                name="recent-clicks"
+                isPending={clicks.isPending}
+                isError={clicks.isError && clicks.data === undefined}
+                hasData={clicks.data !== undefined && clicks.data.length > 0}
+                onRetry={() => void clicks.refetch()}
+              >
                 <FamilySection id="tracking-recent-title" title={translateLinkFamilies(language, 'linkFamilies.tracking.recent')}>
-                  <RecentClicks language={language} clicks={clicks.data} />
+                  <RecentClicks language={language} clicks={clicks.data ?? []} />
                 </FamilySection>
-              )}
+              </LinksSectionStates>
               <FamilySection id="tracking-utm-title" title={translateLinkFamilies(language, 'linkFamilies.tracking.utm')}>
                 <InfoList rows={utmRows(language, link)} />
               </FamilySection>

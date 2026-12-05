@@ -199,6 +199,20 @@ const fr = {
   'linkFamilies.share.inactiveHint': 'Personne ne peut plus entrer par ce lien',
   'linkFamilies.tracking.inactiveHint': 'Le lien ne redirige plus personne',
   'linkFamilies.community.pausedHint': 'Les arrivées par ce lien sont suspendues',
+  'linkFamilies.tracking.figure.clicks': 'clics',
+  'linkFamilies.tracking.figure.unique': 'visiteurs uniques',
+  'linkFamilies.tracking.figure.countries': 'pays',
+  'linkFamilies.tracking.chart.title': 'Les clics',
+  'linkFamilies.tracking.chart.empty': 'Aucun clic sur la période',
+  'linkFamilies.tracking.chart.summary': '{count} clics sur la période',
+  'linkFamilies.tracking.chart.day': '{day}, {count} clics',
+  'linkFamilies.tracking.period.label': 'Période',
+  'linkFamilies.tracking.period.week': '7 j',
+  'linkFamilies.tracking.period.month': '30 j',
+  'linkFamilies.tracking.period.all': 'Tout',
+  'linkFamilies.tracking.period.week.spoken': '7 derniers jours',
+  'linkFamilies.tracking.period.month.spoken': '30 derniers jours',
+  'linkFamilies.tracking.period.all.spoken': 'Depuis le premier clic',
 } as const;
 
 export default fr;

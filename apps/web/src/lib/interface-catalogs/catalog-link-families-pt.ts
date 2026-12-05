@@ -191,6 +191,20 @@ const pt = {
   'linkFamilies.share.inactiveHint': 'Ninguém pode mais entrar por este link',
   'linkFamilies.tracking.inactiveHint': 'O link não redireciona mais ninguém',
   'linkFamilies.community.pausedHint': 'As entradas por este link estão suspensas',
+  'linkFamilies.tracking.figure.clicks': 'cliques',
+  'linkFamilies.tracking.figure.unique': 'visitantes únicos',
+  'linkFamilies.tracking.figure.countries': 'países',
+  'linkFamilies.tracking.chart.title': 'Cliques',
+  'linkFamilies.tracking.chart.empty': 'Nenhum clique no período',
+  'linkFamilies.tracking.chart.summary': '{count} cliques no período',
+  'linkFamilies.tracking.chart.day': '{day}, {count} cliques',
+  'linkFamilies.tracking.period.label': 'Período',
+  'linkFamilies.tracking.period.week': '7 d',
+  'linkFamilies.tracking.period.month': '30 d',
+  'linkFamilies.tracking.period.all': 'Tudo',
+  'linkFamilies.tracking.period.week.spoken': 'Últimos 7 dias',
+  'linkFamilies.tracking.period.month.spoken': 'Últimos 30 dias',
+  'linkFamilies.tracking.period.all.spoken': 'Desde o primeiro clique',
 } satisfies LinkFamiliesCatalog;
 
 export default pt;

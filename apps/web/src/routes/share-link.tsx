@@ -31,6 +31,7 @@ import { useParams } from '@/lib/router';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, SHARE_TINT, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
 import { LinkActiveRow } from '@/routes/links-active-row';
+import { LinksSectionStates } from '@/routes/links-section-states';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, navigate } from '@/routes/route-table';
 import { LinkConfiguration, useShareLinkEditing } from '@/routes/share-link-configuration';
@@ -203,13 +204,22 @@ export default function ShareLinkScreen() {
                 <LinkActiveRow language={language} isActive={link.isActive} tint={SHARE_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.share.inactiveHint')} disabled={!online || !(link.isActive || canReactivate(link))} onToggle={() => toggle(link)} />
                 <ShareLinkEntries language={language} link={link} />
                 <LinkStatTiles language={language} stats={served} />
-                {served === null || served === undefined ? null : (
-                  <>
-                    <RecentArrivals language={language} linkId={link.linkId} stats={served} now={now} />
-                    <ArrivalCountries language={language} stats={served} />
-                    <ArrivalLanguages language={language} stats={served} />
-                  </>
-                )}
+                <LinksSectionStates
+                  language={language}
+                  name="arrivals"
+                  isPending={stats.isPending}
+                  isError={stats.isError && stats.data === undefined}
+                  hasData={served !== null && served !== undefined}
+                  onRetry={() => void stats.refetch()}
+                >
+                  {served === null || served === undefined ? null : (
+                    <>
+                      <RecentArrivals language={language} linkId={link.linkId} stats={served} now={now} />
+                      <ArrivalCountries language={language} stats={served} />
+                      <ArrivalLanguages language={language} stats={served} />
+                    </>
+                  )}
+                </LinksSectionStates>
                 <LinkConfiguration
                   key={link.linkId}
                   language={language}

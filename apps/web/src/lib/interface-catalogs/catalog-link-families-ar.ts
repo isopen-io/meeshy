@@ -191,6 +191,20 @@ const ar = {
   'linkFamilies.share.inactiveHint': 'لم يعد بإمكان أحد الدخول عبر هذا الرابط',
   'linkFamilies.tracking.inactiveHint': 'لم يعد الرابط يعيد توجيه أحد',
   'linkFamilies.community.pausedHint': 'توقّف الانضمام عبر هذا الرابط مؤقتًا',
+  'linkFamilies.tracking.figure.clicks': 'نقرات',
+  'linkFamilies.tracking.figure.unique': 'زوار فريدون',
+  'linkFamilies.tracking.figure.countries': 'دول',
+  'linkFamilies.tracking.chart.title': 'النقرات',
+  'linkFamilies.tracking.chart.empty': 'لا نقرات خلال الفترة',
+  'linkFamilies.tracking.chart.summary': '{count} نقرة خلال الفترة',
+  'linkFamilies.tracking.chart.day': '{day}، {count} نقرة',
+  'linkFamilies.tracking.period.label': 'الفترة',
+  'linkFamilies.tracking.period.week': '7 أيام',
+  'linkFamilies.tracking.period.month': '30 يومًا',
+  'linkFamilies.tracking.period.all': 'الكل',
+  'linkFamilies.tracking.period.week.spoken': 'آخر 7 أيام',
+  'linkFamilies.tracking.period.month.spoken': 'آخر 30 يومًا',
+  'linkFamilies.tracking.period.all.spoken': 'منذ أول نقرة',
 } satisfies LinkFamiliesCatalog;
 
 export default ar;
