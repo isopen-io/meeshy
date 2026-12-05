@@ -71,7 +71,7 @@ const PAIRES: Readonly<Record<Exclude<Blocage, 'aucun' | 'panne'>, readonly [str
   'l-auteur-du-post-a-bloque': [AUTEUR_POST, ACTEUR],
 };
 
-function fauxPrisma(blocage: Blocage): PrismaClient {
+function fauxPrisma(blocage: Blocage, rienARetirer = false): PrismaClient {
   const separe = (qui?: string, cible?: string) => {
     const paire = PAIRES[blocage as Exclude<Blocage, 'aucun' | 'panne'>];
     return paire !== undefined && paire[0] === qui && paire[1] === cible;
@@ -91,13 +91,18 @@ function fauxPrisma(blocage: Blocage): PrismaClient {
     postComment: { findUnique: jest.fn(async () => ({ authorId: AUTEUR_COMMENTAIRE, content: 'bonjour' })) },
     /**
      * LA RÉACTION PROPRE DE L'ACTEUR — ce que « retirer SA réaction reste
-     * permis » veut dire (#21495, #21496). Séparé, le régime `interact-undo`
-     * ne passe que s'il y a réellement quelque chose à défaire : sans cette
-     * ligne, les scénarios `remove` de ce fichier seraient « retirer une
-     * réaction JAMAIS POSÉE », que la porte refuse — et le témoin attesterait
-     * le contraire de son nom.
+     * permis » veut dire (#21495, #21496), et c'est la colonne que le régime
+     * `interact-undo` de `admitCommentThread` INTERROGE (`hasOwnReaction`).
+     *
+     * Elle suit donc `rienARetirer`, au lieu de rendre une ligne dans tous les
+     * cas : « rien à retirer » est exactement « ce lecteur n'a pas de réaction
+     * sur ce commentaire », et un double qui rend une ligne quand même décrit
+     * un monde où la porte doit ADMETTRE. C'est ce qu'il faisait, et les cinq
+     * témoins de refus de ce fichier tombaient en annonçant un `success: true`
+     * — non parce que la garde avait disparu, mais parce que le harnais ne
+     * modélisait pas le fait qu'elle lit.
      */
-    commentReaction: { findFirst: jest.fn(async () => ({ id: 'reaction-de-l-acteur' })) },
+    commentReaction: { findFirst: jest.fn(async () => (rienARetirer ? null : { id: 'reaction-de-l-acteur' })) },
     post: { findUnique: jest.fn(async () => ({ type: 'POST', author: { displayName: 'A', username: 'a' } })) },
   } as unknown as PrismaClient;
 }
@@ -113,10 +118,10 @@ const fauxIo = () => {
 
 type Geste = 'add' | 'remove';
 
-async function reagir(blocage: Blocage, geste: Geste) {
+async function reagir(blocage: Blocage, geste: Geste, options: { rienARetirer?: boolean } = {}) {
   const service = {
     addReaction: jest.fn(async () => ({ id: 'r-1', emoji: '👍' })),
-    removeReaction: jest.fn(async () => true),
+    removeReaction: jest.fn(async () => options.rienARetirer !== true),
     getCommentReactions: jest.fn(async () => []),
     createUpdateEvent: jest.fn(async () => ({
       commentId: COMMENT_ID,
@@ -129,7 +134,7 @@ async function reagir(blocage: Blocage, geste: Geste) {
   };
   const handler = new CommentReactionHandler({
     io: fauxIo(),
-    prisma: fauxPrisma(blocage),
+    prisma: fauxPrisma(blocage, options.rienARetirer === true),
     notificationService: { createCommentReactionNotification: jest.fn(async () => undefined) } as any,
     commentReactionService: service as any,
     connectedUsers: new Map([[ACTEUR, { id: ACTEUR, socketId: 's-1', isAnonymous: false, language: 'fr' } as any]]),
@@ -177,5 +182,54 @@ describe('#20721 — réagir à un commentaire lit les DEUX auteurs du fil', () 
     const { service, ack } = await reagir(blocage, 'remove');
     expect(ack).toMatchObject({ success: true });
     expect(service.removeReaction).toHaveBeenCalled();
+  });
+});
+
+/**
+ * **#21496 — L'EXEMPTION DU RETRAIT N'EST PAS UNE EXEMPTION D'ORACLE.**
+ *
+ * Le retrait est permis parce qu'il DÉFAIT quelque chose. Quand il n'y a RIEN à
+ * défaire, il ne défait rien — et ses deux accusés distinguaient alors deux
+ * mondes que #20205 et #20216 ont posés comme devant être indiscernables :
+ *
+ *     fil absent ou hors audience  → { success: false, error: 'Comment not found' }
+ *     rien à retirer               → { success: true }
+ *
+ * Un lecteur séparé qui tient un `commentId` y lisait donc **1 bit par
+ * requête** : « ce commentaire existe et vit sur un post qui m'est ouvert ».
+ * Pas une énumération d'ObjectId — une CONFIRMATION et une SURVEILLANCE d'un
+ * identifiant détenu : existe-t-il encore ? vient-il d'être supprimé ?
+ *
+ * > La décision du porteur dit « retirer SA réaction reste permis ». Elle ne dit
+ * > pas « répondre à qui n'a rien posé reste permis ». La garde se pose donc sur
+ * > la seule branche où il n'y a rien à enfermer, et la décision reste intacte :
+ * > ces témoins le vérifient côte à côte, dans le même fichier, parce que c'est
+ * > leur ÉCART qui porte la règle.
+ */
+describe('#21496 — « rien à retirer » et « introuvable » sont indiscernables pour un lecteur séparé', () => {
+  beforeEach(() => {
+    resetSeparationCacheForTests();
+  });
+
+  it.each(SEPARATIONS)('refuse comme un commentaire ABSENT quand il n’y a rien à retirer : %s', async (blocage) => {
+    const { ack } = await reagir(blocage, 'remove', { rienARetirer: true });
+    expect(ack).toEqual({ success: false, error: 'Comment not found' });
+  });
+
+  /**
+   * Contrôle POSITIF, et il porte la décision du porteur : une réaction
+   * RÉELLEMENT posée se retire, blocage ou non. Sans lui, une garde posée trop
+   * haut passerait les témoins ci-dessus en enfermant la réaction.
+   */
+  it.each(SEPARATIONS.filter((b) => b !== 'panne'))('retire la réaction RÉELLEMENT posée : %s', async (blocage) => {
+    const { service, ack } = await reagir(blocage, 'remove');
+    expect(ack).toMatchObject({ success: true });
+    expect(service.removeReaction).toHaveBeenCalled();
+  });
+
+  /** Sans blocage, « rien à retirer » garde son accusé idempotent — c'est son seul lecteur légitime. */
+  it('sans blocage, « rien à retirer » reste un succès idempotent', async () => {
+    const { ack } = await reagir('aucun', 'remove', { rienARetirer: true });
+    expect(ack).toEqual({ success: true });
   });
 });

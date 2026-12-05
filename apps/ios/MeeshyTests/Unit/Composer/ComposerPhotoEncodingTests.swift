@@ -72,7 +72,7 @@ final class ComposerPhotoEncodingTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let camera = AppSourceGuard.stripComments(try String(contentsOf: racine.appendingPathComponent(
             "Meeshy/Features/Main/Components/CameraModel+PhotoCapture.swift"), encoding: .utf8))
-        XCTAssertTrue(camera.contains("PhotoLibraryManager.shared.saveImageFile(data"),
+        XCTAssertTrue(camera.contains("PhotoLibraryManager.shared.saveImageFile(original"),
                       "le brut part octets tels quels : saveImage(_ data:) repasse par UIImage et perd l'EXIF")
     }
 
