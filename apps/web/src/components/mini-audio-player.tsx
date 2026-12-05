@@ -143,7 +143,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
     presentation.track === 'progress'
       ? { kind: 'remaining', node: <AudioRemainingCounter media={element} isPlaying={isPlaying} restingSeconds={totalSeconds} restingFraction={0} data={TIME_DATA} className="truncate text-caption opacity-70" /> }
       : presentation.track === 'spectrum'
-        ? { kind: 'spectrum', position, spectrum: <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying} restLevel={spectrumRestLevel({ samples: waves, fraction: progress })} bar={MINI_BAR} data={SPECTRUM_DATA} /> }
+        ? { kind: 'spectrum', position, spectrum: <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: progress })} bar={MINI_BAR} data={SPECTRUM_DATA} /> }
         : { kind: 'elapsed', position };
 
   const close = (): void => {
@@ -230,6 +230,7 @@ const SPECTRUM_DATA = { 'data-mini-audio-spectrum': '' } as const;
 const MINI_BAR = { width: 2.5, gap: 2 } as const;
 
 function leavingTime(presentation: AudioPresentation, heard: LastHeard): NowPlayingTime {
+  if (presentation.track === 'spectrum') return { kind: 'spectrum', position: heard.position, spectrum: null };
   if (presentation.track !== 'progress') return { kind: 'elapsed', position: heard.position };
   return { kind: 'remaining', node: <span data-mini-audio-time className="truncate text-caption tabular-nums opacity-70">{formatAudioRemaining({ total: heard.duration, position: heard.position })}</span> };
 }
@@ -276,7 +277,7 @@ function NowPlaying({ title, time }: { readonly title: string; readonly time: No
       ) : time.kind === 'spectrum' ? (
         <span className="flex min-w-0 items-center gap-2">
           <ElapsedTime position={time.position} />
-          <span className="block h-4 w-12 shrink-0 opacity-80">{time.spectrum}</span>
+          <span data-mini-audio-spectrum-slot="" className="block h-4 w-12 shrink-0 opacity-80">{time.spectrum}</span>
         </span>
       ) : (
         <ElapsedTime position={time.position} />

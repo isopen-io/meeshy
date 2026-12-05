@@ -235,4 +235,16 @@ describe('MiniAudioPlayer — la forme suit le type de son (#21693)', () => {
     const leaving = container.querySelector('[data-mini-audio-leaving] [data-mini-audio-time]');
     expect(leaving?.textContent?.startsWith('\u2212')).toBe(true);
   });
+
+  test('la barre qui part garde la case du spectre d’un talkie, vide : la ligne ne se recompose pas', async () => {
+    const talkie = { ...voice, audioKind: 'talkie' } as Attachment;
+    mount(<MiniAudioPlayerHost />);
+    act(() => carryAudio(carried({ attachment: talkie, conversationId: null })));
+    await act(async () => {});
+    act(() => container.querySelector<HTMLButtonElement>('[data-mini-audio-close]')?.click());
+    await act(async () => {});
+    const slot = container.querySelector('[data-mini-audio-leaving] [data-mini-audio-spectrum-slot]');
+    expect(slot?.className).toContain('h-4 w-12');
+    expect(slot?.querySelector('canvas')).toBeNull();
+  });
 });

@@ -338,7 +338,7 @@ export default function ViewerAudioPage({
             {presentation.track === 'progress' ? (
               <MeeshyAudioCapsule media={audioElement} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={totalSeconds} height={12} trackTint="var(--color-on-media)" />
             ) : presentation.track === 'spectrum' ? (
-              <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying} restLevel={spectrumRestLevel({ samples: waves, fraction })} data={{ 'data-viewer-audio-spectrum': '' }} />
+              <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction })} data={{ 'data-viewer-audio-spectrum': '' }} />
             ) : (
               waves.map((height, index) => (
                 <span

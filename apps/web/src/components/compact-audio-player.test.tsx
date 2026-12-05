@@ -207,4 +207,44 @@ describe('CompactAudioPlayer — la forme suit le type de son (#21693)', () => {
     expect(container.querySelector('[data-compact-audio-wave] canvas[data-compact-audio-spectrum]')).not.toBeNull();
     expect(container.querySelector('[data-compact-audio-wave] .kit-wave-counter')).not.toBeNull();
   });
+
+  test('un son envoyé porte son titre et son nom au-dessus de la rangée', async () => {
+    const { container } = await player({ label: 'cours.mp3', presentation: audioPresentationOf({ audioKind: 'file', originalName: 'cours.mp3' }) });
+    expect(container.querySelector('[data-compact-audio] [data-voice-kind="file"] [data-voice-filename]')?.textContent).toContain('cours.mp3');
+  });
+
+  test('un talkie porte son en-tête ; sans nature, aucun titre', async () => {
+    const talkie = await player({ presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    expect(talkie.container.querySelector('[data-voice-kind="talkie"]')).not.toBeNull();
+    const bare = await player();
+    expect(bare.container.querySelector('[data-voice-kind]')).toBeNull();
+  });
+
+  test('l’enveloppe reste le groupe nommé qui porte la rangée', async () => {
+    const { container } = await player({ presentation: audioPresentationOf({ audioKind: 'file', originalName: 'cours.mp3' }) });
+    const group = container.querySelector('[data-compact-audio]');
+    expect(group?.getAttribute('role')).toBe('group');
+    expect(group?.querySelector('[data-compact-audio-wave]')).not.toBeNull();
+  });
+
+  test('en lecture mais en tampon, le spectre reste posé ; il s’anime dès que le son arrive', async () => {
+    const { container, audio } = await player({ durationSeconds: 75, presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    const state = (): string | null | undefined => container.querySelector('[data-compact-audio-spectrum]')?.getAttribute('data-spectrum');
+    await act(async () => {
+      audio.play();
+      audio.dispatchEvent(new Event('waiting'));
+    });
+    expect(state()).toBe('rest');
+    await act(async () => {
+      audio.dispatchEvent(new Event('playing'));
+    });
+    expect(state()).toBe('live');
+  });
+
+  test('sur le spectre, le temps à contour se range au bout de la piste ; sur l’onde, il reste au centre', async () => {
+    const talkie = await player({ presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    expect(talkie.container.querySelector('.kit-wave-counter')?.className).toContain('kit-wave-counter--end');
+    const bare = await player();
+    expect(bare.container.querySelector('.kit-wave-counter')?.className).not.toContain('kit-wave-counter--end');
+  });
 });

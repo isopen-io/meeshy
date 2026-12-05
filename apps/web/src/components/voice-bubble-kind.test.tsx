@@ -84,6 +84,16 @@ describe('un audio dit ce qu’il est avant qu’on l’écoute (#21179)', () =>
     expect(markup).toMatch(/kit-wave-counter[^>]*data-voice-time[^>]*>1:15</);
   });
 
+  test('sur le spectre, le temps à contour se range au bout de la piste, hors des barres du centre ; l’onde le garde centré', () => {
+    expect(html(audio({ audioKind: 'talkie', duration: 75_000 }))).toMatch(/class="kit-wave-counter kit-wave-counter--end"[^>]*data-voice-time/);
+    expect(html(audio({ audioKind: 'voice', duration: 75_000 }))).not.toContain('kit-wave-counter--end');
+  });
+
+  test('un nom long garde sa fin et son extension : seule sa tête se coupe sur une bulle étroite', () => {
+    const markup = html(audio({ audioKind: 'file', originalName: 'enregistrement-conference-annuelle-2026.mp3' }));
+    expect(markup).toMatch(/data-voice-filename[^>]*>[\s\S]*class="min-w-0 truncate"[\s\S]*data-voice-filename-tail=""[^>]*class="shrink-0"[^>]*>[^<]*\.mp3</);
+  });
+
   test('un fichier de deux heures dit sa durée en heures', () => {
     expect(html(audio({ audioKind: 'file', originalName: 'reunion.m4a', duration: 6_728_000 }))).toContain('1:52:08');
   });

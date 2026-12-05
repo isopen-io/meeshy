@@ -166,6 +166,13 @@
   [dir='rtl'] .kit-wave-counter {
     transform: translate(50%, -50%);
   }
+
+  .kit-wave-counter--end,
+  [dir='rtl'] .kit-wave-counter--end {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    transform: translateY(-50%);
+  }
 }
 
 @keyframes kit-play-ring-pop {

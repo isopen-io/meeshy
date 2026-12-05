@@ -413,7 +413,7 @@ function VoiceAttachment({
           {presentation.track === 'progress' ? (
             <MeeshyAudioCapsule media={playingElement} isPlaying={isPlaying} progress={progress} restingFraction={restingFraction} fallbackDuration={seconds} height={12} />
           ) : presentation.track === 'spectrum' ? (
-            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying} restLevel={spectrumRestLevel({ samples: waves, fraction: restingFraction })} data={{ 'data-voice-spectrum': '' }} />
+            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: restingFraction })} data={{ 'data-voice-spectrum': '' }} />
           ) : (
             waves.map((h, i) => (
               <span
@@ -428,7 +428,14 @@ function VoiceAttachment({
             ))
           )}
           {presentation.track === 'progress' ? null : (
-            <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
+            <AudioWaveCounter
+              media={playingElement}
+              isPlaying={isPlaying}
+              restingSeconds={seconds}
+              seconds={position}
+              data={VOICE_TIME_DATA}
+              {...(presentation.track === 'spectrum' ? { className: 'kit-wave-counter--end' } : {})}
+            />
           )}
         </span>
         {presentation.track === 'progress' ? (

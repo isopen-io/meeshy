@@ -36,6 +36,20 @@ const HEADING_GLYPH = {
   voicemail: LENS_PREVIEW_GLYPHS.voicemail,
 } as const satisfies Record<AudioHeading, unknown>;
 
+const TAIL_LENGTH = 8;
+
+function MiddleCutName({ name, originalName }: { readonly name: string; readonly originalName: string }) {
+  const head = name.slice(0, Math.max(name.length - TAIL_LENGTH, 0));
+  return (
+    <span data-voice-filename title={originalName.trim()} className="flex min-w-0">
+      {head === '' ? null : <span className="min-w-0 truncate">{head}</span>}
+      <span data-voice-filename-tail="" className="shrink-0">
+        {name.slice(head.length)}
+      </span>
+    </span>
+  );
+}
+
 function HeadingGlyph({ heading }: { readonly heading: AudioHeading }) {
   return <GlyphSvg glyph={HEADING_GLYPH[heading]} size={13} />;
 }
@@ -57,11 +71,7 @@ export function VoiceKindHeading({
         <HeadingGlyph heading={heading} />
       </span>
       <span className="shrink-0 font-semibold opacity-70">{translate(language, HEADING_TITLE[heading])}</span>
-      {fileName === null ? null : (
-        <span data-voice-filename title={originalName.trim()} className="min-w-0 truncate">
-          {fileName}
-        </span>
-      )}
+      {fileName === null ? null : <MiddleCutName name={fileName} originalName={originalName} />}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing, type MeeshyAudioPlayRingSurface } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
+import { VoiceKindHeading } from './voice-bubble-parts';
 
 const WAVE_BARS = 32;
 const KEY_STEP_SECONDS = 5;
@@ -93,58 +94,70 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
       data-compact-audio=""
       role="group"
       aria-label={label}
-      className={`flex w-full min-w-0 items-end gap-2.5${className === undefined ? '' : ` ${className}`}`}
+      className={`flex w-full min-w-0 flex-col gap-1${className === undefined ? '' : ` ${className}`}`}
       style={tint === undefined ? undefined : { color: tint }}
       {...data}
     >
-      <audio ref={bind} src={src} preload={preload} autoPlay={autoPlay} className="hidden" {...audioData} />
-      <MeeshyAudioPlayRing
-        media={element}
-        isPlaying={isPlaying}
-        progress={progress}
-        fallbackDuration={durationSeconds}
-        phase={failed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
-        toggleLabel={translate(language, failed ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
-        progressLabel={translate(language, 'media.audio.position')}
-        onToggle={toggle}
-        {...(tint === undefined ? {} : { tint })}
-        {...(surface === undefined ? {} : { surface })}
-        {...(onExpand === undefined ? {} : { onExpand: expand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}
-      />
-      <span
-        role="slider"
-        tabIndex={0}
-        data-compact-audio-wave=""
-        aria-label={translate(language, 'media.audio.position')}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(1, Math.round(total))}
-        aria-valuenow={Math.round(element?.currentTime ?? position)}
-        aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(total)}`}
-        className="relative flex min-w-0 flex-1 cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ height: DIAL, touchAction: 'pan-y' }}
-        onPointerDown={(event) => {
-          event.stopPropagation();
-          event.currentTarget.setPointerCapture?.(event.pointerId);
-          seekAt(event);
-        }}
-        onPointerMove={(event) => {
-          if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) seekAt(event);
-        }}
-        onKeyDown={onKeyDown}
-      >
-        {isFile ? (
-          <MeeshyAudioCapsule media={element} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={durationSeconds} height={10} {...(tint === undefined ? {} : { tint })} />
-        ) : presentation.track === 'spectrum' ? (
-          <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying} restLevel={spectrumRestLevel({ samples: waves, fraction: progress })} data={{ 'data-compact-audio-spectrum': '' }} />
-        ) : (
-          waves.map((height, index) => (
-            <span key={index} className="flex-1 rounded-full" style={{ height: `${Math.max(12, height * 2.6)}%`, backgroundColor: 'currentColor', opacity: index / waves.length < progress ? 1 : 0.4 }} />
-          ))
-        )}
-        {isFile ? null : <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} {...(counterStroke === undefined ? {} : { stroke: counterStroke })} />}
-      </span>
-      {isFile ? <AudioRemainingCounter media={element} isPlaying={isPlaying} restingSeconds={total} restingFraction={0} className="flex h-11 items-center" /> : null}
-      {showsSpeed ? <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
+      {presentation.heading === null ? null : <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={label} language={language} />}
+      <div className="flex w-full min-w-0 items-end gap-2.5">
+        <audio ref={bind} src={src} preload={preload} autoPlay={autoPlay} className="hidden" {...audioData} />
+        <MeeshyAudioPlayRing
+          media={element}
+          isPlaying={isPlaying}
+          progress={progress}
+          fallbackDuration={durationSeconds}
+          phase={failed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+          toggleLabel={translate(language, failed ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+          progressLabel={translate(language, 'media.audio.position')}
+          onToggle={toggle}
+          {...(tint === undefined ? {} : { tint })}
+          {...(surface === undefined ? {} : { surface })}
+          {...(onExpand === undefined ? {} : { onExpand: expand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}
+        />
+        <span
+          role="slider"
+          tabIndex={0}
+          data-compact-audio-wave=""
+          aria-label={translate(language, 'media.audio.position')}
+          aria-valuemin={0}
+          aria-valuemax={Math.max(1, Math.round(total))}
+          aria-valuenow={Math.round(element?.currentTime ?? position)}
+          aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(total)}`}
+          className="relative flex min-w-0 flex-1 cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ height: DIAL, touchAction: 'pan-y' }}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            seekAt(event);
+          }}
+          onPointerMove={(event) => {
+            if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) seekAt(event);
+          }}
+          onKeyDown={onKeyDown}
+        >
+          {isFile ? (
+            <MeeshyAudioCapsule media={element} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={durationSeconds} height={10} {...(tint === undefined ? {} : { tint })} />
+          ) : presentation.track === 'spectrum' ? (
+            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: progress })} data={{ 'data-compact-audio-spectrum': '' }} />
+          ) : (
+            waves.map((height, index) => (
+              <span key={index} className="flex-1 rounded-full" style={{ height: `${Math.max(12, height * 2.6)}%`, backgroundColor: 'currentColor', opacity: index / waves.length < progress ? 1 : 0.4 }} />
+            ))
+          )}
+          {isFile ? null : (
+            <AudioWaveCounter
+              media={element}
+              isPlaying={isPlaying}
+              restingSeconds={total}
+              seconds={position}
+              {...(presentation.track === 'spectrum' ? { className: 'kit-wave-counter--end' } : {})}
+              {...(counterStroke === undefined ? {} : { stroke: counterStroke })}
+            />
+          )}
+        </span>
+        {isFile ? <AudioRemainingCounter media={element} isPlaying={isPlaying} restingSeconds={total} restingFraction={0} className="flex h-11 items-center" /> : null}
+        {showsSpeed ? <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
+      </div>
     </div>
   );
 }

@@ -138,5 +138,5 @@ export const MeeshyTalkieSpectrum = memo(function MeeshyTalkieSpectrum({ reading
     };
   }, [reading, playing, rest, bar]);
 
-  return <canvas ref={canvasRef} aria-hidden="true" className={className === undefined ? 'block size-full' : `block size-full ${className}`} {...data} />;
+  return <canvas ref={canvasRef} aria-hidden="true" data-spectrum={playing ? 'live' : 'rest'} className={className === undefined ? 'block size-full' : `block size-full ${className}`} {...data} />;
 });
