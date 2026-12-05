@@ -3,7 +3,6 @@ import { useStore } from 'zustand/react';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
-import { Glyph } from '@/components/glyph';
 import { PrismPastille } from '@/components/message-blocks';
 import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
@@ -41,6 +40,7 @@ import { ProgressBars, StoryMediaLayer } from './story-parts';
 import { useStoryCommentSettings } from './story-comment-settings';
 import { useStoryActs } from './story-acts';
 import { useStoryRemoval } from './story-removal';
+import { StoryUnavailable } from './story-unavailable';
 import { useStoryScrub } from './use-story-scrub';
 import {
   currentStoryAt,
@@ -80,7 +80,7 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
-import { Link, href, navigate } from '@/routes/route-table';
+import { href, navigate } from '@/routes/route-table';
 
 /** L'hôte des scènes v3 (#6899) — chargé À LA DEMANDE, motif D-54 : une story
  * v1 ne paie ni ses lois (image seule, bandes, son de fond), ni le moteur. */
@@ -756,31 +756,7 @@ export default function StoryScreen() {
       ) : refusalView === 'notice' ? (
         <RefusedContentNotice language={interfaceLanguage} onBack={closeViewer} />
       ) : notFound ? (
-        <div role="alert" className="grid flex-1 content-center justify-items-center gap-4 px-8 text-center">
-          <Glyph name="warningCircle" size={38} style={{ color: 'var(--color-on-media-3)' }} />
-          <p className="text-title font-bold">{translate(interfaceLanguage, online ? 'story.viewer.notFound' : 'common.offline')}</p>
-          <p className="text-body" style={{ color: 'var(--color-on-media-3)' }}>
-            {translate(interfaceLanguage, online ? 'story.viewer.error.body' : 'story.viewer.offline.body')}
-          </p>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => void (visitor ? fallback.refetch() : feed.refetch())}
-              className="rounded-full px-5 py-2 text-body font-semibold"
-              style={{ background: 'var(--color-on-media)', color: 'var(--color-media-backdrop)', minHeight: 44 }}
-            >
-              {translate(interfaceLanguage, 'common.retry')}
-            </button>
-            <Link
-              to="list"
-              replace
-              className="grid place-items-center rounded-full px-5 text-body font-semibold"
-              style={{ border: '1px solid var(--color-media-hairline)', minHeight: 44 }}
-            >
-              {translate(interfaceLanguage, 'common.close')}
-            </Link>
-          </div>
-        </div>
+        <StoryUnavailable language={interfaceLanguage} online={online} onRetry={() => void (visitor ? fallback.refetch() : feed.refetch())} />
       ) : group !== undefined && identity !== null && currentStory !== undefined && playablePosition !== null && playablePosition !== 'close' ? (
         <div
           ref={sceneRef}
