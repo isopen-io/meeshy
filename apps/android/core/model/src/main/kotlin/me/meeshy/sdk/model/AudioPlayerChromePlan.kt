@@ -28,11 +28,6 @@ public data class AudioPlayerChromePlan(
     val showsCardBackground: Boolean,
     val showsRightChips: Boolean,
     val showsLanguageStrip: Boolean,
-    /**
-     * Toujours faux depuis la directive porteur du 2026-12-05 (#21856) : une transcription existante n'offre plus
-     * « Retranscrire », en mode bulle comme en mode script ; seul « Transcrire » reste, quand aucune n'existe.
-     */
-    val showsRetranscribe: Boolean,
     val showsTranscribeCta: Boolean,
     val rendersFlatTranscription: Boolean,
     /** `null` = whole transcription (elected posture and card). */
@@ -61,7 +56,6 @@ public data class AudioPlayerChromePlan(
                 showsCardBackground = true,
                 showsRightChips = true,
                 showsLanguageStrip = true,
-                showsRetranscribe = false,
                 showsTranscribeCta = true,
                 rendersFlatTranscription = false,
                 flatTranscriptionLineLimit = null,
@@ -71,7 +65,6 @@ public data class AudioPlayerChromePlan(
                 showsCardBackground = false,
                 showsRightChips = false,
                 showsLanguageStrip = false,
-                showsRetranscribe = false,
                 showsTranscribeCta = false,
                 rendersFlatTranscription = true,
                 flatTranscriptionLineLimit = 2,
@@ -81,7 +74,6 @@ public data class AudioPlayerChromePlan(
                 showsCardBackground = false,
                 showsRightChips = true,
                 showsLanguageStrip = true,
-                showsRetranscribe = false,
                 showsTranscribeCta = true,
                 rendersFlatTranscription = true,
                 flatTranscriptionLineLimit = null,

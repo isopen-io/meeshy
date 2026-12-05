@@ -16,8 +16,11 @@ enum class AudioPresentation {
     VOICEMAIL,
     ;
 
-    /** Le talkie et la messagerie disent ce qu'ils sont en tête ; le fichier porte son titre dans sa capsule (#21701). */
-    val hasHeader: Boolean get() = this == TALKIE || this == VOICEMAIL
+    /**
+     * Le talkie, la messagerie et le fichier disent ce qu'ils sont en tête ; le fichier y ajoute son nom (iOS
+     * `AudioKindPresentation.Heading.file`, #21856). Le vocal reste nu.
+     */
+    val hasHeader: Boolean get() = this != VOICE
 
     /**
      * La note talkie n'affiche que son décompte, son pourcentage et sa durée totale (directive porteur du 2026-12-05,

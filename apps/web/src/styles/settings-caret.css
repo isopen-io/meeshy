@@ -6,3 +6,16 @@
 .settings-caret[data-open] {
   transform: rotate(90deg);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-more-revealed] > dt,
+  [data-more-revealed] > dd {
+    animation: settings-more-in var(--motion-morph-duration) var(--motion-morph) both;
+  }
+}
+
+@keyframes settings-more-in {
+  from {
+    opacity: 0;
+  }
+}

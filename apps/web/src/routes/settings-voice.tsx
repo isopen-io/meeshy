@@ -15,7 +15,8 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { PANEL_PARAM, VOICE_PANEL } from '@/lib/settings/panels';
 import { Link } from '@/routes/route-table';
 import { loadVoletsPanel } from '@/routes/settings-panel-modules';
-import { Chevron, ROW_CLASS, ROW_STYLE, RowText, SettingsRowsSkeleton } from '@/routes/settings-row-parts';
+import { impact } from '@/lib/view/haptics';
+import { Chevron, ROW_LINK, RowText, SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 
 /**
  * **RÉGLAGES › VOIX** (#16419) — miroir des sections Transcription et Profil
@@ -99,7 +100,7 @@ export function VoiceSectionView({
   if (!useVoiceRightsCatalog(language)) return null;
   const rights = view.kind === 'ready' ? effectiveVoiceRights(view.granted) : null;
   return (
-    <GroupedSection id="settings-voice" title={t(language, 'voiceRights.title').toLocaleUpperCase(language)} icon={<Glyph name="microphone" size={12} />}>
+    <GroupedSection id="settings-voice" untitled title={t(language, 'voiceRights.title')} icon={<Glyph name="microphone" size={12} />}>
       <p className="px-3.5 pt-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
         {t(language, 'voiceRights.intro')}
       </p>
@@ -113,7 +114,10 @@ export function VoiceSectionView({
           <button
             type="button"
             data-voice-retry
-            onClick={onRetry}
+            onClick={() => {
+              impact('light');
+              onRetry();
+            }}
             className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
             style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
           >
@@ -161,11 +165,14 @@ export function VoiceEntrySection({ language }: { readonly language: InterfaceLa
   const title = t(language, 'voiceRights.title');
   return (
     <GroupedSection id="settings-voice-entry" title={title.toLocaleUpperCase(language)} icon={<Glyph name="microphone" size={12} />}>
-      <Link to="settings" search={{ [PANEL_PARAM]: VOICE_PANEL }} data-settings-voice onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+      <p className="px-3.5 pt-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
+        {t(language, 'voiceRights.orientation')}
+      </p>
+      <Link to="settings" search={{ [PANEL_PARAM]: VOICE_PANEL }} data-settings-voice onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-300)">
           <Glyph name="microphone" size={15} />
         </RowIcon>
-        <RowText label={title} />
+        <RowText label={t(language, 'voiceRights.manage')} />
         <Chevron />
       </Link>
     </GroupedSection>
