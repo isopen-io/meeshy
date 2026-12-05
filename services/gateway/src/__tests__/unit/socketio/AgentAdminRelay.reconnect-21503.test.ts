@@ -119,4 +119,21 @@ describeWithRedisServer('AgentAdminRelay — reconnexion après une coupure Redi
     expect(relayed()).toBeGreaterThanOrEqual(2);
     expect(warningsDuringOutage).toBeLessThanOrEqual(2);
   }, 60000);
+
+  it('s’abonne dès que Redis arrive quand il manquait au démarrage de la passerelle', async () => {
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const url = `redis://127.0.0.1:${port}`;
+    process.env.REDIS_URL = url;
+    const { io, emitted } = recordingIo();
+    const relayed = () => emitted.filter((e) => e.room === ROOMS.adminAgent() && e.event === SERVER_EVENTS.AGENT_ADMIN_EVENT).length;
+
+    const relay = new AgentAdminRelay(io);
+    relays.push(relay);
+    await relay.start().catch(() => undefined);
+    await sleep(1500);
+    startRedis(port);
+
+    await publishUntilRelayed(url, relayed, 0);
+    expect(relayed()).toBeGreaterThanOrEqual(1);
+  }, 60000);
 });

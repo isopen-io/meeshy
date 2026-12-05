@@ -2927,3 +2927,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   disjoncteur, verrous et consommateurs de `setnx`, 5 571/5 571 ; `tsc` passerelle 0 ; dette `any` 481/481 ; cliquet
   des tests jamais chargés vert.
 - Prochain lot : l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351), sinon #21503.
+
+## 2026-12-05 — réveil de 03 h 13 UTC : le relais d'administration de l'agent se reconnecte de lui-même à Redis (#21503)
+
+- Reprise : aucune PR de la routine ouverte (#21671 fusionnée). #19682 attend toujours la décision du porteur, #18351
+  aussi : lot pris, #21503, qu'aucune branche n'écrivait.
+- Lot : `AgentAdminRelay` reprend `redisReconnectDelay` (`CacheStore.ts`) au lieu de `times > 5 ? null : 2000` : il
+  n'abandonne plus après ~10 s de coupure. Redis absent au démarrage, l'abonnement part au premier `ready` au lieu de
+  ne jamais partir ; ensuite `autoResubscribe` d'ioredis le rejoue. Les erreurs de connexion ne journalisent plus une
+  ligne par tentative (un avertissement à la 4e) : `isRedisConnectionError`, site unique partagé avec `CacheStore`.
+- Témoins sur un vrai `redis-server` (`AgentAdminRelay.reconnect-21503.test.ts`) : coupure de 14 s puis retour sur le
+  même port, événement publié après le retour relayé vers `admin:agent` (rouge sur le code d'avant) ; Redis absent au
+  démarrage puis lancé, événement relayé (rouge sur le premier jet).
+- Gates : 24 suites CacheStore, relais, Redis, séparation du cache et gestionnaire Socket.IO, 649/649 ; `tsc`
+  passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration : pas d'audit adversarial.
+- Prochain lot : #21670 (limiteurs pris en mémoire), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
