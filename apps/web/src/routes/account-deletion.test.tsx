@@ -201,7 +201,9 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
     const script = scripted();
     const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
 
-    expect(host.querySelector('h1')?.textContent).toBe('Supprimer votre compte');
+    expect(host.querySelector('[data-link-result] h2')?.textContent).toBe('Supprimer votre compte');
+    expect(host.querySelector('header h1')?.textContent).toBe('Supprimer le compte');
+    expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
     expect(buttonNamed(host, 'Demander la suppression')?.disabled).toBe(true);
 
     type(host, '#account-deletion-phrase', 'supprimer mon compte');
@@ -213,7 +215,8 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
 
     await submit(host);
     expect(script.requested).toEqual(['hunter2']);
-    expect(host.querySelector('h1')?.textContent).toBe('Un e-mail de confirmation vous a été envoyé');
+    expect(host.querySelector('[data-link-result] h2')?.textContent).toBe('Un e-mail de confirmation vous a été envoyé');
+    expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
   });
 
   test('un mot de passe faux se dit sous le formulaire, qui reste', async () => {

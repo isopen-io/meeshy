@@ -3,7 +3,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
 import { Avatar } from '@/components/avatar';
-import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
+import { SettingsHeaderBar } from '@/routes/settings-header-bar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { InfoHintScope, type InfoHint } from '@/components/info-hint';
@@ -52,7 +52,7 @@ import { impact } from '@/lib/view/haptics';
  * huit bascules chacune, l'accueil n'en porte que la rangée.
  */
 
-export const SETTINGS_HEADER_HEIGHT = 64;
+export { SETTINGS_HEADER_HEIGHT, SettingsHeaderBar } from '@/routes/settings-header-bar';
 
 /** Le volet Sécurité des réglages (#6720) — `/settings?volet=securite`. */
 export const SECURITY_PANEL_PARAM = 'volet';
@@ -63,35 +63,6 @@ export { E2EE_DEVICES_PANEL } from '@/lib/settings/panels';
 export const PACKS_PANEL = 'packs';
 /** Le volet des licences (#14628) — `/settings?volet=licences`, chargé à la demande. */
 export const LICENCES_PANEL = 'licences';
-
-export function SettingsHeaderBar({
-  language,
-  back = 'list',
-  title,
-}: {
-  readonly language: InterfaceLanguage;
-  /** Un volet ramène aux réglages ; l'accueil, aux conversations. */
-  readonly back?: 'list' | 'settings';
-  readonly title?: string;
-}) {
-  return (
-    <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: SETTINGS_HEADER_HEIGHT }}>
-      <Link
-        to={back}
-        aria-label={translate(language, 'pending.back')}
-        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <ChromeActionDisc>
-          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
-        </ChromeActionDisc>
-      </Link>
-      <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: SECTION_INK }}>
-        {title ?? translate(language, 'settings.title')}
-      </h1>
-    </header>
-  );
-}
 
 export type SettingsUser = { readonly username: string; readonly displayName: string | null; readonly avatar: string | null };
 

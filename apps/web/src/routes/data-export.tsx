@@ -12,7 +12,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { useOnline } from '@/lib/net/online';
 import { success, warning } from '@/lib/view/haptics';
 
-import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SETTINGS_EXIT, SignedOutPage } from './link-page-parts';
+import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SETTINGS_EXIT, SettingsLinkFrame, SignedOutPage } from './link-page-parts';
 
 /**
  * **`/settings/data-export` — EXPORTER SES DONNÉES** (#6725). À la
@@ -60,17 +60,22 @@ type ExportState =
   | { readonly phase: 'ready'; readonly file: ExportFile; readonly undelivered: boolean }
   | { readonly phase: 'failed'; readonly failure: ReachFailure };
 
-export function DataExportPage({
-  signedIn,
-  online,
-  language,
-  deps,
-}: {
+type DataExportPageProps = {
   readonly signedIn: boolean;
   readonly online: boolean;
   readonly language: InterfaceLanguage;
   readonly deps: DataExportPageDeps;
-}) {
+};
+
+export function DataExportPage(props: DataExportPageProps) {
+  return (
+    <SettingsLinkFrame language={props.language} title={translate(props.language, 'settings.export_data')}>
+      <DataExportStates {...props} />
+    </SettingsLinkFrame>
+  );
+}
+
+function DataExportStates({ signedIn, online, language, deps }: DataExportPageProps) {
   const [state, setState] = useState<ExportState>({ phase: 'idle' });
 
   if (!signedIn) return <SignedOutPage language={language} />;
@@ -120,14 +125,7 @@ export function DataExportPage({
         glyph="check"
         tone="success"
         title={translate(language, 'dataExport.done.title')}
-      >
-        <ActionButton disabled={!online} onClick={() => void runExport()}>
-          {translate(language, 'dataExport.action.start')}
-        </ActionButton>
-        <ActionLink to="settings" tone="secondary">
-          {translate(language, 'linkPage.settings')}
-        </ActionLink>
-      </LinkPage>
+      />
     );
   }
 

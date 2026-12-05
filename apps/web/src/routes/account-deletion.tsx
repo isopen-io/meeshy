@@ -27,7 +27,7 @@ import { forgetEmailLinkSecret } from '@/lib/links/email-link-secret';
 import { useEmailLinkSearch } from '@/lib/links/email-link-search';
 
 import { DeletionGuidePage } from './account-deletion-guide';
-import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, REACH_FAILURE_LINE, type ActionTone } from './link-page-parts';
+import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, REACH_FAILURE_LINE, SettingsLinkFrame, type ActionTone } from './link-page-parts';
 import { PasswordInput } from '@/components/password-input';
 import { Glyph } from '@/components/glyph';
 
@@ -73,7 +73,13 @@ export function AccountDeletionPage({
   ...page
 }: PageProps & { readonly link: DeletionLink | null; readonly signedIn: boolean }) {
   if (link !== null) return <DeletionLinkPage link={link} {...page} />;
-  if (signedIn) return <DeletionRequestPage {...page} />;
+  if (signedIn) {
+    return (
+      <SettingsLinkFrame language={page.language} title={translate(page.language, 'settings.delete_account')}>
+        <DeletionRequestPage {...page} />
+      </SettingsLinkFrame>
+    );
+  }
   return <DeletionGuidePage language={page.language} />;
 }
 

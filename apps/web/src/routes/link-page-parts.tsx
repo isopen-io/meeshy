@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 
 import '@/styles/kit-motion.css';
 import '@/styles/link-page-motion.css';
@@ -11,6 +11,7 @@ import type { ReachFailure } from '@/lib/api/link-failure';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
+import { SettingsHeaderBar } from '@/routes/settings-header-bar';
 
 /**
  * **LES PIÈCES DES PAGES D'UN LIEN REÇU** (#6714, #6715) — `/l/:token`, son état
@@ -39,6 +40,44 @@ const TONE_INK: Readonly<Record<LinkPageTone, string>> = {
   success: 'var(--color-success)',
 };
 
+type LinkPageFrameValue = { readonly language: InterfaceLanguage; readonly title: string };
+
+const LinkPageFrame = createContext<LinkPageFrameValue | null>(null);
+
+export function SettingsLinkFrame({ language, title, children }: LinkPageFrameValue & { readonly children: ReactNode }) {
+  return <LinkPageFrame.Provider value={{ language, title }}>{children}</LinkPageFrame.Provider>;
+}
+
+function LinkPageContent({
+  glyph,
+  tone,
+  title,
+  body,
+  busy,
+  heading: Heading,
+}: {
+  readonly glyph: GlyphName;
+  readonly tone: LinkPageTone;
+  readonly title: string;
+  readonly body: ReactNode;
+  readonly busy: boolean;
+  readonly heading: 'h1' | 'h2';
+}) {
+  return (
+    <div key={`${tone}-${glyph}`} data-link-result data-tone={tone} className="link-result grid gap-6">
+      <span aria-hidden="true" className="mx-auto" style={{ color: TONE_INK[tone] }}>
+        <Glyph name={glyph} size={48} />
+      </span>
+      <div role="status" aria-busy={busy} className="grid gap-3">
+        <Heading className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+          {title}
+        </Heading>
+        {body}
+      </div>
+    </div>
+  );
+}
+
 export function LinkPage({
   glyph,
   tone,
@@ -54,21 +93,26 @@ export function LinkPage({
   readonly busy?: boolean;
   readonly children?: ReactNode;
 }) {
+  const frame = useContext(LinkPageFrame);
+  const actions = children === undefined ? null : <div className="grid gap-3">{children}</div>;
+  if (frame === null) {
+    return (
+      <AuthColumn className="justify-center gap-6 px-8 text-center">
+        <LinkPageContent glyph={glyph} tone={tone} title={title} body={body} busy={busy} heading="h1" />
+        {actions}
+      </AuthColumn>
+    );
+  }
   return (
-    <AuthColumn className="justify-center gap-6 px-8 text-center">
-      <div key={`${tone}-${glyph}`} data-link-result data-tone={tone} className="link-result grid gap-6">
-        <span aria-hidden="true" className="mx-auto" style={{ color: TONE_INK[tone] }}>
-          <Glyph name={glyph} size={48} />
-        </span>
-        <div role="status" aria-busy={busy} className="grid gap-3">
-          <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-            {title}
-          </h1>
-          {body}
+    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-link-page-framed>
+      <SettingsHeaderBar language={frame.language} back="settings" title={frame.title} />
+      <main id="contenu" className="flex flex-1 flex-col items-center overflow-y-auto px-8 pb-safe">
+        <div data-auth-column className="relative flex w-full max-w-sm flex-1 flex-col justify-center gap-6 pb-16 text-center">
+          <LinkPageContent glyph={glyph} tone={tone} title={title} body={body} busy={busy} heading="h2" />
+          {actions}
         </div>
-      </div>
-      {children === undefined ? null : <div className="grid gap-3">{children}</div>}
-    </AuthColumn>
+      </main>
+    </div>
   );
 }
 
@@ -171,6 +215,8 @@ export function ActionLink({
   readonly tone: ActionTone;
   readonly children: string;
 }) {
+  const frame = useContext(LinkPageFrame);
+  if (frame !== null && to === 'settings' && search === undefined) return null;
   return (
     <Link to={to} {...(search === undefined ? {} : { search: { ...search } })} replace className={ACTION_CLASS} style={{ ...ACTION_FILL[tone], minHeight: ACTION_HEIGHT }}>
       {children}
