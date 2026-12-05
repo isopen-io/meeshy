@@ -558,3 +558,18 @@ button.focus-stamp::after {
     transition: none;
   }
 }
+
+[data-effects-surface]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2.5px var(--accent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+[data-effects-surface][data-highlighted]::after {
+  opacity: 1;
+}

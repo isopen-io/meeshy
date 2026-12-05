@@ -640,14 +640,9 @@ export function Bubble({
         ) : (
           <div
             data-effects-surface
-            className="rounded-bubble px-3.5 py-2.5 transition-shadow duration-500"
-            style={{
-              ...bubbleSkin,
-              /* Mise en évidence temporaire après un saut de citation — un
-                 anneau plutôt qu'un fond, pour ne jamais menacer le contraste
-                 du texte qu'il entoure (#5566 défaut 10). */
-              boxShadow: highlighted ? '0 0 0 2.5px var(--accent)' : 'none',
-            }}
+            {...(highlighted ? { 'data-highlighted': '' } : {})}
+            className="relative rounded-bubble px-3.5 py-2.5"
+            style={bubbleSkin}
           >
             {/*
               LA BANDE DE REPRISE EST **DANS** LA BULLE, pas sous le fil —
