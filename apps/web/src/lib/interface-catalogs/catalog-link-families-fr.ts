@@ -22,6 +22,7 @@ const fr = {
   'linkFamilies.more': 'Plus',
   'linkFamilies.cancel': 'Annuler',
   'linkFamilies.measures.error': 'Impossible de charger les mesures',
+  'linkFamilies.announce.createdCopied': 'Lien créé et copié',
   'linkFamilies.noData': 'Aucune donnée',
   'linkFamilies.announce.deleted': 'Lien supprimé',
   'linkFamilies.announce.deleteFailed': 'Impossible de supprimer ce lien',

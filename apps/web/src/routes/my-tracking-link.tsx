@@ -30,6 +30,7 @@ import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-lin
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { shareLinkDetailState } from '@/lib/links/view';
+import { takeCreatedAndCopied } from '@/lib/links/created-notice';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { success, warning } from '@/lib/view/haptics';
@@ -120,6 +121,11 @@ export default function MyTrackingLinkScreen() {
   }, [state, fetchNextPage]);
 
   const deps: TrackingActionDeps = useMemo(() => ({ ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }), []);
+  const createdId = link === undefined ? null : link.token;
+  useEffect(() => {
+    if (createdId !== null && takeCreatedAndCopied(createdId)) announce(translateLinkFamilies(language, 'linkFamilies.announce.createdCopied'), 'neutral');
+  }, [announce, createdId, language]);
+
   const admitTap = useTapGate();
   const toggle = useCallback(
     (current: MyTrackingLink) => {

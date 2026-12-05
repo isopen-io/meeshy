@@ -14,6 +14,7 @@ const pt = {
   'linkFamilies.more': 'Mais',
   'linkFamilies.cancel': 'Cancelar',
   'linkFamilies.measures.error': 'Não foi possível carregar as medições',
+  'linkFamilies.announce.createdCopied': 'Link criado e copiado',
   'linkFamilies.noData': 'Nenhum dado',
   'linkFamilies.announce.deleted': 'Link excluído',
   'linkFamilies.announce.deleteFailed': 'Não foi possível excluir este link',

@@ -26,6 +26,7 @@ import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useLinkSharing } from '@/lib/links/use-link-sharing';
 import { canReactivate, displayNameOf, findShareLink, joinUrlOf, shareLinkDetailState } from '@/lib/links/view';
+import { takeCreatedAndCopied } from '@/lib/links/created-notice';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { impact, success, warning } from '@/lib/view/haptics';
@@ -102,6 +103,11 @@ export default function ShareLinkScreen() {
   }, [missingPolicy, online, refetch]);
 
   const deps: LinkActionDeps = useMemo(() => ({ ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }), []);
+  const createdId = link === undefined ? null : link.linkId;
+  useEffect(() => {
+    if (createdId !== null && takeCreatedAndCopied(createdId)) announce(translateLinkFamilies(language, 'linkFamilies.announce.createdCopied'), 'neutral');
+  }, [announce, createdId, language]);
+
   const admitTap = useTapGate();
   const toggle = useCallback(
     (current: MyShareLink) => {

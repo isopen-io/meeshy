@@ -14,6 +14,7 @@ const ar = {
   'linkFamilies.more': 'المزيد',
   'linkFamilies.cancel': 'إلغاء',
   'linkFamilies.measures.error': 'تعذّر تحميل القياسات',
+  'linkFamilies.announce.createdCopied': 'تم إنشاء الرابط ونسخه',
   'linkFamilies.noData': 'لا توجد بيانات',
   'linkFamilies.announce.deleted': 'تم حذف الرابط',
   'linkFamilies.announce.deleteFailed': 'تعذّر حذف هذا الرابط',

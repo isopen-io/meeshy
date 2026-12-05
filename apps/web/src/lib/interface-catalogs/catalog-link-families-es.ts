@@ -14,6 +14,7 @@ const es = {
   'linkFamilies.more': 'Más',
   'linkFamilies.cancel': 'Cancelar',
   'linkFamilies.measures.error': 'No se pudieron cargar las mediciones',
+  'linkFamilies.announce.createdCopied': 'Enlace creado y copiado',
   'linkFamilies.noData': 'Sin datos',
   'linkFamilies.announce.deleted': 'Enlace eliminado',
   'linkFamilies.announce.deleteFailed': 'No se pudo eliminar este enlace',

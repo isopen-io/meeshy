@@ -14,6 +14,7 @@ const en = {
   'linkFamilies.more': 'More',
   'linkFamilies.cancel': 'Cancel',
   'linkFamilies.measures.error': 'Couldn’t load the figures',
+  'linkFamilies.announce.createdCopied': 'Link created and copied',
   'linkFamilies.noData': 'No data',
   'linkFamilies.announce.deleted': 'Link deleted',
   'linkFamilies.announce.deleteFailed': 'Could not delete this link',
