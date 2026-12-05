@@ -46,8 +46,7 @@ const reducedMotion = (): boolean =>
 /** Le clic synthétique qui suit un `pointerup` arrive dans la même tâche ou la suivante. */
 const SWALLOW_CLICK_MS = 400;
 
-/** Le ressort iOS (`.spring(response: 0.42, dampingFraction: 0.62)`) approché par une courbe à dépassement. */
-const SPRING_BACK = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+const SPRING_BACK = 'transform var(--motion-morph-duration) var(--motion-morph)';
 
 export function CommentSwipe({
   onReply,
@@ -157,9 +156,10 @@ export function CommentSwipe({
             width: offset,
             color: 'var(--color-ios-brand)',
             opacity: armed ? 1 : 0.55 * progress + 0.2,
+            transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)',
           }}
         >
-          <span style={{ transform: `scale(${0.6 + 0.4 * progress})`, transition: 'opacity 150ms ease-in-out' }}>
+          <span style={{ transform: `scale(${0.6 + 0.4 * progress})` }}>
             <GlyphSvg glyph={FEED_GLYPHS.arrowBendUpLeft} size={18} />
           </span>
         </span>

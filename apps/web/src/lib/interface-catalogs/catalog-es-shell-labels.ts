@@ -237,7 +237,6 @@ const esShellLabels = {
   'story.viewer.error.body': 'No se pudo cargar esta historia. Inténtalo de nuevo o ciérrala.',
   'story.viewer.offline.body': 'Esta historia aparecerá al volver la conexión.',
   'story.viewer.position': 'Historia {index} de {total}',
-  'feed.backToFeed': 'Volver al feed',
   'post.detail.title': 'Publicación',
   'post.detail.error': 'No se pudo cargar la publicación',
   'post.detail.error.body': 'Inténtalo de nuevo en un momento.',
@@ -246,8 +245,6 @@ const esShellLabels = {
   'hashtag.loading': 'Cargando publicaciones',
   'hashtag.error': 'No se pudo cargar este hashtag',
   'hashtag.empty.title': 'Nada bajo #{tag}',
-  'hashtag.loadMore': 'Cargar más',
-  'hashtag.loadingMore': 'Cargando…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default esShellLabels;

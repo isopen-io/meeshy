@@ -1,13 +1,15 @@
 import Foundation
+import MeeshyUI
 
 /// Le niveau d'une voix du talkie (#17310, #20531) : sa moyenne quadratique, son plancher, et le lissage qui suit
-/// l'attaque d'une syllabe sans trembler entre deux.
+/// l'attaque d'une syllabe sans trembler entre deux. Le plancher et le lissage sont ceux du SDK
+/// (`MeeshyVoiceLevelLaw`), que l'onde vive d'une note talkie lit aussi (#21889) : une seule loi du niveau.
 nonisolated enum TalkieWaveLaw {
     /// En deçà, c'est le silence ; 0 dBFS est le plafond.
-    static let floorDecibels: Float = -50
+    static let floorDecibels: Float = MeeshyVoiceLevelLaw.floorDecibels
     /// Montée rapide, descente lente : l'onde suit l'attaque d'une syllabe sans trembler entre deux.
-    static let attack: Float = 0.55
-    static let release: Float = 0.12
+    static let attack: Float = MeeshyVoiceLevelLaw.attack
+    static let release: Float = MeeshyVoiceLevelLaw.release
 
     /// La moyenne quadratique d'un tampon PCM, appelée sur le fil audio.
     static func rms(_ samples: UnsafeBufferPointer<Float>) -> Float {
@@ -17,14 +19,6 @@ nonisolated enum TalkieWaveLaw {
     }
 
     static func smoothed(previous: Float, target: Float) -> Float {
-        let goal = clamp(target)
-        let from = clamp(previous)
-        let rate = goal > from ? attack : release
-        return clamp(from + (goal - from) * rate)
-    }
-
-    private static func clamp(_ value: Float) -> Float {
-        guard !value.isNaN else { return 0 }
-        return min(max(value, 0), 1)
+        MeeshyVoiceLevelLaw.smoothed(previous: previous, target: target)
     }
 }

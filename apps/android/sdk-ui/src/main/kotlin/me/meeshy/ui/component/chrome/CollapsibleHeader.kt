@@ -2,8 +2,10 @@ package me.meeshy.ui.component.chrome
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -75,10 +78,12 @@ fun CollapsibleHeader(
     actionsVisible: Boolean = true,
     scrollOffsetDp: Float? = null,
     titleAccessory: (@Composable (reveal: Float) -> Unit)? = null,
+    titleView: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     CollapsibleHeader(
         title = title,
+        titleView = titleView,
         scrollOffsetDp = scrollOffsetDp ?: (-scrollProgress.coerceIn(0f, 1f) * CollapsibleHeaderMetrics.COLLAPSE_THRESHOLD),
         modifier = modifier,
         windowInsets = windowInsets,
@@ -304,7 +309,11 @@ private fun headerBrush(base: Color): Brush = Brush.verticalGradient(
 /**
  * Trailing action button for [CollapsibleHeader] — a 40dp glass circle, parity with
  * iOS `feedHeaderActions`. Shared so no host reinvents its own button chrome.
+ *
+ * [onLongClick] gives the disc a secondary gesture (iOS `.contextMenu`, #21857): the whole circle then takes both the
+ * tap and the long press, and [onLongClickLabel] names the long press to TalkBack.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CollapsibleHeaderActionButton(
     icon: ImageVector,
@@ -315,25 +324,40 @@ fun CollapsibleHeaderActionButton(
     diameter: Dp = 40.dp,
     iconSize: Dp = 18.dp,
     hapticOnClick: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val dark = MeeshyTheme.isDark
     val haptics = rememberMeeshyHaptics()
-    Box(
-        modifier
-            .minimumInteractiveComponentSize()
-            .size(diameter)
-            .clip(CircleShape)
-            .background(MeeshyTheme.tokens.backgroundSecondary.copy(alpha = 0.60f))
-            .border(1.dp, MeeshyGradients.glassBorder(dark), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        IconButton(onClick = { if (hapticOnClick) haptics.light(); onClick() }, enabled = enabled) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = MeeshyPalette.Indigo500,
-                modifier = Modifier.size(iconSize),
-            )
-        }
+    val tap = { if (hapticOnClick) haptics.light(); onClick() }
+    val glyph = @Composable {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MeeshyPalette.Indigo500,
+            modifier = Modifier.size(iconSize),
+        )
     }
+    val disc = modifier
+        .minimumInteractiveComponentSize()
+        .size(diameter)
+        .clip(CircleShape)
+        .background(MeeshyTheme.tokens.backgroundSecondary.copy(alpha = 0.60f))
+        .border(1.dp, MeeshyGradients.glassBorder(dark), CircleShape)
+    if (onLongClick == null) {
+        Box(disc, contentAlignment = Alignment.Center) {
+            IconButton(onClick = tap, enabled = enabled) { glyph() }
+        }
+        return
+    }
+    Box(
+        disc.combinedClickable(
+            enabled = enabled,
+            role = Role.Button,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = { haptics.medium(); onLongClick() },
+            onClick = tap,
+        ),
+        contentAlignment = Alignment.Center,
+    ) { glyph() }
 }

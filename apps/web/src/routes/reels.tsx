@@ -1,4 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ModelPostMenu, type PostMenuHost } from '@/components/feed-post-menu';
@@ -13,6 +15,8 @@ import { ViewerTopBar } from '@/components/viewer-chrome';
 import { cachedCardSeed } from '@/lib/api/card-caches';
 import { apiDeps } from '@/lib/api/deps';
 import { feedQuery } from '@/lib/api/feed';
+import { bookmarkedPostsQuery } from '@/lib/api/bookmarked-posts';
+import { OPENED_FROM_PARAM } from '@/lib/view/content-open';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { postQueryOptions } from '@/lib/api/publication-detail';
@@ -163,7 +167,7 @@ export function ReelsMoreMenu({
   readonly onShare: (postId: string) => void;
   readonly onGesture: (postId: string, kind: PostToggleKind) => void;
 }) {
-  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} />;
+  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} bookmarkInRail />;
 }
 
 /** Le démarrage à froid SEUL — jamais sur un rafraîchissement de fond. */
@@ -238,7 +242,7 @@ export default function ReelsScreen() {
     setHiddenIds((ids) => new Set([...ids, postId]));
     return () => setHiddenIds((ids) => new Set([...ids].filter((id) => id !== postId)));
   }, []);
-  const { announcement, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({ onDeleting });
+  const { announcement, tone, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({ onDeleting });
   const [soundOn, setSoundOn] = useState(hasUserActivation);
   const toggleSound = useCallback(() => setSoundOn((on) => !on), []);
   const soundBlocked = useCallback(() => setSoundOn(false), []);
@@ -258,8 +262,10 @@ export default function ReelsScreen() {
   /* Le Flux est OBSERVÉ, jamais rechargé d'ici : ses réels ouvrent le lecteur,
      et ses bascules (aimer, enregistrer) s'y reflètent. */
   const queryClient = useQueryClient();
+  const fromBookmarks = search.get(OPENED_FROM_PARAM) === 'bookmarks';
   const feed = useInfiniteQuery({ ...feedQuery(apiDeps), enabled: false });
-  const feedPosts = feed.data ?? EMPTY_POSTS;
+  const bookmarks = useInfiniteQuery({ ...bookmarkedPostsQuery(apiDeps), enabled: fromBookmarks && !visitor });
+  const feedPosts = (fromBookmarks ? bookmarks.data : feed.data) ?? EMPTY_POSTS;
   const [entryIds] = useState(() => entryReelIds({ ...(seed !== undefined ? { seedId: seed } : {}), feedPosts }));
   /* LA GRAINE EST CONNUE DE TOUTE CAISSE QUI LA PEINT (#7384) — le Flux, un
      hashtag, un profil, les enregistrées, la fiche : la MÊME recherche que la
@@ -274,7 +280,9 @@ export default function ReelsScreen() {
     enabled: seed !== undefined,
     retry: false,
   });
-  const reels = useInfiniteQuery({ ...reelsQuery(apiDeps, seed), enabled: !visitor });
+  const reelsFeed = useInfiniteQuery({ ...reelsQuery(apiDeps, seed), enabled: !visitor && !fromBookmarks });
+  const reels = fromBookmarks ? bookmarks : reelsFeed;
+  const served = useMemo(() => (fromBookmarks ? reels.data?.filter((post) => post.type === 'REEL') : reels.data), [fromBookmarks, reels.data]);
 
   const known = useMemo(
     () => new Map([...feedPosts, ...(seedPost.data !== undefined ? [seedPost.data] : [])].map((post) => [post.id, post] as const)),
@@ -292,12 +300,12 @@ export default function ReelsScreen() {
         holdReelThread({
           heldIds: held.current.ids,
           activeId: held.current.activeId,
-          composed: composeReelThread({ entryIds, known, served: reels.data ?? EMPTY_POSTS }),
+          composed: composeReelThread({ entryIds, known, served: served ?? EMPTY_POSTS }),
           ...(seed !== undefined ? { entryId: seed } : {}),
         }),
         hiddenIds,
       ),
-    [entryIds, known, reels.data, seed, hiddenIds],
+    [entryIds, known, served, seed, hiddenIds],
   );
   /* UN MODÈLE PAR PUBLICATION, GARDÉ tant que la publication, la langue et la
      minute ne changent pas (#9277) : une page de réels de plus ne recompose
@@ -403,10 +411,10 @@ export default function ReelsScreen() {
   }, [active, count, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const seedPending = seed !== undefined && !known.has(seed) && seedPost.fetchStatus === 'fetching';
-  const coldOffline = !visitor && count === 0 && reels.data === undefined && reels.fetchStatus === 'paused';
+  const coldOffline = !visitor && count === 0 && served === undefined && reels.fetchStatus === 'paused';
   const seedRefused = isContentRefusal(seedPost.error);
-  const failed = visitor ? count === 0 && seedPost.isError && !seedRefused : count === 0 && reels.data === undefined && reels.isError;
-  const loading = seedPending || (!visitor && count === 0 && reels.data === undefined && !reels.isError && !coldOffline);
+  const failed = visitor ? count === 0 && seedPost.isError && !seedRefused : count === 0 && served === undefined && reels.isError;
+  const loading = seedPending || (!visitor && count === 0 && served === undefined && !reels.isError && !coldOffline);
   const invitation = useVisitorInvitation({
     kind: 'reel',
     state: reelVisitorState({ count, hasSeed: seed !== undefined, seedRefused }),
@@ -502,12 +510,12 @@ export default function ReelsScreen() {
           />
         ))}
       </div>
-      <CommentsSheetPortal host={comments} />
+      <CommentsSheetPortal host={comments} presentation="stage" commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
     </>
   );
 
   return (
-    <ReelsFrame language={language} onBack={close} announcement={announcement} chromeHidden={chromeYielded} trailing={reelMenu}>
+    <ReelsFrame language={language} onBack={close} announcement={announcement} tone={tone} chromeHidden={chromeYielded} trailing={reelMenu}>
       {body}
       {repostConfirm}
       {invitation.dialog}
@@ -519,6 +527,7 @@ export function ReelsFrame({
   language,
   onBack,
   announcement,
+  tone = 'neutral',
   children,
   chromeHidden = false,
   trailing,
@@ -526,12 +535,13 @@ export function ReelsFrame({
   readonly language: InterfaceLanguage;
   readonly onBack: () => void;
   readonly announcement: string;
+  readonly tone?: AnnouncementTone;
   readonly children: React.ReactNode;
   readonly chromeHidden?: boolean;
   readonly trailing?: React.ReactNode;
 }) {
   return (
-    <div data-reels className="h-dvh overflow-hidden bg-media-backdrop text-on-media">
+    <div data-reels className="relative h-dvh overflow-hidden bg-media-backdrop text-on-media">
       {/* LA COLONNE DES RÉELS (#7449) — `REEL_COLUMN_STYLE`
           (`lib/view/reading-column.ts`) : un réel est en 9:16, sa largeur utile
           est donc `hauteur × 9/16` et tout le reste n'est que du noir — du noir
@@ -549,9 +559,7 @@ export function ReelsFrame({
         <ReelsBackButton language={language} onBack={onBack} hidden={chromeHidden} {...(trailing === undefined ? {} : { trailing })} />
         {children}
       </div>
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
     </div>
   );
 }

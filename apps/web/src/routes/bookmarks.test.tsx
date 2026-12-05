@@ -32,11 +32,11 @@ afterAll(async () => {
 const post = (id: string, type: 'POST' | 'REEL'): FeedPost => ({ id, type, createdAt: '2026-09-21T10:00:00.000Z' });
 
 describe('l’en-tête', () => {
-  test('porte le titre d’iOS et un retour NOMMÉ vers les réglages, cible 44', () => {
+  test('porte le titre d’iOS et un retour NOMMÉ « Retour », cible 44', () => {
     const html = renderToStaticMarkup(<BookmarksHeader />);
     expect(html).toContain('Enregistrés');
-    expect(html).toContain('href="/settings"');
-    expect(html).toContain('aria-label="Retour aux réglages"');
+    expect(html).toContain('href="/me"');
+    expect(html).toContain('aria-label="Retour"');
     expect(html).toContain('size-11');
   });
 });
@@ -69,7 +69,8 @@ describe('l’état ERREUR distingue la panne du hors-ligne, et garde la reprise
     expect(html).toContain('role="alert"');
     expect(html).toContain('Impossible de charger vos enregistrements');
     expect(html).toContain('Réessayer');
-    expect(html).toContain('min-height:44px');
+    expect(html).toContain('data-kit-state-block');
+    expect(html).toContain('--kit-button-h');
   });
 
   test('hors ligne : un motif DIFFÉRENT, qui promet le retour du réseau', () => {
@@ -130,15 +131,18 @@ describe('le sélecteur de nature — la règle d’iOS, pas une variante', () =
     expect(html).toContain('Tout');
     expect(html).toContain('Publications');
     expect(html).toContain('Réels');
-    expect(html).toContain('aria-pressed="true"');
-    expect(html.match(/min-height:44px/g)?.length).toBe(BOOKMARK_FILTERS.length);
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain('class="kit-seg"');
+    expect(html).toContain('data-tone="theme"');
+    expect(html.match(/role="radio"/g)?.length).toBe(BOOKMARK_FILTERS.length);
+    expect(html).not.toContain('aria-pressed');
   });
 
   test('une facette sélectionnée AUTRE que « Tout » est celle qui s’annonce — le témoin de RANG', () => {
     const html = renderToStaticMarkup(
       <BookmarksFilterPicker value={'reels' satisfies BookmarkFilter} onChange={() => undefined} />,
     );
-    const presse = html.match(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</)?.[1];
+    const presse = html.match(/<button[^>]*aria-checked="true"[^>]*>([^<]*)</)?.[1];
     expect(presse).toBe('Réels');
   });
 });
