@@ -111,6 +111,26 @@
         {
           "androidName": "poll_vote_closed",
           "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_view_results",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_live",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_empty",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_close",
+          "status": "android-only"
         }
       ]
     }

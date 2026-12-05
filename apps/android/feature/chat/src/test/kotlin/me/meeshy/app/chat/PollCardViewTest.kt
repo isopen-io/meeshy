@@ -53,12 +53,16 @@ class PollCardViewTest {
             myOptionIds = mine,
         )
 
-    private fun show(state: PollCardState, notice: PollVoteOutcome? = null, votes: MutableList<String> = mutableListOf()) =
-        compose.setContent {
-            MeeshyTheme(darkTheme = false) {
-                PollCardView(state = state, notice = notice, ink = Color.Black, onVote = { votes += it })
-            }
+    private fun show(
+        state: PollCardState,
+        notice: PollVoteOutcome? = null,
+        votes: MutableList<String> = mutableListOf(),
+        onViewResults: (() -> Unit)? = null,
+    ) = compose.setContent {
+        MeeshyTheme(darkTheme = false) {
+            PollCardView(state = state, notice = notice, ink = Color.Black, onVote = { votes += it }, onViewResults = onViewResults)
         }
+    }
 
     private fun summary(text: String, percent: Int, votes: Int) = string(R.string.poll_option_summary, text, percent, votes)
 
@@ -117,5 +121,22 @@ class PollCardViewTest {
         assertThat(voteNotice(PollVoteOutcome.FAILED)).isEqualTo(R.string.poll_vote_failed)
         assertThat(voteNotice(PollVoteOutcome.DONE)).isNull()
         assertThat(voteNotice(null)).isNull()
+    }
+
+    @Test
+    fun `Voir les résultats s'offre sous la carte et ouvre la feuille`() {
+        var opened = 0
+        show(PollCard.stateOf(poll(), missed = false, nowMillis = now), onViewResults = { opened += 1 })
+
+        compose.onNodeWithText(string(R.string.poll_card_view_results)).performClick()
+
+        assertThat(opened).isEqualTo(1)
+    }
+
+    @Test
+    fun `sans hôte pour les résultats la carte ne les offre pas`() {
+        show(PollCard.stateOf(poll(), missed = false, nowMillis = now))
+
+        compose.onNodeWithText(string(R.string.poll_card_view_results)).assertDoesNotExist()
     }
 }

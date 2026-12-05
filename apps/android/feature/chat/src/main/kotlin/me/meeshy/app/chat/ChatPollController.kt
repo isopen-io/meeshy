@@ -32,7 +32,8 @@ import me.meeshy.sdk.poll.PollGateway
  *
  * Sous la bulle, la carte lit [polls] (cache d'abord, décomptes en direct) ; une bulle qui apparaît relit son sondage une
  * fois par ouverture du fil ([appeared]), et un toucher vote tout de suite ([vote]) : le dépôt rend le choix d'avant au
- * refus, et [voteNotices] dit ce qui a manqué.
+ * refus, et [voteNotices] dit ce qui a manqué. « Voir les résultats » (carte ou menu d'appui long) ouvre la feuille des
+ * résultats ([resultsFor]), qui suit le même cache et donc les décomptes en direct.
  */
 class ChatPollController @Inject constructor(
     private val gateway: PollGateway,
@@ -57,6 +58,11 @@ class ChatPollController @Inject constructor(
 
     /** Ce que le dernier vote d'un message a manqué (clos, hors ligne, refusé) ; un nouveau geste l'efface. */
     val voteNotices: StateFlow<Map<String, PollVoteOutcome>> = _voteNotices.asStateFlow()
+
+    private val _resultsFor = MutableStateFlow<String?>(null)
+
+    /** Le message dont la feuille « Résultats du sondage » est ouverte, ou `null`. */
+    val resultsFor: StateFlow<String?> = _resultsFor.asStateFlow()
 
     private val refreshed = mutableSetOf<String>()
     private val refreshing = mutableSetOf<String>()
@@ -99,6 +105,22 @@ class ChatPollController @Inject constructor(
             if (served) refreshed.add(messageId)
             _missed.update { if (served) it - messageId else it + messageId }
         }
+    }
+
+    /** « Voir les résultats » : ouvre la feuille sur ce que le cache sait, et relit le décompte derrière. */
+    fun openResults(messageId: String) {
+        val host = host ?: return
+        if (ObjectIdGuard.isLocalId(messageId)) return
+        _resultsFor.value = messageId
+        host.scope.launch {
+            val served = gateway.refresh(host.conversationId, messageId)
+            if (served) refreshed.add(messageId)
+            _missed.update { if (served) it - messageId else it + messageId }
+        }
+    }
+
+    fun closeResults() {
+        _resultsFor.value = null
     }
 
     /** Le toucher d'une option : le choix part aussitôt ; un sondage clos ou inconnu n'envoie rien. */

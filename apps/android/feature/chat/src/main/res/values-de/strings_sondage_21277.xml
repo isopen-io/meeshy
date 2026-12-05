@@ -27,4 +27,9 @@
     <string name="poll_vote_failed">Deine Stimme wurde nicht gezählt</string>
     <string name="poll_vote_offline">Offline: Deine Stimme wurde nicht gesendet</string>
     <string name="poll_vote_closed">Diese Umfrage ist beendet</string>
+    <string name="poll_card_view_results">Ergebnisse ansehen</string>
+    <string name="poll_results_title">Umfrageergebnisse</string>
+    <string name="poll_results_live">Live</string>
+    <string name="poll_results_empty">Noch keine Stimmen</string>
+    <string name="poll_results_close">Schließen</string>
 </resources>

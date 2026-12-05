@@ -27,4 +27,9 @@
     <string name="poll_vote_failed">Seu voto não foi registrado</string>
     <string name="poll_vote_offline">Sem conexão: seu voto não foi enviado</string>
     <string name="poll_vote_closed">Esta enquete está encerrada</string>
+    <string name="poll_card_view_results">Ver resultados</string>
+    <string name="poll_results_title">Resultados da enquete</string>
+    <string name="poll_results_live">Ao vivo</string>
+    <string name="poll_results_empty">Nenhum voto ainda</string>
+    <string name="poll_results_close">Fechar</string>
 </resources>

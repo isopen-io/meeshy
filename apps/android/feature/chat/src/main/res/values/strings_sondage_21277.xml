@@ -27,4 +27,9 @@
     <string name="poll_vote_failed">Your vote was not counted</string>
     <string name="poll_vote_offline">Offline: your vote was not sent</string>
     <string name="poll_vote_closed">This poll is closed</string>
+    <string name="poll_card_view_results">View results</string>
+    <string name="poll_results_title">Poll results</string>
+    <string name="poll_results_live">Live</string>
+    <string name="poll_results_empty">No votes yet</string>
+    <string name="poll_results_close">Close</string>
 </resources>

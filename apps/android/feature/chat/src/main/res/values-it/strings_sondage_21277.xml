@@ -27,4 +27,9 @@
     <string name="poll_vote_failed">Il tuo voto non è stato registrato</string>
     <string name="poll_vote_offline">Offline: il tuo voto non è partito</string>
     <string name="poll_vote_closed">Questo sondaggio è chiuso</string>
+    <string name="poll_card_view_results">Vedi i risultati</string>
+    <string name="poll_results_title">Risultati del sondaggio</string>
+    <string name="poll_results_live">In diretta</string>
+    <string name="poll_results_empty">Ancora nessun voto</string>
+    <string name="poll_results_close">Chiudi</string>
 </resources>

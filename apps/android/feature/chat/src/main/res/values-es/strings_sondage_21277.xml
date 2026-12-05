@@ -27,4 +27,9 @@
     <string name="poll_vote_failed">Tu voto no se ha registrado</string>
     <string name="poll_vote_offline">Sin conexión: tu voto no se envió</string>
     <string name="poll_vote_closed">Esta encuesta está cerrada</string>
+    <string name="poll_card_view_results">Ver resultados</string>
+    <string name="poll_results_title">Resultados de la encuesta</string>
+    <string name="poll_results_live">En directo</string>
+    <string name="poll_results_empty">Todavía no hay votos</string>
+    <string name="poll_results_close">Cerrar</string>
 </resources>

@@ -27,4 +27,9 @@
     <string name="poll_vote_failed">لم يُحتسب صوتك</string>
     <string name="poll_vote_offline">غير متصل: لم يُرسل صوتك</string>
     <string name="poll_vote_closed">هذا الاستطلاع مغلق</string>
+    <string name="poll_card_view_results">عرض النتائج</string>
+    <string name="poll_results_title">نتائج الاستطلاع</string>
+    <string name="poll_results_live">مباشر</string>
+    <string name="poll_results_empty">لا أصوات حتى الآن</string>
+    <string name="poll_results_close">إغلاق</string>
 </resources>

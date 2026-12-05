@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,12 +63,13 @@ internal fun PollCardSlot(polls: ChatPollController, messageId: String, ink: Col
         notice = notice,
         ink = ink,
         onVote = { optionId -> polls.vote(messageId, optionId) },
+        onViewResults = { polls.openResults(messageId) },
     )
 }
 
 /**
  * LA CARTE D'UN SONDAGE (#21277) — miroir de `poll-card.tsx` (`apps/web`) : le mode (ou « Sondage clos »), les options avec
- * leur part, le nombre de votants et ce que le dernier vote a manqué. Elle se dessine dans l'encre de la bulle, comme le
+ * leur part, le nombre de votants, « Voir les résultats » et ce que le dernier vote a manqué. Elle se dessine dans l'encre de la bulle, comme le
  * texte. Ouvert, chaque option se touche et s'annonce cochée ou non ; clos, rien ne se touche.
  */
 @Composable
@@ -76,6 +79,8 @@ internal fun PollCardView(
     ink: Color,
     onVote: (optionId: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** « Voir les résultats » ; `null` : la carte ne l'offre pas. */
+    onViewResults: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -92,7 +97,18 @@ internal fun PollCardView(
                 face.rows.forEach { row ->
                     PollOptionRowView(row = row, face = face, ink = ink, onVote = onVote)
                 }
-                PollCaption(stringResource(R.string.poll_card_voters, face.totalVoters), ink)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    PollCaption(stringResource(R.string.poll_card_voters, face.totalVoters), ink)
+                    if (onViewResults != null) {
+                        TextButton(onClick = onViewResults, colors = ButtonDefaults.textButtonColors(contentColor = ink)) {
+                            Text(stringResource(R.string.poll_card_view_results), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
                 val noticeRes = voteNotice(notice)
                 if (noticeRes != null) {
                     Text(

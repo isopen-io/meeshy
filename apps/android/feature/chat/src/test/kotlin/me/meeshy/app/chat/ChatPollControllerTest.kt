@@ -391,4 +391,65 @@ class ChatPollControllerTest {
         assertThat(rig.gateway.votes).isEmpty()
         assertThat(rig.controller.voteNotices.value).isEmpty()
     }
+
+    @Test
+    fun `Voir les résultats ouvre la feuille du message et relit son décompte`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+
+        rig.controller.openResults("m1")
+        runCurrent()
+
+        assertThat(rig.controller.resultsFor.value).isEqualTo("m1")
+        assertThat(rig.gateway.refreshes).containsExactly("conv" to "m1")
+    }
+
+    @Test
+    fun `rouvrir les résultats relit encore, la carte ayant déjà lu`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.controller.appeared("m1")
+        runCurrent()
+
+        rig.controller.openResults("m1")
+        runCurrent()
+
+        assertThat(rig.gateway.refreshes).hasSize(2)
+    }
+
+    @Test
+    fun `fermer la feuille des résultats ne désigne plus aucun message`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.controller.openResults("m1")
+        runCurrent()
+
+        rig.controller.closeResults()
+
+        assertThat(rig.controller.resultsFor.value).isNull()
+    }
+
+    @Test
+    fun `une lecture manquée à l'ouverture des résultats se dit`() = runTest {
+        val gateway = FakeGateway().apply { refreshServes = false }
+        val rig = Rig(backgroundScope, readable(), gateway)
+        runCurrent()
+
+        rig.controller.openResults("m1")
+        runCurrent()
+
+        assertThat(rig.controller.missed.value).containsExactly("m1")
+    }
+
+    @Test
+    fun `une bulle encore locale n'ouvre pas de résultats`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+
+        rig.controller.openResults("cid_3f2c1a9e-0b7d-4c55-9a51-2f6f0f3f9d11")
+        runCurrent()
+
+        assertThat(rig.controller.resultsFor.value).isNull()
+        assertThat(rig.gateway.refreshes).isEmpty()
+    }
 }
