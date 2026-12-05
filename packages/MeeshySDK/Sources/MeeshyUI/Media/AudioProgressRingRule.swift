@@ -5,8 +5,8 @@ import MeeshySDK
 
 /// **L'avancement d'un son se lit en anneau autour de lecture / arrêt**
 /// (#21526). L'anneau part de midi et tourne
-/// dans le sens horaire ; son pourcentage se pose à midi et ouvre le plein
-/// écran. La loi de la puce reste l'unique loi : elle reçoit ici l'angle et le
+/// dans le sens horaire ; son pourcentage se pose sous l'anneau et ouvre le
+/// plein écran. La loi de la puce reste l'unique loi : elle reçoit ici l'angle et le
 /// pourcentage, que tout lecteur du dépôt consomme au lieu de les reformater.
 public nonisolated extension AudioWaveformChipLaw {
     /// Midi, en degrés du repère de dessin (0° pointe vers la fin de ligne).
@@ -17,7 +17,7 @@ public nonisolated extension AudioWaveformChipLaw {
         ringStartDegrees + Double(percentageFraction(fraction)) * 360
     }
 
-    /// Le pourcentage écrit à midi : arrondi à l'entier, 0 avant la lecture,
+    /// Le pourcentage de l'anneau : arrondi à l'entier, 0 avant la lecture,
     /// 100 à la fin, `nil` quand la durée est inconnue.
     static func ringPercent(fraction: Double, total: TimeInterval) -> Int? {
         guard total.isFinite, total > 0 else { return nil }
@@ -54,8 +54,8 @@ public nonisolated enum AudioProgressRingVoice: Sendable, Equatable {
 /// **La géométrie de l'anneau d'avancement, en VALEURS.** L'anneau entoure le
 /// disque sans le couvrir ni déplacer la mise en page : il déborde du cadre du
 /// disque, qui reste l'ancre de l'aperçu d'appui long (#11339). Le pourcentage
-/// repose sur le bord haut du disque, à midi : il couvre le trait de l'anneau et
-/// n'entre jamais dans le cadre du disque.
+/// s'écrit en petit SOUS l'anneau, hors de son cercle (`percentTop`, #21749) :
+/// il ne chevauche ni le trait ni le bouton.
 ///
 /// Deux poses, une seule recette : `resolve` pour un anneau qui DÉBORDE un
 /// bouton de verre (la bulle, dont la rangée a sa marge) ; `inscribed` pour un
@@ -63,14 +63,18 @@ public nonisolated enum AudioProgressRingVoice: Sendable, Equatable {
 public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
     /// L'accent atténué au repos, comme l'onde.
     public static let restingTintOpacity: Double = 0.4
+    /// L'écart entre le cercle de l'anneau et le haut des glyphes du
+    /// pourcentage : plus que le contour, qui déborde les glyphes.
+    public static let percentGap: Double = Double(MeeshySpacing.xxs)
+    /// Le pourcentage s'écrit en petit : la plus petite taille du système.
+    public static let percentFontSize: CGFloat = MeeshyFont.microSize
     /// Ce dont la cible du pourcentage déborde ses glyphes, de chaque côté.
     public static let percentTouchInset: CGFloat = 6
     /// La largeur minimale de la cible du pourcentage : celle d'une cible de
-    /// toucher, centrée sur midi.
+    /// toucher, centrée sous le disque.
     public static let percentTouchMinWidth: CGFloat = MeeshyControlSize.tapTarget
     /// Ce dont la cible du pourcentage monte au-dessus de ses glyphes : la
     /// marge de la rangée, où aucun voisin ne prend de toucher.
-    public static let percentTouchTopInset: CGFloat = 4
     /// Le pourcentage est ancré à un disque de taille fixe : il ne grossit pas
     /// avec la taille de texte, sa valeur est dite par le lecteur d'écran.
     public static let percentMaxDynamicTypeSize: DynamicTypeSize = .large
@@ -122,18 +126,24 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         )
     }
 
-    /// Le point où repose le pourcentage, depuis le centre du disque : midi, sur
-    /// le bord du disque.
-    public var percentAnchor: CGPoint {
-        let radians = AudioWaveformChipLaw.ringAngleDegrees(fraction: 0) * .pi / 180
-        return CGPoint(x: discDiameter / 2 * cos(radians), y: discDiameter / 2 * sin(radians))
+    /// **Où repose le pourcentage** (#21749) : sous l'anneau, centré, le haut de
+    /// ses glyphes à `percentTop` du centre du disque. Son contour reste hors du
+    /// cercle de l'anneau : il ne chevauche ni le trait ni le bouton.
+    public var percentTop: Double {
+        discDiameter / 2 + overhang + Self.percentGap
+    }
+
+    /// Ce dont la cible du pourcentage monte au-dessus de ses glyphes : tout le
+    /// débord de l'anneau sous le bouton, jusqu'au cadre du disque, jamais dedans.
+    public var percentTouchTopInset: Double {
+        percentTop - discDiameter / 2
     }
 
     public static func voice(isTransferring: Bool, isLoading: Bool) -> AudioProgressRingVoice {
         isTransferring || isLoading ? .transfer : .playback
     }
 
-    /// Le pourcentage écrit à midi dit ce que dit l'anneau : la lecture, ou le
+    /// Le pourcentage écrit sous l'anneau dit ce que dit l'anneau : la lecture, ou le
     /// transfert quand sa fraction est connue. Un transfert sans fraction
     /// (balayage) laisse la lecture ; une durée inconnue masque tout.
     public static func shownPercent(voice: AudioProgressRingVoice, playbackPercent: Int?, transferFraction: Double?) -> Int? {
