@@ -391,7 +391,8 @@ struct AudioFullscreenPage: View, Equatable {
                 onSeek: { fraction in
                     onChromeInteraction()
                     player.seek(to: fraction)
-                }
+                },
+                carousel: AudioFullscreenCarouselActions(onNext: onNext, onPrevious: onPrevious)
             )
         }
     }
@@ -415,12 +416,7 @@ struct AudioFullscreenPage: View, Equatable {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.authorName)
-            .accessibilityAction(named: Text(String(localized: "feed.carousel.next", defaultValue: "Média suivant", bundle: .main))) {
-                onNext?()
-            }
-            .accessibilityAction(named: Text(String(localized: "feed.carousel.previous", defaultValue: "Média précédent", bundle: .main))) {
-                onPrevious?()
-            }
+            .modifier(AudioFullscreenCarouselActions(onNext: onNext, onPrevious: onPrevious))
             playback { snapshot, _ in
                 // Là où part le curseur : la durée totale à gauche de midi, le
                 // temps qui RESTE à droite, qui décroît comme dans la bulle (#21694).

@@ -107,10 +107,13 @@ struct AudioFullscreenFileHero: View {
     let accent: Color
     let isDark: Bool
     let onSeek: (Double) -> Void
+    let carousel: AudioFullscreenCarouselActions
 
     @Environment(\.layoutDirection) private var layoutDirection
 
     static let capsuleHeight: CGFloat = 28
+    /// La marge de toucher invisible autour de la capsule : 28 pt dessinés, 44 pt sous le doigt.
+    static let touchOutset: CGFloat = 8
     static let adjustmentStep: Double = 0.05
 
     var body: some View {
@@ -124,7 +127,7 @@ struct AudioFullscreenFileHero: View {
                 .multilineTextAlignment(.center)
             AudioProgressCapsule(width: width, fraction: fraction, playedColor: accent, isDark: isDark,
                                  isRightToLeft: isRightToLeft, height: Self.capsuleHeight)
-                .contentShape(Rectangle())
+                .contentShape(Rectangle().inset(by: -Self.touchOutset))
                 .gesture(DragGesture(minimumDistance: 0).onEnded { value in
                     onSeek(AudioProgressCapsuleGeometry.scrubFraction(locationX: value.location.x, width: width,
                                                                        isRightToLeft: isRightToLeft))
@@ -137,6 +140,7 @@ struct AudioFullscreenFileHero: View {
                     let step = direction == .increment ? Self.adjustmentStep : -Self.adjustmentStep
                     onSeek(AudioProgressCapsuleGeometry.clampedFraction(fraction + step))
                 }
+                .modifier(carousel)
             if let remaining = AudioWaveformChipLaw.remainingLabel(total: total, elapsed: fraction * total) {
                 Text(remaining)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
@@ -147,5 +151,24 @@ struct AudioFullscreenFileHero: View {
             }
         }
         .frame(width: width)
+    }
+}
+
+// MARK: - Tourner la page au lecteur d'écran
+
+/// Les actions « Média suivant » et « Média précédent » que VoiceOver trouve sur l'élément central du héros : le
+/// portrait d'un vocal ou d'un talkie, la capsule d'un fichier son. Le héros change de forme, pas ses chemins (#21694).
+struct AudioFullscreenCarouselActions: ViewModifier {
+    let onNext: (() -> Void)?
+    let onPrevious: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityAction(named: Text(String(localized: "feed.carousel.next", defaultValue: "Média suivant", bundle: .main))) {
+                onNext?()
+            }
+            .accessibilityAction(named: Text(String(localized: "feed.carousel.previous", defaultValue: "Média précédent", bundle: .main))) {
+                onPrevious?()
+            }
     }
 }

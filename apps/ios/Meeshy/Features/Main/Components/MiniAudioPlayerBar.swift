@@ -273,7 +273,7 @@ struct MiniAudioPlayerBar: View {
                 MiniAudioTrackLines(lines: context.displayLines, isFileTitle: context.title != nil)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(nowPlayingAccessibilityLabel(for: context))
+            .accessibilityLabel(Self.nowPlayingAccessibilityLabel(for: context))
             .accessibilityValue(progressAccessibilityValue)
             .accessibilityHint(openConversationAccessibilityHint)
             .accessibilityAddTraits(.isButton)
@@ -373,10 +373,18 @@ struct MiniAudioPlayerBar: View {
         }
     }
 
-    private func nowPlayingAccessibilityLabel(for context: ActiveAudioContext) -> String {
-        String(
-            localized: "mini_player.a11y.now-playing",
-            defaultValue: "Lecture audio de \(context.senderName), \(context.conversationName)",
+    /// Ce que VoiceOver dit de la piste : ce que la barre MONTRE, le titre d'un fichier son compris (#21694).
+    static func nowPlayingAccessibilityLabel(for context: ActiveAudioContext) -> String {
+        guard let title = context.title else {
+            return String(
+                localized: "mini_player.a11y.now-playing",
+                defaultValue: "Lecture audio de \(context.senderName), \(context.conversationName)",
+                bundle: .main
+            )
+        }
+        return String(
+            localized: "mini_player.a11y.now-playing.file",
+            defaultValue: "Lecture de \(title), envoyé par \(context.senderName), \(context.conversationName)",
             bundle: .main
         )
     }

@@ -422,6 +422,24 @@ final class MiniAudioPlayerBarTests: XCTestCase {
         XCTAssertNil(queued(kind: .file, name: nil).title)
     }
 
+    func test_accessibilityLabel_file_saysTheTitleItShows() {
+        let file = ActiveAudioContext(from: queued(kind: .file, name: "Réunion budget.mp3"),
+                                      conversationName: "Équipe", conversationArtworkURL: nil)
+        let label = MiniAudioPlayerBar.nowPlayingAccessibilityLabel(for: file)
+        XCTAssertTrue(label.contains("Réunion budget.mp3"), "VoiceOver dit le titre que la barre montre")
+        XCTAssertTrue(label.contains("Zoé"))
+        XCTAssertTrue(label.contains("Équipe"))
+    }
+
+    func test_accessibilityLabel_voice_neverInventsATitle() {
+        let voice = ActiveAudioContext(from: queued(kind: .voice, name: "voice.m4a"),
+                                       conversationName: "Équipe", conversationArtworkURL: nil)
+        let label = MiniAudioPlayerBar.nowPlayingAccessibilityLabel(for: voice)
+        XCTAssertFalse(label.contains("voice.m4a"), "un vocal ne se nomme pas par son fichier")
+        XCTAssertTrue(label.contains("Zoé"))
+        XCTAssertTrue(label.contains("Équipe"))
+    }
+
     func test_title_survivesTheLanguageVariant() {
         let variant = queued(kind: .file, name: "Réunion.mp3").playing(url: "https://x/a1-en.mp3", language: "en",
                                                                        isTranslated: true)
