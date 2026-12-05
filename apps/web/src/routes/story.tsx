@@ -22,7 +22,6 @@ import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { documentAnnouncesSound } from '@/lib/canvas/document';
 import { useOnline } from '@/lib/net/online';
-import { STORY_DEFAULT_REACTION, hasReactedToStory } from '@/lib/stories/reaction';
 import { storyRailParticipated, usePublicationParticipation } from '@/lib/view/publication-participation';
 import { ADVANCED_STORY, entryAttribution } from '@/lib/view/content-open';
 import { useLayerPresence } from '@/lib/view/layer-presence';
@@ -959,7 +958,7 @@ export default function StoryScreen() {
                   counts={{ react: currentStory.reactionCount, comments: currentStory.commentCount, views: currentStory.viewCount }}
                   pressed={{
                     sound: storySoundMuted,
-                    react: hasReactedToStory(currentStory, STORY_DEFAULT_REACTION),
+                    react: (currentStory.currentUserReactions?.length ?? 0) > 0,
                     translations: language.barOpen,
                   }}
                   badges={{ translations: language.badgeCode }}

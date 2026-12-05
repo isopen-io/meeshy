@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
+import { STORY_FEED } from '@/lib/api/fixtures-stories';
 import { navigate } from '@/lib/router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -343,5 +344,20 @@ describe('/story/:id — un contenu refusé n’a qu’une sortie', () => {
     expect(notice.hasAttribute('data-refused-notice')).toBe(true);
     expect(container.querySelector('[data-viewer-exit]')).toBeNull();
     expect(notice.querySelector('[data-kit-button]')).not.toBeNull();
+  });
+});
+
+describe('/story/st-amie-2 — « Réagir » suit la réaction réelle du lecteur', () => {
+  test('une story servie avec une réaction 😂 du lecteur rend « Réagir » enfoncé', async () => {
+    const served = STORY_FEED.find((story) => story.id === 'st-amie-2');
+    const before = served?.currentUserReactions;
+    Reflect.set(served ?? {}, 'currentUserReactions', ['😂']);
+    try {
+      const host = await mountAt('/story/st-amie-2');
+      const react = await waitFor(host, '[data-story-action="react"]');
+      expect(react.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      Reflect.set(served ?? {}, 'currentUserReactions', before);
+    }
   });
 });
