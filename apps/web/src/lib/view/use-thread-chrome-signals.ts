@@ -31,6 +31,7 @@ import { SCROLL_TO_BOTTOM_FRAMES, pinToBottom, type PinToBottomHandle } from '@/
 
 export type ThreadChromeSignals = {
   readonly host: RefObject<HTMLDivElement | null>;
+  readonly composerEngaged: boolean;
   readonly onComposerFocus: () => void;
   readonly onComposerBlur: (event: FocusEvent<HTMLElement>) => void;
   readonly dayPillLabel: string | null;
@@ -202,6 +203,7 @@ export function useThreadChromeSignals(input: {
 
   return {
     host,
+    composerEngaged,
     onComposerFocus,
     onComposerBlur,
     dayPillLabel,

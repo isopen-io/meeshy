@@ -18,7 +18,6 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import type { MediaHubKind } from '@/lib/view/media-hub';
 import { ThreadMediaContext, type ThreadMediaContextValue } from '@/lib/view/thread-media-context';
-import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 

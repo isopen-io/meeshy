@@ -613,6 +613,10 @@ button.focus-stamp::after {
   animation: thread-chrome-pop var(--motion-morph-duration) var(--motion-morph) backwards;
 }
 
+[data-thread-header-returning] {
+  animation: thread-chrome-fade var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
 @keyframes thread-chrome-pop {
   from {
     opacity: 0;

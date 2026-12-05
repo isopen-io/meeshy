@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes';
@@ -104,7 +104,9 @@ export function ThreadHeader({
   onDismissFlame,
   flameReplay = 0,
   onJumpToMessage,
+  composing = false,
 }: {
+  readonly composing?: boolean;
   /**
    * LE SAUT AU MESSAGE TROUVÉ PAR LA RECHERCHE — `jump.requestJump` du fil
    * (`useThreadJump`), le même que celui des détails : le message est amené au
@@ -250,6 +252,14 @@ export function ThreadHeader({
      flamme du jour, les plus actifs), sans plus rien retirer. */
   const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const besideIdentity = preview || wide || focus;
+  const [reopened, setReopened] = useState(false);
+  const [leftCompact, setLeftCompact] = useState(false);
+  const compact = composing && !preview && !reopened;
+  useEffect(() => {
+    if (compact) setLeftCompact(true);
+    if (!composing) setReopened(false);
+  }, [compact, composing]);
+  const returning = !compact && leftCompact;
   /* L'AVATAR OUVRE LA FICHE (#10300) : le profil du pair en direct, les
      détails partout ailleurs ; un visiteur sans compte garde la bascule. Quand
      l'avatar ouvre quelque chose, la bascule de l'en-tête passe à sa BANDE —
@@ -375,8 +385,9 @@ export function ThreadHeader({
           </Link>
         )}
 
-        {besideIdentity || expanded ? (
-          <div className="relative flex min-w-0 flex-1 flex-col gap-0.5">
+        {compact ? <span className="flex-1" aria-hidden="true" /> : null}
+        {(besideIdentity || expanded) && !compact ? (
+          <div className="relative flex min-w-0 flex-1 flex-col gap-0.5" {...(returning ? { 'data-thread-header-returning': '' } : {})}>
             {bandToggles ? (
               <button
                 type="button"
@@ -451,8 +462,8 @@ export function ThreadHeader({
             {group ? null : <ThreadDistanceLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
           </div>
         ) : null}
-        {expanded && !preview ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}
-        {besideIdentity || !expanded ? (
+        {expanded && !preview && !compact ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}
+        {(besideIdentity || !expanded) && !compact ? (
           /* GRAPPE D'ACTIONS (#5774, travail 3/3) — c'est ELLE seule qui
              s'efface en mode Bulles pendant le geste
              (`[data-chrome-header="actions"] .thread-header-actions`,
@@ -460,7 +471,7 @@ export function ThreadHeader({
              qui part (`> header`), cette classe n'y ajoute rien de plus.
              En APERÇU (#8821), elle suit l'identité au lieu de la remplacer :
              c'est le titre qui prend la place, pas un espaceur. */
-          <div className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`}>
+          <div className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
             {besideIdentity ? null : bandToggles ? (
               <button
                 type="button"
@@ -551,7 +562,7 @@ export function ThreadHeader({
         {/* EN APERÇU AUSSI (#9031, demande porteur 2026-10-01) : la pile des
             plus actifs, chacun avec son point, puis l'avatar du groupe. Le
             titre tronque ; son nom entier reste dans les détails. */}
-        {(expanded || preview) && group && !sessionIsGuest && activeMembers !== undefined ? (
+        {(expanded || preview) && !compact && group && !sessionIsGuest && activeMembers !== undefined ? (
           <ActiveMembersStack
             members={activeMembers}
             accent={accent}
@@ -563,8 +574,20 @@ export function ThreadHeader({
 
         {/* PARTAGER LA CONVERSATION, À CÔTÉ DE L'AVATAR (#10206) — l'aperçu
             garde « Agrandir » comme seule action de sortie. */}
-        {preview ? null : <ThreadShareButton conversation={conversation} title={title} />}
+        {preview || compact ? null : <ThreadShareButton conversation={conversation} title={title} />}
         <div className="relative shrink-0">
+        {compact ? (
+          <button
+            type="button"
+            onClick={() => setReopened(true)}
+            aria-expanded={false}
+            aria-label={translate(interfaceLanguage, 'thread.header.expand')}
+            data-thread-header-compact-avatar=""
+            className="flex shrink-0"
+          >
+            <Avatar initials={initialsOf(title)} color={accent} size={44} {...(photo === undefined ? {} : { src: photo })} {...peerSignals} />
+          </button>
+        ) : (
         <AvatarMenuTrigger entries={identityMenu} name={title} onOpenDetails={details}>
           {/* L'AVATAR OUVRE LA FICHE (#10300) — le profil du pair d'un direct
               (le lien de profil de l'avatar, `Avatar.profileUsername`), les
@@ -613,6 +636,7 @@ export function ThreadHeader({
             </button>
           )}
         </AvatarMenuTrigger>
+        )}
         {showsFlame && onDismissFlame !== undefined ? (
           <HeaderFlame snapshot={engagement} replay={flameReplay} onDismiss={onDismissFlame} />
         ) : null}

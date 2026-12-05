@@ -729,6 +729,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         onResetReadingModeToAuto={reading.resetReadingModeToAuto}
         preview={preview !== undefined}
         onJumpToMessage={jump.requestJump}
+        composing={chrome.composerEngaged}
       />
       {/*
         L'ANNONCE LECTEUR D'ÉCRAN (#5813, § 6.3 ; #5814, § 5 étape 5 ;
