@@ -344,6 +344,7 @@ export function AppearanceSection({
         <select
           aria-label={interfaceLabel}
           data-interface-language
+          data-setting="interfaceLanguage"
           value={interfaceChoice ?? ''}
           onChange={(event) => onInterfaceLanguage(interfaceChoiceOf(event.currentTarget.value))}
           className={`ms-auto rounded-chip px-3 text-input font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}

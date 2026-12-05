@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { appQueryClient } from '@/lib/api/query-client';
 import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { currentInterfaceLanguage, setInterfaceLanguage } from '@/lib/interface-language';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -103,6 +104,29 @@ describe('les volets des réglages', () => {
       expect(keys.length).toBeGreaterThan(0);
       expect(keys.filter((key) => key === null || settingsPanelIn(`?reglage=${key}`) !== panel)).toEqual([]);
       mounter.unmountAll();
+    }
+  });
+});
+
+describe('changer la langue de l’interface', () => {
+  test('l’écran remonté dans la nouvelle langue rend le focus au sélecteur, pas au haut de page', async () => {
+    at('/settings');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('select[data-interface-language]') !== null);
+    const select = host.querySelector<HTMLSelectElement>('select[data-interface-language]');
+    try {
+      await act(async () => {
+        if (select === null) return;
+        select.value = 'en';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle();
+      });
+      await until(() => currentInterfaceLanguage() === 'en');
+      mounter.unmountAll();
+      const again = await mounter.mount(screen());
+      await until(() => document.activeElement === again.querySelector('select[data-interface-language]'));
+    } finally {
+      await setInterfaceLanguage('fr');
     }
   });
 });

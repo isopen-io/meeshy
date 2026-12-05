@@ -15,6 +15,12 @@ function settingTarget(key: string): SettingFocusTarget | null {
   };
 }
 
+export function requestSettingFocus(key: string): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set(SETTING_FOCUS_PARAM, key);
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
 function forgetRequest(): void {
   const url = new URL(window.location.href);
   url.searchParams.delete(SETTING_FOCUS_PARAM);

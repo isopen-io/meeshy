@@ -21,7 +21,7 @@ import {
 import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
-import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
+import { requestSettingFocus, useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
 import { currentThemePreference, setThemePreference, type ThemePreference } from '@/lib/scheme';
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
@@ -206,6 +206,7 @@ function SettingsHome() {
 
   const chooseInterfaceLanguage = (choice: InterfaceLanguage | null) => {
     setInterfaceChoice(choice);
+    requestSettingFocus('interfaceLanguage');
     const change = choice === null ? followBrowserInterfaceLanguage() : setInterfaceLanguage(choice);
     change.catch(() => {
       setInterfaceChoice(interfaceLanguageChoice());
