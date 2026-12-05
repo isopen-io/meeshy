@@ -361,3 +361,10 @@ describe('/story/st-amie-2 — « Réagir » suit la réaction réelle du lecteu
     }
   });
 });
+
+describe('/story/st-amie-1 — la capsule « Répondre… »', () => {
+  test('vit dans la scène de la story, là où sa règle d’appui la trouve', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    expect(host.querySelector('[data-story-scene] [data-viewer-reply]')).not.toBeNull();
+  });
+});

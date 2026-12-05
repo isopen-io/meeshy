@@ -89,6 +89,7 @@ import { useParams, useSearch } from '@/lib/router';
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 import { href, navigate } from '@/routes/route-table';
+import '@/styles/story-reader.css';
 
 /** L'hôte des scènes v3 (#6899) — chargé À LA DEMANDE, motif D-54 : une story
  * v1 ne paie ni ses lois (image seule, bandes, son de fond), ni le moteur. */
