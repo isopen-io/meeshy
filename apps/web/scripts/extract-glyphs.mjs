@@ -1058,9 +1058,18 @@ emit({
 /**
  * LE JEU DU CHROME DE LA LISTE (#21704) — chargé avec la liste, jamais dans le socle : la « Recherche globale » de
  * la barre (`text.magnifyingglass` d'iOS → `list-magnifying-glass`) et la dernière cellule « Voir toutes les
- * stories » du rail (`squares-four`). `magnifying-glass` reste au SOCLE.
+ * stories » du rail (`squares-four`), et les accès rapides que le socle n'a pas. `magnifying-glass` reste au SOCLE.
  */
-const LIST_CHROME = ['list-magnifying-glass', 'squares-four'];
+const LIST_CHROME = [
+  'list-magnifying-glass',
+  'squares-four',
+  // Les accès rapides d'iOS que le socle ne porte pas (#21704) : filleuls (`person.2.wave.2`), nouveau message
+  // (`square.and.pencil`), post (`megaphone`), lien raccourci (`link.badge.plus`).
+  'users-three',
+  'note-pencil',
+  'megaphone',
+  'link-simple-horizontal',
+];
 
 emit({
   ids: LIST_CHROME,

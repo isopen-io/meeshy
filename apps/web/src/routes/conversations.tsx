@@ -45,11 +45,11 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { rowBlockAction, rowPreferenceAction } from '@/lib/api/row-intents';
 import type { RowDetailsFocus, RowIntent } from '@/lib/view/row-actions';
 import { applyFilter, emptinessOf, NEUTRAL_SELECTION, orderConversations, selectionLabel, toggleFilter, type ListSelection } from '@/lib/lens/filters';
-import { memoriserLienParLecteur, partagerInvitationParrainee, retourInvitationParrainee } from '@/lib/view/invitation';
 import { authorStoryRing } from '@/lib/view/author-story-ring';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
 import { ListFilterChips } from '@/components/list-filter-chips';
-import { QuickActions, type QuickAction } from '@/components/quick-actions';
+import { QuickActions } from '@/components/quick-actions';
+import { actionsDeDemarrage } from '@/routes/conversations-start-actions';
 import { resolveLensSections } from '@/lib/lens/sections';
 import { useSectionFolds } from '@/lib/view/use-section-folds';
 import { pinWorldWide } from '@/lib/lens/world-pin';
@@ -184,89 +184,6 @@ function ListError({ online, onRetry }: { readonly online: boolean; readonly onR
     </li>
   );
 }
-
-/**
- * **LE LIEN DE PARRAINAGE DU LECTEUR** (#6707) — « Inviter des amis » partage
- * son code, jamais le site nu. Le port est chargé AU GESTE (`import()`) : il
- * décode par `zod`, que cet écran n'atteint par aucun import statique. La
- * mémoire est tenue au niveau du MODULE pour survivre au démontage de l'écran
- * (`Screen key={routeKey}`) : revenir sur la liste ne rouvre pas l'attente.
- */
-const lienDeParrainage = memoriserLienParLecteur(async () => {
-  const { loadShareableReferralLink } = await import('@/lib/api/referral-link');
-  const result = await loadShareableReferralLink({ origin: publicWebOrigin(window.location.origin), now: new Date(), deps: apiDeps });
-  return result.ok ? result.data : null;
-});
-
-/** Lu AU GESTE, jamais capturé au montage : un changement de compte dans
- * l'onglet doit changer le lien partagé. */
-function lecteurCourant(): string | null {
-  const session = sessionStore.getState().session;
-  return session.status === 'authenticated' ? session.user.id : null;
-}
-
-/**
- * **Les portes RÉELLES du démarrage — et elles seules.**
- *
- * iOS en peint NEUF (`ConversationListQuickActions`) : chercher des membres,
- * voir ses contacts, ses affiliations, écrire, story, mood, post, inviter,
- * lien raccourci. Quand cette constante s'est écrite, la v3.1 n'avait de route
- * pour AUCUNE d'entre elles — les porter toutes aurait peint huit contrôles qui
- * mentent, exactement ce que la revue #5559 a dû DÉFAIRE sur l'en-tête de cet
- * écran. Restait celle qui n'a besoin d'aucune route pour AGIR : inviter.
- *
- * **TROIS portes, depuis #6150 — et c'est la règle de sortie que ce
- * doc-comment s'était donnée qui s'applique** : « elles arriveront avec leurs
- * écrans et s'ajouteront ICI — une ligne par porte, impossible à ajouter sans
- * son effet puisque `run` n'est pas optionnel ». `storyCompose` (#6080) et
- * `statusCompose` (#6150) existent ; les DEUX portes que l'état vide promettait
- * sans les montrer (« un message, une story, un mood, un post ») sont donc
- * tenues, et leur `run` NAVIGUE vers une adresse réelle.
- *
- * Les six portes manquantes restent un chantier de parité, pas un oubli. Ni
- * story ni humeur ne prend le rang de HÉROS : iOS les range en tuiles, et le
- * seul héros de la v2 tient un rang TEMPORAIRE faute des trois vrais (voir
- * `inviter`) — le remplir avec un mauvais candidat rendrait cet écart
- * impossible à solder.
- */
-const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickAction[] => [
-  {
-    key: 'inviter',
-    label: translate(language, 'list.quick.invite'),
-    hint: translate(language, 'list.quick.invite.hint'),
-    hintQuestion: translate(language, 'list.quick.invite.question'),
-    glyph: 'linkSimple',
-    // HÉROS, alors qu'iOS range `invite` en TUILE. L'écart est assumé et
-    // TEMPORAIRE : les trois héros d'iOS — chercher des membres, ses contacts,
-    // ses affiliations — n'ont aucune porte sur la v3.1 (#5765). Laisser le
-    // rang vacant montrerait une seule petite tuile à qui démarre, là où la
-    // directive demande un gros bouton. Le jour où les trois héros arrivent,
-    // celui-ci reprend son rang de tuile.
-    hero: true,
-    run: async () =>
-      retourInvitationParrainee(await partagerInvitationParrainee({ chargerLien: () => lienDeParrainage(lecteurCourant()) })),
-  },
-  {
-    key: 'story',
-    label: translate(language, 'list.quick.story'),
-    hint: translate(language, 'list.quick.story.hint'),
-    glyph: 'image',
-    run: () => {
-      navigate('/stories/new');
-      return null;
-    },
-  },
-  {
-    key: 'humeur',
-    label: translate(language, 'list.quick.mood'),
-    hint: translate(language, 'list.quick.mood.hint'),
-    glyph: 'smiley',
-    run: () => {
-      navigate('/status/new');
-      return null;
-    },
-  },
-];
 
 export default function ConversationsScreen() {
   const [selection, setSelection] = useState<ListSelection>(NEUTRAL_SELECTION);

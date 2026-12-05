@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 
-import { Glyph } from './glyph';
+import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import type { GlyphName } from './glyphs';
@@ -31,7 +31,8 @@ export type QuickAction = {
    * rangée derrière « Plus » garde son indice en `title`, sans (i) (règle « un (i) n'est pas un dépotoir »).
    */
   readonly hintQuestion?: string;
-  readonly glyph: GlyphName;
+  /** Un nom du socle, ou le tracé d'un jeu chargé avec l'écran hôte (`glyphs-list-chrome.ts`). */
+  readonly glyph: GlyphName | GlyphShape;
   /**
    * HÉROS au démarrage — miroir de `ConversationListQuickActions.Action.heroes`
    * (iOS : chercher des membres, ses contacts, ses affiliations). Un héros est
@@ -131,7 +132,7 @@ export function QuickActions({ moreLabel, actions, conversationCount }: QuickAct
                       className="grid size-11 place-items-center rounded-chip text-ios-on-brand"
                       style={{ background: 'linear-gradient(135deg, var(--color-ios-brand), var(--color-ios-brand-deep))' }}
                     >
-                      <Glyph name={action.glyph} size={20} />
+                      <ActionGlyph glyph={action.glyph} size={20} />
                     </span>
                     <span className="text-mini" style={{ color: 'var(--color-ios-ink)' }}>
                       {action.label}
@@ -173,7 +174,7 @@ function PrimaryAction({ action, quiet, onRun }: { readonly action: QuickAction;
                 }
           }
         >
-          <Glyph name={action.glyph} size={22} />
+          <ActionGlyph glyph={action.glyph} size={22} />
           <span className="flex-1 text-start">{action.label}</span>
         </button>
         {hint === null ? null : <InfoHintButton hint={hint} state={state} />}
@@ -181,4 +182,8 @@ function PrimaryAction({ action, quiet, onRun }: { readonly action: QuickAction;
       {hint === null ? null : <InfoHintText hint={hint} state={state} className="px-1" />}
     </div>
   );
+}
+
+function ActionGlyph({ glyph, size }: { readonly glyph: QuickAction['glyph']; readonly size: number }) {
+  return typeof glyph === 'string' ? <Glyph name={glyph} size={size} /> : <GlyphSvg glyph={glyph} size={size} />;
 }
