@@ -229,8 +229,16 @@ describe('la voix tient en une rangée sur l’accueil, comme sur iOS', () => {
     await loadVoiceRightsCatalog('fr');
     const host = dom(<VoiceEntrySection language="fr" />);
     const links = [...host.querySelectorAll('a')];
-    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Voix', '/settings?volet=voix']]);
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Gérer', '/settings?volet=voix']]);
     expect(host.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  test('le titre dit « Voix », la phrase dit la voix gardée, la rangée nomme le geste : rien n’est dit deux fois', async () => {
+    await loadVoiceRightsCatalog('fr');
+    const host = dom(<VoiceEntrySection language="fr" />);
+    expect(host.querySelector('h2')?.textContent).toBe('VOIX');
+    expect(host.textContent).toContain('Gardez votre voix dans vos messages traduits.');
+    expect(host.textContent?.match(/voix/gi)?.length).toBe(2);
   });
 
   test('l’adresse d’un droit de la voix ouvre son volet', () => {
