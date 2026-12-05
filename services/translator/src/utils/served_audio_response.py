@@ -9,12 +9,16 @@ envoyée en entier ou que le client ait coupé, ou quand une réponse jamais app
 est ramassée. Après la fin d'une réponse, rien ne referme ce numéro, que le
 processus a pu réattribuer à un autre fichier.
 
-La fermeture n'interrompt jamais une lecture en vol (#21676) : une requête annulée
-lève à l'`await` sans attendre le fil de `os.pread`. La fin de la réponse attend
-alors, à l'abri de l'annulation, que cette lecture rende — au plus
-`READ_DRAIN_TIMEOUT` secondes — et aucune lecture ne commence après la demande de
-fermeture. Si l'attente expire, la fermeture est portée par le fil lui-même, qui
-ferme le numéro dès que sa lecture rend : l'arrêt ne bloque jamais indéfiniment.
+La fermeture n'interrompt jamais une lecture en vol (#21676), et c'est le protocole
+`_Descriptor` qui le garantit : la demande de fermeture est différée tant qu'une
+lecture tourne, le dernier des deux qui relâche le verrou ferme le numéro, une fois,
+et aucune lecture ne commence après la demande. Une requête annulée lève à l'`await`
+sans attendre le fil de `os.pread` ; la fin de la réponse attend ensuite que cette
+lecture rende, au plus `READ_DRAIN_TIMEOUT` secondes, pour fermer avant de rendre la
+main. Cette attente est une commodité, pas la garantie (#21714) : le
+`CancelScope(shield=True)` d'anyio n'arrête pas un second `Task.cancel()` natif, et
+si l'attente est interrompue ou expire, le fil ferme le numéro dès que sa lecture
+rend. L'arrêt ne bloque jamais indéfiniment.
 Une erreur de lecture disque est journalisée là où elle naît, avec le nom servi et
 l'errno (#21715) : sous une spec ASGI >= 2.4, Starlette change toute `OSError` de
 l'envoi en `ClientDisconnect`, ce qui confondrait un EIO avec une coupure client.
