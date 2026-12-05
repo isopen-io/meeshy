@@ -337,19 +337,14 @@ struct CommentsSheetView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
+                    MeeshyGlassButton(
+                        systemImage: "xmark",
+                        label: String(localized: "a11y.comment.close", defaultValue: "Fermer", bundle: .main),
+                        size: .s32,
+                        tone: .theme
+                    ) {
                         dismiss()
-                    } label: {
-                        // Figé : chrome xmark dans un cadre tap fixe 32×32 (doctrine 82i).
-                        Image(systemName: "xmark")
-                            .font(.system(size: MeeshyIconSize.sm, weight: .semibold))
-                            .foregroundStyle(theme.textSecondary)
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(theme.inputBackground))
-                            .meeshyTapTarget()
-                            .padding(-MeeshyTapTarget.inset(forVisualSide: 32))
                     }
-                    .accessibilityLabel(String(localized: "a11y.comment.close", defaultValue: "Fermer", bundle: .main))
                 }
             }
         }

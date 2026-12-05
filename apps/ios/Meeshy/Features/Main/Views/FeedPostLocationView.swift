@@ -37,9 +37,10 @@ struct FeedPostLocationSticker: View {
             }
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xsPlus)
-            .background(Capsule().fill(MeeshyColors.indigo50.opacity(0.94)))
+            .meeshyGlass(in: Capsule(), tone: .onLight, tint: MeeshyColors.indigo50, isInteractive: true)
+            .contentShape(Capsule().inset(by: -MeeshySpacing.xsPlus))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel(displayLabel)
         .accessibilityHint(String(
             localized: "feed.location.open.hint",

@@ -144,8 +144,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
         "Features/Main/Views/BubbleSwipeContainer.swift",
         // RELOCALISATION pure : le bandeau « en réponse à » quitte
         // `FeedCommentsSheet.swift` avec son glyphe de croix en CADRE FIXE 24×24
-        // (doctrine 82i). La POPULATION ne bouge pas ; le fichier d'origine en
-        // garde un (la croix de l'en-tête) et reste dans la liste.
+        // (doctrine 82i). La POPULATION ne bouge pas. La croix de l'en-tête est
+        // devenue un bouton de verre du kit (#21859) : le fichier d'origine
+        // sort de la liste.
         "Features/Main/Views/CommentSheetBanners.swift",
         "Features/Main/Views/ConversationAnimatedBackground.swift",
         "Features/Main/Views/ConversationBackgroundComponents.swift",
@@ -179,7 +180,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // n'en porte plus aucun et sort de la liste.
         "Features/Main/Components/ComposerAttachmentZone.swift",
         "Features/Main/Views/ConversationView+ComposerBanners.swift",
-        "Features/Main/Views/FeedCommentsSheet.swift",
         // #6040 — RELOCALISATION pure, même forme qu'au #4084 et au #4102 : la
         // FEUILLE de composition quitte `FeedView+Attachments.swift` (1 391
         // lignes pour une extension que son nom annonçait bien plus étroite) et
@@ -370,7 +370,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // du kit (`FeedPostCardCarousel.swift` sort de `bearingFiles`).
     // 79 → 78 (#21859) : le « + » du placeholder du fil devient le micro, un
     // bouton de verre du kit (`FeedComposerPlaceholder.swift` sort).
-    private static let totalCeiling = 78
+    // 78 → 77 (#21859) : la croix de la feuille des commentaires passe au
+    // bouton de verre du kit (`FeedCommentsSheet.swift` sort).
+    private static let totalCeiling = 77
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 

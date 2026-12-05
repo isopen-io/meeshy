@@ -544,7 +544,7 @@ struct PostDetailView: View {
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(theme.textPrimary)
                 .frame(width: 36, height: 36)
-                .background(Circle().fill(theme.inputBackground.opacity(0.6)))
+                .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
                 .meeshyTapTarget()
                 .padding(-MeeshyTapTarget.inset(forVisualSide: 36))
         }
