@@ -94,13 +94,26 @@ const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
 
+/**
+ * Le contraste du glyphe d'un bouton du kit sur son remplissage. La composition (opacité de `.kit-btn__fill`,
+ * alpha de la couleur, espaces `oklch`/`lab`) n'est pas mesurée ici : quand elle intervient, le témoin rend un
+ * MOTIF d'échec qui nomme la valeur lue, jamais un ratio calculé sur les trois premiers nombres.
+ */
 const glyphOnFillContrastOf = (page, selector) =>
   page.evaluate((sel) => {
     const button = document.querySelector(sel);
     const glyph = button?.querySelector('svg');
     const fill = button?.querySelector('.kit-btn__fill');
-    if (!glyph || !fill) return null;
-    const channels = (value) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map((v) => (value.trimStart().startsWith('color(') ? v * 255 : v));
+    if (!glyph || !fill) return { ratio: null, why: 'glyphe ou remplissage absent' };
+    const channels = (value) => {
+      const trimmed = value.trim();
+      const srgb = trimmed.startsWith('color(srgb ');
+      if (!trimmed.startsWith('rgb') && !srgb) return null;
+      const numbers = (trimmed.match(/[\d.]+/g) ?? []).map(Number);
+      const alpha = trimmed.includes('/') || trimmed.startsWith('rgba') ? numbers[3] ?? 1 : 1;
+      if (numbers.length < 3 || alpha < 1) return null;
+      return numbers.slice(0, 3).map((v) => (srgb ? v * 255 : v));
+    };
     const luminance = ([r, g, b]) => {
       const f = (v) => {
         const s = v / 255;
@@ -108,8 +121,16 @@ const glyphOnFillContrastOf = (page, selector) =>
       };
       return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
     };
-    const [a, b] = [luminance(channels(getComputedStyle(glyph).color)), luminance(channels(getComputedStyle(fill).backgroundColor))].sort((x, y) => y - x);
-    return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
+    const glyphColor = getComputedStyle(glyph).color;
+    const fillColor = getComputedStyle(fill).backgroundColor;
+    const fillOpacity = Number(getComputedStyle(fill).opacity);
+    if (fillOpacity < 1) return { ratio: null, why: `remplissage translucide (opacity ${fillOpacity}, ${fillColor})` };
+    const ink = channels(glyphColor);
+    const ground = channels(fillColor);
+    if (ink === null) return { ratio: null, why: `encre non mesurée (${glyphColor})` };
+    if (ground === null) return { ratio: null, why: `remplissage non mesuré (${fillColor})` };
+    const [a, b] = [luminance(ink), luminance(ground)].sort((x, y) => y - x);
+    return { ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, why: `${glyphColor} sur ${fillColor}` };
   }, selector);
 
 const settled = (page) =>
@@ -576,7 +597,10 @@ try {
       await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');
       check((await page.$('[data-profile-faces-bar] [data-profile-talk]')) !== null, `${label} : /u/ Vitrine — « Écrire » est le bouton rond à droite des faces`);
       const parlerGlyphe = await glyphOnFillContrastOf(page, '[data-profile-faces-bar] [data-profile-talk]');
-      check(parlerGlyphe !== null && parlerGlyphe >= 3, `${label} : /u/ Vitrine — le glyphe de « Parler » tient 3:1 sur son verre (WCAG 1.4.11) (${parlerGlyphe})`);
+      check(
+        parlerGlyphe.ratio !== null && parlerGlyphe.ratio >= 3,
+        `${label} : /u/ Vitrine — le glyphe de « Parler » tient 3:1 sur son verre (WCAG 1.4.11) (${parlerGlyphe.ratio} — ${parlerGlyphe.why})`,
+      );
       check(new URL(page.url()).searchParams.get('face') === null, `${label} : /u/ — revenir à la Vitrine nettoie l'adresse`);
       check((await page.$('[role="tab"][data-profile-tab]')) === null, `${label} : /u/ Vitrine — aucun onglet imbriqué sous les faces`);
       check(
