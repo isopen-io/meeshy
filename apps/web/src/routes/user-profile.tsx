@@ -431,7 +431,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
         text={actionAnnouncement === '' ? gestureAnnouncement : actionAnnouncement}
         tone={actionAnnouncement === '' ? 'neutral' : actionTone}
         marker="profile"
-        lift={showsFaces ? PROFILE_FACES_BAR_HEIGHT + 12 : 0}
+        {...(showsFaces ? { bottomOffset: `calc(env(safe-area-inset-bottom, 0px) + ${PROFILE_FACES_BAR_HEIGHT + 32}px)` } : {})}
       />
       {reporting && person !== undefined ? (
         <ReportSheet name={name} busy={busy} onPick={onPickReason} onClose={closeReport} />

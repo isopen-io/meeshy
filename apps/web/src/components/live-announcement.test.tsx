@@ -124,14 +124,14 @@ describe('LiveAnnouncement — la pastille confirme le geste par un rebond et pa
 });
 
 describe('LiveAnnouncement — posée au-dessus d’une barre flottante (#21806)', () => {
-  test('`lift` élève la pastille au-dessus de la barre et la passe devant elle', () => {
-    const el = render(<LiveAnnouncement text="Lien copié" tone="neutral" marker="profile" lift={76} />);
+  test('`bottomOffset` élève la pastille au-dessus de la barre et la passe devant elle', () => {
+    const el = render(<LiveAnnouncement text="Lien copié" tone="neutral" marker="profile" bottomOffset="calc(env(safe-area-inset-bottom, 0px) + 96px)" />);
     const region = el.querySelector('[data-profile-announce]') as HTMLElement;
     expect(region.style.bottom).toContain('96px');
     expect(region.getAttribute('class') ?? '').toContain('z-20');
   });
 
-  test('sans `lift`, elle reste à 20 px du bord sûr, devant le contenu', () => {
+  test('sans `bottomOffset`, elle reste à 20 px du bord sûr, devant le contenu', () => {
     const el = render(<LiveAnnouncement text="Lien copié" tone="neutral" marker="profile" />);
     const region = el.querySelector('[data-profile-announce]') as HTMLElement;
     expect(region.style.bottom).toContain('20px');

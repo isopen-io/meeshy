@@ -134,6 +134,14 @@
       animation: dialog-sink var(--dialog-rise-ms) var(--dialog-motion-curve) forwards;
     }
   }
+
+  [data-comments-sheet-motion] {
+    animation: dialog-rise var(--dialog-rise-ms) var(--dialog-motion-curve) both;
+  }
+
+  [data-comments-sheet-motion][data-leaving] {
+    animation: dialog-sink var(--dialog-rise-ms) var(--dialog-motion-curve) forwards;
+  }
 }
 
 @keyframes dialog-rise {

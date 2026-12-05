@@ -525,10 +525,10 @@ try {
       // garde la dernière annonce, et un témoin qui n'attend qu'une chaîne
       // non vide passe sur celle d'un geste précédent (revue-correction #6484).
       const announcedOffline = await page
-        .waitForFunction(() => document.querySelector('[role="status"].sr-only')?.textContent === 'Hors ligne — le repartage n’a pas pu partir.', undefined, { timeout: 1500 })
+        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Hors ligne — le repartage n’a pas pu partir.', undefined, { timeout: 1500 })
         .then(() => true, () => false);
       const offlineRepostState = await page.evaluate((sel) => document.querySelector(sel)?.getAttribute('aria-pressed'), repostSel);
-      const offlineAnnouncement = await page.textContent('[role="status"].sr-only').catch(() => '');
+      const offlineAnnouncement = await page.textContent('[data-feed-announce]').catch(() => '');
       check(
         offlineRepostState === 'false' && announcedOffline,
         `${label} : hors ligne, « Repartager » refuse SUR PLACE — aucun optimiste (état ${offlineRepostState}, annonce « ${offlineAnnouncement} »)`,
@@ -743,7 +743,7 @@ try {
         .then(() => true, () => false);
       const repostColor = await page.evaluate((sel) => document.querySelector(`${sel} [data-viewer-disc]`)?.getAttribute('style') ?? '', repostSel);
       const announcedSuccess = await page
-        .waitForFunction(() => document.querySelector('[role="status"].sr-only')?.textContent === 'Repartage', undefined, { timeout: 1500 })
+        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Repartage', undefined, { timeout: 1500 })
         .then(() => true, () => false);
       check(
         reposted && announcedSuccess && (await countOf(page, repostSel)) === repostBefore + 1 && repostColor.includes('--color-ok'),
@@ -756,7 +756,7 @@ try {
       // que le second appel a bien été traité (pas seulement que le premier
       // l'a été).
       const announcedAlready = await page
-        .waitForFunction(() => document.querySelector('[role="status"].sr-only')?.textContent === 'Déjà repartagé', undefined, { timeout: 1500 })
+        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Déjà repartagé', undefined, { timeout: 1500 })
         .then(() => true, () => false);
       check(
         announcedAlready && (await countOf(page, repostSel)) === repostBefore + 1,

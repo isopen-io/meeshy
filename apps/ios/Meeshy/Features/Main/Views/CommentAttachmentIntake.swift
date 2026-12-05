@@ -208,21 +208,25 @@ enum CommentAttachmentIntake {
     }
 
     /// La prise du viseur rejoint la zone (#9736) : une vidéo par son fichier,
-    /// une photo dès la prise, son fichier écrit ensuite.
+    /// une photo dès la prise, son fichier écrit ensuite. La photo part avec
+    /// les OCTETS de la prise (OPUS-18, `CommentCapturePhoto`), jamais une
+    /// `UIImage` ré-encodée qui perdait date, appareil, HDR et HEIC.
     static func stage(capture: CameraResult, into attachments: Binding<[ComposerAttachment]>,
                       limit: Int = MAX_POST_MEDIA) {
-        switch ComposerReturnedMedia(capture: capture) {
+        switch capture {
         case .video(let url):
             var piece = placeholder(isVideo: true)
             piece.url = url
             admit([piece], into: &attachments.wrappedValue, limit: limit)
-        case .image(let image):
-            guard let data = image.jpegData(compressionQuality: 0.9),
+        case .photo(let image, let data):
+            guard let take = CommentCapturePhoto.takeBytes(image: image, data: data),
                   let piece = admit([placeholder(isVideo: false)], into: &attachments.wrappedValue, limit: limit).first else {
                 return
             }
+            let policy = CommentCapturePhoto.sendingPolicy()
             Task { @MainActor in
-                fill(piece.id, with: await writeImage(data), in: attachments)
+                fill(piece.id, with: await writeImage(await CommentCapturePhoto.outgoing(take, policy: policy)),
+                     in: attachments)
             }
         }
     }
@@ -294,6 +298,46 @@ enum CommentAttachmentIntake {
         for url in pieces.compactMap(\.url) {
             try? FileManager.default.removeItem(at: url)
         }
+    }
+}
+
+// ============================================================================
+// MARK: - CommentCapturePhoto
+// ============================================================================
+
+/// **La photo du viseur, telle qu'un commentaire l'écrit** (OPUS-18, #4080).
+///
+/// Le message et le composeur gardent les octets de la prise
+/// (`ComposerCapturePayload`) ; le commentaire les jetait pour ré-encoder
+/// l'`UIImage` en JPEG 0,9 : date, appareil, HDR et HEIC perdus, une
+/// compression de plus. Désormais : les octets de la prise, un JPEG redressé
+/// seulement quand la source n'en rend pas.
+///
+/// Ce qui part suit la loi d'envoi unique (`OutgoingImagePreparer`, comme une
+/// photo de la photothèque dans le message) : le lieu de la prise est retiré
+/// ou arrondi selon le réglage (décision OPUS-13), un HEIC devient le JPEG de
+/// compatibilité d'un commentaire en gardant ses métadonnées, et un JPEG coûte
+/// au plus une génération d'encodage.
+nonisolated enum CommentCapturePhoto {
+
+    /// Les octets que la prise a rendus, tels quels ; le repli JPEG redressé
+    /// n'existe que pour une source sans octets. `nil` si même le repli échoue.
+    static func takeBytes(image: UIImage, data: Data?) -> Data? {
+        ComposerCapturePayload.bytes(original: data, fallback: image).0
+    }
+
+    /// La politique d'envoi d'une photo de commentaire : celle des
+    /// publications, lieu compris (`LocationSharingPreferences`, OPUS-13).
+    @MainActor
+    static func sendingPolicy() -> OutgoingImagePolicy {
+        MediaContext.feedPost.storedOutgoingImagePolicy()
+    }
+
+    /// Les octets qui partent. `nil` : la photo ne peut pas partir sans un lieu
+    /// que l'utilisateur n'a pas choisi de partager — la pièce quitte la zone.
+    static func outgoing(_ take: Data, policy: OutgoingImagePolicy,
+                         compressor: MediaCompressor = .shared) async -> Data? {
+        await compressor.compressImageData(take, policy: policy)?.data
     }
 }
 

@@ -360,3 +360,17 @@ describe('ViewerReactionTray', () => {
     expect(journal).toEqual(['❤️']);
   });
 });
+
+describe('le compteur du rail roule comme celui de la carte', () => {
+  function Rail({ count }: { readonly count: number }) {
+    return <ViewerActionRail label="Actions" actions={[{ action: 'react', label: 'Réagir', glyph: <span />, count, pressed: count > 12, onPress: () => undefined }]} />;
+  }
+
+  test('aimer fait rouler le chiffre, la première peinture reste immobile', async () => {
+    const view = await mount(<Rail count={12} />);
+    expect(view.querySelector('[data-viewer-count] .kit-count-roll')).toBeNull();
+    expect(view.querySelector('[data-viewer-count]')?.textContent).toBe('12');
+    await act(async () => root?.render(<Rail count={13} />));
+    expect(view.querySelector('[data-viewer-count] .kit-count-roll')?.textContent).toBe('13');
+  });
+});

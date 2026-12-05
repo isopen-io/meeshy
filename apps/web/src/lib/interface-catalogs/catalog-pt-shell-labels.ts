@@ -237,7 +237,6 @@ const ptShellLabels = {
   'story.viewer.error.body': 'Não foi possível carregar este story. Tente novamente ou feche.',
   'story.viewer.offline.body': 'Este story aparecerá quando a conexão voltar.',
   'story.viewer.position': 'Story {index} de {total}',
-  'feed.backToFeed': 'Voltar ao feed',
   'post.detail.title': 'Publicação',
   'post.detail.error': 'Não foi possível carregar a publicação',
   'post.detail.error.body': 'Tente novamente em instantes.',
@@ -246,8 +245,6 @@ const ptShellLabels = {
   'hashtag.loading': 'Carregando publicações',
   'hashtag.error': 'Não foi possível carregar esta hashtag',
   'hashtag.empty.title': 'Nada em #{tag}',
-  'hashtag.loadMore': 'Carregar mais',
-  'hashtag.loadingMore': 'Carregando…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default ptShellLabels;
