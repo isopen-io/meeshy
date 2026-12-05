@@ -27,7 +27,7 @@ struct ConversationHeaderBringButton: View {
         HStack(spacing: 0) {
             if state != .hidden {
                 Button(action: press) { glyph }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MeeshyGlassPressStyle())
                     .meeshyTapTarget()
                     .disabled(bring.isSending)
                     .meeshyPopTransition()
@@ -36,7 +36,7 @@ struct ConversationHeaderBringButton: View {
                     .accessibilityIdentifier("conversation.header.bring")
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: state)
+        .meeshyMotion(.rise, value: state)
         .task(id: bring.userId) { await bring.load() }
         .confirmationDialog(
             ProfileBringWording.confirmTitle(name: peerName),
