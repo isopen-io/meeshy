@@ -5,6 +5,7 @@ import { COMMUNITY_LINKS_QUERY_KEY, type CommunityLink } from '@/lib/api/communi
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { createRouter, navigate } from '@/lib/router';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
@@ -13,13 +14,14 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import CommunityLinkScreen from './community-link';
 import MyTrackingLinkScreen from './my-tracking-link';
+import ShareLinkScreen from './share-link';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
 const restores: RendreGlobal[] = [];
 
 beforeAll(async () => {
-  await Promise.all([loadInterfaceCatalog('fr'), loadLinkFamiliesCatalog('fr')]);
+  await Promise.all([loadInterfaceCatalog('fr'), loadLinkFamiliesCatalog('fr'), loadInviteCatalog('fr')]);
   ensureHappyDomRegistered({ url: 'http://localhost/links' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   sessionStore.setState({
@@ -42,12 +44,13 @@ const open = async (path: string) => {
     {
       tracking: { pattern: '/links/tracking/$token', screen: async () => ({ default: MyTrackingLinkScreen }) },
       community: { pattern: '/links/communities/$community', screen: async () => ({ default: CommunityLinkScreen }) },
+      share: { pattern: '/links/share/$link', screen: async () => ({ default: ShareLinkScreen }) },
     },
     () => <p>absent</p>,
   );
   navigate(path, true);
   const host = await mounter.mount(<Router wrap={(children) => children} skeleton={null} />);
-  for (let attempt = 0; attempt < 40 && host.querySelector('[data-detail-actions]') === null; attempt += 1) await mounter.settle();
+  for (let attempt = 0; attempt < 40 && host.querySelector('[data-detail-actions], [data-share-link-actions]') === null; attempt += 1) await mounter.settle();
   return host;
 };
 
@@ -132,5 +135,56 @@ describe('la fiche d’un lien de communauté se manie comme sur iOS', () => {
     const host = await open('/links/communities/cm9');
     expect(actionsOf(host)).toEqual(['copy', 'qr', 'share', 'open']);
     expect(host.querySelector('[data-links-active-toggle]')).toBeNull();
+  });
+});
+
+const shareActionsOf = (host: ParentNode) => Array.from(host.querySelectorAll('[data-share-link-actions] [data-share-link-action]')).map((node) => node.getAttribute('data-share-link-action'));
+
+describe('la fiche d’un lien de partage se manie comme ShareLinkDetailView', () => {
+  const DEPLOIEMENT = '/links/share/mshy_equipe-deploiement_7f3a';
+
+  test('le billet porte Copier · QR · Partager · Modifier, et « Modifier » n’est plus un lien texte en bas de page', async () => {
+    const host = await open(DEPLOIEMENT);
+    expect(shareActionsOf(host)).toEqual(['copy', 'qr', 'share', 'edit']);
+    expect(host.querySelector('[data-share-link-edit-anchor]')).toBeNull();
+  });
+
+  test('Modifier ouvre le formulaire, qui garde Désactiver et Supprimer', async () => {
+    const host = await open(DEPLOIEMENT);
+    await act(async () => void host.querySelector<HTMLButtonElement>('[data-share-link-action="edit"] button')?.click());
+    await mounter.settle();
+    expect(document.querySelector('[data-link-edit-form]')).not.toBeNull();
+    expect(document.querySelector('[data-share-link-action="delete"]')).not.toBeNull();
+  });
+
+  test('« Actif » est un interrupteur sous le billet', async () => {
+    const host = await open(DEPLOIEMENT);
+    expect(host.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('le ⋯ de l’en-tête n’offre que Supprimer, et Supprimer demande confirmation', async () => {
+    const host = await open(DEPLOIEMENT);
+    const more = host.querySelector<HTMLButtonElement>('[data-links-more]');
+    expect(more?.getAttribute('aria-label')).toBe('Plus');
+    await act(async () => void more?.click());
+    await mounter.settle();
+    const sheet = document.querySelector('dialog[data-links-more-sheet]');
+    expect(Array.from(sheet?.querySelectorAll('[data-links-more-action]') ?? []).map((node) => node.getAttribute('data-links-more-action'))).toEqual(['delete']);
+    await act(async () => void sheet?.querySelector<HTMLButtonElement>('[data-links-more-action="delete"]')?.click());
+    await mounter.settle();
+    expect(document.querySelector('[data-confirm-dialog="deleteShareLink"]')).not.toBeNull();
+  });
+
+  test('la page se titre par sa famille, le billet nomme le lien', async () => {
+    const host = await open(DEPLOIEMENT);
+    expect(host.querySelector('header h1')?.textContent).toBe('Lien de partage');
+  });
+});
+
+describe('le titre d’une fiche de communauté est sa famille', () => {
+  test('« Lien de communauté » en en-tête, le nom sur le billet seulement', async () => {
+    const host = await open('/links/communities/cm1');
+    expect(host.querySelector('header h1')?.textContent).toBe('Lien de communauté');
+    expect(host.textContent?.split('Meeshy Paris').length).toBe(2);
   });
 });

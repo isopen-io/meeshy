@@ -3,17 +3,19 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { Avatar } from '@/components/avatar';
 import { Glyph } from '@/components/glyph';
+import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { endonymOf, LanguageShareBar } from '@/components/language-share-bar';
 import { SECTION_BRAND_INK, SECTION_CARD_STYLE } from '@/components/grouped-section';
 import type { RecentArrival, ShareLinkStats } from '@/lib/api/link-stats';
 import type { MyShareLink, ShareLinkInactiveReason, ShareLinkPolicy } from '@/lib/api/links';
 import { translate } from '@/lib/i18n-catalog';
 import { translateInvite, type InviteCatalogKey } from '@/lib/i18n-invite-catalog';
+import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayUrlOf, flagOf, languageSharesOf } from '@/lib/links/invitation-view';
 import { classifyRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
-import { LinksGlyph } from '@/routes/links-parts';
+import { LinksGlyph, SHARE_TINT } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -38,7 +40,6 @@ const SUB_TITLE_CLASS = 'text-chip font-extrabold uppercase tracking-[0.08em]';
 const CARD_CLASS = 'grid gap-3 rounded-hero p-4';
 const ACTIVE_GRADIENT = 'linear-gradient(135deg, var(--ios-indigo-600) 0%, var(--ios-indigo-700) 45%, color-mix(in srgb, var(--ios-purple-600) 75%, var(--color-media-backdrop)) 100%)';
 const INACTIVE_GRADIENT = 'linear-gradient(135deg, var(--ios-neutral-600), var(--ios-neutral-500))';
-const PILL_BUTTON = 'flex items-center justify-center gap-2 rounded-chip px-3 text-caption font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 sm:text-body';
 
 const REASON_KEY: Readonly<Record<ShareLinkInactiveReason, 'links.detail.reason.closed' | 'links.detail.reason.expired' | 'links.detail.reason.revoked'>> = {
   CONVERSATION_CLOSED: 'links.detail.reason.closed',
@@ -76,7 +77,7 @@ export function LinkBreadcrumb({ language, name }: { readonly language: Interfac
 
 /**
  * La carte du lien — le groupe, la date, l'état, l'adresse `meeshy.me/chat/…`,
- * le message d'invitation, puis Partager et Copier le lien. En dégradé quand
+ * le message d'invitation, puis Copier · QR · Partager · Modifier. En dégradé quand
  * le lien est actif, en gris quand il ne l'est plus : la couleur le dit, le
  * badge l'ÉCRIT (WCAG 1.4.1).
  */
@@ -87,6 +88,8 @@ export function InviteLinkCard({
   copied,
   onShare,
   onCopy,
+  onCode,
+  onEdit,
 }: {
   readonly language: InterfaceLanguage;
   readonly link: MyShareLink;
@@ -94,94 +97,109 @@ export function InviteLinkCard({
   readonly copied: boolean;
   readonly onShare: () => void;
   readonly onCopy: () => void;
+  readonly onCode: () => void;
+  readonly onEdit: () => void;
 }) {
   const group = link.conversationTitle ?? link.name ?? link.linkId;
   return (
-    <section
-      data-share-link-hero
-      aria-label={translateInvite(language, 'linkDetail.title')}
-      className="grid gap-3.5 rounded-[28px] p-5 text-ios-on-brand"
-      style={{
-        /* Le dégradé est une IMAGE : la couleur pleine sous lui est la teinte la
-           plus claire qu'il traverse, celle que mesurent les contrôles de
-           contraste (`scripts/lib/contrast.mjs` ne lit que la couleur). */
-        backgroundColor: link.isActive ? 'var(--ios-indigo-600)' : 'var(--ios-neutral-500)',
-        backgroundImage: link.isActive ? ACTIVE_GRADIENT : INACTIVE_GRADIENT,
-        boxShadow: '0 18px 40px color-mix(in srgb, var(--ios-indigo-600) 30%, transparent)',
-      }}
-    >
-      <div className="flex items-center gap-3.5">
-        <span
-          aria-hidden="true"
-          className="grid size-14 shrink-0 place-items-center rounded-card text-thread font-extrabold"
-          style={{ border: '2px solid var(--color-on-media-3)', backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 45%, transparent)' }}
-        >
-          {initialsOf(group)}
-        </span>
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span data-share-link-conversation dir="auto" className="line-clamp-2 break-words text-thread font-extrabold">
-            {group}
+    <div className="grid gap-3.5">
+      <section
+        data-share-link-hero
+        aria-label={translateInvite(language, 'linkDetail.title')}
+        className="grid gap-3.5 rounded-[28px] p-5 text-ios-on-brand"
+        style={{
+          /* Le dégradé est une IMAGE : la couleur pleine sous lui est la teinte la
+             plus claire qu'il traverse, celle que mesurent les contrôles de
+             contraste (`scripts/lib/contrast.mjs` ne lit que la couleur). */
+          backgroundColor: link.isActive ? 'var(--ios-indigo-600)' : 'var(--ios-neutral-500)',
+          backgroundImage: link.isActive ? ACTIVE_GRADIENT : INACTIVE_GRADIENT,
+          boxShadow: '0 18px 40px color-mix(in srgb, var(--ios-indigo-600) 30%, transparent)',
+        }}
+      >
+        <div className="flex items-center gap-3.5">
+          <span
+            aria-hidden="true"
+            className="grid size-14 shrink-0 place-items-center rounded-card text-thread font-extrabold"
+            style={{ border: '2px solid var(--color-on-media-3)', backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 45%, transparent)' }}
+          >
+            {initialsOf(group)}
           </span>
-          <span className="text-caption" style={{ opacity: 0.92 }}>
-            {translateInvite(language, 'linkDetail.card.created', { date: dateOf(language, link.createdAt) })}
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span data-share-link-conversation dir="auto" className="line-clamp-2 break-words text-thread font-extrabold">
+              {group}
+            </span>
+            <span className="text-caption" style={{ opacity: 0.92 }}>
+              {translateInvite(language, 'linkDetail.card.created', { date: dateOf(language, link.createdAt) })}
+            </span>
           </span>
-        </span>
-        <span
-          data-share-link-status
-          className="shrink-0 rounded-chip px-2.5 py-1 text-chip font-extrabold uppercase"
-          style={link.isActive ? { backgroundColor: 'var(--color-success)', color: 'var(--color-on-status)' } : { backgroundColor: 'var(--color-scrim-soft)' }}
-        >
-          {translate(language, link.isActive ? 'links.status.active' : 'links.status.inactive')}
-        </span>
+          <span
+            data-share-link-status
+            className="shrink-0 rounded-chip px-2.5 py-1 text-chip font-extrabold uppercase"
+            style={link.isActive ? { backgroundColor: 'var(--color-success)', color: 'var(--color-on-status)' } : { backgroundColor: 'var(--color-scrim-soft)' }}
+          >
+            {translate(language, link.isActive ? 'links.status.active' : 'links.status.inactive')}
+          </span>
+        </div>
+        <p className="flex min-w-0 items-center gap-2.5 rounded-field px-3.5 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 32%, transparent)' }}>
+          <span aria-hidden="true" className="shrink-0">
+            <Glyph name="linkSimple" size={18} />
+          </span>
+          <span data-share-link-url dir="ltr" className="min-w-0 truncate font-mono text-body">
+            {displayUrlOf(url)}
+          </span>
+        </p>
+        {link.isActive ? (
+          <p data-share-link-effect className="text-caption" style={{ opacity: 0.95 }}>
+            {translateInvite(language, 'linkDetail.card.effect')}
+          </p>
+        ) : null}
+        {link.inactiveReason === null ? null : (
+          <p data-share-link-reason className="text-caption font-semibold">
+            {translate(language, REASON_KEY[link.inactiveReason])}
+          </p>
+        )}
+        {link.description === null ? null : (
+          <p data-share-link-message dir="auto" className="text-body leading-relaxed" style={{ opacity: 0.95 }}>
+            « {link.description} »
+          </p>
+        )}
+      </section>
+      <div data-share-link-actions>
+        <MeeshyActionGrid columns={{ fixed: 4 }}>
+          <MeeshyLabeledAction
+            title={translateInvite(language, copied ? 'linkDetail.card.copied' : 'linkDetail.card.copy')}
+            glyph={<LinksGlyph name="copy" size={22} />}
+            tint={SHARE_TINT}
+            kind={copied ? 'active' : undefined}
+            onPress={onCopy}
+            data={{ 'data-share-link-action': 'copy' }}
+          />
+          <MeeshyLabeledAction
+            title={translateLinkFamilies(language, 'links.face.profile.code')}
+            glyph={<LinksGlyph name="qrCode" size={22} />}
+            tint={SHARE_TINT}
+            onPress={onCode}
+            data={{ 'data-share-link-action': 'qr' }}
+          />
+          <MeeshyLabeledAction
+            title={translateInvite(language, 'linkDetail.card.share')}
+            glyph={<LinksGlyph name="export" size={22} />}
+            tint={SHARE_TINT}
+            onPress={onShare}
+            data={{ 'data-share-link-action': 'share' }}
+          />
+          <MeeshyLabeledAction
+            title={translateInvite(language, 'linkDetail.config.edit')}
+            glyph={<LinksGlyph name="pencilSimple" size={22} />}
+            tint={SHARE_TINT}
+            disabled={link.policy === null}
+            hint={translateInvite(language, 'linkDetail.config.pending')}
+            onPress={onEdit}
+            data={{ 'data-share-link-action': 'edit' }}
+          />
+        </MeeshyActionGrid>
       </div>
-      <p className="flex min-w-0 items-center gap-2.5 rounded-field px-3.5 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 32%, transparent)' }}>
-        <span aria-hidden="true" className="shrink-0">
-          <Glyph name="linkSimple" size={18} />
-        </span>
-        <span data-share-link-url dir="ltr" className="min-w-0 truncate font-mono text-body">
-          {displayUrlOf(url)}
-        </span>
-      </p>
-      {link.isActive ? (
-        <p data-share-link-effect className="text-caption" style={{ opacity: 0.95 }}>
-          {translateInvite(language, 'linkDetail.card.effect')}
-        </p>
-      ) : null}
-      {link.inactiveReason === null ? null : (
-        <p data-share-link-reason className="text-caption font-semibold">
-          {translate(language, REASON_KEY[link.inactiveReason])}
-        </p>
-      )}
-      {link.description === null ? null : (
-        <p data-share-link-message dir="auto" className="text-body leading-relaxed" style={{ opacity: 0.95 }}>
-          « {link.description} »
-        </p>
-      )}
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          data-share-link-action="share"
-          onClick={onShare}
-          className={PILL_BUTTON}
-          style={{ minHeight: 48, backgroundColor: 'var(--color-ios-on-brand)', color: 'var(--ios-indigo-700)', outlineColor: 'var(--color-ios-on-brand)' }}
-        >
-          <span aria-hidden="true">
-            <LinksGlyph name="export" size={18} />
-          </span>
-          {translateInvite(language, 'linkDetail.card.share')}
-        </button>
-        <button
-          type="button"
-          data-share-link-action="copy"
-          onClick={onCopy}
-          className={PILL_BUTTON}
-          style={{ minHeight: 48, backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 38%, transparent)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-on-brand)' }}
-        >
-          <span aria-hidden="true">{copied ? <Glyph name="check" size={18} /> : <LinksGlyph name="copy" size={18} />}</span>
-          {translateInvite(language, copied ? 'linkDetail.card.copied' : 'linkDetail.card.copy')}
-        </button>
-      </div>
-    </section>
+    </div>
   );
 }
 
@@ -398,13 +416,10 @@ export function ConfigurationCard({
   language,
   link,
   policy,
-  onEdit,
 }: {
   readonly language: InterfaceLanguage;
   readonly link: MyShareLink;
   readonly policy: ShareLinkPolicy | null;
-  /** Ouvre le formulaire dans sa fiche ; sans lui, « Modifier » reste une simple ancre `#link-edit`. */
-  readonly onEdit?: () => void;
 }) {
   const format = new Intl.NumberFormat(language);
   const list = new Intl.ListFormat(language, { type: 'conjunction' });
@@ -418,27 +433,9 @@ export function ConfigurationCard({
         ];
   return (
     <section aria-labelledby="link-configuration" data-share-link-configuration className={CARD_CLASS} style={SECTION_CARD_STYLE}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="link-configuration" className={`${TITLE_CLASS} ${SECTION_BRAND_INK}`}>
-          {translateInvite(language, 'linkDetail.config.title')}
-        </h2>
-        <a
-          href="#link-edit"
-          data-share-link-edit-anchor
-          {...(onEdit === undefined
-            ? {}
-            : {
-                onClick: (event: { preventDefault: () => void }) => {
-                  event.preventDefault();
-                  onEdit();
-                },
-              })}
-          className={`grid place-items-center rounded-tile px-2 text-body font-bold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
-          style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
-        >
-          {translateInvite(language, 'linkDetail.config.edit')}
-        </a>
-      </div>
+      <h2 id="link-configuration" className={`${TITLE_CLASS} ${SECTION_BRAND_INK}`}>
+        {translateInvite(language, 'linkDetail.config.title')}
+      </h2>
       {policy === null ? (
         <p aria-busy="true" className="text-caption" style={{ color: INK_2 }}>
           {translateInvite(language, 'linkDetail.config.pending')}

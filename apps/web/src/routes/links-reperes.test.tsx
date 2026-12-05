@@ -317,7 +317,7 @@ describe('« Modifier le lien » garde les mêmes repères', () => {
 });
 
 describe('la carte d’un lien de partage dit ce que fait son adresse', () => {
-  const mountCard = (link: MyShareLink) => mount(<InviteLinkCard language="fr" link={link} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} />);
+  const mountCard = (link: MyShareLink) => mount(<InviteLinkCard language="fr" link={link} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
 
   test('lien actif : qui ouvre l’adresse peut rejoindre', async () => {
     const host = await mountCard(shareLink());

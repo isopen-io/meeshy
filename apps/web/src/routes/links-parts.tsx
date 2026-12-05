@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -86,6 +87,7 @@ export function LinksHeader({
   title,
   createLabel,
   createTo = 'shareLinkNew',
+  more,
 }: {
   readonly language: InterfaceLanguage;
   /** Un écran de la famille, ou la page d'UN lien (`{ shareLink: linkId }`). */
@@ -94,6 +96,7 @@ export function LinksHeader({
   readonly title: string;
   readonly createLabel?: string;
   readonly createTo?: LinksCreateTarget;
+  readonly more?: ReactNode;
 }) {
   const backProps = {
     'aria-label': backLabel,
@@ -120,7 +123,9 @@ export function LinksHeader({
       <h1 className="min-w-0 flex-1 truncate text-center text-body font-semibold" style={{ color: INK }}>
         {title}
       </h1>
-      {createLabel === undefined ? (
+      {more !== undefined ? (
+        more
+      ) : createLabel === undefined ? (
         <span aria-hidden="true" className="block shrink-0" style={{ width: 44 }} />
       ) : (
         <Link
@@ -136,6 +141,25 @@ export function LinksHeader({
         </Link>
       )}
     </header>
+  );
+}
+
+/** Le « ⋯ » d'une fiche de lien : le rare, derrière un disque de la barre. */
+export function LinksMoreButton({ label, onPress }: { readonly label: string; readonly onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-haspopup="dialog"
+      data-links-more
+      onClick={onPress}
+      className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ color: BRAND, outlineColor: BRAND }}
+    >
+      <ChromeActionDisc>
+        <LinksGlyph name="dotsThree" size={20} />
+      </ChromeActionDisc>
+    </button>
   );
 }
 

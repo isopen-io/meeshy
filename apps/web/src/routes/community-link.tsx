@@ -80,7 +80,7 @@ export default function CommunityLinkScreen() {
     [admitTap, announce, deps, language],
   );
   const [showingCode, setShowingCode] = useState(false);
-  const title = link === undefined ? translateLinkFamilies(language, 'links.hub.community.title') : link.name;
+  const title = translateLinkFamilies(language, 'linkFamilies.community.detailTitle');
 
   const content = (() => {
     if (link !== undefined) {
