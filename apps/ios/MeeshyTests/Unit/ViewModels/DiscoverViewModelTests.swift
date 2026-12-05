@@ -22,10 +22,15 @@ final class DiscoverViewModelTests: XCTestCase {
 
     private func makeSUT(
         friendService: MockFriendService = MockFriendService(),
-        userService: MockUserService = MockUserService()
+        userService: MockUserService = MockUserService(),
+        accountEmail: String? = "me@example.com"
     ) -> (sut: DiscoverViewModel, friendService: MockFriendService, userService: MockUserService) {
-        let sut = DiscoverViewModel(friendService: friendService, userService: userService)
+        let sut = DiscoverViewModel(friendService: friendService, userService: userService, accountEmail: accountEmail)
         return (sut, friendService, userService)
+    }
+
+    private static func gatewayRefusal(_ statusCode: Int, code: String) -> MeeshyError {
+        .rejected(APIRejection(statusCode: statusCode, code: code, message: "refus", isGatewayEnvelope: true))
     }
 
     private static let stubSearchResults: [UserSearchResult] = {
@@ -116,6 +121,157 @@ final class DiscoverViewModelTests: XCTestCase {
         await sut.sendEmailInvitation()
 
         XCTAssertEqual(friendService.sendEmailInvitationCallCount, 0)
+    }
+
+    func test_sendEmailInvitation_trimsTheAddress() async {
+        let (sut, friendService, _) = makeSUT()
+        sut.emailText = "  friend@example.com \n"
+
+        await sut.sendEmailInvitation()
+
+        XCTAssertEqual(friendService.lastInvitationEmail, "friend@example.com")
+    }
+
+    func test_sendEmailInvitation_incompleteAddress_neverLeaves() async {
+        let (sut, friendService, _) = makeSUT()
+        for typed in ["friend", "friend@", "friend@example", "@example.com", "fr iend@example.com"] {
+            sut.emailText = typed
+
+            await sut.sendEmailInvitation()
+
+            XCTAssertFalse(sut.canSendInvitation, typed)
+        }
+        XCTAssertEqual(friendService.sendEmailInvitationCallCount, 0)
+    }
+
+    func test_sendEmailInvitation_ownAddress_neverLeaves() async {
+        let (sut, friendService, _) = makeSUT(accountEmail: "Me@Example.com")
+        sut.emailText = " me@example.com"
+
+        await sut.sendEmailInvitation()
+
+        XCTAssertEqual(sut.emailVerdict, .ownAddress)
+        XCTAssertEqual(friendService.sendEmailInvitationCallCount, 0)
+        XCTAssertEqual(sut.emailHint, EmailInvitationAddressRule.hintText(for: .ownAddress))
+    }
+
+    func test_sendEmailInvitation_refused_keepsTheAddressAndSaysWhy() async {
+        let (sut, friendService, _) = makeSUT()
+        friendService.sendEmailInvitationResult = .failure(Self.gatewayRefusal(409, code: "USER_ALREADY_EXISTS"))
+        sut.emailText = "friend@example.com"
+
+        await sut.sendEmailInvitation()
+
+        XCTAssertEqual(sut.emailText, "friend@example.com")
+        XCTAssertEqual(sut.lastInvitationRefusal, .alreadyOnMeeshy)
+        XCTAssertFalse(sut.isSendingInvite)
+        XCTAssertTrue(sut.canSendInvitation)
+    }
+
+    func test_sendEmailInvitation_whileSending_neverSendsTwice() async {
+        let (sut, friendService, _) = makeSUT()
+        friendService.sendEmailInvitationDelay = 50_000_000
+        sut.emailText = "friend@example.com"
+
+        let first = Task { await sut.sendEmailInvitation() }
+        for _ in 0..<1_000 where !sut.isSendingInvite { await Task.yield() }
+        XCTAssertTrue(sut.isSendingInvite)
+        XCTAssertFalse(sut.canSendInvitation)
+        await sut.sendEmailInvitation()
+        await first.value
+
+        XCTAssertEqual(friendService.sendEmailInvitationCallCount, 1)
+    }
+
+    // MARK: - Pourquoi l'invitation échoue
+
+    func test_invitationRefusal_readsTheGatewayCode() {
+        let cases: [(MeeshyError, EmailInvitationRefusal)] = [
+            (Self.gatewayRefusal(400, code: "VALIDATION_ERROR"), .invalidAddress),
+            (Self.gatewayRefusal(409, code: "USER_ALREADY_EXISTS"), .alreadyOnMeeshy),
+            (Self.gatewayRefusal(409, code: "INVITATION_OPTED_OUT"), .optedOut),
+            (Self.gatewayRefusal(409, code: "SOMETHING_NEW"), .unexpected),
+            (.server(statusCode: 429, message: "Trop de requetes"), .tooManyInvitations),
+            (.server(statusCode: 503, message: "Envoi d'e-mail indisponible"), .emailServiceUnavailable),
+            (.server(statusCode: 500, message: "Erreur serveur"), .unexpected),
+            (EmailVerificationGate.localRefusal(), .emailNotVerified),
+            (.forbidden(reason: "Acces refuse", body: nil), .unexpected),
+            (.network(.noConnection), .offline),
+            (.network(.timeout), .offline),
+        ]
+        for (error, expected) in cases {
+            XCTAssertEqual(EmailInvitationRefusal.classify(error), expected, "\(error)")
+        }
+        XCTAssertEqual(EmailInvitationRefusal.classify(URLError(.notConnectedToInternet)), .offline)
+        XCTAssertEqual(EmailInvitationRefusal.classify(NSError(domain: "x", code: 1)), .unexpected)
+    }
+
+    func test_invitationRefusal_codeWinsOverStatus() {
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: "RATE_LIMIT_EXCEEDED", statusCode: 400), .tooManyInvitations)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: "EMAIL_SERVICE_UNAVAILABLE", statusCode: 500), .emailServiceUnavailable)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: "EMAIL_NOT_VERIFIED", statusCode: 403), .emailNotVerified)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: nil, statusCode: 400), .unexpected)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: nil, statusCode: 429), .tooManyInvitations)
+    }
+
+    /// Chaque cause a SA phrase : aucune ne retombe sur le générique.
+    func test_invitationRefusal_eachCauseHasItsOwnSentence() {
+        let all: [EmailInvitationRefusal] = [
+            .invalidAddress, .alreadyOnMeeshy, .optedOut, .tooManyInvitations,
+            .emailServiceUnavailable, .emailNotVerified, .offline, .unexpected,
+        ]
+        let sentences = all.map { $0.message() }
+        XCTAssertEqual(Set(sentences).count, all.count)
+        XCTAssertFalse(sentences.contains(where: \.isEmpty))
+    }
+
+    // MARK: - Avant l'envoi
+
+    func test_addressRule_verdicts() {
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "   ", ownEmail: nil), .empty)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@meeshy", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@meeshy.", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "a wa@meeshy.me", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "a\twa@meeshy.me", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: " awa@meeshy.me ", ownEmail: nil), .valid)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@meeshy.me", ownEmail: ""), .valid)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "AWA@meeshy.me", ownEmail: "awa@meeshy.me"), .ownAddress)
+    }
+
+    /// Pas de reproche à la première lettre : l'aide attend un @, ou que la personne quitte le champ.
+    func test_addressRule_hintWaitsForTheAtSignOrLeavingTheField() {
+        XCTAssertFalse(EmailInvitationAddressRule.showsHint(for: .incomplete, text: "a", hasLeftField: false))
+        XCTAssertTrue(EmailInvitationAddressRule.showsHint(for: .incomplete, text: "awa@", hasLeftField: false))
+        XCTAssertTrue(EmailInvitationAddressRule.showsHint(for: .incomplete, text: "awa", hasLeftField: true))
+        XCTAssertTrue(EmailInvitationAddressRule.showsHint(for: .ownAddress, text: "me@example.com", hasLeftField: false))
+        XCTAssertFalse(EmailInvitationAddressRule.showsHint(for: .valid, text: "awa@meeshy.me", hasLeftField: true))
+        XCTAssertFalse(EmailInvitationAddressRule.showsHint(for: .empty, text: "", hasLeftField: true))
+    }
+
+    func test_emailHint_followsTheTyping() {
+        let (sut, _, _) = makeSUT()
+
+        sut.emailText = "awa"
+        XCTAssertNil(sut.emailHint)
+
+        sut.emailText = "awa@"
+        XCTAssertEqual(sut.emailHint, EmailInvitationAddressRule.hintText(for: .incomplete))
+
+        sut.emailText = "awa@meeshy.me"
+        XCTAssertNil(sut.emailHint)
+        XCTAssertNil(sut.sendUnavailableReason)
+    }
+
+    /// VoiceOver dit pourquoi « Envoyer » est grisé.
+    func test_sendUnavailableReason_explainsTheDisabledButton() {
+        let (sut, _, _) = makeSUT()
+
+        XCTAssertEqual(sut.sendUnavailableReason, EmailInvitationAddressRule.unavailableReason(for: .empty))
+        sut.emailText = "awa"
+        XCTAssertEqual(sut.sendUnavailableReason, EmailInvitationAddressRule.unavailableReason(for: .incomplete))
+        sut.emailText = "me@example.com"
+        XCTAssertEqual(sut.sendUnavailableReason, EmailInvitationAddressRule.unavailableReason(for: .ownAddress))
     }
 
     // MARK: - Aucune requête sous deux caractères (#21317)

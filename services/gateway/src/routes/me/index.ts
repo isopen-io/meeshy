@@ -24,6 +24,7 @@ import wellnessMeRoutes from './wellness';
 import deviceCallMeRoutes from './device-call';
 import deviceTimeZoneMeRoutes from './device-time-zone';
 import healthFallMeRoutes from './health-fall';
+import sosMeRoutes from './sos';
 import deviceSleepMeRoutes from './device-sleep';
 import healthUnwellMeRoutes from './health-unwell';
 import callAvailabilityMeRoutes from './call-availability';
@@ -58,6 +59,7 @@ export default async function meRoutes(fastify: FastifyInstance) {
   await fastify.register(deviceTimeZoneMeRoutes);
   // #18748 : la chute détectée par la montre, sous l'accord explicite de la personne.
   await fastify.register(healthFallMeRoutes);
+  await fastify.register(sosMeRoutes);
   await fastify.register(deviceSleepMeRoutes);
   await fastify.register(healthUnwellMeRoutes);
   await fastify.register(callAvailabilityMeRoutes);

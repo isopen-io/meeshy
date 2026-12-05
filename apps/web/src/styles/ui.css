@@ -48,6 +48,13 @@
   }
 }
 
+@utility btn-press-fade {
+  @apply btn-press;
+  transition:
+    scale var(--press-return-ms) var(--press-curve),
+    opacity var(--motion-reduced-duration) var(--motion-reduced);
+}
+
 @utility btn-primary {
   @apply btn-press;
   display: inline-flex;

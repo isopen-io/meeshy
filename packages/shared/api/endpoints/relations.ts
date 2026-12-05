@@ -75,6 +75,9 @@ export const byUserIdSettings = (userId: string): string => `/api/v1/relations/$
 /** GET · PUT /api/v1/relations/:userId/sleep/settings */
 export const byUserIdSleepSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/sleep/settings`;
 
+/** POST /api/v1/relations/:userId/sos/ack */
+export const byUserIdSosAck = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/sos/ack`;
+
 /** GET · PUT /api/v1/relations/:userId/unwell/settings */
 export const byUserIdUnwellSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/unwell/settings`;
 
@@ -119,6 +122,9 @@ export const root = '/api/v1/relations';
 
 /** GET /api/v1/relations/sleep */
 export const sleep = '/api/v1/relations/sleep';
+
+/** GET /api/v1/relations/sos */
+export const sos = '/api/v1/relations/sos';
 
 /** GET /api/v1/relations/summary */
 export const summary = '/api/v1/relations/summary';

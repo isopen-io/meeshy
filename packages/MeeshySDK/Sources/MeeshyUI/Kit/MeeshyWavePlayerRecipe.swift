@@ -141,6 +141,15 @@ public nonisolated struct MeeshyWavePlayerRecipe: Sendable, Equatable {
     public let gap: Double
     public let glyph: String
     public let showsRing: Bool
+    /// L'anneau d'avancement autour du disque et son pourcentage à midi : dès
+    /// qu'une lecture existe (en cours, en pause, glissée, finie), jamais en
+    /// tampon ni indisponible (l'anneau du tampon parle seul).
+    public let showsProgressRing: Bool
+    /// Le disque d'accent DESSINÉ. Au repos, tout le cadre ; quand l'anneau se
+    /// montre, il se resserre dans son cercle intérieur, à un interstice près :
+    /// l'anneau tient dans le cadre du disque et rien ne sort de la rangée,
+    /// qu'une carte rognerait.
+    public let discFillDiameter: Double
     public let acceptsToggle: Bool
     public let acceptsScrub: Bool
     public let scrubZoneHeight: Double
@@ -161,15 +170,19 @@ public nonisolated struct MeeshyWavePlayerRecipe: Sendable, Equatable {
         let state = resolveState(phase: phase, isPlaying: isPlaying, progress: progress, isScrubbing: isScrubbing)
         let acts = isEnabled && phase == .ready
         let isRow = size == .row
+        let disc: Double = isRow ? 60 : 44
+        let showsProgressRing = phase == .ready && state != .rest
         return MeeshyWavePlayerRecipe(
             phaseState: state,
-            discDiameter: isRow ? 60 : 44,
+            discDiameter: disc,
             glyphSize: isRow ? 22 : 18,
             waveHeight: isRow ? 40 : 28,
             rowHeight: isRow ? 60 : 44,
             gap: isRow ? 14 : 10,
             glyph: glyph(for: state),
             showsRing: phase == .buffering,
+            showsProgressRing: showsProgressRing,
+            discFillDiameter: showsProgressRing ? ringedFillDiameter(discDiameter: disc) : disc,
             acceptsToggle: acts,
             acceptsScrub: acts,
             scrubZoneHeight: 44,
@@ -180,6 +193,16 @@ public nonisolated struct MeeshyWavePlayerRecipe: Sendable, Equatable {
             barsAreLive: isPlaying && !reduceMotion && phase == .ready,
             opacity: phase == .unavailable || !isEnabled ? 0.4 : 1
         )
+    }
+
+    /// L'interstice entre l'anneau et le disque resserré : l'arc et le disque
+    /// portent la même teinte, il les sépare.
+    public static let progressRingGap: Double = 2
+
+    /// Le disque sous son anneau inscrit : le cercle intérieur de l'anneau,
+    /// moins l'interstice de chaque côté.
+    public static func ringedFillDiameter(discDiameter: Double) -> Double {
+        max(0, AudioProgressRingRecipe.inscribed(frameDiameter: discDiameter).innerDiameter - 2 * progressRingGap)
     }
 
     private static func resolveState(phase: MeeshyWavePlayerPhase, isPlaying: Bool, progress: Double,

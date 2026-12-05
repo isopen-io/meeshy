@@ -191,7 +191,7 @@ const es = {
   'starred.messages.notStarrable': 'Este mensaje no se puede añadir a favoritos',
   'settings.tools.starred': 'Mensajes destacados',
   'starred.messages.title': 'Mensajes favoritos',
-  'starred.messages.back': 'Volver a los ajustes',
+  'starred.messages.remove_all': 'Quitar todo',
   'starred.messages.loading': 'Cargando tus mensajes favoritos',
   'starred.messages.empty.title': 'No hay mensajes favoritos',
   'starred.messages.empty.subtitle': 'Mantén pulsado un mensaje y elige «Añadir a favoritos» para encontrarlo aquí.',
@@ -503,6 +503,7 @@ const es = {
   'settings.theme.sync_error': 'Tema sin sincronizar',
   'common.cancel': 'Cancelar',
   'common.close': 'Cerrar',
+  'common.create': 'Crear',
 
   'media.video.play': 'Reproducir vídeo',
   'media.video.pause': 'Pausa',

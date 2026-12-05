@@ -117,6 +117,13 @@ describe('au repos', () => {
     expect(container.querySelector('[role="menu"]')).toBeNull();
   });
 
+  test('les deux disques s’enfoncent à l’appui par le kit (#21704)', () => {
+    const host = monter();
+    const disques = [...host.querySelectorAll('.floating-disc')];
+    expect(disques).toHaveLength(2);
+    expect(disques.every((disque) => disque.classList.contains('btn-press'))).toBe(true);
+  });
+
   test('le couloir haut part de l’encoche SERVIE (`--safe-top`), que le bandeau du haut allonge — jamais de `env()` lu en direct', () => {
     const host = monter();
     const couche = host.querySelector<HTMLElement>('.floating-menus');

@@ -325,6 +325,18 @@ export const root = '/api/v1/me';
 /** GET /api/v1/me/security-events */
 export const securityEvents = '/api/v1/me/security-events';
 
+/** GET · POST /api/v1/me/sos */
+export const sos = '/api/v1/me/sos';
+
+/** POST /api/v1/me/sos/end */
+export const sosEnd = '/api/v1/me/sos/end';
+
+/** POST /api/v1/me/sos/position */
+export const sosPosition = '/api/v1/me/sos/position';
+
+/** GET · PUT /api/v1/me/sos/settings */
+export const sosSettings = '/api/v1/me/sos/settings';
+
 /** GET /api/v1/me/starred-messages */
 export const starredMessages = '/api/v1/me/starred-messages';
 

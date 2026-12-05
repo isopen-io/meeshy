@@ -217,6 +217,9 @@ public struct ConversationScrollControlsView: View {
             }
         }
         .accessibilityValue(showsLoadingNewer ? Self.loadingNewerLabel : "")
+        .modifier(UnreadAudioPlayAccessibility(
+            isOffered: hasUnreadContent && unreadAttachmentIsAudio, isPlaying: isAudioPlaying, onPlayAudio: onPlayAudio
+        ))
         .task(id: isLoadingNewer) {
             guard isLoadingNewer else {
                 showsLoadingNewer = false
@@ -679,6 +682,27 @@ public struct ConversationScrollControlsView: View {
         }
         .onAppear {
             typingDotTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+        }
+    }
+}
+
+/// Le disque lecture / pause d'un vocal non lu vit DANS le bouton de la
+/// pastille : son toucher est un geste prioritaire, que le lecteur d'écran, le
+/// clavier et le Contrôle de sélection ne voient pas. La pastille l'offre donc
+/// en action nommée (#21526).
+private struct UnreadAudioPlayAccessibility: ViewModifier {
+    let isOffered: Bool
+    let isPlaying: Bool
+    let onPlayAudio: () -> Void
+
+    func body(content: Content) -> some View {
+        if isOffered {
+            content.accessibilityAction(named: Text(isPlaying
+                ? String(localized: "media.audio.pause", defaultValue: "Mettre l'audio en pause", bundle: .module)
+                : String(localized: "media.audio.play", defaultValue: "Lire l'audio", bundle: .module)
+            )) { onPlayAudio() }
+        } else {
+            content
         }
     }
 }

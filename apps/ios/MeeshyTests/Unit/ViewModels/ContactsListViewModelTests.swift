@@ -345,32 +345,18 @@ final class ContactsListViewModelTests: XCTestCase {
         )
     }
 
-    // MARK: - Filtering
+    // MARK: - Présence
 
-    func test_filterOnline_showsOnlyOnlineUsers() async {
+    /// Les filtres En ligne et Hors ligne ont disparu : la présence se lit sur chaque ligne, toute la liste reste.
+    func test_presence_doesNotFilterTheList() async {
         let (sut, mock) = makeSUT()
         let online = FriendRequestFixture.make(id: "r1", senderId: "alice", receiverId: "me", status: "accepted", senderUsername: "alice", senderIsOnline: true)
         let offline = FriendRequestFixture.make(id: "r2", senderId: "bob", receiverId: "me", status: "accepted", senderUsername: "bob", senderIsOnline: false)
         mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [online, offline]))
 
         await sut.loadFriends()
-        sut.setFilter(.online)
 
-        XCTAssertEqual(sut.filteredFriends.count, 1)
-        XCTAssertEqual(sut.filteredFriends.first?.username, "alice")
-    }
-
-    func test_filterOffline_showsOnlyOfflineUsers() async {
-        let (sut, mock) = makeSUT()
-        let online = FriendRequestFixture.make(id: "r1", senderId: "alice", receiverId: "me", status: "accepted", senderUsername: "alice", senderIsOnline: true)
-        let offline = FriendRequestFixture.make(id: "r2", senderId: "bob", receiverId: "me", status: "accepted", senderUsername: "bob", senderIsOnline: false)
-        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [online, offline]))
-
-        await sut.loadFriends()
-        sut.setFilter(.offline)
-
-        XCTAssertEqual(sut.filteredFriends.count, 1)
-        XCTAssertEqual(sut.filteredFriends.first?.username, "bob")
+        XCTAssertEqual(sut.filteredFriends.map(\.username), ["alice", "bob"])
     }
 
     // MARK: - Search
@@ -386,6 +372,19 @@ final class ContactsListViewModelTests: XCTestCase {
 
         XCTAssertEqual(sut.filteredFriends.count, 1)
         XCTAssertEqual(sut.filteredFriends.first?.username, "alice")
+    }
+
+    /// Sous deux caractères, la saisie n'est pas une recherche : toute la liste reste.
+    func test_search_singleCharacter_keepsEveryFriend() async {
+        let (sut, mock) = makeSUT()
+        let alice = FriendRequestFixture.make(id: "r1", senderId: "alice", receiverId: "me", status: "accepted", senderUsername: "alice")
+        let bob = FriendRequestFixture.make(id: "r2", senderId: "bob", receiverId: "me", status: "accepted", senderUsername: "bob")
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [alice, bob]))
+
+        await sut.loadFriends()
+        sut.searchQuery = "a"
+
+        XCTAssertEqual(sut.filteredFriends.count, 2)
     }
 
     // MARK: - Sorting

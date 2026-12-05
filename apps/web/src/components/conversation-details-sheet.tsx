@@ -34,6 +34,7 @@ import { ConversationDetailsAvatar } from './conversation-details-avatar';
 import { ConversationMembersSection } from './conversation-details-members';
 import { ConversationAppearanceEntry } from './conversation-appearance-entry';
 import { ConversationMediaSection } from './conversation-media-section';
+import { ConversationPinnedSection } from './conversation-pinned-section';
 import { ConversationOptionsSection } from './conversation-options-section';
 import { ConversationSettingsSection } from './conversation-settings-section';
 import { Glyph, GlyphSvg } from './glyph';
@@ -329,6 +330,12 @@ export function ConversationDetailsSheet({
             <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={deps} />
           </Suspense>
         ) : null}
+
+        <ConversationPinnedSection
+          conversationId={conversation.id}
+          deps={deps}
+          {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
+        />
 
         <ConversationMediaSection
           conversationId={conversation.id}

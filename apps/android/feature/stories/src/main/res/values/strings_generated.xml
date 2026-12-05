@@ -261,7 +261,6 @@
     <string name="stories_composer_filter_fade">Fade</string>
     <string name="stories_composer_filter_vivid">Vivid</string>
     <string name="stories_composer_filter_warm">Warm</string>
-    <string name="stories_composer_media_pending">Offline</string>
     <string name="stories_composer_outline">Text outline</string>
     <string name="stories_composer_remove_media">Remove</string>
     <string name="stories_composer_size">Text size</string>

@@ -6,7 +6,9 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useLongPress } from '@/lib/view/long-press';
 import { QUICK_REACTIONS } from '@/lib/view/message-actions';
 
+import { confirmSendGesture } from './composer-send-rebound';
 import { ComposerEmojiSheet } from './composer-sheets-lazy';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 
 /**
  * LE CADRE DES EMOJIS RAPIDES (#7980, puis #7985 — miroir `QuickEmojiGrid.swift`
@@ -82,11 +84,14 @@ export function QuickEmojiFrame({
 
   return (
     <>
-      <div
+      <MeeshyGlass
+        as="div"
+        tone="theme"
+        tint="card"
         data-composer-quick-emoji
         role="group"
         aria-label={translate(language, 'composer.quickEmoji.group')}
-        className={`glass glass-card flex${animateIn ? ' composer-slot-in' : ''}`}
+        className={`flex${animateIn ? ' composer-slot-in' : ''}`}
         style={{
           width: QUICK_EMOJI_FRAME_WIDTH,
           height: 44,
@@ -111,15 +116,16 @@ export function QuickEmojiFrame({
             }}
             onPointerUp={release}
             onPointerCancel={release}
-            onClick={() => {
+            onClick={(event) => {
               if (pressOpened.current) {
                 pressOpened.current = false;
                 return;
               }
               if (performance.now() < liveFrom) return;
+              confirmSendGesture(event.currentTarget);
               sendEmoji(emoji);
             }}
-            className="grid min-h-0 shrink-0 place-items-center rounded-[10px] text-[24px] leading-none transition-transform active:scale-90"
+            className="grid min-h-0 shrink-0 place-items-center rounded-[10px] text-[24px] leading-none transition-opacity active:opacity-70"
             style={{ width: CELL, touchAction: 'manipulation', WebkitTouchCallout: 'none', userSelect: 'none' }}
             aria-label={`${sendLabel} ${emoji}`}
             aria-haspopup="dialog"
@@ -129,7 +135,7 @@ export function QuickEmojiFrame({
             <span aria-hidden>{emoji}</span>
           </button>
         ))}
-      </div>
+      </MeeshyGlass>
       {pickerOpen ? (
         <div data-quick-emoji-picker className="contents">
           <Suspense fallback={null}>
