@@ -19,7 +19,9 @@
     <string name="motion_global_source">Read by your phone. Never where you are.</string>
     <string name="motion_global_who">Only the Blood you open it to, one by one.</string>
     <string name="motion_global_withdraw">Turn it off here: sharing stops right away, for everyone.</string>
-    <string name="motion_global_unavailable">This phone can\'t read your motion yet: nothing is shared from it.</string>
+    <string name="motion_global_unavailable">Without Google Play services, this phone can\'t read your motion: nothing is shared.</string>
+    <string name="motion_global_permission">Allow Meeshy to read your physical activity: without it, nothing is shared.</string>
+    <string name="motion_global_permission_action">Allow</string>
     <string name="motion_call_warning_title">%1$s may be driving</string>
     <string name="motion_call_warning_body">Their phone shows a car trip, without knowing who is at the wheel.</string>
     <string name="motion_call_anyway">Call anyway</string>

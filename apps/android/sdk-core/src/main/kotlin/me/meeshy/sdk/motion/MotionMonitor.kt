@@ -24,7 +24,9 @@ import timber.log.Timber
 /**
  * Le moteur du mode de déplacement (#18742), sur l'appareil : connecté ET partage global allumé, la source écoute et chaque
  * changement confirmé part ; le mode tenu se rappelle avant son expiration. Partage coupé ou déconnexion : la source
- * s'arrête (« coupé = ne lit plus l'activité »). Sans source branchée ([UnavailableMotionActivitySource]), rien ne se passe.
+ * s'arrête (« coupé = ne lit plus l'activité »). Sans Play Services ([MotionActivitySource.available] faux), rien ne se
+ * passe. Au retour au premier plan, l'écoute se redemande : une autorisation donnée depuis les réglages du système la
+ * débloque sans autre geste (#21147).
  */
 @Singleton
 class MotionMonitor @Inject constructor(
@@ -40,6 +42,9 @@ class MotionMonitor @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var reminder: Job? = null
 
+    @Volatile
+    private var listening = false
+
     override suspend fun onAppCreate() {
         if (!source.available) return
         scope.launch {
@@ -48,17 +53,23 @@ class MotionMonitor @Inject constructor(
         scope.launch {
             combine(session.currentUser.map { it?.id != null }, settings.sharingEnabled) { signedIn, sharing -> signedIn && sharing == true }
                 .distinctUntilChanged()
-                .collect { listening -> if (listening) listen() else silence() }
+                .collect { on -> if (on) listen() else silence() }
         }
         scope.launch { source.readings.collect { reading -> report { reporter.report(reading) } } }
     }
 
+    override suspend fun onForeground() {
+        if (listening) source.start()
+    }
+
     private fun listen() {
+        listening = true
         source.start()
         report { reporter.report(source.current()) }
     }
 
     private fun silence() {
+        listening = false
         source.stop()
         synchronized(this) { reminder?.cancel() }
     }
