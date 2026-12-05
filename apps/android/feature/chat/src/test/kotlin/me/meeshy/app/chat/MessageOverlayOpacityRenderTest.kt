@@ -1,5 +1,8 @@
 package me.meeshy.app.chat
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,12 +14,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.ui.component.chrome.LocalReduceTransparency
@@ -41,8 +42,11 @@ class MessageOverlayOpacityRenderTest {
 
     @get:Rule val compose = createComposeRule()
 
+    private var host: View? = null
+
     private fun show() {
         compose.setContent {
+            host = LocalView.current
             CompositionLocalProvider(LocalReduceTransparency provides true) {
                 MeeshyTheme {
                     Box(Modifier.fillMaxSize().background(Color.Red)) {
@@ -64,17 +68,23 @@ class MessageOverlayOpacityRenderTest {
         compose.waitForIdle()
     }
 
-    private fun assertNoRedAt(xPx: Int, yPx: Int) {
-        val pixels = compose.onRoot().captureToImage().toPixelMap()
-        val c = pixels[xPx, yPx]
-        assertThat(abs(c.red - c.green)).isLessThan(0.04f)
+    private fun shot(): Bitmap = compose.runOnIdle {
+        val view = checkNotNull(host)
+        Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+    }
+
+    private fun assertNoRedAt(bitmap: Bitmap, xPx: Int, yPx: Int) {
+        val c = bitmap.getPixel(xPx, yPx)
+        val red = (c shr 16) and 0xFF
+        val green = (c shr 8) and 0xFF
+        assertThat(abs(red - green)).isLessThan(3)
     }
 
     @Test
     fun `le voile ne laisse pas lire le fil sous lui`() {
         show()
-        val root = compose.onRoot().captureToImage()
-        assertNoRedAt(root.width / 2, root.height / 20)
+        val bitmap = shot()
+        assertNoRedAt(bitmap, bitmap.width / 2, bitmap.height / 20)
     }
 
     @Test
@@ -84,6 +94,6 @@ class MessageOverlayOpacityRenderTest {
         val density = compose.density.density
         val x = ((bounds.left.value + bounds.right.value) / 2f * density).toInt()
         val y = ((bounds.top.value + bounds.bottom.value) / 2f * density).toInt()
-        assertNoRedAt(x, y)
+        assertNoRedAt(shot(), x, y)
     }
 }
