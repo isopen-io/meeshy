@@ -260,7 +260,12 @@ struct ContactsListTab: View {
     }
 
     private func invite(_ contact: DirectoryContact) {
-        invitationTarget = PhonebookInvitation.prepare(for: contact)
+        // Les mêmes gardes et le même texte que le carnet : le SMS porte le lien de parrainage.
+        guard let draft = PhonebookInvitation.prepare(for: contact) else { return }
+        Task {
+            let message = await phonebookViewModel.invitationMessage(for: contact)
+            invitationTarget = PhonebookInvitation(phoneNumber: draft.phoneNumber, message: message)
+        }
     }
 
     // MARK: - Empty State
