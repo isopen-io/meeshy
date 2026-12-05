@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Glyph, GlyphSvg, type GlyphShape } from '@/components/glyph';
 import { STORIES_MINE_GLYPHS } from '@/components/glyphs-stories-mine';
+import { SaveProgressRing } from '@/components/story-save-ring';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
@@ -17,6 +18,7 @@ import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import * as storySaveStore from '@/lib/stories/save-store';
 import { myActiveStories, myStoryDateLabel, myStoryThumbnail, type MyStoryThumbnail } from '@/lib/view/my-stories';
 import { openStorySendSheet } from '@/lib/view/open-story-send';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
@@ -143,6 +145,8 @@ export function MyStoryCard({
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
+  const saving = useSyncExternalStore(storySaveStore.subscribe, () => storySaveStore.getState(story.id), () => null);
+  const cancelSave = useCallback(() => storySaveStore.cancel(story.id), [story.id]);
   const thumbnail = myStoryThumbnail(story.media);
   const dateLabel = myStoryDateLabel(new Date(story.createdAt), now, language);
   const viewCount = story.viewCount ?? 0;
@@ -169,6 +173,13 @@ export function MyStoryCard({
         >
           <ThumbnailImage thumbnail={thumbnail} />
         </Link>
+        {saving === null ? null : (
+          <div data-my-story-saving className="pointer-events-none absolute inset-0 grid place-items-center" style={{ colorScheme: 'dark', color: 'var(--color-on-media)' }}>
+            <div className="pointer-events-auto">
+              <SaveProgressRing job={saving} onCancel={cancelSave} language={language} />
+            </div>
+          </div>
+        )}
         <div data-my-story-menu className="absolute end-1 top-1" style={{ colorScheme: 'dark', color: 'var(--color-on-media)' }}>
           <ViewerMenu
             label={translate(language, 'feed.post.more_options')}

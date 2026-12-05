@@ -7,6 +7,7 @@ import { deletePost, type PostActionOutcome } from '@/lib/api/publication-action
 import { appQueryClient } from '@/lib/api/query-client';
 import { STORY_TRAY_QUERY_KEY, type StoryTrayPost } from '@/lib/api/stories';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import * as storySaveStore from '@/lib/stories/save-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { scriptedTransport } from '@/test-support/scripted-transport';
@@ -249,5 +250,28 @@ describe('StoriesMineView — le « … » de la vignette', () => {
     expect(edit?.textContent).toContain('Modifier');
     await mounter.click(edit);
     expect(window.location.pathname).toBe('/posts/st-mienne/edit');
+  });
+});
+
+describe('StoriesMineView — un export lancé depuis le lecteur progresse aussi sur la carte', () => {
+  test('la vignette porte l’anneau tant que le job tourne, et son bouton l’annule', async () => {
+    const host = await mountScreen();
+    const card = () => host.querySelector('li[data-my-story="st-mienne"]');
+    expect(card()?.querySelector('[data-story-save-ring]')).toBeNull();
+    const started: storySaveStore.StorySaveJobHandle[] = [];
+    await act(async () => {
+      const job = storySaveStore.start('st-mienne');
+      if (job !== null) started.push(job);
+    });
+    try {
+      expect(card()?.querySelector('[data-story-save-ring]')).not.toBeNull();
+      const cancel = card()?.querySelector<HTMLButtonElement>('[data-story-save-cancel]');
+      expect(cancel?.getAttribute('aria-label')).toBe('Annuler l’enregistrement');
+      await mounter.click(cancel ?? null);
+      expect(storySaveStore.getState('st-mienne')).toBeNull();
+      expect(card()?.querySelector('[data-story-save-ring]')).toBeNull();
+    } finally {
+      for (const job of started) job.finish();
+    }
   });
 });
