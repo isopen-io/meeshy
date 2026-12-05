@@ -8,6 +8,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { pinnedMessagesPath } from '@/lib/api/pinned-messages';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadConversationManageCatalog } from '@/lib/i18n-conversation-manage-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ConversationPinnedSection } from './conversation-pinned-section';
@@ -47,6 +48,7 @@ beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
+  await loadConversationManageCatalog('fr');
 });
 
 afterAll(async () => {

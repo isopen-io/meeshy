@@ -191,8 +191,6 @@ const de = {
   'starred.messages.notStarrable': 'Diese Nachricht kann nicht zu den Favoriten hinzugefügt werden',
   'settings.tools.starred': 'Markierte Nachrichten',
   'starred.messages.title': 'Markierte Nachrichten',
-  'conversation.info.pinned.title': 'Angeheftete Nachrichten',
-  'conversation.info.pinned.see-all': 'Alle {count} angehefteten Nachrichten ansehen',
   'starred.messages.more_options': 'Weitere Optionen',
   'starred.messages.remove_all': 'Alle entfernen',
   'starred.messages.loading': 'Markierte Nachrichten werden geladen',

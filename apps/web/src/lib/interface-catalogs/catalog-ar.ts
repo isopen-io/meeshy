@@ -191,8 +191,6 @@ const ar = {
   'starred.messages.notStarrable': 'لا يمكن إضافة هذه الرسالة إلى المفضلة',
   'settings.tools.starred': 'الرسائل المفضّلة',
   'starred.messages.title': 'الرسائل المفضلة',
-  'conversation.info.pinned.title': 'الرسائل المثبّتة',
-  'conversation.info.pinned.see-all': 'عرض الرسائل المثبّتة ({count})',
   'starred.messages.more_options': 'المزيد من الخيارات',
   'starred.messages.remove_all': 'إزالة الكل',
   'starred.messages.loading': 'جارٍ تحميل رسائلك المفضلة',

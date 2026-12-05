@@ -5,9 +5,11 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { pinnedMessagesQueryOptions } from '@/lib/api/pinned-messages';
 import type { Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
+import { translateConversationManage } from '@/lib/i18n-conversation-manage-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { impact } from '@/lib/view/haptics';
 import { pinnedRowModel } from '@/lib/view/pinned-row';
+import { useConversationManageCatalog } from '@/lib/view/use-conversation-manage-catalog';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
 import { Glyph } from './glyph';
@@ -59,8 +61,9 @@ export function ConversationPinnedSection({
   const { languages } = useReaderLanguages();
   const query = useQuery(pinnedMessagesQueryOptions(deps, conversationId));
   const [sheetOpen, setSheetOpen] = useState(false);
+  const manageReady = useConversationManageCatalog(language);
   const messages = query.data ?? [];
-  if (messages.length === 0) return null;
+  if (!manageReady || messages.length === 0) return null;
   const jump = (messageId: string) => {
     setSheetOpen(false);
     onJumpToMessage?.(messageId);
@@ -69,7 +72,7 @@ export function ConversationPinnedSection({
   return (
     <section aria-labelledby={headingId} className="pb-6" data-conversation-pinned="">
       <h4 id={headingId} className="px-4 pb-2 text-caption font-semibold uppercase" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, 'conversation.info.pinned.title')}
+        {translateConversationManage(language, 'conversationManage.pinned.title')}
       </h4>
       <ul>
         {messages.slice(0, PREVIEW_ROWS).map((message) => (
@@ -86,14 +89,14 @@ export function ConversationPinnedSection({
           style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
         >
           <span className="flex-1 text-body font-medium" style={{ color: 'var(--accent)' }}>
-            {translate(language, 'conversation.info.pinned.see-all', { count: String(messages.length) })}
+            {translateConversationManage(language, 'conversationManage.pinned.see_all', { count: String(messages.length) })}
           </span>
           <Glyph name="caretDown" size={14} style={{ color: 'var(--color-ios-ink-3)', transform: 'rotate(-90deg)' }} />
         </button>
       ) : null}
       {sheetOpen ? (
         <Sheet
-          title={translate(language, 'conversation.info.pinned.title')}
+          title={translateConversationManage(language, 'conversationManage.pinned.title')}
           presentation="bottom"
           dialogData={{ 'data-conversation-pinned-sheet': '' }}
           onClose={() => setSheetOpen(false)}
