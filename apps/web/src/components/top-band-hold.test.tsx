@@ -9,7 +9,10 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { audioCarryStore, carryAudio, dropCarriedAudio } from '@/lib/view/audio-carry';
+import { BANNER_EXIT_MS } from '@/lib/view/top-band';
 import { playerBannerVisitStore } from '@/lib/view/player-banner-visit';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -23,7 +26,7 @@ import { TopBand } from './top-band';
  * ce témoin doit être le premier à le demander.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll } = createActMounter();
+const { mount, settle, unmountAll } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
@@ -35,6 +38,22 @@ beforeAll(async () => {
   // La visite est UNE par processus : un fichier joué plus tôt qui a monté le bandeau la laisse « partie »
   // trente secondes après, et la bannière ne reparaît alors jamais ici. Elle se réarme, comme dans `top-band.test.tsx`.
   playerBannerVisitStore.setState({ phase: 'armed', visit: 1 });
+  /**
+   * LES DEUX CHUNKS SONT CHARGÉS ICI, PAS ATTENDUS À L'HORLOGE (#21472).
+   *
+   * `TopBand` monte `PlayerBannerHost` et `MiniAudioPlayerHost` par `lazy()` :
+   * leur usine fait un `import()` et charge un catalogue. Un témoin qui sonde
+   * le DOM en boucle attend donc une TRANSPILATION, dont la durée appartient à
+   * l'hôte — 1,2 s ici, 11 s sur un agent GitHub, où le budget de 10 s du
+   * 2026-12-03 (#21432) expirait. Les MÊMES modules, importés avant le montage,
+   * entrent dans le cache de modules du processus : l'usine de `lazy()` les
+   * retrouve alors résolus, et il ne reste à attendre qu'un tour de rendu.
+   * Le témoin ne mesure plus la vitesse de la machine.
+   */
+  const banner = await import('./player-banner');
+  await banner.loadPlayerBannerCatalog();
+  await import('./mini-audio-player');
+  await loadInterfaceCatalog(currentInterfaceLanguage());
 });
 afterEach(() => {
   unmountAll();
@@ -52,37 +71,29 @@ const voice = { ...attachmentDefaults, id: 'a-voice', messageId: 'm-voice', mime
 describe('un audio arrive pendant que le mini-lecteur se charge', () => {
   test('la bannière reste dans la pile (pas en sortie) tant que le mini-lecteur n’est pas prêt, puis elle sort', async () => {
     const host = await mount(<TopBand routeKey="list" signedIn />);
-    /**
-     * LE CHUNK SE CHARGE À FROID, ET CI N'EST PAS LE POSTE (#21432). 150
-     * tours de 20 ms (3 s) suffisaient en local mais pas sous charge CI :
-     * mesuré le 2026-12-03, le chunk n'était pas encore prêt à 3,2 s, le
-     * témoin échouait par expiration de budget — et l'import `lazy()` resté
-     * PENDANT au moment où le témoin abandonne continue de vivre (React le
-     * met en cache pour tout le processus) : sa résolution tardive, plus
-     * tard dans la suite, retombe hors de tout `act()` du témoin qui
-     * l'attendait, et peut corrompre `ReactSharedInternals` au prochain
-     * `act()` synchrone venu — la cascade de témoins sans rapport mesurée
-     * dans le même job CI. Le budget est élargi, pas seulement pour CE
-     * témoin : pour que l'import ait fini AVANT que quoi que ce soit ne
-     * l'abandonne.
-     */
-    for (let attempt = 0; attempt < 500 && host.querySelector('[data-player-banner]') === null; attempt += 1) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-    }
+    /* Les chunks sont déjà en cache (voir `beforeAll`) : ce qui reste à
+       attendre est un TOUR DE RENDU, pas un chargement. Dix tours bornent une
+       boucle qui en consomme un ou deux ; ils ne financent aucune latence. */
+    for (let turn = 0; turn < 10 && host.querySelector('[data-player-banner]') === null; turn += 1) await settle();
     expect(host.querySelector('[data-player-banner]')).not.toBeNull();
 
     act(() => carryAudio({ attachment: voice, trackUrl: 'https://cdn.meeshy.me/fr.wav', trackLanguage: 'fr', positionMs: 0, rate: 1, title: 'Kwame' }));
     expect(audioCarryStore.getState().carried).not.toBeNull();
     expect(host.querySelector('[data-player-slot]')?.getAttribute('data-player-slot')).toBe('shown');
 
-    for (let attempt = 0; attempt < 40 && host.querySelector('[data-player-slot]') !== null; attempt += 1) {
+    /* LA SORTIE, ELLE, DURE : `useBannerPresence` pose un `setTimeout` de
+       `BANNER_EXIT_MS`. Le budget se DÉRIVE de cette constante — quatre fois
+       la durée que le composant déclare — au lieu d'être un nombre de tours
+       calibré sur une machine. Un budget attaché à une durée DÉCLARÉE tient
+       sur n'importe quel hôte ; un budget attaché à la vitesse d'un
+       transpileur, non (#21472). */
+    const exitTurns = Math.ceil((BANNER_EXIT_MS * 4) / 20);
+    for (let turn = 0; turn < exitTurns && host.querySelector('[data-player-slot]') !== null; turn += 1) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
     }
     expect(host.querySelector('[data-player-slot]')).toBeNull();
     expect(host.querySelector('[data-top-bars]')?.getAttribute('data-top-band')).toBe('audio');
-  }, 20_000);
+  });
 });

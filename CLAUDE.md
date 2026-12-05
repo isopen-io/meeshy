@@ -372,6 +372,26 @@ faite, et c'est la seule qui tranche.
 > **« qu'est-ce que la CI INSTALLE que je n'ai pas ? »**, et elle se répond dans
 > le workflow, jamais dans le dépôt.
 
+**Et la cinquième espèce ne demande ni commande ni paquet : LE RUNNER N'EST PAS
+LE MÊME** (mesuré le 2026-12-04, #21472). La CI épingle `BUN_VERSION: 1.3.14` ;
+un conteneur de session tourne sous le bun courant (1.4.4 au 2026-12-04), et
+leurs runtimes ne se comportent pas pareil. Mesuré, même fichier, deux
+runners :
+
+| ce qui diverge | 1.3.14 (CI) | 1.4.4 (session) |
+|---|---|---|
+| `AsyncLocalStorage.enterWith()` dans un `beforeEach`, relu dans le corps du témoin | le store arrive | `undefined` (chaque hook et le corps sont des contextes frères) |
+
+Ce seul écart rendait `apps/web/src/test-support/act-leak-guard.test.ts` rouge
+en conteneur et VERT sur `dev` — et le cycle 229 en a conclu, à tort, que la
+garde anti-cascade du web était cassée dans le dépôt.
+
+> **Avant d'écrire « cassé sur `dev` », rejouer sous le bun que la CI ÉPINGLE**
+> (`curl` de la release `bun-v<BUN_VERSION>`, deux minutes) **ou lire le job de
+> `dev` lui-même.** Les quatre espèces précédentes s'effacent par une commande
+> dans le dépôt ; celle-ci ne s'efface pas — elle se CONSTATE, et le
+> discriminant est un numéro de version qui ne se lit nulle part dans le code.
+
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et
 `node-pre-gyp` rend `Could not parse s3 bucket name from virtual host url` — l'install
