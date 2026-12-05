@@ -23,10 +23,9 @@ jest.mock('../../../services/talkie/talkieCut', () => {
     talkieCutDepsOf: () => ({
       cache: {
         get: async (key: string) => cutStore.get(key) ?? null,
-        set: async (key: string, value: string) => {
+        setStrict: async (key: string, value: string) => {
           if (cutWrite.fail) throw new Error('redis down');
           cutStore.set(key, value);
-          return true;
         },
       },
       relay: null,

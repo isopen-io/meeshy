@@ -135,7 +135,9 @@ describe('« Qui est prévenu » — se déplier par action, choisir', () => {
     if (button !== null) await click(button);
     const panel = () => host.querySelector(`#${button?.getAttribute('aria-controls') ?? 'absent'}`);
     expect(panel()?.querySelector('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(false);
-    expect(button?.querySelector('svg')?.getAttribute('style') ?? '').toContain('transition');
+    const caret = button?.querySelector('.settings-caret');
+    expect(caret?.hasAttribute('data-open')).toBe(true);
+    expect(caret?.getAttribute('style') ?? '').not.toContain('transition');
     if (button !== null) await click(button);
     expect(button?.getAttribute('aria-expanded')).toBe('false');
     const leaving = panel()?.querySelector('[data-layer-motion]');
@@ -192,6 +194,7 @@ describe('« Qui est prévenu » — lecture en panne', () => {
   test('en chargement, aucune valeur n’est inventée', async () => {
     const host = await mount(section({ view: { kind: 'loading' } }).element);
     expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(host.querySelectorAll('[aria-busy="true"] [data-kit-skeleton]')).toHaveLength(3);
     expect(host.querySelector('[data-circle-family]')).toBeNull();
   });
 });

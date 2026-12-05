@@ -383,6 +383,15 @@ jobs:
           # sur une fenêtre happy-dom : sa place est ici, avant le build.
           node scripts/check-test-prototype-restoration.mjs --self-test
           node scripts/check-test-prototype-restoration.mjs
+          # Le MÊME défaut sur ce qui n'est pas un prototype (#21721). Mesuré
+          # sur la tête de `dev` du 2026-12-05 : 375 poses de globals dans 150
+          # fichiers, dont la famille `requestAnimationFrame` — celle des 199
+          # rouges d'#21658. La population étant six fois celle des prototypes,
+          # l'instrument est un CLIQUET à table décroissante, pas une
+          # interdiction ; `matchMedia`, `fetch` et les deux jumeaux d'images
+          # n'y ont droit à aucune ligne.
+          node scripts/check-test-global-restoration.mjs --self-test
+          node scripts/check-test-global-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.

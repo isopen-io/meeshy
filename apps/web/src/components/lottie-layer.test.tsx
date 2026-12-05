@@ -8,6 +8,8 @@ import { createFakeIntersectionObservers } from '@/test-support/fake-intersectio
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { LottieLayer } from './lottie-layer';
+import { stubReducedMotion } from '../test-support/match-media';
+import { stubGlobal, type RendreGlobal } from '../test-support/global-patch';
 
 /**
  * LA COUCHE ANIMÉE NE COÛTE RIEN TANT QU'ELLE NE SERT PAS (#10638) — montage
@@ -19,7 +21,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 const observers = createFakeIntersectionObservers();
 const mounter = createActMounter();
 let nativeObserver: typeof IntersectionObserver | undefined;
-let nativeMatchMedia: typeof window.matchMedia | undefined;
+let rendreMouvement: RendreGlobal | undefined;
 
 const animation = { v: '5.7.0', fr: 30, ip: 0, op: 60, w: 100, h: 100, layers: [{ ty: 4 }] };
 const bytesOf = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value));
@@ -43,14 +45,14 @@ function fakeEngine(state: Probe) {
 }
 
 const setReducedMotion = (reduced: boolean): void => {
-  window.matchMedia = ((query: string) => ({ matches: reduced && query.includes('reduced-motion'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+  rendreMouvement?.();
+  rendreMouvement = stubReducedMotion(reduced);
 };
 
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   nativeObserver = globalThis.IntersectionObserver;
-  nativeMatchMedia = window.matchMedia;
 });
 
 afterAll(async () => {
@@ -68,7 +70,8 @@ beforeEach(() => {
 afterEach(() => {
   mounter.unmountAll();
   if (nativeObserver !== undefined) globalThis.IntersectionObserver = nativeObserver;
-  if (nativeMatchMedia !== undefined) window.matchMedia = nativeMatchMedia;
+  rendreMouvement?.();
+  rendreMouvement = undefined;
 });
 
 const mountLayer = async (state: Probe, data: unknown = animation) =>
@@ -170,14 +173,15 @@ describe('la couche animée Lottie', () => {
   test('« Réduire les animations » activé en cours de lecture détruit l’animation et libère l’observateur', async () => {
     const listeners = new Set<() => void>();
     let reduced = false;
-    window.matchMedia = ((query: string) => ({
+    rendreMouvement?.();
+    rendreMouvement = stubGlobal(globalThis, 'matchMedia', (query: string) => ({
       get matches() {
         return reduced && query.includes('reduced-motion');
       },
       media: query,
       addEventListener: (_: string, listener: () => void) => listeners.add(listener),
       removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
-    })) as unknown as typeof window.matchMedia;
+    }));
     const state = probe();
     await mountLayer(state);
     await becomeVisible();

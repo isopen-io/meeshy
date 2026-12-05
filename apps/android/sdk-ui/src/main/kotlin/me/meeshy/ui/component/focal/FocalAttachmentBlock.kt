@@ -30,7 +30,7 @@ internal fun FocalAttachmentBlock(
 ) {
     val visuals = remember(content.images, content.videos, content.files) { focalVisuals(content) }
     Column(Modifier.widthIn(max = FocalMediaGridLayout.GRID_MAX_WIDTH.dp)) {
-        FocalMediaGrid(visuals = visuals, callbacks = callbacks)
+        FocalMediaGrid(visuals = visuals, callbacks = callbacks, accent = accentColor)
         Column(Modifier.clip(RoundedCornerShape(FocalMetrics.Media.RADIUS.toFloat().dp))) {
             FocalNonMediaBlock(content, ink, callbacks, audioPlayback, accentColor)
         }

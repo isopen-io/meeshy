@@ -314,7 +314,7 @@ describe('#14459 (m4, m5) — la coupure partagée', () => {
   it('la clé de coupure ne dépend pas de la casse des identifiants', async () => {
     const { cutTalkiesOnBlock, readTalkieCut } = await import('../../../../services/talkie/talkieCut');
     const store = new Map<string, string>();
-    const cache = { get: async (k: string) => store.get(k) ?? null, set: async (k: string, v: string) => { store.set(k, v); }, isAvailable: () => true };
+    const cache = { get: async (k: string) => store.get(k) ?? null, setStrict: async (k: string, v: string) => { store.set(k, v); }, isAvailable: () => true };
     await cutTalkiesOnBlock({ cache, relay: null, now: () => 42 }, { blockerId: TO.toUpperCase(), blockedId: FROM.toUpperCase(), scope: 'talkie' });
 
     expect(await readTalkieCut(cache, FROM, TO)).toBe(42);

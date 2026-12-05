@@ -159,7 +159,7 @@ struct MediaDownloadSettingsView: View {
                               title: String(localized: "settings.media.outgoing.location.title",
                                             defaultValue: "Conserver le lieu des photos", bundle: .main),
                               subtitle: String(localized: "settings.media.outgoing.location.subtitle",
-                                               defaultValue: "Par défaut, la position GPS est retirée de chaque photo avant l'envoi.",
+                                               defaultValue: "Retiré avant l'envoi par défaut. Gardé, il suit la précision du partage.",
                                                bundle: .main))
             }
             .background(SettingsSectionBackground(tint: MeeshyColors.indigo600Hex))
