@@ -4,18 +4,18 @@ import { GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
 import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
 import { compactCount } from '@/lib/view/compact-count';
-import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { translateFeedCard } from '@/lib/i18n-feed-card';
 
 type Reach = { readonly impressions: number; readonly views: number };
 
 function ReachFigures({ reach, language }: { readonly reach: Reach; readonly language: InterfaceLanguage }) {
   return (
     <>
-      <GlyphSvg glyph={FEED_GLYPHS.chartBar} size={12} title={translate(language, 'feed.post.reach.impressions')} />
+      <GlyphSvg glyph={FEED_GLYPHS.chartBar} size={12} title={translateFeedCard(language, 'feed.post.reach.impressions')} />
       <span>{compactCount(reach.impressions, language)}</span>
-      <GlyphSvg glyph={FEED_GLYPHS.eye} size={12} title={translate(language, 'feed.post.reach.views')} className="ms-1" />
+      <GlyphSvg glyph={FEED_GLYPHS.eye} size={12} title={translateFeedCard(language, 'feed.post.reach.views')} className="ms-1" />
       <span>{compactCount(reach.views, language)}</span>
     </>
   );

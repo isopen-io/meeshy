@@ -222,7 +222,7 @@ export function FeedMediaSurface({ media, playable = false, onOpen }: { readonly
           style={{ opacity: media.placeholder === undefined || loaded ? 1 : 0 }}
         />
       </ServedPicture>
-      {onOpen === undefined ? null : <MediaOpener label={media.altText ?? translate(currentInterfaceLanguage(), 'feed.post.media.image')} onOpen={onOpen} />}
+      {onOpen === undefined ? null : <MediaOpener label={media.altText ?? translate(currentInterfaceLanguage(), 'attachment.kind.image')} onOpen={onOpen} />}
     </>
   );
 }
