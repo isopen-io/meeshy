@@ -57,6 +57,22 @@ describe('FeedPostCard — les gestes ont un effet', () => {
     expect(container.textContent).not.toContain('mot23');
   });
 
+  test('« voir plus » dit son état et désigne le texte qu’il déplie, et se voit au clavier', () => {
+    const long = Array.from({ length: 24 }, (_, i) => `mot${i}`).join(' ');
+    monte({ id: 'p1', type: 'POST', createdAt: '2026-09-13T11:55:00.000Z', content: long, originalLanguage: 'fr' });
+
+    const seeMore = [...container.querySelectorAll('button')].find((b) => b.textContent === 'voir plus');
+    expect(seeMore?.getAttribute('aria-expanded')).toBe('false');
+    const target = seeMore?.getAttribute('aria-controls') ?? '';
+    expect(target).not.toBe('');
+    expect(container.querySelector(`[id="${target}"]`)?.hasAttribute('data-feed-text')).toBe(true);
+    expect(seeMore?.className).toContain('focus-visible:outline-2');
+    expect(seeMore?.className).toContain('active:scale');
+    act(() => seeMore?.click());
+    const seeLess = [...container.querySelectorAll('button')].find((b) => b.textContent === 'voir moins');
+    expect(seeLess?.getAttribute('aria-expanded')).toBe('true');
+  });
+
   test('« Média suivant » avance le compteur du carrousel, « Média précédent » revient', () => {
     monte({
       id: 'p1',

@@ -3,7 +3,8 @@ import { contentTapOf } from '@/lib/telemetry/content-taps';
 import { useContentScrollTelemetry } from '@/lib/telemetry/content-scroll';
 import type { ListingContext } from '@/lib/api/social-events-v2-types';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
-import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { contentLinksIn } from '@/lib/links/content-link';
 import { EmbeddedLinkText } from './embedded-link-text';
 
@@ -255,6 +256,7 @@ function FeedPostText({
   readonly mentions?: readonly string[] | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const textId = useId();
   const language = currentInterfaceLanguage();
 
   /**
@@ -284,6 +286,7 @@ function FeedPostText({
             <div className="flex items-start gap-1">
               <RichText
                 data-feed-text
+                id={textId}
                 text={shown}
                 className="min-w-0 flex-1 whitespace-pre-wrap text-bubble"
                 {...(lu.language !== '' ? { lang: lu.language } : {})}
@@ -319,8 +322,10 @@ function FeedPostText({
                    texte en ligne). La première forme reprenait les 24 pt d'iOS,
                    qui n'a pas la même loi de cible : 24 px est le PLANCHER de
                    WCAG 2.5.8, pas la règle d'ici (revue-correction #5893). */
-                className="pb-1.5 text-start text-check font-semibold"
-                style={{ color: 'var(--color-ios-brand)', minHeight: 44 }}
+                aria-expanded={expanded}
+                aria-controls={textId}
+                className={`${PRESS_FEEDBACK} rounded-chip pb-1.5 text-start text-check font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+                style={{ color: 'var(--color-ios-brand)', minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
               >
                 {translate(language, expanded ? 'feed.post.see_less' : 'feed.post.see_more')}
               </button>
