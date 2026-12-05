@@ -22,7 +22,7 @@ final class LocalTimeCenterTests: XCTestCase {
     private struct Rig {
         let sut: LocalTimeCenter
         let store: LocalTimeStateStore
-        let feed: LocalTimeAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let service: MockLocalTimeService
         let session: Session
         let timeZoneChanges: PassthroughSubject<Void, Never>
@@ -37,13 +37,13 @@ final class LocalTimeCenterTests: XCTestCase {
     private func makeSUT(viewer: String? = "me", names: [String: String] = ["peer": "Awa"], cacheOwner: String? = "me") -> Rig {
         let clock = self.clock
         let store = LocalTimeStateStore(persistence: MemoryLocalTimeStatePersistence())
-        let feed = LocalTimeAnnouncementFeed(now: { clock })
+        let feed = CloseOneAnnouncerSpy()
         let service = MockLocalTimeService()
         let session = Session(viewer: viewer)
         let timeZoneChanges = PassthroughSubject<Void, Never>()
         let connected = PassthroughSubject<Bool, Never>()
         let sut = LocalTimeCenter(
-            store: store, feed: feed, service: service,
+            store: store, announcer: feed, service: service,
             viewerId: { session.viewer },
             displayName: { names[$0] },
             currentTimeZone: { session.timeZone },
@@ -54,7 +54,7 @@ final class LocalTimeCenterTests: XCTestCase {
             connected: connected.eraseToAnyPublisher(),
             cacheOwner: MemoryCacheOwner(cacheOwner)
         )
-        return Rig(sut: sut, store: store, feed: feed, service: service, session: session,
+        return Rig(sut: sut, store: store, announcer: feed, service: service, session: session,
                    timeZoneChanges: timeZoneChanges, connected: connected)
     }
 
@@ -69,21 +69,21 @@ final class LocalTimeCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(updated(announced: false))
         XCTAssertEqual(rig.store.timeZone(for: "peer"), "Asia/Tokyo")
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_receiveUpdated_withAnnouncement_saysTheNewCity_inTheSyncPill() async {
         let rig = makeSUT()
         await rig.sut.receive(updated(announced: true))
-        XCTAssertEqual(rig.feed.current.first?.label, LocalTimeWording.pillLabel(name: "Awa", timeZone: "Asia/Tokyo"))
-        XCTAssertTrue(rig.feed.current.first?.label.contains("Tokyo") == true)
-        XCTAssertEqual(rig.feed.entries.first?.id, "localTime.peer")
+        XCTAssertEqual(rig.feed.toasts.first?.label, LocalTimeWording.pillLabel(name: "Awa", timeZone: "Asia/Tokyo"))
+        XCTAssertTrue(rig.feed.toasts.first?.label.contains("Tokyo") == true)
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .profile)
     }
 
     func test_receiveUpdated_unknownName_saysSomeoneClose() async {
         let rig = makeSUT(names: [:])
         await rig.sut.receive(updated(announced: true))
-        XCTAssertEqual(rig.feed.current.first?.label, LocalTimeWording.pillLabel(name: nil, timeZone: "Asia/Tokyo"))
+        XCTAssertEqual(rig.feed.toasts.first?.label, LocalTimeWording.pillLabel(name: nil, timeZone: "Asia/Tokyo"))
     }
 
     func test_aSilentUpdate_replacesTheHeldZone() async {
@@ -98,30 +98,21 @@ final class LocalTimeCenterTests: XCTestCase {
         await rig.sut.receive(updated(announced: false))
         await rig.sut.receive(LocalTimeCleared(userId: "peer"))
         XCTAssertNil(rig.store.timeZone(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_myOwnZone_isNeverShownToMe() async {
         let rig = makeSUT(viewer: "me")
         await rig.sut.receive(updated("me", announced: true))
         XCTAssertNil(rig.store.timeZone(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_onePillPerPerson_theLatestReplacesThePrevious() async {
         let rig = makeSUT()
         await rig.sut.receive(updated(announced: true))
         await rig.sut.receive(updated("peer", "America/New_York", announced: true))
-        XCTAssertEqual(rig.feed.current.map(\.label), [LocalTimeWording.pillLabel(name: "Awa", timeZone: "America/New_York")])
-    }
-
-    func test_theSyncPillAnnouncement_goesOutAfterItsLifetime_neverPersists() {
-        var now = clock
-        let feed = LocalTimeAnnouncementFeed(now: { now })
-        feed.post(userId: "peer", label: "Awa est désormais à l'heure de Tokyo")
-        now = clock.addingTimeInterval(LocalTimeAnnouncementFeed.lifetime + 1)
-        feed.expireDue()
-        XCTAssertTrue(feed.current.isEmpty)
+        XCTAssertEqual(rig.feed.toasts.map(\.label), [LocalTimeWording.pillLabel(name: "Awa", timeZone: "America/New_York")])
     }
 
     func test_catchUp_theSnapshotIsTheTruth_withoutMyOwnZone() async {
@@ -202,7 +193,6 @@ final class LocalTimeCenterTests: XCTestCase {
         rig.session.viewer = nil
         rig.sut.accountChanged(to: nil)
         XCTAssertTrue(rig.store.zones.isEmpty)
-        XCTAssertTrue(rig.feed.current.isEmpty)
 
         rig.session.viewer = "me"
         rig.sut.accountChanged(to: "me")

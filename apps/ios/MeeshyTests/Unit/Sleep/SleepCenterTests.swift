@@ -41,7 +41,7 @@ final class SleepCenterTests: XCTestCase {
     private struct Rig {
         let sut: SleepCenter
         let store: SleepStateStore
-        let feed: SleepAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let consent: SleepConsentStore
         let service: MockSleepService
         let journal: MemorySleepJournal
@@ -59,7 +59,7 @@ final class SleepCenterTests: XCTestCase {
     ) -> Rig {
         let session = Session(viewer: viewer, now: at(19, 23))
         let store = SleepStateStore(persistence: MemorySleepStatePersistence(), now: { session.now })
-        let feed = SleepAnnouncementFeed(now: { session.now })
+        let feed = CloseOneAnnouncerSpy()
         let consent = SleepConsentStore(settings: consented ? MockSleepService.consented : MockSleepService.unconsented)
         let service = MockSleepService()
         let journal = MemorySleepJournal()
@@ -67,7 +67,7 @@ final class SleepCenterTests: XCTestCase {
         let wentInactive = PassthroughSubject<Void, Never>()
         let connected = PassthroughSubject<Bool, Never>()
         let sut = SleepCenter(
-            store: store, feed: feed, consent: consent, service: service, journal: journal,
+            store: store, announcer: feed, consent: consent, service: service, journal: journal,
             viewerId: { session.viewer },
             displayName: { names[$0] },
             isCharging: { session.isCharging },
@@ -81,7 +81,7 @@ final class SleepCenterTests: XCTestCase {
             connected: connected.eraseToAnyPublisher(),
             cacheOwner: MemoryCacheOwner(cacheOwner)
         )
-        return Rig(sut: sut, store: store, feed: feed, consent: consent, service: service, journal: journal,
+        return Rig(sut: sut, store: store, announcer: feed, consent: consent, service: service, journal: journal,
                    session: session, becameActive: becameActive, wentInactive: wentInactive, connected: connected)
     }
 
@@ -108,15 +108,15 @@ final class SleepCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(updated(.asleep, since: at(19, 23, 40), woke: false))
         XCTAssertEqual(rig.store.state(for: "peer")?.state, .asleep)
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_receiveUpdated_aWake_saysItInTheSyncPill_withTheWakeTime() async {
         let rig = makeSUT()
         rig.session.now = at(20, 7, 6)
         await rig.sut.receive(updated(.awake, since: at(20, 7, 5), woke: true))
-        XCTAssertEqual(rig.feed.current.map(\.label), [SleepWording.pillLabel(name: "Awa", wokeAt: at(20, 7, 5))])
-        XCTAssertEqual(rig.feed.entries.first?.id, "sleep.peer")
+        XCTAssertEqual(rig.feed.toasts.map(\.label), [SleepWording.pillLabel(name: "Awa", wokeAt: at(20, 7, 5))])
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .profile)
         XCTAssertEqual(rig.store.state(for: "peer")?.state, .awake)
     }
 
@@ -124,13 +124,13 @@ final class SleepCenterTests: XCTestCase {
         let rig = makeSUT(names: [:])
         rig.session.now = at(20, 7, 6)
         await rig.sut.receive(updated(.awake, since: at(20, 7, 5), woke: true))
-        XCTAssertEqual(rig.feed.current.first?.label, SleepWording.pillLabel(name: nil, wokeAt: at(20, 7, 5)))
+        XCTAssertEqual(rig.feed.toasts.first?.label, SleepWording.pillLabel(name: nil, wokeAt: at(20, 7, 5)))
     }
 
     func test_receiveUpdated_aWakeAnnouncementOnAnAsleepState_announcesNothing() async {
         let rig = makeSUT()
         await rig.sut.receive(updated(.asleep, since: at(19, 23, 40), woke: true))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_onePillPerPerson_theLatestReplacesThePrevious() async {
@@ -138,15 +138,7 @@ final class SleepCenterTests: XCTestCase {
         rig.session.now = at(20, 7, 6)
         await rig.sut.receive(updated(.awake, since: at(20, 7, 5), woke: true))
         await rig.sut.receive(updated(.awake, since: at(20, 7, 6), woke: true))
-        XCTAssertEqual(rig.feed.current.count, 1)
-    }
-
-    func test_theSyncPillAnnouncement_goesOutAfterItsLifetime_neverPersists() {
-        let rig = makeSUT()
-        rig.feed.post(userId: "peer", label: "Awa : réveil à 07:05")
-        rig.session.now = rig.session.now.addingTimeInterval(SleepAnnouncementFeed.lifetime + 1)
-        rig.feed.expireDue()
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertEqual(rig.feed.toasts.count, 1)
     }
 
     func test_receiveCleared_removesTheState() async {
@@ -160,7 +152,7 @@ final class SleepCenterTests: XCTestCase {
         let rig = makeSUT(viewer: "me")
         await rig.sut.receive(updated(.awake, since: at(19, 23), woke: true, from: "me"))
         XCTAssertNil(rig.store.state(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_catchUp_theSnapshotIsTheTruth_withoutMyOwnState() async {
@@ -310,7 +302,7 @@ final class SleepCenterTests: XCTestCase {
         rig.session.viewer = nil
         rig.sut.accountChanged(to: nil)
         XCTAssertTrue(rig.store.states.isEmpty)
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
         XCTAssertNil(rig.consent.settings)
         XCTAssertEqual(rig.journal.stored, .empty)
     }
