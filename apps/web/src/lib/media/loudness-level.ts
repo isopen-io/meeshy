@@ -215,6 +215,22 @@ const corsReadable = new WeakSet<HTMLMediaElement>();
 /** L'élément est parti en CORS, sur une origine prouvée, et a lu ses métadonnées : un analyseur peut l'écouter sans le taire. */
 export const mediaCorsReadable = (element: HTMLMediaElement): boolean => corsReadable.has(element);
 
+/** Une source de la page (blob créé par elle, data:, ou même origine) ne passe pas par CORS : un analyseur l'écoute sans la taire. */
+export const mediaSameOrigin = ({ src, pageHref }: { readonly src: string; readonly pageHref: string | null }): boolean => {
+  if (src === '' || pageHref === null) return false;
+  if (src.startsWith('data:')) return true;
+  try {
+    return new URL(src, pageHref).origin === new URL(pageHref).origin;
+  } catch {
+    return false;
+  }
+};
+
+export const mediaLevelProof =
+  (pageHref: () => string | null) =>
+  (element: HTMLMediaElement): boolean =>
+    mediaCorsReadable(element) || mediaSameOrigin({ src: element.currentSrc === '' ? element.src : element.currentSrc, pageHref: pageHref() });
+
 const contextRunning = (): boolean => {
   const context = sharedContext();
   if (context === null) return false;
@@ -223,7 +239,11 @@ const contextRunning = (): boolean => {
   return false;
 };
 
-export const browserMediaLevelTaps: MediaLevelTaps = createMediaLevelTaps({ router: browserRouter, proven: mediaCorsReadable, ready: contextRunning });
+export const browserMediaLevelTaps: MediaLevelTaps = createMediaLevelTaps({
+  router: browserRouter,
+  proven: mediaLevelProof(() => (typeof location === 'object' ? location.href : null)),
+  ready: contextRunning,
+});
 
 const browserApplier = createLoudnessApplier(browserLoudnessGraph);
 
