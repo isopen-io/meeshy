@@ -7,7 +7,7 @@
         {
           "catalog": "app",
           "iosKey": "common.more",
-          "androidName": "community_detail_menu_more",
+          "androidName": "community_menu_more",
           "status": "adopted"
         },
         {
@@ -20,18 +20,6 @@
           "catalog": "app",
           "iosKey": "report.message.send",
           "androidName": "community_report_send",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "report.message.details.label",
-          "androidName": "community_report_details_label",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "report.message.details.placeholder",
-          "androidName": "community_report_details_placeholder",
           "status": "adopted"
         },
         {

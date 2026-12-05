@@ -37,7 +37,6 @@
     <string name="community_detail_leave_confirm_title">Sair da comunidade?</string>
     <string name="community_detail_leave_label">Sair da comunidade</string>
     <string name="community_detail_menu_leave">Sair</string>
-    <string name="community_detail_menu_more">Mais</string>
     <string name="community_detail_menu_settings">Configurações</string>
     <string name="community_invite_throttled">Muitas adições por agora. Tente mais tarde.</string>
     <string name="community_join_link_paused">As entradas por este link estão suspensas.</string>
@@ -55,11 +54,10 @@
     <string name="community_members_section_creator">Criadores</string>
     <string name="community_members_section_member">Membros</string>
     <string name="community_members_section_moderator">Moderadores</string>
+    <string name="community_menu_more">Mais</string>
     <string name="community_online">%1$d online</string>
     <string name="community_privacy_private">Privada</string>
     <string name="community_privacy_public">Pública</string>
-    <string name="community_report_details_label">Detalhes (opcional)</string>
-    <string name="community_report_details_placeholder">Descreva o problema…</string>
     <string name="community_report_error">Erro ao enviar a denúncia</string>
     <string name="community_report_nav_title">Denunciar</string>
     <string name="community_report_reason_harassment">Assédio</string>
