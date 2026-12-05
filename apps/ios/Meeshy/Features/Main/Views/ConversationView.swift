@@ -711,6 +711,7 @@ struct ConversationView: View {
             backButton: {
                 ThemedBackButton(
                     color: accentColor,
+                    secondaryColor: secondaryColor,
                     compactMode: composerState.showOptions,
                     unreadCount: viewModel.otherConversationsUnread
                 ) { HapticFeedback.light(); router.pop() }

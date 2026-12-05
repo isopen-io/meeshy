@@ -10,13 +10,15 @@ import MeeshyUI
 /// même façon : le verre réagit dès le toucher (iOS 26), la surbrillance du
 /// `Button` ou du `Menu` qui le porte fait le reste en deçà.
 ///
-/// Struct NOMINALE : le type structurel du glyphe (opaques `adaptiveGlass` +
+/// Struct NOMINALE : le type structurel du glyphe (opaques `meeshyGlass` +
 /// `meeshyTapTarget`) reste scopé à ce body au lieu de gonfler le mangled name
 /// du bouton hôte — dont le décodage récursif a déjà débordé la pile du main
 /// thread au premier rendu sur appareil.
 ///
-/// Les capsules de l'en-tête (retour, puce de mode) reprennent la même teinte
-/// et la même interactivité par `glassTintOpacity` et `isGlassInteractive`.
+/// Les capsules de l'en-tête (retour, puce de mode) posent la MÊME surface par
+/// `conversationHeaderGlass(in:accentHex:)` : le verre du kit (#21691), à 28 pt
+/// — taille que le kit n'a pas, d'où ce gabarit plutôt qu'un `MeeshyGlassButton`,
+/// qui est un `Button` et ne peut pas servir de libellé au `Menu` de l'appel.
 struct ConversationHeaderGlassGlyph: View {
     static let diameter: CGFloat = MeeshyControlSize.small
     static let glassTintOpacity: Double = 0.4
@@ -35,11 +37,20 @@ struct ConversationHeaderGlassGlyph: View {
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
             )
-            // `.adaptiveGlass` DOIT précéder `.meeshyTapTarget()` : le verre est
+            // Le verre DOIT précéder `.meeshyTapTarget()` : il est
             // un Circle dimensionné aux bornes COURANTES de la vue — appliqué
             // après le `.frame(minWidth: 44…)` de la cible, il se dessinerait à 44 pt.
             .frame(width: Self.diameter, height: Self.diameter)
-            .adaptiveGlass(in: Circle(), tint: Color(hex: accentColor).opacity(Self.glassTintOpacity), interactive: Self.isGlassInteractive)
+            .conversationHeaderGlass(in: Circle(), accentHex: accentColor)
             .meeshyTapTarget()
+    }
+}
+
+extension View {
+    /// La surface de verre de l'en-tête : le verre du kit, interactif, teinté à
+    /// l'accent de la conversation. Un seul site pour le glyphe, le retour et la
+    /// puce de mode.
+    func conversationHeaderGlass<S: Shape>(in shape: S, accentHex: String) -> some View {
+        meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)
     }
 }

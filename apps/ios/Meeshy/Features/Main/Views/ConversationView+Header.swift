@@ -141,7 +141,7 @@ extension ConversationView {
             return PresenceManager.shared.here(userId: peer, conversationId: live.id)
         }()
         return HStack(spacing: MeeshySpacing.sm) {
-            ThemedBackButton(color: accentColor, unreadCount: viewModel.otherConversationsUnread) { HapticFeedback.light(); router.pop() }
+            ThemedBackButton(color: accentColor, secondaryColor: secondaryColor, unreadCount: viewModel.otherConversationsUnread) { HapticFeedback.light(); router.pop() }
             Spacer()
             ThemedAvatarButton(
                 name: liveConversation?.name ?? "?", color: accentColor, secondaryColor: secondaryColor,
