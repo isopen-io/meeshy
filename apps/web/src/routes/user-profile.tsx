@@ -14,7 +14,7 @@ import { ProfileOwnPositionHero } from '@/components/profile-own-position-hero';
 import { ProfileSeeOnMapRow } from '@/components/profile-see-on-map';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
 import { ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
-import { CircleLadderCard, RelationLockedRows } from '@/components/profile-relation-face';
+import { CircleLadderCard, ProfileNextCircles } from '@/components/profile-relation-face';
 import { ReportSheet } from '@/components/report-sheet';
 import { apiDeps } from '@/lib/api/deps';
 import { inCommonQueryOptions } from '@/lib/api/in-common';
@@ -28,7 +28,7 @@ import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
 import { safeNextPath } from '@/lib/session-guard';
 import { inCommonDigestOf } from '@/lib/profile/in-common';
-import { circleLadderOf, PROFILE_FACES, relationActionsOf, type RelationActionItem } from '@/lib/profile/relation-face';
+import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf, type RelationActionItem } from '@/lib/profile/relation-face';
 import type { ProfileActionKind } from '@/lib/profile/relation';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useParams } from '@/lib/router';
@@ -275,6 +275,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
      pour un ancien serveur (revue #18879). */
   const rowItems = useMemo(() => (verdict.kind === 'pending' ? [] : items), [verdict.kind, items]);
   const ladder = useMemo(() => circleLadderOf(served), [served]);
+  const nextCircles = useMemo(() => nextCirclesOf(served), [served]);
   const relationKinds = useMemo(() => actions.filter((kind) => kind !== 'write' && !isTuckedAction(kind)), [actions]);
   const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
   const showsFaces = person !== undefined && relation.kind !== 'blocked' && !isSelf;
@@ -351,7 +352,6 @@ export function UserProfileView({ username }: { readonly username: string }) {
                     <ProfileFacePanel language={language} face="actions" idBase={faceBase}>
                       <>
                           {signedIn ? <ProfileSeeOnMapRow language={language} personId={person.id} name={name} avatar={person.avatar} accent={accent} presence={presence?.status} /> : null}
-                          {items === null ? null : <RelationLockedRows language={language} items={items} />}
                           <ProfileRelationSection
                             language={language}
                             relation={relation}
@@ -370,6 +370,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             }
                           />
                           {ladder === null ? null : <CircleLadderCard language={language} ladder={ladder} name={name} />}
+                          {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
                       </>
                       {/* APPELER suit le verdict du cercle commun : un appel qu'il ferme a sa rangée verrouillée, jamais un bouton à côté. */}
                       {isSelf || !signedIn || !callsAvailable() || !rowOffered(rowItems, 'call', true) ? null : (

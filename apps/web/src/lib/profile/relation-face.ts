@@ -1,4 +1,4 @@
-import type { RelationLevel, RelationRequestLevel } from '@meeshy/shared/types/relation';
+import { RELATION_LEVELS, type RelationLevel, type RelationRequestLevel } from '@meeshy/shared/types/relation';
 import type { ProfileCapabilityKey, ProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
 
 /**
@@ -116,4 +116,23 @@ export function faceSearch({ search, face, fallback }: { readonly search: URLSea
   if (face === fallback) next.delete(PROFILE_FACE_PARAM);
   else next.set(PROFILE_FACE_PARAM, face);
   return next;
+}
+
+export type NextCircleStep = {
+  readonly level: RelationLevel;
+  readonly opens: readonly RelationActionId[];
+  readonly isNext: boolean;
+};
+
+const EARNED_RUNGS: readonly RelationLevel[] = ['FRIEND', 'CLOSE', 'BLOOD'];
+
+export function nextCirclesOf(view: ProfileCircleView | null): readonly NextCircleStep[] | null {
+  const items = relationActionsOf(view);
+  if (view === null || items === null) return null;
+  const rank = RELATION_LEVELS.indexOf(view.level);
+  return EARNED_RUNGS.filter((rung) => RELATION_LEVELS.indexOf(rung) > rank).map((rung, index) => ({
+    level: rung,
+    opens: items.filter((item) => item.state === 'locked' && item.circle === rung).map((item) => item.id),
+    isNext: index === 0,
+  }));
 }

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { resolveProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
 
-import { circleLadderOf, faceSearch, PROFILE_FACES, relationActionsOf, requestedFaceOf, resolveProfileFace } from './relation-face';
+import { circleLadderOf, faceSearch, nextCirclesOf, PROFILE_FACES, relationActionsOf, requestedFaceOf, resolveProfileFace } from './relation-face';
 
 const viewAt = (granted: RelationLevel, overrides: { readonly target?: RelationLevel; readonly blocked?: boolean } = {}) =>
   resolveProfileCircleView({
@@ -112,5 +112,31 @@ describe('les liens déjà partagés', () => {
     expect(toActions.get('tab')).toBeNull();
     expect(toActions.get('x')).toBe('1');
     expect(faceSearch({ search: new URLSearchParams('tab=posts'), face: 'actions', fallback: 'vitrine' }).get('tab')).toBe('posts');
+  });
+});
+
+describe('« Pour aller plus loin » : les cercles qu’il reste à gagner (iso ProfileNextCircleLadder)', () => {
+  const view = (granted: 'PUBLIC' | 'FRIEND' | 'CLOSE' | 'BLOOD') =>
+    resolveProfileCircleView({ viewerId: 'u-moi', targetId: 'u-autre', grantedByViewer: granted, grantedByTarget: granted, sharesCommunity: false, viewerMinor: 'adult', targetMinor: 'adult' });
+
+  test('depuis Public : Ami, Proche, Sang, le premier mis en avant', () => {
+    const steps = nextCirclesOf(view('PUBLIC'));
+    expect(steps?.map((step) => [step.level, step.isNext])).toEqual([
+      ['FRIEND', true],
+      ['CLOSE', false],
+      ['BLOOD', false],
+    ]);
+  });
+
+  test('chaque cran dit ce qu’il ouvre, lu sur le verdict servi et jamais un seuil réécrit', () => {
+    const served = view('PUBLIC');
+    const steps = nextCirclesOf(served) ?? [];
+    const lockedAtClose = (relationActionsOf(served) ?? []).filter((item) => item.state === 'locked' && item.circle === 'CLOSE').map((item) => item.id);
+    expect(steps.find((step) => step.level === 'CLOSE')?.opens).toEqual(lockedAtClose);
+  });
+
+  test('au Sang, plus rien à gagner ; sur soi ou sans verdict, rien du tout', () => {
+    expect(nextCirclesOf(view('BLOOD'))).toEqual([]);
+    expect(nextCirclesOf(null)).toBeNull();
   });
 });

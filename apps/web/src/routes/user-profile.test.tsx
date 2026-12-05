@@ -57,13 +57,14 @@ afterEach(() => {
   setOnline(true);
 });
 
-const facesSettled = () =>
-  act(async () => {
-    const deadline = Date.now() + 2000;
-    while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  });
+async function facesSettled(): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  }
+}
 
 const settle = () =>
   act(async () => {

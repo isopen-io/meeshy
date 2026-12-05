@@ -211,3 +211,23 @@ describe('les gestes relationnels s’enfoncent sous le doigt', () => {
     expect(classes.every(Boolean)).toBe(true);
   });
 });
+
+describe('« Pour aller plus loin » remplace les rangées verrouillées (loi 4, #19674)', () => {
+  test('aucune rangée fantôme ni cadenas par outil : une carte, les cercles à gagner, le prochain d’abord', async () => {
+    const el = await mount('kwame-mensah', { verdict: publicVerdict() });
+    await openFace(el, 'actions');
+    expect(el.querySelector('[data-relation-locked]')).toBeNull();
+    expect(el.querySelectorAll('[data-kit-lock]').length).toBe(0);
+    const card = el.querySelector('[data-profile-next-circles]');
+    expect(card?.textContent).toContain('Pour aller plus loin');
+    expect([...(card?.querySelectorAll('[data-next-circle]') ?? [])].map((step) => step.getAttribute('data-next-circle'))).toEqual(['FRIEND', 'CLOSE', 'BLOOD']);
+    expect(card?.querySelector('[data-next-circle="FRIEND"]')?.hasAttribute('data-next')).toBe(true);
+  });
+
+  test('au Sang, la carte se tait', async () => {
+    const blood = resolveProfileCircleView({ viewerId: VIEWER, targetId: 'u-kwame', grantedByViewer: 'BLOOD', grantedByTarget: 'BLOOD', sharesCommunity: false, viewerMinor: 'adult', targetMinor: 'adult' });
+    const el = await mount('kwame-mensah', { verdict: blood });
+    await openFace(el, 'actions');
+    expect(el.querySelector('[data-profile-next-circles]')).toBeNull();
+  });
+});

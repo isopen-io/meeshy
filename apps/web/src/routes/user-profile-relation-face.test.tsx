@@ -49,13 +49,14 @@ afterEach(() => {
   sessionStore.getState().clearSession();
 });
 
-const facesSettled = () =>
-  act(async () => {
-    const deadline = Date.now() + 2000;
-    while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  });
+async function facesSettled(): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  }
+}
 
 const settle = () =>
   act(async () => {
@@ -96,15 +97,14 @@ async function mountActions(verdict: ProfileCircleView | null): Promise<HTMLDivE
 }
 
 describe('un geste que le cercle commun ferme ne reste offert nulle part', () => {
-  test('appeler un mineur qui n’est pas un Ami : la rangée verrouillée, et AUCUN bouton d’appel à côté', async () => {
+  test('appeler un mineur qui n’est pas un Ami : AUCUN bouton d’appel, et la carte des cercles à gagner', async () => {
     const el = await mountActions(verdictOf({ granted: 'PUBLIC', targetMinor: 'minor' }));
-    expect(el.querySelector('[data-relation-locked-action="call"]')).not.toBeNull();
     expect(el.querySelector('[data-profile-call]')).toBeNull();
+    expect(el.querySelector('[data-profile-next-circles]')).not.toBeNull();
   });
 
   test('appeler un adulte que le cercle ouvre : le bouton d’appel reste', async () => {
     const el = await mountActions(verdictOf({ granted: 'PUBLIC' }));
-    expect(el.querySelector('[data-relation-locked-action="call"]')).toBeNull();
     expect(el.querySelector('[data-profile-call]')).not.toBeNull();
   });
 
