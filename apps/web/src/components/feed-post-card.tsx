@@ -17,6 +17,7 @@ import { FeedCarouselChrome, FeedCarouselDots } from './feed-carousel-chrome';
 import { FeedMediaMosaic } from './feed-media-mosaic';
 import { useFeedMediaViewer } from './feed-media-viewer';
 import { FeedPostReach } from './feed-post-reach';
+import { FeedCommentsPreview } from './feed-comments-preview';
 import { FeedMediaSurface } from './feed-media-surface';
 import { FeedSceneCarousel } from './feed-scene-carousel';
 import { FeedSceneMosaic } from './feed-scene-mosaic';
@@ -750,6 +751,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
       <div className="px-3">
         <FeedActionsRow postId={model.id} stats={model.stats} viewer={model.viewer} tone="onLight" {...hostsOf(hosts, model)} />
       </div>
+      {isDetail ? null : <FeedCommentsPreview model={model} onComment={hosts.onComment} />}
     </article>
   );
 }

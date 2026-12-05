@@ -126,6 +126,8 @@ const ar = {
   'feed.post.media.image': 'صورة',
   'feed.post.reach.impressions': 'مرات الظهور',
   'feed.post.reach.views': 'المشاهدات',
+  'feed.post.comments.viewAll.one': 'عرض التعليق',
+  'feed.post.comments.viewAll.other': 'عرض التعليقات الـ{count}',
   'feed.post.media.audio': 'صوت',
   'feed.post.media.previous': 'الوسائط السابقة',
   'feed.post.media.next': 'الوسائط التالية',

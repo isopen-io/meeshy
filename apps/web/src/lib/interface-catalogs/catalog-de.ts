@@ -126,6 +126,8 @@ const de = {
   'feed.post.media.image': 'Foto',
   'feed.post.reach.impressions': 'Impressionen',
   'feed.post.reach.views': 'Aufrufe',
+  'feed.post.comments.viewAll.one': 'Kommentar ansehen',
+  'feed.post.comments.viewAll.other': 'Alle {count} Kommentare ansehen',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Vorheriges Medium',
   'feed.post.media.next': 'Nächstes Medium',

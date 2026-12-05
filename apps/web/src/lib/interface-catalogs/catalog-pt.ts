@@ -130,6 +130,8 @@ const pt = {
   'feed.post.media.image': 'Foto',
   'feed.post.reach.impressions': 'Impressões',
   'feed.post.reach.views': 'Visualizações',
+  'feed.post.comments.viewAll.one': 'Ver o comentário',
+  'feed.post.comments.viewAll.other': 'Ver os {count} comentários',
   'feed.post.media.audio': 'Áudio',
   'feed.post.media.previous': 'Mídia anterior',
   'feed.post.media.next': 'Próxima mídia',

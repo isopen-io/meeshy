@@ -20,6 +20,8 @@ const frFeedPost = {
   'feed.post.media.image': 'Photo',
   'feed.post.reach.impressions': 'Impressions',
   'feed.post.reach.views': 'Vues',
+  'feed.post.comments.viewAll.one': 'Voir le commentaire',
+  'feed.post.comments.viewAll.other': 'Voir les {count} commentaires',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Média précédent',
   'feed.post.media.next': 'Média suivant',
