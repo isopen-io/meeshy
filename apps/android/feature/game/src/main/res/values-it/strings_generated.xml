@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">Traghettatore</string>
     <string name="game_rank_polyglotte">Poliglotta</string>
     <string name="game_rank_voix">Voce</string>
+    <string name="game_referral_flame_days">%1$s g</string>
+    <string name="game_referral_flame_toggle">La mia Fiamma sulla carta</string>
     <string name="game_referral_link_toggle">Il mio link d\'invito sulla carta</string>
     <string name="game_referral_share_text">Unisciti a me su Meeshy: %1$s</string>
     <string name="game_referral_title">Unisciti a me su Meeshy</string>
