@@ -21,6 +21,7 @@ import me.meeshy.sdk.model.AudioPlayerChrome
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.ui.R
+import androidx.compose.ui.test.onRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +120,24 @@ class AudioPlayerViewSemanticsTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription(str(R.string.media_audio_open_fullscreen, 50)).performClick()
         assertThat(recorded.fullscreens).isEqualTo(1)
+    }
+
+    @Test
+    fun `dans un message le lecteur n a pas de cadre a lui et ne s indente pas`() {
+        compose.setContent {
+            AudioPlayerView(
+                state = AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5),
+                context = MediaPlayerContext.MESSAGE_BUBBLE,
+                accent = Color(0xFF6366F1),
+                actions = recorded.actions(),
+                chrome = AudioPlayerChrome.Card,
+            )
+        }
+        compose.waitForIdle()
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithContentDescription(str(R.string.media_audio_play)).fetchSemanticsNode().boundsInRoot
+        val outsetPx = with(compose.density) { (AudioProgressRing.OUTSET_DP + 1f).dp.toPx() }
+        assertThat(button.left - root.left).isAtMost(outsetPx)
     }
 
     @Test

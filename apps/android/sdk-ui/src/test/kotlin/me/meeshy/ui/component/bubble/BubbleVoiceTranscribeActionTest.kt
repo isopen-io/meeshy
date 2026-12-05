@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import me.meeshy.ui.component.audio.AUDIO_PROGRESS_RING_LABEL_TAG
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +118,15 @@ class BubbleVoiceTranscribeActionTest {
     @Test
     fun `une transcription existante n'offre plus Retranscrire sur une ligne ordinaire du mode script`() =
         assertNoTranscribeActionUnder(AudioPlayerChrome.FlatMinimal)
+
+    @Test
+    fun `le pourcentage sous l anneau ne creuse pas de vide avant la transcription`() {
+        show(transcribed)
+
+        val percent = compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG, useUnmergedTree = true).getBoundsInRoot()
+        val transcript = compose.onNodeWithText("bonjour", substring = true, useUnmergedTree = true).getBoundsInRoot()
+        assertThat(transcript.top - percent.bottom).isAtMost(6.dp)
+    }
 
     @Test
     fun `la note talkie ne montre ni transcription ni Transcrire`() {

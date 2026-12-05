@@ -52,6 +52,9 @@ public object AudioProgressRing {
     /** Le pourcentage posé sous l'anneau s'écrit en petit, en texte contouré, sans pastille (iOS `percentFontSize`, #21749). */
     public const val BELOW_LABEL_FONT_SP: Float = 9f
 
+    /** La ligne du pourcentage écrit sous l'anneau : serrée sur sa police, pour ne pas creuser de vide avant la suite (#21856). */
+    public const val BELOW_LABEL_HEIGHT_DP: Float = 11f
+
     /**
      * Le lecteur d'une bulle pose son pourcentage SOUS l'anneau, centré, hors de son cercle (iOS `percentTop`, #21749) :
      * le haut de ses glyphes est à cette distance du centre du disque, il ne chevauche ni le trait ni le bouton.

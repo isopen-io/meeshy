@@ -82,4 +82,9 @@ class AudioProgressRingTest {
         assertThat(AudioCounterPlacement.fontSp(isCompact = false)).isEqualTo(11f)
         assertThat(AudioCounterPlacement.fontSp(isCompact = true)).isEqualTo(10f)
     }
+
+    @Test fun `le pourcentage sous l anneau tient sur une ligne serree, sans creuser de vide avant la suite`() {
+        assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isLessThan(AudioProgressRing.LABEL_HEIGHT_DP)
+        assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isAtLeast(AudioProgressRing.BELOW_LABEL_FONT_SP)
+    }
 }

@@ -122,8 +122,9 @@ internal fun AudioProgressRingFrame(
         Modifier
     }
     val labelTap = if (showsProgress && onFullscreen != null) rememberLabelTap(onFullscreen, withHaptic = isLabelAnnounced) else null
+    val labelHeight = if (labelBelow) AudioProgressRing.BELOW_LABEL_HEIGHT_DP else AudioProgressRing.LABEL_HEIGHT_DP
     val label: @Composable () -> Unit = {
-        Box(Modifier.height(AudioProgressRing.LABEL_HEIGHT_DP.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(labelHeight.dp), contentAlignment = Alignment.Center) {
             if (showsProgress) {
                 AudioProgressRingLabel(
                     percent = percent,
@@ -221,7 +222,7 @@ private fun AudioProgressRingLabel(
             }
             .then(said)
             .widthIn(min = AudioProgressRing.LABEL_MIN_WIDTH_DP.dp)
-            .heightIn(min = AudioProgressRing.LABEL_HEIGHT_DP.dp),
+            .heightIn(min = (if (outlined) AudioProgressRing.BELOW_LABEL_HEIGHT_DP else AudioProgressRing.LABEL_HEIGHT_DP).dp),
         contentAlignment = Alignment.Center,
     ) {
         if (outlined) {

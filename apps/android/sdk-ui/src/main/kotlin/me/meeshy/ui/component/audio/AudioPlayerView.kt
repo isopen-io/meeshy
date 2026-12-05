@@ -43,6 +43,7 @@ import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
 import me.meeshy.sdk.model.waveform.AudioWaveformCounter
+import me.meeshy.sdk.talkie.TalkieLevelReading
 import me.meeshy.ui.R
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
@@ -114,26 +115,38 @@ public fun AudioPlayerView(
      * compact (la bulle, dont le pied porte déjà les drapeaux) et avec au moins une piste traduite ([AudioLanguageStripLaw]).
      */
     languageStrip: AudioLanguageStripSpec? = null,
+    /**
+     * Le niveau du son que le lecteur émet, lu à chaque image : non nul pendant qu'un message talkie joue, son spectre le
+     * suit en direct (#21856).
+     */
+    liveLevel: TalkieLevelReading? = null,
 ) {
     val plan = remember(chrome) { AudioPlayerChromePlan.plan(chrome) }
+    val framed = plan.showsCardBackground && context.drawsOwnFrame
     val isDark = MeeshyTheme.isDark || context.isImmersive
     val compact = context.isCompact
     val shape = RoundedCornerShape(context.cornerRadiusDp.dp)
-    val card = if (plan.showsCardBackground) {
+    val card = if (framed) {
         Modifier
             .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f), shape)
             .border(BorderStroke(0.5.dp, if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)), shape)
     } else Modifier
     Column(modifier.then(card)) {
         topSlot?.invoke()
-        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, compact, isDark, accent, plan.showsCardBackground)
+        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, compact, isDark, accent, framed)
         val discRowHeight = (AudioPlayerButtonGeometry.discCenterDp(compact) * 2f).dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = if (plan.showsCardBackground) (if (compact) 10.dp else 14.dp) else 0.dp,
-                    vertical = if (plan.showsCardBackground) (if (compact) 8.dp else 12.dp) else 6.dp,
+                    start = if (framed) (if (compact) 10.dp else 14.dp) else 0.dp,
+                    end = if (framed) (if (compact) 10.dp else 14.dp) else 0.dp,
+                    top = if (framed) (if (compact) 8.dp else 12.dp) else 6.dp,
+                    bottom = when {
+                        framed -> if (compact) 8.dp else 12.dp
+                        bottomSlot != null -> 0.dp
+                        else -> 6.dp
+                    },
                 ),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
@@ -153,7 +166,7 @@ public fun AudioPlayerView(
                 onFullscreen = actions.onFullscreen,
             )
             DiscCentered(discRowHeight, Modifier.weight(1f)) {
-                PlayerBody(state, compact, isDark, accent, actions, Modifier.fillMaxWidth())
+                PlayerBody(state, compact, isDark, accent, actions, Modifier.fillMaxWidth(), liveLevel)
             }
             if (plan.showsRightChips && state.presentation.showsSpeed) {
                 DiscCentered(discRowHeight) {
@@ -189,6 +202,7 @@ private fun PlayerBody(
     accent: Color,
     actions: AudioPlayerActions,
     modifier: Modifier,
+    liveLevel: TalkieLevelReading?,
 ) {
     val display = state.display
     val shape = AudioTrackShape.of(state.presentation)
@@ -204,6 +218,7 @@ private fun PlayerBody(
                 onSeek = actions.onSeek,
                 onScrubbingChange = actions.onScrubbingChange,
                 shape = shape,
+                liveLevel = liveLevel?.takeIf { shape == AudioTrackShape.SPECTRUM && state.isPlaying },
             )
             when (shape) {
                 AudioTrackShape.CAPSULE -> CapsuleOverlay(state, compact, isDark, accent)

@@ -47,6 +47,13 @@ object TalkieSpectrum {
     private const val CURVE_EXPONENT = 0.65
     private const val FALLBACK_LEVEL = 0.35f
 
+    /**
+     * Le spectre EN DIRECT d'un message talkie qui joue (#21856) : le niveau du son émis par le lecteur, lu à chaque image,
+     * posé en miroir par la loi de l'onde du talkie direct ([me.meeshy.sdk.model.relation.TalkieWaveLaw.mirroredBarHeights]).
+     */
+    fun liveHeightsDp(level: Float, timeSeconds: Double): List<Float> =
+        me.meeshy.sdk.model.relation.TalkieWaveLaw.mirroredBarHeights(level, BAR_COUNT, timeSeconds, MIN_BAR_DP, MAX_BAR_DP)
+
     fun heightsDp(samples: List<Float>, fraction: Double): List<Float> {
         val half = BAR_COUNT / 2
         val position = if (fraction.isNaN()) 0.0 else fraction.coerceIn(0.0, 1.0)
