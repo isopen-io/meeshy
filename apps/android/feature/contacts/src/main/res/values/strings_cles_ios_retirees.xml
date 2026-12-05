@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Libellés propres à Android : leurs clés iOS ont été retirées du catalogue (#21777). -->
+<resources>
+    <string name="contacts_filter_all">All</string>
+    <string name="contacts_filter_offline">Offline</string>
+    <string name="contacts_filter_online">Online</string>
+    <string name="contacts_tab_contacts">Contacts</string>
+</resources>

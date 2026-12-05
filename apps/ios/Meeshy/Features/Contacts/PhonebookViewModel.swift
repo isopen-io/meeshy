@@ -39,6 +39,7 @@ final class PhonebookViewModel: ObservableObject {
     private let contactSync: ContactSyncProviding
     private let userService: UserServiceProviding
     private let conversationCreator: ConversationCreating
+    private let referralLinks: ReferralLinkProviding
     private let currentUserId: String
     private let cacheKey = "phonebook:all"
     private let searchDebounce: Duration
@@ -51,6 +52,7 @@ final class PhonebookViewModel: ObservableObject {
         contactSync: ContactSyncProviding = ContactSyncService.shared,
         userService: UserServiceProviding = UserService.shared,
         conversationCreator: ConversationCreating = ConversationCreator(),
+        referralLinks: ReferralLinkProviding = ReferralLinkService(),
         currentUserId: String = AuthManager.shared.currentUser?.id ?? "",
         searchDebounce: Duration = .milliseconds(300)
     ) {
@@ -58,6 +60,7 @@ final class PhonebookViewModel: ObservableObject {
         self.contactSync = contactSync
         self.userService = userService
         self.conversationCreator = conversationCreator
+        self.referralLinks = referralLinks
         self.currentUserId = currentUserId
         self.searchDebounce = searchDebounce
     }
@@ -277,15 +280,31 @@ final class PhonebookViewModel: ObservableObject {
         HapticFeedback.light()
     }
 
-    /// Message d'invitation pour un contact hors plateforme.
-    func invitationMessage(for contact: DirectoryContact) -> String {
-        Self.invitationMessage(name: contact.resolvedName)
+    /// Message d'invitation pour un contact hors plateforme, avec le lien de parrainage du compte.
+    func invitationMessage(for contact: DirectoryContact) async -> String {
+        await Self.invitationMessage(name: contact.resolvedName, referralLinks: referralLinks)
     }
 
-    /// Le texte d'invitation UNIQUE — répertoire et carte de visite (#8101).
-    nonisolated static func invitationMessage(name: String) -> String {
-        let greeting = name.isEmpty ? "Salut" : "Salut \(name)"
-        return "\(greeting) ! Rejoins-moi sur Meeshy : https://meeshy.me/download"
+    /// Le lien d'une invitation sans parrainage : la page de téléchargement.
+    nonisolated static let downloadLink = "https://meeshy.me/download"
+
+    /// Le texte d'invitation UNIQUE — répertoire et carte de visite (#8101), dans la langue de
+    /// l'interface. Le lien de parrainage attribue l'inscription à l'invitant ; sans lui,
+    /// la page de téléchargement.
+    nonisolated static func invitationMessage(name: String, link: String? = nil, bundle: Bundle = .main) -> String {
+        let firstName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = link.flatMap { $0.isEmpty ? nil : $0 } ?? downloadLink
+        guard !firstName.isEmpty else {
+            return String(localized: "contacts.invite.sms.anonymous", defaultValue: "Salut ! Rejoins-moi sur Meeshy : \(url)", bundle: bundle)
+        }
+        return String(localized: "contacts.invite.sms.named", defaultValue: "Salut \(firstName) ! Rejoins-moi sur Meeshy : \(url)", bundle: bundle)
+    }
+
+    /// Le texte, une fois lu le lien de parrainage. Inviter est le geste qui le crée s'il manque
+    /// (`ReferralLinkProviding.shareableLink`) ; un refus ou une panne rend la page de téléchargement.
+    static func invitationMessage(name: String, referralLinks: ReferralLinkProviding) async -> String {
+        let link = await referralLinks.shareableLink()
+        return invitationMessage(name: name, link: link)
     }
 }
 

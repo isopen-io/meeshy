@@ -110,4 +110,24 @@ final class PendingAudioTileWiringSourceGuardTests: XCTestCase {
         let handlers = try source("Meeshy/Features/Main/Views/ConversationView+AttachmentHandlers.swift")
         XCTAssertTrue(handlers.contains("pendingAudioPlayer.stop()"), "un vocal parti ne continue pas de jouer depuis le composeur")
     }
+
+    // MARK: - L'avancement est un anneau autour de la commande (#21526)
+
+    func test_thePendingControl_drawsItsProgressAsTheKitRing_withoutPercent() throws {
+        let tile = try source("Meeshy/Features/Main/Views/ConversationPendingAttachmentTile.swift")
+        XCTAssertTrue(tile.contains("MeeshyProgressRing("), "l'anneau est celui du kit (K09)")
+        XCTAssertTrue(tile.contains("showsPercent: false"), "pas de pourcentage : rien à ouvrir")
+        XCTAssertFalse(tile.contains(".trim(from:"), "aucun arc redessiné à la main")
+    }
+
+    @MainActor
+    func test_shownProgress_anotherNoteLoaded_isZero() {
+        XCTAssertEqual(PendingAudioPlayControl.shownProgress(isLoadedThis: false, progress: 0.6), 0)
+    }
+
+    @MainActor
+    func test_shownProgress_thisNoteLoaded_followsThePlayerByStep() {
+        XCTAssertEqual(PendingAudioPlayControl.shownProgress(isLoadedThis: true, progress: 0.6), 0.6, accuracy: 0.0001)
+        XCTAssertEqual(PendingAudioPlayControl.shownProgress(isLoadedThis: true, progress: 4), 1, accuracy: 0.0001)
+    }
 }

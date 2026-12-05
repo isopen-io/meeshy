@@ -19,11 +19,27 @@ export const GLOBAL_SEARCH_PARAM = 'search';
 const ListMessageSearch = lazy(() => import('@/components/list-message-search').then((m) => ({ default: m.ListMessageSearch })));
 const GlobalSearchScreen = lazy(() => import('@/components/global-search-screen'));
 
-export function ListMessageSearchMount({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
-  if (query.trim().length < 2) return null;
+const MESSAGE_SEARCH_MIN = 2;
+
+export type MessageSearchReport = { readonly query: string; readonly shows: boolean };
+
+/** La section « Messages » se montre-t-elle pour cette requête ? Tant qu'elle n'a rien dit pour ELLE, elle est réputée en cours. */
+export const messagesSectionShows = (query: string, report: MessageSearchReport | null): boolean =>
+  query.trim().length >= MESSAGE_SEARCH_MIN && (report?.query !== query || report.shows);
+
+export function ListMessageSearchMount({
+  language,
+  query,
+  onReport,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly query: string;
+  readonly onReport: (report: MessageSearchReport) => void;
+}) {
+  if (query.trim().length < MESSAGE_SEARCH_MIN) return null;
   return (
     <Suspense fallback={null}>
-      <ListMessageSearch language={language} query={query} />
+      <ListMessageSearch language={language} query={query} onReport={onReport} />
     </Suspense>
   );
 }

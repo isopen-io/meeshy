@@ -142,7 +142,11 @@ fun FriendsTab(
                 onEmailChanged = discoverViewModel::onEmailTextChanged,
                 onSendEmail = discoverViewModel::sendEmailInvitation,
                 onPhoneChanged = discoverViewModel::onPhoneTextChanged,
-                onSendSms = { if (!sendSmsInvite(context, discover.phoneText)) discoverViewModel.onSmsUnavailable() },
+                onSendSms = {
+                    if (discover.canSendSms && !sendSmsInvite(context, discover.phoneText, discover.smsInviteLink)) {
+                        discoverViewModel.onSmsUnavailable()
+                    }
+                },
                 onRefresh = {
                     requestsViewModel.load()
                     discoverViewModel.refresh()
@@ -196,7 +200,13 @@ internal fun FriendsContent(
             ) {
                 if (inviteOpen) {
                     item(key = "friends-invite-email", contentType = "invite") {
-                        EmailInviteCard(discover.emailText, discover.isSendingInvite, actions.onEmailChanged, actions.onSendEmail)
+                        EmailInviteCard(
+                            discover.emailText,
+                            discover.ownEmail,
+                            discover.isSendingInvite,
+                            actions.onEmailChanged,
+                            actions.onSendEmail,
+                        )
                     }
                     item(key = "friends-invite-sms", contentType = "invite") {
                         SmsInviteCard(discover.phoneText, actions.onPhoneChanged, actions.onSendSms)
