@@ -31,6 +31,10 @@ public extension View {
 @MainActor
 @Observable
 final class PagerDragModel {
+    // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466) → xctest tué au
+    // démontage (Swift #85663).
+    nonisolated deinit {}
+
     var offset: CGFloat = 0
     @ObservationIgnored var axisIsHorizontal: Bool?
     @ObservationIgnored var settleToken = 0
