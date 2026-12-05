@@ -308,6 +308,11 @@ describe('la fiche se manie comme CallDetailSheet (#21935)', () => {
     expect(html).toMatch(/<dl class="[^"]*\[&amp;&gt;\*:not\(:last-child\)\]:border-b/);
   });
 
+  test('le filet prend la teinte de séparateur de la carte, jamais l’encre du texte', () => {
+    const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />);
+    expect(html).toMatch(/<dl class="[^"]*\[&amp;&gt;\*\]:\[border-color:inherit\][^"]*"[^>]*style="[^"]*border-color:color-mix\(in srgb, var\(--color-ios-ink-3\) 18%, transparent\)/);
+  });
+
   test('le type se lit « Appel vidéo », avec sa majuscule', () => {
     const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />);
     expect(html).toMatch(/data-call-detail-row="type".*?>Appel vidéo<\/dd>/);

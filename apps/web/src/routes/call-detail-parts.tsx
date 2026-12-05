@@ -117,7 +117,7 @@ export function CallDetailTranscriptSection({ id, title, children }: { readonly 
       <h3 id={id} className="px-4 pt-3 text-caption font-semibold" style={{ color: INK_2 }}>
         {title}
       </h3>
-      {children}
+      <div className="px-4">{children}</div>
     </section>
   );
 }
@@ -228,7 +228,7 @@ export function CallDetailCard({
           <RedialButton language={language} media="video" name={detail.name} onCall={onCall} disabled={!online} />
         </div>
       )}
-      <dl className="overflow-hidden rounded-card [&>*:not(:last-child)]:border-b" style={{ ...CARD, borderColor: EDGE_COLOR }}>
+      <dl className="overflow-hidden rounded-card [&>*:not(:last-child)]:border-b [&>*]:[border-color:inherit]" style={{ ...CARD, borderColor: EDGE_COLOR }}>
         <DetailRow
           field="type"
           glyph={detail.media === 'video' ? glyphOf('videoCamera') : <Glyph name="phone" size={16} />}

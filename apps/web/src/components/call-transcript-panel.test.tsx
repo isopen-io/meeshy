@@ -275,6 +275,10 @@ describe('la fiche ne montre pas de transcription vide (#21935)', () => {
     expect(section('')).toMatch(/<section aria-labelledby="t-call-q"[^>]*><h3 id="t-call-q" class="px-4 pt-3 text-caption font-semibold"[^>]*>Transcription de l’appel<\/h3>/);
   });
 
+  test('les phrases s’alignent sur le titre de la section, pas sur le bord de la carte', () => {
+    expect(section('')).toMatch(/<\/h3><div class="px-4"><div><\/div><\/div><\/section>/);
+  });
+
   test('les marqueurs qui la révèlent sont ceux que le panneau rend', async () => {
     await loadCallControlsCatalog('fr');
     appQueryClient.setQueryData(callTranscriptQueryKey('call-q-full'), {
