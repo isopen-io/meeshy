@@ -3,6 +3,7 @@ import type { GlyphName } from '@/components/glyphs';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { InfoNoted, type InfoHint } from '@/components/info-hint';
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -64,5 +65,28 @@ export function Chevron() {
     <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
       <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} className="rtl:-scale-x-100" />
     </span>
+  );
+}
+
+export function SettingsRowsSkeleton({ count, label, marker }: { readonly count: number; readonly label: string; readonly marker?: `data-${string}` }) {
+  return (
+    <div aria-busy="true" className="grid" {...(marker === undefined ? {} : { [marker]: '' })}>
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: count }, (_, index) => (
+        <span key={index} aria-hidden="true" className="flex items-center px-3.5" style={{ minHeight: 52 }}>
+          <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function SettingsCardsSkeleton({ label, marker }: { readonly label: string; readonly marker: `data-${string}` }) {
+  return (
+    <div role="status" aria-label={label} className="grid gap-2" {...{ [marker]: '' }}>
+      {[0, 1].map((index) => (
+        <MeeshySkeleton key={index} shape={{ kind: 'card', aspect: 4, radius: 20 }} />
+      ))}
+    </div>
   );
 }

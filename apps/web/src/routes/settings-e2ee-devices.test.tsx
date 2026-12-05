@@ -148,6 +148,7 @@ describe('les états dessinés', () => {
     const { element } = harness({ load: () => new Promise<ApiResult<readonly E2eeDevice[]>>(() => undefined) });
     const host = await mount(element);
     expect(host.querySelector('[data-e2ee-devices-loading]')?.getAttribute('aria-label')).toBe('Chargement des appareils chiffrés…');
+    expect(host.querySelectorAll('[data-e2ee-devices-loading] [data-kit-skeleton]')).toHaveLength(2);
   });
 
   test('hors ligne, un échec réseau ne redit pas la coupure : le bandeau la dit, la carte garde « Réessayer »', async () => {

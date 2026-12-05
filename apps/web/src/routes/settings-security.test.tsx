@@ -158,6 +158,8 @@ describe('les états dessinés', () => {
     const { element } = harness({ load: () => new Promise<ApiResult<ActiveSessions>>(() => undefined) });
     const host = await mount(element);
     expect(host.querySelector('[data-sessions-loading]')?.getAttribute('aria-label')).toBe('Chargement des sessions…');
+    expect(host.querySelectorAll('[data-sessions-loading] [data-kit-skeleton]')).toHaveLength(2);
+    expect(host.querySelector('[data-sessions-loading] .motion-safe\\:animate-pulse')).toBeNull();
   });
 
   test('hors ligne, un échec réseau ne redit pas la coupure : le bandeau la dit, la carte garde « Réessayer »', async () => {

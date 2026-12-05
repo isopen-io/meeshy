@@ -29,6 +29,7 @@ import {
   type CircleNotifyCatalogKey,
 } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 import { relationLevelLabel } from '@/lib/relations/level-labels';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { impact } from '@/lib/view/haptics';
@@ -232,9 +233,7 @@ export function CircleNotifySectionView({
         {t(language, 'circleNotify.intro')}
       </p>
       {view.kind === 'loading' ? (
-        <p aria-busy="true" className="px-3.5 py-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
-          {t(language, 'circleNotify.loading')}
-        </p>
+        <SettingsRowsSkeleton count={FAMILIES.length} label={t(language, 'circleNotify.loading')} />
       ) : view.kind === 'error' ? (
         <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
           <span className="min-w-0 flex-1 text-body" style={{ color: SECTION_INK }}>

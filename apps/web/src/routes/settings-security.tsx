@@ -30,6 +30,7 @@ import { impact } from '@/lib/view/haptics';
 import { orderedSessions, sessionFields, sessionTitle, withoutSessions, type SessionField } from '@/lib/view/sessions';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
+import { SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { sessionsHint } from '@/routes/settings-sessions-hint';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { E2EE_DEVICES_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
@@ -163,7 +164,7 @@ export function SettingsSecurityScreen({
             </p>
             {view === undefined ? (
               failure === null ? (
-                <SessionsSkeleton label={t('sessions.loading')} />
+                <SettingsCardsSkeleton marker="data-sessions-loading" label={t('sessions.loading')} />
               ) : (
                 <SessionsError t={t} failure={failure} online={online} onRetry={() => void query.refetch()} />
               )
@@ -359,19 +360,6 @@ function Badge({ tint, children }: { readonly tint: string; readonly children: s
   );
 }
 
-function SessionsSkeleton({ label }: { readonly label: string }) {
-  return (
-    <div role="status" aria-label={label} data-sessions-loading className="grid gap-2">
-      {[0, 1].map((index) => (
-        <div key={index} aria-hidden="true" className="grid gap-2 rounded-card p-4 motion-safe:animate-pulse" style={SECTION_CARD_STYLE}>
-          <div className="rounded-chip" style={{ height: 16, width: '45%', backgroundColor: 'var(--color-edge)' }} />
-          <div className="rounded-chip" style={{ height: 12, width: '80%', backgroundColor: 'var(--color-edge)' }} />
-          <div className="rounded-chip" style={{ height: 12, width: '65%', backgroundColor: 'var(--color-edge)' }} />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function SessionsError({
   t,

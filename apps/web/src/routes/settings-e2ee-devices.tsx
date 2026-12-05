@@ -29,6 +29,7 @@ import { impact } from '@/lib/view/haptics';
 import { e2eeDeviceFields, e2eeDeviceTitle } from '@/lib/view/e2ee-devices';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
+import { SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { SECURITY_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
 
 /**
@@ -180,7 +181,7 @@ export function SettingsE2eeDevicesScreen({
             </p>
             {devices === undefined ? (
               failure === null ? (
-                <DevicesSkeleton label={t('e2eeDevices.loading')} />
+                <SettingsCardsSkeleton marker="data-e2ee-devices-loading" label={t('e2eeDevices.loading')} />
               ) : (
                 <DevicesError t={t} failure={failure} online={online} onRetry={() => void query.refetch()} />
               )
@@ -304,18 +305,6 @@ function DeviceCard({
   );
 }
 
-function DevicesSkeleton({ label }: { readonly label: string }) {
-  return (
-    <div role="status" aria-label={label} data-e2ee-devices-loading className="grid gap-2">
-      {[0, 1].map((index) => (
-        <div key={index} aria-hidden="true" className="grid gap-2 rounded-card p-4 motion-safe:animate-pulse" style={SECTION_CARD_STYLE}>
-          <div className="rounded-chip" style={{ height: 16, width: '45%', backgroundColor: 'var(--color-edge)' }} />
-          <div className="rounded-chip" style={{ height: 12, width: '70%', backgroundColor: 'var(--color-edge)' }} />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function DevicesError({
   t,

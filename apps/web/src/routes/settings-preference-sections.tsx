@@ -1,7 +1,7 @@
 import { Fragment, useId, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
-import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK } from '@/components/grouped-section';
+import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK } from '@/components/grouped-section';
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircleNotify } from '@/lib/i18n-circle-notify-catalog';
@@ -11,7 +11,7 @@ import { E2EE_DEVICES_PANEL, PANEL_PARAM } from '@/lib/settings/panels';
 import { Link } from '@/routes/route-table';
 import type { EmailToggle } from '@/routes/settings-email-toggle';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
-import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
+import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { impact } from '@/lib/view/haptics';
 
@@ -86,14 +86,7 @@ function Toggles({
   readonly onRetry: () => void;
 }) {
   if (view.kind === 'loading') {
-    return (
-      <div aria-busy="true" data-settings-loading className="grid">
-        <span className="sr-only">{translate(language, 'settings.loading')}</span>
-        {specs.map((spec) => (
-          <span key={spec.key} aria-hidden="true" className="mx-3.5 my-2.5 block rounded-chip" style={{ height: 32, ...SECTION_CARD_STYLE }} />
-        ))}
-      </div>
-    );
+    return <SettingsRowsSkeleton count={specs.length} label={translate(language, 'settings.loading')} marker="data-settings-loading" />;
   }
   if (view.kind === 'error') {
     return (

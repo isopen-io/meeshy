@@ -12,6 +12,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { effectiveVoiceRights, performVoiceRightEdit, VOICE_RIGHTS, type VoiceRight, type VoiceRightOutcome } from '@/lib/api/voice-rights';
 import { translateVoiceRights, type VoiceRightsCatalogKey } from '@/lib/i18n-voice-rights-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 
 /**
  * **RÉGLAGES › VOIX** (#16419) — miroir des sections Transcription et Profil
@@ -100,9 +101,7 @@ export function VoiceSectionView({
         {t(language, 'voiceRights.intro')}
       </p>
       {view.kind === 'loading' ? (
-        <p aria-busy="true" className="px-3.5 py-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
-          {t(language, 'voiceRights.loading')}
-        </p>
+        <SettingsRowsSkeleton count={VOICE_RIGHTS.length} label={t(language, 'voiceRights.loading')} />
       ) : rights === null ? (
         <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
           <span className="min-w-0 flex-1 text-body" style={{ color: SECTION_INK }}>
