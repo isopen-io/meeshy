@@ -75,14 +75,6 @@ async def _until(event):
 
 
 class TestAReadInFlightKeepsItsDescriptor:
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "#21535 QA : une annulation asyncio native (Task.cancel) n'attend pas le fil "
-            "de to_thread.run_sync ; le finally ferme le numéro pendant que pread est en vol. "
-            "Déjà vrai sur origin/dev (os.read). Retirer le xfail quand c'est corrigé."
-        ),
-    )
     async def test_a_cancelled_request_closes_only_after_the_read_in_flight(self, tmp_path, monkeypatch):
         target = tmp_path / "cancel_fr.mp3"
         target.write_bytes(os.urandom(4 * CHUNK_SIZE))
