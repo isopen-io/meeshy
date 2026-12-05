@@ -1,3 +1,5 @@
+import { talkieWaveNormalized, type TalkieLevelReading } from './talkie-header-law';
+
 const REST_FLOOR = 0.5;
 
 const clamp01 = (value: number): number => Math.min(Math.max(value, 0), 1);
@@ -15,4 +17,30 @@ export function spectrumFallbackLevel({ samples, fraction }: { readonly samples:
 
 export function spectrumRestLevel(params: { readonly samples: readonly number[]; readonly fraction: number }): number {
   return Math.max(REST_FLOOR, spectrumFallbackLevel(params));
+}
+
+type SpectrumClock = { readonly currentTime: number; readonly duration: number };
+type SpectrumTap = { readonly rms: () => number; readonly release: () => void };
+
+export type SpectrumReading = TalkieLevelReading & { readonly release: () => void };
+
+export function createSpectrumReading({ element, samples, acquire }: {
+  readonly element: SpectrumClock | null;
+  readonly samples: () => readonly number[];
+  readonly acquire: () => SpectrumTap | null;
+}): SpectrumReading {
+  let tap: SpectrumTap | null = null;
+  return {
+    level: () => {
+      if (element === null) return 0;
+      tap = tap ?? acquire();
+      if (tap !== null) return talkieWaveNormalized(tap.rms());
+      const fraction = Number.isFinite(element.duration) && element.duration > 0 ? element.currentTime / element.duration : 0;
+      return spectrumFallbackLevel({ samples: samples(), fraction });
+    },
+    release: () => {
+      tap?.release();
+      tap = null;
+    },
+  };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { spectrumFallbackLevel, spectrumRestLevel } from './talkie-spectrum';
+import { createSpectrumReading, spectrumFallbackLevel, spectrumRestLevel } from './talkie-spectrum';
 
 const SAMPLES = [6, 22, 14] as const;
 
@@ -37,5 +37,50 @@ describe('au repos, le spectre reste visible', () => {
     expect(spectrumRestLevel({ samples: SAMPLES, fraction: 0 })).toBe(0.5);
     expect(spectrumRestLevel({ samples: SAMPLES, fraction: 0.5 })).toBe(1);
     expect(spectrumRestLevel({ samples: [], fraction: 0 })).toBe(0.5);
+  });
+});
+
+describe('le spectre écoute l’élément qui joue, ou lit la forme d’onde à sa position', () => {
+  const clock = (currentTime: number, duration: number) => ({ currentTime, duration });
+
+  test('sans analyseur, le niveau suit la position de l’élément qui joue', () => {
+    const reading = createSpectrumReading({ element: clock(5, 10), samples: () => SAMPLES, acquire: () => null });
+    expect(reading.level()).toBe(1);
+  });
+
+  test('avec un analyseur, le niveau vient du son lu, normalisé', () => {
+    const reading = createSpectrumReading({ element: clock(5, 10), samples: () => SAMPLES, acquire: () => ({ rms: () => 1, release: () => undefined }) });
+    expect(reading.level()).toBe(1);
+  });
+
+  test('l’analyseur est demandé à chaque image tant qu’il manque, puis gardé', () => {
+    const asked: number[] = [];
+    let ready = false;
+    const reading = createSpectrumReading({
+      element: clock(0, 10),
+      samples: () => SAMPLES,
+      acquire: () => {
+        asked.push(1);
+        return ready ? { rms: () => 0, release: () => undefined } : null;
+      },
+    });
+    reading.level();
+    ready = true;
+    reading.level();
+    reading.level();
+    expect(asked).toHaveLength(2);
+  });
+
+  test('relâcher libère l’analyseur acquis', () => {
+    const released: string[] = [];
+    const reading = createSpectrumReading({ element: clock(0, 10), samples: () => SAMPLES, acquire: () => ({ rms: () => 0, release: () => released.push('x') }) });
+    reading.level();
+    reading.release();
+    expect(released).toEqual(['x']);
+  });
+
+  test('sans élément, le niveau est nul et rien n’est demandé', () => {
+    const reading = createSpectrumReading({ element: null, samples: () => SAMPLES, acquire: () => { throw new Error('jamais'); } });
+    expect(reading.level()).toBe(0);
   });
 });
