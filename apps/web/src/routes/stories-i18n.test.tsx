@@ -5,6 +5,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
 
 import { StoriesEmpty, StoriesHeader, StoriesLoadError, StoriesLoading, StoryRow } from './stories';
+import { StoriesCreateAction } from './stories-parts';
 
 /**
  * **TOUTES LES STORIES PARLENT LA LANGUE D'INTERFACE** (#6547) — patron
@@ -44,9 +45,9 @@ describe('routes/stories.tsx — le catalogue d’interface, pas le français en
   test('rendu en anglais, aucune pièce ne porte un libellé français relevé par #6488', async () => {
     await loadInterfaceCatalog('en');
     const html = [
-      renderToStaticMarkup(<StoriesHeader language="en" title="Stories" />),
+      renderToStaticMarkup(<StoriesHeader language="en" title="Stories" action={<StoriesCreateAction language="en" />} />),
       renderToStaticMarkup(<StoriesLoading language="en" />),
-      renderToStaticMarkup(<StoriesLoadError language="en" />),
+      renderToStaticMarkup(<StoriesLoadError language="en" onRetry={() => undefined} />),
       renderToStaticMarkup(<StoriesEmpty language="en" />),
       renderToStaticMarkup(<StoryRow language="en" group={group({ stories: [group().stories[0]!, group().stories[0]!] })} />),
     ].join('\n');
@@ -76,5 +77,31 @@ describe('routes/stories.tsx — le catalogue d’interface, pas le français en
     expect(
       renderToStaticMarkup(<StoryRow language="fr" group={group({ stories: [group().stories[0]!, group().stories[0]!, group().stories[0]!] })} />),
     ).toContain('3 stories<');
+  });
+});
+
+describe('StoriesLoadError — une erreur offre de réessayer, comme le lecteur', () => {
+  test('« Réessayer » se pose sous le texte, en cible de 44 px', async () => {
+    await loadInterfaceCatalog('fr');
+    const html = renderToStaticMarkup(<StoriesLoadError language="fr" onRetry={() => undefined} />);
+    expect(html).toContain('Les stories n&#x27;ont pas pu être chargées.');
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*data-kit-button[^>]*data-size="44"[\s\S]*?>Réessayer<\/span>/);
+  });
+});
+
+describe('StoriesEmpty — le (+) d’en-tête est la seule porte vers le studio', () => {
+  test('l’état vide ne répète pas « Créer une story »', () => {
+    const html = renderToStaticMarkup(<StoriesEmpty language="fr" />);
+    expect(html).not.toContain('href="/stories/new"');
+  });
+});
+
+describe('StoryRow — la ligne « Votre story »', () => {
+  test('son nom accessible est le texte qu’elle affiche, et son avatar porte les initiales de son auteur', async () => {
+    await loadInterfaceCatalog('fr');
+    const html = renderToStaticMarkup(<StoryRow language="fr" group={group({ isMine: true, author: { id: 'u-moi', displayName: 'Noa Mercier' } })} />);
+    expect(html).not.toContain('aria-label=');
+    expect(html).toContain('href="/stories/mine"');
+    expect(html).toMatch(/data-avatar-initials=""[^>]*>NM</);
   });
 });

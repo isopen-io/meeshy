@@ -3,8 +3,9 @@
  * composant (`scene-scrub-bar.tsx`), jamais dans `app.css`. Cotes partagées
  * avec iOS (`ReelScrubBar`) : zone de frappe de 44, piste de 3 au repos, de 10
  * sous le doigt, poignée ronde de 16. Le rempli et la poignée sont ÉCRITS par
- * ref (`transform`, `left`) : aucune règle ici ne les anime, seule l'épaisseur
- * a une transition — la position suit le doigt sans retard.
+ * ref (`transform`, `left`) : aucune règle ici ne les anime. L'épaisseur est
+ * une échelle verticale de la piste (`--scene-scrub-scale`), jamais une
+ * hauteur animée : la position suit le doigt sans retard ni mise en page.
  */
 
 .scene-scrub {
@@ -15,30 +16,60 @@
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
   outline-offset: -2px;
-  --scene-scrub-thickness: 3px;
+  --scene-scrub-scale: 0.3;
+  --scene-scrub-lift: 0px;
+  --scene-scrub-wide: 0;
 }
 
 .scene-scrub[data-scrubbing],
 .scene-scrub:focus-visible {
-  --scene-scrub-thickness: 10px;
+  --scene-scrub-scale: 1;
+  --scene-scrub-wide: 1;
 }
 
 @media (hover: hover) {
   .scene-scrub:hover {
-    --scene-scrub-thickness: 10px;
+    --scene-scrub-scale: 1;
+    --scene-scrub-wide: 1;
+  }
+}
+
+.scene-scrub-track {
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 9999px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: calc(1 - var(--scene-scrub-wide));
+  transition: opacity var(--motion-reduced-duration, 160ms) var(--motion-reduced, ease-out);
+}
+
+.scene-scrub-track[data-scene-scrub-wide] {
+  height: 10px;
+  opacity: 0;
+  transform: translateY(var(--scene-scrub-lift)) scaleY(var(--scene-scrub-scale));
+  transition:
+    transform var(--motion-reduced-duration, 160ms) var(--motion-reduced, ease-out),
+    opacity var(--motion-reduced-duration, 160ms) var(--motion-reduced, ease-out);
+}
+
+.scene-scrub[data-scrubbing] .scene-scrub-track[data-scene-scrub-wide],
+.scene-scrub:focus-visible .scene-scrub-track[data-scene-scrub-wide] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .scene-scrub:hover .scene-scrub-track[data-scene-scrub-wide] {
+    opacity: 1;
   }
 }
 
 .scene-scrub-rail,
 .scene-scrub-fill {
   position: absolute;
-  inset-inline: 0;
-  height: var(--scene-scrub-thickness);
+  inset: 0;
   pointer-events: none;
-  transition:
-    height 150ms ease,
-    bottom 150ms ease,
-    margin-top 150ms ease;
 }
 
 .scene-scrub-rail {
@@ -50,29 +81,30 @@
   will-change: transform;
 }
 
-/* Le réel : la piste au RAS de la page, comme le réel vidéo. Au-dessus du
-   voile bas (`z-index`), que les commandes peintes après la zone recouvrent
-   pourtant au toucher : la zone, elle, reste à `z-index: auto`. */
-.scene-scrub[data-align='bottom'] .scene-scrub-rail,
-.scene-scrub[data-align='bottom'] .scene-scrub-fill {
+.scene-scrub[data-align='bottom'] .scene-scrub-track {
   bottom: 0;
   z-index: 10;
+  border-radius: 0;
 }
 
-.scene-scrub[data-align='bottom'][data-scrubbing] .scene-scrub-rail,
-.scene-scrub[data-align='bottom'][data-scrubbing] .scene-scrub-fill,
-.scene-scrub[data-align='bottom']:focus-visible .scene-scrub-rail,
-.scene-scrub[data-align='bottom']:focus-visible .scene-scrub-fill {
-  bottom: 3px;
+.scene-scrub[data-align='bottom'] .scene-scrub-track[data-scene-scrub-wide] {
+  transform-origin: center bottom;
   border-radius: 9999px;
 }
 
-/* Le segment de story : la piste au CENTRE de sa zone, capsule arrondie. */
-.scene-scrub[data-align='center'] .scene-scrub-rail,
-.scene-scrub[data-align='center'] .scene-scrub-fill {
+.scene-scrub[data-align='bottom'][data-scrubbing],
+.scene-scrub[data-align='bottom']:focus-visible {
+  --scene-scrub-lift: -3px;
+}
+
+.scene-scrub[data-align='center'] .scene-scrub-track {
   top: 50%;
-  margin-top: calc(var(--scene-scrub-thickness) / -2);
-  border-radius: 9999px;
+  margin-top: -1.5px;
+}
+
+.scene-scrub[data-align='center'] .scene-scrub-track[data-scene-scrub-wide] {
+  margin-top: -5px;
+  transform-origin: center;
 }
 
 .scene-scrub-thumb {
@@ -113,16 +145,13 @@
     transform: scale(1);
   }
 
-  .scene-scrub[data-align='bottom']:hover .scene-scrub-rail,
-  .scene-scrub[data-align='bottom']:hover .scene-scrub-fill {
-    bottom: 3px;
-    border-radius: 9999px;
+  .scene-scrub[data-align='bottom']:hover {
+    --scene-scrub-lift: -3px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scene-scrub-rail,
-  .scene-scrub-fill,
+  .scene-scrub-track,
   .scene-scrub-thumb {
     transition: none;
   }
