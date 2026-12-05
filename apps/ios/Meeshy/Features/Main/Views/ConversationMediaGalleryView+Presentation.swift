@@ -78,7 +78,7 @@ extension ConversationMediaGalleryView {
         if next.isFull, reactionBarOpen { reactionBarOpen = false }
         if Self.stageEntryVibrates(door) { HapticFeedback.light() }
 
-        withAnimation(.easeInOut(duration: 0.25)) { stagePresentation = next }
+        meeshyWithMotion(.rise, reduceMotion: motionReduced) { stagePresentation = next }
     }
 
     /// Applique ce que la porte commande — et rien d'autre.
@@ -160,7 +160,7 @@ extension ConversationMediaGalleryView {
             overlays: stageOverlays) {
             MediaStagePausedBadge()
                 .allowsHitTesting(false)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .meeshyTransition(.scale(scale: 0.9).combined(with: .opacity))
         }
     }
 }
@@ -196,7 +196,7 @@ struct MediaStagePausedBadge: View {
         .foregroundStyle(MeeshyColors.mediaChromeForeground)
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)
-        .adaptiveGlass(in: Capsule())
+        .meeshyGlass(in: Capsule())
         .accessibilityElement(children: .combine)
     }
 }

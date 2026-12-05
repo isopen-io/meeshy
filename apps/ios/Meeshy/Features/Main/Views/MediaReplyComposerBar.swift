@@ -198,20 +198,25 @@ struct MediaReplyComposerBar: View {
                     .foregroundStyle(Color.white.opacity(0.7))
                     .lineLimit(QuotedReplyPresentation.previewLineLimit(for: .composer))
             }
+            // **Le nom de la bannière est porté par le bloc TEXTE seul** : posé
+            // sur toute la bannière, il écrasait « Annuler la réponse » et
+            // fondait le bouton dans un élément qui ne s'active pas.
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(
+                String(localized: "media.reply.banner.a11y",
+                       defaultValue: "Réponse à la pièce de \(bannerAuthor)",
+                       bundle: .main)
+            )
 
             Spacer(minLength: 0)
 
-            Button(action: onCancel) {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(9, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.6))
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.white.opacity(0.12)))
-                    .meeshyTapTarget()
-                    .padding(-MeeshyTapTarget.inset(forVisualSide: 22))
-            }
-            .accessibilityLabel(String(localized: "media.reply.cancel",
-                                       defaultValue: "Annuler la réponse", bundle: .main))
+            // Petit disque de verre (règle 1) : la marge du kit porte la cible à 44.
+            MeeshyGlassButton(systemImage: "xmark",
+                              label: String(localized: "media.reply.cancel",
+                                            defaultValue: "Annuler la réponse", bundle: .main),
+                              kind: .soft,
+                              size: .s32,
+                              action: onCancel)
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
@@ -222,12 +227,7 @@ struct MediaReplyComposerBar: View {
                 .frame(height: 0.5),
             alignment: .bottom
         )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            String(localized: "media.reply.banner.a11y",
-                   defaultValue: "Réponse à la pièce de \(bannerAuthor)",
-                   bundle: .main)
-        )
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Le dépôt et le collage : ce que ce plein écran sait servir

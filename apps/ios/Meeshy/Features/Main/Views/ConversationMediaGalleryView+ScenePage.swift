@@ -100,6 +100,13 @@ struct GalleryScenePage: View, Equatable {
     /// jouerait depuis zéro le temps d'une passe, puis sauterait à la position
     /// léguée — un hoquet audible sur un fond sonore.
     @State private var openingResolved = false
+    /// Hors de la comparaison d'égalité : l'environnement se relit à chaque rendu.
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var motionReduced: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     private static let dismissThreshold: CGFloat = 150
     /// Aperçu hors fenêtre : la VIGNETTE, décodée à une taille modeste — même
@@ -158,10 +165,12 @@ struct GalleryScenePage: View, Equatable {
         // carte les rejoint, sur la même durée, pour que les deux sorties se
         // lisent comme un seul geste de mise au point.
         //
-        // La durée est CELLE de la transaction qui franchit la porte
-        // (`onEnterStage`, 0,25 s) : l'échelle de la carte et les retraits du
-        // pager qui la recentrent doivent finir ensemble (#8598).
-        .animation(.easeInOut(duration: 0.25), value: presentation.isFull)
+        // Le jeton est CELUI de la transaction qui franchit la porte
+        // (`onEnterStage`, `.rise`) : l'échelle de la carte et les retraits du
+        // pager qui la recentrent doivent finir ensemble (#8598). `.rise` est
+        // le ressort amorti du kit, sans dépassement visible : il garde le
+        // « fondu, pas un ressort » de #7039.
+        .meeshyMotion(.rise, value: presentation.isFull)
         .contentShape(Rectangle())
         // **Le tap franchit la porte du plein cadre, et en revient** (#6142,
         // #6694). En lecture, le canvas ne RECONNAÎT aucun geste de manipulation
@@ -271,10 +280,10 @@ struct GalleryScenePage: View, Equatable {
                 case .dismisses:
                     onDismiss()
                 case .entersFull:
-                    withAnimation(.spring()) { offset = .zero }
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) { offset = .zero }
                     onEnterStage(.swipeUp)
                 case .follows, .ignored:
-                    withAnimation(.spring()) { offset = .zero }
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) { offset = .zero }
                 }
             }
     }
@@ -346,8 +355,8 @@ struct GallerySceneFloor: View, Equatable {
         // deux `value:` distincts sur la MÊME couche — l'un anime une opacité,
         // l'autre une transition d'identité. Les fusionner en un seul ferait
         // sauter le sol au passage d'une scène à l'autre, ou figerait le voile.
-        .animation(.spring(response: 0.42, dampingFraction: 0.84), value: presentation.isFull)
-        .animation(.easeInOut(duration: 0.28), value: scene?.id)
+        .meeshyMotion(.rise, value: presentation.isFull)
+        .meeshyMotion(.rise, value: scene?.id)
     }
 }
 

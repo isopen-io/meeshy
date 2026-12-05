@@ -52,6 +52,12 @@ struct GallerySceneCaptionBlock: View {
     /// Les langues demandées depuis la feuille, pas encore arrivées.
     @State private var requestedLanguages: Set<String> = []
     @State private var translationSheetOpen = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var motionReduced: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     private var source: CaptionTranslationSource? { anchor.source(in: post) }
 
@@ -78,16 +84,14 @@ struct GallerySceneCaptionBlock: View {
 
     /// La rangée posée entre la légende et « voir moins ». `nil` : rien à offrir.
     private var translationRow: AnyView? {
-        let offer = offer
-        guard offer != .none else { return nil }
-        return AnyView(MediaCaptionTranslationRow(
+        MediaCaptionTranslationRow(
             offer: offer,
             isRequesting: !requestedLanguages.isEmpty,
             onSelectLanguage: { code in
-                withAnimation(.easeInOut(duration: 0.2)) { chosenLanguage = code }
+                meeshyWithMotion(.rise, reduceMotion: motionReduced) { chosenLanguage = code }
             },
             onOpenTranslations: { translationSheetOpen = true }
-        ))
+        ).captionAccessory
     }
 
     var body: some View {
@@ -159,7 +163,7 @@ struct GallerySceneCaptionBlock: View {
                     ),
                     textTranslations: displayedTranslations,
                     onSelectTranslation: { traduction in
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                             chosenLanguage = traduction?.targetLanguage ?? origine
                         }
                     },

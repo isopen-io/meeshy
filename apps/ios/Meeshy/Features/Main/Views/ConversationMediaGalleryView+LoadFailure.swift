@@ -84,9 +84,9 @@ struct GalleryMediaUnavailableView: View {
                     .foregroundStyle(MeeshyColors.mediaChromeForeground)
                     .padding(.horizontal, MeeshySpacing.lg)
                     .frame(minHeight: MeeshyControlSize.tapTarget)
-                    .background(Capsule().fill(Color.white.opacity(MeeshyOpacity.light)))
+                    .meeshyGlass(in: Capsule(), isInteractive: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MeeshyGlassPressStyle())
         }
         .padding(MeeshySpacing.xxl)
         .accessibilityElement(children: .contain)

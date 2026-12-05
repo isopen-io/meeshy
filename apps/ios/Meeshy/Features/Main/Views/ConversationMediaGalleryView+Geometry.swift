@@ -636,8 +636,8 @@ extension ConversationMediaGalleryView {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, MediaGalleryStage.gutter)
                 .padding(.bottom, MediaStageActionColumn.spacing)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: modèle)
+                .meeshyTransition(.scale(scale: 0.6).combined(with: .opacity))
+                .meeshyMotion(.morph, value: modèle)
         }
     }
 

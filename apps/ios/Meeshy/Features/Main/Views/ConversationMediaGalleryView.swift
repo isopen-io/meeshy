@@ -250,6 +250,8 @@ struct ConversationMediaGalleryView: View {
     /// la lecture ; la règle est au SDK, `+Transport.swift` la peint.
     @State var playPauseFade = FullscreenPlayPauseFade()
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var motionReduced: Bool { MeeshyMotion.shouldReduce(system: reduceMotion, userForced: forcedReduceMotion) }
 
     /// **La pièce à laquelle la barre RÉPOND** — `nil` au repos, ce qui
     /// est l'état nominal : le visualiseur est NU tant qu'on n'a pas demandé à
@@ -472,8 +474,8 @@ struct ConversationMediaGalleryView: View {
             }
         }
         .allowsHitTesting(chrome)
-        .animation(.easeInOut(duration: 0.2), value: stagePresentation)
-        .animation(.easeInOut(duration: 0.2), value: overlays)
+        .meeshyMotion(.rise, value: stagePresentation)
+        .meeshyMotion(.rise, value: overlays)
     }
 
     /// **Ce que le visualiseur a monté au-dessus de la scène — site UNIQUE**
@@ -661,15 +663,14 @@ struct ConversationMediaGalleryView: View {
                         isExpanded: captionExpanded,
                         maxExpandedHeight: cadreCaptionMaxHeight,
                         onToggle: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                                 captionExpanded.toggle()
                             }
                         }
                     )
                     .id(att.id)
                 } else if let caption = servedCaption(att.id) {
-                    captionLanguageRow(att.id)
-                    captionOverlay(caption, links: captionLinks[att.id] ?? [:])
+                    captionOverlay(caption, links: captionLinks[att.id] ?? [:], accessory: captionTranslationRow(att.id))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -186,4 +186,25 @@ final class SocialCarrierTextOriginTests: XCTestCase {
         XCTAssertTrue(carrier.byLanguage.isEmpty,
                       "nommer la langue de « Hello » demanderait de la deviner")
     }
+
+    // MARK: - L'offre de langues que la galerie monte (#21858)
+
+    func test_translationOffer_singleAlternative_offersNothing() {
+        let serving = SocialMediaCaptionServing(text: "Bonjour", alternatives: ["fr": "Bonjour"])
+        XCTAssertEqual(serving.translationOffer(chosen: nil), .none,
+                       "rien à basculer : aucun contrôle peint (loi 4)")
+    }
+
+    func test_translationOffer_severalAlternatives_sortsCodes_andDeducesActiveFromServedText() {
+        let serving = SocialMediaCaptionServing(text: "Hello",
+                                                alternatives: ["fr": "Bonjour", "en": "Hello", "es": "Hola"])
+        XCTAssertEqual(serving.translationOffer(chosen: nil),
+                       .languages(codes: ["en", "es", "fr"], active: "en"),
+                       "ordre stable, et l'active est celle dont le texte est SERVI")
+    }
+
+    func test_translationOffer_chosenLanguage_winsOverServedText() {
+        let serving = SocialMediaCaptionServing(text: "Hello", alternatives: ["fr": "Bonjour", "en": "Hello"])
+        XCTAssertEqual(serving.translationOffer(chosen: "fr"), .languages(codes: ["en", "fr"], active: "fr"))
+    }
 }

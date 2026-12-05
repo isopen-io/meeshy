@@ -22,25 +22,33 @@ public struct FullscreenChromeDisc: View {
     private let badgeSystemImage: String?
     private let tone: FullscreenChromeTone
     private let activeTint: Color?
+    private let isBusy: Bool
 
     public init(systemImage: String,
                 badgeSystemImage: String? = nil,
                 tone: FullscreenChromeTone = .onMedia,
-                activeTint: Color? = nil) {
+                activeTint: Color? = nil,
+                isBusy: Bool = false) {
         self.systemImage = systemImage
         self.badgeSystemImage = badgeSystemImage
         self.tone = tone
         self.activeTint = activeTint
+        self.isBusy = isBusy
     }
 
     public var body: some View {
         glyph
             .overlay(alignment: .topTrailing) { badge }
+            .opacity(isBusy ? 0 : 1)
+            .overlay { busyRing }
             .frame(width: FullscreenChromeMetrics.discDiameter,
                    height: FullscreenChromeMetrics.discDiameter)
             .meeshyGlass(in: Circle(),
                          tint: tone == .onMedia ? MeeshyColors.mediaChromeFill : nil,
                          isInteractive: true)
+            // Le pointeur d'iPad soulève le disque (règle 8) ; le toucher n'y voit rien.
+            .meeshyPointerLift(in: Circle())
+            .meeshyMotion(.rise, value: isBusy)
             .frame(width: FullscreenChromeMetrics.tapTarget,
                    height: FullscreenChromeMetrics.tapTarget)
             .contentShape(Rectangle())
@@ -50,6 +58,19 @@ public struct FullscreenChromeDisc: View {
         Image(systemName: systemImage)
             .font(.system(size: FullscreenChromeMetrics.discGlyphSize, weight: .semibold))
             .modifier(FullscreenChromeInk(tone: tone, activeTint: activeTint))
+    }
+
+    /// **Une opération en cours garde la FORME** (#21858) : l'anneau du kit se
+    /// pose DANS le disque, au lieu d'un indicateur nu qui faisait sauter le
+    /// bouton. Muet : le nom du contrôle ne change pas.
+    @ViewBuilder
+    private var busyRing: some View {
+        if isBusy {
+            MeeshyProgressRing(progress: nil, label: nil,
+                               diameter: FullscreenChromeMetrics.discDiameter, showsPercent: false)
+                .accessibilityHidden(true)
+                .meeshyTransition(.opacity)
+        }
     }
 
     @ViewBuilder
@@ -125,6 +146,9 @@ public struct FullscreenChromeButton: View {
         .accessibilityLabel(label)
         .accessibilityHint(hint ?? "")
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
+        .accessibilityShowsLargeContentViewer {
+            Label { Text(label) } icon: { Image(systemName: systemImage) }
+        }
     }
 }
 
@@ -223,15 +247,11 @@ public struct FullscreenMoreMenu<Content: View>: View {
                 .onAppear { onPresentationChange?(true) }
                 .onDisappear { onPresentationChange?(false) }
         } label: {
-            if isBusy {
-                ProgressView()
-                    .tint(MeeshyColors.mediaChromeForeground)
-                    .frame(width: FullscreenChromeMetrics.tapTarget,
-                           height: FullscreenChromeMetrics.tapTarget)
-            } else {
-                FullscreenChromeDisc(systemImage: FullscreenChromeSymbol.more, tone: tone)
-            }
+            FullscreenChromeDisc(systemImage: FullscreenChromeSymbol.more, tone: tone, isBusy: isBusy)
         }
         .accessibilityLabel(FullscreenMoreMenuLabel.text)
+        .accessibilityShowsLargeContentViewer {
+            Label { Text(FullscreenMoreMenuLabel.text) } icon: { Image(systemName: FullscreenChromeSymbol.more) }
+        }
     }
 }

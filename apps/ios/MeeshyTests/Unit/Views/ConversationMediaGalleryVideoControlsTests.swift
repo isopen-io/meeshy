@@ -100,16 +100,20 @@ final class ConversationMediaGalleryVideoControlsTests: XCTestCase {
         return nil
     }
 
-    func test_galleryVideoPage_posterButton_usesAdaptiveGlass() throws {
+    func test_galleryVideoPage_posterButton_usesKitGlass() throws {
         let source = try gallerySource()
         guard let body = DeclarationBodyScanner.body(containing: "private var playOrDownloadButton", in: source) else {
             XCTFail("playOrDownloadButton not found"); return
         }
         XCTAssertTrue(
-            body.contains(".adaptiveGlassProminent(in: Circle()"),
-            "Le bouton poster doit être en Liquid Glass prominent teinté accent " +
-            "(remplace le duo ultraThinMaterial + fill accent)."
+            body.contains(".meeshyGlass(in: Circle(), tint: Color(hex: accentColor)"),
+            "Le bouton poster est en verre du KIT teinté accent (#21858, règle 6) " +
+            "— ni duo ultraThinMaterial + fill accent, ni verre redessiné hors kit."
         )
+        XCTAssertTrue(body.contains(".buttonStyle(MeeshyGlassPressStyle())"),
+                      "le verre dessiné répond à l'appui par le style du kit")
+        XCTAssertTrue(body.contains(".frame(width: 64, height: 64)"),
+                      "l'action principale de l'écran garde sa taille (règle 1)")
     }
 
     // MARK: - L'écran tourne pour une vidéo plein écran (#21527)

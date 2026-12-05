@@ -23,8 +23,9 @@ public struct FullscreenImageView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
-    @State private var scale: CGFloat = 1.0
-    @State private var offset: CGSize = .zero
+    /// La loi de zoom de TOUTES les images plein écran (`MediaZoomState`) :
+    /// pincements cumulés, double tap 1 ↔ 2,5, retour posé, plafond 5.
+    @State private var zoom = MediaZoomState()
     @State private var dismissDrag: CGFloat = 0
 
     public init(imageURL: String?, fallbackText: String, accentColor: String, autoLoad: Bool = true,
@@ -53,14 +54,19 @@ public struct FullscreenImageView: View {
                             .tint(Color(hex: accentColor))
                     }
                     .scaledToFit()
-                    .scaleEffect(scale)
-                    .offset(offset)
+                    .scaleEffect(zoom.scale)
+                    .offset(zoom.offset)
                     .gesture(
                         MagnificationGesture()
-                            .onChanged { value in
-                                scale = max(1.0, min(value, 4.0))
-                            }
+                            .onChanged { value in zoom = zoom.pinching(value) }
+                            .onEnded { _ in animate { zoom = zoom.pinchEnded() } }
                     )
+                    .meeshyNamedTapAction(String(localized: "media.image.zoom.toggle.a11y", bundle: .module),
+                                          count: 2) {
+                        animate { zoom = zoom.doubleTapped() }
+                    }
+                    .accessibilityLabel(fallbackText)
+                    .accessibilityAddTraits(.isImage)
                 } else {
                     fallbackView
                 }
@@ -73,7 +79,7 @@ public struct FullscreenImageView: View {
                 FullscreenTopBar(onClose: { close() })
                 Spacer()
             }
-            .opacity(dismissDrag > 0 ? 0 : 1)
+            .fullscreenChromeVisibility(dismissDrag == 0)
         }
         .statusBarHidden(true)
         .modifier(SeeThroughPresentation())
@@ -83,25 +89,32 @@ public struct FullscreenImageView: View {
     private var dragGesture: some Gesture {
         DragGesture()
             .onChanged { value in
-                if scale > 1 {
-                    offset = value.translation
+                if zoom.isTransformed {
+                    zoom = zoom.panning(value.translation)
                 } else {
                     dismissDrag = max(0, value.translation.height)
                 }
             }
             .onEnded { value in
-                if scale <= 1, FullscreenDismissDrag.shouldDismiss(
+                if zoom.isTransformed {
+                    zoom = zoom.panEnded()
+                    return
+                }
+                if FullscreenDismissDrag.shouldDismiss(
                     translation: value.translation.height, predictedEnd: value.predictedEndTranslation.height
                 ) {
                     close()
                     return
                 }
-                let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-                meeshyWithMotion(.morph, reduceMotion: reduce) {
-                    offset = .zero
-                    dismissDrag = 0
-                }
+                animate { dismissDrag = 0 }
             }
+    }
+
+    /// Le ressort amorti du kit (`.rise`) : annuler un glissement ou poser un
+    /// zoom n'a rien à célébrer.
+    private func animate(_ body: () -> Void) {
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+        meeshyWithMotion(.rise, reduceMotion: reduce, body)
     }
 
     private func close() {

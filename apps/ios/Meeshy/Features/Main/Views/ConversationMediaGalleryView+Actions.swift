@@ -225,12 +225,12 @@ extension ConversationMediaGalleryView {
             FullscreenReactionStrip(
                 onReact: { emoji in
                     onReactToMedia?(att, emoji)
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                         reactionBarOpen = false
                     }
                 },
                 onExpandFullPicker: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                         reactionBarOpen = false
                     }
                     showFullEmojiPicker = true
@@ -238,8 +238,9 @@ extension ConversationMediaGalleryView {
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, MeeshySpacing.xs)
-            .transition(.asymmetric(
-                insertion: .scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity),
+            // Elle jaillit de « Réagir », dans la colonne de droite (règle 4).
+            .meeshyTransition(.asymmetric(
+                insertion: .scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity),
                 removal: .opacity
             ))
         }

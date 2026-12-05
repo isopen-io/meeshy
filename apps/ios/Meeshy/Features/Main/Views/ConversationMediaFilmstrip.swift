@@ -145,6 +145,8 @@ struct ConversationMediaFilmstrip: View {
 
     /// La taille de la fenêtre qui PORTE la galerie, publiée par sa racine bien avant que la galerie ne s'ouvre.
     @Environment(\.sceneWindowSize) private var sceneWindowSize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     /// Espace à réserver EN TÊTE pour que le premier média puisse venir se poser sous la tête de lecture — sur la
     /// largeur que la galerie a MESURÉE pour elle (sa colonne iPad, son plein écran), connue avant que la bande ne
@@ -217,7 +219,8 @@ struct ConversationMediaFilmstrip: View {
             .padding(.bottom, FilmstripMetrics.bottomPadding)
             .adaptiveOnChange(of: currentPageID, initial: true) { _, newID in
                 guard let newID else { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
+                meeshyWithMotion(.rise, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion,
+                                                                                userForced: forcedReduceMotion)) {
                     proxy.scrollTo(newID, anchor: .trailing)
                 }
             }
@@ -322,7 +325,9 @@ private struct FilmstripThumbnail: View, Equatable {
             )
             .opacity(isCurrent ? 1 : 0.55)
             .scaleEffect(isCurrent ? 1 : 0.9)
-            .animation(.spring(response: 0.28, dampingFraction: 0.85), value: isCurrent)
+            // Le modificateur lit l'environnement pour la vignette, sans entrer
+            // dans sa comparaison d'égalité.
+            .meeshyMotion(.rise, value: isCurrent)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(FilmstripThumbnailPresentation.accessibilityLabel(

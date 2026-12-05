@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - La légende servie et ce que VoiceOver en dit
 
@@ -31,24 +32,6 @@ extension ConversationMediaGalleryView {
         return simple
     }
 
-    /// Les langues offertes pour CE média — vides quand il n'y a rien à
-    /// basculer. Ordonnées pour que la rangée ne danse pas d'un rendu à l'autre :
-    /// un dictionnaire n'a pas d'ordre, et une rangée de drapeaux qui se
-    /// réarrange à chaque redessin serait illisible.
-    func captionLanguages(_ id: String) -> [String] {
-        guard let serving = captionServings[id], serving.alternatives.count > 1 else { return [] }
-        return serving.alternatives.keys.sorted()
-    }
-
-    /// La langue ACTIVE : celle que le lecteur a choisie, sinon celle dont le
-    /// texte est servi. Déduire l'active du TEXTE plutôt que de la supposer
-    /// évite qu'un drapeau se dise actif au-dessus d'une autre langue.
-    func activeCaptionLanguage(_ id: String) -> String? {
-        if let chosen = captionLanguage[id] { return chosen }
-        guard let serving = captionServings[id] else { return nil }
-        return serving.alternatives.first(where: { $0.value == serving.text })?.key
-    }
-
     /// Libellé VoiceOver d'une image plein écran : la légende si le call site en
     /// fournit une, sinon un libellé générique (l'image ne doit jamais être muette).
     func imageAccessibilityLabel(_ attachment: MessageAttachment) -> String {
@@ -58,17 +41,13 @@ extension ConversationMediaGalleryView {
         return String(localized: "gallery.image", defaultValue: "Image", bundle: .main)
     }
 
-    /// La rangée de langues de la légende (`GalleryCaptionLanguageRow`) — absente
-    /// dès qu'il n'y a rien à basculer (loi 4).
-    @ViewBuilder
-    func captionLanguageRow(_ id: String) -> some View {
-        let langues = captionLanguages(id)
-        if !langues.isEmpty {
-            GalleryCaptionLanguageRow(languages: langues,
-                                      active: activeCaptionLanguage(id)) { code in
-                captionLanguage[id] = code
-            }
-        }
+    /// **La rangée de langues, à l'emplacement de la légende** — le contrôle et la
+    /// place d'une scène (#21858) ; sans route de demande, pas de pastille (loi 4).
+    func captionTranslationRow(_ id: String) -> AnyView? {
+        MediaCaptionTranslationRow(offer: captionServings[id]?.translationOffer(chosen: captionLanguage[id]) ?? .none,
+                                   isRequesting: false,
+                                   onSelectLanguage: { captionLanguage[id] = $0 },
+                                   onOpenTranslations: nil).captionAccessory
     }
 
     /// **La légende du plein écran rejoint la couche PARTAGÉE.**
@@ -86,7 +65,7 @@ extension ConversationMediaGalleryView {
     /// l'invite, l'ancrage bas-gauche déplié. Le retrait reste 16 pt, celui de
     /// `bottomMetadataOverlay` juste au-dessus : la légende s'aligne sur sa
     /// colonne, comme en réel.
-    func captionOverlay(_ text: String, links: [String: String]) -> some View {
+    func captionOverlay(_ text: String, links: [String: String], accessory: AnyView?) -> some View {
         MediaCaptionOverlay(caption: text,
                             isExpanded: captionExpanded,
                             trackedLinks: links,
@@ -99,8 +78,9 @@ extension ConversationMediaGalleryView {
                             // l'ombre suffit, et le voile masquait le média
                             // que l'utilisateur est venu regarder.
                             dimsBackgroundWhenExpanded: false,
+                            accessory: accessory,
                             onToggle: {
-                                withAnimation(.easeInOut(duration: 0.2)) {
+                                meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                                     captionExpanded.toggle()
                                 }
                             })

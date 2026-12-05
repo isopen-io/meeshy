@@ -62,18 +62,18 @@ struct GalleryImagePage: View, Equatable {
             && lhs.accessibilityLabel == rhs.accessibilityLabel
     }
 
-    /// Échelle EN COURS de pincement. `committedScale` est celle acquise à la
-    /// fin du geste : sans elle, un second pincement repartait de 1 (le geste
-    /// rend un facteur RELATIF), ce qui faisait sauter l'image.
-    @State private var scale: CGFloat = 1
-    @State private var committedScale: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var committedOffset: CGSize = .zero
+    /// Échelle et panoramique, cumulés d'un geste à l'autre : la loi est au
+    /// SDK (`MediaZoomState`), partagée avec l'image plein écran du profil.
+    @State private var zoom = MediaZoomState()
+    /// Le décalage du glissement de FERMETURE, distinct du panoramique : il ne
+    /// vit que sur un média au repos.
+    @State private var dragOffset: CGSize = .zero
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     /// Un fichier introuvable (404/410/refus) sort de l'état « chargement »
     /// vers un état dessiné avec « Réessayer » (#8141).
     @State private var loadPhase = GalleryImageLoadPhase()
 
-    private static let maxScale: CGFloat = 5
     private static let dismissThreshold: CGFloat = 150
     /// Aperçu hors fenêtre : la VIGNETTE, décodée à une taille d'affichage
     /// modeste. Une page à ±2 n'est pas atteignable sans être traversée — elle
@@ -84,7 +84,7 @@ struct GalleryImagePage: View, Equatable {
     /// C'est lui qui décide du déplacement — le pan est un
     /// `highPriorityGesture` à 1 pt, et l'armer au milieu d'un pincement le
     /// ferait arbitrer contre la magnification à chaque image.
-    private var isZoomed: Bool { committedScale > 1 }
+    private var isZoomed: Bool { zoom.isZoomed }
 
     /// **Le média est-il transformé MAINTENANT ?**
     ///
@@ -99,7 +99,16 @@ struct GalleryImagePage: View, Equatable {
     /// qu'on lui remet lit donc l'état VIVANT, et le glissement du cadre se
     /// désarme avec lui : un pincement qui dérive de 30 pt vers le bas n'est pas
     /// une demande de fermeture.
-    private var isTransformed: Bool { scale > 1 || committedScale > 1 }
+    private var isTransformed: Bool { zoom.scale > 1 || zoom.isZoomed }
+
+    private var motionReduced: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
+
+    /// Le panoramique du zoom plus la traîne de fermeture.
+    private var displayedOffset: CGSize {
+        CGSize(width: zoom.offset.width + dragOffset.width, height: zoom.offset.height + dragOffset.height)
+    }
 
     private var thumbnailURL: String? {
         attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
@@ -190,8 +199,8 @@ struct GalleryImagePage: View, Equatable {
                          pour une même décision, dont une inopérante.
                         */
                         .frame(width: stage.media.width, height: stage.media.height)
-                        .scaleEffect(scale)
-                        .offset(offset)
+                        .scaleEffect(zoom.scale)
+                        .offset(displayedOffset)
                         .gesture(zoomGesture, including: isActive ? .all : .none)
                         .highPriorityGesture(panGesture, including: isActive && isZoomed ? .all : .none)
                         // Sans label, l'image plein écran est un élément VoiceOver muet quand
@@ -309,16 +318,10 @@ struct GalleryImagePage: View, Equatable {
     private var zoomGesture: some Gesture {
         MagnificationGesture()
             .onChanged { value in
-                scale = min(Self.maxScale, max(1, committedScale * value))
+                zoom = zoom.pinching(value)
             }
             .onEnded { _ in
-                let settled = min(Self.maxScale, max(1, scale))
-                withAnimation(.spring(response: 0.3)) {
-                    scale = settled
-                    if settled <= 1 { offset = .zero }
-                }
-                committedScale = settled
-                committedOffset = settled <= 1 ? .zero : offset
+                meeshyWithMotion(.rise, reduceMotion: motionReduced) { zoom = zoom.pinchEnded() }
             }
     }
 
@@ -327,13 +330,8 @@ struct GalleryImagePage: View, Equatable {
     /// l'utilisateur ne peut pas atteindre les bords d'une image agrandie.
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 1)
-            .onChanged { value in
-                offset = CGSize(
-                    width: committedOffset.width + value.translation.width,
-                    height: committedOffset.height + value.translation.height
-                )
-            }
-            .onEnded { _ in committedOffset = offset }
+            .onChanged { value in zoom = zoom.panning(value.translation) }
+            .onEnded { _ in zoom = zoom.panEnded() }
     }
 
     /// **Le glissement vertical, DEUX sens et deux sens seulement** (#6142).
@@ -348,17 +346,17 @@ struct GalleryImagePage: View, Equatable {
         DragGesture(minimumDistance: 30)
             .onChanged { value in
                 guard resolveDrag(value.translation) != .ignored else { return }
-                offset = CGSize(width: 0, height: value.translation.height)
+                dragOffset = CGSize(width: 0, height: value.translation.height)
             }
             .onEnded { value in
                 switch resolveDrag(value.translation) {
                 case .dismisses:
                     onDismiss()
                 case .entersFull:
-                    withAnimation(.spring()) { offset = .zero }
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) { dragOffset = .zero }
                     onEnterStage(.swipeUp)
                 case .follows, .ignored:
-                    withAnimation(.spring()) { offset = .zero }
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) { dragOffset = .zero }
                 }
             }
     }
@@ -385,21 +383,13 @@ struct GalleryImagePage: View, Equatable {
     }
 
     private func toggleZoom() {
-        let target: CGFloat = committedScale > 1 ? 1 : 2.5
-        withAnimation(.spring()) {
-            scale = target
-            offset = .zero
-        }
-        committedScale = target
-        committedOffset = .zero
+        meeshyWithMotion(.rise, reduceMotion: motionReduced) { zoom = zoom.doubleTapped() }
     }
 
     private func resetTransform() {
-        guard scale != 1 || offset != .zero else { return }
-        scale = 1
-        committedScale = 1
-        offset = .zero
-        committedOffset = .zero
+        guard zoom != MediaZoomState() || dragOffset != .zero else { return }
+        zoom = MediaZoomState()
+        dragOffset = .zero
     }
 }
 
@@ -499,6 +489,7 @@ struct GalleryVideoPage: View, Equatable {
     /// Le moteur n'a monté aucun lecteur pour cette page : l'état se dessine.
     @State private var loadFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var availability: VideoAvailability {
         if downloader.isDownloading {
@@ -828,7 +819,10 @@ struct GalleryVideoPage: View, Equatable {
             intent: isActive ? .userOpened : .ambientPrewarm
         )
         guard !Task.isCancelled, let resolved else { return }
-        withAnimation(.easeIn(duration: 0.15)) { poster = resolved }
+        meeshyWithMotion(.rise, reduceMotion: MeeshyMotion.shouldReduce(system: reduceMotion,
+                                                                         userForced: forcedReduceMotion)) {
+            poster = resolved
+        }
     }
 
     @ViewBuilder
@@ -847,8 +841,10 @@ struct GalleryVideoPage: View, Equatable {
         } label: {
             buttonContent
                 .frame(width: 64, height: 64)
-                .adaptiveGlassProminent(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.intense))
+                .meeshyGlass(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.intense),
+                             isInteractive: true)
         }
+        .buttonStyle(MeeshyGlassPressStyle())
         .disabled({
             if case .downloading = availability { return !isReadyForAutoplay }
             return false
@@ -892,18 +888,10 @@ struct GalleryVideoPage: View, Equatable {
                 }
             }
         case .downloading(let progress):
-            if progress > 0 {
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 32, height: 32)
-                    .animation(.linear(duration: 0.2), value: progress)
-            } else {
-                ProgressView()
-                    .tint(.white)
-                    .scaleEffect(0.9)
-            }
+            // L'anneau du kit : déterminé dès qu'un octet est arrivé, balayage
+            // avant. Muet pour VoiceOver — le bouton parent dit l'état.
+            MeeshyProgressRing(progress: progress > 0 ? progress : nil, label: nil,
+                               diameter: 32, showsPercent: false)
         }
     }
 }

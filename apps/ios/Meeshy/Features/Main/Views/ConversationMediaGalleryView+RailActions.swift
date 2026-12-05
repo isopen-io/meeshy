@@ -28,10 +28,10 @@ extension ConversationMediaGalleryView {
                              defaultValue: "Affiche la rangée d'émojis pour réagir à ce média.",
                              bundle: .main),
                 style: .disc(.adaptive),
-                isOpen: reactionBarOpen
+                isOpen: reactionBarOpen, activeTint: Color(hex: accentColor)
             ) {
                 HapticFeedback.light()
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                     reactionBarOpen.toggle()
                 }
             }
@@ -69,7 +69,7 @@ extension ConversationMediaGalleryView {
                 HapticFeedback.light()
                 switch route {
                 case .composeInPlace:
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                         // **Les deux ouvertures ne partagent pas le bas de
                         // l'écran**. Elles vivent dans deux `@State`
                         // indépendants : rien dans le type ne les empêche

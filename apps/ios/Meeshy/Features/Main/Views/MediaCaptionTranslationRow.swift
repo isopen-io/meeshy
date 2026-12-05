@@ -22,7 +22,10 @@ struct MediaCaptionTranslationRow: View {
     let offer: CaptionTranslationOffer
     let isRequesting: Bool
     let onSelectLanguage: (String) -> Void
-    let onOpenTranslations: () -> Void
+    /// `nil` : l'hôte n'a aucune route de demande (une légende de message ne se
+    /// traduit pas d'ici) — ni pastille ni icône de traduction (loi 4), seuls
+    /// les drapeaux des langues déjà servies.
+    let onOpenTranslations: (() -> Void)?
 
     var body: some View {
         switch offer {
@@ -30,7 +33,9 @@ struct MediaCaptionTranslationRow: View {
             EmptyView()
         case .languages(let codes, let active):
             HStack(spacing: 6) {
-                TranslationsBadge(metrics: .overlay, action: onOpenTranslations)
+                if let onOpenTranslations {
+                    TranslationsBadge(metrics: .overlay, action: onOpenTranslations)
+                }
                 ForEach(codes, id: \.self) { code in
                     LanguageFlagChip(
                         code: code,
@@ -42,24 +47,30 @@ struct MediaCaptionTranslationRow: View {
                 }
                 indicateurDeDemande
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(String(localized: "gallery.caption.languages",
+                                       defaultValue: "Langue de la légende",
+                                       bundle: .main))
             .accessibilityIdentifier("media.caption.translation.languages")
         case .translate:
-            HStack(spacing: 6) {
-                Button {
-                    HapticFeedback.light()
-                    onOpenTranslations()
-                } label: {
-                    Image(systemName: "translate")
-                        .font(MeeshyFont.relative(15, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(minWidth: 32, minHeight: 32)
-                        .contentShape(Rectangle())
+            if let onOpenTranslations {
+                HStack(spacing: 6) {
+                    Button {
+                        HapticFeedback.light()
+                        onOpenTranslations()
+                    } label: {
+                        Image(systemName: "translate")
+                            .font(MeeshyFont.relative(15, weight: .semibold))
+                            .foregroundStyle(Color.white)
+                            .frame(minWidth: 32, minHeight: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "bubble.footer.translation.request",
+                                               defaultValue: "Demander la traduction", bundle: .main))
+                    .accessibilityIdentifier("media.caption.translation.request")
+                    indicateurDeDemande
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "bubble.footer.translation.request",
-                                           defaultValue: "Demander la traduction", bundle: .main))
-                .accessibilityIdentifier("media.caption.translation.request")
-                indicateurDeDemande
             }
         }
     }
@@ -73,5 +84,14 @@ struct MediaCaptionTranslationRow: View {
                 .accessibilityLabel(String(localized: "feed.post.translation.requested",
                                            defaultValue: "Demandée", bundle: .main))
         }
+    }
+}
+
+extension MediaCaptionTranslationRow {
+    /// **L'accessoire de légende** que galerie et scène passent à
+    /// `MediaCaptionOverlay(accessory:)` — `nil` quand l'offre est vide, pour
+    /// qu'aucun emplacement fantôme ne s'insère entre le texte et son invite.
+    var captionAccessory: AnyView? {
+        offer == .none ? nil : AnyView(self)
     }
 }
