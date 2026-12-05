@@ -1,9 +1,12 @@
 import type { ReactNode, Ref } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
-import { BackGlyph, SCREEN_HEADER_HEIGHT } from '@/components/ui-chrome';
+import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { BackGlyph, GLYPH_SIZE, SCREEN_HEADER_HEIGHT } from '@/components/ui-chrome';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -39,6 +42,8 @@ export function StoriesHeader({
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: SCREEN_HEADER_HEIGHT }}>
       <Link
         to="list"
+        replace
+        onClick={returnToOrigin}
         aria-label={translate(language, 'pending.back')}
         className={CHROME_ACTION_HIT_CLASS}
         style={{ color: 'var(--color-ios-brand)' }}
@@ -66,10 +71,44 @@ export function StoriesLoading({ language }: { readonly language: InterfaceLangu
   );
 }
 
-export function StoriesLoadError({ language }: { readonly language: InterfaceLanguage }) {
+export function StoriesLoadError({
+  language,
+  onRetry,
+  retrying = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly onRetry: () => void;
+  readonly retrying?: boolean;
+}) {
   return (
-    <p role="alert" className="py-8 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-      {translate(language, 'stories.error')}
-    </p>
+    <div className="grid justify-items-center gap-3 py-8">
+      <p role="alert" className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+        {translate(language, 'stories.error')}
+      </p>
+      <MeeshyButton
+        title={translate(language, 'common.retry')}
+        kind="tinted"
+        size={44}
+        onPress={onRetry}
+        isPending={retrying}
+        pendingLabel={translate(language, 'stories.loading')}
+      />
+    </div>
+  );
+}
+
+export function StoriesCreateAction({ language, mine = false }: { readonly language: InterfaceLanguage; readonly mine?: boolean }) {
+  return (
+    <Link
+      to="storyCompose"
+      aria-label={translate(language, 'stories.create')}
+      data-stories-create
+      {...(mine ? { 'data-my-stories-create': '' } : {})}
+      className={`btn-press ${CHROME_ACTION_HIT_CLASS}`}
+    >
+      <span aria-hidden="true" className="grid size-8 place-items-center rounded-full text-ios-on-brand" style={{ background: 'var(--color-ios-brand)' }}>
+        <Glyph name="plus" size={GLYPH_SIZE.md} />
+      </span>
+    </Link>
   );
 }

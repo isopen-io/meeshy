@@ -1,4 +1,4 @@
-## Une couche montée dont le focus n'est pas encore posé remet sa touche au repli le plus IGNORANT (2026-12-05, #6319)
+## Une couche montée dont le focus n'est pas encore posé remet sa touche au repli le plus IGNORANT
 
 **Date** : 2026-12-05 · **Lot** : #21834 (cycle 234) · **Trouvé par** : un rouge
 de `dev` sur `check-list-actions.mjs` (tranche 3), run 47503837918.

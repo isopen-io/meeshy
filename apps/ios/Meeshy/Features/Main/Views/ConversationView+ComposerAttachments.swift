@@ -66,7 +66,7 @@ extension ConversationView {
     func detachPendingPieces(_ ids: [String]) {
         let gone = Set(ids)
         guard !gone.isEmpty else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if pendingAudioPlayer.isPlaying { pendingAudioPlayer.stop() }
             composerState.pendingAttachments.removeAll { gone.contains($0.id) }
             composerState.preparingAttachments.removeAll { gone.contains($0.id) }
@@ -104,7 +104,7 @@ extension ConversationView {
 
     private func removePendingPlace() {
         HapticFeedback.light()
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.pendingPlace = nil
         }
     }

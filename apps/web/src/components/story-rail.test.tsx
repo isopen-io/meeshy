@@ -404,3 +404,43 @@ describe('StoryTile — la cote d’iOS, peinte (#6133)', () => {
     expect(traitVu).not.toContain('brand');
   });
 });
+
+describe('StoryRail — le nom accessible d’une tuile parle la langue d’interface', () => {
+  const tileLabel = (el: HTMLElement, authorId: string): string | null =>
+    el.querySelector(`a[data-story-author="${authorId}"]`)?.getAttribute('aria-label') ?? null;
+
+  test('en arabe, la tuile non vue d’un auteur se dit en arabe, jamais « non vue »', async () => {
+    await loadInterfaceCatalog('ar');
+    const el = mount({ variant: 'grande', groups: [group('u-amina', 'Amina')], language: 'ar' });
+    const label = tileLabel(el, 'u-amina') ?? '';
+    expect(label).toContain('Amina');
+    expect(label).not.toContain('non vue');
+    expect(label).toBe('Amina، لم تُشاهَد');
+  });
+
+  test('plusieurs stories non vues : le nom, le nombre et l’état, en français', async () => {
+    await loadInterfaceCatalog('fr');
+    const two: StoryTrayGroup = { ...group('u-ines', 'Inès'), stories: [...group('u-ines', 'Inès').stories, { id: 'st-2', isViewedByMe: false } as StoryTrayGroup['stories'][number]] };
+    const el = mount({ variant: 'grande', groups: [two], language: 'fr' });
+    expect(tileLabel(el, 'u-ines')).toBe('Inès, 2 stories, non vues');
+  });
+
+  test('une story déjà vue ne garde que le nom', async () => {
+    await loadInterfaceCatalog('en');
+    const el = mount({ variant: 'grande', groups: [{ ...group('u-sam', 'Sam'), hasUnseen: false }], language: 'en' });
+    expect(tileLabel(el, 'u-sam')).toBe('Sam');
+  });
+});
+
+describe('StoryRail — la tuile d’un auteur répond à l’appui', () => {
+  test('dans les deux géographies, le lien de la tuile s’enfonce', () => {
+    for (const variant of ['grande', 'pinned'] as const) {
+      const el = mount({ variant, groups: [group('u-amina', 'Amina')] });
+      expect(el.querySelector('a[data-story-author="u-amina"]')?.className.split(' ')).toContain('btn-press');
+      act(() => {
+        root!.unmount();
+      });
+      root = undefined;
+    }
+  });
+});

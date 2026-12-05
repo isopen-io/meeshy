@@ -56,6 +56,9 @@ struct ConversationMessageListLayer: View {
     @Binding var focalFullscreenPlace: FocalFullscreenPlace?
     @Binding var focalShareFileItem: FocalShareFileItem?
     @EnvironmentObject private var storyViewModel: StoryViewModel
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     let accentColor: String
     let isDirect: Bool
     let insets: ConversationListInsets
@@ -148,7 +151,7 @@ struct ConversationMessageListLayer: View {
                 viewModel.noteNearBottom(nearBottom)
             },
             onScrollingActiveChanged: { isActive in
-                withAnimation(.easeInOut(duration: 0.22)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     scrollState.isScrollingActiveList = isActive
                 }
             },
@@ -289,8 +292,7 @@ struct ConversationMessageListLayer: View {
                 }
                 // Spring-open the emoji bar anchored to the tapped bubble
                 // (appears below it, flips above near the composer).
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                    overlayState.emojiOnlyMode = true
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     overlayState.quickReactionAnchorFrame = bubbleFrame
                     overlayState.quickReactionMessageId = messageId
                 }

@@ -10,9 +10,14 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import me.meeshy.sdk.talkie.TalkieLevelMeter
 
 /**
  * [AudioPlayerPort] sur Media3 [ExoPlayer] : la seule classe du moteur qui touche Media3. Le lecteur
@@ -25,7 +30,7 @@ internal class ExoAudioPlayerPort(
     private val sources: AudioPlaybackSources = AudioPlaybackSources.uncached(context),
 ) : AudioPlayerPort {
 
-    private val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    private val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext, levelTappedRenderers(context.applicationContext))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -103,6 +108,7 @@ internal class ExoAudioPlayerPort(
 
     override fun pause() {
         player.playWhenReady = false
+        TalkieLevelMeter.playback.reset()
     }
 
     override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
@@ -112,6 +118,7 @@ internal class ExoAudioPlayerPort(
     override fun positionMs(): Long = player.currentPosition
 
     override fun stop() {
+        TalkieLevelMeter.playback.reset()
         prepared = false
         player.stop()
         player.clearMediaItems()
@@ -119,12 +126,26 @@ internal class ExoAudioPlayerPort(
     }
 
     override fun release() {
+        TalkieLevelMeter.playback.reset()
         delegate = null
         returnLease()
         player.release()
     }
 
     private companion object {
+        /**
+         * Les rendus par défaut, dont la sortie audio passe par [PlaybackLevelTap] : le spectre d'un message talkie lit le
+         * niveau du son que CE lecteur émet (#21856), sans second lecteur.
+         */
+        fun levelTappedRenderers(context: Context): DefaultRenderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(TeeAudioProcessor(PlaybackLevelTap(TalkieLevelMeter.playback))))
+                    .build()
+        }
+
         /** Hauteur inchangée quelle que soit la vitesse : un vocal à ×2 ne devient pas un dessin animé. */
         const val PRESERVED_PITCH = 1f
     }

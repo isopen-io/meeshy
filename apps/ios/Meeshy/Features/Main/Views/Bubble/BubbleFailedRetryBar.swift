@@ -24,7 +24,9 @@ import MeeshyUI
 struct BubbleFailedRetryBar: View {
     let onRetry: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var isRetrying = false
     @State private var blink = false
 
@@ -34,6 +36,7 @@ struct BubbleFailedRetryBar: View {
                 .fill(MeeshyColors.stateFailed)
                 // Steady at rest; only the active-resend blink modulates it.
                 .opacity(isRetrying && blink ? 1.0 : 0.92)
+                .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: isRetrying, reduce: reduceMotion), value: blink)
 
             if isRetrying {
                 // Resend in flight — the glyph becomes a spinner.
@@ -55,11 +58,7 @@ struct BubbleFailedRetryBar: View {
                 isRetrying = true
                 HapticFeedback.light()
                 // Blink ONLY once the user has committed to a resend.
-                if !reduceMotion {
-                    withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
-                        blink = true
-                    }
-                }
+                blink = !reduceMotion
                 onRetry()
             }
         )
