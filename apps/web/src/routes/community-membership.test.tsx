@@ -56,6 +56,13 @@ describe('CommunityMembershipAction', () => {
     expect(renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} />)).not.toContain('data-community-join');
   });
 
+  test('sans rien à dire sous la rangée, la pièce ne pose aucun bloc vide qui creuserait un second espacement', () => {
+    for (const action of ['join', 'request', 'declined'] as const) {
+      expect(renderToStaticMarkup(<CommunityMembershipAction language="fr" action={action} {...base} />)).toBe('');
+    }
+    expect(renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} failure="join" />)).toContain('data-community-membership-failure="join"');
+  });
+
   test('« Quitter la communauté » ne part pas au clic : il ouvre une confirmation', () => {
     const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} />);
     expect(html).toContain('data-community-leave');

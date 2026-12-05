@@ -79,6 +79,7 @@ export function CommunityMembershipAction({
   const shownFailure = failure;
 
   const retryDate = action === 'declined' ? retryDateOf(language, retryAt) : null;
+  if (action !== 'leave' && action !== 'requested' && retryDate === null && shownFailure === null) return null;
 
   return (
     <div className="grid gap-2" data-community-membership={action}>

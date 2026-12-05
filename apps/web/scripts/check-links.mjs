@@ -467,6 +467,13 @@ try {
       await capture(page, `hors-ligne-${slug}`);
       await context.setOffline(false);
 
+      // ------------------------------------------------ 8. le lien d'une communauté tient dans sa largeur (#21932)
+      await page.goto(`${BASE}/links/communities/cm1`, { waitUntil: 'load' });
+      await page.waitForSelector('[data-community-link-open]');
+      const overflow = await page.$eval('#contenu', (main) => main.scrollWidth - main.clientWidth);
+      check(overflow <= 0, `${label} : le lien d'une communauté ne déborde pas à droite, « rôle · membres » se tronque (${overflow} px de trop)`);
+      await capture(page, `communaute-${slug}`);
+
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
       await context.close();
     }

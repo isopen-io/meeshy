@@ -85,7 +85,7 @@ export function CommunityLinkOpenRow({ language, link }: { readonly language: In
       params={{ community: link.id }}
       aria-label={`${translateLinkFamilies(language, 'linkFamilies.community.open')} — ${facts}`}
       data-community-link-open
-      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+      className={`${PRESS_FEEDBACK} flex min-w-0 items-center gap-3 rounded-card px-3.5 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: SECTION_INK, outlineColor: 'var(--color-ios-brand)' }}
     >
       <span aria-hidden="true" style={{ color: COMMUNITY_TINT }}>
