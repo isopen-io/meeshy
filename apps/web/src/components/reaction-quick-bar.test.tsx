@@ -225,6 +225,13 @@ describe('la barre rapide du double toucher d’un message (#10599)', () => {
     expect(left).toBe(Math.max(SIDE_PADDING, Math.min(180 - width / 2, window.innerWidth - width - SIDE_PADDING)));
   });
 
+  test('la barre flottante est le verre du kit, teinte carte', async () => {
+    const { bar } = await ouvreSurMessage();
+    expect(bar.getAttribute('data-glass-tone')).toBe('theme');
+    expect(bar.getAttribute('data-glass-tint')).toBe('card');
+    expect(bar.className).toContain('glass-tone');
+  });
+
   test('choisir un emoji réagit, compte un emploi, referme la barre et rend le focus au message', async () => {
     const { journal, bar, anchor } = await ouvreSurMessage();
     await act(async () => {
