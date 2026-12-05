@@ -28,6 +28,8 @@ import { useOnline } from '@/lib/net/online';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { returnToOrigin } from '@/lib/view/header-back';
@@ -236,7 +238,8 @@ export default function BookmarksScreen() {
   const [filter, setFilter] = useState<BookmarkFilter>('all');
 
   const corpus = useInfiniteQuery(bookmarkedPostsQuery(apiDeps));
-  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const comments = useCommentsSheetHost(null);
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   const posts = corpus.data ?? [];
   const listingSessionId = useListingSessionId();
@@ -320,6 +323,7 @@ export default function BookmarksScreen() {
           </>
         )}
       </ul>
+      <CommentsSheetPortal host={comments} />
       {repostConfirm}
     </div>
   );

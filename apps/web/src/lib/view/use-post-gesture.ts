@@ -122,6 +122,7 @@ export function usePostGesture(options?: {
    * appelée seulement si la passerelle refuse.
    */
   readonly onDeleting?: (postId: string) => () => void;
+  readonly openComments?: (postId: string) => void;
 }): {
   readonly announcement: string;
   readonly tone: AnnouncementTone;
@@ -172,10 +173,15 @@ export function usePostGesture(options?: {
     [],
   );
 
-  const onComment = useCallback((postId: string) => {
-    readingTelemetry.recordV2(interactionOf(postId, 'comment_open'));
-    navigate(withCommentsAnchor(href('post', { post: postId })));
-  }, []);
+  const openComments = options?.openComments;
+  const onComment = useCallback(
+    (postId: string) => {
+      readingTelemetry.recordV2(interactionOf(postId, 'comment_open'));
+      if (openComments !== undefined) openComments(postId);
+      else navigate(withCommentsAnchor(href('post', { post: postId })));
+    },
+    [openComments],
+  );
 
   const [pendingRepostId, setPendingRepostId] = useState<string | null>(null);
 

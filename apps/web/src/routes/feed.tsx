@@ -42,6 +42,8 @@ import { authorMoodEmoji, authorStoryRing } from '@/lib/view/author-story-ring';
 import { FEED_NEW_COUNT_KEY, clearNewPostCount } from '@/lib/api/feed-new-count';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { useOutOfView } from '@/lib/view/use-out-of-view';
@@ -350,7 +352,8 @@ export default function FeedScreen() {
      autres gestes de la rangée (`use-post-gesture.ts`) : l'adresse du fil
      s'écrit une seule fois pour les quatre écrans qui montent la carte. Elle
      était recopiée ici, et deux de ces écrans l'avaient oubliée. */
-  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const comments = useCommentsSheetHost(null);
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   // L'ÉLECTION DE LA SCÈNE QUI JOUE (#6898 § 5.3) — UN SEUL
   // `IntersectionObserver`, posé ici, pour toutes les cartes du fil.
@@ -453,6 +456,7 @@ export default function FeedScreen() {
         preferredLanguages={readerLanguages}
         onClose={sceneGallery.close}
       />
+      <CommentsSheetPortal host={comments} />
       {repostConfirm}
     </div>
   );

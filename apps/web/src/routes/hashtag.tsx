@@ -19,6 +19,8 @@ import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { loadMoreRootMargin, paginationStateOf } from '@/lib/lens/pagination';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { Link } from '@/routes/route-table';
 
@@ -64,7 +66,8 @@ export default function HashtagScreen() {
      retombait en `<span>` inerte, ce que la loi 4 rend correct et ce qui fait
      qu'aucun témoin ne rougissait. Le rappel vient du seul hôte des gestes
      d'une publication, comme les deux autres de la rangée. */
-  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const comments = useCommentsSheetHost(null);
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   const page = useInfiniteQuery(hashtagInfiniteOptions({ ...apiDeps, tag: canonical }));
   const listingSessionId = useListingSessionId();
@@ -149,6 +152,7 @@ export default function HashtagScreen() {
           </ul>
         )}
       </main>
+      <CommentsSheetPortal host={comments} />
       {repostConfirm}
     </div>
   );
