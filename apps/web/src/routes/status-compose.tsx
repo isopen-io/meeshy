@@ -23,6 +23,9 @@ import { Glyph } from '@/components/glyph';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
 import { selfRailEntry } from '@/lib/view/story-rail-self';
 import { Link, href } from '@/routes/route-table';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { PopOn } from '@/components/toggle-pop';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **MON HUMEUR** (#6150) — la seconde porte de ma cellule du rail, à son
@@ -128,9 +131,10 @@ export function MoodGrid({
             aria-label={emoji}
             data-mood-choice={emoji}
             onClick={() => {
+              if (!actif) impact('medium');
               onSelect(emoji);
             }}
-            className="grid place-items-center rounded-card focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="grid place-items-center rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
             style={{
               minWidth: 44,
               minHeight: 44,
@@ -139,6 +143,8 @@ export function MoodGrid({
               outlineColor: 'var(--color-ios-brand)',
               background: actif ? 'var(--color-ios-brand)' : 'var(--color-ios-card)',
               boxShadow: actif ? '0 0 0 2px var(--color-ios-brand)' : 'none',
+              transform: actif ? 'scale(1.1)' : 'scale(1)',
+              transition: 'transform var(--motion-morph-duration) var(--motion-morph)',
             }}
           >
             <span aria-hidden="true">{emoji}</span>
@@ -286,11 +292,11 @@ export default function StatusComposeScreen() {
    * fait porter l'explication par un texte que personne ne lit avant d'avoir
    * cliqué.
    */
-  const publiable = selection !== undefined && viewerId !== undefined && !enVol && online;
+  const publiable = selection !== undefined && viewerId !== undefined && online;
 
   /* LA QUESTION NE VIT QUE TANT QU'ELLE A UN SENS : un mot écrit, le réseau
      perdu ou un envoi en vol la retirent sans qu'on ait à la refermer. */
-  const question = demande && publiable && moodPublishStep({ note }) === 'ask';
+  const question = demande && publiable && !enVol && moodPublishStep({ note }) === 'ask';
 
   const valider = () => {
     if (moodPublishStep({ note }) === 'ask') {
@@ -301,7 +307,7 @@ export default function StatusComposeScreen() {
   };
 
   const publier = async () => {
-    if (selection === undefined || viewerId === undefined) return;
+    if (selection === undefined || viewerId === undefined || enVol) return;
     setDemande(false);
     setEnVol(true);
     setRefus(false);
@@ -333,7 +339,9 @@ export default function StatusComposeScreen() {
         {/* L'APERÇU — ce qui sera posé, gros, avant de publier. Sans lui, le
             seul retour d'un choix est un cadre coloré de 44 px. */}
         <p data-mood-preview className="py-4 text-center" style={{ fontSize: 56, lineHeight: 1 }}>
-          <span aria-hidden="true">{selection ?? '\u{1F4AD}'}</span>
+          <PopOn value={selection} className="inline-block">
+            <span aria-hidden="true">{selection ?? '\u{1F4AD}'}</span>
+          </PopOn>
         </p>
 
         <MoodGrid language={language} selected={selection} onSelect={setChoisi} />
@@ -404,22 +412,17 @@ export default function StatusComposeScreen() {
             }}
           />
         ) : (
-          <button
-            type="button"
-            data-mood-publish
+          <MeeshyButton
+            title={translate(language, 'status.compose.publish')}
+            kind="primary"
+            width="fill"
+            isPending={enVol}
+            pendingLabel={translate(language, 'status.compose.publishing')}
             disabled={!publiable}
-            onClick={() => {
-              valider();
-            }}
-            className="mb-3 grid w-full place-items-center rounded-chip px-5 py-3 text-body font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{
-              minHeight: 44,
-              background: publiable ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink-3) 40%, transparent)',
-              outlineColor: 'var(--color-ios-brand)',
-            }}
-          >
-            {translate(language, enVol ? 'status.compose.publishing' : 'status.compose.publish')}
-          </button>
+            onPress={valider}
+            className="mb-3"
+            data={{ 'data-mood-publish': '' }}
+          />
         )}
       </div>
 
