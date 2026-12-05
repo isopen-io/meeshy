@@ -2421,6 +2421,8 @@ Le poids : `first_paint` était mesuré à 40,5 Ko (plafond 41, D-53) avant ce t
 
 **Ce que ce lot ne fait pas, et où c'est suivi.** Membres (#6375). Invitation (#6376). Réglages (#6377). Rejoindre et quitter (#6378). Publications du détail (#6379). Emoji de la création iOS (#6380). Recette connectée (#6381). File d'écriture hors ligne (#6325). Deux formes de pluriel seulement (#6316).
 
+**Amendement du 2026-12-05 (#21932, passe UI/UX #21522) — un geste, une place.** Trois écarts assumés avec iOS, au nom de D-11. (1) L'état vide de l'onglet Conversations ne porte plus « Ajouter une conversation », et celui de l'écran Membres plus « Inviter » : la tuile du détail et l'action d'en-tête gardent une place STABLE quel que soit le contenu, iOS les double (`CommunityDetailScreen.swift:554-561`), le web non. (2) Le geste d'adhésion d'un non-membre est une tuile de la rangée, à droite de « Membres », comme `joinAction` d'iOS ; sous la rangée ne restent que « Quitter » et la ligne d'avis. (3) Hors ligne, un écran d'UNE communauté ne dit que « Hors ligne » : le corps de la carte de la liste parle d'un geste (créer) que ces écrans n'offrent pas, et « Hors ligne. » sous un bouton déjà inerte le disait une seconde fois.
+
 ## D-61 · Le journal d'appels est un écran SEUL à `/calls`, pas l'onglet d'un hub ; il ne montre pas « Rappeler » tant que le web n'appelle pas ; la direction se lit par un glyphe ET un libellé — 2026-09-13 (#6362)
 
 > **Amendé par D-129 (2026-09-26)** : le web appelle ; le Clavier, la fiche d'un appel et « Rejoindre » sont servis.

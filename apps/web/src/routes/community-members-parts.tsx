@@ -218,24 +218,12 @@ export function MembersSkeleton({ language }: { readonly language: InterfaceLang
   );
 }
 
-export function MembersEmpty({ language, onInvite }: { readonly language: InterfaceLanguage; readonly onInvite?: (() => void) | undefined }) {
+export function MembersEmpty({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div data-community-members-empty className="grid justify-items-center gap-3 px-3.5 py-6 text-center">
       <p className="text-caption" style={{ color: INK_2 }}>
         {translateMembership(language, 'community.members.empty')}
       </p>
-      {onInvite === undefined ? null : (
-        <button
-          type="button"
-          onClick={onInvite}
-          data-community-members-empty-invite
-          className={`${PRESS_FEEDBACK} flex items-center gap-1.5 rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <Glyph name="userPlus" size={16} />
-          {translateMembership(language, 'community.invite.open')}
-        </button>
-      )}
     </div>
   );
 }

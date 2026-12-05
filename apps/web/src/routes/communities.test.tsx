@@ -173,14 +173,12 @@ describe('le détail', () => {
     expect(html).not.toContain('line-clamp-1');
   });
 
-  test('l’état vide des conversations offre, à qui l’administre, d’en ajouter une — une cible de 44 px', async () => {
-    await loadCommunityMembershipCatalog('fr');
-    const offered = renderToStaticMarkup(<CommunityConversationsEmpty language="fr" onAdd={noop} />);
-    expect(offered).toContain('data-community-conversations-add');
-    expect(offered).toContain('Ajouter une conversation');
-    expect(offered).toContain('min-height:44px');
-    expect(renderToStaticMarkup(<CommunityConversationsEmpty language="fr" />)).not.toContain('<button');
+  test('vide, la phrase seule : « Ajouter une conversation » vit dans la tuile du détail', () => {
+    const html = renderToStaticMarkup(<CommunityConversationsEmpty language="fr" />);
+    expect(html).toContain('Aucune conversation');
+    expect(html).not.toContain('<button');
   });
+
 
   test('le refus ne dit pas si la communauté existe, et ramène à la liste', () => {
     const html = renderToStaticMarkup(<CommunityRefused language="fr" />);

@@ -185,7 +185,7 @@ export default function CommunityMembersScreen() {
         <MembersSkeleton language={language} />
       )
     ) : rows.length === 0 ? (
-      <MembersEmpty language={language} onInvite={openInvite} />
+      <MembersEmpty language={language} />
     ) : (
       <div className="grid gap-5">
         {requests.length === 0 ? null : (

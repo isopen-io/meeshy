@@ -45,3 +45,11 @@ describe('le détail d’une communauté annonce ses bilans dans la pastille du 
     expect(host.querySelector('[data-community-detail-announce]')?.textContent).toBe('2 personnes ont rejoint la communauté.');
   });
 });
+
+describe('zéro doublon', () => {
+  test('conversations vides : « Ajouter une conversation » n’existe qu’en tuile', async () => {
+    const { host } = await openDetail();
+    expect(host.querySelectorAll('[data-community-add-conversation-open]').length).toBe(1);
+    expect(host.querySelector('[data-community-conversations-empty] button')).toBeNull();
+  });
+});

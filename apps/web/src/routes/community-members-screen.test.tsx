@@ -74,3 +74,11 @@ describe('l’écran Membres annonce chaque geste, puis se tait', () => {
     expect(announced(host)).toBe('');
   }, 10000);
 });
+
+describe('zéro doublon', () => {
+  test('liste vide : « Inviter » n’existe que dans l’en-tête', async () => {
+    const { host } = await open([]);
+    expect(host.querySelector('[data-community-members-invite]')).not.toBeNull();
+    expect(host.querySelector('[data-community-members-empty] button')).toBeNull();
+  });
+});

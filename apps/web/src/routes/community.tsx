@@ -66,8 +66,8 @@ import { href, navigate } from '@/routes/route-table';
  * **« Réglages »** (#6377) mène, au créateur seul, à `community-settings.tsx`.
  *
  * **« Ajouter une conversation »** (#21932) ouvre, à l'administrateur et au
- * créateur, la feuille `community-add-conversation.tsx` — par sa tuile et par
- * l'état vide de l'onglet Conversations, comme `AddChannelSheet` d'iOS. Son
+ * créateur, la feuille `community-add-conversation.tsx` — par sa tuile, à
+ * place stable (l'état vide ne la redouble pas, D-11), comme `AddChannelSheet` d'iOS. Son
  * bilan, comme celui d'une invitation, passe par la pastille du kit
  * (`LiveAnnouncement`), à l'encre d'erreur quand l'ajout est refusé.
  *
@@ -179,7 +179,7 @@ export default function CommunityScreen() {
         <CommunityRowsSkeleton />
       )
     ) : rows.length === 0 ? (
-      <CommunityConversationsEmpty language={language} {...(addConversation === null ? {} : { onAdd: addConversation })} />
+      <CommunityConversationsEmpty language={language} />
     ) : (
       <ul>
         {rows.map((conversation, index) => (

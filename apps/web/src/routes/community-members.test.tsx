@@ -120,13 +120,10 @@ describe('l’écran Membres', () => {
     expect(html).toContain('Administrateurs · 2');
   });
 
-  test('vide, l’écran offre d’inviter à qui le peut — une cible de 44 px ; sinon, la phrase seule', () => {
-    const offered = renderToStaticMarkup(<MembersEmpty language="fr" onInvite={noop} />);
-    expect(offered).toContain('data-community-members-empty-invite');
-    expect(offered).toContain('Inviter');
-    expect(offered).toContain('min-height:44px');
+  test('vide, la phrase seule : « Inviter » vit dans l’en-tête', () => {
     expect(renderToStaticMarkup(<MembersEmpty language="fr" />)).not.toContain('<button');
   });
+
 
   test('l’en-tête porte « Inviter » en action principale quand le lecteur peut inviter', () => {
     const offered = renderToStaticMarkup(<MembersInviteAction language="fr" onInvite={noop} />);
