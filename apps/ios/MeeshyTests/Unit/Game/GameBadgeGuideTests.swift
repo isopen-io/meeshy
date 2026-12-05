@@ -336,19 +336,19 @@ final class GameBadgeGuideTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy")
         let pages: [(String, String)] = [
-            ("Game/Wave2/GameLeagueViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: .league))"),
-            ("Game/Wave2/GameSeasonViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: .season))"),
-            ("Game/Wave2/GameShowcaseViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: .showcase))"),
-            ("Game/Wave2/GameAtlasViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: .atlas))"),
-            ("Game/Wave2/GamePrestigeViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: .prestige))"),
-            ("Game/Wave2/GameSettingsViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: .settings))"),
+            ("Game/Wave2/GameLeagueViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.league))"),
+            ("Game/Wave2/GameSeasonViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.season))"),
+            ("Game/Wave2/GameShowcaseViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.showcase))"),
+            ("Game/Wave2/GameAtlasViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.atlas))"),
+            ("Game/Wave2/GamePrestigeViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.prestige))"),
+            ("Game/Wave2/GameSettingsViews.swift", "GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.settings))"),
             ("Profile/Views/ProgressionHub.swift", "GameNavigationMap.rulesEntry(of: section)"),
         ]
         for (file, appel) in pages {
             let code = try String(contentsOf: app.appendingPathComponent("Features").appendingPathComponent(file), encoding: .utf8)
             XCTAssertTrue(code.contains(appel), "\(file) ne mène pas à sa place dans le carnet (« \(appel) » manque)")
         }
-        let hote = try String(contentsOf: app.appendingPathComponent("Game/Wave2/GameWave2Parts.swift"), encoding: .utf8)
+        let hote = try String(contentsOf: app.appendingPathComponent("Features/Game/Wave2/GameWave2Parts.swift"), encoding: .utf8)
         let contenu = try XCTUnwrap(hote.range(of: "content(model, game)")?.lowerBound)
         let porte = try XCTUnwrap(hote.range(of: "GameRulesDoor(")?.lowerBound, "l'hôte des pages dédiées ne monte pas « Comment ça marche »")
         XCTAssertLessThan(contenu, porte, "« Comment ça marche » vient APRÈS le contenu de la page")

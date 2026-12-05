@@ -11,7 +11,7 @@ import MeeshyUI
 struct GameShowcasePage: View {
     var body: some View {
         GamePageShell(title: GameText.showcaseTitle, identifier: "game.showcase.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.showcase)) { model, game in
                 GameShowcaseScreen(model: model, game: game)
             }
         }
