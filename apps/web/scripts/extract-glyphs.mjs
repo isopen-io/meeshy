@@ -1034,6 +1034,7 @@ emit({
  * | `forward` | `arrow-bend-up-right` |
  * | `sticker` | `sticker` |
  * | direction d'un appel (entrant / sortant) | `arrow-down-left` / `arrow-up-right` |
+ * | titre d'un talkie / d'une messagerie (#21693, iOS `antenna.radiowaves…` / `recordingtape`) | `broadcast` / `voicemail` |
  */
 const LENS_PREVIEW = [
   'video-camera',
@@ -1046,6 +1047,8 @@ const LENS_PREVIEW = [
   'arrow-down-left',
   'arrow-up-right',
   'sticker',
+  'broadcast',
+  'voicemail',
 ];
 
 emit({

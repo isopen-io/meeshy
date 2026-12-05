@@ -202,3 +202,12 @@ describe('MeeshyAudioPlayRing — un son qui ne se lit pas le dit sur le bouton 
     expect((container.querySelector('[data-kit-play-ring]') as HTMLElement).hasAttribute('data-phase')).toBe(false);
   });
 });
+
+describe('AudioWaveCounter — posé après le spectre, le compteur n’a plus de bulle à franchir (#21693)', () => {
+  const sheet = readFileSync(new URL('../../styles/kit-audio-play-ring.css', import.meta.url), 'utf8');
+
+  test('en ligne, le contour couleur de carte tombe : il cernerait le temps d’un halo sur la bulle', () => {
+    const inline = sheet.slice(sheet.indexOf('.kit-wave-counter--inline'));
+    expect(inline).toMatch(/^[^}]*-webkit-text-stroke:\s*0/);
+  });
+});
