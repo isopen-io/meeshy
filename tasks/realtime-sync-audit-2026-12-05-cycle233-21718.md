@@ -119,7 +119,7 @@ ne rendent pas la même hiérarchie. **Mesuré, douze paires dont les trois qui
 surprennent — `Document.prototype.hidden` et `Element.prototype.clientHeight`
 héritées, `HTMLElement.prototype.click` propre alors que
 `HTMLAnchorElement.prototype.click` ne l'est pas — : zéro écart.**
-`scripts/compare-prototype-ownership-oracles.ts` garde la mesure, parce que la
+`scripts/compare-prototype-ownership-oracles.mjs` garde la mesure, parce que la
 question se repose à chaque montée de happy-dom.
 
 ## Ce que ce lot NE couvre PAS, et pourquoi c'est volontaire
@@ -138,10 +138,13 @@ pollution de prototype n'y traverse pas. Le jour où un de ces projets passe à
   le cliquet les accepte, puisqu'ils sont corrects. Une migration serait de la
   cohérence, pas une réparation — et un diff de 79 fichiers de témoins achète
   peu pour ce qu'il coûte à relire.
-- **Les globals qui ne sont pas des prototypes** (`window.matchMedia`,
-  `URL.createObjectURL`, `document.hidden` sur l'instance) fuient par le même
-  mécanisme et ne sont gardés par rien. Le cliquet les voit passer sans rien
-  dire : c'est la prochaine forme, et elle mérite son issue.
+- **Les globals qui ne sont pas des prototypes fuient par le même mécanisme et
+  ne sont gardés par rien** — mesuré avant de le dire : **375 sites dans 150
+  fichiers**, dont `window.matchMedia` (69), `globalThis.fetch` (40) et les deux
+  jumeaux d'images `requestAnimationFrame` / `cancelAnimationFrame` (28), cette
+  dernière famille étant EXACTEMENT celle des 199 rouges d'#21658. La population
+  étant six fois plus grande que celle des prototypes, l'instrument n'est pas
+  l'interdiction mais un cliquet à compte décroissant. **#21721**.
 - **#21625 point 2**, **#21683** (les 82 comparaisons de cible sans tolérance) et
   le suivi du verdict planifié comme base de comparaison — hérités du cycle 232,
   intacts.
