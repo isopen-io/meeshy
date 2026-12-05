@@ -229,6 +229,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
             guard let self else { return }
             self.permission = state
             guard state.isUsable, self.openingIsCurrent(ouverture) else { return }
+            CameraCaptureLocation.shared.follow()
             self.setupSession(filming: filming)
         }
     }
@@ -690,6 +691,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
         liveFeed.flush()
         switchCover = nil
         stopWatchingSubjectArea()
+        CameraCaptureLocation.shared.stopFollowing()
         sessionQueue.setRunning(false, session)
         handBackRecordingSession()
     }

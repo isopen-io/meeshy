@@ -77,12 +77,15 @@ nonisolated enum CameraPhotoTuning {
     /// équilibrée et la définition que la sortie ET le format actif admettent.
     /// `capturePhoto` lève une exception Objective-C sur tout autre couple, et la
     /// sortie ne suit pas un format changé hors de la session (un appel sur le même
-    /// objectif) : elle garde sa valeur, qui n'est plus servie.
+    /// objectif) : elle garde sa valeur, qui n'est plus servie. `metadata` s'écrit
+    /// dans le fichier de la prise : le GPS qu'`AVCapturePhotoOutput` n'écrit jamais (OPUS-13).
     static func settings(flash: AVCaptureDevice.FlashMode,
                          supportedFlashModes: [AVCaptureDevice.FlashMode],
                          outputMaxPhotoDimensions: CameraPhotoDimensions,
-                         formatMaxPhotoDimensions: [CameraPhotoDimensions]) -> AVCapturePhotoSettings {
+                         formatMaxPhotoDimensions: [CameraPhotoDimensions],
+                         metadata: [String: Any] = [:]) -> AVCapturePhotoSettings {
         let reglages = AVCapturePhotoSettings()
+        reglages.metadata.merge(metadata) { _, posee in posee }
         reglages.flashMode = supportedFlashModes.contains(flash) ? flash : .off
         reglages.photoQualityPrioritization = qualityPrioritization
         if let definition = requestable(output: outputMaxPhotoDimensions, format: formatMaxPhotoDimensions) {
