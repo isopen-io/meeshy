@@ -594,10 +594,6 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
               })}
             />
           }
-          reply={{
-            label: translate(language, 'comments.placeholder'),
-            onReply: props.onComment === undefined ? undefined : () => props.onComment?.(model.id),
-          }}
         />
       </div>
     </article>
