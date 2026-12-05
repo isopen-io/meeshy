@@ -159,9 +159,10 @@ final class ComposerCaptureEditTests: XCTestCase {
         let edition = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureSession+Edit.swift")
         XCTAssertTrue(edition.contains("ComposerLookVideoExporter.export(url, look: regard, framing: cadrage"),
                       "la vidéo de la scène part avec son look et son cadrage")
-        XCTAssertTrue(edition.contains("ComposerLookPainter.renderPhoto(photo, look: regard, framing: cadrage"),
-                      "la photo aussi, par le peintre unique")
-        XCTAssertTrue(edition.contains("ComposerPhotoEncoding.encode(rendu, like: prise)"),
+        XCTAssertTrue(edition.contains("ComposerPhotoRender.painted(photo, take: prise, look: regard, framing: cadrage"),
+                      "la photo aussi, par le peintre unique, HDR compris (OPUS-17)")
+        let rendu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerPhotoHDR.swift")
+        XCTAssertTrue(rendu.contains("ComposerPhotoEncoding.encode(rendu.image, like: data)"),
                       "encodée avec les métadonnées de la prise")
     }
 

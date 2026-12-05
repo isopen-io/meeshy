@@ -44,6 +44,16 @@ export function redisReconnectDelay(times: number): number {
   return Math.min(Math.max(times, 1) * REDIS_RECONNECT_STEP_MS, REDIS_RECONNECT_CAP_MS);
 }
 
+const REDIS_CONNECTION_ERROR_CODES = ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH'];
+
+/**
+ * Une erreur que la reconnexion de `redisReconnectDelay` traite déjà (#21442, #21503) : la journaliser à chaque
+ * tentative noierait les journaux pendant toute la coupure.
+ */
+export function isRedisConnectionError(error: Error): boolean {
+  return REDIS_CONNECTION_ERROR_CODES.some((code) => error.message.includes(code));
+}
+
 export class RedisCacheStore implements CacheStore {
   private redis: Redis | null = null;
   private memoryCache: Map<string, MemoryCacheEntry> = new Map();
@@ -82,8 +92,7 @@ export class RedisCacheStore implements CacheStore {
       });
 
       this.redis.on('error', (error) => {
-        const suppressedErrors = ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH'];
-        if (!suppressedErrors.some(code => error.message.includes(code))) {
+        if (!isRedisConnectionError(error)) {
           logger.warn('Redis error', { error: error.message });
         }
       });
