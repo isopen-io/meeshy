@@ -52,7 +52,7 @@ const cases: readonly Case[] = [
   { name: 'Enregistrements', from: '/me/bookmarks', fallback: '/me', label: 'Retour au profil', render: () => <BookmarksHeader /> },
   { name: 'détail d’une publication', from: '/post/p1', fallback: '/feed', label: 'Retour', render: () => <PostDetailHeader /> },
   { name: 'hashtag', from: '/hashtag/voyage', fallback: '/feed', label: 'Retour', render: () => <HashtagHeader tag="voyage" /> },
-  { name: 'humeur', from: '/status/new', fallback: '/', label: translate('fr', 'pending.back'), render: () => <StatusComposeHeader language="fr" /> },
+  { name: 'humeur', from: '/status/new', fallback: '/chats', label: translate('fr', 'pending.back'), render: () => <StatusComposeHeader language="fr" /> },
 ];
 
 async function tapBack(entry: Case) {

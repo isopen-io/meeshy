@@ -13,6 +13,8 @@ import { moodComposeText } from '@/lib/i18n-mood-compose-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { navigate } from '@/lib/router';
+import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { useMentionSource } from '@/lib/view/mention-source';
 import { moodPublishStep } from '@/lib/view/mood-bare-publish';
 import { useMentionField } from '@/lib/view/use-mention-field';
@@ -78,16 +80,13 @@ export function StatusComposeHeader({ language }: { readonly language: Interface
     <header className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-2">
       <Link
         to="list"
-        /* `pending.back` — PAS une clé à moi : « Revenir aux conversations »
-           dit exactement ce que ce lien fait (`to="list"`), et c'est déjà celle
-           que `StoriesHeader` emploie pour le même retour. Une clé de plus
-           n'aurait ajouté que du poids au catalogue et une seconde vérité à
-           traduire dans sept langues. */
+        replace
+        onClick={returnToOrigin}
         aria-label={translate(language, 'pending.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ outlineColor: 'var(--color-ios-brand)' }}
+        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <span aria-hidden="true" className="text-lg leading-none">‹</span>
+        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
       </Link>
       <h1 className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(language, 'status.compose.title')}
@@ -319,7 +318,8 @@ export default function StatusComposeScreen() {
     });
     setEnVol(false);
     if (out.status === 'saved') {
-      navigate(href('list'), true);
+      if (reelsExitOf(currentHistory()) === 'back') window.history.back();
+      else navigate(href('list'), true);
       return;
     }
     if (out.status === 'refused') setRefus(true);

@@ -167,7 +167,7 @@ const en = {
   'feed.post.original.open': 'Original post by {author}',
   /* LES PUBLICATIONS ENREGISTRÉES (#7286) — l'écran `/me/bookmarks` et sa rangée de Réglages › Outils. */
   'bookmarks.title': 'Saved',
-  'bookmarks.back': 'Back to settings',
+  'bookmarks.back': 'Back to profile',
   'bookmarks.loading': 'Loading your saved posts',
   'bookmarks.empty.title': 'No saved posts yet',
   'bookmarks.empty.subtitle': 'Tap the bookmark under a post to keep it here and read it again whenever you like.',

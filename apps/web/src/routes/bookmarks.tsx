@@ -29,6 +29,7 @@ import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { Link } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
@@ -86,7 +87,9 @@ export function BookmarksHeader() {
   return (
     <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: HEADER_HEIGHT }}>
       <Link
-        to="settings"
+        to="profile"
+        replace
+        onClick={returnToOrigin}
         aria-label={translate(language, 'bookmarks.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}

@@ -18,6 +18,7 @@ import { useParams, useRoute, useSearch } from '@/lib/router';
 import { COMMENTS_ANCHOR, revealComments, useCommentsReveal } from '@/lib/view/comments-anchor';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { usePublicationRoom } from '@/lib/view/use-publication-room';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { detailImpressionSourceOf, dwellContentTypeOf, useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
@@ -70,7 +71,9 @@ export function PostDetailHeader() {
     <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
       <Link
         to="feed"
-        aria-label={translate(currentInterfaceLanguage(), 'feed.backToFeed')}
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(currentInterfaceLanguage(), 'reels.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >

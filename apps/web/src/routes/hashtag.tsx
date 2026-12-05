@@ -11,6 +11,7 @@ import { hashtagInfiniteOptions, normalizeHashtag, type HashtagPage } from '@/li
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -75,19 +76,7 @@ export default function HashtagScreen() {
 
   return (
     <div data-hashtag={canonical} className="flex h-dvh flex-col overflow-hidden pt-safe">
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
-        <Link
-          to="feed"
-          aria-label={translate(currentInterfaceLanguage(), 'feed.backToFeed')}
-          className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
-        </Link>
-        <h1 className="truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-          #{canonical}
-        </h1>
-      </header>
+      <HashtagHeader tag={canonical} />
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
@@ -152,5 +141,25 @@ export default function HashtagScreen() {
       </main>
       {repostConfirm}
     </div>
+  );
+}
+
+export function HashtagHeader({ tag }: { readonly tag: string }) {
+  return (
+    <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
+      <Link
+        to="feed"
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(currentInterfaceLanguage(), 'reels.back')}
+        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+      </Link>
+      <h1 className="truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+        #{tag}
+      </h1>
+    </header>
   );
 }
