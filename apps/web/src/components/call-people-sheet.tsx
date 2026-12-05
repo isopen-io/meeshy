@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import '@/styles/kit-motion.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -162,7 +163,7 @@ function PeopleList({ id, closeGlyph, language, members, onClose, Button, render
                         invite(person);
                         panel.current?.querySelector<HTMLElement>('[data-call-people-search]')?.focus();
                       }}
-                      className="min-h-11 shrink-0 rounded-full px-4 text-mini font-semibold transition-transform active:scale-95 motion-reduce:transition-none"
+                      className="min-h-11 shrink-0 rounded-full px-4 text-mini font-semibold call-button-press"
                       style={{ background: 'var(--color-on-media)', color: 'var(--ios-indigo-950)' }}
                       data-call-invite={friend.id}
                     >

@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import '@/styles/kit-motion.css';
 import { useEffect, useId, useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, type WheelEvent } from 'react';
 
@@ -433,7 +434,7 @@ type BarProps = {
   readonly rider?: RefObject<HTMLElement | null>;
 };
 
-const SIDE_SHAPE = 'grid size-12 place-items-center rounded-full transition-transform active:scale-95 motion-reduce:transition-none';
+const SIDE_SHAPE = 'grid size-12 place-items-center rounded-full call-button-press';
 
 const SIDE = `${SIDE_SHAPE} text-on-media`;
 
