@@ -19,7 +19,7 @@ const enCallsErase = {
   'calls.participants.a11y': 'with {names}',
   'callJoin.detail.participants': 'Participants',
   'callJoin.detail.reactions': 'Reactions',
-  'calls.filter.videoOnly': 'Video calls only',
+  'calls.filter.video': 'Video',
 } as const;
 
 export default enCallsErase;

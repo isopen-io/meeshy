@@ -1,3 +1,4 @@
+import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 import { slotFlipKeyframes, type SlotBox } from './call-group-motion';
@@ -31,6 +32,6 @@ export function playSlots(root: HTMLElement, from: SlotBoxes): void {
     slot.getAnimations?.().forEach((running) => running.cancel());
     const before = from.get(slot.getAttribute(SLOT) ?? '');
     const frames = before === undefined || typeof slot.animate !== 'function' ? null : slotFlipKeyframes({ first: before, last: boxOf(slot), reducedMotion });
-    if (frames !== null) slot.animate([...frames], { duration: reducedMotion ? STOW_REDUCED_MS : MORPH_MS, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
+    if (frames !== null) slot.animate([...frames], { duration: reducedMotion ? STOW_REDUCED_MS : MORPH_MS, easing: meeshyMotionRecipe('rise', reducedMotion).easing });
   }
 }
