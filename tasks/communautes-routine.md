@@ -40,6 +40,17 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (web) | voir réveil du 2026-12-04 13:36 | #21454 | voir réveil du 2026-12-04 13:36 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (Android) | voir réveil du 2026-12-04 21:37 | #21456, #20751 | voir réveil du 2026-12-04 21:37 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (iOS) | voir réveil du 2026-12-04 19:37 | #21455 | voir réveil du 2026-12-04 19:37 |
+| 2026-12-05 | Les j'aime, commentaires et traductions d'une publication publique de communauté arrivent en direct à ses membres (passerelle) | voir réveil du 2026-12-05 01:37 | #21487 | voir réveil du 2026-12-05 01:37 |
+
+## 2026-12-05 — réveil 01:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#21508 et #21565 fusionnées le 2026-12-04 vers 23:55 UTC), aucune branche vivante sur les chemins visés.
+- Lot : #21487, passerelle seule. `withPublicCommunityReaders` (`socialEmissionCore.ts`) relit la communauté d'une publication PUBLIC quand la diffusion n'en tient que l'identifiant (`communityIdOfPost`, `services/posts/communityVisibility.ts`, une lecture par clé primaire, après la réponse HTTP). Les j'aime, retraits, commentaires (ajout, édition, suppression), traductions de texte et de commentaire, médias de commentaire et légendes atteignent donc les membres actifs et le créateur, comme `post:created` depuis #20683. Aucun appelant ne change ; un ancien client reçoit des événements qu'il savait déjà lire.
+- Fermé : communauté désactivée, post introuvable, identifiant malformé ou panne ⇒ les amis seuls ; ancien membre et compte bloqué exclus (filtre de blocage inchangé).
+- Témoins : `communityScopedEmissions.test.ts` (+15 ; 7 rouges prouvés avant le code). Double de `SocialEventsHandler.test.ts` : le module mocké garde ses vraies exportations (`jest.requireActual`).
+- Revue adversariale non lancée : aucune garde d'accès ne change, l'audience ne s'élargit que pour une publication PUBLIC, lisible par tous.
+- Gates locales (arbre à jour de `dev` `57e85e2b4`) : `tsc --noEmit` 0 ; jest `src/socketio`, `src/__tests__/unit/socketio`, `src/services/posts`, routes des publications, `src/__tests__/unit/services` : 1 379 suites vertes sur 1 380, le seul rouge est `UploadProcessor.heif-conversion` (binaire `heif-convert` absent du conteneur, rouge connu du CLAUDE.md racine) ; cliquet `tsc-never-loaded`, `security`, `route-manifest` : 52/52.
+- Prochain lot recommandé : #21510 (iOS, carte optimiste dans l'onglet) ou #20750 (Android, direct dans l'onglet).
 
 ## 2026-11-07 — lot 1
 

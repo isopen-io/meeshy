@@ -289,56 +289,6 @@ struct ComposerCaptureBottomRow: View {
     }
 }
 
-/// **La phrase du geste, centrée sur la scène** (A8, #17109 : « Touchez deux
-/// fois pour une photo · maintenez pour filmer »). Elle se tait pendant la
-/// prise et la retouche, sous un cadre, dont le bas porte sa propre écriture
-/// (#9557), bande ouverte, dont les noms des cases prennent sa place (#18639), et dès
-/// qu'une prise a été faite (#16482). Elle ne prend aucun doigt : la scène
-/// sous elle vise et photographie.
-struct ComposerCaptureGestureHint: View {
-    @ObservedObject var session: ComposerCaptureSession
-
-    /// La phrase du geste a servi : une prise a été faite (#16482).
-    @AppStorage(ComposerShutterFeedback.hintSeenKey) private var hintSeen = false
-
-    private var recording: Bool { session.stage == .recording }
-
-    private var showsHint: Bool {
-        ComposerShutterFeedback.showsHint(
-            base: !recording && !session.phase.isEditing && session.look.frame == ComposerPhotoFrame.none
-                && session.openFamily == nil,
-            hasTakenAPhoto: hintSeen)
-    }
-
-    private var showsLock: Bool {
-        let capture = session.barCapture
-        return ComposerCaptureHold.showsLock(stage: session.stage, holding: capture.holding, locked: capture.locked)
-    }
-
-    var body: some View {
-        ZStack {
-            if showsHint {
-                Text(showsLock ? ComposerSceneCameraCopy.lockHint
-                               : ComposerSceneCameraCopy.hint(mode: session.mode ?? .photo, stage: session.stage))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .transition(.opacity)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.2), value: showsHint)
-        .adaptiveOnChange(of: session.camera.shutterPresses) { _, _ in hintSeen = true }
-        .adaptiveOnChange(of: recording) { _, enregistre in if enregistre { hintSeen = true } }
-    }
-}
-
 /// **« Annuler », à la place de « Terminé », pendant le recadrage** (#18654) :
 /// il rend le format et le cadrage d'avant l'outil et le range. Fermer l'outil les garde.
 struct ComposerCropCancelButton: View {

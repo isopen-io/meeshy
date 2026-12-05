@@ -19,6 +19,8 @@ struct HeaderActionButton: View {
     let label: String
     var value: String? = nil
     var badgeCount: Int = 0
+    /// La flamme du jeu entre amis, sans chiffre, au coin bas de fin (#21604).
+    var showsPlay: Bool = false
     let chrome: Chrome
     let action: () -> Void
 
@@ -39,11 +41,14 @@ struct HeaderActionButton: View {
             glyphTint: MeeshyColors.indigo500,
             action: action
         )
-        if badgeCount > 0 {
-            button.glassBadge { badge }
-        } else {
-            button
+        Group {
+            if badgeCount > 0 {
+                button.glassBadge { badge }
+            } else {
+                button
+            }
         }
+        .overlay(alignment: .bottomTrailing) { play }
     }
 
     private var plain: some View {
@@ -56,6 +61,7 @@ struct HeaderActionButton: View {
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: Self.plainSide, height: Self.plainSide)
                 .overlay(alignment: .topTrailing) { badge }
+                .overlay(alignment: .bottomTrailing) { play }
                 .contentShape(Rectangle())
                 .meeshyTapTarget()
                 .padding(-MeeshyTapTarget.inset(forVisualSide: Self.plainSide))
@@ -72,18 +78,33 @@ struct HeaderActionButton: View {
                 .accessibilityHidden(true)
         }
     }
+
+    @ViewBuilder
+    private var play: some View {
+        if showsPlay {
+            MeeshyBadge(.glyph, leading: .systemImage("flame.fill"), surface: .solid, kind: .warn, size: .s18)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
+    }
 }
 
 // MARK: - Le bouton Amis
 
 /// Le bouton AMIS des en-têtes Chats et Feed (#21316) : il ouvre la vue Amis et porte la pastille
 /// des demandes reçues en attente — celle que portait le barreau « Découvrir » du menu flottant.
+///
+/// Il porte aussi le jeu entre amis (#21604, `FriendsAttention`) : l'invitation en duo qui attend ma réponse entre
+/// dans le chiffre, le duo en cours dont ma part reste à faire pose une flamme sans chiffre. Le duo se lit dans le
+/// cache du bloc `game` (`MenuActsRingStore`), sans requête ; « Jeu masqué » le retire.
 struct FriendsHeaderButton: View {
     static let accessibilityIdentifier = "header.friends"
     static let systemImage = "person.2.fill"
 
     let chrome: HeaderActionButton.Chrome
     @ObservedObject private var friendship: FriendshipCache
+    @ObservedObject private var gamePrefs: GameDevicePrefsStore = .current()
+    @StateObject private var game = MenuActsRingStore()
     @Environment(\.routerCommands) private var router
 
     init(chrome: HeaderActionButton.Chrome, friendship: FriendshipCache = .shared) {
@@ -92,16 +113,43 @@ struct FriendsHeaderButton: View {
     }
 
     var body: some View {
-        let pending = friendship.pendingReceivedCount
+        let attention = FriendsAttention.of(
+            pendingRequests: friendship.pendingReceivedCount,
+            duo: game.duo,
+            gameHidden: gamePrefs.prefs.hidden
+        )
         HeaderActionButton(
             systemImage: Self.systemImage,
             label: String(localized: "friends.header.open", defaultValue: "Amis", bundle: .main),
-            value: Self.pendingAccessibilityValue(pending),
-            badgeCount: pending,
+            value: Self.accessibilityValue(attention),
+            badgeCount: attention.count,
+            showsPlay: attention.play,
             chrome: chrome,
             action: { router.push(.peopleDiscovery()) }
         )
         .accessibilityIdentifier(Self.accessibilityIdentifier)
+        .task(id: gamePrefs.prefs.hidden) { @MainActor in
+            await game.activate(hidden: gamePrefs.prefs.hidden)
+        }
+    }
+
+    /// Ce que VoiceOver lit après « Amis » : les demandes, puis l'invitation en duo, puis le duo en cours.
+    static func accessibilityValue(_ attention: FriendsAttention) -> String? {
+        let parts: [String?] = [
+            pendingAccessibilityValue(attention.requests),
+            attention.duoInvitation ? duoInvitationAccessibilityValue : nil,
+            attention.play ? duoPlayAccessibilityValue : nil,
+        ]
+        let said = parts.compactMap { $0 }
+        return said.isEmpty ? nil : said.joined(separator: ", ")
+    }
+
+    static var duoInvitationAccessibilityValue: String {
+        String(localized: "friends.header.duo.invited.a11y", defaultValue: "une invitation en duo", bundle: .main)
+    }
+
+    static var duoPlayAccessibilityValue: String {
+        String(localized: "friends.header.duo.play.a11y", defaultValue: "ton duo t’attend", bundle: .main)
     }
 
     /// Ce que VoiceOver lit après « Amis » : rien sans demande, le compte sinon (pluriel au catalogue).

@@ -72,6 +72,7 @@ final class CallAvailabilityDisplayTests: XCTestCase {
         XCTAssertFalse(CallAvailabilityDisplay.offersEvening(now: instant("2026-12-04T07:00:00.000Z"), timeZone: paris))
     }
 
+    @MainActor
     func test_ownLine_and_readerLine_carryTheClock() {
         let until = instant("2026-12-04T17:30:00.000Z")
         let now = instant("2026-12-04T16:30:00.000Z")
@@ -79,6 +80,7 @@ final class CallAvailabilityDisplayTests: XCTestCase {
         XCTAssertTrue(CallAvailabilityWording.ownLine(until: until, now: now, locale: french, timeZone: paris).contains("18:30"))
     }
 
+    @MainActor
     func test_pillLabel_namesThePerson_orNoOne_neverAnId() {
         XCTAssertTrue(CallAvailabilityWording.pillLabel(name: "Awa").contains("Awa"))
         XCTAssertFalse(CallAvailabilityWording.pillLabel(name: nil).isEmpty)

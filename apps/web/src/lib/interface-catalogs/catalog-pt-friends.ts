@@ -7,6 +7,8 @@ const ptFriends = {
   'friends.title': 'Amigos',
   'friends.door.requests.one': 'Amigos, {count} pedido recebido',
   'friends.door.requests.other': 'Amigos, {count} pedidos recebidos',
+  'friends.door.duo.invited': ', um convite para duo',
+  'friends.door.duo.play': ', o teu duo espera por ti',
   'list.header.map': 'Mapa dos amigos',
   'friends.back': 'Voltar aos amigos',
   'friends.section.toAnswer': 'Para responder',

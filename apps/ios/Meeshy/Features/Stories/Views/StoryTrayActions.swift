@@ -144,19 +144,28 @@ struct StoryCameraFirstCover: ViewModifier {
     /// La prise brute, tenue le temps que le viseur se retire : la graine (fichier
     /// d'origine + bitmap réduit) se fabrique après, hors du geste.
     @State private var take: CameraResult?
+    /// La prise gardée dans le brouillon par une retouche que l'app tuée n'a pas
+    /// finie (OPUS-16) : le relancement la rouvre en retouche, sous ce même cover.
+    @State private var resumed: ComposerPendingTake?
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: $cameraFirst, onDismiss: handOver) {
-                ComposerViewfinder(initialMode: .photo,
-                                   recordingBudget: ComposerCaptureRecordingBudget.maxDuration(for: .story)) { prise in
-                    take = prise
+                if let reprise = resumed {
+                    ComposerPendingTakeCover(take: reprise) { prise in take = prise }
+                } else {
+                    ComposerViewfinder(initialMode: .photo,
+                                       recordingBudget: ComposerCaptureRecordingBudget.maxDuration(for: .story)) { prise in
+                        take = prise
+                    }
                 }
             }
+            .task { resumePendingTake() }
             .onReceive(NotificationCenter.default.publisher(for: .openStoryCamera)) { _ in
                 guard StoryCameraFirstRule.opens(composerShown: composerShown, cameraShown: cameraFirst) else { return }
                 take = nil
                 takeSeed = nil
+                resumed = nil
                 cameraFirst = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .openStoryComposerSeeded)) { notification in
@@ -166,8 +175,19 @@ struct StoryCameraFirstCover: ViewModifier {
             }
     }
 
+    /// Au relancement, une prise restée en retouche (OPUS-16) se rouvre ; rien sans compte.
+    private func resumePendingTake() {
+        guard StoryCameraFirstRule.opens(composerShown: composerShown, cameraShown: cameraFirst),
+              let compte = ComposerPendingTakeWatch.currentAccount(),
+              let reprise = ComposerPendingTakeStore.shared.restore(account: compte) else { return }
+        take = nil
+        resumed = reprise
+        cameraFirst = true
+    }
+
     /// Le viseur s'est retiré : une prise ouvre le composer semé, rien n'ouvre rien.
     private func handOver() {
+        resumed = nil
         guard let prise = take else { return }
         take = nil
         seedComposer(with: prise)

@@ -1,0 +1,294 @@
+package me.meeshy.app.game.banner
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import me.meeshy.app.game.gameString
+import me.meeshy.sdk.model.game.GamePlayerBanner
+import me.meeshy.sdk.model.game.GamePlayerBanner.Piece
+import me.meeshy.sdk.model.game.GamePlayerBannerCopy
+import me.meeshy.sdk.model.game.GamePlayerBannerLayout
+import me.meeshy.sdk.model.game.GamePlayerBannerTexts
+import me.meeshy.sdk.model.game.GameText
+import me.meeshy.ui.component.game.ChestView
+import me.meeshy.ui.component.game.FlameView
+import me.meeshy.ui.component.game.LeagueGemView
+import me.meeshy.ui.component.game.LevelRing
+import me.meeshy.ui.component.game.LevelTierPalette
+import me.meeshy.ui.component.game.MeeshCoin
+import me.meeshy.ui.component.game.RankBlason
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshyTheme
+
+/** L'étiquette du bandeau, et celle de chaque pièce : `game.player_banner.<pièce>` (iOS `accessibilityIdentifier`). */
+const val PLAYER_BANNER_TAG: String = "game.player_banner"
+
+fun playerBannerPieceTag(piece: Piece): String = "$PLAYER_BANNER_TAG.${piece.name.lowercase()}"
+
+/** La hauteur minimale du bandeau (iOS `PlayerBannerView.minimumHeight`, #11125). */
+private val MINIMUM_HEIGHT: Dp = 48.dp
+
+/** La cible d'une pièce hors du milieu, et celle, demi-hauteur, des deux lignes du milieu (iOS `cornerTarget`). */
+private val PIECE_TARGET: Dp = 44.dp
+private val CORNER_TARGET: Dp = 24.dp
+
+/** Au-delà de cette taille de police, les pièces passent à la ligne (iOS : Dynamic Type au-delà de XXL). */
+internal const val STACKED_FONT_SCALE: Float = 1.3f
+
+/**
+ * **Le bandeau du joueur** (#18230, #21581) — MIROIR de `PlayerBannerView` iOS
+ * (`packages/MeeshySDK/Sources/MeeshyUI/Game/PlayerBannerView.swift`). Il DESSINE ce que [GamePlayerBannerLayout]
+ * dispose et dit ce que [GamePlayerBannerCopy] formule ; il ne lit aucun cache et ne navigue nulle part : chaque pièce
+ * est son propre bouton, qui rend la main à l'hôte ([onSelect]), avec sa phrase TalkBack.
+ *
+ * Une rangée de 48 dp au moins : le rang et sa jauge de Gloire en tête, l'anneau, la jauge des étincelles, puis le
+ * milieu sur deux lignes. En grande police, rien ne descend sous 44 dp : les pièces passent à la ligne.
+ */
+@Composable
+fun GamePlayerBannerBar(banner: GamePlayerBanner, onSelect: (Piece) -> Unit, modifier: Modifier = Modifier) {
+    val tokens = MeeshyTheme.tokens
+    val texts = remember(banner) { GamePlayerBannerCopy.texts(banner) }
+    val layout = remember(banner) { GamePlayerBannerLayout.of(banner) }
+    val stacked = LocalDensity.current.fontScale > STACKED_FONT_SCALE
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = MINIMUM_HEIGHT)
+            .background(tokens.backgroundSecondary)
+            .padding(horizontal = 12.dp, vertical = if (stacked) 6.dp else 2.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val scope = BannerScope(banner, texts, tokens.textPrimary, tokens.textMuted, onSelect)
+        if (stacked) scope.Stacked(layout) else scope.Compact(layout)
+    }
+}
+
+/** Ce que chaque morceau du bandeau partage : le modèle, ses phrases, l'encre, et la main de l'hôte. */
+private class BannerScope(
+    val banner: GamePlayerBanner,
+    val texts: GamePlayerBannerTexts,
+    val ink: Color,
+    val muted: Color,
+    val onSelect: (Piece) -> Unit,
+)
+
+@Composable
+private fun BannerScope.Compact(layout: GamePlayerBannerLayout) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        banner.rank?.let { rank ->
+            Select(Piece.Rank, Modifier.widthIn(min = 56.dp).weight(1f)) { GloryGauge(rank) }
+        }
+        if (layout.level) Select(Piece.Level) { Ring(side = 40.dp) }
+        if (layout.sparks) {
+            Select(Piece.Sparks, Modifier.widthIn(min = 56.dp).weight(1f)) { Sparks(layout.sparksAsGauge) }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        Middle(layout)
+    }
+}
+
+@Composable
+private fun BannerScope.Middle(layout: GamePlayerBannerLayout) {
+    if (layout.middleTop.isEmpty() && layout.middleBottom.isEmpty()) return
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            layout.middleTop.forEach { Select(it, target = CORNER_TARGET) { Emblem(it, side = 18.dp) } }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            layout.middleBottom.forEach { Select(it, target = CORNER_TARGET) { Emblem(it, side = 18.dp) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BannerScope.Stacked(layout: GamePlayerBannerLayout) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        banner.rank?.let { rank -> Select(Piece.Rank, Modifier.fillMaxWidth()) { GloryGauge(rank) } }
+        if (layout.level || layout.sparks) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (layout.level) Select(Piece.Level) { Ring(side = 52.dp) }
+                if (layout.sparks) Select(Piece.Sparks, Modifier.weight(1f)) { Sparks(layout.sparksAsGauge) }
+            }
+        }
+        if (layout.flowing.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                layout.flowing.forEach { Select(it) { Emblem(it, side = 22.dp) } }
+            }
+        }
+    }
+}
+
+/** UNE pièce, UN bouton (#10846) : sa phrase TalkBack remplace ses dessins, et le toucher rend la main à l'hôte. */
+@Composable
+private fun BannerScope.Select(
+    piece: Piece,
+    modifier: Modifier = Modifier,
+    target: Dp = PIECE_TARGET,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val label = texts.pieceLabels[piece]?.let { gameString(it) }.orEmpty()
+    Row(
+        modifier
+            .heightIn(min = target)
+            .widthIn(min = target)
+            .clickable(role = Role.Button) { onSelect(piece) }
+            .clearAndSetSemantics {
+                testTag = playerBannerPieceTag(piece)
+                contentDescription = label
+                role = Role.Button
+                onClick { onSelect(piece); true }
+            },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** Le blason et le nom du rang, sa jauge de Gloire, et ce qui manque au rang suivant. */
+@Composable
+private fun BannerScope.GloryGauge(rank: GamePlayerBanner.Rank) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            RankBlason(rank = rank.rank, division5 = rank.division, mythic = rank.mythic, figures = null, modifier = Modifier.height(18.dp))
+            texts.rank?.let { Label(it, bold = true) }
+        }
+        Gauge(rank.boundedProgress, MeeshyPalette.Indigo500)
+        texts.gloryMissing?.let { Detail(it) }
+    }
+}
+
+@Composable
+private fun BannerScope.Ring(side: Dp) {
+    LevelRing(
+        level = banner.level,
+        progress = banner.boundedProgress.toFloat(),
+        tier = banner.tier,
+        modifier = Modifier.height(side),
+        prestige = banner.prestige,
+        trackColor = ink.copy(alpha = 0.12f),
+        inkColor = ink,
+    )
+}
+
+/** Les étincelles : leur jauge vers le niveau suivant, ou leur seul total au niveau 1 (#9536). */
+@Composable
+private fun BannerScope.Sparks(asGauge: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Label(texts.points, bold = true)
+        if (asGauge) {
+            Gauge(banner.boundedProgress, LevelTierPalette.color(banner.tier.ordinal + 1))
+            texts.missing?.let { Detail(it) }
+        }
+    }
+}
+
+/** Le dessin d'une pièce, et son chiffre quand elle en a un. */
+@Composable
+private fun BannerScope.Emblem(piece: Piece, side: Dp) {
+    val iconModifier = Modifier.size(side)
+    when (piece) {
+        Piece.Flame -> banner.flame?.let { FlameView(form = it.form, modifier = iconModifier, flickers = false) }
+        Piece.Meesh, Piece.Treasury -> MeeshCoin(modifier = iconModifier)
+        Piece.League -> banner.league?.let { LeagueGemView(league = it.league, modifier = iconModifier) }
+        Piece.Mission -> banner.dailyMission?.let { ActDots(it.done, it.total, ink, if (side > 18.dp) 9.dp else 7.dp) }
+        Piece.Offering -> ChestView(openProgress = 0f, modifier = Modifier.width(side + 4.dp).height(side))
+        Piece.Trophies -> Icon(MeeshyIcons.Trophy, contentDescription = null, tint = ink, modifier = iconModifier)
+        Piece.Season, Piece.Rank, Piece.Level, Piece.Sparks -> Unit
+    }
+    figure(piece)?.let { Label(it, bold = true) }
+}
+
+private fun BannerScope.figure(piece: Piece): GameText? = when (piece) {
+    Piece.Flame -> texts.flameDays
+    Piece.Meesh -> texts.meeshes
+    Piece.League -> texts.place
+    Piece.Trophies -> texts.trophies
+    Piece.Season -> texts.season
+    else -> null
+}
+
+/** Le Rêve du jour en points : un point plein par acte fait (iOS `ActDots`). */
+@Composable
+private fun ActDots(done: Int, total: Int, ink: Color, side: Dp) {
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat(total.coerceIn(0, 5)) { index ->
+            Canvas(Modifier.size(side)) {
+                val radius = size.minDimension / 2
+                val center = Offset(size.width / 2, size.height / 2)
+                if (index < done) drawCircle(ink, radius, center) else drawCircle(ink.copy(alpha = 0.45f), radius - 0.75f, center, style = Stroke(1.5f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BannerScope.Gauge(progress: Double, tint: Color) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(ink.copy(alpha = 0.12f))) {
+        Box(Modifier.fillMaxWidth(progress.toFloat().coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(tint))
+    }
+}
+
+@Composable
+private fun BannerScope.Label(text: GameText, bold: Boolean) {
+    Text(
+        gameString(text),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+        color = ink,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun BannerScope.Detail(text: GameText) {
+    Text(
+        gameString(text),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Medium,
+        color = muted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
