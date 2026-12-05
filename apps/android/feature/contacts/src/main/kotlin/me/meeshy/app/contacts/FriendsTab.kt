@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.friend.FriendSuggestionFace
+import me.meeshy.sdk.model.rail.SectionRailState
 import me.meeshy.ui.accessibility.decorative
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.people.FriendSuggestionBanner
@@ -91,19 +92,22 @@ internal data class FriendsTabActions(
     val onDismissSuggestion: (userId: String) -> Unit = {},
     val onWrite: (userId: String) -> Unit = {},
     val onOpenProfile: (userId: String) -> Unit = {},
+    val onOpenNetwork: (MyNetworkTile) -> Unit = {},
 )
 
 /**
  * La vue Amis (#21317) : les anciens onglets Demandes et Découvrir en UNE liste. Recherche en tête
- * (à partir de deux caractères), puis « À répondre », « Suggestions » et « En attente », chacune
- * masquée quand elle est vide, en lignes de verre teintées de la couleur de la personne ; l'icône à côté de la recherche ouvre les invitations par e-mail et
- * par SMS. Les demandes viennent de [RequestsViewModel], les suggestions et la recherche de
- * [DiscoverViewModel] : aucun état n'est dupliqué ici.
+ * (à partir de deux caractères), le rail de sections dessous (planche des vues complexes, #21605), puis les
+ * tuiles « Mon réseau » (#21588) et « À répondre », « Suggestions » et « En attente », chacune masquée quand
+ * elle est vide, en lignes de verre teintées de la couleur de la personne ; l'icône à côté de la recherche ouvre
+ * les invitations par e-mail et par SMS. Les demandes viennent de [RequestsViewModel], les suggestions et la
+ * recherche de [DiscoverViewModel] : aucun état n'est dupliqué ici. [onOpenNetwork] ouvre l'écran d'une tuile.
  */
 @Composable
 fun FriendsTab(
     onOpenProfile: (String) -> Unit = {},
     onOpenConversation: (conversationId: String) -> Unit = {},
+    onOpenNetwork: (MyNetworkTile) -> Unit = {},
     requestsViewModel: RequestsViewModel = hiltViewModel(),
     discoverViewModel: DiscoverViewModel = hiltViewModel(),
     writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
@@ -154,6 +158,7 @@ fun FriendsTab(
                 onDismissSuggestion = discoverViewModel::dismissSuggestion,
                 onWrite = writeViewModel::write,
                 onOpenProfile = onOpenProfile,
+                onOpenNetwork = onOpenNetwork,
             ),
         )
         ConnectionFeedbackHost(feedback = requestsViewModel.feedback)
@@ -161,7 +166,11 @@ fun FriendsTab(
     }
 }
 
-/** La projection pure de la vue : recherche, invitations à la demande, puis les résultats ou les trois sections. */
+/**
+ * La projection pure de la vue : la recherche et le rail restent en tête (loi 1), la liste défile dessous. Pendant
+ * une recherche, les résultats remplacent les sections et le rail se retire (loi 9) ; sous « Tout », les tuiles
+ * « Mon réseau » ouvrent la liste, puis les sections ; une puce n'affiche que sa section.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FriendsContent(
@@ -171,45 +180,58 @@ internal fun FriendsContent(
     actions: FriendsTabActions,
 ) {
     val sections = FriendsSections.of(requests, discover)
-    PullToRefreshBox(
-        isRefreshing = discover.isRefreshing,
-        onRefresh = actions.onRefresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = MeeshySpacing.sm, bottom = MeeshySpacing.xxxl),
-            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+    val rail = rememberSectionRail(sections.railSections, isSearching = discover.isSearchActive)
+    Column(modifier = Modifier.fillMaxSize()) {
+        SearchAndInviteRow(query = discover.query, onQueryChanged = actions.onQueryChanged, onToggleInvite = actions.onToggleInvite)
+        SectionRailRow(rail = rail, title = { friendsSectionTitle(it) }, modifier = Modifier.padding(top = MeeshySpacing.xs))
+        PullToRefreshBox(
+            isRefreshing = discover.isRefreshing,
+            onRefresh = actions.onRefresh,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            item(key = "friends-search", contentType = "search") {
-                SearchAndInviteRow(query = discover.query, onQueryChanged = actions.onQueryChanged, onToggleInvite = actions.onToggleInvite)
-            }
-            if (inviteOpen) {
-                item(key = "friends-invite-email", contentType = "invite") {
-                    EmailInviteCard(discover.emailText, discover.isSendingInvite, actions.onEmailChanged, actions.onSendEmail)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = MeeshySpacing.sm, bottom = MeeshySpacing.xxxl),
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+            ) {
+                if (inviteOpen) {
+                    item(key = "friends-invite-email", contentType = "invite") {
+                        EmailInviteCard(discover.emailText, discover.isSendingInvite, actions.onEmailChanged, actions.onSendEmail)
+                    }
+                    item(key = "friends-invite-sms", contentType = "invite") {
+                        SmsInviteCard(discover.phoneText, actions.onPhoneChanged, actions.onSendSms)
+                    }
                 }
-                item(key = "friends-invite-sms", contentType = "invite") {
-                    SmsInviteCard(discover.phoneText, actions.onPhoneChanged, actions.onSendSms)
+                if (!discover.isSearchActive && rail.state.showsHeadContent) {
+                    item(key = "friends-network", contentType = "network") { MyNetworkTiles(onOpen = actions.onOpenNetwork) }
                 }
-            }
-            when {
-                discover.isSearchActive -> resultsSection(
-                    discover, actions.onRetry, actions.onAdd, actions.onAcceptUser, actions.onDeclineUser, actions.onCancelUser,
-                    actions.onOpenProfile,
-                )
-                FriendsSections.showsSkeleton(requests, discover) ->
-                    item(key = "friends-skeleton", contentType = "state") { PeopleListSkeleton() }
-                sections.isEmpty -> item(key = "friends-empty", contentType = "state") { FriendsEmpty() }
-                else -> friendsSections(sections, actions)
+                when {
+                    discover.isSearchActive -> resultsSection(
+                        discover, actions.onRetry, actions.onAdd, actions.onAcceptUser, actions.onDeclineUser, actions.onCancelUser,
+                        actions.onOpenProfile,
+                    )
+                    FriendsSections.showsSkeleton(requests, discover) ->
+                        item(key = "friends-skeleton", contentType = "state") { PeopleListSkeleton() }
+                    sections.isEmpty -> item(key = "friends-empty", contentType = "state") { FriendsEmpty() }
+                    else -> friendsSections(sections, rail.state, actions)
+                }
             }
         }
     }
 }
 
-private fun LazyListScope.friendsSections(sections: FriendsSections, actions: FriendsTabActions) {
-    if (sections.toAnswer.isNotEmpty()) {
+/** Le titre d'une section de la vue Amis : le même libellé pour son titre et pour sa puce (loi 12). */
+@Composable
+private fun friendsSectionTitle(key: String): String = when (key) {
+    FriendsSections.TO_ANSWER -> stringResource(R.string.contacts_friends_section_to_answer)
+    FriendsSections.SUGGESTIONS -> stringResource(R.string.contacts_discover_suggestions_title)
+    else -> stringResource(R.string.contacts_discover_pending)
+}
+
+private fun LazyListScope.friendsSections(sections: FriendsSections, rail: SectionRailState<String>, actions: FriendsTabActions) {
+    if (sections.toAnswer.isNotEmpty() && rail.shows(FriendsSections.TO_ANSWER)) {
         item(key = "friends-title-to-answer", contentType = "title") {
-            SectionTitle(stringResource(R.string.contacts_friends_section_to_answer))
+            SectionTitle(friendsSectionTitle(FriendsSections.TO_ANSWER))
         }
         items(sections.toAnswer, key = { "to-answer-${it.id}" }, contentType = { "received" }) { request ->
             ReceivedRequestRow(
@@ -221,17 +243,17 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, actions: Fr
             )
         }
     }
-    if (sections.suggestions.isNotEmpty()) {
+    if (sections.suggestions.isNotEmpty() && rail.shows(FriendsSections.SUGGESTIONS)) {
         item(key = "friends-title-suggestions", contentType = "title") {
-            SectionTitle(stringResource(R.string.contacts_discover_suggestions_title))
+            SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS))
         }
         items(sections.suggestions, key = { "suggestion-${it.user.id}" }, contentType = { "suggestion" }) { row ->
             SuggestionRow(row = row, actions = actions, modifier = Modifier.animateItem())
         }
     }
-    if (sections.pending.isNotEmpty()) {
+    if (sections.pending.isNotEmpty() && rail.shows(FriendsSections.PENDING)) {
         item(key = "friends-title-pending", contentType = "title") {
-            SectionTitle(stringResource(R.string.contacts_discover_pending))
+            SectionTitle(friendsSectionTitle(FriendsSections.PENDING))
         }
         items(sections.pending, key = { "pending-${it.id}" }, contentType = { "sent" }) { request ->
             SentRequestRow(
@@ -247,7 +269,7 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, actions: Fr
 @Composable
 private fun SearchAndInviteRow(query: String, onQueryChanged: (String) -> Unit, onToggleInvite: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.lg, end = MeeshySpacing.sm),
+        modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.lg, end = MeeshySpacing.sm, top = MeeshySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {

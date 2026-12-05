@@ -1,6 +1,5 @@
 package me.meeshy.app.contacts
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.Role
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,8 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
@@ -55,7 +51,6 @@ import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.friend.ContactList
 import me.meeshy.sdk.model.friend.ContactPresenceCaption
 import me.meeshy.ui.component.MeeshySkeletonBox
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,8 +66,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
-import me.meeshy.sdk.model.friend.ContactFilter
-import me.meeshy.sdk.model.friend.ContactFilterCounts
 import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.theme.DynamicColorGenerator
@@ -89,13 +82,14 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * The Contacts (all-friends) tab — the online-first friend list with a scrolling filter
- * row and search, driven by [ContactsListViewModel]. Cache-first: a skeleton shows only on
- * a cold empty load; a populated roster paints immediately.
+ * « Mes amis » (V2 de la planche des vues complexes) — the online-first friend list with search, driven by
+ * [ContactsListViewModel]. Cache-first: a skeleton shows only on a cold empty load; a populated roster paints
+ * immediately.
  *
- * The hub supplies what the roster cannot know: [phonebookContent] / [affiliatesContent]
- * (the two other filters' views), their chip counts, [onOpenStatus] (the mood status viewer;
- * the profile opens when absent) and the collapse report for its header.
+ * No local filter rail any more (#21588) : the Online / Offline filters left the screen (presence stays on each
+ * row), and the list holds ONE section (« Sur Meeshy ») — under the three sections a view needs, no section rail
+ * is posed (law 15). The host supplies [onOpenStatus] (the mood status viewer; the profile opens when absent) and
+ * the collapse report for its header.
  */
 @Composable
 fun ContactsListTab(
@@ -103,10 +97,6 @@ fun ContactsListTab(
     onOpenStatus: ((String) -> Unit)? = null,
     isActive: Boolean = true,
     onCollapseProgressChange: (Float) -> Unit = {},
-    phonebookCount: Int = 0,
-    affiliatesCount: Int = 0,
-    phonebookContent: (@Composable () -> Unit)? = null,
-    affiliatesContent: (@Composable () -> Unit)? = null,
     viewModel: ContactsListViewModel = hiltViewModel(),
     connectionViewModel: ConnectionActionViewModel = hiltViewModel(),
 ) {
@@ -119,17 +109,12 @@ fun ContactsListTab(
         ContactsListContent(
             state = state,
             onSearch = viewModel::search,
-            onFilter = viewModel::setFilter,
             onRefresh = viewModel::refresh,
             onRetry = viewModel::load,
             onOpenProfile = onOpenProfile,
             onOpenStatus = onOpenStatus ?: onOpenProfile,
             isActive = isActive,
             onCollapseProgressChange = onCollapseProgressChange,
-            phonebookCount = phonebookCount,
-            affiliatesCount = affiliatesCount,
-            phonebookContent = phonebookContent,
-            affiliatesContent = affiliatesContent,
             onRename = { renamingId = it },
         )
         ConnectionFeedbackHost(feedback = connectionViewModel.feedback)
@@ -152,23 +137,14 @@ fun ContactsListTab(
 internal fun ContactsListContent(
     state: ContactsListUiState,
     onSearch: (String) -> Unit,
-    onFilter: (ContactFilter) -> Unit,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onOpenStatus: (String) -> Unit,
     isActive: Boolean = true,
     onCollapseProgressChange: (Float) -> Unit = {},
-    phonebookCount: Int = 0,
-    affiliatesCount: Int = 0,
-    phonebookContent: (@Composable () -> Unit)? = null,
-    affiliatesContent: (@Composable () -> Unit)? = null,
     onRename: ((userId: String) -> Unit)? = null,
 ) {
-    val haptics = rememberMeeshyHaptics()
-    val counts = remember(state.friends, state.query, phonebookCount, affiliatesCount) {
-        ContactList.counts(state.friends, state.query, phonebookCount, affiliatesCount)
-    }
     val listState = rememberLazyListState()
     LaunchedEffect(isActive, listState) {
         if (!isActive) return@LaunchedEffect
@@ -176,27 +152,10 @@ internal fun ContactsListContent(
             .collect(onCollapseProgressChange)
     }
     val now by rememberClockMillis(isActive)
-    val slot = when (state.filter) {
-        ContactFilter.Phonebook -> phonebookContent
-        ContactFilter.Affiliates -> affiliatesContent
-        else -> null
-    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.friends.isNotEmpty() || state.query.isNotEmpty()) {
             SearchField(query = state.query, onChange = onSearch)
-        }
-        FilterRow(
-            selected = state.filter,
-            counts = counts,
-            onSelect = { filter ->
-                if (filter != state.filter) haptics.selection()
-                onFilter(filter)
-            },
-        )
-        if (slot != null) {
-            Box(modifier = Modifier.fillMaxSize()) { slot() }
-            return@Column
         }
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -259,34 +218,6 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     )
-}
-
-@Composable
-private fun FilterRow(
-    selected: ContactFilter,
-    counts: ContactFilterCounts,
-    onSelect: (ContactFilter) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ContactFilter.entries.forEach { filter ->
-            val title = stringResource(filter.labelRes)
-            val badge = counts.badgeFor(filter)
-            val text = if (badge == null) title else "$title ($badge)"
-            val description = stringResource(R.string.contacts_filter_a11y, text)
-            FilterChip(
-                selected = selected == filter,
-                onClick = { onSelect(filter) },
-                label = { Text(text, maxLines = 1, softWrap = false) },
-                modifier = Modifier.semantics { contentDescription = description },
-            )
-        }
-    }
 }
 
 @Composable
@@ -487,13 +418,3 @@ private fun EmptyMessage(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 private fun Centered(content: @Composable () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
-
-@get:StringRes
-private val ContactFilter.labelRes: Int
-    get() = when (this) {
-        ContactFilter.All -> R.string.contacts_filter_all
-        ContactFilter.Online -> R.string.contacts_filter_online
-        ContactFilter.Offline -> R.string.contacts_filter_offline
-        ContactFilter.Phonebook -> R.string.contacts_filter_phonebook
-        ContactFilter.Affiliates -> R.string.contacts_filter_affiliates
-    }
