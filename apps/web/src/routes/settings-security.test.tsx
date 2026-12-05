@@ -204,6 +204,28 @@ describe('les états dessinés', () => {
   });
 });
 
+describe('réessayer se voit', () => {
+  test('le toucher remet le squelette, et un nouveau refus remonte l’erreur', async () => {
+    const answers: Array<(result: ApiResult<ActiveSessions>) => void> = [];
+    let calls = 0;
+    const { element } = harness({
+      load: () => {
+        calls += 1;
+        if (calls === 1) return Promise.resolve({ ok: false, status: 500, error: 'panne' });
+        return new Promise<ApiResult<ActiveSessions>>((resolve) => answers.push(resolve));
+      },
+    });
+    const host = await mount(element);
+    await settle();
+    await click(host.querySelector<HTMLButtonElement>('[data-sessions-error] button'));
+    expect(host.querySelector('[data-sessions-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-sessions-error]')).toBeNull();
+    answers[0]?.({ ok: false, status: 500, error: 'panne' });
+    await settle();
+    expect(host.querySelector('[data-sessions-error]')).not.toBeNull();
+  });
+});
+
 describe('fermer', () => {
   test('une session : confirmation, retrait immédiat, appel, annonce', async () => {
     const { element, calls } = harness();
