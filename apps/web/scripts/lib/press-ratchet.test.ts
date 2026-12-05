@@ -66,19 +66,19 @@ const sourcesOfTree = () =>
  * les durées nommées du mouvement : 831 et 16 sur l'arbre fusionné avec dev (fc0312792f). Au #21807, les réglages
  * s'enfoncent à l'appui (`btn-press` sur la bascule, les boutons de session, de lien et de reprise) : 823 sur l'arbre
  * fusionné avec dev (9d9009a7e4). Au #21806, les gestes du profil s'enfoncent par la recette du dépôt et ses boutons
- * d'état et ses appels passent au kit : 808 sur l'arbre fusionné avec dev (f644342014). Au #21764, la relance des
+ * d'état et ses appels passent au kit : 808 sur l'arbre fusionné avec dev (f644342014) ; puis les rangées,
+ * les tuiles, les onglets et les petits disques du profil s'enfoncent à l'appui : 791. Au #21764, la relance des
  * stories et l'accueil de « Mes stories » passent au bouton du kit, puis les tuiles du rail, la cellule « soi », les
  * lignes et le (+) de /stories, la vignette et la bande de « Mes stories » s'enfoncent à l'appui, et « Retour » d'un
  * contenu refusé passe au bouton du kit : 797 sur l'arbre fusionné avec dev (5c2a12b8cb). Au #21765, les médias, la
  * portée et l'aperçu des commentaires de la carte du fil, les flèches du carrousel, la feuille des commentaires, l'humeur
  * et les états d'erreur du fil répondent par le kit, et le fondu d'une image du fil prend la durée nommée : 788 et 15
- * sur l'arbre fusionné avec dev (2754bb77f0).
+ * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15.
  * Au #21844, la rangée de la Voix répond à l'appui — la seule que le cliquet
- * accusait quand il était rouge sur `dev`, trouvée en comparant le compte PAR
- * FICHIER entre le commit du plafond et `dev` : 787 sur l'arbre fusionné avec
- * dev (bbf0348ee9).
+ * accusait quand il était rouge sur `dev` : 770 sur l'arbre fusionné avec dev
+ * (a0a0e6dc0f).
  */
-const PLAFOND = { mute: 787, durations: 15 } as const;
+const PLAFOND = { mute: 770, durations: 15 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
