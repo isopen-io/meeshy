@@ -362,6 +362,11 @@
             android:name=".push.PushDismissReceiver"
             android:exported="false" />
 
+        <!-- #21147 : les transitions d'Activity Recognition (mode de déplacement), visées par le PendingIntent de l'app seule. -->
+        <receiver
+            android:name=".motion.MotionTransitionReceiver"
+            android:exported="false" />
+
         <!-- Bouton « Refuser » de la notification d'appel (CallStyle) -->
         <receiver
             android:name=".push.DeclineCallReceiver"
