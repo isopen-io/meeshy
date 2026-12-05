@@ -64,6 +64,17 @@ describe('PlaybackStallIndicator', () => {
     expect(stall?.querySelector('.animate-spin')).toBeNull();
   });
 
+  test('sur une scène claire, l’anneau mesure 52 et porte le fond translucide du kit, comme le disque d’iOS', async () => {
+    container = window.document.createElement('div');
+    window.document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => root.render(<PlaybackStallIndicator stalled language="fr" />));
+    await act(() => wait(STALL_INDICATOR_GRACE_MS + 50));
+    const ring = container.querySelector<HTMLElement>('[data-playback-stall] [data-kit-progress-ring]');
+    expect(ring?.style.width).toBe('52px');
+    expect(ring?.querySelector('.kit-progress-ring__scrim')).not.toBeNull();
+  });
+
   test('un micro-buffer plus court que la grâce ne montre rien', async () => {
     container = window.document.createElement('div');
     window.document.body.appendChild(container);

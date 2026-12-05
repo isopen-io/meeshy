@@ -40,7 +40,7 @@ export function PlaybackStallIndicator({ stalled, language }: { readonly stalled
         className="grid place-items-center"
         {...layerMotion(presence.leaving, FADE_ONLY)}
       >
-        <MeeshyProgressRing progress={null} label={null} diameter={76} />
+        <MeeshyProgressRing progress={null} label={null} diameter={52} scrim />
       </span>
     </span>
   );
