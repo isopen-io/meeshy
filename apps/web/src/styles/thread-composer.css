@@ -52,6 +52,21 @@
   animation-delay: 200ms;
 }
 
+[data-composer-unfold-pop] {
+  animation: composer-unfold-pop var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+@keyframes composer-unfold-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-composer-reply],
   [data-composer-edit],
@@ -60,7 +75,8 @@
   [data-composer-ephemeral-picker],
   [data-composer-effects-panel],
   [data-format-bar],
-  [data-composer-source] {
+  [data-composer-source],
+  [data-composer-unfold-pop] {
     animation-name: composer-reply-fade;
   }
 }

@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { readFileSync } from 'node:fs';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import type { SafeStorage } from '@/lib/storage';
 import { composerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer-fold-memory';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -147,5 +149,37 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     expect(container.querySelector('[data-composer-fold]')).toBeNull();
     act(() => root.unmount());
     container.remove();
+  });
+});
+
+describe('la bulle de réouverture est un verre du kit qui rebondit, et le repli se sent', () => {
+  test('la bulle est un disque de verre du kit à 44 px, glyphe teinté par l’accent, qui contrôle le corps', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    view.click('[data-composer-fold]');
+    const bubble = view.container.querySelector<HTMLElement>('[data-composer-unfold]');
+    expect(bubble?.classList.contains('kit-btn')).toBe(true);
+    expect(bubble?.style.background).toBe('');
+    expect(bubble?.getAttribute('aria-expanded')).toBe('false');
+    expect(bubble?.getAttribute('aria-controls')).toBe(view.container.querySelector('[data-composer-fold-body]')?.id ?? null);
+    expect(bubble?.outerHTML).toContain('var(--accent');
+    expect(bubble?.closest('[data-composer-unfold-pop]')).not.toBeNull();
+    view.close();
+  });
+
+  test('replier et rouvrir vibrent léger, une fois chacun', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = mount('c-1', composerFoldMemory(disk()));
+    view.click('[data-composer-fold]');
+    view.click('[data-composer-unfold]');
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light', 'light']);
+    view.close();
+  });
+
+  test('la bulle entre en rebond, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\[data-composer-unfold-pop\]\s*\{\s*animation:\s*composer-unfold-pop var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(css).toMatch(/@keyframes composer-unfold-pop/);
   });
 });

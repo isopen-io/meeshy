@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { impact } from '@/lib/view/haptics';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -73,6 +75,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
   }, [memory, conversationId]);
 
   const choose = (next: boolean) => {
+    impact('light');
     setFolded(next);
     memory.remember(conversationId, next);
     requestAnimationFrame(() => (next ? unfoldRef : foldRef).current?.focus());
@@ -87,31 +90,29 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
   return (
     <div data-composer-fold-host="" className="flex items-end" style={folded ? { justifyContent: 'center' } : undefined}>
       {folded ? (
-        <button
-          ref={unfoldRef}
-          type="button"
-          data-composer-unfold=""
-          aria-label={translate(language, 'conversation.composer.unfold')}
-          aria-expanded={false}
-          aria-controls={bodyId}
-          onClick={() => choose(false)}
-          className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{
-            width: FOLD_TARGET_PX,
-            height: FOLD_TARGET_PX,
-            background: 'var(--color-ios-card)',
-            color: 'var(--color-ios-ink)',
-            outlineColor: 'var(--accent, var(--color-ios-brand))',
+        <span
+          data-composer-unfold-pop=""
+          className="shrink-0"
+          ref={(element) => {
+            unfoldRef.current = element?.querySelector('button') ?? null;
           }}
         >
-          <GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={20} />
-        </button>
+          <MeeshyGlassButton
+            label={translate(language, 'conversation.composer.unfold')}
+            glyph={<GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={20} />}
+            glyphTint="var(--accent, var(--color-ios-brand))"
+            activation={{ expanded: false, controls: bodyId }}
+            haptic="none"
+            data={{ 'data-composer-unfold': '' }}
+            onPress={() => choose(false)}
+          />
+        </span>
       ) : null}
       <div
         id={bodyId}
         data-composer-fold-body=""
         onFocus={reopenOnTyping}
-        className="min-w-0 flex-1"
+        className="min-w-0 flex-1 transition-opacity duration-200"
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
         <ComposerFoldContext.Provider value={folded ? null : { bodyId, foldRef, onFold: () => choose(true) }}>{children}</ComposerFoldContext.Provider>
