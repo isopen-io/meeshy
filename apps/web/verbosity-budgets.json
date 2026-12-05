@@ -301,15 +301,15 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 53,
-      "firstScreen": 36
+      "total": 57,
+      "firstScreen": 32
     },
     "settings-appareils-chiffres": {
       "total": 71,
       "firstScreen": 71
     },
     "settings-confidentialite": {
-      "total": 134,
+      "total": 127,
       "firstScreen": 99
     },
     "settings-data-export": {
@@ -321,12 +321,12 @@
       "firstScreen": 16
     },
     "settings-notifications-volet": {
-      "total": 153,
-      "firstScreen": 92
+      "total": 149,
+      "firstScreen": 63
     },
     "settings-packs": {
-      "total": 36,
-      "firstScreen": 36
+      "total": 34,
+      "firstScreen": 34
     },
     "settings-securite": {
       "total": 52,
@@ -660,15 +660,15 @@
     },
     "settings": {
       "de": {
-        "total": 365,
-        "firstScreen": 61
+        "total": 53,
+        "firstScreen": 36
       },
       "a": {
-        "total": 332,
-        "firstScreen": 70
+        "total": 57,
+        "firstScreen": 32
       },
-      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots ; premier écran à 70 mots, mesuré par le Chromium de la CI (job « Web · gardes navigateur », tranche 2, run 46738836730), qui en loge quatre de plus que le poste (66)",
-      "issue": 18593
+      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
+      "issue": 21807
     },
     "home": {
       "de": {

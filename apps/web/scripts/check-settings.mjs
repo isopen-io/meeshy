@@ -115,10 +115,11 @@ const reachScrolled = async (page) => {
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const r = el.getBoundingClientRect();
           const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const target = (el.closest('.kit-seg') ?? el).getBoundingClientRect();
           return {
             nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40),
             ok: hit !== null && (hit === el || el.contains(hit)),
-            hauteur: r.height,
+            hauteur: target.height,
           };
         },
         { s: selector, n: i },

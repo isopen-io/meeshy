@@ -31,7 +31,7 @@ afterAll(async () => {
 
 afterEach(unmountAll);
 
-const stateTitle = (host: HTMLElement) => host.querySelector('[data-link-result] h2')?.textContent;
+const stateTitle = (host: HTMLElement) => host.querySelector('[data-link-result] :is(h1, h2)')?.textContent;
 
 const SERVED: DataExportResult = { raw: { exportDate: '2026-09-16T08:00:00.000Z' }, exportDate: '2026-09-16T08:00:00.000Z' };
 
@@ -80,6 +80,7 @@ describe('/settings/data-export — un geste explicite, jamais au montage', () =
 
     expect(script.requested).toEqual([]);
     expect(stateTitle(host)).toBe('Connectez-vous pour continuer');
+    expect(host.querySelector('[data-link-page-framed]')).toBeNull();
   });
 
   test('arriver sur la page ne télécharge rien', async () => {
