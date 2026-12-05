@@ -186,6 +186,9 @@ const USED = [
   // socle — les quatorze autres vivent dans le jeu d'écran ci-dessous.
   'trophy',
   'download-simple',
+  // L'accès rapide « Inviter » (#21704, `person.badge.plus` d'iOS) : `QuickAction.glyph` est un nom du socle, et
+  // `link-simple` y désigne déjà « Créer un lien de partage ».
+  'user-plus',
 ];
 
 /**
@@ -773,7 +776,7 @@ emit({
  * `caretLeft` (retour du sous-menu), `check` (l'entrée courante) et `users`
  * (Gérer les membres, `person.3.fill`) restent au SOCLE. Chargé avec la liste, jamais dans le socle.
  */
-const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out'];
+const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out', 'envelope-simple', 'dots-three'];
 
 emit({
   ids: ROW_MENU,
@@ -841,8 +844,10 @@ emit({
  * (Bloqués), `envelope.fill` (inviter par e-mail), `paperplane` (état vide des
  * envoyées), `person.2.slash` (état vide des reçues, rendu `user-check` barré
  * par le sens plutôt que par un trait). Chargé avec la route /discover.
+ * Les tuiles « Mon réseau » et « Mes amis » (#21589) : `circle.circle.fill`
+ * (Cercles, rendu `circles-three`) et `message` (Écrire, `chat-circle`).
  */
-const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check'];
+const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check', 'circles-three', 'chat-circle'];
 
 emit({
   ids: DISCOVER,
@@ -1053,6 +1058,29 @@ emit({
   output: join(HERE, '../src/components/glyphs-lens-preview.ts'),
   constant: 'LENS_PREVIEW_GLYPHS',
   role: "LE JEU de la ligne d'apercu de la Lentille (#7547) : les icones du composeur partage que le socle ne porte pas.",
+});
+
+/**
+ * LE JEU DU CHROME DE LA LISTE (#21704) — chargé avec la liste, jamais dans le socle : la « Recherche globale » de
+ * la barre (`text.magnifyingglass` d'iOS → `list-magnifying-glass`) et la dernière cellule « Voir toutes les
+ * stories » du rail (`squares-four`), et les accès rapides que le socle n'a pas. `magnifying-glass` reste au SOCLE.
+ */
+const LIST_CHROME = [
+  'list-magnifying-glass',
+  'squares-four',
+  // Les accès rapides d'iOS que le socle ne porte pas (#21704) : filleuls (`person.2.wave.2`), nouveau message
+  // (`square.and.pencil`), post (`megaphone`), lien raccourci (`link.badge.plus`).
+  'users-three',
+  'note-pencil',
+  'megaphone',
+  'link-simple-horizontal',
+];
+
+emit({
+  ids: LIST_CHROME,
+  output: join(HERE, '../src/components/glyphs-list-chrome.ts'),
+  constant: 'LIST_CHROME_GLYPHS',
+  role: 'LE JEU du chrome de la liste (#21704) : recherche globale et « Voir toutes les stories ».',
 });
 
 /**

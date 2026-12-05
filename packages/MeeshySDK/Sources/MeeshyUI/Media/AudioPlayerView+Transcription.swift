@@ -10,7 +10,8 @@ import MeeshySDK
 // restent déclarés dans le struct principal
 // (une extension ne peut pas porter de propriété stockée) et sont devenus
 // `internal` là-bas pour rester lisibles/mutables ici — même règle pour
-// `player`, `isDark`, `accent`, `chromePlan`, `slotDivider`.
+// `player`, `isDark`, `accent`, `chromePlan`. Aucun trait ne sépare l'onde du
+// bloc de transcription (#21749).
 
 extension AudioPlayerView {
 
@@ -101,12 +102,9 @@ extension AudioPlayerView {
     @ViewBuilder
     var transcriptionBlock: some View {
         if (isTranscribing || reserveTranscriptionHeight) && displaySegments.isEmpty {
-            VStack(spacing: 0) {
-                slotDivider
-                transcriptionShimmer
-            }
-            .padding(.bottom, MeeshySpacing.xsPlus)
-            .transition(.opacity)
+            transcriptionShimmer
+                .padding(.bottom, MeeshySpacing.xsPlus)
+                .transition(.opacity)
         } else if AudioTranscriptionReveal.shouldShowRevealCTA(
             hasSegments: !displaySegments.isEmpty,
             autoReveal: autoRevealTranscription,
@@ -118,24 +116,18 @@ extension AudioPlayerView {
             // l'absence de transcription (même mot, même icône — cohérence
             // de positionnement) ; le tap ne fait que révéler, aucune requête
             // n'est émise.
-            VStack(spacing: 0) {
-                slotDivider
-
-                transcriptionCTAButton(
-                    transcriptionDisplayed: false,
-                    horizontalPadding: MeeshySpacing.md
-                ) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        hasManuallyRevealedTranscription = true
-                    }
-                    HapticFeedback.light()
+            transcriptionCTAButton(
+                transcriptionDisplayed: false,
+                horizontalPadding: MeeshySpacing.md
+            ) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                    hasManuallyRevealedTranscription = true
                 }
+                HapticFeedback.light()
             }
             .transition(.opacity)
         } else if !displaySegments.isEmpty {
             VStack(spacing: 0) {
-                slotDivider
-
                 let segments = isLongTranscription && !isTranscriptionExpanded
                     ? truncatedSegments
                     : displaySegments
@@ -158,19 +150,15 @@ extension AudioPlayerView {
             // both buttons would be confusing. The "Re-transcribe" CTA
             // reappears in the transcription-present branch above once a
             // transcription lands.
-            VStack(spacing: 0) {
-                slotDivider
-
-                transcriptionCTAButton(
-                    transcriptionDisplayed: false,
-                    horizontalPadding: MeeshySpacing.md
-                ) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        isTranscribing = true
-                    }
-                    onRequest()
-                    HapticFeedback.light()
+            transcriptionCTAButton(
+                transcriptionDisplayed: false,
+                horizontalPadding: MeeshySpacing.md
+            ) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                    isTranscribing = true
                 }
+                onRequest()
+                HapticFeedback.light()
             }
             .transition(.opacity)
         }
@@ -220,7 +208,7 @@ extension AudioPlayerView {
                 transcriptionDisplayed: false,
                 horizontalPadding: 0
             ) {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTranscribing = true
                 }
                 onRequest()
@@ -273,7 +261,7 @@ extension AudioPlayerView {
     @ViewBuilder
     private var expandToggleButton: some View {
         Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isTranscriptionExpanded.toggle()
             }
             HapticFeedback.light()
@@ -623,7 +611,7 @@ public nonisolated enum AudioTranscriptionCTA: Equatable, Sendable {
         }
     }
 
-    public var localizedLabel: String {
+    @MainActor public var localizedLabel: String {
         switch self {
         case .transcribe:
             String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module)

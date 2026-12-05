@@ -1,17 +1,20 @@
 import Foundation
 
-/// **L'onde du vocal se lit grande, et la puce ne la couvre pas** (#18526,
-/// directive porteur). Le ruban de l'onde a deux bandes : en haut les barres,
-/// amplifiées par une courbe perceptive franche ; en bas la puce « durée /
-/// décompte + pourcentage », qui ne recouvre donc aucune barre pendant
-/// qu'un son sort. Une loi pure : la vue ne calcule aucune hauteur elle-même.
+/// **L'onde du vocal se lit grande, et rien ne la double** (#18526, puis
+/// directive porteur, #21526). Le ruban est la zone de
+/// frottement, haute comme une cible de toucher ; les barres, amplifiées par
+/// une courbe perceptive franche, y sont centrées ; le compteur se pose en
+/// texte contouré en leur centre. La bande basse, qui portait la puce « durée /
+/// décompte + pourcentage », n'existe plus : le pourcentage s'écrit sous
+/// l'anneau de la commande (#21749). Une loi pure : la vue ne calcule aucune
+/// hauteur.
 nonisolated public enum AudioWaveformStripLayout {
-    /// Hauteur totale du ruban (barres + bande de la puce).
-    public static let stripHeight: CGFloat = 46
-    /// La bande haute, celle des barres.
+    /// Hauteur du ruban : la zone de frottement, une cible de toucher entière.
+    public static let stripHeight: CGFloat = 44
+    /// La bande des barres, centrée dans le ruban.
     public static let barsHeight: CGFloat = 28
-    /// La bande basse, celle de la puce — tout ce que le ruban a sous les barres.
-    public static var chipBandHeight: CGFloat { stripHeight - barsHeight }
+    /// La marge verticale de la rangée d'un lecteur sans carte.
+    public static let flatRowPadding: CGFloat = 8
 
     public static let barMinHeight: CGFloat = 3
     /// Les barres montent jusqu'au bord de leur bande, moins une marge d'un point.
@@ -32,5 +35,24 @@ nonisolated public enum AudioWaveformStripLayout {
         let seed = Double(index * 7 + 3)
         let base = 0.3 + sin(seed) * 0.25 + cos(seed * 0.5) * 0.15
         return barHeight(normalized: base)
+    }
+
+    /// Les hauteurs des `count` barres : les échantillons ramenés au nombre de
+    /// barres, ou la forme procédurale tant qu'ils se décodent.
+    public static func barHeights(samples: [Float], count: Int) -> [CGFloat] {
+        guard count > 0 else { return [] }
+        guard !samples.isEmpty else { return (0..<count).map(placeholderHeight(index:)) }
+        return (0..<count).map { index in
+            barHeight(normalized: Double(samples[min(samples.count - 1, index * samples.count / count)]))
+        }
+    }
+
+    /// Le nombre de barres lues : une barre l'est quand son centre est atteint.
+    /// Il ne change qu'au franchissement d'une barre : c'est lui, pas la
+    /// fraction, que la feuille des barres compare.
+    public static func playedBars(count: Int, progress: Double) -> Int {
+        guard count > 0, progress.isFinite else { return 0 }
+        let clamped = max(0, min(1, progress))
+        return min(count, Int((clamped * Double(count) - 0.5).rounded(.down)) + 1)
     }
 }

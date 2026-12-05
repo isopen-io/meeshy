@@ -191,7 +191,7 @@ const en = {
   'starred.messages.notStarrable': 'This message can’t be added to favorites',
   'settings.tools.starred': 'Starred messages',
   'starred.messages.title': 'Starred messages',
-  'starred.messages.back': 'Back to settings',
+  'starred.messages.remove_all': 'Remove all',
   'starred.messages.loading': 'Loading your starred messages',
   'starred.messages.empty.title': 'No starred messages',
   'starred.messages.empty.subtitle': 'Press and hold a message and choose “Add to favourites” to find it here.',
@@ -503,6 +503,7 @@ const en = {
   'settings.theme.sync_error': 'Theme not synced',
   'common.cancel': 'Cancel',
   'common.close': 'Close',
+  'common.create': 'Create',
 
   'media.video.play': 'Play video',
   'media.video.pause': 'Pause',

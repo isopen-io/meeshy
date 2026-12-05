@@ -4,10 +4,20 @@ import MeeshySDK
 // MARK: - La commande de lecture
 
 /// La commande de lecture d'un vocal (#18421), composée des atomes du kit : le
-/// bouton rond de verre (K02) pour lire, mettre en pause ou télécharger ;
-/// l'anneau (K09) pendant un téléchargement ou un chargement. La taille du
-/// fichier reste dessous dans les états de transfert, comme la vignette d'une
-/// vidéo (`DownloadBadgeView`).
+/// bouton rond de verre (K02) pour lire, mettre en pause ou télécharger, et UN
+/// anneau (K09) autour de lui. Prêt, l'anneau dit l'avancement de la lecture,
+/// depuis midi dans le sens horaire (#21526) ; pendant un chargement ou un
+/// téléchargement, il dit le transfert, et la lecture se tait
+/// (`AudioProgressRingRecipe.voice`). Le pourcentage s'écrit en petit SOUS
+/// l'anneau, centré, hors de son cercle (`percentTop`, #21749) : il dit ce que
+/// dit l'anneau et ouvre le plein écran, dans tous les états. Dans les états de
+/// transfert, la taille du fichier vient sous le pourcentage, sur sa propre
+/// ligne, comme la vignette d'une vidéo (`DownloadBadgeView`) : deux lignes
+/// courtes plutôt qu'une longue, la colonne garde la largeur du disque.
+///
+/// L'anneau déborde du cadre du disque sans le changer, et le disque reste
+/// centré sur l'onde : ce qui est dessous allonge la rangée vers le bas
+/// seulement. L'ancre de l'aperçu d'appui long (#11339) est le disque seul.
 ///
 /// L'haptique est jouée par l'hôte, qui connaît l'effet réel du toucher
 /// (relais au coordinateur, lecture locale, téléchargement) : le bouton n'en
@@ -20,16 +30,73 @@ struct AudioPlayerPlayControl: View {
     let isPlaying: Bool
     let isLoading: Bool
     let fileSize: Int
+    /// L'avancement de la lecture (0…1), résolu par l'hôte (`AudioProgressDisplay`).
+    let playbackFraction: Double
+    /// La lecture est vive : l'accent est plein ; au repos il s'atténue, comme l'onde.
+    let isLive: Bool
+    /// Le pourcentage de l'anneau, `nil` quand la durée est inconnue.
+    let percent: Int?
+    /// La pièce jointe dont le disque est la zone de lecture de l'aperçu (#11339).
+    let anchorAttachmentId: String
     let onPlay: () -> Void
     let onDownload: (() -> Void)?
+    let onOpenFullscreen: (() -> Void)?
 
     private var size: MeeshyGlassButtonSize { isCompact ? .s36 : .s40 }
     private var tone: MeeshyGlassTone { isDark ? .deep : .onLight }
+    private var recipe: AudioProgressRingRecipe { .resolve(discDiameter: size.diameter) }
+    private var voice: AudioProgressRingVoice {
+        let isTransferring: Bool
+        if case .downloading = availability { isTransferring = true } else { isTransferring = false }
+        return AudioProgressRingRecipe.voice(isTransferring: isTransferring, isLoading: availability == .ready && isLoading)
+    }
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.xxs) {
+        VStack(spacing: 0) {
             disc
-            sizeLabel
+                .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
+                .overlay { if voice == .playback { playbackRing } }
+            percentBadge
+            sizeLabel(below: percentIsShown)
+        }
+        .alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }
+    }
+
+    /// L'anneau de la lecture, frère du bouton : décoratif (le bouton parle),
+    /// il s'anime seul et ne prend aucun toucher.
+    private var playbackRing: some View {
+        MeeshyProgressRing(
+            progress: playbackFraction, label: nil, diameter: CGFloat(recipe.ringDiameter),
+            tint: .solid(accent.opacity(AudioProgressRingRecipe.tintOpacity(isLive: isLive))),
+            showsPercent: false, tone: tone
+        )
+    }
+
+    /// La fraction d'un transfert CONNU : un téléchargement qui a commencé à
+    /// compter. Un chargement, ou un téléchargement encore muet, n'en a pas.
+    private var transferFraction: Double? {
+        guard case .downloading(let progress, _, _) = availability, progress > 0 else { return nil }
+        return progress
+    }
+
+    private var shownPercent: Int? {
+        guard let percent else { return nil }
+        return AudioProgressRingRecipe.shownPercent(voice: voice, playbackPercent: percent, transferFraction: transferFraction)
+    }
+
+    private var percentIsShown: Bool { shownPercent != nil }
+
+    /// Le pourcentage, sous l'anneau : ses glyphes commencent à `percentTop` du
+    /// centre du disque, sa cible remonte jusqu'au cadre du disque sans y
+    /// entrer. Sa cible large déborde la colonne sans l'élargir.
+    @ViewBuilder
+    private var percentBadge: some View {
+        if let percent, let shownPercent {
+            AudioProgressPercentBadge(percent: shownPercent, playbackPercent: percent, isDark: isDark,
+                                      topInset: CGFloat(recipe.percentTouchTopInset),
+                                      onOpenFullscreen: onOpenFullscreen)
+                .equatable()
+                .frame(width: CGFloat(recipe.discDiameter))
         }
     }
 
@@ -37,7 +104,7 @@ struct AudioPlayerPlayControl: View {
     private var disc: some View {
         switch availability {
         case .ready where isLoading:
-            ring(progress: nil, label: String(localized: "media.audio.loading", defaultValue: "Chargement de l'audio", bundle: .module))
+            transferRing(progress: nil, label: String(localized: "media.audio.loading", defaultValue: "Chargement de l'audio", bundle: .module))
         case .ready:
             MeeshyGlassButton(
                 systemImage: isPlaying ? "pause.fill" : "play.fill",
@@ -62,44 +129,53 @@ struct AudioPlayerPlayControl: View {
                 action: { onDownload?() }
             )
         case .downloading(let progress, _, _):
-            ring(
+            transferRing(
                 progress: progress > 0 ? progress : nil,
                 label: String(localized: "media.audio.downloading", defaultValue: "Téléchargement de l'audio", bundle: .module)
             )
         }
     }
 
-    private func ring(progress: Double?, label: String) -> some View {
-        MeeshyProgressRing(
-            progress: progress, label: label, diameter: CGFloat(size.diameter),
-            tint: .solid(accent), showsPercent: false, tone: tone
-        ) { EmptyView() }
+    /// L'anneau du transfert occupe la place de celui de la lecture, autour du
+    /// cadre du disque, qui garde sa taille.
+    private func transferRing(progress: Double?, label: String) -> some View {
+        Color.clear
+            .frame(width: CGFloat(size.diameter), height: CGFloat(size.diameter))
+            .overlay {
+                MeeshyProgressRing(
+                    progress: progress, label: label, diameter: CGFloat(recipe.ringDiameter),
+                    tint: .solid(accent), showsPercent: false, tone: tone
+                )
+            }
     }
 
     /// Le libellé de taille, dans les seuls états de transfert : prêt, la bulle
-    /// porte déjà sa durée sur l'onde.
+    /// porte déjà sa durée sur l'onde. Sous le pourcentage quand il est écrit ;
+    /// sinon à sa place, hors du cercle de l'anneau.
     @ViewBuilder
-    private var sizeLabel: some View {
+    private func sizeLabel(below percentIsShown: Bool) -> some View {
+        let top = percentIsShown ? 0 : CGFloat(recipe.percentTouchTopInset)
         switch availability {
         case .ready:
             EmptyView()
         case .needsDownload:
-            transferLabel(AudioPlayerView.formattedNeedsDownloadLabel(fileSize: fileSize))
+            transferLabel(AudioPlayerView.formattedNeedsDownloadLabel(fileSize: fileSize), top: top)
         case .downloading(_, let downloaded, let total):
             transferLabel(AudioPlayerView.formattedDownloadingLabel(
                 downloadedBytes: downloaded, totalBytes: total, fallbackFileSize: fileSize
-            ))
+            ), top: top)
         }
     }
 
     @ViewBuilder
-    private func transferLabel(_ label: String) -> some View {
+    private func transferLabel(_ label: String, top: CGFloat) -> some View {
         if !label.isEmpty {
             Text(label)
                 .meeshyScaledFont(MeeshyFont.microSize, weight: .semibold, design: .monospaced)
                 .foregroundColor(isDark ? .white.opacity(0.65) : .black.opacity(0.55))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .padding(.top, top)
         }
     }
 }

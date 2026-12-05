@@ -162,7 +162,8 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : OPUS-1, #16505.
 
 ## OPUS-13 — Aucune photo prise dans Meeshy ne porte de lieu
-- Statut : à faire
+- Statut : fait (#21784). Reste à vérifier sur iPhone réel : photo au viseur avec « enregistrer l'original » et accès au lieu déjà accordé → lieu présent dans Photos, précis ; accès refusé ou jamais demandé → aucun lieu et aucune alerte ; envoi avec « Conserver le lieu des photos » éteint → aucun lieu chez le destinataire ; allumé avec « Ville » → position arrondie (~10 km). Limite : les cadres n'ont pas d'élément « lieu » ; quand il existera, il lira `CameraCaptureLocation`.
+- Fait : le viseur pose le GPS dans `AVCapturePhotoSettings.metadata` (`CameraCaptureLocation`, `Features/Main/Components/CameraCaptureLocation.swift`) seulement si l'accès est déjà accordé, jamais demandé (`CameraCaptureLocationRule`) ; `PhotosAssetCreator` pose aussi `PHAssetCreationRequest.location` (`PhotoLibraryAssetRequest.embeddedLocation`). À l'envoi, `OutgoingImageLocationTreatment` (`PhotoLocationMetadata.swift`, SDK) : retiré par défaut, sinon arrondi aux décimales de `LocationPrecision` (réglage des publications, lu par `storedOutgoingImagePolicy`). Les deux commentaires faux sont corrigés. Tests : `PhotoLocationMetadataTests`, `OutgoingImagePreparerTests`, `CameraCaptureLocationTests`.
 - Décision : Jacques, le 2026-11-08 : la copie dans Photos garde la position précise ; à l'envoi, la position est réduite selon le réglage de précision du lieu (jusqu'à rien).
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § I1

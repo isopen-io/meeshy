@@ -1,4 +1,5 @@
 import { Glyph } from '@/components/glyph';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useGuestFocus } from '@/lib/view/guest-focus';
@@ -121,24 +122,22 @@ export function ThreadError({ onRetry, preview }: { readonly onRetry: () => void
 
 const SKELETON_ROW_HEIGHT = 88;
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+const SKELETON_WIDTHS = [0.55, 0.72, 0.4, 0.65, 0.48, 0.78] as const;
 
-/** `status === 'pending'` — en-tête RÉEL (le retour reste utile pendant le
- * chargement) puis HUIT lignes de `SKELETON_ROW_HEIGHT` (l'estimation du
- * virtualiseur, `thread.tsx:296`), alternées 60 %/45 % de largeur. */
 export function ThreadSkeleton({ preview }: PreviewProp = {}) {
   return (
     <div className={rootClass(preview)}>
       <MinimalHeader preview={preview} />
       <div className="thread-column flex flex-1 flex-col gap-2 overflow-hidden px-3.5 pt-2" aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'thread.state.loading')}>
-        {SKELETON_ROWS.map((i) => (
-          <div key={i} className="flex items-end gap-2" style={{ height: SKELETON_ROW_HEIGHT, flexShrink: 0 }}>
-            <div className="shrink-0 rounded-full" style={{ width: 28, height: 28, backgroundColor: 'var(--color-ios-card)' }} />
-            <div
-              className="rounded-chip"
-              style={{ width: i % 2 === 0 ? '60%' : '45%', height: 40, backgroundColor: 'var(--color-ios-card)' }}
-            />
-          </div>
-        ))}
+        {SKELETON_ROWS.map((i) => {
+          const outgoing = i % 2 === 1;
+          return (
+            <div key={i} className={`flex items-end gap-2${outgoing ? ' justify-end' : ''}`} style={{ height: SKELETON_ROW_HEIGHT, flexShrink: 0 }}>
+              {outgoing ? null : <MeeshySkeleton shape={{ kind: 'circle', diameter: 28 }} className="shrink-0" />}
+              <MeeshySkeleton shape={{ kind: 'line', widthRatio: SKELETON_WIDTHS[i % SKELETON_WIDTHS.length], height: 40 }} />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -191,7 +191,7 @@ const de = {
   'starred.messages.notStarrable': 'Diese Nachricht kann nicht zu den Favoriten hinzugefügt werden',
   'settings.tools.starred': 'Markierte Nachrichten',
   'starred.messages.title': 'Markierte Nachrichten',
-  'starred.messages.back': 'Zurück zu den Einstellungen',
+  'starred.messages.remove_all': 'Alle entfernen',
   'starred.messages.loading': 'Markierte Nachrichten werden geladen',
   'starred.messages.empty.title': 'Keine favorisierten Nachrichten',
   'starred.messages.empty.subtitle': 'Halte eine Nachricht gedrückt und wähle „Zu Favoriten hinzufügen“, um sie hier wiederzufinden.',
@@ -503,6 +503,7 @@ const de = {
   'settings.theme.sync_error': 'Design nicht synchronisiert',
   'common.cancel': 'Abbrechen',
   'common.close': 'Schließen',
+  'common.create': 'Erstellen',
 
   'media.video.play': 'Video abspielen',
   'media.video.pause': 'Pausieren',

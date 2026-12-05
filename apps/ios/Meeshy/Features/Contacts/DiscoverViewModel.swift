@@ -173,11 +173,11 @@ nonisolated enum EmailInvitationAddressRule {
     }
 
     private static func incomplete(_ bundle: Bundle) -> String {
-        String(localized: "contacts.discover.invite.hint.incomplete", defaultValue: "Adresse incomplète", bundle: bundle)
+        String(localized: "contacts.discover.invite.error.incomplete", defaultValue: "Adresse incomplète", bundle: bundle)
     }
 
     private static func ownAddress(_ bundle: Bundle) -> String {
-        String(localized: "contacts.discover.invite.hint.own-address", defaultValue: "C'est ton adresse.", bundle: bundle)
+        String(localized: "contacts.discover.invite.error.own-address", defaultValue: "C'est ton adresse.", bundle: bundle)
     }
 }
 
