@@ -442,19 +442,22 @@ describe('l’apparence', () => {
       />,
     );
 
-  test('le thème : trois choix, un seul pressé', () => {
+  test('le thème : une seule rangée, son libellé puis trois choix, un seul coché', () => {
     const host = appearance({ theme: 'dark' });
-    const pressed = [...host.querySelectorAll('button[aria-pressed]')].map((button) => [button.textContent, button.getAttribute('aria-pressed')]);
-    expect(pressed).toEqual([
-      ['Auto', 'false'],
-      ['Clair', 'false'],
-      ['Sombre', 'true'],
+    const row = host.querySelector('[data-settings-theme-row]');
+    expect(row?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Thème');
+    const checked = [...(row?.querySelectorAll('[role="radio"]') ?? [])].map((radio) => [radio.textContent, radio.getAttribute('aria-checked'), radio.getAttribute('data-theme-choice')]);
+    expect(checked).toEqual([
+      ['Auto', 'false', 'system'],
+      ['Clair', 'false', 'light'],
+      ['Sombre', 'true', 'dark'],
     ]);
+    expect(host.querySelector('button[aria-pressed]')).toBeNull();
   });
 
-  test('« Auto » est pressé quand l’appareil suit le système', () => {
+  test('« Auto » est coché quand l’appareil suit le système', () => {
     const host = appearance({ theme: 'system' });
-    expect(host.querySelector('button[aria-pressed="true"]')?.textContent).toBe('Auto');
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('Auto');
   });
 
   test('la langue de l’interface : « Automatique » puis les sept langues, chacune dans SA langue', () => {

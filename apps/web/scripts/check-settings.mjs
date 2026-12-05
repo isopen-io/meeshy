@@ -296,8 +296,8 @@ try {
         libelle: await contrastOf(page, 'section[aria-labelledby="settings-account"] .text-body'),
         legende: await contrastOf(page, '[data-settings-content-languages] .text-caption'),
         identifiant: await contrastOf(page, '[data-settings-profile] .text-caption'),
-        themeChoisi: await contrastOf(page, '[data-theme-choice][aria-pressed="true"]'),
-        themeLibre: await contrastOf(page, '[data-theme-choice][aria-pressed="false"]'),
+        themeChoisi: await contrastOf(page, '[data-theme-choice][aria-checked="true"]'),
+        themeLibre: await contrastOf(page, '[data-theme-choice][aria-checked="false"]'),
         langue: await contrastOf(page, '[data-interface-language]'),
         version: await contrastOf(page, '[data-settings-version]'),
         deconnexion: await contrastOf(page, '[data-settings-logout]'),
@@ -316,7 +316,7 @@ try {
       await page.reload({ waitUntil: 'load' });
       await page.waitForSelector('[data-theme-choice]');
       check((await htmlClass(page)) === opposite, `${label} : le thème choisi survit au rechargement`);
-      check((await page.getAttribute(`[data-theme-choice="${opposite}"]`, 'aria-pressed')) === 'true', `${label} : et s'annonce choisi`);
+      check((await page.getAttribute(`[data-theme-choice="${opposite}"]`, 'aria-checked')) === 'true', `${label} : et s'annonce choisi`);
       await page.click('[data-theme-choice="system"]');
       check(await within(page, (s) => document.documentElement.classList.contains(s), scheme), `${label} : « Auto » rend la main au système (${scheme})`);
       check((await stored(page, SCHEME_KEY)) === null, `${label} : « Auto » retire le choix stocké`);

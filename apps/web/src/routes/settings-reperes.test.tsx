@@ -281,12 +281,13 @@ describe('sécurité : les sessions', () => {
     expect(atRest(block)).toContain('Mes appareils chiffrés');
   });
 
-  test('la session d’ici est marquée « Cet appareil », et l’action d’une autre se nomme en entier', async () => {
+  test('la session d’ici est rangée sous « Cet appareil », et l’action d’une autre se lit à son titre', async () => {
     const host = await mount(securityScreen(two));
     await settle();
-    expect(atRest(host.querySelector('[data-session="ici"]'))).toContain('Cet appareil');
+    expect(atRest(host.querySelector('[data-sessions-subtitle="current"]'))).toContain('Cet appareil');
+    expect(host.querySelector('[data-sessions-subtitle="current"] + ul [data-session="ici"]')).not.toBeNull();
     expect(atRest(host.querySelector('[data-session="autre"]'))).not.toContain('Cet appareil');
-    expect(atRest(host.querySelector('[data-session="autre"]'))).toContain('Fermer cette session');
+    expect(atRest(host.querySelector('[data-session="autre"] [data-session-heading]'))).toContain('Déconnecter');
     expect(atRest(host)).toContain('Déconnecter les autres appareils');
   });
 

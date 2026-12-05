@@ -7,6 +7,7 @@ import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-a
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { InfoHintScope, type InfoHint } from '@/components/info-hint';
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { DeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
@@ -345,39 +346,23 @@ export function AppearanceSection({
   const interfaceLabel = translate(language, 'settings.interface_language');
   return (
     <GroupedSection id="settings-appearance" title={upper(language, 'settings.section.appearance')} icon={SECTION_ICON({ set: 'ecran', name: 'paintBrush' })}>
-      <div className="grid gap-2.5 px-3.5 py-2.5">
-        <div className="flex items-center gap-3">
-          <RowIcon tint="var(--color-warning)">
-            <GlyphSvg glyph={SETTINGS_GLYPHS[current.glyph]} size={15} />
-          </RowIcon>
-          <RowText label={themeLabel} />
-        </div>
-        <div role="group" aria-label={themeLabel} className="grid grid-cols-3 gap-1.5">
-          {THEME_CHOICES.map(({ preference, label, glyph }) => {
-            const pressed = preference === theme;
-            return (
-              <button
-                key={preference}
-                type="button"
-                aria-pressed={pressed}
-                data-theme-choice={preference}
-                onClick={() => onTheme(preference)}
-                className="flex items-center justify-center gap-1.5 rounded-chip px-2 text-caption font-semibold focus-visible:outline-2"
-                style={{
-                  minHeight: 44,
-                  outlineColor: 'var(--color-ios-brand)',
-                  color: pressed ? 'var(--color-ios-on-brand)' : SECTION_INK,
-                  backgroundColor: pressed ? 'var(--ios-indigo-600)' : 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)',
-                }}
-              >
-                <span aria-hidden="true">
-                  <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={14} />
-                </span>
-                {translate(language, label)}
-              </button>
-            );
-          })}
-        </div>
+      <div data-settings-theme-row className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5" style={{ minHeight: 52 }}>
+        <RowIcon tint="var(--color-warning)">
+          <GlyphSvg glyph={SETTINGS_GLYPHS[current.glyph]} size={15} />
+        </RowIcon>
+        <RowText label={themeLabel} />
+        <MeeshySegmented
+          label={themeLabel}
+          value={theme}
+          onChange={onTheme}
+          className="ms-auto"
+          options={THEME_CHOICES.map(({ preference, label, glyph }) => ({
+            id: preference,
+            title: translate(language, label),
+            icon: <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={14} />,
+            marker: { name: 'data-theme-choice', value: preference },
+          }))}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5" style={{ minHeight: 52 }}>
         <RowIcon tint="var(--ios-indigo-600)">
