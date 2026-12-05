@@ -80,8 +80,15 @@ describe('verifierCible — communauté privée : seul qui l\'a atteinte la sign
     expect((await verdict(base({ isPrivate: true, demandes: [demande(status)] }))).atteignable).toBe(true);
   });
 
-  it('un anonyme ne signale jamais une communauté privée', async () => {
-    expect((await verdict(base({ isPrivate: true, membres: [membre(true)] }), { participantId: ANONYME })).atteignable).toBe(false);
+  it('un anonyme ne signale jamais une communauté privée, sans même que la base soit interrogée sur lui', async () => {
+    const lectures: string[] = [];
+    const sonde = {
+      community: { findUnique: async () => ({ id: COMMUNAUTE, createdBy: CREATEUR, isPrivate: true }) },
+      communityMember: { findFirst: async () => { lectures.push('membre'); return { id: 'm' }; } },
+      communityJoinRequest: { findFirst: async () => { lectures.push('demande'); return { id: 'd' }; } },
+    } as never;
+    expect((await verdict(sonde, { participantId: ANONYME })).atteignable).toBe(false);
+    expect(lectures).toEqual([]);
   });
 
   it('le créateur ne signale pas la sienne, privée ou publique', async () => {

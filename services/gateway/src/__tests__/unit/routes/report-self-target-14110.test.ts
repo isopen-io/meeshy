@@ -20,7 +20,7 @@ type Ligne = { readonly id: string; readonly conversationId: string; readonly us
 const prismaOu = (proprietaire: string, membres: readonly Ligne[] = []) => ({
   post: { findUnique: async () => ({ authorId: proprietaire, visibility: 'PUBLIC', visibilityUserIds: [], deletedAt: null }) },
   postComment: { findUnique: async () => ({ postId: ID, authorId: AUTRE, deletedAt: null }) },
-  community: { findUnique: async () => ({ id: ID, createdBy: proprietaire }) },
+  community: { findUnique: async () => ({ id: ID, createdBy: proprietaire, isPrivate: false }) },
   sound: { findUnique: async () => ({ id: ID, uploaderId: proprietaire }) },
   conversation: { findUnique: async () => ({ id: ID }) },
   participant: {

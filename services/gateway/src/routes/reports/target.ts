@@ -83,6 +83,24 @@ async function participe(
   return false;
 }
 
+/**
+ * #21973 — une communauté PRIVÉE (ou dont la confidentialité n'est pas lue)
+ * n'est atteignable que par qui y a laissé une trace : une ligne d'appartenance,
+ * active OU quittée (on part souvent d'une communauté parce qu'on y a été
+ * harcelé), ou une demande d'entrée, quel qu'en soit le sort (rare : une
+ * privée refuse `join`, la demande date d'avant sa bascule en privée). Un
+ * anonyme n'en a aucune, et la base n'est pas interrogée pour lui. Sans ce filtre, un identifiant deviné se signalait, et le 201 disait
+ * qu'une communauté privée existait derrière lui.
+ */
+async function aAtteintLaCommunaute(prisma: PrismaClient, communityId: string, viewerId: string): Promise<boolean> {
+  if (viewerId === '') return false;
+  const [appartenance, demande] = await Promise.all([
+    prisma.communityMember.findFirst({ where: { communityId, userId: viewerId }, select: { id: true } }),
+    prisma.communityJoinRequest.findFirst({ where: { userId: viewerId, communityId }, select: { id: true } }),
+  ]);
+  return appartenance !== null || demande !== null;
+}
+
 function estAuteurDuMessage(
   message: { senderId?: string | null; sender?: { userId?: string | null } | null },
   qui: Signalant
@@ -221,9 +239,14 @@ export async function verifierCible(options: {
     }
 
     case 'community': {
-      const communaute = await prisma.community.findUnique({ where: { id: entityId }, select: { id: true, createdBy: true } });
+      const communaute = await prisma.community.findUnique({
+        where: { id: entityId },
+        select: { id: true, createdBy: true, isPrivate: true },
+      });
       if (!communaute) return INTROUVABLE;
-      return viewerId !== '' && communaute.createdBy === viewerId ? INACCESSIBLE : ATTEIGNABLE;
+      if (viewerId !== '' && communaute.createdBy === viewerId) return INACCESSIBLE;
+      if (communaute.isPrivate === false) return ATTEIGNABLE;
+      return (await aAtteintLaCommunaute(prisma, entityId, viewerId)) ? ATTEIGNABLE : INACCESSIBLE;
     }
 
     case 'sound': {
