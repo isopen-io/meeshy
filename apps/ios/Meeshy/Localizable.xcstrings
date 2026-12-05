@@ -191191,43 +191191,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "افتراضيًا، يُزال موقع GPS من كل صورة قبل إرسالها. وإن احتُفظ به، فإنه يتبع «دقة المشاركة» للموقع."
+            "value": "يُزال قبل الإرسال افتراضيًا. وإن احتُفظ به، يتبع دقة المشاركة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standardmäßig wird die GPS-Position vor dem Senden aus jedem Foto entfernt. Beibehalten folgt sie der „Freigabegenauigkeit“ des Standorts."
+            "value": "Vor dem Senden entfernt. Behalten folgt er der Freigabegenauigkeit."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "By default, the GPS position is removed from every photo before it is sent. When kept, it follows your location “Sharing precision”."
+            "value": "Removed before sending by default. When kept, it follows sharing precision."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Por defecto, la posición GPS se elimina de cada foto antes de enviarla. Si se conserva, sigue la «Precisión del uso compartido» de la ubicación."
+            "value": "Se elimina antes del envío. Si se conserva, sigue la precisión al compartir."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par défaut, la position GPS est retirée de chaque photo avant l'envoi. Conservée, elle suit la « Précision du partage » du lieu."
+            "value": "Retiré avant l'envoi par défaut. Gardé, il suit la précision du partage."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per impostazione predefinita, la posizione GPS viene rimossa da ogni foto prima dell'invio. Se conservata, segue la «Precisione della condivisione» della posizione."
+            "value": "Rimossa prima dell'invio. Se conservata, segue la precisione di condivisione."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Por padrão, a posição GPS é removida de cada foto antes do envio. Quando mantida, segue a “Precisão do compartilhamento” da localização."
+            "value": "Removida antes do envio. Se mantida, segue a precisão do compartilhamento."
           }
         }
       }
