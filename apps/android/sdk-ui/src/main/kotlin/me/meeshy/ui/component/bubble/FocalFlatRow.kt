@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,6 +69,7 @@ import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.focal.FocalAttachmentBlock
 import me.meeshy.ui.component.focal.FocalIdentityHeader
@@ -464,10 +464,10 @@ private fun FlatText(content: BubbleContent, accentColor: Color, ink: Color, dec
     }
 }
 
-/** L'envoi échoué : une bande orange compacte sous le contenu, au retrait de colonne (iOS). */
+/** L'envoi échoué : une bande orange compacte sous le contenu, au retrait de colonne (iOS), même machine que la bulle. */
 @Composable
 private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
-    val label = BubbleFailedTap.label(failure)
+    val retry = rememberRetryTap(failure, onRetry)
     if (failure.removes) {
         BubbleFailureCaption(failure = failure, color = MeeshyTheme.tokens.textSecondary, modifier = Modifier.padding(start = FlatRowMetrics.indent))
     }
@@ -475,14 +475,14 @@ private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .padding(start = FlatRowMetrics.indent)
+            .then(if (retry.onTap != null) Modifier.pressable() else Modifier)
             .size(width = 72.dp, height = 28.dp)
             .clip(RoundedCornerShape(MeeshyRadius.xs))
             .background(MeeshyPalette.Warning)
-            .let { base -> if (onRetry == null) base else base.clickable(onClickLabel = label, onClick = onRetry) }
-            .semantics { contentDescription = label },
-    ) {
-        Icon(imageVector = BubbleFailedTap.icon(failure), contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(16.dp))
-    }
+            .graphicsLayer { alpha = retry.opacity() }
+            .let { base -> retry.onTap?.let { tap -> base.clickable(onClickLabel = retry.label, onClick = tap) } ?: base }
+            .retrySemantics(retry),
+    ) { RetryGlyph(failure, retry.retrying) }
 }
 
 /**
