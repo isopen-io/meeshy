@@ -125,8 +125,8 @@
       "firstScreen": 135
     },
     "communities": {
-      "total": 21,
-      "firstScreen": 21
+      "total": 33,
+      "firstScreen": 33
     },
     "communities-new": {
       "total": 15,
@@ -410,6 +410,18 @@
     "u-username": "route paramétrée sans identifiant de fixture désigné"
   },
   "releves": {
+    "communities": {
+      "de": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "a": {
+        "total": 33,
+        "firstScreen": 33
+      },
+      "motif": "Chaque carte dit la description de sa communauté sous son nom, comme VibrantCommunityCard de CommunityListScreen.swift:295-300 : c'est du contenu qui la fait reconnaître, coupé à sa dernière proposition (communityCardBlurb) et borné à deux lignes",
+      "issue": 21932
+    },
     "conversations-new": {
       "de": {
         "total": 21,
