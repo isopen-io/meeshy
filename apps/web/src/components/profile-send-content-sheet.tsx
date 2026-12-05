@@ -24,12 +24,12 @@ import type { SendQueue } from '@/lib/send/send-queue';
 import { createSendSheetPorts } from '@/lib/send/send-sheet-ports';
 import type { SendSheetPorts } from '@/lib/send/send-sheet-run';
 import { myActiveStories } from '@/lib/view/my-stories';
-import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { MeeshyButton } from './kit/meeshy-button';
 import { MeeshyChipRow } from './kit/meeshy-chip-row';
 import { MeeshySkeleton } from './kit/meeshy-skeleton';
 import { ProfileSendContentGrid } from './profile-send-content-grid';
+import { Sheet } from './sheet';
 
 /**
  * **LA FEUILLE « LUI ENVOYER UN CONTENU »** (#20245, référence `ProfileSendContentSheet.swift`) — onglets
@@ -70,7 +70,6 @@ export function ProfileSendContentSheet({
   readonly queue?: SendQueue;
   readonly ports?: SendSheetPorts;
 }) {
-  useBackDismiss(onClose, { escape: true });
   const [kind, setKind] = useState<SendContentKind>('publication');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -136,17 +135,9 @@ export function ProfileSendContentSheet({
 
   const title = translateCircles(language, 'sendContent.title');
   return (
-    <div className="fixed inset-0 z-[200] flex items-end justify-center sm:items-center" data-send-content-sheet="">
-      <div aria-hidden="true" data-send-content-scrim="" onClick={onClose} className="absolute inset-0" style={{ background: 'var(--color-scrim)' }} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative flex max-h-[90dvh] w-full max-w-xl flex-col rounded-t-card sm:rounded-card"
-        style={{ background: 'var(--color-ios-card)' }}
-      >
-        <div ref={scroller} className="scrollbar-none grid flex-1 content-start gap-3 overflow-y-auto px-4 pb-4 pt-5">
-          <h2 className="text-body font-bold">{title}</h2>
+    <Sheet title={title} bodyAs="div" presentation="bottom" onClose={onClose}>
+      <div data-send-content-sheet="" className="flex min-h-0 flex-1 flex-col">
+        <div ref={scroller} className="scrollbar-none grid flex-1 content-start gap-3 overflow-y-auto px-4 pb-4 pt-2">
           <MeeshyChipRow
             label={translateCircles(language, 'sendContent.kinds')}
             semantics="tabs"
@@ -201,6 +192,6 @@ export function ProfileSendContentSheet({
           />
         </div>
       </div>
-    </div>
+    </Sheet>
   );
 }

@@ -27,7 +27,7 @@ import { StarredMessagesEmpty } from './starred-messages';
 import { StoriesEmpty } from './stories';
 import { MyStoriesEmpty } from './stories-mine';
 import { ProfilePostsEmpty } from './user-profile-states';
-import { ProfileRelationSection } from './user-profile-sections';
+import { ProfileRelationSection, ProfileSafetySection } from './user-profile-sections';
 import { ProfileTabs } from '@/components/profile-tabs';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -353,34 +353,18 @@ describe('/me et /u : les repères restent, le reste se range', () => {
     />
   );
 
-  test('au repos : Ajouter et Écrire ; Bloquer et Signaler derrière ⋯, atteignables', async () => {
+  test('au repos : Ajouter et Écrire ; Bloquer et Signaler ne s’y glissent pas — ils ferment la face, visibles', () => {
     const html = renderToStaticMarkup(relation(['add', 'write', 'block', 'report']));
     expect(html).toContain('data-profile-action="add"');
     expect(html).toContain('data-profile-action="write"');
     expect(html).not.toContain('data-profile-action="block"');
     expect(html).not.toContain('data-profile-action="report"');
-    const host = await mount(relation(['add', 'write', 'block', 'report']));
-    const more = host.querySelector<HTMLButtonElement>('[data-profile-more]');
-    if (more === null) throw new Error('⋯ absent');
-    expect(more.getAttribute('aria-label')).toBe('Plus');
-    const { act } = await import('react');
-    act(() => more.click());
-    expect(host.querySelector('[data-profile-action="block"]')).not.toBeNull();
-    expect(host.querySelector('[data-profile-action="report"]')).not.toBeNull();
-  });
-
-  test('⋯ ne désigne au lecteur d’écran qu’un panneau présent', async () => {
-    const host = await mount(relation(['add', 'write', 'block', 'report']));
-    const more = host.querySelector<HTMLButtonElement>('[data-profile-more]');
-    if (more === null) throw new Error('⋯ absent');
-    const target = (): Element | null => {
-      const id = more.getAttribute('aria-controls');
-      return id === null ? null : host.ownerDocument.getElementById(id);
-    };
-    if (more.hasAttribute('aria-controls')) expect(target()).not.toBeNull();
-    const { act } = await import('react');
-    act(() => more.click());
-    expect(target()?.querySelector('[data-profile-action="block"]')).not.toBeNull();
+    expect(html).not.toContain('data-profile-more');
+    const safety = renderToStaticMarkup(
+      <ProfileSafetySection language="fr" kinds={['block', 'report']} name="Ada" disabled={false} onAction={() => undefined} />,
+    );
+    expect(safety).toContain('data-profile-action="block"');
+    expect(safety).toContain('data-profile-action="report"');
   });
 
   test('sans geste rare, aucun ⋯', () => {
