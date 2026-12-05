@@ -3223,6 +3223,12 @@
       ]
      }
     },
+    "location": {
+     "optional": true,
+     "type": {
+      "primitive": "unknown"
+     }
+    },
     "media": {
      "optional": true,
      "type": {
@@ -3293,6 +3299,28 @@
         "primitive": "undefined"
        }
       ]
+     }
+    },
+    "quotedMedia": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "named": "src/lib/api/feed-pages.ts#FeedMedia"
+       },
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "quotedPostMedia": {
+     "optional": true,
+     "type": {
+      "primitive": "unknown"
      }
     },
     "replyCount": {
