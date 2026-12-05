@@ -1,7 +1,7 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 
 import { VIEWER_TAP_SLOP_PX, type ViewerSwipeBinding } from '@/components/viewer-chrome-gestures';
-import { HOLD_THRESHOLD_MS, classifyTapZone, decideTouchDown, decideTouchUp, isDoubleTap, isDrag } from '@/lib/stories/gesture';
+import { DRAG_SLOP_PX, HOLD_THRESHOLD_MS, classifyTapZone, decideTouchDown, decideTouchUp, isDoubleTap, isDrag } from '@/lib/stories/gesture';
 import { screenGestureYields } from '@/lib/view/shortcut-scope';
 import { impact } from '@/lib/view/haptics';
 
@@ -15,6 +15,14 @@ import { impact } from '@/lib/view/haptics';
  * double-tap) ; le BALAYAGE commun des plein écrans (#8879,
  * `viewer-chrome-gestures.ts`) est relayé exactement aux points où l'hôte
  * l'appelait — après la cession du doigt, jamais avant.
+ *
+ * **L'APPUI LONG EST UNE BASCULE** (directive porteur du 2026-12-05, #21966,
+ * `docs/product/meeshy-reader-modele.md` § « Les deux gestes du lecteur de
+ * stories ») : il fige et masque le chrome ; le relâchement ne relance pas ;
+ * un SECOND appui long relance, comme un toucher de bord. Le toucher de bord
+ * qui relance n'arme PAS le minuteur — tenu, il refigeait la story 450 ms
+ * après l'avoir relancée. Et le doigt sorti de la tolérance (24) n'est plus
+ * un appui : c'est un glissé, qui a son propre effet.
  */
 type GestureState = {
   startX: number;
@@ -44,6 +52,8 @@ export function useStoryGestures(params: {
   readonly resume: () => void;
   readonly advance: (direction: 'previous' | 'next') => void;
   readonly setChromeHidden: (hidden: boolean) => void;
+  /** L'appui long vient de FIGER la story (jamais quand il la relance). */
+  readonly onHoldPause?: () => void;
   /** La cession du doigt (`screenGestureYields`) — une couche de SAISIE
    * ouverte (le fil de commentaires) réclame TOUT le geste, où qu'il tombe. */
   readonly layerOpen: boolean;
@@ -62,7 +72,9 @@ export function useStoryGestures(params: {
    */
   readonly dismissLayer: () => boolean;
 }): StoryGestureHandlers {
-  const { paused, pause, resume, advance, setChromeHidden, layerOpen, swipe, dismissLayer } = params;
+  const { paused, pause, resume, advance, layerOpen, swipe, dismissLayer } = params;
+  const latest = useRef(params);
+  latest.current = params;
 
   const gestureRef = useRef<GestureState>({
     startX: 0,
@@ -104,11 +116,18 @@ export function useStoryGestures(params: {
     g.startTime = performance.now();
     g.holdFired = false;
     g.resumedThisGesture = decideTouchDown({ zone, isPaused: paused }) === 'resume';
-    if (g.resumedThisGesture) resume();
+    if (g.resumedThisGesture) {
+      resume();
+      return;
+    }
     g.holdTimer = window.setTimeout(() => {
+      g.holdTimer = null;
       g.holdFired = true;
-      pause();
-      setChromeHidden(true);
+      const now = latest.current;
+      if (now.paused) return now.resume();
+      now.pause();
+      now.setChromeHidden(true);
+      now.onHoldPause?.();
     }, HOLD_THRESHOLD_MS);
   };
 
@@ -151,7 +170,8 @@ export function useStoryGestures(params: {
     const g = gestureRef.current;
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
-    if (Math.hypot(dx, dy) > VIEWER_TAP_SLOP_PX && Math.abs(dx) > Math.abs(dy)) clearHoldTimer();
+    const travelled = Math.hypot(dx, dy);
+    if (travelled > DRAG_SLOP_PX || (travelled > VIEWER_TAP_SLOP_PX && Math.abs(dx) > Math.abs(dy))) clearHoldTimer();
     swipe.onPointerMove(e);
   };
 

@@ -226,6 +226,26 @@ struct StoryPauseAndChromeEffects: ViewModifier {
     }
 }
 
+/// **Sortir du plein écran sans le geste** (#21966). Le chrome y est masqué et
+/// aucun geste ne le révèle : le menu « … » n'est plus atteignable, et le
+/// glisser vers le bas n'existe ni pour VoiceOver ni pour Switch Control.
+/// L'action n'est offerte QUE pendant la session — hors d'elle, elle
+/// n'aurait aucun effet.
+struct StoryFullscreenExitAction: ViewModifier {
+    let isFullscreenSession: Bool
+    let exit: () -> Void
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            if isFullscreenSession {
+                Button(String(localized: "story.viewer.fullscreen.exit", defaultValue: "Quitter le plein écran", bundle: .main)) {
+                    exit()
+                }
+            }
+        }
+    }
+}
+
 extension View {
     func storyLoopRestart(pass: Int, scrubber: ScenePlaybackScrubber) -> some View {
         modifier(StoryLoopRestart(pass: pass, scrubber: scrubber))

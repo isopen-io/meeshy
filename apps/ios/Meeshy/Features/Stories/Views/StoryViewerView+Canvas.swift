@@ -617,6 +617,11 @@ struct StoryCardView: View {
                         HapticFeedback.light()
                         goToPrevious()
                     }
+                    // Même effet que le glisser vers le bas (`setFullscreenSession(false)`).
+                    .modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) {
+                        HapticFeedback.light()
+                        isFullscreenStorySession = false
+                    })
                     // Strict 9:16-fit (parité avec UnifiedPostComposer:324).
                     // Sans contrainte, `geometry.size.height` étirait le canvas
                     // hors ratio design et décalait visuellement le contenu.

@@ -885,6 +885,8 @@ const en = {
   'story.action.views': 'Views',
   'story.action.share': 'Send',
   'story.action.save': 'Save',
+  'story.viewer.fullscreen.enter': 'Full screen',
+  'story.viewer.fullscreen.exit': 'Exit full screen',
   'story.action.comments': 'Comments',
   'story.action.translations': 'Translations',
   'story.language.bar': 'Available languages',

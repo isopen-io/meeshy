@@ -83,3 +83,38 @@ describe('readerCardFraming — l’appui long (chrome masqué) passe en plein b
     expect(framing).toEqual({ canvas: { x: 0, y: 0, width: 0, height: 0 }, scale: 1, offsetY: 0, cornerRadius: 0 });
   });
 });
+
+/* Directive porteur du 2026-12-05 (#21966) : la scène 9:16 reste AJUSTÉE au
+   viewport, entière, au repos comme en plein écran — jamais agrandie en
+   couverture. Témoin de GARDE : la loi tenait déjà, il interdit son retrait. */
+describe('readerCardFraming — la scène est ajustée, jamais en couverture', () => {
+  const viewports = [IPHONE, { width: 320, height: 568 }, { width: 1440, height: 900 }, { width: 820, height: 1180 }, { width: 900, height: 400 }];
+
+  for (const viewport of viewports) {
+    for (const presentation of ['carded', 'free'] as const) {
+      test(`${viewport.width}×${viewport.height} ${presentation} : 9:16 entière dans le viewport`, () => {
+        const framing = readerCardFraming({ viewport, safeTop: 0, presentation });
+        const width = framing.canvas.width * framing.scale;
+        const height = framing.canvas.height * framing.scale;
+        expect(framing.canvas.width / framing.canvas.height).toBeCloseTo(9 / 16, 5);
+        expect(framing.canvas.width).toBeLessThanOrEqual(viewport.width + 1e-6);
+        expect(framing.canvas.height).toBeLessThanOrEqual(viewport.height + 1e-6);
+        expect(framing.scale).toBeLessThanOrEqual(1);
+        const centerX = framing.canvas.x + framing.canvas.width / 2;
+        const centerY = framing.canvas.y + framing.canvas.height / 2 + framing.offsetY;
+        expect(centerX - width / 2).toBeGreaterThanOrEqual(-1e-6);
+        expect(centerX + width / 2).toBeLessThanOrEqual(viewport.width + 1e-6);
+        expect(centerY - height / 2).toBeGreaterThanOrEqual(-1e-6);
+        expect(centerY + height / 2).toBeLessThanOrEqual(viewport.height + 1e-6);
+      });
+    }
+  }
+
+  test('en plein écran, un des deux côtés touche le bord — le plus grand 9:16 qui tient', () => {
+    for (const viewport of viewports) {
+      const { canvas } = readerCardFraming({ viewport, safeTop: 0, presentation: 'free' });
+      const touches = Math.abs(canvas.width - viewport.width) < 1e-6 || Math.abs(canvas.height - viewport.height) < 1e-6;
+      expect(touches).toBe(true);
+    }
+  });
+});

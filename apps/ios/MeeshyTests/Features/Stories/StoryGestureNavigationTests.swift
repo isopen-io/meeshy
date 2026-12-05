@@ -427,6 +427,30 @@ final class StoryReaderChromeLawTests: XCTestCase {
         XCTAssertFalse(try code("StoryViewerView+Header.swift").contains("chromeVisible"))
     }
 
+    /// En plein écran le menu « … » est masqué avec le chrome, et le glisser
+    /// vers le bas n'existe ni pour VoiceOver ni pour Switch Control : le canvas
+    /// offre « Quitter le plein écran » en action d'accessibilité, pendant la
+    /// session seulement, à côté de « Story suivante / précédente ».
+    func test_theCanvas_offersAnAccessibilityExit_onlyDuringTheFullscreenSession() throws {
+        let hold = try code("StoryViewerView+PlaybackHold.swift")
+        let start = try XCTUnwrap(hold.range(of: "struct StoryFullscreenExitAction: ViewModifier {"))
+        let end = try XCTUnwrap(hold.range(of: "extension View {", range: start.upperBound..<hold.endIndex))
+        let action = String(hold[start.upperBound..<end.lowerBound])
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(action.contains("content.accessibilityActions { if isFullscreenSession { Button(String(localized: \"story.viewer.fullscreen.exit\""),
+                      "l'action n'existe que pendant la session, sous le libellé du menu")
+        XCTAssertTrue(action.contains("{ exit() }"))
+
+        let canvas = try code("StoryViewerView+Canvas.swift")
+        let previous = try XCTUnwrap(canvas.range(of: "\"story.viewer.a11y.previous\""))
+        let mounted = String(canvas[previous.upperBound...].prefix(1200))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(mounted.contains(
+            ".modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) { HapticFeedback.light() isFullscreenStorySession = false })"),
+            "montée sur l'élément du canvas, juste après les actions de navigation, et elle quitte la session")
+        XCTAssertEqual(canvas.components(separatedBy: "StoryFullscreenExitAction(").count - 1, 1)
+    }
+
     /// Le double tap reste une pause qui ne touche pas au chrome : il bascule
     /// la pause sans marquer une pause d'appui long.
     func test_theDoubleTap_pausesWithoutTouchingTheChrome() throws {
