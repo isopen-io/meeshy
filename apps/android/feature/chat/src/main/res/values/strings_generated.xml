@@ -125,9 +125,6 @@
     <string name="chat_link_open">Open link</string>
     <string name="chat_media_pause">Pause</string>
     <string name="chat_media_play">Play</string>
-    <string name="chat_media_playback_speed">Playback speed</string>
-    <string name="chat_media_skip_back">Skip back 5 seconds</string>
-    <string name="chat_media_skip_forward">Skip forward 5 seconds</string>
     <string name="chat_menu_e2ee_notice">End-to-end encrypted: server translation and transcription aren\'t available in this conversation.</string>
     <string name="chat_message_placeholder">Message</string>
     <string name="chat_offline">Offline</string>

@@ -129,9 +129,6 @@
     <string name="chat_link_open">Apri link</string>
     <string name="chat_media_pause">Metti in pausa</string>
     <string name="chat_media_play">Riproduci</string>
-    <string name="chat_media_playback_speed">Velocità di riproduzione</string>
-    <string name="chat_media_skip_back">Indietro di 5 secondi</string>
-    <string name="chat_media_skip_forward">Avanti di 5 secondi</string>
     <string name="chat_menu_e2ee_notice">Crittografata end-to-end: traduzione e trascrizione dal server non sono disponibili in questa conversazione.</string>
     <string name="chat_message_placeholder">Messaggio</string>
     <string name="chat_offline">Non in linea</string>
