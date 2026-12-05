@@ -563,7 +563,7 @@ export type DetailAction = {
 export function DetailActions({ actions }: { readonly actions: readonly DetailAction[] }) {
   return (
     <div data-detail-actions>
-      <MeeshyActionGrid columns={actions.length >= 4 ? 4 : 3}>
+      <MeeshyActionGrid columns={{ fixed: actions.length >= 4 ? 4 : 3 }}>
         {actions.map((action) => (
           <DetailLabeledAction key={action.name} action={action} />
         ))}

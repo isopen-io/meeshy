@@ -16,7 +16,6 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import { communityAccent, compactCount, conversationTitleOf } from '@/lib/communities/view';
 import { initialsOf } from '@/lib/view/conversation';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
-import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { returnToOrigin } from '@/lib/view/header-back';

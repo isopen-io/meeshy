@@ -42,7 +42,7 @@ const conversation = (overrides: Partial<Conversation> = {}): Conversation => ({
   ...overrides,
 });
 
-const servedRow = { id: 'conv-ateliers', identifier: 'ateliers', title: 'Ateliers', type: 'group', avatar: null, memberCount: 6, lastMessageAt: null };
+const servedRow = { id: 'conv-ateliers', identifier: 'ateliers', title: 'Ateliers', type: 'group', avatar: null, description: null, memberCount: 6, lastMessageAt: null };
 
 function setup({ online = true, answer }: { readonly online?: boolean; readonly answer: ApiResult<unknown> }) {
   const queryClient = new QueryClient();

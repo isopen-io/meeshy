@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { CommunityConversation, CommunitySummary } from '@/lib/api/communities';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { communityCardBlurb } from '@/lib/communities/card-blurb';
 import { compile, match } from '@/lib/router';
 
