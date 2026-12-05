@@ -378,7 +378,8 @@ struct PublishedPostActionsRow<Content: View>: View {
 
 /// L'éclat du cœur (#21859) : rebond incliné et anneau hors réduction ; sous
 /// « Réduire les animations », le cœur reste à sa taille de repos, sans éclat.
-enum FeedHeartBurst {
+/// Valeurs pures, lues par un témoin hors de l'acteur principal.
+nonisolated enum FeedHeartBurst {
     static func scale(bursting: Bool, liked: Bool, reduce: Bool) -> CGFloat {
         if bursting && !reduce { return 1.3 }
         return liked ? 1.1 : 1.0

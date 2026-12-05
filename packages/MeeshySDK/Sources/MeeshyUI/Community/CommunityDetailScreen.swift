@@ -336,7 +336,8 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         }
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label), \(community.memberCount)")
+        .accessibilityLabel(label)
+        .accessibilityValue(community.memberCount.formatted())
         .accessibilityAddTraits(.isButton)
     }
 
@@ -552,7 +553,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(viewModel.conversationTitles[conversation.id] ?? String(localized: "community.detail.channel.fallbackName", defaultValue: "Channel", bundle: .module))
+                Text(viewModel.conversationTitles[conversation.id] ?? String(localized: "community.detail.channel.fallbackName", defaultValue: "Conversation", bundle: .module))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .rounded))
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)

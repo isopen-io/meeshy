@@ -13683,25 +13683,25 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "قناة"
+            "value": "محادثة"
           }
         },
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Kanal"
+            "state": "translated",
+            "value": "Unterhaltung"
           }
         },
         "en": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Channel"
+            "state": "translated",
+            "value": "Conversation"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversación"
           }
         },
         "fr": {
@@ -13713,13 +13713,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canale"
+            "value": "Conversazione"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversa"
           }
         }
       }
