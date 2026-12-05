@@ -189,3 +189,74 @@ describe('NotificationSwipe', () => {
     expect(opened).toBe(0);
   });
 });
+
+async function monterNonLue(onDelete: () => void, onMarkRead: () => void) {
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () =>
+    root?.render(
+      <NotificationSwipe onDelete={onDelete} background="white" markRead={{ label: 'Marquer comme lue', deleteLabel: 'Supprimer', onMarkRead }}>
+        <button type="button">rangée</button>
+      </NotificationSwipe>,
+    ),
+  );
+  const surface = container.querySelector('[data-notification-swipe]');
+  if (surface === null) throw new Error('surface absente');
+  return surface;
+}
+
+const actionNamed = (name: string) => container?.querySelector<HTMLButtonElement>(`[data-notification-swipe-actions] button[aria-label="${name}"]`) ?? null;
+
+describe('NotificationSwipe — une notification non lue découvre « Lu » à côté de la corbeille', () => {
+  test('glissée puis relâchée, la rangée reste ouverte sur « Lu » et la corbeille ; « Lu » la marque lue et la ramène au repos', async () => {
+    let read = 0;
+    let deleted = 0;
+    const surface = await monterNonLue(
+      () => (deleted += 1),
+      () => (read += 1),
+    );
+    await glisser(surface, [[300, 10], [270, 10], [200, 10]]);
+    const content = () => container?.querySelector<HTMLElement>('[data-notification-swipe-content]');
+    expect(content()?.style.transform).toContain('translateX(-');
+    expect(actionNamed('Marquer comme lue')).not.toBeNull();
+    expect(actionNamed('Supprimer')).not.toBeNull();
+    await act(async () => actionNamed('Marquer comme lue')?.click());
+    expect(read).toBe(1);
+    expect(deleted).toBe(0);
+    expect(content()?.hasAttribute('data-notification-swipe-leaving')).toBe(false);
+    expect(content()?.style.transform ?? '').toBe('');
+    expect(actionNamed('Marquer comme lue')).toBeNull();
+  });
+
+  test('ouverte, la corbeille la fait partir par la sortie du glissé, puis supprime une fois', async () => {
+    let deleted = 0;
+    const surface = await monterNonLue(
+      () => (deleted += 1),
+      () => undefined,
+    );
+    await glisser(surface, [[300, 10], [270, 10], [200, 10]]);
+    await act(async () => actionNamed('Supprimer')?.click());
+    expect(container?.querySelector('[data-notification-swipe-leaving]')).not.toBeNull();
+    await act(async () => sortieFinie());
+    expect(deleted).toBe(1);
+  });
+
+  test('un glissé jusqu’au bout supprime, comme sur iOS', async () => {
+    let deleted = 0;
+    const surface = await monterNonLue(
+      () => (deleted += 1),
+      () => undefined,
+    );
+    await glisser(surface, [[380, 10], [350, 10], [0, 10]]);
+    await act(async () => sortieFinie());
+    expect(deleted).toBe(1);
+  });
+
+  test('sans notification à marquer, aucune action « Lu » n’est découverte', async () => {
+    const surface = await monter(() => undefined);
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 200, 10)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 150, 10)));
+    expect(container?.querySelector('[data-notification-swipe-actions]')).toBeNull();
+  });
+});

@@ -432,6 +432,11 @@ function NotificationRowView({
           rangée glisse avec elle, la corbeille se révèle dessous. */}
       <NotificationSwipe
         onDelete={() => onDelete(id)}
+        markRead={
+          unread
+            ? { label: translate(language, 'notifications.action.markRead'), deleteLabel: translate(language, 'notifications.action.delete'), onMarkRead: () => onMarkRead(id) }
+            : undefined
+        }
         background={unread ? `color-mix(in srgb, ${accent} 7%, var(--color-canvas))` : 'var(--color-canvas)'}
       >
         {(leave) => (

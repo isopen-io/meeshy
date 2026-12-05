@@ -258,3 +258,41 @@ describe('la rangée de la cloche bouge d’un seul bloc', () => {
     expect(document.querySelector('[role="menu"]')?.hasAttribute('data-leaving')).toBe(true);
   });
 });
+
+describe('glisser une notification non lue découvre « Lu », comme la cloche iOS', () => {
+  const rowOf = (isRead: boolean, onMarkRead: (id: string) => void) => (
+    <ul>
+      <NotificationRow
+        notification={{ ...invite(), state: { ...invite().state, isRead } }}
+        language="fr"
+        now={new Date('2026-09-13T08:05:00.000Z')}
+        onOpen={noop}
+        onMarkRead={onMarkRead}
+        onDelete={noop}
+      />
+    </ul>
+  );
+  const swipe = async (host: ParentNode) => {
+    const surface = host.querySelector('[data-notification-swipe]');
+    await act(async () => surface?.dispatchEvent(touch('pointerdown', 300, 20)));
+    await act(async () => surface?.dispatchEvent(touch('pointermove', 270, 20)));
+    await act(async () => surface?.dispatchEvent(touch('pointermove', 200, 20)));
+    await act(async () => surface?.dispatchEvent(touch('pointerup', 200, 20)));
+  };
+
+  test('non lue : « Marquer comme lue » paraît à côté de la corbeille et marque la notification', async () => {
+    const read: string[] = [];
+    const host = await mounter.mount(rowOf(false, (id) => read.push(id)));
+    await swipe(host);
+    const markRead = host.querySelector<HTMLButtonElement>('[data-notification-swipe-actions] button[aria-label="Marquer comme lue"]');
+    expect(markRead).not.toBeNull();
+    await act(async () => markRead?.click());
+    expect(read).toEqual(['n-awa']);
+  });
+
+  test('lue : aucune action « Lu » n’est découverte', async () => {
+    const host = await mounter.mount(rowOf(true, noop));
+    await swipe(host);
+    expect(host.querySelector('[data-notification-swipe-actions]')).toBeNull();
+  });
+});

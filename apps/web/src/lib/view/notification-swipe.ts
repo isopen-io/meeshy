@@ -7,7 +7,7 @@
  * (dans le sens de lecture), le seul côté où vit une action.
  */
 
-import { swipeCommits, swipeEngages, swipeProgress, swipeTrackedOffset } from './swipe';
+import { SWIPE_ACTION_ZONE, SWIPE_RUBBER_BAND, swipeCommits, swipeEngages, swipeProgress, swipeTrackedOffset } from './swipe';
 
 export { readingDelta } from './swipe';
 
@@ -27,3 +27,22 @@ export function notificationSwipeCommits(offset: number): boolean {
 
 /** Avancement de 0 à 1 jusqu'au seuil — pilote la corbeille révélée. */
 export const notificationSwipeProgress = (offset: number): number => swipeProgress(Math.min(0, offset));
+
+export const NOTIFICATION_SWIPE_OPEN_WIDTH = 2 * SWIPE_ACTION_ZONE;
+const OPENS_FROM = 44;
+const FULL_SWIPE_BEYOND = 20;
+
+export function notificationTwoActionOffset(dx: number, dy: number): number | null {
+  if (!swipeEngages(dx, dy, 'normal')) return null;
+  const pulled = Math.max(0, -dx);
+  const tracked = pulled <= NOTIFICATION_SWIPE_OPEN_WIDTH ? pulled : NOTIFICATION_SWIPE_OPEN_WIDTH + (pulled - NOTIFICATION_SWIPE_OPEN_WIDTH) * SWIPE_RUBBER_BAND;
+  return tracked === 0 ? 0 : -tracked;
+}
+
+export type TwoActionRelease = 'close' | 'open' | 'delete';
+
+export function notificationTwoActionRelease(offset: number): TwoActionRelease {
+  const pulled = -offset;
+  if (pulled >= NOTIFICATION_SWIPE_OPEN_WIDTH + FULL_SWIPE_BEYOND) return 'delete';
+  return pulled >= OPENS_FROM ? 'open' : 'close';
+}

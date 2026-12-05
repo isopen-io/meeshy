@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { notificationSwipeCommits, notificationSwipeOffset, notificationSwipeProgress } from './notification-swipe';
+import { notificationSwipeCommits, notificationSwipeOffset, notificationSwipeProgress, NOTIFICATION_SWIPE_OPEN_WIDTH, notificationTwoActionOffset, notificationTwoActionRelease } from './notification-swipe';
 
 /**
  * **GLISSER UNE NOTIFICATION VERS LA GAUCHE LA SUPPRIME** (#8960, miroir du
@@ -34,5 +34,21 @@ describe('le glissé d’une notification', () => {
     expect(notificationSwipeProgress(0)).toBe(0);
     expect(notificationSwipeProgress(-33)).toBeCloseTo(0.5);
     expect(notificationSwipeProgress(-200)).toBe(1);
+  });
+});
+
+describe('une notification non lue glissée découvre « Lu » à côté de la corbeille, comme la cloche iOS', () => {
+  test('la piste suit le doigt jusqu’aux deux actions, puis résiste', () => {
+    expect(notificationTwoActionOffset(-100, 0)).toBe(-100);
+    expect(notificationTwoActionOffset(-NOTIFICATION_SWIPE_OPEN_WIDTH, 0)).toBe(-NOTIFICATION_SWIPE_OPEN_WIDTH);
+    expect(notificationTwoActionOffset(-NOTIFICATION_SWIPE_OPEN_WIDTH - 100, 0)).toBeGreaterThan(-NOTIFICATION_SWIPE_OPEN_WIDTH - 100);
+    expect(notificationTwoActionOffset(60, 0)).toBe(0);
+    expect(notificationTwoActionOffset(-10, 0)).toBeNull();
+  });
+
+  test('relâcher : en deçà le repos, au-delà l’ouverture, tout au bout la suppression', () => {
+    expect(notificationTwoActionRelease(-30)).toBe('close');
+    expect(notificationTwoActionRelease(-60)).toBe('open');
+    expect(notificationTwoActionRelease(notificationTwoActionOffset(-400, 0) ?? 0)).toBe('delete');
   });
 });

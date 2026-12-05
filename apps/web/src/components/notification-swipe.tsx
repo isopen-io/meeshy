@@ -4,13 +4,18 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { impact } from '@/lib/view/haptics';
 import { REORDER_FLIP_DURATION_MS } from '@/lib/view/list-reorder-flip';
 import { GlyphSvg } from '@/components/glyph';
+import { GLYPHS } from '@/components/glyphs';
 import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
 import {
+  NOTIFICATION_SWIPE_OPEN_WIDTH,
   notificationSwipeCommits,
   notificationSwipeOffset,
   notificationSwipeProgress,
+  notificationTwoActionOffset,
+  notificationTwoActionRelease,
   readingDelta,
 } from '@/lib/view/notification-swipe';
+import { SWIPE_ACTION_ZONE } from '@/lib/view/swipe';
 
 /**
  * **LA RANGÉE DE LA CLOCHE QU'ON GLISSE POUR LA VIDER** (#8960) — miroir du
@@ -58,12 +63,20 @@ const HOST_KEPT_MS = REORDER_FLIP_DURATION_MS * 2 + 80;
 
 const LEAVE = 'transform var(--motion-rise-duration) var(--motion-rise), opacity var(--motion-rise-duration) var(--motion-rise)';
 
+export type SwipeMarkRead = { readonly label: string; readonly deleteLabel: string; readonly onMarkRead: () => void };
+
+const ACTIONS_SELECTOR = '[data-notification-swipe-actions]';
+
+const withinActions = (target: EventTarget | null): boolean => target instanceof Element && target.closest(ACTIONS_SELECTOR) !== null;
+
 export function NotificationSwipe({
   onDelete,
+  markRead,
   background,
   children,
 }: {
   readonly onDelete: () => void;
+  readonly markRead?: SwipeMarkRead | undefined;
   /** Le fond OPAQUE de la rangée pendant le glissé — il couvre la corbeille ; au repos, la rangée garde le sien. */
   readonly background: string;
   readonly children: ReactNode | ((leave: () => void) => ReactNode);
@@ -73,6 +86,7 @@ export function NotificationSwipe({
   const [sign, setSign] = useState<1 | -1>(1);
   const [leaving, setLeaving] = useState(false);
   const [handedOver, setHandedOver] = useState(false);
+  const [open, setOpen] = useState(false);
   const start = useRef<Start | null>(null);
   const engaged = useRef(false);
   const crossed = useRef(false);
@@ -86,22 +100,31 @@ export function NotificationSwipe({
     crossed.current = false;
     current.current = 0;
     setDragging(false);
+    setOpen(false);
     setOffset(0);
   }, []);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (leaving || event.pointerType === 'mouse' || !event.isPrimary) return;
+      if (leaving || event.pointerType === 'mouse' || !event.isPrimary || withinActions(event.target)) return;
       if (event.target instanceof Element && event.target.closest('[data-notification-quick-actions]') !== null) return;
+      if (open) {
+        swallowClickUntil.current = Date.now() + SWALLOW_CLICK_MS;
+        reset();
+        return;
+      }
       start.current = { id: event.pointerId, x: event.clientX, y: event.clientY, direction: directionOf(event.currentTarget) };
     },
-    [leaving],
+    [leaving, open, reset],
   );
 
+  const twoActions = markRead !== undefined;
   const onPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const origin = start.current;
     if (origin === null || origin.id !== event.pointerId) return;
-    const next = notificationSwipeOffset(readingDelta(event.clientX - origin.x, origin.direction), event.clientY - origin.y);
+    const dx = readingDelta(event.clientX - origin.x, origin.direction);
+    const dy = event.clientY - origin.y;
+    const next = twoActions ? notificationTwoActionOffset(dx, dy) : notificationSwipeOffset(dx, dy);
     if (next === null) return;
     if (!engaged.current) {
       engaged.current = true;
@@ -111,24 +134,36 @@ export function NotificationSwipe({
     }
     current.current = next;
     setOffset(next);
-    const armed = notificationSwipeCommits(next);
+    const armed = twoActions ? notificationTwoActionRelease(next) === 'delete' : notificationSwipeCommits(next);
     if (armed && !crossed.current) impact('light');
     crossed.current = armed;
-  }, []);
+  }, [twoActions]);
 
   const onPointerUp = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       const origin = start.current;
       if (origin === null || origin.id !== event.pointerId) return;
       if (engaged.current) swallowClickUntil.current = Date.now() + SWALLOW_CLICK_MS;
-      const deletes = engaged.current && notificationSwipeCommits(current.current);
-      if (!deletes) {
+      const outcome = !engaged.current
+        ? 'close'
+        : twoActions
+          ? notificationTwoActionRelease(current.current)
+          : notificationSwipeCommits(current.current)
+            ? 'delete'
+            : 'close';
+      if (outcome === 'close') {
         reset();
         return;
       }
       start.current = null;
       engaged.current = false;
       setDragging(false);
+      if (outcome === 'open') {
+        current.current = -NOTIFICATION_SWIPE_OPEN_WIDTH;
+        setOpen(true);
+        setOffset(-NOTIFICATION_SWIPE_OPEN_WIDTH);
+        return;
+      }
       impact('medium');
       if (reducedMotion()) {
         reset();
@@ -137,8 +172,14 @@ export function NotificationSwipe({
       }
       setLeaving(true);
     },
-    [onDelete, reset],
+    [onDelete, reset, twoActions],
   );
+
+  const markReadNow = useCallback(() => {
+    impact('light');
+    markRead?.onMarkRead();
+    reset();
+  }, [markRead, reset]);
 
   const leave = useCallback(() => {
     if (leaving) return;
@@ -180,15 +221,15 @@ export function NotificationSwipe({
     [leaving, handedOver, finish],
   );
 
-  const onClickCapture = useCallback((event: { preventDefault: () => void; stopPropagation: () => void }) => {
-    if (Date.now() > swallowClickUntil.current) return;
+  const onClickCapture = useCallback((event: { readonly target: EventTarget | null; preventDefault: () => void; stopPropagation: () => void }) => {
+    if (withinActions(event.target) || Date.now() > swallowClickUntil.current) return;
     swallowClickUntil.current = 0;
     event.preventDefault();
     event.stopPropagation();
   }, []);
 
   const revealed = offset !== 0;
-  const armed = notificationSwipeCommits(offset);
+  const armed = markRead === undefined ? notificationSwipeCommits(offset) : notificationTwoActionRelease(offset) === 'delete';
   return (
     <div
       ref={surface}
@@ -204,7 +245,32 @@ export function NotificationSwipe({
       onPointerCancel={leaving ? undefined : reset}
       onClickCapture={onClickCapture}
     >
-      {revealed ? (
+      {revealed && markRead !== undefined && !armed && !leaving ? (
+        <span data-notification-swipe-actions className="absolute inset-y-0 flex" style={{ insetInlineEnd: 0, pointerEvents: open ? 'auto' : 'none' }}>
+          <button
+            type="button"
+            aria-label={markRead.label}
+            data-notification-swipe-action="markRead"
+            tabIndex={open ? 0 : -1}
+            onClick={markReadNow}
+            className="btn-press grid place-items-center text-ios-on-brand focus-visible:outline-2 focus-visible:-outline-offset-4"
+            style={{ inlineSize: SWIPE_ACTION_ZONE, backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-on-state)' }}
+          >
+            <GlyphSvg glyph={GLYPHS.envelopeOpen} size={20} />
+          </button>
+          <button
+            type="button"
+            aria-label={markRead.deleteLabel}
+            data-notification-swipe-action="delete"
+            tabIndex={open ? 0 : -1}
+            onClick={leave}
+            className="btn-press grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4"
+            style={{ inlineSize: SWIPE_ACTION_ZONE, color: 'var(--color-on-state)', backgroundColor: 'var(--color-error)', outlineColor: 'var(--color-on-state)' }}
+          >
+            <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={20} />
+          </button>
+        </span>
+      ) : revealed && (markRead === undefined || armed) ? (
         <span
           aria-hidden
           data-notification-swipe-indicator={armed ? 'armed' : 'tracking'}
