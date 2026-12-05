@@ -10,6 +10,8 @@ type Pending = { readonly kind: 'report' | 'delete'; readonly storyId: string } 
 export function useStoryActs(params: {
   readonly storyId: string | undefined;
   readonly isMine: boolean;
+  /** Le visiteur d'un lien partagé, sans compte : la passerelle lui refuse les deux gestes. */
+  readonly visitor?: boolean;
   readonly authorName: string;
   readonly announce: (message: string) => void;
   readonly onDeleted: () => void;
@@ -21,7 +23,7 @@ export function useStoryActs(params: {
   readonly open: boolean;
   readonly sheet: ReactNode;
 } {
-  const { storyId, isMine, authorName, announce, onDeleted, report, remove } = params;
+  const { storyId, isMine, visitor = false, authorName, announce, onDeleted, report, remove } = params;
   const [pending, setPending] = useState<Pending>(null);
   const close = () => setPending(null);
 
@@ -32,9 +34,10 @@ export function useStoryActs(params: {
       <PublicationActSheetLazy kind="delete" postId={pending.storyId} announce={announce} onDeleted={onDeleted} remove={remove} onClose={close} />
     );
 
+  const actionable = storyId !== undefined && !visitor;
   return {
-    onReport: storyId !== undefined && !isMine ? () => setPending({ kind: 'report', storyId }) : undefined,
-    onDelete: storyId !== undefined && isMine ? () => setPending({ kind: 'delete', storyId }) : undefined,
+    onReport: actionable && !isMine ? () => setPending({ kind: 'report', storyId }) : undefined,
+    onDelete: actionable && isMine ? () => setPending({ kind: 'delete', storyId }) : undefined,
     open: pending !== null,
     sheet,
   };

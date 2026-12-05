@@ -609,6 +609,7 @@ export default function StoryScreen() {
   const acts = useStoryActs({
     storyId: currentStory?.id,
     isMine: group?.isMine === true,
+    visitor,
     authorName: group === undefined ? '' : authorLabel(group),
     announce,
     onDeleted: dismissByUser,

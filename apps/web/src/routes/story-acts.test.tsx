@@ -26,15 +26,17 @@ afterEach(() => mounter.unmountAll());
 
 type ProbeProps = {
   readonly isMine: boolean;
+  readonly visitor?: boolean;
   readonly journal: string[];
   readonly reportOutcome?: ReportOutcome;
   readonly deleteOutcome?: PostActionOutcome;
 };
 
-function Probe({ isMine, journal, reportOutcome = 'done', deleteOutcome = 'done' }: ProbeProps) {
+function Probe({ isMine, visitor = false, journal, reportOutcome = 'done', deleteOutcome = 'done' }: ProbeProps) {
   const acts = useStoryActs({
     storyId: 's-1',
     isMine,
+    visitor,
     authorName: 'Amie',
     announce: (message) => journal.push(`announce:${message}`),
     onDeleted: () => journal.push('closed'),
@@ -73,6 +75,12 @@ describe('useStoryActs — signaler la story d’autrui, supprimer la sienne', (
     const mienne = await mounter.mount(<Probe isMine journal={[]} />);
     expect(mienne.querySelector('[data-probe-report]')).toBeNull();
     expect(mienne.querySelector('[data-probe-delete]')).not.toBeNull();
+  });
+
+  test('un visiteur sans compte ne se voit offrir ni « Signaler » ni « Supprimer » : la passerelle les lui refuserait', async () => {
+    const host = await mounter.mount(<Probe isMine={false} visitor journal={[]} />);
+    expect(host.querySelector('[data-probe-report]')).toBeNull();
+    expect(host.querySelector('[data-probe-delete]')).toBeNull();
   });
 
   test('signaler : le motif choisi part avec la story, et l’issue se dit', async () => {
