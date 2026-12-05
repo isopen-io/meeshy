@@ -182,6 +182,7 @@ struct MeeshyWavePlayerTests {
         #expect(source.contains(".frame(width: fill, height: fill)"), "le disque dessiné suit la recette")
         #expect(source.contains(".overlay(alignment: .top)"), "le pourcentage repose à midi, dans le cadre")
         #expect(!source.contains("percentAnchor"), "aucun débord : une carte rognerait le pourcentage")
+        #expect(!source.contains("percentTop"), "le pourcentage de la bulle descend sous l'anneau ; celui du kit reste dans le cadre de sa rangée")
         #expect(!source.contains(".frame(minWidth: 34, alignment: .trailing)"))
         #expect(source.contains(".overlay { clockLabel(shown: shown) }"), "la durée suit le doigt pendant un glissement")
         #expect(source.contains(".dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)"))
