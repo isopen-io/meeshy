@@ -12,7 +12,9 @@ import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
  * (#21179 : fichier, talkie, messagerie ; son glyphe dit la nature comme iOS,
  * #21693), et la zone « Transcrire », qui
  * demande la transcription à la demande (`useAudioOnDemand`) avec son état en
- * cours et son échec. Extraites de `attachment-blocks.tsx` pour le garder
+ * cours et son échec. Elle se pose en bas à droite du lecteur, en gras, sans
+ * icône, et dit « Retranscrire » quand la transcription est affichée (#21749,
+ * miroir iOS `retranscribeButton`). Extraites de `attachment-blocks.tsx` pour le garder
  * sous budget.
  */
 export function VoiceFileName({ label, originalName }: { readonly label: string | null; readonly originalName: string }) {
@@ -79,31 +81,32 @@ export function VoiceKindHeading({
 export function VoiceTranscribeZone({
   language,
   busy,
+  retranscribe,
   notice,
   onTranscribe,
 }: {
   readonly language: InterfaceLanguage;
   readonly busy: boolean;
+  readonly retranscribe: boolean;
   readonly notice: AudioOnDemandNotice | null;
   readonly onTranscribe: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div data-voice-transcribe-zone className="flex items-center justify-end gap-2">
+      <span role="status" data-voice-transcribe-notice className="min-w-0 text-mini opacity-80">
+        {notice !== null && !busy ? translate(language, notice) : null}
+      </span>
       <button
         type="button"
         data-voice-transcribe
         aria-busy={busy}
         disabled={busy}
         onClick={onTranscribe}
-        className="btn-press tap-target-22 flex items-center gap-1 rounded-chip px-2 text-mini font-semibold"
+        className="btn-press tap-target-22 shrink-0 rounded-chip px-2 text-mini font-bold"
         style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)', color: 'var(--accent)', opacity: busy ? 0.6 : 1 }}
       >
-        <Glyph name="microphone" size={14} />
-        <span>{translate(language, busy ? 'media.audio.transcribing' : 'media.audio.transcribe')}</span>
+        {translate(language, busy ? 'media.audio.transcribing' : retranscribe ? 'media.audio.retranscribe' : 'media.audio.transcribe')}
       </button>
-      <span role="status" data-voice-transcribe-notice className="text-mini opacity-80">
-        {notice !== null && !busy ? translate(language, notice) : null}
-      </span>
     </div>
   );
 }
