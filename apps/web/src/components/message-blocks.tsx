@@ -156,7 +156,10 @@ export function PrismPastille({
     <button
       type="button"
       data-prism-toggle
-      onClick={onToggle}
+      onClick={() => {
+        impact('light');
+        onToggle();
+      }}
       aria-pressed={isOpen}
       aria-label={translate(language, (isOpen ? HIDE_KEY : SHOW_KEY)[subject])}
       /* `tap-target-22` étend la zone TACTILE par un `::after` en débord
@@ -422,6 +425,7 @@ export function Check({
         type="button"
         onClick={(event) => {
           event.stopPropagation();
+          impact('light');
           onOpen();
         }}
         aria-label={translate(currentInterfaceLanguage(), 'message-detail.open')}
@@ -479,7 +483,10 @@ export function Flags({
             key={code}
             type="button"
             data-prism-flag={code}
-            onClick={() => onPick(code)}
+            onClick={() => {
+              impact('light');
+              onPick(code);
+            }}
             aria-pressed={isActive}
             /* 22 px de DESSIN et non 44 : elargir cette cible grandirait
                CHAQUE bulle traduite. `tap-target-22` (`app.css`) etend la
@@ -492,17 +499,25 @@ export function Flags({
                N'EXISTE PAS dans ce depot (mesure, revue #5566 defaut 11) :
                cette classe est desormais la SEULE compensation, et elle est
                reelle — sans jamais deborder sur autrui. */
-            className="tap-target-22 grid size-[22px] place-items-center rounded-menu leading-none transition-colors"
+            className="tap-target-22 grid size-[22px] place-items-center rounded-menu leading-none"
             title={languageName(code)}
           >
             <span className="flex flex-col items-center gap-px">
-              <span style={{ fontSize: isActive ? 12 : 11 }}>{flag(code)}</span>
               <span
-                className="block rounded-full"
+                data-flag-glyph
+                className="transition-transform duration-200"
+                style={{ fontSize: 11, transform: isActive ? 'scale(1.1)' : 'none' }}
+              >
+                {flag(code)}
+              </span>
+              <span
+                data-flag-mark
+                className="block rounded-full transition-opacity duration-200"
                 style={{
                   width: 10,
                   height: 1.5,
-                  backgroundColor: isActive ? languageColor(code) : 'transparent',
+                  backgroundColor: languageColor(code),
+                  opacity: isActive ? 1 : 0,
                 }}
               />
             </span>
