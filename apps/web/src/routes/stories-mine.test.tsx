@@ -110,7 +110,7 @@ describe('MyStoriesEmpty — l’état vide, mot pour mot iOS', () => {
     const html = renderToStaticMarkup(<MyStoriesEmpty language="fr" />);
     expect(html).toContain('Aucune story envoyée');
     expect(html).not.toContain('apparaîtront ici');
-    expect(html).toContain('href="/stories/new"');
+    expect(html).not.toContain('href="/stories/new"');
   });
 
   test('en anglais — aucun français ne survit', async () => {

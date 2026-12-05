@@ -7,7 +7,7 @@ import { STORIES_MINE_GLYPHS } from '@/components/glyphs-stories-mine';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
-import { BUTTON, GLYPH_SIZE } from '@/components/ui-chrome';
+import { GLYPH_SIZE } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
 import { deletePostAction, useStoryTray } from '@/lib/api/query';
@@ -238,12 +238,6 @@ export function MyStoriesEmpty({ language }: { readonly language: InterfaceLangu
       <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(language, 'storiesMine.empty.title')}
       </p>
-      <Link
-        to="storyCompose"
-        className={BUTTON.primary}
-      >
-        {translate(language, 'stories.create')}
-      </Link>
     </div>
   );
 }

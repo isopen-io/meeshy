@@ -108,7 +108,7 @@ describe('StoriesMineView — les trois états', () => {
     expect(rows(host)).toEqual(['st-mienne']);
   });
 
-  test('VIDE : aucune story de moi ⇒ l’état vide et sa porte vers le studio, jamais un écran blanc', async () => {
+  test('VIDE : aucune story de moi ⇒ l’état vide, et le (+) d’en-tête reste la seule porte vers le studio', async () => {
     const autrui: readonly StoryTrayPost[] = [
       { id: 'st-x', type: 'STORY', createdAt: new Date().toISOString(), author: { id: 'u-ines', username: 'ines' } },
     ];
@@ -116,7 +116,8 @@ describe('StoriesMineView — les trois états', () => {
     const host = await mountScreen();
     expect(rows(host)).toEqual([]);
     expect(host.querySelector('[data-my-stories-empty]')?.textContent).toContain('Aucune story envoyée');
-    expect(host.querySelector('[data-my-stories-empty] a')?.getAttribute('href')).toBe('/stories/new');
+    expect(host.querySelector('[data-my-stories-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a[href="/stories/new"]')]).toEqual([host.querySelector('[data-my-stories-create]')]);
   });
 
   test('l’en-tête porte le (+) « Créer une story » — la barre d’iOS, même quand la liste n’est pas vide', async () => {

@@ -4,7 +4,6 @@ import { InfoAlone } from '@/components/info-hint';
 import { useStore } from 'zustand';
 
 import { PeerAvatar } from '@/components/peer-avatar';
-import { BUTTON } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import { useStoryTray } from '@/lib/api/query';
@@ -65,12 +64,6 @@ export function StoriesEmpty({ language }: { readonly language: InterfaceLanguag
       <InfoAlone
         hint={{ label: translate(language, 'stories.empty.question'), text: translate(language, 'stories.empty.subtitle'), glyph: SETTINGS_GLYPHS.info }}
       />
-      <Link
-        to="storyCompose"
-        className={BUTTON.primary}
-      >
-        {translate(language, 'stories.create')}
-      </Link>
     </div>
   );
 }

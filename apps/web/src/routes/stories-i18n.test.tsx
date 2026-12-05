@@ -5,6 +5,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
 
 import { StoriesEmpty, StoriesHeader, StoriesLoadError, StoriesLoading, StoryRow } from './stories';
+import { StoriesCreateAction } from './stories-parts';
 
 /**
  * **TOUTES LES STORIES PARLENT LA LANGUE D'INTERFACE** (#6547) — patron
@@ -44,7 +45,7 @@ describe('routes/stories.tsx — le catalogue d’interface, pas le français en
   test('rendu en anglais, aucune pièce ne porte un libellé français relevé par #6488', async () => {
     await loadInterfaceCatalog('en');
     const html = [
-      renderToStaticMarkup(<StoriesHeader language="en" title="Stories" />),
+      renderToStaticMarkup(<StoriesHeader language="en" title="Stories" action={<StoriesCreateAction language="en" />} />),
       renderToStaticMarkup(<StoriesLoading language="en" />),
       renderToStaticMarkup(<StoriesLoadError language="en" onRetry={() => undefined} />),
       renderToStaticMarkup(<StoriesEmpty language="en" />),
@@ -85,5 +86,12 @@ describe('StoriesLoadError — une erreur offre de réessayer, comme le lecteur'
     const html = renderToStaticMarkup(<StoriesLoadError language="fr" onRetry={() => undefined} />);
     expect(html).toContain('Les stories n&#x27;ont pas pu être chargées.');
     expect(html).toMatch(/<button[^>]*type="button"[^>]*data-kit-button[^>]*data-size="44"[\s\S]*?>Réessayer<\/span>/);
+  });
+});
+
+describe('StoriesEmpty — le (+) d’en-tête est la seule porte vers le studio', () => {
+  test('l’état vide ne répète pas « Créer une story »', () => {
+    const html = renderToStaticMarkup(<StoriesEmpty language="fr" />);
+    expect(html).not.toContain('href="/stories/new"');
   });
 });
