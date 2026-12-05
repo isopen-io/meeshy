@@ -49,15 +49,26 @@ final class CameraShutterSotaTests: XCTestCase {
         XCTAssertEqual(CameraPhotoTuning.plan(for: capabilities()).qualityPrioritization, .balanced)
     }
 
-    func test_plan_maxPhotoDimensions_isTheSmallestOfThePreviewAspectThatCoversTheProcessing() {
-        let plan = CameraPhotoTuning.plan(for: capabilities(), coveringLongestSide: 2560)
+    func test_plan_maxPhotoDimensions_isTheNativeOfThePreviewAspect_underTheCeiling() {
+        let plan = CameraPhotoTuning.plan(for: capabilities())
         XCTAssertEqual(plan.maxPhotoDimensions, dims(4032, 2268),
-                       "16:9 comme l'aperçu, jamais 4:3, et pas 36 Mpx qu'on réduira aussitôt")
+                       "16:9 comme l'aperçu, jamais 4:3, et pas 36 Mpx qui retiendraient la prise")
     }
 
-    func test_plan_whenNothingCoversTheProcessing_takesTheLargestOfTheAspect() {
-        let plan = CameraPhotoTuning.plan(for: capabilities(photos: [dims(1280, 720), dims(1920, 1080)]),
-                                          coveringLongestSide: 2560)
+    func test_plan_onAFourByThreeFormat_isTheFullSensorNativeDefinition() {
+        let plan = CameraPhotoTuning.plan(for: capabilities(format: dims(1920, 1440),
+                                                            photos: [dims(1920, 1440), dims(4032, 3024), dims(8064, 6048)]))
+        XCTAssertEqual(plan.maxPhotoDimensions, dims(4032, 3024),
+                       "l'original garde tout le capteur en 12 Mpx, jamais les 2560 px de l'envoi (OPUS-12)")
+    }
+
+    func test_plan_whenOnlyTheLargeSensorIsServed_takesTheSmallestOfTheAspect() {
+        let plan = CameraPhotoTuning.plan(for: capabilities(format: dims(1920, 1440), photos: [dims(8064, 6048)]))
+        XCTAssertEqual(plan.maxPhotoDimensions, dims(8064, 6048))
+    }
+
+    func test_plan_whenNothingReachesTheCeiling_takesTheLargestOfTheAspect() {
+        let plan = CameraPhotoTuning.plan(for: capabilities(photos: [dims(1280, 720), dims(1920, 1080)]))
         XCTAssertEqual(plan.maxPhotoDimensions, dims(1920, 1080))
     }
 
