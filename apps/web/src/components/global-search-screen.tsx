@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 
 import { LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
 import { Glyph } from '@/components/glyph';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { translate } from '@/lib/i18n-catalog';
 import { globalSearchText, useGlobalSearchCatalog, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { forgetRecentSearch, readRecentSearches, rememberRecentSearch, writeRecentSearches } from '@/lib/search/recent-searches';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -77,6 +80,66 @@ function PeopleTab({ language, query }: { readonly language: InterfaceLanguage; 
   );
 }
 
+function RecentSearches({
+  language,
+  recent,
+  onPick,
+  onForget,
+  onClear,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly recent: readonly string[];
+  readonly onPick: (query: string) => void;
+  readonly onForget: (query: string) => void;
+  readonly onClear: () => void;
+}) {
+  return (
+    <section data-search-recent aria-labelledby="global-search-recent-title" className="grid gap-1 px-3 py-2">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <h2 id="global-search-recent-title" className="text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
+          {globalSearchText(language, 'search.recent')}
+        </h2>
+        <button
+          type="button"
+          data-search-recent-clear
+          onClick={onClear}
+          className="btn-press grid min-h-11 place-items-center rounded-chip px-2 text-caption font-semibold focus-visible:outline-2"
+          style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+        >
+          {globalSearchText(language, 'search.recent.clear')}
+        </button>
+      </div>
+      <ul className="grid">
+        {recent.map((entry) => (
+          <li key={entry} className="flex items-center gap-1">
+            <button
+              type="button"
+              data-search-recent-query
+              onClick={() => onPick(entry)}
+              className="btn-press flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-chip px-2 text-start text-body focus-visible:outline-2"
+              style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
+            >
+              <span aria-hidden="true" className="grid shrink-0 place-items-center" style={{ color: 'var(--color-ios-ink-2)' }}>
+                <Glyph name="clock" size={16} />
+              </span>
+              <span className="truncate">{entry}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onForget(entry)}
+              aria-label={`${globalSearchText(language, 'search.recent.remove')}, ${entry}`}
+              className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+              style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+            >
+              <Glyph name="x" size={12} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function GlobalSearchScreen({
   initialQuery,
   initialTab,
@@ -90,7 +153,16 @@ export default function GlobalSearchScreen({
   const ready = useGlobalSearchCatalog(language);
   const [query, setQuery] = useState(initialQuery);
   const [tab, setTab] = useState<SearchTab>(() => searchTabOf(initialTab));
+  const [recent, setRecent] = useState<readonly string[]>(() => readRecentSearches());
   const short = query.trim().length < 2;
+  const keep = (next: readonly string[]) => {
+    setRecent(next);
+    writeRecentSearches(next);
+  };
+  const remember = () => keep(rememberRecentSearch(recent, query));
+  const rememberOnOpen = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest('a') !== null) remember();
+  };
   if (!ready) return <div data-global-search aria-busy="true" className="fixed inset-0 z-40" style={{ backgroundColor: 'var(--color-ios-surface)' }} />;
 
   return (
@@ -104,25 +176,24 @@ export default function GlobalSearchScreen({
       style={{ backgroundColor: 'var(--color-ios-surface)' }}
     >
       <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={globalSearchText(language, 'search.back')}
-          className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
-        </button>
+        <MeeshyGlassButton
+          label={translate(language, 'common.close')}
+          glyph={<Glyph name="x" size={14} />}
+          size={36}
+          onPress={onClose}
+          data={{ 'data-global-search-close': '' }}
+        />
         <label className="glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3">
           <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
           <input
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onInput={(event) => setQuery(event.currentTarget.value)}
+            onKeyDown={(event) => event.key === 'Enter' && remember()}
             placeholder={globalSearchText(language, 'search.placeholder')}
             aria-label={globalSearchText(language, 'search.title')}
             autoFocus
-            className="min-w-0 flex-1 bg-transparent text-body outline-none"
+            className="min-w-0 flex-1 bg-transparent text-body outline-none [&::-webkit-search-cancel-button]:appearance-none"
             style={{ color: 'var(--color-ios-ink)' }}
           />
           {query ? (
@@ -152,8 +223,10 @@ export default function GlobalSearchScreen({
           </button>
         ))}
       </div>
-      <div role="tabpanel" className="scrollbar-none flex flex-1 flex-col gap-2 overflow-y-auto pb-safe">
-        {short ? (
+      <div role="tabpanel" onClickCapture={rememberOnOpen} className="scrollbar-none flex flex-1 flex-col gap-2 overflow-y-auto pb-safe">
+        {short && recent.length > 0 ? (
+          <RecentSearches language={language} recent={recent} onPick={setQuery} onForget={(entry) => keep(forgetRecentSearch(recent, entry))} onClear={() => keep([])} />
+        ) : short ? (
           <p data-search-state="hint" className="px-6 py-8 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
             {globalSearchText(language, 'search.hint')}
           </p>
