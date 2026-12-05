@@ -228,6 +228,38 @@ harnais : une preuve mesurée sur un arbre superseded n'est pas une preuve.
   (`jest.setSystemTime`), et c'est une propriété de la fenêtre FIXE du magasin,
   pas du rendu — écrite sur le témoin.
 
+## La question posée aux voisins, et sa réponse — la famille est CLOSE
+
+Le cycle 237 a laissé une règle : *un lot ne se termine pas à son correctif, il
+se termine quand la question qui l'a produit a été posée aux voisins.* Elle a
+été posée aux **25 sites de débit** de `src/socketio/`, et la réponse est que
+**la famille est close** : aucun autre site ne porte de garde d'idempotence sous
+son débit.
+
+Les deux candidats qui en avaient l'air, et pourquoi ils n'en sont pas :
+
+| site | ce qu'on espérait | ce qui est mesuré |
+|---|---|---|
+| `MESSAGE_EDIT` | une édition au MÊME contenu serait un no-op | **aucune** branche `unchanged` : le chemin écrit quoi qu'il arrive. Rien à rendre, parce que rien n'est épargné |
+| `LOCATION_LIVE_STOP` | arrêter un partage déjà arrêté | `_closeSession(key)` est **inconditionnel** et aucune branche ne distingue « il n'y avait pas de session » |
+
+Le second mérite la distinction, parce qu'il est le plus proche sans être du
+même genre : **arrêter deux fois est idempotent en EFFET, et aucun site ne le
+SAIT.** Rendre un jeton y demanderait d'abord de faire RAPPORTER le verdict à
+`_closeSession` — donc d'inventer la connaissance, là où ce lot n'a fait que
+brancher une connaissance que huit branches déclaraient déjà.
+
+> **« Ce geste est idempotent » et « un site de ce geste SAIT qu'il n'a rien
+> fait » sont deux affirmations, et c'est la seconde qui rend un jeton
+> rendable.** La famille que #21945 a ouverte est celle des gardes qui
+> DÉCLARENT le no-op — elle se compte, et elle est vide après ce lot. Un lot qui
+> voudrait du premier genre serait un lot d'instrumentation, pas de budget, et
+> il devrait justifier à part la valeur de la connaissance qu'il ajoute.
+
+Les autres sites sont des lectures (`REACTION_SYNC`, `COMMENT_SYNC`,
+`POST_ROOM`, `CONVERSATION_VIEWING`), de l'éphémère (`TYPING_INDICATOR`), ou des
+écritures franches (E2EE, appels, authentification).
+
 ## Suivis ouverts
 
 - **#22044** — SOLDÉE de fait par une fusion de `dev` (gate rejoué vert sur la
@@ -243,5 +275,8 @@ harnais : une preuve mesurée sur un arbre superseded n'est pas une preuve.
 - **Un second `message:delete` est REFUSÉ** là où le REST est idempotent —
   question d'accusé, pas de budget, non ouverte faute d'avoir mesuré ce qu'un
   client en fait.
+- **`LOCATION_LIVE_STOP` est idempotent sans le savoir** (§ ci-dessus) : aucune
+  issue ouverte, parce que ce serait un lot d'INSTRUMENTATION dont la valeur se
+  justifie à part, et que son seau (30/min) ne montre aucune tension.
 - **#22060**, **#21944 (moitié cliente)**, **#21993**, **#21661**, **#21721**,
   **#21625 point 2**, **#21683** — hérités des cycles 232-237, intacts.
