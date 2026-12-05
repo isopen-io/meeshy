@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MeeshySDK
 import MeeshyUI
 
@@ -60,8 +61,8 @@ struct MoodSpotlightView: View {
                     MoodSpotlightReplyBar(
                         text: $viewModel.replyText,
                         authorName: viewModel.entry?.username ?? "",
-                        isSending: viewModel.replyState == .sending,
-                        canSend: viewModel.canSend,
+                        face: MoodReplySendFace.resolve(state: viewModel.replyState, canSend: viewModel.canSend),
+                        showsFailure: MoodReplySendFace.showsFailureNotice(state: viewModel.replyState),
                         focus: $replyFocused,
                         onSend: { Task { await viewModel.sendReply() } }
                     )
@@ -75,10 +76,10 @@ struct MoodSpotlightView: View {
             switch state {
             case .sent:
                 HapticFeedback.success()
-                FeedbackToastManager.shared.showSuccess(String(localized: "mood.spotlight.reply.sent", defaultValue: "Réponse envoyée", bundle: .main))
+                UIAccessibility.post(notification: .announcement, argument: MoodSpotlightReplyCopy.sent)
             case .failed:
                 HapticFeedback.error()
-                FeedbackToastManager.shared.showError(String(localized: "mood.spotlight.reply.failed", defaultValue: "La réponse n'est pas partie", bundle: .main))
+                UIAccessibility.post(notification: .announcement, argument: MoodSpotlightReplyCopy.failed)
             case .idle, .sending:
                 break
             }
@@ -89,17 +90,14 @@ struct MoodSpotlightView: View {
 
     private var header: some View {
         HStack {
-            Button {
-                HapticFeedback.light()
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "mood.spotlight.close", defaultValue: "Fermer", bundle: .main),
+                size: .s36,
+                tone: .deep
+            ) {
                 close()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: Circle())
             }
-            .accessibilityLabel(String(localized: "mood.spotlight.close", defaultValue: "Fermer", bundle: .main))
             .accessibilityIdentifier("mood.spotlight.close")
             Spacer()
         }

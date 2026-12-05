@@ -74,53 +74,119 @@ struct MoodSpotlightCard: View, Equatable {
     }
 }
 
+/// Ce que montre le bouton d'envoi de la réponse (#21859) : la flèche, la
+/// roue pendant l'envoi, ou le ✓ qui naît en lui une fois la réponse partie,
+/// tant que le champ reste vide. L'échec, lui, s'annonce près du champ.
+enum MoodReplySendFace: Equatable {
+    case send(enabled: Bool)
+    case sending
+    case sent
+
+    static func resolve(state: MoodSpotlightViewModel.ReplyState, canSend: Bool) -> MoodReplySendFace {
+        switch state {
+        case .sending: return .sending
+        case .sent where !canSend: return .sent
+        case .idle, .sent, .failed: return .send(enabled: canSend)
+        }
+    }
+
+    static func showsFailureNotice(state: MoodSpotlightViewModel.ReplyState) -> Bool {
+        state == .failed
+    }
+
+    var isDisabled: Bool { self == .send(enabled: false) }
+}
+
 /// Le champ qui répond à l'humeur, en privé. Il monte avec le clavier
-/// (`safeAreaInset`) et le bouton d'envoi n'existe que s'il y a de quoi envoyer.
+/// (`safeAreaInset`). L'envoi est l'action principale de l'écran : 44 pt, verre
+/// du kit, tenue active ; il garde sa place, éteint tant qu'il n'y a rien à
+/// envoyer.
 struct MoodSpotlightReplyBar: View {
     @Binding var text: String
     let authorName: String
-    let isSending: Bool
-    let canSend: Bool
+    let face: MoodReplySendFace
+    let showsFailure: Bool
     var focus: FocusState<Bool>.Binding
     let onSend: () -> Void
 
-    var body: some View {
-        HStack(spacing: 10) {
-            TextField(
-                String(localized: "mood.spotlight.reply.placeholder", defaultValue: "Répondre à \(authorName)…", bundle: .main),
-                text: $text,
-                axis: .vertical
-            )
-            .lineLimit(1...4)
-            .focused(focus)
-            .submitLabel(.send)
-            .onSubmit { if canSend { onSend() } }
-            .foregroundStyle(.white)
-            .tint(.white)
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.md)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous))
-            .accessibilityIdentifier("mood.spotlight.reply.field")
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
-            Button(action: onSend) {
-                Group {
-                    if isSending {
-                        ProgressView().tint(.white)
-                    } else {
-                        Image(systemName: "arrow.up")
-                            .font(MeeshyFont.relative(17, weight: .bold))
-                    }
-                }
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(MeeshyColors.brandGradient))
-                .opacity(canSend || isSending ? 1 : 0.4)
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            if showsFailure {
+                Text(MoodSpotlightReplyCopy.failed)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(MeeshyColors.error)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            .disabled(!canSend)
-            .accessibilityLabel(String(localized: "mood.spotlight.reply.send", defaultValue: "Envoyer la réponse", bundle: .main))
-            .accessibilityIdentifier("mood.spotlight.reply.send")
+            HStack(spacing: 10) {
+                field
+                sendButton
+            }
         }
+        .meeshyMotion(.rise, value: showsFailure)
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)
+    }
+
+    private var field: some View {
+        TextField(
+            String(localized: "mood.spotlight.reply.placeholder", defaultValue: "Répondre à \(authorName)…", bundle: .main),
+            text: $text,
+            axis: .vertical
+        )
+        .lineLimit(1...4)
+        .focused(focus)
+        .submitLabel(.send)
+        .onSubmit { if face == .send(enabled: true) { onSend() } }
+        .foregroundStyle(.white)
+        .tint(.white)
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.vertical, MeeshySpacing.md)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous), tone: .deep)
+        .accessibilityIdentifier("mood.spotlight.reply.field")
+    }
+
+    private var sendButton: some View {
+        MeeshyGlassButton(
+            label: String(localized: "mood.spotlight.reply.send", defaultValue: "Envoyer la réponse", bundle: .main),
+            value: face == .sent ? MoodSpotlightReplyCopy.sent : nil,
+            kind: .active,
+            size: .s44,
+            action: { if face == .send(enabled: true) { onSend() } }
+        ) {
+            sendGlyph
+        }
+        .disabled(face.isDisabled)
+        .animation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion), value: face)
+        .accessibilityIdentifier("mood.spotlight.reply.send")
+    }
+
+    @ViewBuilder
+    private var sendGlyph: some View {
+        switch face {
+        case .sending:
+            ProgressView().tint(.white)
+        case .sent:
+            Image(systemName: "checkmark")
+                .transition(.scale.combined(with: .opacity))
+        case .send:
+            Image(systemName: "arrow.up")
+                .transition(.opacity)
+        }
+    }
+}
+
+/// Les mots du retour d'envoi, lus à l'écran et annoncés à VoiceOver.
+enum MoodSpotlightReplyCopy {
+    static var sent: String {
+        String(localized: "mood.spotlight.reply.sent", defaultValue: "Réponse envoyée", bundle: .main)
+    }
+
+    static var failed: String {
+        String(localized: "mood.spotlight.reply.failed", defaultValue: "La réponse n'est pas partie", bundle: .main)
     }
 }
