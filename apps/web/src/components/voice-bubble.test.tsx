@@ -91,9 +91,56 @@ describe('la bulle vocale moderne', () => {
     expect(htmlOf({ ...witnessMessage(), id: 'cid_abc' })).not.toContain('data-voice-transcribe');
   });
 
-  test('avec transcription : pas de zone « Transcrire »', () => {
-    const markup = html(withTranscript());
-    expect(markup).not.toContain('data-voice-transcribe');
+  test('avec transcription : « Retranscrire » remplace « Transcrire » (#21749)', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Attachments attachments={[withTranscript()]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />));
+    const button = container.querySelector<HTMLButtonElement>('[data-voice-transcribe]');
+    expect(button?.textContent).toBe('Retranscrire');
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test('« Retranscrire » se pose SOUS la transcription affichée (#21749)', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Attachments attachments={[withTranscript()]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />));
+    const transcript = container.querySelector('[data-transcript]');
+    const button = container.querySelector('[data-voice-transcribe]');
+    expect(transcript).not.toBeNull();
+    expect(button).not.toBeNull();
+    expect((transcript?.compareDocumentPosition(button as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test('« Transcrire » : en bas à droite, en gras, sans icône (#21749)', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Attachments attachments={[voice()]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />));
+    const button = container.querySelector<HTMLButtonElement>('[data-voice-transcribe]');
+    expect(button?.textContent).toBe('Transcrire');
+    expect(button?.querySelector('svg')).toBeNull();
+    expect(button?.className).toContain('font-bold');
+    expect(button?.parentElement?.className).toContain('justify-end');
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test('« Retranscrire » : en bas à droite, en gras, sans icône (#21749)', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Attachments attachments={[withTranscript()]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />));
+    const button = container.querySelector<HTMLButtonElement>('[data-voice-transcribe]');
+    expect(button?.querySelector('svg')).toBeNull();
+    expect(button?.className).toContain('font-bold');
+    expect(button?.parentElement?.className).toContain('justify-end');
+    act(() => root.unmount());
+    container.remove();
   });
 
   test('toucher « Transcrire » passe la zone en cours (aria-busy)', async () => {
