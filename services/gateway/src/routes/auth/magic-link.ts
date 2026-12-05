@@ -345,6 +345,9 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         }).catch(() => undefined);
       }
 
+      // #19389 — la ville du propriétaire se relit pendant que la session glisse.
+      const ownCityRead = loadOwnCity(context.prisma, user.id);
+
       // Sliding window: extend the trusted session another full cycle on every
       // successful refresh and bump lastActiveAt. As long as the user opens the
       // app at least once per session lifetime (365d for mobile), the session
@@ -372,10 +375,9 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       }
 
       const permissions = authService.getUserPermissions(user as any);
-      const city = await loadOwnCity(context.prisma, user.id);
 
       sendSuccess(reply, {
-        user: { ...formatUserResponse(user, permissions), ...city },
+        user: { ...formatUserResponse(user, permissions), ...(await ownCityRead) },
         token: newToken,
         sessionToken: sessionToken ?? undefined,
         expiresIn: 24 * 60 * 60

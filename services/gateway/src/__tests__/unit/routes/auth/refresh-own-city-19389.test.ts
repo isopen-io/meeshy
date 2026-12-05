@@ -18,8 +18,9 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
+const mockVerify = jest.fn<any>(() => ({ userId: '507f1f77bcf86cd799439011', sid: 'sess-1', iat: Math.floor(Date.now() / 1000) }));
 jest.mock('jsonwebtoken', () => ({
-  verify: jest.fn(() => ({ userId: '507f1f77bcf86cd799439011', sid: 'sess-1', iat: Math.floor(Date.now() / 1000) })),
+  verify: (...args: unknown[]) => mockVerify(...args),
   decode: jest.fn().mockReturnValue({ userId: '507f1f77bcf86cd799439011', sid: 'sess-1' }),
 }));
 
@@ -141,5 +142,16 @@ describe('POST /auth/refresh — la ville déclarée revient à son propriétair
     expect(res.json().data.token).toBe('nouveau');
     expect('city' in res.json().data.user).toBe(false);
     expect('cityCircle' in res.json().data.user).toBe(false);
+  });
+
+  it('un jeton à la signature invalide est refusé sans qu\'aucune ville ne soit lue', async () => {
+    mockVerify.mockImplementationOnce(() => { throw new Error('invalid signature'); });
+    const { app, findUnique } = await mount({ city: 'Douala', cityCircle: 'CLOSE' });
+
+    const res = await refresh(app);
+
+    expect(res.statusCode).toBe(401);
+    expect(JSON.stringify(res.json())).not.toContain('Douala');
+    expect(findUnique.mock.calls.some(([args]: any[]) => args?.select && 'city' in args.select)).toBe(false);
   });
 });
