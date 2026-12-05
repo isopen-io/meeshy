@@ -30,12 +30,14 @@ import { STICKER_SIDE } from '@/lib/reading-mode/metrics';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { commentImageable, commentMenuEntries, type CommentMenuEntry } from '@/lib/view/comment-menu';
 import { commentStickerOf } from '@/lib/view/comment-sticker';
+import { commentPlaceOf, commentQuoteOf } from '@/lib/view/comment-citation';
 import { replyTargetOf, type CommentReplyTarget } from '@/lib/view/comment-reply-target';
 import { initialsOf } from '@/lib/view/conversation';
 import type { MentionSource } from '@/lib/view/mention-source';
 import { useMentionField } from '@/lib/view/use-mention-field';
 import { Flags, PrismPastille } from './message-blocks';
-import { StickerArtwork } from './message-body-blocks';
+import { LocationCard, StickerArtwork } from './message-body-blocks';
+import { CommentQuotedMedia } from './comment-quoted-media';
 import { RichText } from './rich-text';
 
 /**
@@ -493,6 +495,8 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
   /* LE STICKER (#9080) — peint par le MÊME rendu que la bulle d'un message ;
      un commentaire-sticker sans texte ne monte pas de paragraphe vide. */
   const sticker = useMemo(() => commentStickerOf(comment), [comment]);
+  const place = useMemo(() => commentPlaceOf(comment), [comment]);
+  const quote = useMemo(() => commentQuoteOf(comment), [comment]);
   /* Les photos et vidéos jointes (#9167) — sans l'image du sticker, qui est
      son premier média (`commentStickerOf`) et qu'il peint déjà. */
   const media = useMemo(() => (sticker === null ? comment.media ?? [] : (comment.media ?? []).slice(1)), [comment.media, sticker]);
@@ -692,6 +696,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                  document : poser `lang` partout ferait mentir la voix sur les
                  rangées non traduites. */
               <CommentBody comment={comment} contentLength={lu.text.length}>
+                {quote === null ? null : <CommentQuotedMedia quote={quote} language={language} />}
                 {sticker !== null ? (
                   <div data-comment-sticker className="py-1">
                     <StickerArtwork sticker={sticker.sticker} picture={sticker.picture} side={STICKER_SIDE} senderName={name} />
@@ -707,6 +712,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                     {...(lu.marque ? { lang: lu.language } : {})}
                   />
                 ) : null}
+                {place === null ? null : <LocationCard place={place} accent="var(--accent, var(--color-ios-brand))" language={language} />}
                 {media.length > 0 ? (
                   <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} carrier={mediaCarrier} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} />
                 ) : null}
