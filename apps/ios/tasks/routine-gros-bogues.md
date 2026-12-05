@@ -226,7 +226,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #4080, #9347.
 
 ## OPUS-19 — Au viseur, l'état parle à cinq endroits à la fois au lieu d'une seule ligne
-- Statut : décision attendue
+- Statut : fait (#21673), selon l'option recommandée (grand compte au centre, puce du chrono dans la rangée haute, chrono de la miniature retiré, alerte thermique et astuce dans une capsule sous la rangée haute ; choix réversible si Jacques tranche autrement). Reste à vérifier sur iPhone réel : une seule ligne d'état dans le scénario de reproduction, capsule hors de l'encoche en plein écran et lisible sous un cadre clair, chrono non tronqué en Dynamic Type XXL.
 - Signalé par : routine caméra, le 2026-11-08
 - Point d'origine : CAM-9 (doc 08 § R4)
 - Constat : les messages d'état du viseur vivent à cinq endroits, sur deux couches du montage, et peuvent s'afficher ensemble. (1) Le chrono de prise est une puce dans la rangée haute, à droite de la croix (`ComposerSceneCameraBar.swift:164`, `:187`, `chronoChip` `:475`, règle `ComposerCaptureTopRow.showsChrono` `:82`). (2) Il se répète sur la miniature choisie (`ComposerLookStrip.swift:332`, `chosenOverlay`, posé `:314` et `:464`). (3) Le retardateur est un grand chiffre de 96 pt au centre du viseur (`ComposerCaptureCountdown`, `ComposerSceneCameraBar.swift:595`, monté `ComposerCaptureViews.swift:598`), une forme voulue par CAM-4. (4) L'alerte thermique est peinte sur la couche IMAGE (`ComposerCaptureViews.swift:95-97`, règle `ComposerFramePacing.swift:100`), pas sur celle des commandes. (5) L'astuce de geste est sous le déclencheur (`ComposerCaptureBottomRow.swift:222`, `:238`).
