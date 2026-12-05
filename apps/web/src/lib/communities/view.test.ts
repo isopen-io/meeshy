@@ -3,7 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 
 import type { CommunityPage, CommunitySummary } from '@/lib/api/communities';
 
-import { cachedSearchPlaceholder, canPublishIn, communityAccent, compactCount, conversationTitleOf, findCachedCommunity, membershipActionOf } from './view';
+import { cachedSearchPlaceholder, canPublishIn, canReportCommunity, communityAccent, compactCount, conversationTitleOf, findCachedCommunity, membershipActionOf } from './view';
 
 /**
  * LES RÈGLES PURES DES ÉCRANS DE COMMUNAUTÉ (#6364) — ce que les cartes, le
@@ -148,5 +148,21 @@ describe('canPublishIn — qui publie dans une communauté (#21454, `mayPublishI
     expect(canPublishIn(summary({ viewerRole: null }), 'u1')).toBe(false);
     expect(canPublishIn(summary({ viewerRole: 'member' }), null)).toBe(false);
     expect(canPublishIn(summary(), 'u1')).toBe(false);
+  });
+});
+
+describe('canReportCommunity — qui signale une communauté (#21975, la règle de #21973)', () => {
+  test('un membre, un non-membre d’une publique, un modérateur signalent', () => {
+    expect(canReportCommunity(summary({ viewerRole: 'member', createdBy: 'u-owner' }), 'u1')).toBe(true);
+    expect(canReportCommunity(summary({ viewerRole: null, createdBy: 'u-owner' }), 'u1')).toBe(true);
+    expect(canReportCommunity(summary({ viewerRole: 'moderator', isPrivate: true, createdBy: 'u-owner' }), 'u1')).toBe(true);
+  });
+
+  test('le créateur ne signale pas sa propre communauté', () => {
+    expect(canReportCommunity(summary({ viewerRole: 'admin', createdBy: 'u1' }), 'u1')).toBe(false);
+  });
+
+  test('sans compte, rien ne s’offre', () => {
+    expect(canReportCommunity(summary({ createdBy: 'u-owner' }), null)).toBe(false);
   });
 });

@@ -100,6 +100,9 @@ const deCommunityMembership = {
   'community.members.requests.gone': "Diese Anfrage wurde bereits bearbeitet.",
   'community.members.requests.accepted': "{name} gehört jetzt zur Community.",
   'community.members.requests.more': "Weitere Anfragen anzeigen",
+  'community.report.open': "Community melden",
+  'community.report.title': "Warum meldest du diese Community?",
+  'community.report.notFound': "Diese Community wurde nicht gefunden.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default deCommunityMembership;

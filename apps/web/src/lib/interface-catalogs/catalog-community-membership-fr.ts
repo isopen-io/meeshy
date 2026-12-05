@@ -98,6 +98,9 @@ const frCommunityMembership = {
   'community.members.requests.gone': "Cette demande a déjà été traitée.",
   'community.members.requests.accepted': "{name} fait désormais partie de la communauté.",
   'community.members.requests.more': "Voir plus de demandes",
+  'community.report.open': "Signaler la communauté",
+  'community.report.title': "Pourquoi signalez-vous cette communauté ?",
+  'community.report.notFound': "Cette communauté est introuvable.",
 } as const;
 
 export default frCommunityMembership;

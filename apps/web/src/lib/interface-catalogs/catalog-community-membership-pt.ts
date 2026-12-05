@@ -100,6 +100,9 @@ const ptCommunityMembership = {
   'community.members.requests.gone': "Este pedido já foi tratado.",
   'community.members.requests.accepted': "{name} agora faz parte da comunidade.",
   'community.members.requests.more': "Ver mais pedidos",
+  'community.report.open': "Denunciar a comunidade",
+  'community.report.title': "Por que você está denunciando esta comunidade?",
+  'community.report.notFound': "Esta comunidade não foi encontrada.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default ptCommunityMembership;
