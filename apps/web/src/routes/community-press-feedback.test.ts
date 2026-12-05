@@ -60,6 +60,17 @@ describe('#18318 — l’état pressé des écrans de communauté', () => {
     expect(communityFiles().flatMap(silentControls)).toEqual([]);
   });
 
+  test('aucune réponse au toucher locale : la famille passe par PRESS_FEEDBACK ou le kit, retenue sous « Réduire les animations »', () => {
+    const local = communityFiles().flatMap((file) =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .map((line, index) => ({ line, at: `${file.slice(ROUTES.length - 'routes'.length)}:${index + 1}` }))
+        .filter(({ line }) => /\bactive:/.test(line) && !/motion-reduce:/.test(line))
+        .map(({ at }) => at),
+    );
+    expect(local).toEqual([]);
+  });
+
   test('la réponse au toucher se retient sous « Réduire les animations » : aucune échelle, un voile', () => {
     expect(PRESS_FEEDBACK).toContain('active:scale-');
     expect(PRESS_FEEDBACK).toContain('motion-reduce:active:scale-100');
