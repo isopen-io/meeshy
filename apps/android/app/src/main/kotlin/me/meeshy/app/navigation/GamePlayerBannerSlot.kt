@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -29,11 +30,16 @@ import me.meeshy.app.game.banner.GamePlayerBannerViewModel
 import me.meeshy.app.game.banner.PLAYER_BANNER_TAG
 import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.sdk.model.game.GamePlayerBannerOpening
+import me.meeshy.sdk.model.game.GamePlayerBanner
 import me.meeshy.sdk.model.game.GamePlayerBannerPlacement
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 
 /** Le temps du fondu simple qui remplace la sortie lente sous « Supprimer les animations » (iOS `reducedFade`). */
 private const val REDUCED_FADE_MS: Int = 600
+
+/** Le gain d'une Offrande ouverte sur place reste dit ce temps-là (iOS `PlayerBannerSlot.offeringRewardSeconds`). */
+private const val OFFERING_REWARD_MS: Long = 4_000
 
 /**
  * Le bandeau du joueur a-t-il la place, maintenant ? (iOS `PlayerBannerPlacement.shows`) — un écran principal le porte
@@ -62,7 +68,8 @@ internal fun rememberPlayerBannerShown(
  * - La minuterie dort ce qui reste au bandeau, puis demande s'il est temps de partir ; elle repart à chaque ouverture ou
  *   rappel (`generation`).
  * - L'activité qui passe à l'arrière-plan et revient : une vraie absence rouvre le bandeau.
- * - Chaque pièce ouvre sa fiche (`GameRoutes.concept`) ; l'Offrande prête ouvre celle du Rêve qui la porte.
+ * - Chaque pièce ouvre sa fiche (`GameRoutes.concept`) ; l'Offrande prête s'ouvre SUR le bandeau (#21717, iOS
+ *   `openOffering`) et son gain y reste dit quatre secondes, avec la vibration du succès.
  */
 @Composable
 internal fun GamePlayerBannerSlot(
@@ -77,6 +84,13 @@ internal fun GamePlayerBannerSlot(
         viewModel.closeIfDue()
     }
     ObserveAppPresence(viewModel)
+    val haptics = rememberMeeshyHaptics()
+    LaunchedEffect(viewModel, state.offeringReward) {
+        if (state.offeringReward == null) return@LaunchedEffect
+        haptics.success()
+        delay(OFFERING_REWARD_MS)
+        viewModel.clearOfferingReward()
+    }
     val reduceMotion = FeedOverlayTransition.reduceMotion
     MeeshyAnimatedVisibility(
         value = state.banner?.takeIf { visible },
@@ -86,10 +100,30 @@ internal fun GamePlayerBannerSlot(
     ) { banner ->
         GamePlayerBannerBar(
             banner = banner,
-            onSelect = { piece -> navController.navigateSingleTop(GameRoutes.concept(piece.concept)) },
+            onSelect = { piece ->
+                haptics.light()
+                if (piece == GamePlayerBanner.Piece.Offering) {
+                    viewModel.openOffering()
+                } else {
+                    navController.navigateSingleTop(GameRoutes.concept(piece.concept))
+                }
+            },
             modifier = Modifier.statusBarsPadding().testTag(PLAYER_BANNER_TAG),
+            offeringReward = state.offeringReward,
         )
     }
+}
+
+/**
+ * Tirer la liste rappelle le bandeau quelques secondes (#17366, #21717) — le geste de rafraîchir des écrans qui ne
+ * portent pas le bandeau dans leur propre arbre. Le magasin est celui de l'ACTIVITÉ, jamais celui de la destination :
+ * un second magasin aurait son propre bandeau, que personne ne dessine.
+ */
+@Composable
+internal fun rememberPlayerBannerRecall(): () -> Unit {
+    val owner = LocalContext.current.findViewModelOwner() ?: return {}
+    val viewModel: GamePlayerBannerViewModel = hiltViewModel(viewModelStoreOwner = owner)
+    return remember(viewModel) { viewModel::recall }
 }
 
 /** L'activité passe à l'arrière-plan et revient : le magasin le sait, et rouvre le bandeau après une vraie absence. */
