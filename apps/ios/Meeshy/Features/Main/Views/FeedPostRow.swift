@@ -236,9 +236,6 @@ struct FeedPostRow: View {
             onQuote: { postId in
                 actions.onQuote(postId)
             },
-            onShare: { postId in
-                actions.onShare(postId)
-            },
             onBookmark: { postId in
                 actions.onBookmark(postId)
             },

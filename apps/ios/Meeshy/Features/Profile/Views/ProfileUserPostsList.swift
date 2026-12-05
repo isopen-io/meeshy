@@ -379,7 +379,6 @@ struct ProfileUserPostsList: View {
             onLike: { id in Task { await viewModel.toggleLike(id) } },
             onRepost: { id in Task { await viewModel.toggleRepost(id) } },
             onQuote: quote(post),
-            onShare: { id in send(id) },
             onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
             onSelectLanguage: { postId, language in
                 // Tap on a flag whose translation isn't loaded yet → request it.

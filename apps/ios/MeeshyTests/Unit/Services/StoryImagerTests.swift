@@ -287,10 +287,18 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertTrue(button.contains("MessageCardExportMenu.imageLabel"), "le mot « Imager » des autres menus")
     }
 
-    func test_theFeedPostCard_offersImager_rightAfterSave() throws {
-        try assertImagerFollows("\"feed.post.save\"", before: "PublicationViewersMenuButton",
-                                in: "Meeshy/Features/Main/Views/FeedPostCard+Header.swift",
-                                calling: "imager: imagerAction")
+    /// « Imager » a UN chemin sur la carte, la baguette de la rangée (#16541) :
+    /// le ⋯ ne garde que « Sauvegarder » le média, sans redire « Imager » ni le
+    /// marque-page (#21859).
+    func test_theFeedPostCard_offersImager_onlyFromItsRow_andTheMenuKeepsSaveMedia() throws {
+        let header = MyStoriesSourceCorpus.strippingComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedPostCard+Header.swift"))
+        XCTAssertTrue(header.contains("\"feed.reel.save_media\""), "« Sauvegarder » le média reste dans le ⋯")
+        XCTAssertTrue(header.contains("imager: nil"), "le ⋯ ne redit pas la baguette de la rangée")
+        XCTAssertFalse(header.contains("\"feed.post.save\""), "le ⋯ ne redit pas le marque-page de la rangée")
+        let bar = MyStoriesSourceCorpus.strippingComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedPostActionsBar.swift"))
+        XCTAssertTrue(bar.contains("ImagerWandButton("), "la baguette de la rangée est le chemin d'« Imager »")
         let card = MyStoriesSourceCorpus.strippingComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedPostCard.swift"))
         XCTAssertTrue(card.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }

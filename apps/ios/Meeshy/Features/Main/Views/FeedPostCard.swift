@@ -48,7 +48,6 @@ struct FeedPostCard: View {
     var onLike: ((String) -> Void)? = nil
     var onRepost: ((String) -> Void)? = nil
     var onQuote: ((String) -> Void)? = nil
-    var onShare: ((String) -> Void)? = nil
     var onBookmark: ((String) -> Void)? = nil
     var onSelectLanguage: ((String, String) -> Void)? = nil // (postId, language)
     var onTapPost: ((FeedPost) -> Void)? = nil

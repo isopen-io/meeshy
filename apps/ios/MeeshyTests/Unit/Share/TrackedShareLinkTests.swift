@@ -127,7 +127,7 @@ final class ReelRailSendWiringGuardTests: XCTestCase {
 /// plus de « Partager » de premier niveau : son entrée est « Envoyer » aussi.
 final class FeedPostSendWiringGuardTests: XCTestCase {
 
-    func test_thePostActionBar_sendsIntoMeeshy_andTheMenuSendsToo() throws {
+    func test_thePostActionBar_sendsIntoMeeshy_andTheMenuDoesNotRepeatIt() throws {
         let bar = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostActionsBar.swift")
         XCTAssertTrue(bar.contains("\"feed.post.send\""))
         XCTAssertTrue(bar.contains("sent = SharedContentWrapper(subject: sendSubject)"))
@@ -138,17 +138,18 @@ final class FeedPostSendWiringGuardTests: XCTestCase {
         let card = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard.swift")
         XCTAssertTrue(card.contains("sendSubject: .publication(post)"))
         let header = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard+Header.swift")
-        XCTAssertTrue(header.contains("onShare?(post.id)"), "L'entrée « Envoyer » du ⋯ délègue à son hôte.")
-        XCTAssertTrue(header.contains("\"feed.post.send\""), "Le ⋯ dit « Envoyer ».")
+        XCTAssertFalse(header.contains("onShare"), "« Envoyer » a son avion en papier dans la rangée : le ⋯ ne le redit pas (#21859).")
+        XCTAssertFalse(header.contains("\"feed.post.send\""), "Le ⋯ ne redit pas « Envoyer » (#21859).")
         XCTAssertFalse(header.contains("\"feed.post.share\""), "Plus de « Partager » de premier niveau dans le ⋯ (#21306).")
     }
 
-    /// L'entrée « Envoyer » du ⋯ ment si son hôte présente la feuille SYSTÈME :
-    /// le mot et l'avion en papier promettent la vue d'envoi Meeshy, et le
-    /// toucher sortait de Meeshy sans passer par elle (profil, communauté,
-    /// hashtag, favoris, après #21306). Chaque hôte ouvre la vue d'envoi, où
-    /// « Partager » mène hors de Meeshy.
-    func test_everyPostCardHost_sendsItsMenuEntryIntoMeeshy_neverToTheSystemSheet() throws {
+    /// « Envoyer » n'a plus qu'un chemin, l'avion en papier de la rangée, qui
+    /// présente lui-même la vue d'envoi Meeshy (#21859) : la carte ne délègue
+    /// plus d'envoi à son hôte, et aucun hôte ne sort de Meeshy par la feuille
+    /// SYSTÈME (#21306).
+    func test_everyPostCardHost_neverSendsToTheSystemSheet_andTheCardNoLongerDelegatesSending() throws {
+        let card = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard.swift")
+        XCTAssertFalse(card.contains("var onShare"), "La carte ne délègue plus « Envoyer » : la rangée l'ouvre elle-même.")
         let hosts = [
             "Meeshy/Features/Main/Views/RootViewComponents.swift",
             "Meeshy/Features/Profile/Views/ProfileUserPostsList.swift",
@@ -159,7 +160,6 @@ final class FeedPostSendWiringGuardTests: XCTestCase {
         for host in hosts {
             let source = try MyStoriesSourceCorpus.text(of: host)
             XCTAssertTrue(source.contains("FeedPostCard("), "\(host) ne monte plus la carte du fil : liste à revoir.")
-            XCTAssertTrue(source.contains("MeeshySendSheet(sent:"), "\(host) : « Envoyer » du ⋯ doit ouvrir la vue d'envoi Meeshy.")
             XCTAssertFalse(source.contains("ShareSheet(activityItems:"), "\(host) : « Envoyer » du ⋯ ouvre la feuille système.")
         }
     }

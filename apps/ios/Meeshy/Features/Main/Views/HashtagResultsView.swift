@@ -12,8 +12,6 @@ struct HashtagResultsView: View {
     /// Publication citée depuis son bouton Repost (#15911).
     @State private var quotedPost: FeedPost?
     @Environment(\.meeshyQuoteComposerHost) private var quoteHost
-    /// Publication envoyée par « Envoyer » du menu ⋯ : la vue d'envoi Meeshy, où « Partager » mène dehors (#21306).
-    @State private var sentPost: SharedContentWrapper?
 
     init(tag: String) {
         _viewModel = StateObject(wrappedValue: HashtagResultsViewModel(tag: tag))
@@ -32,7 +30,6 @@ struct HashtagResultsView: View {
                         onLike: { id in Task { await viewModel.toggleLike(id) } },
                         onRepost: { id in Task { await viewModel.toggleRepost(id) } },
                         onQuote: quoteHost == nil ? nil : { _ in quotedPost = post },
-                        onShare: { _ in sentPost = SharedContentWrapper(subject: .publication(post)) },
                         onBookmark: { id in Task { await viewModel.toggleBookmark(id) } }
                     )
                         .equatable()
@@ -63,6 +60,5 @@ struct HashtagResultsView: View {
         .tracksOutboundLinks(surface: SocialSurface(.hashtag))
         .onDisappear { Task { await viewModel.flushImpressions() } }
         .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
-        .modifier(MeeshySendSheet(sent: $sentPost))
     }
 }

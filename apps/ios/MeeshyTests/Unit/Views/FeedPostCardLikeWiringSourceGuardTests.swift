@@ -158,7 +158,8 @@ final class FeedPostCardLikeWiringSourceGuardTests: XCTestCase {
     /// haptique puis n'aime rien. « Repartager » (#15934) : le choix appelait
     /// un rappel absent. « Enregistrer » (#15994) : le hashtag rendait le
     /// marque-page avec son compteur, et le toucher ne faisait rien.
-    /// « Partager » du menu ⋯ : `onShare?(post.id)` sur un rappel absent.
+    /// « Partager » du menu ⋯ a quitté la carte (#21859) : l'avion en papier de
+    /// la rangée présente lui-même la vue d'envoi.
     ///
     /// L'ÉTAT voyage avec l'action : sans `isReposted` / `isBookmarked`, la
     /// bascule optimiste n'atteint jamais l'icône, et une carte des favoris
@@ -170,8 +171,6 @@ final class FeedPostCardLikeWiringSourceGuardTests: XCTestCase {
                      symptom: "« Repartager » est offert sans effet, ou son état ne s'affiche jamais"),
         ActionWiring(action: "Enregistrer", arguments: ["onBookmark:", "isBookmarked:"],
                      symptom: "le marque-page s'affiche avec son compteur et ne fait rien"),
-        ActionWiring(action: "Partager", arguments: ["onShare:"],
-                     symptom: "« Partager » du menu ⋯ ne présente aucune feuille"),
     ]
 
     /// Les rappels optionnels que la carte n'affiche QUE s'ils sont fournis

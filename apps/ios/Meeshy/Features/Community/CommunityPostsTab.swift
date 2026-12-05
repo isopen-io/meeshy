@@ -29,8 +29,6 @@ struct CommunityPostsTab: View {
     /// Publication citée depuis son bouton Repost (#15911).
     @State private var quotedPost: FeedPost?
     @Environment(\.meeshyQuoteComposerHost) private var quoteHost
-    /// Publication envoyée par « Envoyer » du menu ⋯ : la vue d'envoi Meeshy, où « Partager » mène dehors (#21306).
-    @State private var sentPost: SharedContentWrapper?
 
     init(communityId: String, canPublish: Bool) {
         _viewModel = StateObject(wrappedValue: CommunityPostsViewModel(
@@ -59,7 +57,6 @@ struct CommunityPostsTab: View {
             .onReceive(publisher.$posts) { viewModel.followPending($0) }
             .onDisappear { Task { await viewModel.flushImpressions() } }
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
-            .modifier(MeeshySendSheet(sent: $sentPost))
             .fullScreenCover(isPresented: $isComposing) { composer }
     }
 
@@ -153,7 +150,6 @@ struct CommunityPostsTab: View {
                     onLike: { id in Task { await viewModel.toggleLike(id) } },
                     onRepost: { id in Task { await viewModel.toggleRepost(id) } },
                     onQuote: quoteHost == nil ? nil : { _ in quotedPost = post },
-                    onShare: { _ in sentPost = SharedContentWrapper(subject: .publication(post)) },
                     onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
                     onTapPost: { tapped in open(tapped) }
                 )

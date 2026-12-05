@@ -202,9 +202,9 @@ extension FeedPostCard {
                 if !PendingPublicationMarker.isPending(postId: post.id) {
                     FeedPostOnlineMenuItems(
                         post: post, canSaveMedia: canSaveMedia, canListViewers: canListViewers,
-                        imagerAction: imagerAction, requestSaveMedia: requestSaveMedia,
+                        requestSaveMedia: requestSaveMedia,
                         showViewers: { showViewersSheet = true },
-                        onShare: onShare, onBookmark: onBookmark, onPin: onPin, onEdit: onEdit
+                        onPin: onPin, onEdit: onEdit
                     )
                 }
                 PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove)
@@ -232,43 +232,31 @@ extension FeedPostCard {
     }
 }
 
-/// Ce que le menu offre d'une publication EN LIGNE — partager, enregistrer,
+/// Ce que le menu offre d'une publication EN LIGNE — sauvegarder le média,
 /// épingler, modifier. Une carte encore dans la file n'a rien de tout cela
 /// côté serveur : son menu n'offre qu'ouvrir, copier et annuler l'envoi
-/// (#14879).
+/// (#14879). « Envoyer », le marque-page et « Imager » ont leur bouton dans la
+/// rangée d'actions : le ⋯ ne les redit pas (#21859).
 struct FeedPostOnlineMenuItems: View {
     let post: FeedPost
     let canSaveMedia: Bool
     let canListViewers: Bool
-    let imagerAction: (() -> Void)?
     let requestSaveMedia: () -> Void
     let showViewers: () -> Void
-    var onShare: ((String) -> Void)?
-    var onBookmark: ((String) -> Void)?
     var onPin: ((String) -> Void)?
     var onEdit: ((FeedPost) -> Void)?
     /// #16541 — l'hôte la remet par l'environnement quand l'entrée s'offre.
     @Environment(\.commentSettingsAction) private var onToggleComments
 
     var body: some View {
-        Button {
-            onShare?(post.id)
-            HapticFeedback.light()
-        } label: {
-            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
+        if canSaveMedia {
+            PostSaveMenuItems(
+                title: String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main),
+                systemImage: "arrow.down.to.line",
+                save: requestSaveMedia,
+                imager: nil
+            )
         }
-        PostSaveMenuItems(
-            title: canSaveMedia
-                ? String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main)
-                : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main),
-            systemImage: canSaveMedia ? "arrow.down.to.line" : "bookmark",
-            save: {
-                guard !canSaveMedia else { return requestSaveMedia() }
-                onBookmark?(post.id)
-                HapticFeedback.light()
-            },
-            imager: imagerAction
-        )
         if canListViewers {
             PublicationViewersMenuButton(action: showViewers)
         }

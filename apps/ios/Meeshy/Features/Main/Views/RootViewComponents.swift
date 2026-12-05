@@ -462,9 +462,6 @@ struct ThemedFeedOverlay: View {
             onQuote: { postId in
                 quoteOriginalPost = viewModel.posts.first(where: { $0.id == postId })
             },
-            onShare: { postId in
-                sendPost(postId: postId)
-            },
             onBookmark: { postId in
                 togglePostBookmark(postId: postId)
             },

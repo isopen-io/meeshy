@@ -32,8 +32,6 @@ struct BookmarksView: View {
     /// Publication citée depuis son bouton Repost (#15911).
     @State private var quotedPost: FeedPost?
     @Environment(\.meeshyQuoteComposerHost) private var quoteHost
-    /// Publication envoyée par « Envoyer » du menu ⋯ : la vue d'envoi Meeshy, où « Partager » mène dehors (#21306).
-    @State private var sentPost: SharedContentWrapper?
 
     @StateObject private var impressions = ImpressionBatcher(source: "profile", surface: .bookmarks)
 
@@ -88,7 +86,6 @@ struct BookmarksView: View {
             }
         )) }
         .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
-        .modifier(MeeshySendSheet(sent: $sentPost))
     }
 
     /// En-tête partagé, FIXE (`scrollOffset: 0`) — même raison que la liste des
@@ -134,9 +131,6 @@ struct BookmarksView: View {
                                 Task { await viewModel.toggleRepost(postId) }
                             },
                             onQuote: quoteHost == nil ? nil : { _ in quotedPost = post },
-                            onShare: { _ in
-                                sentPost = SharedContentWrapper(subject: .publication(post))
-                            },
                             onBookmark: { postId in
                                 Task { await viewModel.removeBookmark(postId) }
                             },
