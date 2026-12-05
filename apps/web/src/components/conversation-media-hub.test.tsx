@@ -18,6 +18,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import type { MediaHubKind } from '@/lib/view/media-hub';
 import { ThreadMediaContext, type ThreadMediaContextValue } from '@/lib/view/thread-media-context';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -272,6 +273,51 @@ describe('la grille et la visionneuse conversation-entière (#6303)', () => {
     expect(viewer?.getAttribute('data-viewer-index')).toBe('1');
     expect(viewer?.getAttribute('aria-label')).toBe('Média 2 sur 3');
     expect(viewer?.querySelector('[data-viewer-top-bar]')?.textContent).toContain('Nour Haddad');
+  });
+});
+
+describe('la grille dit la durée d’une vidéo et répond au doigt, comme iOS', () => {
+  const videoMessage = (id: string, duration?: number) =>
+    wireMessage(id, {
+      attachments: [
+        {
+          id: `a-${id}`,
+          messageId: id,
+          fileName: `${id}.mp4`,
+          originalName: `${id}.mp4`,
+          mimeType: 'video/mp4',
+          fileSize: 4096,
+          fileUrl: `/uploads/${id}.mp4`,
+          thumbnailUrl: `/uploads/${id}-thumb.jpg`,
+          ...(duration === undefined ? {} : { duration }),
+          isViewOnce: false,
+          isBlurred: false,
+          createdAt: '2026-09-20T10:00:00.000Z',
+        },
+      ],
+    });
+
+  test('la capsule ▶ porte la durée en chiffres tabulaires, ancrée au bord de début (RTL compris) ; sans durée, ▶ seul', async () => {
+    mountHub({ replies: { [pathOf('visual')]: page([videoMessage('m2', 72_000), videoMessage('m1')]) } });
+    await until(() => $$('[data-media-hub-tile]').length === 2);
+    const badges = $$('[data-media-hub-video-badge]');
+    expect(badges).toHaveLength(2);
+    expect(badges[0]?.className).toContain('start-1');
+    expect(badges[0]?.className).not.toContain('left-1');
+    expect(badges[0]?.textContent).toBe('1:12');
+    expect(badges[0]?.className).toContain('tabular-nums');
+    expect(badges[1]?.textContent).toBe('');
+  });
+
+  test('toucher une tuile vibre léger, et la tuile s’enfonce à l’appui', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    mountHub({ replies: { [pathOf('visual')]: page([photoMessage('m1')]) } });
+    await until(() => $$('[data-media-hub-tile]').length === 1);
+    expect($('[data-media-hub-tile]')?.classList.contains('btn-press')).toBe(true);
+    click($('[data-media-hub-tile]'));
+    installHapticsDriver(null);
+    expect(cues).toContain('light');
   });
 });
 
