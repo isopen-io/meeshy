@@ -25,7 +25,7 @@ import { createTalkieVoiceCopier } from '@/lib/talkie/talkie-voice-copy';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
-import { BRAND, BRAND_FILL, FOCUS, INK_2 } from './user-profile-style';
+import { BRAND, BRAND_SOFT, FOCUS, INK_2 } from './user-profile-style';
 
 /**
  * **PARLER EN TALKIE DEPUIS LA FICHE D'UN PROCHE** (#16641, sous-lot
@@ -130,7 +130,7 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
   const infoShown = useLayerPresence(info ? true : null);
   if (!supported) {
     return (
-      <p data-talkie-unsupported="" className="rounded-card px-3.5 py-3 text-caption" style={{ color: INK_2, backgroundColor: BRAND_FILL }}>
+      <p data-talkie-unsupported="" className="rounded-card px-3.5 py-3 text-caption" style={{ color: INK_2, backgroundColor: BRAND_SOFT }}>
         {translateCircles(language, 'talkie.send.unsupported')}
       </p>
     );
@@ -145,7 +145,7 @@ export const ProfileTalkieRowView = memo(function ProfileTalkieRowView({
       ? translateCircles(language, 'talkie.send.connecting')
       : translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice' : 'talkie.send.hold');
   return (
-    <div data-talkie-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_FILL }}>
+    <div data-talkie-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_SOFT }}>
       <div className="flex items-start gap-2">
         <p className="flex-1 text-caption" style={{ color: INK_2 }}>
           {translateCircles(language, voiceMessage ? 'talkie.send.leaveVoice.explain' : 'talkie.send.explain', { name })}

@@ -17,7 +17,7 @@ import { useTogetherClient } from '@/lib/together/use-together-client';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
-import { BRAND, BRAND_FILL, FOCUS, INK, INK_2 } from './user-profile-style';
+import { BRAND, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **REGARDER OU ÉCOUTER ENSEMBLE, DEPUIS LA FICHE D'UN PROCHE** (#17055, sous-lot
@@ -99,7 +99,7 @@ export const ProfileTogetherRowView = memo(function ProfileTogetherRowView({
   const [open, setOpen] = useState(false);
   const list = useLayerPresence(open ? true : null);
   return (
-    <div data-together-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_FILL }}>
+    <div data-together-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_SOFT }}>
       <button
         type="button"
         data-together-open=""

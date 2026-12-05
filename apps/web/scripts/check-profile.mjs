@@ -527,6 +527,33 @@ try {
       const detailsFaibles = Object.entries(detailsInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(detailsFaibles.length === 0, `${label} : /u/ Actions — chaque texte tient AA — ${JSON.stringify(detailsInks)}`);
 
+      // ------------------------------------------------ 9 bis a. les cartes Talkie, Ensemble, Envoyer un contenu (#21806)
+      /* La source de fixtures ne sert aucun Proche : ces trois cartes ne s'y montent pas. Leur RECETTE se mesure donc
+         sur une sonde posée dans le panneau Actions, peinte des MÊMES jetons (`BRAND_SOFT` de `user-profile-style.ts`,
+         l'encre secondaire, un bouton à contour de marque) : un retour à l'indigo plein y rougit dans les deux schémas. */
+      await page.evaluate(() => {
+        const host = document.querySelector('[data-profile-face="actions"]');
+        const brand = 'var(--color-ios-brand)';
+        for (const row of ['talkie', 'together', 'send-content']) {
+          const card = document.createElement('div');
+          card.setAttribute(`data-gate-${row}-row`, '');
+          card.style.backgroundColor = `color-mix(in srgb, ${brand} 8%, transparent)`;
+          card.innerHTML = `<p style="color: var(--color-ios-ink-2)">texte</p><button type="button" style="color: ${brand}; border: 1.5px solid ${brand}; background: transparent">geste</button>`;
+          host?.appendChild(card);
+        }
+      });
+      const cartes = Object.fromEntries(
+        await Promise.all(
+          ['talkie', 'together', 'send-content'].flatMap((row) => [
+            contrastOf(page, `[data-gate-${row}-row] p`).then((ratio) => [`${row}-texte`, ratio]),
+            contrastOf(page, `[data-gate-${row}-row] button`).then((ratio) => [`${row}-bouton`, ratio]),
+          ]),
+        ),
+      );
+      await page.evaluate(() => document.querySelectorAll('[data-gate-talkie-row], [data-gate-together-row], [data-gate-send-content-row]').forEach((el) => el.remove()));
+      const cartesFaibles = Object.entries(cartes).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
+      check(cartesFaibles.length === 0, `${label} : /u/ Actions — le texte et les boutons des cartes Talkie, Ensemble et Envoyer un contenu tiennent AA — ${JSON.stringify(cartes)}`);
+
       // ------------------------------------------------ 9 ter. l'issue d'un geste se voit AU-DESSUS de la barre des faces (#21806)
       await page.click('[data-profile-card-copy]');
       await page.waitForSelector('[data-profile-announce]:not(.sr-only)');

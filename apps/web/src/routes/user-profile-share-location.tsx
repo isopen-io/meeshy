@@ -21,7 +21,7 @@ import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-locat
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion } from '@/lib/view/dialog-exit';
 
-import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
+import { BRAND, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **PARTAGER MA POSITION DEPUIS LA FICHE D'UN AMI** (#18345, iso
@@ -38,7 +38,7 @@ import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
  */
 
 const PRECISIONS_SHOWN: readonly SharedLocationPrecision[] = ['city', 'neighborhood', 'exact'];
-const SURFACE = `color-mix(in srgb, ${BRAND} 8%, transparent)`;
+const SURFACE = BRAND_SOFT;
 const DANGER = 'var(--color-error)';
 
 const PRECISION_KEY = {
