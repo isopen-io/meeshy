@@ -6,6 +6,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { resolveStoryActionRailPlan, type StoryActionRailInputs } from '@/lib/stories/action-rail';
 import { GLYPHS } from '@/components/glyphs';
+import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 
 import { StoryActionRail, type StoryActionRailHandlers } from './story-action-rail';
@@ -86,6 +87,12 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     expect(drawing('forward')).not.toBe('');
     expect(drawing('share')).not.toBe('');
     expect(drawing('forward')).not.toBe(drawing('share'));
+  });
+
+  test('« Envoyer » du rail porte l’avion en papier, le même dessin qu’au menu ⋯ et qu’iOS', async () => {
+    const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS });
+    const trace = host.querySelector('[data-story-action="forward"] svg path')?.getAttribute('d');
+    expect(trace).toBe(/d="([^"]+)"/.exec(FEED_GLYPHS.paperPlaneTilt.body)?.[1]);
   });
 
   test('CONTRE-ÉPREUVE — un bouton dont la loi dit `false` n’est pas dans le DOM', async () => {
