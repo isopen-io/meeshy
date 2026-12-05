@@ -134,7 +134,7 @@ private struct HeaderBackCapsule: ViewModifier {
         } else {
             content
                 .overlay(Capsule().stroke(stroke, lineWidth: 1))
-                .conversationHeaderGlass(in: Capsule(), accentHex: color)
+                .modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: color))
         }
     }
 }

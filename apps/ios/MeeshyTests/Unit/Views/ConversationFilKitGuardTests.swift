@@ -22,6 +22,11 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationLayers/ConversationHeaderBringButton.swift",
         views + "ConversationLayers/ConversationHeaderCallButton.swift",
         views + "ConversationHelperViews.swift",
+        views + "ConversationView+MessageRow.swift",
+        views + "ConversationView+MessageListLayer.swift",
+        views + "ConversationView+ErrorBanner.swift",
+        views + "ConversationLayers/ConversationBodyStage.swift",
+        views + "ConversationLayers/ConversationComposerLayers.swift",
     ]
 
     /// Verre du kit, et aucun ressort local ; une courbe nommée par un jeton de
@@ -82,5 +87,37 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(call.contains(".meeshyGlass(in: Capsule(), tint: MeeshyColors.success"),
                       "la pastille d'un appel en cours est du verre du kit teinté du vert sémantique")
         XCTAssertTrue(call.contains("CallHeaderDurationLabel()"), "la puce « revenir à l'appel » garde sa durée (§104)")
+    }
+
+    /// La rangée d'actions de la barre de réaction rapide n'était jamais rendue
+    /// (`emojiOnlyMode` n'avait qu'un écrivain, qui le levait) : du code mort,
+    /// retiré. Répondre, Copier, Transférer et Supprimer restent au menu d'appui
+    /// long, au glissé et aux actions VoiceOver.
+    func test_quickReactionBar_carriesNoDeadActionRow() throws {
+        XCTAssertFalse(try source(Self.views + "ConversationView+MessageRow.swift").contains("QuickReactionActionsRow"))
+        XCTAssertFalse(try source(Self.views + "ConversationOverlayState.swift").contains("emojiOnlyMode"))
+    }
+
+    func test_quickReactionBar_sitsBesideTheBubble_notCentered() throws {
+        let row = try source(Self.views + "ConversationView+MessageRow.swift")
+        XCTAssertTrue(row.contains("QuickReactionBarPlacement.horizontal("), "la barre lit la loi de placement horizontal")
+        XCTAssertFalse(row.contains(".frame(maxWidth: .infinity, alignment: .center)"), "la barre ne se centre plus sur l'écran")
+        XCTAssertTrue(row.contains(".accessibilityAction { closeReactionBar() }"), "le fond qui ferme la barre garde son action VoiceOver")
+    }
+
+    func test_searchResultsBanner_isKitGlass_andStaysOutOfTheTouch() throws {
+        let row = try source(Self.views + "ConversationView+MessageRow.swift")
+        XCTAssertTrue(row.contains(".meeshyGlass(in: Capsule())"), "le bandeau de résultats est du verre du kit, non interactif")
+        XCTAssertTrue(row.contains(".allowsHitTesting(false)"), "le bandeau laisse passer le toucher vers les bulles filtrées")
+    }
+
+    func test_errorBanner_closesWithANamedKitButton_belowTheMeasuredBand() throws {
+        let banner = try source(Self.views + "ConversationView+ErrorBanner.swift")
+        XCTAssertTrue(banner.contains("MeeshyGlassButton("), "le ✕ de la bannière est un bouton du kit, avec sa cible de toucher")
+        XCTAssertTrue(banner.contains("String(localized: \"common.close\""), "le ✕ se nomme « Fermer »")
+        XCTAssertTrue(banner.contains("ConversationHeaderClearance.top(for: .errorBanner"), "la bannière se pose sous la bande mesurée")
+        XCTAssertFalse(banner.contains("showOptions ? 72 : 56"))
+        let row = try source(Self.views + "ConversationView+MessageRow.swift")
+        XCTAssertFalse(row.contains("showOptions ? 140 : 100"), "le bandeau de résultats se pose sous la bande mesurée")
     }
 }

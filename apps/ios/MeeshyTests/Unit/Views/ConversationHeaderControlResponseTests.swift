@@ -47,7 +47,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
 
     func test_glyph_appliesInteractiveGlassBeforeTheTapTarget() throws {
         let glyph = try source(Self.glyphFile)
-        guard let glass = glyph.range(of: ".conversationHeaderGlass(in: Circle(), accentHex: accentColor)"),
+        guard let glass = glyph.range(of: ".modifier(ConversationHeaderGlassSurface(shape: Circle(), accentHex: accentColor))"),
               let target = glyph.range(of: ".meeshyTapTarget()", range: glass.upperBound..<glyph.endIndex) else {
             return XCTFail("le glyphe partagé pose le verre interactif PUIS la cible de 44 pt")
         }
@@ -60,7 +60,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
     /// recopié par le glyphe, le retour ou la puce de mode.
     func test_headerGlass_isTheKitSurface() throws {
         let glyph = try source(Self.glyphFile)
-        XCTAssertTrue(glyph.contains(".meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)"),
+        XCTAssertTrue(glyph.contains("content.meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)"),
                       "la surface de l'en-tête est le verre du kit, teinté et interactif")
         for file in Self.headerFiles + [Self.glyphFile] {
             let text = try source(file)
@@ -107,7 +107,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
         let body = String(back[start.lowerBound..<end.lowerBound])
         XCTAssertFalse(body.contains("isPressed = true"),
                        "une échelle posée dans l'action ne joue qu'au relâcher : le retour d'appui arrive après le geste")
-        XCTAssertTrue(back.contains(".conversationHeaderGlass(in: Capsule(), accentHex: color)"),
+        XCTAssertTrue(back.contains(".modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: color))"),
                       "la capsule du retour est du verre interactif, teinté comme l'appel")
         XCTAssertTrue(body.contains(".meeshyTapTarget()"), "cible de 44 pt")
         XCTAssertFalse(body.contains("MeeshyColors.indigo300"),
@@ -134,7 +134,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
                       "toucher la puce fait défiler les modes, l'appui long ouvre le menu — un seul contrôle, comme l'appel")
         XCTAssertFalse(chip.contains(".contextMenu"),
                        "un `.contextMenu` soulève un aperçu après un délai : l'appui long passe par le Menu")
-        XCTAssertTrue(chip.contains(".conversationHeaderGlass(in: Capsule(), accentHex: model.accentHex)"),
+        XCTAssertTrue(chip.contains(".modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: model.accentHex))"),
                       "la capsule de la puce est du verre interactif, teinté comme l'appel")
         XCTAssertTrue(chip.contains(".meeshyTapTarget()"))
     }

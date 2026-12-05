@@ -16,7 +16,7 @@ import MeeshyUI
 /// thread au premier rendu sur appareil.
 ///
 /// Les capsules de l'en-tête (retour, puce de mode) posent la MÊME surface par
-/// `conversationHeaderGlass(in:accentHex:)` : le verre du kit (#21691), à 28 pt
+/// `ConversationHeaderGlassSurface` : le verre du kit (#21691), à 28 pt
 /// — taille que le kit n'a pas, d'où ce gabarit plutôt qu'un `MeeshyGlassButton`,
 /// qui est un `Button` et ne peut pas servir de libellé au `Menu` de l'appel.
 struct ConversationHeaderGlassGlyph: View {
@@ -41,16 +41,19 @@ struct ConversationHeaderGlassGlyph: View {
             // un Circle dimensionné aux bornes COURANTES de la vue — appliqué
             // après le `.frame(minWidth: 44…)` de la cible, il se dessinerait à 44 pt.
             .frame(width: Self.diameter, height: Self.diameter)
-            .conversationHeaderGlass(in: Circle(), accentHex: accentColor)
+            .modifier(ConversationHeaderGlassSurface(shape: Circle(), accentHex: accentColor))
             .meeshyTapTarget()
     }
 }
 
-extension View {
-    /// La surface de verre de l'en-tête : le verre du kit, interactif, teinté à
-    /// l'accent de la conversation. Un seul site pour le glyphe, le retour et la
-    /// puce de mode.
-    func conversationHeaderGlass<S: Shape>(in shape: S, accentHex: String) -> some View {
-        meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)
+/// La surface de verre de l'en-tête : le verre du kit, interactif, teinté à
+/// l'accent de la conversation. Un seul site pour le glyphe, le retour et la
+/// puce de mode.
+struct ConversationHeaderGlassSurface<S: Shape>: ViewModifier {
+    let shape: S
+    let accentHex: String
+
+    func body(content: Content) -> some View {
+        content.meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)
     }
 }

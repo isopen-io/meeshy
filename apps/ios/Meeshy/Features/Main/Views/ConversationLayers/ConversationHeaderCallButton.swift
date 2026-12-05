@@ -124,7 +124,7 @@ struct ConversationHeaderCallButton: View {
                     .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
                 CallHeaderDurationLabel()
             }
-            .callHeaderPillGlass()
+            .modifier(CallHeaderPillGlass())
         }
         .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel(String(localized: "call.header.return", defaultValue: "Appel en cours, toucher pour revenir", bundle: .main))
@@ -158,7 +158,7 @@ struct ConversationHeaderCallButton: View {
                 Text(String(localized: "call.header.rejoin", defaultValue: "Rejoindre", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
             }
-            .callHeaderPillGlass()
+            .modifier(CallHeaderPillGlass())
         }
         .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel(String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
@@ -225,11 +225,12 @@ struct CallHeaderDurationLabel: View {
     }
 }
 
-private extension View {
-    /// La pastille verte d'un appel en cours (revenir, rejoindre) : le verre du
-    /// kit en capsule, teinté du vert SÉMANTIQUE de l'appel — jamais l'accent.
-    func callHeaderPillGlass() -> some View {
-        foregroundStyle(MeeshyColors.success)
+/// La pastille verte d'un appel en cours (revenir, rejoindre) : le verre du kit
+/// en capsule, teinté du vert SÉMANTIQUE de l'appel — jamais l'accent.
+private struct CallHeaderPillGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(MeeshyColors.success)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)
             .overlay(Capsule().stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
