@@ -504,7 +504,7 @@ try {
         return [...document.querySelectorAll(selector)]
           .filter((el) => {
             const r = el.getBoundingClientRect();
-            return r.top >= barTop && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-profile-faces-bar]') != null;
+            return r.top + r.height / 2 >= barTop && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-profile-faces-bar]') != null;
           })
           .map((el) => el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40));
       }, REACH.controls);
