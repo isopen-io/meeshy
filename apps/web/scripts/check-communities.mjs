@@ -50,7 +50,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
-import { contrastOf } from './lib/contrast.mjs';
+import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { syncPillOverlap } from './lib/sync-pill-clearance.mjs';
 import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
 
@@ -106,6 +106,17 @@ const settle = (page) => page.evaluate(() => new Promise((resolve) => requestAni
 const REACH = {
   controls: 'header a, header button, [data-community-back], [data-community-search], #contenu a, #contenu button',
   texts: '#contenu h1, [data-community-name], [data-community-counts], #contenu p, #contenu h2',
+};
+
+/**
+ * Le détail porte le segmenté du kit (K03, #21932) : sa CIBLE est la piste de
+ * 44, chaque segment de 36 y étant posé à 4 de marge (fiche K03 § 6). Ses
+ * segments se mesurent donc par la piste, plus bas, et pas au plancher d'un
+ * bouton isolé.
+ */
+const DETAIL_REACH = {
+  ...REACH,
+  controls: 'header a, header button, [data-community-back], #contenu a, #contenu button:not(.kit-seg__face)',
 };
 
 /** Chaque carte, amenée au milieu de l'écran puis mesurée. */
@@ -344,7 +355,7 @@ try {
       const rows = await page.$$eval('[data-community-conversation]', (els) => els.map((el) => el.getAttribute('href')));
       check(JSON.stringify(rows) === JSON.stringify(['/c/c-deploiement', '/c/c-annonces']), `${label} : ses conversations mènent à leurs fils (${JSON.stringify(rows)})`);
       check((await page.$('.floating-menus')) === null, `${label} : le détail, route profonde, ne porte pas les disques (miroir isDeepRoute)`);
-      const detailRest = await reachAtRest(page, REACH);
+      const detailRest = await reachAtRest(page, DETAIL_REACH);
       const detailBlocked = detailRest.controls.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
       check(detailRest.controls.length >= 2 && detailBlocked.length === 0, `${label} : le retour et les conversations visibles s'atteignent — ${JSON.stringify(detailBlocked)}`);
       const detailInks = {
@@ -376,12 +387,19 @@ try {
       await page.waitForFunction(() => document.querySelector('[data-community-conversation]') === null, null, { timeout: 2000 }).catch(() => undefined);
       check((await page.$('[data-community-conversation]')) === null, `${label} : un seul panneau à la fois, une fois la page du kit passée`);
       const tabInks = {
-        choisi: await contrastOf(page, '[data-community-tab="posts"]'),
-        autre: await contrastOf(page, '[data-community-tab="channels"]'),
+        choisi: await chipContrastOf(page, '[data-community-tab="posts"]'),
+        autre: await chipContrastOf(page, '[data-community-tab="channels"]'),
       };
       check(Object.values(tabInks).every((ratio) => ratio !== null && ratio >= WCAG_AA), `${label} : les deux onglets tiennent AA — ${JSON.stringify(tabInks)}`);
-      const tabHeights = await page.$$eval('[data-community-tab]', (els) => els.map((el) => el.getBoundingClientRect().height));
-      check(tabHeights.every((h) => h >= TAP_FLOOR), `${label} : chaque onglet fait au moins ${TAP_FLOOR} de haut (${JSON.stringify(tabHeights)})`);
+      const tabTrack = await page.$eval('.kit-seg:has([data-community-tab])', (el) => el.getBoundingClientRect().height);
+      const tabsReached = await page.$$eval('[data-community-tab]', (els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit !== null && el.contains(hit);
+        }),
+      );
+      check(tabTrack >= TAP_FLOOR && tabsReached.every(Boolean), `${label} : la piste des onglets fait au moins ${TAP_FLOOR} de haut et chaque onglet s'atteint (${tabTrack}, ${JSON.stringify(tabsReached)})`);
       await capture(page, `communaute-publications-${slug}`);
       await page.focus('[data-community-tab="posts"]');
       await page.keyboard.press('ArrowLeft');
