@@ -2,7 +2,9 @@ import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type Pointe
 
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { formatAudioTime } from '@/lib/view/audio-kind-presentation';
+import { spectrumRestLevel } from '@/lib/talkie/talkie-spectrum';
+import { useSpectrumReading } from '@/lib/talkie/use-spectrum-reading';
+import { formatAudioTime, type AudioPresentation } from '@/lib/view/audio-kind-presentation';
 import type { MediaCoordinator } from '@/lib/view/media-coordinator';
 import { waveformOf } from '@/lib/view/voice-wave';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
@@ -11,17 +13,21 @@ import { useElementPlayback } from '@/lib/view/use-element-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
+import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing, type MeeshyAudioPlayRingSurface } from './kit/meeshy-audio-play-ring';
+import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 
 const WAVE_BARS = 32;
 const KEY_STEP_SECONDS = 5;
 const DIAL = MEESHY_AUDIO_PLAY_RING.row.ring;
+const WAVEFORM: AudioPresentation = { heading: null, track: 'waveform', fileName: null, forcesSpeed: false };
 
 export type CompactAudioPlayerProps = {
   readonly src: string;
   readonly label: string;
   readonly waveId: string;
   readonly language: InterfaceLanguage;
+  readonly presentation?: AudioPresentation | undefined;
   readonly durationSeconds?: number | undefined;
   readonly preload?: 'none' | 'metadata' | 'auto' | undefined;
   readonly autoPlay?: boolean | undefined;
@@ -41,11 +47,12 @@ export type CompactAudioPlayerProps = {
 /**
  * LE LECTEUR D'UN SON HORS CONVERSATION (#21529) — commentaire, fil, plateau du composeur,
  * fiche de coupe, écoute à plusieurs : plus de chrome natif. Un `<audio>` caché, le bouton
- * lecture dans son anneau, l'onde qui se parcourt et porte le temps écoulé à contour, la
+ * lecture dans son anneau, la piste qui se parcourt — l'onde et son temps à contour, le
+ * spectre d'un talkie, ou la capsule d'un son envoyé et son temps restant (#21693) — et la
  * vitesse. L'élément reste la source : ses événements natifs font l'état, et il entre au
  * coordinateur (un seul média joue à la fois).
  */
-export function CompactAudioPlayer({ src, label, waveId, language, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, surface, counterStroke, onExpand, handOffId, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
+export function CompactAudioPlayer({ src, label, waveId, language, presentation = WAVEFORM, durationSeconds = 0, preload = 'none', autoPlay = false, showsSpeed = true, tint, surface, counterStroke, onExpand, handOffId, onElement, coordinator, className, data, audioData }: CompactAudioPlayerProps) {
   const [element, setElement] = useState<HTMLAudioElement | null>(null);
   const latest = useRef({ coordinator, onElement });
   latest.current = { coordinator, onElement };
@@ -59,6 +66,8 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
   const { isPlaying, waiting, failed, progress, position, duration, rate, toggle, seek, setRate } = useElementPlayback(element, durationSeconds);
   const total = duration > 0 ? duration : durationSeconds;
   const waves = useMemo(() => waveformOf({ id: waveId }, WAVE_BARS), [waveId]);
+  const spectrum = useSpectrumReading({ element, samples: waves });
+  const isFile = presentation.track === 'progress';
 
   const expand = (): void => {
     if (element !== null) {
@@ -123,12 +132,19 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         }}
         onKeyDown={onKeyDown}
       >
-        {waves.map((height, index) => (
-          <span key={index} className="flex-1 rounded-full" style={{ height: `${Math.max(12, height * 2.6)}%`, backgroundColor: 'currentColor', opacity: index / waves.length < progress ? 1 : 0.4 }} />
-        ))}
-        <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} {...(counterStroke === undefined ? {} : { stroke: counterStroke })} />
+        {isFile ? (
+          <MeeshyAudioCapsule media={element} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={durationSeconds} height={10} {...(tint === undefined ? {} : { tint })} />
+        ) : presentation.track === 'spectrum' ? (
+          <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying} restLevel={spectrumRestLevel({ samples: waves, fraction: progress })} data={{ 'data-compact-audio-spectrum': '' }} />
+        ) : (
+          waves.map((height, index) => (
+            <span key={index} className="flex-1 rounded-full" style={{ height: `${Math.max(12, height * 2.6)}%`, backgroundColor: 'currentColor', opacity: index / waves.length < progress ? 1 : 0.4 }} />
+          ))
+        )}
+        {isFile ? null : <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} {...(counterStroke === undefined ? {} : { stroke: counterStroke })} />}
       </span>
-      {showsSpeed ? <AudioSpeedSlot shown={audioSpeedShown({ isPlaying, position, rate })} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
+      {isFile ? <AudioRemainingCounter media={element} isPlaying={isPlaying} restingSeconds={total} restingFraction={0} className="self-center" /> : null}
+      {showsSpeed ? <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
     </div>
   );
 }

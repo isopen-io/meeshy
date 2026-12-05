@@ -14,8 +14,11 @@ export type MeeshyAudioCapsuleProps = {
   readonly restingFraction: number;
   readonly fallbackDuration?: number | undefined;
   readonly height?: 10 | 12 | undefined;
+  readonly tint?: string | undefined;
   readonly data?: HostData | undefined;
 };
+
+const ACCENT = 'var(--accent, var(--color-ios-brand))';
 
 const clamp01 = (value: number): number => Math.min(Math.max(Number.isFinite(value) ? value : 0, 0), 1);
 
@@ -25,7 +28,7 @@ const clamp01 = (value: number): number => Math.min(Math.max(Number.isFinite(val
  * en RTL). Le remplissage s'écrit à chaque image (`scaleX`) sans état ni rendu ; l'hôte la
  * pose dans son curseur, qui porte le geste, le clavier et la valeur dite.
  */
-export const MeeshyAudioCapsule = memo(function MeeshyAudioCapsule({ media, isPlaying, progress, restingFraction, fallbackDuration, height = 12, data }: MeeshyAudioCapsuleProps) {
+export const MeeshyAudioCapsule = memo(function MeeshyAudioCapsule({ media, isPlaying, progress, restingFraction, fallbackDuration, height = 12, tint = ACCENT, data }: MeeshyAudioCapsuleProps) {
   const fillRef = useRef<HTMLSpanElement | null>(null);
   const clock = useMemo(() => meeshyAudioClockOf(media, fallbackDuration), [media, fallbackDuration]);
   const fractionOf = (live: number): number => clamp01(isPlaying || live > 0 ? live : progress > 0 ? progress : restingFraction);
@@ -43,14 +46,14 @@ export const MeeshyAudioCapsule = memo(function MeeshyAudioCapsule({ media, isPl
       data-audio-capsule=""
       aria-hidden="true"
       className="relative block w-full overflow-hidden rounded-full"
-      style={{ height, backgroundColor: 'color-mix(in srgb, var(--accent) 22%, transparent)' }}
+      style={{ height, backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` }}
       {...data}
     >
       <span
         ref={fillRef}
         data-audio-capsule-fill=""
         className="absolute inset-0 origin-left rounded-full rtl:origin-right"
-        style={{ backgroundColor: 'var(--accent)', transform: `scaleX(${fractionOf(0)})` }}
+        style={{ backgroundColor: tint, transform: `scaleX(${fractionOf(0)})` }}
       />
     </span>
   );

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { createMediaCoordinator } from '@/lib/view/media-coordinator';
 import { kitMount } from '@/test-support/kit-mount';
 
@@ -183,5 +184,27 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
       await Promise.resolve();
     });
     expect(ring().getAttribute('data-phase')).toBe('failed');
+  });
+});
+
+describe('CompactAudioPlayer — la forme suit le type de son (#21693)', () => {
+  test('sans nature, l’onde coloriée et son compteur à contour restent', async () => {
+    const { container } = await player({ durationSeconds: 75 });
+    expect(container.querySelector('[data-compact-audio-wave] .kit-wave-counter')).not.toBeNull();
+    expect(container.querySelector('[data-audio-capsule]')).toBeNull();
+  });
+
+  test('un son envoyé se lit en capsule dans le curseur, avec un seul temps, qui diminue, et la vitesse visible', async () => {
+    const { container } = await player({ durationSeconds: 75, presentation: audioPresentationOf({ audioKind: 'file', originalName: 'cours.mp3' }) });
+    expect(container.querySelector('[data-compact-audio-wave] [data-audio-capsule]')).not.toBeNull();
+    expect(container.querySelector('.kit-wave-counter')).toBeNull();
+    expect(container.querySelector('[data-audio-remaining]')?.textContent).toBe('1:15');
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('shown');
+  });
+
+  test('un talkie se lit en spectre dans le curseur', async () => {
+    const { container } = await player({ durationSeconds: 75, presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    expect(container.querySelector('[data-compact-audio-wave] canvas[data-compact-audio-spectrum]')).not.toBeNull();
+    expect(container.querySelector('[data-compact-audio-wave] .kit-wave-counter')).not.toBeNull();
   });
 });
