@@ -3542,3 +3542,34 @@ socket jusqu'au client.
 0. Lire le run `ci.yml` 47450132784 sur `dev` (`6d221c4aa`). Les cinq jobs « Traducteur · » doivent être **verts et non sautés** : c'est la seule preuve CI de #21468 et de #21534. Un rouge du traducteur se corrige en priorité.
 1. #21535, #21536, #21469, #21466 (versions de la CI : elle écarte les 25 échecs du venv réduit), #21467, puis #21628.
 2. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+
+## Cycle 105 — 2026-12-05
+
+- **Base** : `origin/dev` @ `35e3f77e6`. #21468 et #21534 étaient fusionnées par la PR #21629.
+- **`dev` est rouge** sur deux points, sans rapport avec la routine. Les cinq jobs « Traducteur · » sont donc **sautés** sur `dev`, et la preuve CI de #21468 et de #21534 manque toujours.
+  - « Qualité TS » : `first_paint` mesure 103.13 Ko pour un plafond de 103. La branche vivante `claude/exciting-planck-5sjb79` d'une autre session y travaille, et la routine lui cède.
+  - « Gardes du dépôt » : le cliquet `BASELINE_DEAD_ENTRIES` est passé de 269 à 268, et la référence n'a pas été abaissée.
+  - Le run 47450132784 a été annulé. Le run 47461163410 est rouge sur ces deux points.
+- **Branche** : `claude/determined-volta-qbfn1q`.
+- **Objectif** : **#21535**. `GET /v1/audio/{filename}` n'envoie jamais plus que le `Content-Length` annoncé, et le descripteur est fermé une seule fois.
+- **Livré** (traducteur seulement, `served_audio_response.py`) :
+  - `_chunks(fd, size)` lit par `os.pread` sur `range(0, size, CHUNK_SIZE)` et s'arrête à la première lecture courte.
+  - La fermeture passe par `weakref.finalize(self, os.close, fd)`. Le `finally` de `__call__` appelle ce finalize, qui ne s'exécute qu'une fois : une réponse jamais appelée est fermée au ramassage, et un numéro réattribué n'est jamais refermé.
+- **Tests** :
+  - Commits : rouge `3821fa7a9` (4 échecs sur 7), vert `fae6d8cda`, témoins de la QA `3bd01f9ba`.
+  - Rejoué par l'orchestrateur sous FastAPI 0.128.0 : `23 passed` sur les fichiers de la réponse servie.
+  - QA : 66 passés sur les cinq fichiers voisins, sous FastAPI 0.128.0 (starlette 0.50) comme sous 0.162.5 (starlette 1.7). Le fichier de la QA rend `9 passed, 1 xfailed`.
+  - Ces mesures viennent de venvs réduits en Python 3.10.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 15 mutations, 12 tuées. Les 3 survivantes sont équivalentes ou quasi équivalentes.
+  - Réserves ouvertes :
+    - **#21676** : une annulation asyncio native ferme le descripteur pendant qu'un `pread` est en vol. Le défaut existait déjà sur `dev`. Il est consigné en `xfail` strict.
+    - **#21677** : corps discontinu si le fichier rétrécit puis regrandit (la mutation M3 survit), et corps tronqué si le fichier rétrécit.
+- **Écart de méthode** : l'orchestrateur a ouvert la PR lui-même, sans spécialiste Intégration. La CI de `dev` étant rouge, la PR ne peut pas fusionner ce cycle.
+- **Limites** : rien n'a été vérifié sous uvicorn réel, en Python 3.11 (version de l'image), ni par la CI.
+
+### Cycle suivant : par où reprendre
+
+0. **PR de #21535** : quand `dev` est verte (`first_paint` et `BASELINE_DEAD_ENTRIES`), fusionner `dev` dans la branche et relancer `ci.yml` en `workflow_dispatch`. Les cinq jobs « Traducteur · » doivent être **verts et non sautés**, ce qui prouve aussi #21468 et #21534. Fusionner alors la PR et fermer #21535.
+1. Si `dev` reste rouge sur le cliquet `BASELINE_DEAD_ENTRIES` sans qu'aucune branche n'y travaille, l'abaisser à 268 dans un lot dédié : c'est une ligne.
+2. Ensuite #21676, #21677, #21536, #21469, #21466, #21467, #21628, puis #21459, #21460, #21140 et la liste du cycle 100.
