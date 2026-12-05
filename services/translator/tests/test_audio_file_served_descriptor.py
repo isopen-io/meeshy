@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from fifo_bound import FIFO_TIMEOUT, call_bounded_by_fifo  # noqa: E402
 from service_token import SERVICE_TOKEN, service_client  # noqa: E402
 
 NOT_FOUND = {"detail": "Audio file not found"}
@@ -95,8 +96,11 @@ class TestTheVerifiedFileIsTheServedFile:
 
     def test_a_fifo_is_refused_without_blocking(self, tmp_path, monkeypatch):
         client, output_dir = _client(tmp_path, monkeypatch)
-        os.mkfifo(output_dir / "translated" / "pipe_fr.mp3")
-        _assert_not_found(client.get("/v1/audio/pipe_fr.mp3"))
+        fifo = output_dir / "translated" / "pipe_fr.mp3"
+        os.mkfifo(fifo)
+        bounded = call_bounded_by_fifo(fifo, lambda: client.get("/v1/audio/pipe_fr.mp3"))
+        assert not bounded.blocked, f"l'ouverture du FIFO a bloqué plus de {FIFO_TIMEOUT} s"
+        _assert_not_found(bounded.result())
 
     def test_a_refused_entry_in_translated_falls_back_to_the_root(self, tmp_path, monkeypatch):
         client, output_dir = _client(tmp_path, monkeypatch)

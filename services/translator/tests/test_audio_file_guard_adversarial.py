@@ -8,10 +8,10 @@ plateforme dont `os.open` ne prend pas `dir_fd` ne sert rien.
 
 import os
 import sys
-import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from fifo_bound import call_bounded_by_fifo  # noqa: E402
 from utils.audio_file_guard import find_served_audio_file  # noqa: E402
 
 LEGIT = b"legit-audio"
@@ -24,22 +24,14 @@ def _open_fds():
 def test_a_translated_subdir_swapped_for_a_fifo_never_blocks_the_request(tmp_path):
     os.mkfifo(tmp_path / "translated")
     (tmp_path / "root_fr.mp3").write_bytes(LEGIT)
-    outcome = {}
-
-    def look_up():
-        outcome["served"] = find_served_audio_file(tmp_path, ("translated",), "root_fr.mp3")
-
-    worker = threading.Thread(target=look_up, daemon=True)
-    worker.start()
-    worker.join(timeout=2)
-    blocked = worker.is_alive()
-    if blocked:
-        os.close(os.open(tmp_path / "translated", os.O_WRONLY | os.O_NONBLOCK))
-        worker.join(timeout=2)
-    served = outcome.get("served")
+    bounded = call_bounded_by_fifo(
+        tmp_path / "translated",
+        lambda: find_served_audio_file(tmp_path, ("translated",), "root_fr.mp3"),
+    )
+    served = bounded.result()
     if served is not None:
         os.close(served.fd)
-    assert not blocked
+    assert not bounded.blocked
     assert served is not None and served.size == len(LEGIT)
 
 
