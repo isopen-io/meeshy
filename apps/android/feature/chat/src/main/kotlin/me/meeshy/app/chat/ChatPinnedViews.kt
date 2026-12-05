@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -90,13 +91,13 @@ internal fun PinnedBannerStrip(
                 )
             }
             if (banner.count > 1) {
-                IconButton(onClick = onOpenList) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.chat_pinned_sheet_title),
-                        tint = accentColor,
-                    )
-                }
+                MeeshyGlassButton(
+                    icon = Icons.Filled.KeyboardArrowDown,
+                    label = stringResource(R.string.chat_pinned_sheet_title),
+                    onClick = onOpenList,
+                    size = MeeshyGlassButtonSize.S36,
+                    tint = accentColor,
+                )
             }
         }
     }

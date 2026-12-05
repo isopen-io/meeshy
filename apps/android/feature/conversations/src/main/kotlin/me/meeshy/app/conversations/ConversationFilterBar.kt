@@ -1,9 +1,8 @@
 package me.meeshy.app.conversations
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +38,9 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.ConversationFilter
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
 
@@ -104,9 +106,12 @@ private fun ConversationFilterChip(
     val style = filterChipStyle(hexColor(colorHex), isSelected, isSystemInDarkTheme())
     val haptics = rememberMeeshyHaptics()
     val reduceMotion = LocalReduceMotion.current
+    val fill by animateColorAsState(style.fill, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion), label = "filterChipFill")
+    val label by animateColorAsState(style.label, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion), label = "filterChipLabel")
+    val border by animateColorAsState(style.border, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion), label = "filterChipBorderColor")
     val borderWidth by animateDpAsState(
         targetValue = style.borderWidth,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.8f, stiffness = SPRING_STIFFNESS),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion),
         label = "filterChipBorder",
     )
     val hint = stringResource(R.string.conversations_filter_hint)
@@ -117,6 +122,7 @@ private fun ConversationFilterChip(
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
+            .pressable()
             .clip(shape)
             .clickable(onClickLabel = hint, role = Role.Checkbox) {
                 haptics.light()
@@ -132,13 +138,13 @@ private fun ConversationFilterChip(
         Box(
             modifier = Modifier
                 .clip(shape)
-                .background(style.fill, shape)
-                .border(BorderStroke(borderWidth, style.border), shape)
+                .background(fill, shape)
+                .border(BorderStroke(borderWidth, border), shape)
                 .padding(horizontal = 11.dp, vertical = 5.dp),
         ) {
             Text(
                 text = title,
-                color = style.label,
+                color = label,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clearAndSetSemantics { },
@@ -146,8 +152,6 @@ private fun ConversationFilterChip(
         }
     }
 }
-
-private const val SPRING_STIFFNESS = 438.6f
 
 @StringRes
 private fun ConversationFilter.labelRes(): Int = when (this) {

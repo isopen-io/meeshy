@@ -138,12 +138,10 @@ data class CreateShareLinkForm(
         const val MIN_MAX_USES: Int = 1
         const val MAX_MAX_USES: Int = 10_000
 
-        /** iOS `Stepper` step: 1 below 100, 10 below 1000, 100 above. */
-        fun maxUsesStep(value: Int): Int = when {
-            value < 100 -> 1
-            value < 1000 -> 10
-            else -> 100
-        }
+        /** iOS `Stepper` step: 1 below 100, 10 below 1000, 100 above — `from` to step. */
+        val MAX_USES_STEP_RUNGS: List<Pair<Int, Int>> = listOf(0 to 1, 100 to 10, 1000 to 100)
+
+        fun maxUsesStep(value: Int): Int = MAX_USES_STEP_RUNGS.lastOrNull { it.first <= value }?.second ?: 1
 
         /** A form with no conversation yet: the owner picks one inside the form. */
         fun empty(): CreateShareLinkForm = CreateShareLinkForm(conversationId = "")

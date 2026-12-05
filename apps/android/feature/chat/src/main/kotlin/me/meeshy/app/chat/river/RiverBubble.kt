@@ -1,5 +1,11 @@
 package me.meeshy.app.chat.river
 
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import me.meeshy.ui.component.bubble.ExternalOriginMark
 import me.meeshy.sdk.model.ForwardAttribution
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -393,24 +399,32 @@ private fun MutedLine(text: String) {
 private fun RiverText(content: RiverBubbleContent, laneColor: Color) {
     val excerpt = remember(content.text) { LongMessageExcerpt.of(content.text) }
     var expanded by rememberSaveable(content.bubble.messageId) { mutableStateOf(false) }
-    RichMessageText(
-        text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
-        color = MeeshyTheme.tokens.textPrimary,
-        style = BubbleTextStyle,
-        linkColor = laneColor,
-    )
-    if (excerpt.truncated && !expanded) {
-        Text(
-            text = stringResource(UiR.string.message_long_read_more),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = laneColor,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(MeeshyRadius.sm))
-                .clickable(role = Role.Button) { expanded = true }
-                .padding(vertical = MeeshySpacing.xxs),
+    val reduce = LocalReduceMotion.current
+    Column(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())) {
+        RichMessageText(
+            text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
+            color = MeeshyTheme.tokens.textPrimary,
+            style = BubbleTextStyle,
+            linkColor = laneColor,
         )
+        AnimatedVisibility(
+            visible = excerpt.truncated && !expanded,
+            enter = meeshyPopIn(reduce),
+            exit = meeshyPopOut(reduce),
+            label = "river-read-more",
+        ) {
+            Text(
+                text = stringResource(UiR.string.message_long_read_more),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = laneColor,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(MeeshyRadius.sm))
+                    .clickable(role = Role.Button) { expanded = true }
+                    .padding(vertical = MeeshySpacing.xxs),
+            )
+        }
     }
 }
 

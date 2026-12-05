@@ -1,8 +1,5 @@
 package me.meeshy.app.chat
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,15 +14,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -37,7 +30,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlinx.coroutines.delay
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -48,18 +40,8 @@ internal fun hourMinute(epochMillis: Long?): String =
         DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it))
     }.orEmpty()
 
-/** Entrée en cascade d'une ligne de fiche : fondu et léger glissement, décalés par rang (plafonnés). */
-internal fun Modifier.staggeredAppear(index: Int): Modifier = composed {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay((index.coerceAtMost(8) * 30).toLong())
-        progress.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
-    }
-    graphicsLayer {
-        alpha = progress.value
-        translationY = (1f - progress.value) * 16.dp.toPx()
-    }
-}
+/** Le dernier rang d'une fiche qui attend son tour : au-delà, les lignes entrent ensemble. */
+internal const val STAGGER_CAP = 8
 
 /** Bandeau de tête des fiches : icône, titre, détail et pastille de compte (miroir de `MessageDetailTimelineBanner`). */
 @Composable
