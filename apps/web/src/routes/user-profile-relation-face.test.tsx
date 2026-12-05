@@ -49,6 +49,14 @@ afterEach(() => {
   sessionStore.getState().clearSession();
 });
 
+const facesSettled = () =>
+  act(async () => {
+    const deadline = Date.now() + 2000;
+    while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  });
+
 const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -82,6 +90,7 @@ async function mountActions(verdict: ProfileCircleView | null): Promise<HTMLDivE
   await settle();
   await settle();
   act(() => container.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
+  await facesSettled();
   await settle();
   return container;
 }

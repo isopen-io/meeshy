@@ -188,3 +188,16 @@ describe('l’ancienneté se lit sous le pseudo, une seule fois', () => {
     expect(el.querySelector('[data-profile-member-since]')).toBeNull();
   });
 });
+
+describe('changer de face fait glisser la face dans le sens du geste (MeeshySegmentedPages, iso #19606)', () => {
+  test('vers Actions, la face entre en avançant et la Vitrine sort, inerte et cachée au lecteur d’écran', async () => {
+    const el = await mount('kwame-mensah');
+    act(() => el.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
+    const entering = el.querySelector('.kit-seg-pages__page[data-phase="enter"]');
+    const leaving = el.querySelector('.kit-seg-pages__page[data-phase="exit"]');
+    expect(entering?.querySelector('[data-profile-face]')?.getAttribute('data-profile-face')).toBe('actions');
+    expect(entering?.getAttribute('data-travel')).toBe('forward');
+    expect(leaving?.querySelector('[data-profile-face]')?.getAttribute('data-profile-face')).toBe('vitrine');
+    expect(leaving?.getAttribute('aria-hidden')).toBe('true');
+  });
+});

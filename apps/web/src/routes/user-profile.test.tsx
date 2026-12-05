@@ -57,6 +57,14 @@ afterEach(() => {
   setOnline(true);
 });
 
+const facesSettled = () =>
+  act(async () => {
+    const deadline = Date.now() + 2000;
+    while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  });
+
 const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -79,6 +87,7 @@ async function mount(username: string, tab?: 'posts' | 'conversations' | 'action
   if (tab === undefined) return container;
   if (tab !== 'actions') return container;
   act(() => (container.querySelector('[data-profile-face-tab="actions"]') as HTMLButtonElement).click());
+  await facesSettled();
   await settle();
   await settle();
   return container;

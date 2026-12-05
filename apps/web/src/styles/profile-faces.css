@@ -1,0 +1,36 @@
+[data-profile-face] > * {
+  animation: profile-face-rise var(--motion-rise-duration) var(--motion-rise) both;
+  animation-delay: calc(min(var(--profile-face-rank, 0), 3) * var(--motion-rise-step));
+}
+
+[data-profile-face] > :nth-child(2) {
+  --profile-face-rank: 1;
+}
+
+[data-profile-face] > :nth-child(3) {
+  --profile-face-rank: 2;
+}
+
+[data-profile-face] > :nth-child(n + 4) {
+  --profile-face-rank: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-profile-face] > * {
+    animation-name: profile-face-fade;
+    animation-delay: 0ms;
+  }
+}
+
+@keyframes profile-face-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes profile-face-fade {
+  from {
+    opacity: 0;
+  }
+}

@@ -1,3 +1,4 @@
+import '@/styles/profile-faces.css';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
