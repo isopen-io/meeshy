@@ -872,7 +872,10 @@ export default function StoryScreen() {
             onRemove={removal.onRemove}
             onMakePrivate={removal.onMakePrivate}
             fullscreen={fullscreen}
-            onToggleFullscreen={() => setFullscreen((current) => !current)}
+            onToggleFullscreen={() => {
+              setFullscreen((current) => !current);
+              setChromeHidden(false);
+            }}
             ownStory={group.isMine}
             onReport={acts.onReport}
             onDelete={acts.onDelete}

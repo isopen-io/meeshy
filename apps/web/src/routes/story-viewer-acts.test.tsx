@@ -160,6 +160,27 @@ describe('/story/:id — la session plein écran', () => {
     await tick();
     expect(header()?.getAttribute('data-chrome-yields')).toBe('hidden');
   });
+
+  test('quitter le plein écran par le menu ramène la barre haute (iOS `setFullscreenSession(false)` ⇒ chrome visible)', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    const header = () => host.querySelector('[data-story-header]');
+    await openMenu(host);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="fullscreen"]')?.click());
+    await tick();
+    expect(header()?.getAttribute('data-chrome-yields')).toBe('hidden');
+    const scene = host.querySelector('[data-story-scene]');
+    await act(async () => {
+      scene?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 195, clientY: 400 }));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      scene?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: 195, clientY: 400 }));
+    });
+    await tick();
+    expect(header()?.getAttribute('data-chrome-yields')).not.toBe('hidden');
+    await openMenu(host);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="fullscreen"]')?.click());
+    await tick();
+    expect(header()?.getAttribute('data-chrome-yields')).not.toBe('hidden');
+  });
 });
 
 describe('/story/st-amie-2 — « Composer » au rail de la story d’autrui à média', () => {
