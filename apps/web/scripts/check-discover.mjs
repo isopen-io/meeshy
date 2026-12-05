@@ -303,12 +303,15 @@ try {
         message: await contrastOf(page, '[data-request="fx-fr-amina"] [data-request-message]'),
         heure: await contrastOf(page, '[data-request="fx-fr-amina"] time'),
         'raison de suggestion': await contrastOf(page, '[data-suggestion="u-selma"] [data-suggestion-reason]'),
-        'Écrire': await contrastOf(page, '[data-suggestion="u-selma"] [data-suggestion-message] span'),
         'Ajouter': addInk,
         Contact: friendInk,
         'Bloqué': blockedInk,
         invitation: inviteInk,
       };
+      // « Écrire » n'est plus un texte : c'est le disque de verre du kit (#21983), le même que celui de « Mes amis ».
+      // Son encre et son verre sont tenus par le kit (`check-kit.mjs`) ; ici, qu'il EST ce disque, et qu'il se nomme.
+      const writeDisc = await page.$eval('[data-suggestion="u-selma"] [data-suggestion-message]', (el) => ({ glass: el.hasAttribute('data-kit-btn-glass'), label: el.getAttribute('aria-label') }));
+      check(writeDisc.glass && writeDisc.label === 'Écrire à Selma Okoye', `${label} : « Écrire » d'une suggestion est le disque du kit, nommé (${JSON.stringify(writeDisc)})`);
       await capture(page, `amis-sections-${slug}`);
 
       await doubleTap(page, '[data-request="fx-fr-kwame"] [data-request-reject]');

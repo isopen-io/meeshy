@@ -75,8 +75,10 @@ const sourcesOfTree = () =>
  * et les états d'erreur du fil répondent par le kit, et le fondu d'une image du fil prend la durée nommée : 788 et 15
  * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15. Au #21807 encore,
  * les comptes, la permission de l'appareil et « Plus » répondent à l'appui : 765 sur l'arbre fusionné avec dev (791c9f5479).
+ * Au #21983, les gestes de la vue Amis, de la cloche et de la recherche générale s'enfoncent à l'appui et leurs
+ * états d'erreur passent au kit : 751 sur l'arbre fusionné avec dev (033f4551cc).
  */
-const PLAFOND = { mute: 765, durations: 15 } as const;
+const PLAFOND = { mute: 751, durations: 15 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

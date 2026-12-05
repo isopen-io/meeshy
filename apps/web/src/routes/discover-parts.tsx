@@ -534,7 +534,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           label={translate(language, 'friends.suggestions.messageLabel', { name })}
           glyph={<DiscoverGlyph name="chatCircle" size={20} />}
           size={40}
-          glyphTint={accent}
+          glyphTint={BRAND}
           busy={writingId === person.id}
           data={{ 'data-suggestion-message': '' }}
           onPress={() => onMessage(person)}
