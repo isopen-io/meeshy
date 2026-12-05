@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -185,6 +186,10 @@ internal fun FriendsContent(
 ) {
     val sections = FriendsSections.of(requests, discover)
     val rail = rememberSectionRail(sections.railSections, isSearching = discover.isSearchActive)
+    // Changer de puce rouvre la liste en tête : sans cela, la liste resterait calée sur la ligne gardée (la section
+    // quittée) et « Tout » rendrait les tuiles et les premières sections hors de l'écran.
+    val listState = rememberLazyListState()
+    LaunchedEffect(rail.state.active) { listState.scrollToItem(0) }
     Column(modifier = Modifier.fillMaxSize()) {
         SearchAndInviteRow(query = discover.query, onQueryChanged = actions.onQueryChanged, onToggleInvite = actions.onToggleInvite)
         SectionRailRow(rail = rail, title = { friendsSectionTitle(it) }, modifier = Modifier.padding(top = MeeshySpacing.xs))
@@ -194,6 +199,7 @@ internal fun FriendsContent(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = MeeshySpacing.sm, bottom = MeeshySpacing.xxxl),
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
