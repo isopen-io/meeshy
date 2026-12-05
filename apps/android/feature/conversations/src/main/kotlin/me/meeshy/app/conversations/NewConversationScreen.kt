@@ -50,7 +50,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
+import androidx.compose.animation.AnimatedVisibility
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -219,7 +226,16 @@ internal fun SelectedChips(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
     ) {
         items(selected, key = { it.id }) { user ->
-            SelectedChip(user = user, onRemove = { onRemove(user.id) })
+            val reduce = LocalReduceMotion.current
+            SelectedChip(
+                user = user,
+                onRemove = { onRemove(user.id) },
+                modifier = Modifier.animateItem(
+                    fadeInSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                    placementSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                    fadeOutSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
+                ),
+            )
         }
     }
 }
@@ -228,14 +244,16 @@ internal fun SelectedChips(
 internal fun SelectedChip(
     user: SelectableUser,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val chipShape = CircleShape
+    val removeLabel = stringResource(R.string.new_conversation_remove)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(chipShape)
             .background(MeeshyPalette.Indigo500.copy(alpha = 0.12f))
             .border(1.dp, MeeshyPalette.Indigo500.copy(alpha = 0.3f), chipShape)
-            .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
+            .padding(start = MeeshySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
@@ -252,16 +270,22 @@ internal fun SelectedChip(
             color = MeeshyTheme.tokens.textPrimary,
             maxLines = 1,
         )
-        Icon(
-            MeeshyIcons.CloseCircleFilled,
-            contentDescription = stringResource(R.string.new_conversation_remove),
-            tint = MeeshyTheme.tokens.textMuted,
+        Box(
             modifier = Modifier
-                .size(24.dp)
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onRemove)
-                .padding(2.dp),
-        )
+                .clickable(role = Role.Button, onClickLabel = removeLabel, onClick = onRemove)
+                .semantics { contentDescription = removeLabel }
+                .pressable()
+                .padding(start = MeeshySpacing.xs, end = MeeshySpacing.sm, top = MeeshySpacing.xs, bottom = MeeshySpacing.xs),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                MeeshyIcons.CloseCircleFilled,
+                contentDescription = null,
+                tint = MeeshyTheme.tokens.textMuted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -334,20 +358,23 @@ internal fun UserRow(
                 tint = MeeshyPalette.Error.copy(alpha = 0.7f),
                 modifier = Modifier.size(18.dp),
             )
-        } else if (user.isSelected) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(MeeshyPalette.Indigo500),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = stringResource(R.string.new_conversation_selected),
-                    tint = MeeshyPalette.White,
-                    modifier = Modifier.size(16.dp),
-                )
+        } else {
+            val reduce = LocalReduceMotion.current
+            AnimatedVisibility(visible = user.isSelected, enter = meeshyPopIn(reduce), exit = meeshyPopOut(reduce)) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(MeeshyPalette.Indigo500),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = stringResource(R.string.new_conversation_selected),
+                        tint = MeeshyPalette.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }

@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -33,8 +32,8 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * La section Chiffrement de l'écran de création (décision du 2026-11-01) : un en-tête, une rangée
- * radio par mode offert (libellé + description), le bout en bout « bientôt » là où il ne se
+ * La section Chiffrement de l'écran de création (décision du 2026-11-01), dépliée sous la rangée
+ * « Chiffrement · <mode> » qui la titre déjà : une rangée radio par mode offert (libellé + description), le bout en bout « bientôt » là où il ne se
  * choisit pas encore, puis le pied qui dit son irréversibilité. Aucun choix « sans chiffrement ».
  */
 @Composable
@@ -51,13 +50,6 @@ internal fun NewConversationEncryptionSection(
             .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
-        Text(
-            text = stringResource(R.string.encryption_create_header),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MeeshyTheme.tokens.textSecondary,
-            modifier = Modifier.semantics { heading() },
-        )
         Column(modifier = Modifier.selectableGroup()) {
             offer.choices.forEach { choice ->
                 EncryptionChoiceRow(
