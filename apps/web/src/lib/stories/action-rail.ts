@@ -45,6 +45,7 @@ export type StoryActionRailPlan = {
   readonly showsExport: boolean;
   readonly showsComments: boolean;
   readonly showsTranslations: boolean;
+  readonly showsCompose: boolean;
 };
 
 export type StoryActionRailInputs = {
@@ -82,6 +83,7 @@ export function resolveStoryActionRailPlan(inputs: StoryActionRailInputs): Story
     showsExport: inputs.isOwnStory,
     showsComments: inputs.commentCount > 0,
     showsTranslations: inputs.hasTranslatableContent,
+    showsCompose: !inputs.isOwnStory,
   };
 }
 
@@ -155,6 +157,7 @@ export const STORY_ACTION_RAIL_ORDER = [
   'reply',
   'forward',
   'repost',
+  'compose',
   'views',
   'imager',
   'share',
@@ -177,6 +180,7 @@ const GATE: Readonly<Record<StoryActionRailButton, (plan: StoryActionRailPlan) =
   save: (p) => p.showsExport,
   comments: (p) => p.showsComments,
   translations: (p) => p.showsTranslations,
+  compose: (p) => p.showsCompose,
 };
 
 /** Les boutons du rail, dans l'ordre, pour un plan donné. Le rendu itère

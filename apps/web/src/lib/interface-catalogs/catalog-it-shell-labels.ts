@@ -186,6 +186,9 @@ const itShellLabels = {
   'list.row.archived': 'Archiviata',
   'list.row.pinned': 'Fissata',
   'stories.rail.all': 'Vedi tutte le storie',
+  'stories.rail.tile.many': '{name}, {count} storie',
+  'stories.rail.tile.many.unseen': '{name}, {count} storie, non viste',
+  'stories.rail.tile.one.unseen': '{name}, non vista',
 
   'newConversation.title.direct': 'Nuova conversazione',
   'newConversation.title.group': 'Nuovo gruppo',

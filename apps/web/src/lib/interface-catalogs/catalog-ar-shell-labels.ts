@@ -186,6 +186,9 @@ const arShellLabels = {
   'list.row.archived': 'مؤرشفة',
   'list.row.pinned': 'مثبّتة',
   'stories.rail.all': 'عرض كل القصص',
+  'stories.rail.tile.many': '{name}، {count} قصص',
+  'stories.rail.tile.many.unseen': '{name}، {count} قصص، لم تُشاهَد',
+  'stories.rail.tile.one.unseen': '{name}، لم تُشاهَد',
 
   'newConversation.title.direct': 'محادثة جديدة',
   'newConversation.title.group': 'مجموعة جديدة',

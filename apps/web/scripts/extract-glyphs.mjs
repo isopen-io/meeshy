@@ -1120,6 +1120,18 @@ emit({
   role: "LE JEU DE LA PASTILLE D'AUDIENCE DU STUDIO (#7683) : les deux audiences choisissables que le socle ne porte pas, charge avec /stories/new et /posts/new.",
 });
 
+/**
+ * LE JEU DU LECTEUR DE STORIES (#21764) : « Plein écran » et « Quitter le plein
+ * écran » du menu « … », comme `StoryViewerView+Header.swift`. Un jeu propre
+ * plutôt qu'un import de celui des appels, que le lecteur ne charge pas.
+ */
+emit({
+  ids: ['corners-out', 'corners-in'],
+  output: join(HERE, '../src/components/glyphs-story-reader.ts'),
+  constant: 'STORY_READER_GLYPHS',
+  role: 'LE JEU DU LECTEUR DE STORIES (#21764) : entrer et quitter le plein ecran du menu, charges avec /story/:id.',
+});
+
 emit({
   ids: ['user-minus', 'user-check'],
   output: join(HERE, '../src/components/glyphs-story-audience-people.ts'),
@@ -1138,10 +1150,10 @@ emit({
  * porte deja, l'ecran ne paie pas ce chunk pour un seul tracé.
  */
 emit({
-  ids: ['trash', 'pencil-simple'],
+  ids: ['trash', 'pencil-simple', 'heart', 'chat-circle', 'paper-plane-tilt'],
   output: join(HERE, '../src/components/glyphs-stories-mine.ts'),
   constant: 'STORIES_MINE_GLYPHS',
-  role: 'LE JEU DE « MES STORIES » (#6149) : les boutons Supprimer et Modifier (#9317) du listing, charges avec /stories/mine.',
+  role: 'LE JEU DE « MES STORIES » (#6149) : Supprimer et Modifier (#9317) du menu de la vignette, Réactions et Commentaires de la bande, Envoyer du menu (#21764), charges avec /stories/mine.',
 });
 
 /**

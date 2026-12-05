@@ -186,6 +186,9 @@ const ptShellLabels = {
   'list.row.archived': 'Arquivada',
   'list.row.pinned': 'Fixada',
   'stories.rail.all': 'Ver todos os stories',
+  'stories.rail.tile.many': '{name}, {count} stories',
+  'stories.rail.tile.many.unseen': '{name}, {count} stories, não vistos',
+  'stories.rail.tile.one.unseen': '{name}, não visto',
 
   'newConversation.title.direct': 'Nova conversa',
   'newConversation.title.group': 'Novo grupo',

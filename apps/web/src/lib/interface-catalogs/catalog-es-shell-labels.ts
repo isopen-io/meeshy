@@ -186,6 +186,9 @@ const esShellLabels = {
   'list.row.archived': 'Archivada',
   'list.row.pinned': 'Fijada',
   'stories.rail.all': 'Ver todas las historias',
+  'stories.rail.tile.many': '{name}, {count} historias',
+  'stories.rail.tile.many.unseen': '{name}, {count} historias, sin ver',
+  'stories.rail.tile.one.unseen': '{name}, sin ver',
 
   'newConversation.title.direct': 'Nueva conversación',
   'newConversation.title.group': 'Nuevo grupo',

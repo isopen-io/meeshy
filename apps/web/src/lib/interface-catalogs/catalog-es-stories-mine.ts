@@ -12,6 +12,7 @@ const esStoriesMine = {
   'storiesMine.delete.success': 'Historia eliminada',
   'storiesMine.delete.failure': 'Error al eliminar',
   'storiesMine.offline': 'Sin conexión — podrás eliminar cuando vuelva la red.',
+  'storiesMine.action.openDated': 'Abrir, {date}',
 };
 
 export default esStoriesMine;
