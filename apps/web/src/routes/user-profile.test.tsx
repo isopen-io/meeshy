@@ -540,6 +540,15 @@ describe('l’annonce d’un geste relationnel', () => {
     expect(text(region)).toBe('Demande envoyée');
     expect(region?.getAttribute('class')).not.toBe('sr-only');
   });
+
+  test('elle se pose AU-DESSUS de la barre des faces, jamais sous son verre (#21806)', async () => {
+    const el = await mount('kwame-mensah', 'actions');
+    act(() => (el.querySelector('[data-profile-action="add"]') as HTMLButtonElement).click());
+    await settle();
+    const region = el.querySelector('[data-profile-announce]') as HTMLElement;
+    expect(region.style.bottom).toContain('96px');
+    expect(region.getAttribute('class') ?? '').toContain('z-20');
+  });
 });
 
 /**

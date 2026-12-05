@@ -527,6 +527,23 @@ try {
       const detailsFaibles = Object.entries(detailsInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(detailsFaibles.length === 0, `${label} : /u/ Actions — chaque texte tient AA — ${JSON.stringify(detailsInks)}`);
 
+      // ------------------------------------------------ 9 ter. l'issue d'un geste se voit AU-DESSUS de la barre des faces (#21806)
+      await page.click('[data-profile-card-copy]');
+      await page.waitForSelector('[data-profile-announce]:not(.sr-only)');
+      await settled(page);
+      const annonceVisible = await page.evaluate(() => {
+        const region = document.querySelector('[data-profile-announce]');
+        if (region === null) return null;
+        const r = region.getBoundingClientRect();
+        const before = region.style.pointerEvents;
+        region.style.pointerEvents = 'auto';
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        region.style.pointerEvents = before;
+        return hit === region || region.contains(hit) ? 'elle-même' : `${hit?.tagName.toLowerCase() ?? 'rien'}.${String(hit?.className ?? '').slice(0, 60)}`;
+      });
+      check(annonceVisible === 'elle-même', `${label} : /u/ Actions — « Copier son lien » : la pastille d'issue se voit, devant la barre des faces (${annonceVisible})`);
+      await capture(page, `profil-public-annonce-${scheme}-${width}x${height}`);
+
       // ------------------------------------------------ 9 a. la Vitrine : les compteurs, puis les onglets de `UserProfileSheet` (#6330)
       await page.click('[data-profile-face-tab="vitrine"]');
       await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');

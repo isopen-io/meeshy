@@ -122,3 +122,20 @@ describe('LiveAnnouncement — la pastille confirme le geste par un rebond et pa
     expect(region()?.textContent).toBe('');
   });
 });
+
+describe('LiveAnnouncement — posée au-dessus d’une barre flottante (#21806)', () => {
+  test('`lift` élève la pastille au-dessus de la barre et la passe devant elle', () => {
+    const el = render(<LiveAnnouncement text="Lien copié" tone="neutral" marker="profile" lift={76} />);
+    const region = el.querySelector('[data-profile-announce]') as HTMLElement;
+    expect(region.style.bottom).toContain('96px');
+    expect(region.getAttribute('class') ?? '').toContain('z-20');
+  });
+
+  test('sans `lift`, elle reste à 20 px du bord sûr, devant le contenu', () => {
+    const el = render(<LiveAnnouncement text="Lien copié" tone="neutral" marker="profile" />);
+    const region = el.querySelector('[data-profile-announce]') as HTMLElement;
+    expect(region.style.bottom).toContain('20px');
+    expect(region.getAttribute('class') ?? '').toContain('z-20');
+  });
+});
+

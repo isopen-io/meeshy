@@ -13,7 +13,7 @@ import { GameBannerOwnSlot, GameBannerVisitorSlot } from '@/components/game-prof
 import { ProfileOwnPositionHero } from '@/components/profile-own-position-hero';
 import { ProfileSeeOnMapRow } from '@/components/profile-see-on-map';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
-import { ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
+import { PROFILE_FACES_BAR_HEIGHT, ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
 import { CircleLadderCard, ProfileNextCircles } from '@/components/profile-relation-face';
 import { ReportSheet } from '@/components/report-sheet';
 import { apiDeps } from '@/lib/api/deps';
@@ -414,6 +414,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
         text={actionAnnouncement === '' ? gestureAnnouncement : actionAnnouncement}
         tone={actionAnnouncement === '' ? 'neutral' : actionTone}
         marker="profile"
+        lift={showsFaces ? PROFILE_FACES_BAR_HEIGHT + 12 : 0}
       />
       {reporting && person !== undefined ? (
         <ReportSheet name={name} busy={busy} onPick={onPickReason} onClose={closeReport} />
