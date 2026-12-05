@@ -10,6 +10,9 @@ import { NO_EFFECTS, setVideoEffects, videoEffectsStore } from '@/lib/calls/vide
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 
 import { CallScreen } from './call-screen';
+import { CALL_DEVICES_GLYPHS } from '@/components/glyphs-call-devices';
+
+const firstPath = (body: string): string | undefined => /d="([^"]+)"/.exec(body)?.[1];
 
 /**
  * LES ACTIONS CAMÉRA DE L'APPEL SUIVENT iOS (#9094, #9095) — sur un
@@ -206,6 +209,7 @@ describe('l’image dans l’image vit dans l’en-tête, entre Réduire et Conv
       const header = [...document.querySelectorAll('[data-call-header] button')].map((button) => button.getAttribute('aria-label'));
       expect(header).toEqual(['Réduire', 'Image dans l’image', 'Conversation']);
       expect(view.find('[data-call-rail="call"] [data-call-control="pip"]')).toBeNull();
+      expect(view.find('[data-call-header] [data-call-pip] svg path')?.getAttribute('d')).toBe(firstPath(CALL_DEVICES_GLYPHS.pictureInPicture.body));
       act(() => (view.find('[data-call-header] [data-call-pip]') as HTMLElement | null)?.click());
       expect(opened).toEqual(['ouverte']);
       view.done();
@@ -226,6 +230,7 @@ describe('l’image dans l’image vit dans l’en-tête, entre Réduire et Conv
       const view = await mount({ media: 'video', members: { 'u-peer': member({ cameraOn: true }) }, remoteStreams: { 'u-peer': videoOf('remote') } });
       const exit = view.find('[data-call-header] [data-call-pip]') as HTMLElement | null;
       expect(exit?.getAttribute('aria-label')).toBe('Quitter l’image dans l’image');
+      expect(exit?.querySelector('svg path')?.getAttribute('d')).toBe(firstPath(CALL_DEVICES_GLYPHS.arrowSquareIn.body));
       act(() => exit?.click());
       expect(closed).toEqual(['fermée']);
       view.done();

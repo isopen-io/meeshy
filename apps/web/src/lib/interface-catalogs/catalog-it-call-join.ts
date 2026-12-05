@@ -32,6 +32,7 @@ const itCallJoin = {
   'keypad.offline.title': 'Offline',
   'keypad.offline.body': 'La ricerca riprenderà al ritorno della rete.',
   'keypad.results': 'Risultati',
+  'keypad.call.named': 'Chiama {name}',
   'keypad.call.audio.named': 'Chiamata vocale a {name}',
   'keypad.call.video.named': 'Videochiamata a {name}',
   'keypad.call.failed': 'Impossibile avviare la chiamata. Riprova.',

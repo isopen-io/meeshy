@@ -9,6 +9,7 @@ import { callNoticeStore, callReactionStore } from '@/lib/calls/call-control-sta
 import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 
 import { CallModerationMenu } from './call-moderation-menu';
 import { CallButton } from './call-glass-button';
@@ -183,6 +184,19 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
     view.press('[data-call-react="👍"]');
     expect(sent).toEqual(['🎉', '👍']);
     expect(view.find('[data-call-react-panel]')).not.toBeNull();
+    view.done();
+  });
+
+  test('une réaction s’enfonce sur le ressort de la pilule et vibre légèrement avant de partir', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = mount(<CallReactionPalette Button={CallButton} id="p" closeGlyph="x" language="fr" onClose={() => undefined} react={() => undefined} />);
+    const item = view.find('[data-call-react="🎉"]');
+    expect(item?.className.split(' ')).toContain('call-button-press');
+    expect(item?.className).not.toContain('active:scale');
+    view.press('[data-call-react="🎉"]');
+    expect(cues).toEqual(['light']);
+    installHapticsDriver(null);
     view.done();
   });
 

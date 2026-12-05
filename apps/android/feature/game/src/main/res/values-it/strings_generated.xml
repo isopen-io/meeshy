@@ -1044,6 +1044,12 @@
     <string name="game_rules_concept_treasury_name">L’Eredità</string>
     <string name="game_rules_page_title">Come funziona</string>
     <string name="game_rules_section_steps">Le sette tappe</string>
+    <string name="game_rules_toc_atlas">In immagini</string>
+    <string name="game_rules_toc_badges">Medaglie</string>
+    <string name="game_rules_toc_concepts">Concetti</string>
+    <string name="game_rules_toc_etapes">Sette carte</string>
+    <string name="game_rules_toc_label">Indice</string>
+    <string name="game_rules_toc_regles">Regole</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d scintilla della tua luce</item>
         <item quantity="many">%1$d scintille della tua luce</item>

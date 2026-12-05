@@ -10,6 +10,7 @@ import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallScreen, loadColdCallViews } from './call-screen';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /**
  * **LA COUCHE EFFETS ARRIVE ET REPART EN FONDU** (P8.14, #17831 ; iOS `.transition(.opacity)`, Android #18451) — la
@@ -187,13 +188,13 @@ describe('la couche Effets se fond à l’entrée et à la sortie (P8.14)', () =
     view.done();
   });
 
-  test('P8.14 — sous « Réduire les animations », la couche Effets fond en 150 ms, à l’entrée comme à la sortie, sans aucun déplacement', async () => {
+  test('P8.14 — sous « Réduire les animations », la couche Effets fond en fondu court, à l’entrée comme à la sortie, sans aucun déplacement', async () => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true }) });
     const view = await enterEffects();
     await finish();
     view.press('[data-call-mode-quit]');
     const layer = of('effects-layer');
-    expect(layer.map((entry) => entry.duration)).toEqual([150, 150]);
+    expect(layer.map((entry) => entry.duration)).toEqual([STOW_REDUCED_MS, STOW_REDUCED_MS]);
     expect(layer.map((entry) => entry.keyframes.map((frame) => frame.opacity))).toEqual([
       [0, 1],
       [1, 0],

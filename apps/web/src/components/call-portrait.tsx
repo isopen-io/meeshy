@@ -1,8 +1,16 @@
+import '@/styles/kit-motion.css';
 import type { ReactNode } from 'react';
 
 import { PeerAvatar } from '@/components/peer-avatar';
 import { personTint } from '@/lib/calls/call-speaker-color';
 import { initialsOf } from '@/lib/view/conversation';
+
+/** L'anneau « ça sonne » (`IncomingCallView` d'iOS) : le pouls du kit, arrêté sous mouvement réduit par `--motion-pulse-play`. */
+const RINGING_HALO = {
+  background: 'var(--color-media-fill)',
+  animation: 'kit-motion-pulse var(--motion-pulse-duration) var(--motion-pulse) infinite',
+  animationPlayState: 'var(--motion-pulse-play)',
+} as const;
 
 /**
  * LE PORTRAIT D'UNE PERSONNE DANS L'APPEL — et sa présence SERVIE (#10956,
@@ -13,7 +21,7 @@ import { initialsOf } from '@/lib/view/conversation';
 export function Portrait({ name, avatar, size, pulse, presenceKey, tint, children }: { readonly name: string; readonly avatar: string | null; readonly size: number; readonly pulse: boolean; readonly presenceKey: string | undefined; readonly tint?: string | undefined; readonly children?: ReactNode }) {
   return (
     <div className="relative grid place-items-center" style={{ width: size + 24, height: size + 24 }}>
-      {pulse ? <span aria-hidden className="absolute inset-0 animate-ping rounded-full motion-reduce:animate-none" style={{ background: 'var(--color-media-fill)' }} /> : null}
+      {pulse ? <span aria-hidden className="absolute inset-0 rounded-full" style={RINGING_HALO} /> : null}
       {children}
       <PeerAvatar presenceKey={presenceKey} initials={initialsOf(name)} color={tint ?? personTint(presenceKey, name)} size={size} {...(avatar === null ? {} : { src: avatar })} />
     </div>
