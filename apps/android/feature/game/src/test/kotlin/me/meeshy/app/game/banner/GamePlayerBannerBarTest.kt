@@ -1,7 +1,9 @@
 package me.meeshy.app.game.banner
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -43,7 +45,7 @@ class GamePlayerBannerBarTest {
     )
 
     private fun isButtonSaying(text: String) =
-        SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button) and
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and
             SemanticsMatcher("dit « $text »") { node ->
                 node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains(text) }
             }
