@@ -216,6 +216,67 @@ rendre visible est parti de lui-même, réparé par quelqu'un d'autre.
 - **#21658, #21625, #21638** — les rouges de `dev` relevés par les cycles
   précédents, qu'un verdict régulier permet enfin de confirmer ou de clore.
 
+## État à la fin du cycle, et ce qu'il reste à faire pour fusionner
+
+**La PR #21681 reste OUVERTE, et le blocage n'est pas dans son diff.** Dispatch
+[47473255316](https://github.com/isopen-io/meeshy/actions/runs/47473255316) sur
+`fa451300` (une tête qui contient `3cbf71b1e`, la tête de `dev`) :
+
+| | mesure |
+|---|---|
+| jobs verts | **23** |
+| jobs rouges | **2** — `Tests · web`, et `Verdict CI` qui l'agrège |
+| job sauté | 1 — `Build`, en cascade du `test` rouge |
+
+`Gardes du dépôt` (qui porte les deux étapes neuves), `Qualité TS (bun)`, les
+**quatre** tranches Playwright — dont la **4**, celle que ce lot touche —,
+`Tests · voie de parité`, `Prisma`, `Trivy`, `shared`, `agent`,
+`gateway 3/3`, `Android coque` et les trois jobs du traducteur sont verts.
+
+Le rouge de `Tests · web` est celui de `dev` (#21658), attribué par quatre
+mesures dont deux mécaniques : le diff ne porte **aucun** fichier sous
+`apps/web/src/` où vivent les 200 témoins rouges, et le seul témoin qui lit un
+fichier du diff (`scripts/lib/check-media.test.ts`, par son inventaire
+d'appelants) est **vert dans ce run même**.
+
+**La séquence qui reste** — elle n'a pas été jouée parce que sa première étape
+n'appartient pas à ce cycle :
+
+1. **#21657 fusionne** (elle porte le correctif du budget d'horloge de
+   `top-band-hold`, premier rouge du run, et la garde anti-cascade). Branche
+   vivante : ce lot n'y touche pas.
+2. `git fetch origin dev && git merge origin/dev` dans
+   `claude/exciting-planck-jojlr5`, en gardant les corrections de `dev`.
+3. Rejouer les préconditions de mesure (`prisma generate`, `bun run build` dans
+   `packages/shared`, `bun run build` dans `apps/web`) puis les 25 gardes du
+   dépôt, la voie de parité et le gate du transport.
+4. **UN** `workflow_dispatch` — et un seul : ce cycle en a lancé trois, et les
+   deux premiers, annulés par le suivant, ont produit trois faux « CI check
+   failed » dont le `Verdict CI` nommait la totalité des jobs. C'est la leçon du
+   cycle 230, que ce cycle a donc rejouée ; le discriminant reste la conclusion
+   du RUN (`cancelled`), jamais celle du job de verdict.
+5. Fusionner dans `dev` au vert.
+
+### Ce que ce cycle a laissé en instruction plutôt qu'en code
+
+**#21658** a reçu la mesure qui lui manquait, et elle change sa question. Les 200
+rouges vivent dans **41** fichiers : **un** isolé au rang 734
+(`top-band-hold`, un budget d'horloge, 1 991 fichiers verts avant le suivant — la
+phrase « pas une cascade » de l'issue est CONFIRMÉE pour lui) et **40** dans une
+fenêtre **CONTIGUË** des rangs 2726 à 2823. Dans cette fenêtre, tout fichier qui
+monte React dans le DOM rougit ; les fichiers de logique pure qui l'encadrent
+(rangs 2718-2723 et 2824+) sont verts, et les deux fichiers de composants juste
+avant elle le sont aussi.
+
+> Ce ne sont pas 41 défauts : c'est **un environnement global cassé pendant 98
+> fichiers**, dont le symptôme unique est une requête DOM qui rend du vide sous un
+> avertissement d'`act`. La question n'est donc pas « pourquoi ces témoins
+> tombent-ils ? » mais **« qu'est-ce qui s'est cassé au rang 2726, et qu'est-ce
+> qui l'a réparé au 2824 ? »** — et la réponse est à la frontière, pas dans les
+> témoins. Deux pistes nommées et non vérifiées dans le commentaire de l'issue
+> (la suppression de `IS_REACT_ACT_ENVIRONMENT` par un `afterAll` ; la sortie par
+> `return` de `releaseHappyDomIfRegistered` qui saute sa décrémentation).
+
 ## Preuve
 
 - `node scripts/ci/dev-verte.mjs --self-test` : **23 cas**, ROUGE prouvé avant
