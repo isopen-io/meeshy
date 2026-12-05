@@ -116,6 +116,21 @@ describe('la vue Amis est une liste, sans onglets', () => {
   });
 });
 
+describe('les lignes entrent en montée décalée, comme iOS', () => {
+  test('les listes de demandes et de suggestions portent l’entrée en montée, sur les jetons du kit', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    for (const selector of ['[data-request-list="received"]', '[data-suggestion-list]', '[data-request-list="sent"]']) {
+      expect(container.querySelector(selector)?.hasAttribute('data-discover-rise')).toBe(true);
+    }
+    const css = await Bun.file(new URL('../styles/discover-rows.css', import.meta.url)).text();
+    expect(css).toContain('[data-discover-rise] > li');
+    expect(css).toContain('var(--motion-rise-duration) var(--motion-rise)');
+    expect(css).toContain('var(--motion-rise-step)');
+    expect(css).toContain('prefers-reduced-motion: reduce');
+  });
+});
+
 describe('la recherche reste sous l’en-tête quand la liste défile, comme iOS', () => {
   test('le champ vit dans un bloc collant du cadre qui défile, au-dessus des résultats et des sections', async () => {
     await ouvrir('/discover');

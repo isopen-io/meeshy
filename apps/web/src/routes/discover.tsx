@@ -1,3 +1,5 @@
+import '@/styles/discover-rows.css';
+import '@/styles/kit-motion.css';
 import { rememberSearchId, useSearchTelemetry } from '@/lib/telemetry/search-telemetry';
 import { keepPreviousData, useInfiniteQuery, useQuery, type UseInfiniteQueryResult } from '@tanstack/react-query';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -453,7 +455,7 @@ export default function DiscoverScreen() {
       {translate(language, 'discover.search.empty', { query })}
     </p>
   ) : (
-    <ul data-discover-results aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
+    <ul data-discover-results data-discover-rise aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
       {results.data.map((person) => (
         <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
       ))}
@@ -487,7 +489,7 @@ export default function DiscoverScreen() {
     <>
       {receivedRows.length === 0 ? null : (
         <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')}>
-          <ul data-request-list="received" className="flex flex-col gap-2 pt-1">
+          <ul data-request-list="received" data-discover-rise className="flex flex-col gap-2 pt-1">
             {receivedRows.map((request) => (
               <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
             ))}
@@ -497,7 +499,7 @@ export default function DiscoverScreen() {
       )}
       {suggestionRows.length === 0 ? null : (
         <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
-          <ul data-suggestion-list className="flex flex-col gap-2 pt-1">
+          <ul data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
             {suggestionRows.map((row) => (
               <SuggestionPersonRow
                 key={row.person.id}
@@ -518,7 +520,7 @@ export default function DiscoverScreen() {
       )}
       {pendingRows.length === 0 ? null : (
         <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')}>
-          <ul data-request-list="sent" className="flex flex-col gap-2 pt-1">
+          <ul data-request-list="sent" data-discover-rise className="flex flex-col gap-2 pt-1">
             {pendingRows.map((request) => (
               <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
             ))}
@@ -583,7 +585,7 @@ export default function DiscoverScreen() {
             glyph={<DiscoverGlyph name="handPalm" size={44} />}
             title={translate(language, 'discover.blocked.empty.title')}
           />,
-          <ul data-blocked-list className="flex flex-col">
+          <ul data-blocked-list data-discover-rise className="flex flex-col">
             {blockedRows.map((person) => (
               <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
             ))}
