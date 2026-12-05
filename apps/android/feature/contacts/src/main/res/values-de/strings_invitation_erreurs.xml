@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_invite_error_invalid_address">Diese E-Mail-Adresse ist ungültig.</string>
+    <string name="contacts_invite_error_already_member">Diese Person ist schon auf Meeshy. Such sie unter Freunde, um sie hinzuzufügen.</string>
+    <string name="contacts_invite_error_opted_out">Diese Adresse möchte keine Einladungen mehr erhalten.</string>
+    <string name="contacts_invite_error_rate_limited">Zu viele Einladungen gesendet. Versuch es in einer Stunde erneut.</string>
+    <string name="contacts_invite_error_service_unavailable">Der E-Mail-Versand ist gerade nicht verfügbar. Versuch es später erneut.</string>
+    <string name="contacts_invite_error_email_not_verified">Bestätige deine E-Mail-Adresse, um jemanden einzuladen.</string>
+    <string name="contacts_invite_error_offline">Keine Verbindung. Versuch es erneut, sobald du online bist.</string>
+    <string name="contacts_invite_email_incomplete">Unvollständige E-Mail-Adresse</string>
+    <string name="contacts_invite_email_own">Das ist deine Adresse.</string>
+    <string name="contacts_invite_phone_incomplete">Unvollständige Nummer</string>
+    <string name="contacts_invite_email_send_disabled_a11y">Gib eine gültige E-Mail-Adresse ein, um zu senden</string>
+    <string name="contacts_invite_sms_send_disabled_a11y">Gib eine gültige Nummer ein, um zu senden</string>
+</resources>

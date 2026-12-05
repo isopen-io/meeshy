@@ -58,9 +58,13 @@ const sourcesOfTree = () =>
  * l'appui : 851 sur l'arbre fusionné avec dev (de3e69cd7e) ; puis les puces du
  * plein écran audio passent au verre du kit, la bannière vocale à la pastille
  * de vitesse partagée et le corps du mini-lecteur répond à l'appui : 846 sur
- * l'arbre fusionné avec dev (0c05d8a863).
+ * l'arbre fusionné avec dev (0c05d8a863). Au #21704, les portes de l'en-tête de la liste
+ * nomment leur réponse d'appui (`DOOR_PRESS_CLASS`) et la porte « Ma Légende » part : 844 ; puis le retour de
+ * l'entrée du Monde s'enfonce à l'appui : 843 sur l'arbre fusionné avec dev (90a9ea8735) ; puis les boutons d'état de
+ * la liste, les disques flottants et la pastille de catégorie s'enfoncent par le kit : 839 sur l'arbre fusionné avec dev
+ * (f6795d7f28).
  */
-const PLAFOND = { mute: 845, durations: 17 } as const;
+const PLAFOND = { mute: 839, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

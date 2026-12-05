@@ -8,6 +8,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { eligibleForShareLink } from '@/lib/view/share-link-eligibility';
 import { titleOf } from '@/lib/view/conversation';
 import { partagerInvitation, type PortailPartage } from '@/lib/view/invitation';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
  * **LA FEUILLE « CRÉER UN LIEN DE PARTAGE »** (#5652, bloc D) — miroir
@@ -77,7 +78,7 @@ export type ShareLinkSheetProps = {
   /** Retour utilisateur — même contrat que `RETOUR_INVITATION` : une
    * chaîne à annoncer, ou `null` quand le système a déjà parlé (feuille de
    * partage native, annulation). */
-  readonly onFeedback?: (message: string | null) => void;
+  readonly onFeedback?: (message: string | null, tone: AnnouncementTone) => void;
 };
 
 export function ShareLinkSheet({ conversations, viewerId, deps, origin, onClose, portail, onFeedback }: ShareLinkSheetProps) {
@@ -91,13 +92,13 @@ export function ShareLinkSheet({ conversations, viewerId, deps, origin, onClose,
       const { createShareLink, shareLinkUrl } = await import('@/lib/api/links');
       const result = await createShareLink(deps, conversationId);
       if (!result.ok) {
-        onFeedback?.(say('shareLinkSheet.createFailed'));
+        onFeedback?.(say('shareLinkSheet.createFailed'), 'error');
         return;
       }
       const url = shareLinkUrl(origin, result.data.linkId);
       const issue = await partagerInvitation(url, portail);
-      if (issue === 'copie') onFeedback?.(say('shareLinkSheet.copied'));
-      if (issue === 'indisponible') onFeedback?.(say('shareLinkSheet.unavailable'));
+      if (issue === 'copie') onFeedback?.(say('shareLinkSheet.copied'), 'neutral');
+      if (issue === 'indisponible') onFeedback?.(say('shareLinkSheet.unavailable'), 'error');
       onClose();
     } finally {
       setBusyId(null);

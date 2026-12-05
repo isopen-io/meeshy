@@ -236,6 +236,8 @@ describe('LensRow — le geste', () => {
     expect(stateOf(surface)).toBe('dragging');
     expect(offsetOf(surface)).toBe('40px');
     expect(surface.style.getPropertyValue('--row-reveal')).toBe('40px');
+    expect(Number(surface.style.getPropertyValue('--row-swipe-progress'))).toBeGreaterThan(0);
+    expect(Number(surface.style.getPropertyValue('--row-swipe-progress'))).toBeLessThan(1);
     expect(labelsOf(surface)).toEqual(['Épingler']);
     await act(async () => surface.dispatchEvent(pointer('pointermove', 60, 41)));
     expect(offsetOf(surface)).toBe('-40px');
