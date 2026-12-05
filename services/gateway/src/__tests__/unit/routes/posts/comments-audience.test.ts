@@ -535,12 +535,6 @@ function makeRepostPrisma(
     post: {
       findFirst: jest.fn<any>().mockImplementation(({ where }: { where: { id: string } }) =>
         Promise.resolve(byId[where.id] ?? null)),
-      /* La loi des auteurs PORTÉS (#20721 bis, #21498) lit les SOURCES d'une
-         republication par `findMany` ; sans ce délégué elle lève, et son
-         fail-closed refuse le fil — un 404 pour la mauvaise raison, sur le
-         témoin même qui éprouve l'ouverture. */
-      findMany: jest.fn<any>().mockImplementation(({ where }: { where: { id: { in: string[] } } }) =>
-        Promise.resolve((where?.id?.in ?? []).map((id) => byId[id]).filter(Boolean))),
       findUnique: jest.fn<any>().mockImplementation(({ where }: { where: { id: string } }) => {
         const p = byId[where.id];
         return Promise.resolve(p ? { ...p, commentCount: 1, type: 'POST', content: 'c', createdAt: new Date(), expiresAt: null } : null);
