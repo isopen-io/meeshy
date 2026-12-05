@@ -147,7 +147,7 @@ export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesW
    * (`routes/story.tsx`, `returnFocusRef`).
    */
   useEffect(() => {
-    panneau.current?.focus();
+    panneau.current?.focus({ preventScroll: true });
   }, []);
 
   return (

@@ -114,3 +114,22 @@ describe('la feuille monte du bas et y redescend', () => {
     expect(sheet(el)).toBeNull();
   });
 });
+
+describe('ouvrir la feuille ne fait pas défiler l’écran qui la porte', () => {
+  test('le focus entre dans la feuille sans demander de défilement, pendant que la feuille monte encore', async () => {
+    const calls: { readonly target: EventTarget; readonly options: FocusOptions | undefined }[] = [];
+    const original = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function focus(this: HTMLElement, options?: FocusOptions) {
+      calls.push({ target: this, options });
+      original.call(this, options);
+    };
+    try {
+      const el = await openSheet('list');
+      const intoSheet = calls.filter((call) => call.target === sheet(el));
+      expect(intoSheet.length).toBeGreaterThan(0);
+      expect(intoSheet.every((call) => call.options?.preventScroll === true)).toBe(true);
+    } finally {
+      HTMLElement.prototype.focus = original;
+    }
+  });
+});
