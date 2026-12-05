@@ -1,5 +1,6 @@
 package me.meeshy.ui.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,6 +52,8 @@ import me.meeshy.sdk.model.ReactionPickerCategories
 import me.meeshy.sdk.model.ReactionPickerCategoryId
 import me.meeshy.ui.R
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -92,9 +95,16 @@ public fun ReactionCategorySheet(
     val category = ReactionPickerCategories.all.firstOrNull { it.id.key == selectedKey }
         ?: ReactionPickerCategories.all.first()
 
+    val reduce = LocalReduceMotion.current
+    val shownHeight by animateFloatAsState(
+        targetValue = sheetHeight,
+        animationSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+        label = "reactionSheetHeight",
+    )
+
     BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         val containerDp = maxHeight.value
-        val height = EmojiPickerLayout.currentHeight(sheetHeight, dragOffset, containerDp)
+        val height = EmojiPickerLayout.currentHeight(if (dragOffset != 0f) sheetHeight else shownHeight, dragOffset, containerDp)
         val drag = rememberDraggableState { deltaPx -> dragOffset += deltaPx / density.density }
         Column(
             modifier = Modifier
@@ -149,11 +159,21 @@ public fun ReactionCategorySheet(
                 ReactionPickerCategories.all.forEach { entry ->
                     val isSelected = entry.id == category.id
                     val name = categoryName(entry.id)
+                    val tabFill by animateColorAsState(
+                        targetValue = if (isSelected) accentColor.copy(alpha = 0.18f) else Color.Transparent,
+                        animationSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
+                        label = "reactionTabFill",
+                    )
+                    val tabInk by animateColorAsState(
+                        targetValue = if (isSelected) accentColor else MeeshyTheme.tokens.textSecondary,
+                        animationSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
+                        label = "reactionTabInk",
+                    )
                     Column(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(MeeshyRadius.sm))
-                            .background(if (isSelected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
+                            .background(tabFill)
                             .clickable(role = Role.Tab) { selectedKey = entry.id.key }
                             .semantics(mergeDescendants = true) {
                                 selected = isSelected
@@ -167,7 +187,7 @@ public fun ReactionCategorySheet(
                             text = name,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (isSelected) accentColor else MeeshyTheme.tokens.textSecondary,
+                            color = tabInk,
                         )
                     }
                 }
@@ -185,7 +205,7 @@ public fun ReactionCategorySheet(
                 items(category.emojis, key = { it }) { emoji ->
                     val scale by animateFloatAsState(
                         targetValue = if (reacted == emoji) ReactionBarLaw.HOVER_SCALE else 1f,
-                        animationSpec = MeeshyMotion.bouncySpring(),
+                        animationSpec = meeshySpec(reduce, MeeshyMotion.bouncySpring()),
                         label = "reactionSheetEmoji",
                     )
                     Text(
