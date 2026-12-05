@@ -113,6 +113,9 @@ export function SettingsImages({
   );
 }
 
+export const COMMUNITY_SETTINGS_FORM_ID = 'community-settings-form';
+
+/** Miroir du bouton « Enregistrer » de l'en-tête d'iOS : toujours visible, à l'extrémité, indigo quand il agit, gris sinon, qui dit son envoi. */
 export function SettingsSaveButton({
   language,
   saving,
@@ -125,18 +128,13 @@ export function SettingsSaveButton({
   return (
     <button
       type="submit"
+      form={COMMUNITY_SETTINGS_FORM_ID}
       data-community-settings-save
       disabled={disabled}
       aria-disabled={disabled}
       aria-busy={saving}
-      className={`${PRESS_FEEDBACK} flex w-full items-center justify-center rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{
-        minHeight: 50,
-        backgroundColor: 'var(--ios-indigo-600)',
-        color: 'var(--color-ios-on-brand)',
-        outlineColor: BRAND,
-        opacity: disabled ? 0.55 : 1,
-      }}
+      className={`${PRESS_FEEDBACK} ms-auto grid shrink-0 place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ minHeight: 44, minWidth: 44, color: disabled ? 'var(--color-ios-ink-3)' : BRAND, outlineColor: BRAND }}
     >
       {translateCommunitySettings(language, saving ? 'community.settings.saving' : 'community.settings.save')}
     </button>

@@ -29,6 +29,18 @@ describe('les réglages d’une communauté', () => {
     expect(html).toContain(' disabled="');
   });
 
+  test('« Enregistrer » est un bouton texte d’en-tête qui soumet le formulaire de loin : 44 px, encre de marque quand il agit, grise sinon', () => {
+    const active = renderToStaticMarkup(<SettingsSaveButton language="fr" saving={false} disabled={false} />);
+    expect(active).toContain('form="community-settings-form"');
+    expect(active).toContain('min-height:44px');
+    expect(active).toContain('min-width:44px');
+    expect(active).toContain('color:var(--color-ios-brand)');
+    expect(active).not.toContain('background-color');
+    expect(active).not.toContain('w-full');
+    const idle = renderToStaticMarkup(<SettingsSaveButton language="fr" saving={false} disabled />);
+    expect(idle).toContain('color:var(--color-ios-ink-3)');
+  });
+
   test('pendant l’envoi, le bouton le dit', () => {
     const html = renderToStaticMarkup(<SettingsSaveButton language="fr" saving disabled />);
     expect(html).toContain('aria-busy="true"');
