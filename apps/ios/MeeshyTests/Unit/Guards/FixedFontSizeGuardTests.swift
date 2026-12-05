@@ -195,21 +195,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // #13132 — RELOCALISATION pure : le « + » du placeholder du fil (18 pt dans son cercle de 40) a quitté `FeedView.swift`.
         "Features/Main/Views/FeedComposerPlaceholder.swift",
         "Features/Main/Views/FeedPostCard+Media.swift",
-        // #4096 — la vue `3f` remplace la mosaïque par un carrousel. Le fichier
-        // porte DEUX sites figés dont les origines sont opposées, et les
-        // confondre avalerait en silence le second :
-        //
-        //   · le glyphe de lecture d'une vidéo (12 pt) est une RELOCALISATION —
-        //     il vient de `galleryImageView`, dont le visuel est devenu
-        //     `FeedMediaTile` pour que le carrousel et l'aperçu d'une
-        //     republication rendent la même vignette. La population ne bouge
-        //     pas, seul le nom s'ajoute ;
-        //   · la chevronnette d'une flèche de pagination (14 pt) est un VRAI
-        //     ajout, et `totalCeiling` monte d'un cran pour lui, avec sa raison :
-        //     elle vit dans un cercle de 34 pt qu'elle déborderait si elle
-        //     scalait, exactement la doctrine 86i. La cible tactile reste à 44,
-        //     posée par-dessus.
-        "Features/Main/Views/FeedPostCardCarousel.swift",
         "Features/Main/Views/FeedView.swift",
         "Features/Main/Views/ReelAudioBackdrop.swift",
         // #7625 — RELOCALISATION pure : la couche audio d'un réel (glyphe héros de
@@ -382,7 +367,10 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // rapide part avec son glyphe et son libellé (`ConversationView+MessageRow.swift`
     // sort de `bearingFiles`), et les deux ✕ des bandeaux de réponse et d'édition
     // deviennent des boutons de verre du kit.
-    private static let totalCeiling = 81
+    // 81 → 79 (#21859) : le glyphe de lecture d'une vidéo devient la pastille
+    // `MeeshyPlayBadge` du SDK, et les flèches du carrousel des boutons de verre
+    // du kit (`FeedPostCardCarousel.swift` sort de `bearingFiles`).
+    private static let totalCeiling = 79
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 

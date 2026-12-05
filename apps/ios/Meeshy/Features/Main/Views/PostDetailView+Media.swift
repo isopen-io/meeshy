@@ -315,15 +315,7 @@ extension PostDetailView {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .clipped()
             if media.type == .video {
-                ZStack {
-                    Circle().fill(.ultraThinMaterial).frame(width: 36, height: 36)
-                    Circle().fill(Color(hex: accentColor).opacity(0.85)).frame(width: 30, height: 30)
-                    Image(systemName: "play.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(Color.white)
-                        .offset(x: 1)
-                }
-                .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+                MeeshyPlayBadge(glassTint: Color(hex: accentColor))
             }
         }
         .contentShape(Rectangle())

@@ -42,6 +42,9 @@ struct FeedPostCardCarousel: View {
     var scrollTarget: SocialTarget? = nil
 
     @State private var index: Int = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var scrollTracker: ContentScrollTracker?
 
     var body: some View {
@@ -169,7 +172,7 @@ struct FeedPostCardCarousel: View {
                 arrow(systemName: "chevron.backward",
                       label: String(localized: "feed.carousel.previous",
                                     defaultValue: "Média précédent", bundle: .main)) {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { index = offset - 1 }
+                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) { index = offset - 1 }
                 }
             }
             Spacer()
@@ -177,7 +180,7 @@ struct FeedPostCardCarousel: View {
                 arrow(systemName: "chevron.forward",
                       label: String(localized: "feed.carousel.next",
                                     defaultValue: "Média suivant", bundle: .main)) {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { index = offset + 1 }
+                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) { index = offset + 1 }
                 }
             }
         }
@@ -185,22 +188,11 @@ struct FeedPostCardCarousel: View {
         .frame(maxHeight: .infinity, alignment: .center)
     }
 
+    /// Le bouton rond de verre du kit, dessiné à 32 pt sur le média ; sa
+    /// cible déborde le disque jusqu'à 44 (`hitSlack`), et son retour haptique
+    /// est le sien.
     private func arrow(systemName: String, label: String, action: @escaping () -> Void) -> some View {
-        Button {
-            HapticFeedback.light()
-            action()
-        } label: {
-            // Glyphe dans un cercle de dimension FIXE 34 pt : il déborderait
-            // s'il scalait (doctrine 86i). La cible tactile reste à 44.
-            Image(systemName: systemName)
-                .font(.system(size: MeeshyIconSize.sm, weight: .bold))
-                .foregroundStyle(Color.white)
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(.black.opacity(0.45)))
-                .meeshyTapTarget()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        MeeshyGlassButton(systemImage: systemName, label: label, size: .s32, tone: .deep, action: action)
     }
 
     private var counter: some View {
@@ -209,10 +201,10 @@ struct FeedPostCardCarousel: View {
             .foregroundStyle(Color.white)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)
-            .background(Capsule().fill(.black.opacity(0.5)))
+            .meeshyGlass(in: Capsule(), tone: .deep)
             .padding(MeeshySpacing.smPlus)
             .contentTransition(.numericText())
-            .animation(.spring(response: 0.3), value: index)
+            .meeshyMotion(.morph, value: index)
             .accessibilityHidden(true)
     }
 
@@ -227,7 +219,7 @@ struct FeedPostCardCarousel: View {
                           ? Color(hex: accentColor)
                           : Color(hex: accentColor).opacity(0.28))
                     .frame(width: position == index ? 18 : 6, height: 6)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: index)
+                    .meeshyMotion(.morph, value: index)
             }
         }
         .accessibilityHidden(true)
@@ -309,18 +301,7 @@ struct FeedMediaTile: View {
             // VoiceOver, et les dupliquer ferait lire deux fois le même média.
             if media.type == .video {
                 VStack(spacing: MeeshySpacing.xsPlus) {
-                    ZStack {
-                        Circle()
-                            .fill(.ultraThinMaterial)
-                            .frame(width: 36, height: 36)
-                        Circle()
-                            .fill(Color.white.opacity(0.85))
-                            .frame(width: 30, height: 30)
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.black.opacity(0.7))
-                            .offset(x: 1)
-                    }
+                    MeeshyPlayBadge()
                     if let duration = media.durationFormatted {
                         durationPill(duration)
                     }

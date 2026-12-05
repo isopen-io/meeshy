@@ -66,4 +66,22 @@ final class FeedSingleMentionGuardTests: XCTestCase {
         XCTAssertTrue(detail.contains("detailCountText(detailRepostCount"))
         XCTAssertTrue(detail.contains("detailCountText(detailBookmarkCount"))
     }
+
+    // MARK: - feed-12, feed-22 : un seul dessin, celui du kit
+
+    func test_videoTiles_drawOnePlayBadge_fromTheSDK_inTheFeedAndTheDetail() throws {
+        for path in ["Meeshy/Features/Main/Views/FeedPostCardCarousel.swift", "Meeshy/Features/Main/Views/PostDetailView+Media.swift"] {
+            let code = try source(path)
+            XCTAssertTrue(code.contains("MeeshyPlayBadge("), "\(path) : la pastille de lecture vient du SDK")
+            XCTAssertFalse(code.contains(".fill(.ultraThinMaterial)"), "\(path) : aucun disque de matière dessiné à la main")
+        }
+    }
+
+    func test_carouselArrows_areKitGlassButtons_onlyWhereTheyAct() throws {
+        let carousel = try source("Meeshy/Features/Main/Views/FeedPostCardCarousel.swift")
+        XCTAssertTrue(carousel.contains("MeeshyGlassButton(systemImage: systemName, label: label, size: .s32"))
+        XCTAssertTrue(carousel.contains("if offset > 0 {"), "pas de « précédent » sur la première page (loi 4)")
+        XCTAssertTrue(carousel.contains("if offset < media.count - 1 {"), "pas de « suivant » sur la dernière (loi 4)")
+        XCTAssertFalse(carousel.contains("Circle().fill(.black"), "plus de disque dessiné à la main")
+    }
 }
