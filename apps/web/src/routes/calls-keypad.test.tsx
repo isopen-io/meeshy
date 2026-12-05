@@ -99,7 +99,8 @@ describe('le pavé', () => {
   test('un résultat mène au profil et porte UN bouton d’appel nommé, qui ouvre le choix vocal / vidéo', () => {
     const html = renderToStaticMarkup(<KeypadResult language="fr" person={amina} onCall={noop} />);
     expect(html).toContain('href="/u/amina"');
-    expect(html).toMatch(/<button[^>]*aria-label="Appel vocal à Amina Diallo"[^>]*aria-haspopup="menu"/);
+    expect(html).toMatch(/<button[^>]*aria-label="Appeler Amina Diallo"[^>]*aria-haspopup="menu"/);
+    expect(html).not.toContain('Appel vocal à Amina Diallo');
     expect(html).not.toContain('Appel vidéo à Amina Diallo');
     expect(html.match(/<button/g)?.length).toBe(1);
     expect(html).toContain('size-11');

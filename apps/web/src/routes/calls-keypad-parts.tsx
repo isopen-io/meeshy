@@ -218,7 +218,7 @@ export const KeypadResult = memo(function KeypadResult({
       <CallDialButton
         language={language}
         media="audio"
-        label={translate(language, 'keypad.call.audio.named', { name })}
+        label={translate(language, 'keypad.call.named', { name })}
         itemAttribute="data-keypad-call"
         busy={busy}
         disabled={disabled}
