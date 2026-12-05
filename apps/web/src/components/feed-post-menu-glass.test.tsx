@@ -52,15 +52,16 @@ const disc = (tone: 'card' | 'overlay') => {
 };
 
 describe('le ⋯ posé sur un média', () => {
-  test('prend le verre des disques du lecteur, rond, sans voile peint à la main', () => {
+  test('prend le verre profond du kit, rond, sans voile peint à la main', () => {
     const span = disc('overlay');
-    expect(span?.className).toContain('glass-call');
+    expect(span?.getAttribute('data-glass-tone')).toBe('deep');
+    expect(span?.className).not.toContain('glass-call');
     expect(span?.className).toContain('rounded-full');
     expect(span?.style.backgroundColor).toBe('');
   });
 
   test('sur le fond de la carte, il reste nu', () => {
     const span = disc('card');
-    expect(span?.className).not.toContain('glass-call');
+    expect(span?.hasAttribute('data-glass-tone')).toBe(false);
   });
 });

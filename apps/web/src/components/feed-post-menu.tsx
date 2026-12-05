@@ -17,6 +17,7 @@ import { useRovingMenu } from '@/lib/view/roving-menu';
 
 import { GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 
 /**
  * LE PANNEAU, À LA DEMANDE — le fil ne paie que ce bouton (voir le
@@ -212,17 +213,21 @@ export function FeedPostMenu({
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:-outline-offset-2"
         style={{ outlineColor: overlay ? 'var(--color-on-media)' : 'var(--color-ios-brand)' }}
       >
-        <span
-          aria-hidden
-          className={overlay ? 'glass-call grid place-items-center rounded-full' : 'grid place-items-center rounded-chip'}
-          style={{
-            width: DISC_SIZE,
-            height: DISC_SIZE,
-            color: overlay ? 'var(--color-on-media)' : 'var(--color-ios-ink-3)',
-          }}
-        >
-          <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={20} />
-        </span>
+        {overlay ? (
+          <MeeshyGlass
+            as="span"
+            aria-hidden="true"
+            tone="deep"
+            className="grid place-items-center rounded-full"
+            style={{ width: DISC_SIZE, height: DISC_SIZE, color: 'var(--color-on-media)' }}
+          >
+            <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={20} />
+          </MeeshyGlass>
+        ) : (
+          <span aria-hidden className="grid place-items-center rounded-chip" style={{ width: DISC_SIZE, height: DISC_SIZE, color: 'var(--color-ios-ink-3)' }}>
+            <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={20} />
+          </span>
+        )}
       </button>
 
       {mounted || reporting || editing || viewing || removing ? (
