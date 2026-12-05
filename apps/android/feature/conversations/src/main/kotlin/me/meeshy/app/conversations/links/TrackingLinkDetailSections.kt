@@ -3,7 +3,6 @@ package me.meeshy.app.conversations.links
 import android.graphics.Bitmap
 import android.text.format.DateUtils
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +40,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.theme.MeeshyMotionToken
+import me.meeshy.ui.theme.MeeshyMotion
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import me.meeshy.sdk.model.ShareLinkDateFormat
 import me.meeshy.sdk.model.TrackingLink
 import me.meeshy.sdk.model.TrackingLinkClick
@@ -161,15 +167,20 @@ internal fun BreakdownCard(titleRes: Int, rows: List<BreakdownRow>, accent: Colo
                 modifier = Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.sm),
             )
         } else {
-            rows.forEach { row -> BreakdownBar(row, accent, if (showFlag) countryFlag(row.label) else "") }
+            rows.forEachIndexed { index, row -> BreakdownBar(row, accent, if (showFlag) countryFlag(row.label) else "", index) }
         }
     }
 }
 
 @Composable
-private fun BreakdownBar(row: BreakdownRow, color: Color, flag: String) {
+private fun BreakdownBar(row: BreakdownRow, color: Color, flag: String, index: Int) {
     val reduce = LocalReduceMotion.current
-    val fraction by animateFloatAsState(row.fraction, tween(if (reduce) 0 else 600), label = "breakdownBar")
+    var target by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(row.fraction, reduce) {
+        if (!reduce) delay(MeeshyMotion.delayMillis(index).toLong())
+        target = row.fraction
+    }
+    val fraction by animateFloatAsState(target, MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce), label = "breakdownBar")
     Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = if (flag.isEmpty()) row.label else "$flag ${row.label}",

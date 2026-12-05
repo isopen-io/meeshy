@@ -36,6 +36,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -83,10 +87,11 @@ internal fun CreateTrackingLinkSheet(sheet: TrackingCreateSheet, accent: Color, 
                 placeholder = stringResource(R.string.links_tracking_create_field_name_placeholder),
             )
             UtmToggle(expanded = showUtm, onToggle = { showUtm = !showUtm })
+            val reduce = LocalReduceMotion.current
             AnimatedVisibility(
                 visible = showUtm,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
                     LinkField(
