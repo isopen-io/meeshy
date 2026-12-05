@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { StoryActionRail } from '@/components/story-action-rail';
 import { ViewerExitButton } from '@/components/viewer-chrome';
@@ -486,18 +487,17 @@ describe('la légende tronquée se déplie au tap, comme iOS', () => {
   const restores: (() => void)[] = [];
   afterEach(() => restores.splice(0).forEach((restore) => restore()));
 
+  /* Le pas-de-deux du descripteur est écrit UNE fois (#21658) : il pose aussi le
+     MUTATEUR par défaut, sans quoi `scrollHeight` reste un accesseur nu et toute
+     affectation LÈVE dans les fichiers suivants du même processus `bun test`. */
   const overflowing = (scrollHeight: number, clientHeight: number): void => {
     const proto = window.HTMLElement.prototype;
-    const scroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
-    const client = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
-    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get: () => scrollHeight });
-    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => clientHeight });
-    restores.push(() => {
-      if (scroll === undefined) Reflect.deleteProperty(proto, 'scrollHeight');
-      else Object.defineProperty(proto, 'scrollHeight', scroll);
-      if (client === undefined) Reflect.deleteProperty(proto, 'clientHeight');
-      else Object.defineProperty(proto, 'clientHeight', client);
-    });
+    restores.push(
+      patchPrototypes([
+        [proto, 'scrollHeight', { get: () => scrollHeight }],
+        [proto, 'clientHeight', { get: () => clientHeight }],
+      ]),
+    );
   };
 
   const bar = (props: { readonly expanded: boolean; readonly onChange: (expanded: boolean) => void }) => (

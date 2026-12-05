@@ -90,7 +90,7 @@ export function ProfileTabs<T extends ProfileTabId>({
             data-profile-tab={tab}
             onClick={() => onChange(tab)}
             onKeyDown={onKeyDown}
-            className="relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 pt-2.5 pb-3 text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2"
+            className="btn-press-fade relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 pt-2.5 pb-3 text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2"
             style={{
               color: selected ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-2)',
               fontWeight: selected ? 700 : 600,

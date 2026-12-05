@@ -41,6 +41,14 @@ describe('« Pour aller plus loin » : les cercles à gagner, jamais un outil fe
     expect(root.textContent).not.toMatch(/\d+ ?%/u);
   });
 
+  test('son titre est l’en-tête de section du kit, comme « Notre cercle » et « Sa fiche » (#21806)', () => {
+    const root = mount(<ProfileNextCircles language="fr" steps={nextCirclesOf(viewOf('FRIEND')) ?? []} name="Léo" />);
+    const section = root.querySelector('[data-profile-next-circles]');
+    const title = text(section?.querySelector('[data-kit-section-title]'));
+    expect(title).toBe('Pour aller plus loin');
+    expect(section?.getAttribute('aria-label')).toBe(title);
+  });
+
   test('depuis Public, devenir Amis passe par une demande à la personne nommée', () => {
     const root = mount(<ProfileNextCircles language="fr" steps={nextCirclesOf(viewOf('PUBLIC')) ?? []} name="Léo" />);
     expect(text(root.querySelector('[data-next-circle="FRIEND"]'))).toContain('Envoie une demande d’ami à Léo');

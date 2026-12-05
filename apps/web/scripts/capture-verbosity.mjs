@@ -45,6 +45,7 @@ mkdirSync(OUTPUT, { recursive: true });
 const countVisibleWords = (screenHeight) => {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
+  const figures = new Set();
   let total = 0;
   let firstScreen = 0;
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -56,6 +57,15 @@ const countVisibleWords = (screenHeight) => {
     const style = getComputedStyle(element);
     if (box.width < 2 || box.height < 2 || style.visibility === 'hidden' || style.opacity === '0') continue;
     if (!element.checkVisibility()) continue;
+    const figure = element.closest('[data-kit-figure-value]');
+    if (figure !== null) {
+      if (figures.has(figure)) continue;
+      figures.add(figure);
+      total += 1;
+      const whole = figure.getBoundingClientRect();
+      if (whole.top < screenHeight && whole.bottom > 0) firstScreen += 1;
+      continue;
+    }
     total += text.split(/\s+/).length;
     if (box.top >= screenHeight || box.bottom <= 0) continue;
     for (const word of node.textContent.matchAll(/\S+/g)) {

@@ -568,8 +568,12 @@ emit({
  * publication, d'un reel et d'une story (directive porteur du 2026-12-02) --
  * il ouvre la vue d'envoi de Meeshy, qui porte ensuite « Partager » hors
  * Meeshy. `share-network` reste pour le COMPTE des partages.
+ *
+ * `chart-bar` et `eye` (#21765) : les impressions et les vues qu'une carte
+ * montre a son AUTEUR seul, sur sa ligne de metadonnees, miroir
+ * `FeedPostCard+Header.swift` (`chart.bar` et `eye`).
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye'];
 
 emit({
   ids: FEED,
@@ -721,6 +725,20 @@ const SETTINGS = [
   /* LES MESSAGES FAVORIS (#7286) — la PREMIERE rangee « Outils », miroir du
      `star.fill` d'iOS (`SettingsView.swift`, teinte `warning`). */
   'star-fill',
+  /* L'ANALYTIQUE (#21807) — la section « Données » de la Confidentialite,
+     miroir du `chart.bar.fill` d'iOS (`PrivacySettingsView.swift`). */
+  'chart-bar',
+  /* LES RECEPTIONS PAR TYPE (#21807) — Conversations, Contacts et groupes,
+     Fil social, miroirs des symboles de `NotificationSettingsView.swift`. */
+  'chats',
+  'arrow-bend-up-left',
+  'at',
+  'battery-low',
+  'device-mobile-slash',
+  'sign-in',
+  'heart',
+  'arrows-clockwise',
+  'thumbs-up',
 ];
 
 emit({

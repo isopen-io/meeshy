@@ -692,22 +692,18 @@ describe('ReelPage et son cadre — le chrome commun des visionneuses (#8879)', 
     />
   );
 
-  test('la capsule « Répondre… » ouvre la feuille de commentaires de CE réel — le même rappel que le bouton « Commenter »', () => {
+  test('le rail ouvre la feuille de commentaires de CE réel, et aucune capsule de réponse ne le double (iOS n’en a pas)', () => {
     const calls: string[] = [];
     const view = mountNode(reelPage({ onComment: (postId) => calls.push(postId) }));
-    const capsule = view.container.querySelector<HTMLButtonElement>('[data-viewer-reply]');
-    expect(capsule?.textContent).toContain('Écrire un commentaire');
-    act(() => {
-      capsule?.click();
-    });
+    expect(view.container.querySelector('[data-viewer-reply]')).toBeNull();
     act(() => {
       view.container.querySelector<HTMLButtonElement>('[data-reel-gesture="comment"]')?.click();
     });
-    expect(calls).toEqual([REEL_SUNSET_EN.id, REEL_SUNSET_EN.id]);
+    expect(calls).toEqual([REEL_SUNSET_EN.id]);
     view.unmount();
   });
 
-  test('loi 4 — un visiteur qui ne peut pas écrire n’a NI capsule NI bouton « Commenter »', () => {
+  test('loi 4 — un visiteur qui ne peut pas écrire n’a pas de bouton « Commenter »', () => {
     const view = mountNode(reelPage());
     expect(view.container.querySelector('[data-viewer-reply]')).toBeNull();
     expect(view.container.querySelector('[data-reel-gesture="comment"]')).toBeNull();

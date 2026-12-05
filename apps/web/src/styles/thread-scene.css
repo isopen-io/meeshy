@@ -421,7 +421,7 @@ button.focus-stamp::after {
 .thread-day-pill {
   top: var(--day-pill-top);
   opacity: 0;
-  transition: opacity var(--day-pill-fade-ms, 180ms) ease-in-out;
+  transition: opacity var(--day-pill-fade-ms, 360ms) ease-in-out;
 }
 [data-day-pill='revealed'] .thread-day-pill {
   opacity: 1;

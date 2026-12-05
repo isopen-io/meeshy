@@ -1,37 +1,42 @@
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
-import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK } from '@/components/grouped-section';
+import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { InfoNoted } from '@/components/info-hint';
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { translate } from '@/lib/i18n-catalog';
-import { translateCircleNotify } from '@/lib/i18n-circle-notify-catalog';
+import { translateCircleNotify, type CircleNotifyCatalogKey } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { DevicePushRow } from '@/lib/push/use-device-push';
 import { E2EE_DEVICES_PANEL, PANEL_PARAM } from '@/lib/settings/panels';
 import { Link } from '@/routes/route-table';
 import type { EmailToggle } from '@/routes/settings-email-toggle';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
-import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
+import { Chevron, IconOf, ROW_LINK, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
-import { impact } from '@/lib/view/haptics';
+import { impact, success } from '@/lib/view/haptics';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 export type PreferencesView =
   | { readonly kind: 'ready'; readonly preferences: AppPreferences }
   | { readonly kind: 'loading' }
   | { readonly kind: 'error' };
 
-/** `allowAnalytics` est LU (#10502), jamais basculé d'ici : le web n'a pas d'interrupteur « Analytique ». */
-export type BooleanPreference = Exclude<keyof AppPreferences, 'theme' | 'allowAnalytics'>;
+export type BooleanPreference = Exclude<keyof AppPreferences, 'theme'>;
 
-type ToggleSpec = {
+type ToggleSpec = ({ readonly label: SettingsKey } | { readonly circleLabel: CircleNotifyCatalogKey }) & {
   readonly key: BooleanPreference;
-  readonly label: SettingsKey;
   readonly caption?: SettingsKey;
   readonly note?: RowNoteKeys;
+  readonly circleNote?: { readonly question: CircleNotifyCatalogKey; readonly text: CircleNotifyCatalogKey };
   readonly icon: IconSpec;
   readonly tint: string;
 };
 
+
+const labelOf = (language: InterfaceLanguage, spec: ToggleSpec): string =>
+  'circleLabel' in spec ? translateCircleNotify(language, spec.circleLabel) : translate(language, spec.label);
 
 function ToggleRow({
   language,
@@ -50,8 +55,11 @@ function ToggleRow({
 }) {
   const captionId = useId();
   const noteId = useId();
-  const label = name ?? translate(language, spec.label);
-  const note = rowNote(language, spec.note);
+  const label = name ?? labelOf(language, spec);
+  const note =
+    spec.circleNote === undefined
+      ? rowNote(language, spec.note)
+      : { label: translateCircleNotify(language, spec.circleNote.question), text: translateCircleNotify(language, spec.circleNote.text), glyph: SETTINGS_GLYPHS.info };
   const describedBy = [spec.caption === undefined ? undefined : captionId, note === undefined ? undefined : noteId].filter((id) => id !== undefined).join(' ');
   return (
     <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
@@ -118,7 +126,7 @@ function Toggles({
         const name = names[spec.key];
         return (
           <Fragment key={spec.key}>
-            <ToggleRow language={language} spec={spec} {...(name === undefined ? {} : { name })} checked={view.preferences[spec.key]} disabled={disabled} onToggle={onToggle} />
+            <ToggleRow language={language} spec={spec} {...(name === undefined ? {} : { name })} checked={view.preferences[spec.key] ?? false} disabled={disabled} onToggle={onToggle} />
             {after[spec.key] ?? null}
           </Fragment>
         );
@@ -140,6 +148,7 @@ const PRIVACY_TOGGLES = [
     key: 'notifyContactsOnReturn',
     label: 'settings.privacy.notify_contacts_on_return',
     caption: 'settings.privacy.notify_contacts_on_return.info',
+    circleNote: { question: 'settings.privacy.notify_contacts_on_return.question', text: 'settings.privacy.notify_contacts_on_return.more' },
     icon: { set: 'socle', name: 'users' },
     tint: 'var(--color-success)',
   },
@@ -171,21 +180,77 @@ const PRIVACY_CALL_TOGGLES = [
   },
 ] as const satisfies readonly ToggleSpec[];
 
+const PRIVACY_DATA_TOGGLES = [
+  {
+    key: 'allowAnalytics',
+    circleLabel: 'settings.privacy.analytics',
+    circleNote: { question: 'settings.privacy.analytics.question', text: 'settings.privacy.analytics.info' },
+    icon: { set: 'ecran', name: 'chartBar' },
+    tint: 'var(--ios-indigo-400)',
+  },
+] as const satisfies readonly ToggleSpec[];
+
 const NOTIFICATION_GENERAL_TOGGLES = [
   { key: 'pushEnabled', label: 'settings.notifications.title', icon: { set: 'ecran', name: 'bellRinging' }, tint: 'var(--color-error)' },
   { key: 'soundEnabled', label: 'settings.notif.sounds', icon: { set: 'ecran', name: 'speakerHigh' }, tint: 'var(--ios-indigo-300)' },
 ] as const satisfies readonly ToggleSpec[];
 
 const NOTIFICATION_MESSAGE_TOGGLES = [
-  { key: 'bringEnabled', label: 'settings.notif.bring', caption: 'settings.notif.bring.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-error)' },
+  { key: 'newMessageEnabled', circleLabel: 'settings.notif.new_message', icon: { set: 'ecran', name: 'chatText' }, tint: 'var(--color-ios-brand)' },
+  { key: 'missedCallEnabled', circleLabel: 'settings.notif.missed_call', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-error)' },
+  {
+    key: 'bringEnabled',
+    label: 'settings.notif.bring',
+    caption: 'settings.notif.bring.info',
+    circleNote: { question: 'settings.notif.bring.question', text: 'settings.notif.bring.more' },
+    icon: { set: 'socle', name: 'phone' },
+    tint: 'var(--color-error)',
+  },
   { key: 'voicemailEnabled', label: 'settings.notif.voicemail', caption: 'settings.notif.voicemail.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
-  { key: 'togetherEnabled', label: 'settings.notif.together', caption: 'settings.notif.together.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-ios-brand)' },
-  { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
+  {
+    key: 'togetherEnabled',
+    label: 'settings.notif.together',
+    caption: 'settings.notif.together.info',
+    circleNote: { question: 'settings.notif.together.question', text: 'settings.notif.together.more' },
+    icon: { set: 'socle', name: 'users' },
+    tint: 'var(--color-ios-brand)',
+  },
+  {
+    key: 'talkieEnabled',
+    label: 'settings.notif.talkie',
+    caption: 'settings.notif.talkie.info',
+    circleNote: { question: 'settings.notif.talkie.question', text: 'settings.notif.talkie.more' },
+    icon: { set: 'socle', name: 'microphone' },
+    tint: 'var(--color-ios-brand)',
+  },
+] as const satisfies readonly ToggleSpec[];
+
+const NOTIFICATION_CONVERSATION_TOGGLES = [
+  { key: 'conversationEnabled', circleLabel: 'settings.notif.conversation', icon: { set: 'ecran', name: 'chats' }, tint: 'var(--ios-indigo-300)' },
+  { key: 'replyEnabled', circleLabel: 'settings.notif.reply', icon: { set: 'ecran', name: 'arrowBendUpLeft' }, tint: 'var(--color-ios-brand)' },
+  { key: 'mentionEnabled', circleLabel: 'settings.notif.mention', icon: { set: 'ecran', name: 'at' }, tint: 'var(--color-warning)' },
+  { key: 'reactionEnabled', circleLabel: 'settings.notif.reaction', icon: { set: 'socle', name: 'smiley' }, tint: 'var(--color-error)' },
 ] as const satisfies readonly ToggleSpec[];
 
 const NOTIFICATION_CONTACT_TOGGLES = [
+  { key: 'contactRequestEnabled', circleLabel: 'settings.notif.contact_request', icon: { set: 'socle', name: 'userPlus' }, tint: 'var(--color-ios-brand)' },
   { key: 'contactActivityEnabled', label: 'settings.notif.contact_activity', caption: 'settings.notif.contact_activity.info', icon: { set: 'ecran', name: 'handPalm' }, tint: 'var(--color-ios-brand)' },
   { key: 'bloodProximityEnabled', label: 'settings.notif.blood_proximity', caption: 'settings.notif.blood_proximity.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-error)' },
+  { key: 'deviceBatteryEnabled', circleLabel: 'settings.notif.device_battery', icon: { set: 'ecran', name: 'batteryLow' }, tint: 'var(--color-success)' },
+  { key: 'deviceUnreachableEnabled', circleLabel: 'settings.notif.device_unreachable', icon: { set: 'ecran', name: 'deviceMobileSlash' }, tint: 'var(--color-success)' },
+  { key: 'groupInviteEnabled', circleLabel: 'settings.notif.group_invite', icon: { set: 'socle', name: 'users' }, tint: 'var(--ios-indigo-400)' },
+  { key: 'memberJoinedEnabled', circleLabel: 'settings.notif.member_joined', icon: { set: 'ecran', name: 'signIn' }, tint: 'var(--color-success)' },
+  { key: 'memberLeftEnabled', circleLabel: 'settings.notif.member_left', icon: { set: 'ecran', name: 'signOut' }, tint: 'var(--color-error)' },
+] as const satisfies readonly ToggleSpec[];
+
+const NOTIFICATION_FEED_TOGGLES = [
+  { key: 'postLikeEnabled', circleLabel: 'settings.notif.post_like', icon: { set: 'ecran', name: 'heart' }, tint: 'var(--color-error)' },
+  { key: 'postCommentEnabled', circleLabel: 'settings.notif.post_comment', icon: { set: 'ecran', name: 'chatText' }, tint: 'var(--color-ios-brand)' },
+  { key: 'postRepostEnabled', circleLabel: 'settings.notif.post_repost', icon: { set: 'ecran', name: 'arrowsClockwise' }, tint: 'var(--ios-indigo-400)' },
+  { key: 'storyReactionEnabled', circleLabel: 'settings.notif.story_reaction', icon: { set: 'ecran', name: 'sparkle' }, tint: 'var(--color-warning)' },
+  { key: 'commentReplyEnabled', circleLabel: 'settings.notif.comment_reply', icon: { set: 'ecran', name: 'arrowBendUpLeft' }, tint: 'var(--ios-indigo-500)' },
+  { key: 'commentLikeEnabled', circleLabel: 'settings.notif.comment_like', icon: { set: 'ecran', name: 'thumbsUp' }, tint: 'var(--color-error)' },
+  { key: 'friendContentEnabled', circleLabel: 'settings.notif.friend_content', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-success)' },
 ] as const satisfies readonly ToggleSpec[];
 
 type PreferenceSectionProps = {
@@ -205,8 +270,7 @@ function E2eeDevicesLink({ language }: { readonly language: InterfaceLanguage })
       search={{ [PANEL_PARAM]: E2EE_DEVICES_PANEL }}
       data-settings-privacy-e2ee-devices
       onPointerDown={() => void loadE2eeDevicesPanel()}
-      className={ROW_CLASS}
-      style={ROW_STYLE}
+      {...ROW_LINK}
     >
       <RowIcon>
         <Glyph name="lock" size={15} />
@@ -234,17 +298,45 @@ export function PrivacySection({ language, view, disabled, onToggle, onRetry }: 
         </GroupedSection>
       )}
       <GroupedSection id="settings-privacy-encryption" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.encryption'))} icon={SECTION_ICON({ set: 'ecran', name: 'shieldCheck' })}>
+        <InfoNoted
+          note={{ label: translateCircleNotify(language, 'settings.privacy.encryption.question'), text: translateCircleNotify(language, 'settings.privacy.encryption.note'), glyph: SETTINGS_GLYPHS.info }}
+          className="px-3.5 pt-2.5"
+        >
+          <p data-settings-privacy-encryption-summary className="text-caption" style={{ color: SECTION_INK_2 }}>
+            {translateCircleNotify(language, 'settings.privacy.encryption.summary')}
+          </p>
+        </InfoNoted>
         <E2eeDevicesLink language={language} />
       </GroupedSection>
+      {view.kind === 'error' ? null : (
+        <GroupedSection id="settings-privacy-data" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.data'))} icon={SECTION_ICON({ set: 'ecran', name: 'chartBar' })}>
+          <Toggles {...toggles} specs={PRIVACY_DATA_TOGGLES} />
+        </GroupedSection>
+      )}
     </>
   );
 }
 
-function DevicePushRowView({ language, device }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow }) {
+function DevicePushPresence({ language, device }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow | null }) {
+  const pending = device !== null && device.permission !== 'granted' ? device : null;
+  const presence = useLayerPresence(pending);
+  const asked = useRef(pending !== null);
+  useEffect(() => {
+    if (pending !== null) asked.current = true;
+    else if (asked.current && device?.permission === 'granted') {
+      asked.current = false;
+      success();
+    }
+  }, [pending, device?.permission]);
+  if (presence.value === null) return null;
+  return <DevicePushRowView language={language} device={presence.value} leaving={presence.leaving} />;
+}
+
+function DevicePushRowView({ language, device, leaving }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow; readonly leaving: boolean }) {
   const denied = device.permission === 'denied';
   const label = translate(language, denied ? 'settings.notif.device.blocked' : 'settings.notif.device.prompt');
   return (
-    <div data-device-push={device.permission} className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
+    <div data-device-push={device.permission} className="flex items-center gap-3 px-3.5 py-2.5" {...layerMotion(leaving, { minHeight: 52 })}>
       <RowIcon tint={denied ? 'var(--color-error)' : 'var(--color-ios-brand)'}>
         <IconOf icon={{ set: 'ecran', name: 'bellRinging' }} size={15} />
       </RowIcon>
@@ -252,8 +344,11 @@ function DevicePushRowView({ language, device }: { readonly language: InterfaceL
       <button
         type="button"
         data-device-push-action
-        onClick={denied ? device.openSettings : device.enable}
-        className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+        onClick={() => {
+          impact('light');
+          (denied ? device.openSettings : device.enable)();
+        }}
+        className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
         style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
       >
         {translate(language, denied ? 'settings.notif.device.open_settings' : 'settings.notif.device.enable')}
@@ -292,7 +387,7 @@ export function NotificationsSection({
         title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.general'))}
         icon={SECTION_ICON({ set: 'socle', name: 'bell' })}
       >
-        {device !== null && device.permission !== 'granted' ? <DevicePushRowView language={language} device={device} /> : null}
+        <DevicePushPresence language={language} device={device} />
         <Toggles
           {...toggles}
           specs={NOTIFICATION_GENERAL_TOGGLES}
@@ -305,8 +400,14 @@ export function NotificationsSection({
           <GroupedSection id="settings-notifications-messages" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.messages'))} icon={SECTION_ICON({ set: 'socle', name: 'phone' })}>
             <Toggles {...toggles} specs={NOTIFICATION_MESSAGE_TOGGLES} />
           </GroupedSection>
+          <GroupedSection id="settings-notifications-conversations" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.conversations'))} icon={SECTION_ICON({ set: 'ecran', name: 'chats' })}>
+            <Toggles {...toggles} specs={NOTIFICATION_CONVERSATION_TOGGLES} />
+          </GroupedSection>
           <GroupedSection id="settings-notifications-contacts" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.contacts_groups'))} icon={SECTION_ICON({ set: 'socle', name: 'users' })}>
             <Toggles {...toggles} specs={NOTIFICATION_CONTACT_TOGGLES} />
+          </GroupedSection>
+          <GroupedSection id="settings-notifications-feed" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.feed'))} icon={SECTION_ICON({ set: 'ecran', name: 'heart' })}>
+            <Toggles {...toggles} specs={NOTIFICATION_FEED_TOGGLES} />
           </GroupedSection>
         </>
       )}

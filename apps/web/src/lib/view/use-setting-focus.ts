@@ -15,9 +15,15 @@ function settingTarget(key: string): SettingFocusTarget | null {
   };
 }
 
-function forgetRequest(): void {
+export function requestSettingFocus(key: string): void {
   const url = new URL(window.location.href);
-  url.searchParams.delete(SETTING_FOCUS_PARAM);
+  url.searchParams.set(SETTING_FOCUS_PARAM, key);
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
+export function forgetRequest(param: string = SETTING_FOCUS_PARAM): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(param);
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 

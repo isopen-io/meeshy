@@ -78,7 +78,7 @@ const railImage = async (host: HTMLElement, rowId: string) => {
   await settle();
 };
 
-const notice = (host: HTMLElement) => host.querySelector('[data-comment-thread-notice]')?.textContent ?? '';
+const notice = (host: HTMLElement) => host.querySelector('[data-comments-announce]')?.textContent ?? '';
 
 describe('le fil exécute le menu « … » et en annonce l’issue', () => {
   test('« Copier » écrit le texte affiché dans le presse-papiers, et le dit', async () => {
@@ -110,7 +110,7 @@ describe('le fil exécute le menu « … » et en annonce l’issue', () => {
     const host = await mountThread('post-text-rank2');
     const entriesOf = async (rowId: string) => {
       await act(async () => host.querySelector<HTMLButtonElement>(`[data-comment-row="${rowId}"] [data-comment-gesture="more"]`)?.click());
-      const found = [...document.querySelectorAll('[data-comment-menu] [role="menuitem"]')].map((element) => element.getAttribute('data-comment-gesture'));
+      const found = [...document.querySelectorAll('[data-comment-menu]:not([data-leaving]) [role="menuitem"]')].map((element) => element.getAttribute('data-comment-gesture'));
       await act(async () => host.querySelector<HTMLButtonElement>(`[data-comment-row="${rowId}"] [data-comment-gesture="more"]`)?.click());
       return found;
     };
@@ -207,5 +207,77 @@ describe('le commentaire de la STORY que le lecteur joue compose sa carte, son v
     await openImager(host);
     expect(document.querySelector('[data-export-compose-mode="postAndComment"]')).toBeNull();
     expect(document.querySelector('[data-export-compose-withheld]')).not.toBeNull();
+  });
+});
+
+describe('le menu ⋯ d’un commentaire entre et sort en mouvement', () => {
+  test('ouvert, il porte le mouvement des calques ; refermé, il sort avant de quitter le document', async () => {
+    const host = await mountThread('st-amie-2');
+    const more = () => host.querySelector<HTMLButtonElement>('[data-comment-row="cm-st-2"] [data-comment-gesture="more"]');
+    await act(async () => more()?.click());
+    expect(document.querySelector('[data-comment-menu]')?.hasAttribute('data-layer-motion')).toBe(true);
+    await act(async () => more()?.click());
+    expect(more()?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-comment-menu]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(document.querySelector('[data-comment-menu]')).toBeNull();
+  });
+});
+
+describe('l’issue du menu ⋯ se VOIT, et chaque geste se redit', () => {
+  test('« Texte copié » s’affiche en pastille, pas seulement pour le lecteur d’écran', async () => {
+    const previous = navigatorWithClipboard.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } });
+    try {
+      const host = await mountThread('st-amie-2');
+      await pick(host, 'cm-st-2', 'copy');
+      const region = host.querySelector<HTMLElement>('[data-comments-announce]');
+      expect(region?.textContent).toBe('Texte copié');
+      expect(region?.className).not.toContain('sr-only');
+      expect(region?.getAttribute('data-announce-tone')).toBe('neutral');
+      expect(region?.closest('section')?.className).toContain('relative');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: previous });
+    }
+  });
+
+  test('un échec de copie se dit dans le ton d’erreur', async () => {
+    const previous = navigatorWithClipboard.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('refus')) } });
+    const execCommand = document.execCommand;
+    document.execCommand = () => false;
+    try {
+      const host = await mountThread('st-amie-2');
+      await pick(host, 'cm-st-2', 'copy');
+      const region = host.querySelector<HTMLElement>('[data-comments-announce]');
+      expect(region?.textContent).toBe('Impossible de copier le texte');
+      expect(region?.getAttribute('data-announce-tone')).toBe('error');
+    } finally {
+      document.execCommand = execCommand;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: previous });
+    }
+  });
+
+  test('l’annonce s’efface d’elle-même, et un second Copier la redit', async () => {
+    const previous = navigatorWithClipboard.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } });
+    try {
+      const host = await mountThread('st-amie-2');
+      await pick(host, 'cm-st-2', 'copy');
+      expect(notice(host)).toBe('Texte copié');
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+      expect(notice(host)).toBe('');
+      await pick(host, 'cm-st-2', 'copy');
+      expect(notice(host)).toBe('Texte copié');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: previous });
+    }
   });
 });

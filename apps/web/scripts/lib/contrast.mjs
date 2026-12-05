@@ -50,7 +50,10 @@ export const contrastOf = (page, selector) =>
     };
     const backdropOf = (el) => {
       const layers = [];
-      for (let node = el; node; node = node.parentElement) {
+      const pill = el.closest('.kit-seg[data-placed] .kit-seg__face[data-shown]')?.closest('.kit-seg')?.querySelector(':scope > .kit-seg__pill');
+      const pillBg = pill ? parse(getComputedStyle(pill).backgroundColor) : null;
+      if (pillBg && pillBg.a > 0) layers.push(pillBg);
+      for (let node = pillBg && pillBg.a === 1 ? null : el; node; node = node.parentElement) {
         const bg = parse(getComputedStyle(node).backgroundColor);
         if (bg && bg.a > 0) layers.push(bg);
         if (bg && bg.a === 1) break;

@@ -167,7 +167,6 @@ const de = {
   'feed.post.original.open': 'Ursprünglicher Beitrag von {author}',
   /* LES PUBLICATIONS ENREGISTRÉES (#7286) — l'écran `/me/bookmarks` et sa rangée de Réglages › Outils. */
   'bookmarks.title': 'Gespeichert',
-  'bookmarks.back': 'Zurück zu den Einstellungen',
   'bookmarks.loading': 'Gespeicherte Beiträge werden geladen',
   'bookmarks.empty.title': 'Noch keine gespeicherten Beiträge',
   'bookmarks.empty.subtitle': 'Tippe auf das Lesezeichen unter einem Beitrag, um ihn hier zu behalten und jederzeit wieder zu lesen.',

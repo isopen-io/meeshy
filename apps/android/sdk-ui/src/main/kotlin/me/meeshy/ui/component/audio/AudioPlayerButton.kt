@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.media.AudioAvailability
 import me.meeshy.sdk.model.waveform.AudioByteLabels
 import me.meeshy.sdk.model.waveform.AudioProgressRing
@@ -41,8 +43,9 @@ import me.meeshy.ui.theme.boundedScale
 /**
  * Bouton rond du lecteur vocal (40 dp, 36 en compact) : verre du kit teinté par l'accent de la conversation, pause/play
  * échangés par le rebond Meeshy, spinner pendant le chargement, flèche si le fichier est à télécharger. L'avancement
- * l'entoure en anneau ([AudioProgressRing]) : il part de midi, et son pourcentage, posé à midi, ouvre le plein écran
- * quand [onFullscreen] est fourni. Pendant un téléchargement, seul l'arc de téléchargement occupe le bouton.
+ * l'entoure en anneau ([AudioProgressRing]) : il part de midi, et son pourcentage, écrit en petit SOUS l'anneau (iOS
+ * `AudioPlayerPlayControl`, #21749), ouvre le plein écran quand [onFullscreen] est fourni. Prêt ou à télécharger, l'anneau
+ * dit la lecture ; pendant un téléchargement, seul l'arc de téléchargement occupe le bouton.
  */
 @Composable
 public fun AudioPlayerButton(
@@ -75,8 +78,10 @@ public fun AudioPlayerButton(
             accent = accent,
             ink = if (isDark) Color.White else Color.Black,
             isLive = isLive,
-            showsProgress = availability == AudioAvailability.Ready,
+            showsProgress = AudioProgressRing.showsPlaybackRing(availability),
             onFullscreen = onFullscreen,
+            percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.PLAYER),
+            labelFraction = { AudioProgressRing.shownFraction(availability, progressFraction) },
         ) {
             MeeshyGlassButton(
                 label = label,
@@ -97,6 +102,18 @@ public fun AudioPlayerButton(
             }
         }
         AudioAvailabilityCaption(availability, fileSizeBytes, isDark)
+    }
+}
+
+/**
+ * La géométrie du bouton cerclé dans la rangée du lecteur : le centre du disque, mesuré depuis le haut de la commande.
+ * Le pourcentage écrit dessous allonge la rangée vers le bas seulement ; le disque reste centré sur l'onde (iOS
+ * `AudioPlayerPlayControl.alignmentGuide`).
+ */
+internal object AudioPlayerButtonGeometry {
+    fun discCenterDp(isCompact: Boolean): Float {
+        val size = if (isCompact) MeeshyGlassButtonSize.S36 else MeeshyGlassButtonSize.S40
+        return AudioProgressRing.diameterDp(size.diameterDp) / 2f
     }
 }
 

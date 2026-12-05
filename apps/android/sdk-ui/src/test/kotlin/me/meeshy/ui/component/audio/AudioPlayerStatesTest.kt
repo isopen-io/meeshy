@@ -31,10 +31,10 @@ class AudioPlayerStatesTest {
     }
 
     @Test
-    fun `pret montre les timecodes ecoule et duree`() {
+    fun `pret montre un compteur unique qui decompte le temps restant`() {
         show(AudioPlayerState(durationSeconds = 65.0, restingFraction = 0.5))
         compose.onNodeWithText("0:32").assertIsDisplayed()
-        compose.onNodeWithText("1:05").assertIsDisplayed()
+        compose.onNodeWithText("1:05").assertDoesNotExist()
     }
 
     @Test

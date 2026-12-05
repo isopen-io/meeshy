@@ -99,3 +99,28 @@ describe('CommentRow — « Retirer » (#11150)', () => {
     expect(journal).toEqual(['remove:c-r:Insulte répétée:c-root']);
   });
 });
+
+describe('CommentRow — la rangée de gestes', () => {
+  test('Imager et ⋯ se posent au bout, après un espaceur, comme après le Spacer() d’iOS', async () => {
+    const host = await mount(gestures([]));
+    const row = host.querySelector('[data-comment-gesture="like"]')?.parentElement;
+    const children = [...(row?.children ?? [])];
+    const spacer = children.findIndex((child) => child.classList.contains('flex-1'));
+    const more = children.findIndex((child) => child.querySelector('[data-comment-gesture="more"]') !== null || child.getAttribute('data-comment-gesture') === 'more');
+    expect(spacer).toBeGreaterThan(0);
+    expect(more).toBeGreaterThan(spacer);
+  });
+
+  test('aimer fait rebondir le cœur, jamais au premier rendu', async () => {
+    const host = await mount(gestures([]));
+    expect(host.querySelector('[data-comment-gesture="like"] .kit-toggle-pop')).toBeNull();
+    await act(async () =>
+      root?.render(
+        <ul>
+          <CommentRow comment={{ ...reply, isLikedByMe: true, likeCount: 1 }} language="fr" preferredLanguages={['fr']} locale="fr-FR" now={new Date('2026-09-19T12:00:00.000Z')} gestures={gestures([])} />
+        </ul>,
+      ),
+    );
+    expect(host.querySelector('[data-comment-gesture="like"] .kit-toggle-pop')).not.toBeNull();
+  });
+});
