@@ -38,9 +38,9 @@ public struct FullscreenChromeDisc: View {
             .overlay(alignment: .topTrailing) { badge }
             .frame(width: FullscreenChromeMetrics.discDiameter,
                    height: FullscreenChromeMetrics.discDiameter)
-            .adaptiveGlass(in: Circle(),
-                           tint: tone == .onMedia ? MeeshyColors.mediaChromeFill : nil,
-                           interactive: true)
+            .meeshyGlass(in: Circle(),
+                         tint: tone == .onMedia ? MeeshyColors.mediaChromeFill : nil,
+                         isInteractive: true)
             .frame(width: FullscreenChromeMetrics.tapTarget,
                    height: FullscreenChromeMetrics.tapTarget)
             .contentShape(Rectangle())
