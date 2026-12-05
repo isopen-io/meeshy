@@ -41,14 +41,11 @@ class ShareLinkGuestScopeTest {
             MeeshyTheme {
                 ShareLinkEditForm(
                     draft = ShareLinkEditDraft.from(link),
-                    isActive = true,
                     canSave = false,
                     isSaving = false,
                     nowMillis = 0L,
                     onDraftChange = {},
                     onSave = {},
-                    onToggleActive = {},
-                    onDelete = {},
                 )
             }
         }

@@ -35,18 +35,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -60,13 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import me.meeshy.app.conversations.links.LinkCopyGlyph
 import me.meeshy.feature.conversations.R
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
+import me.meeshy.ui.component.kit.MeeshyAnchoredSheetHeight
+import me.meeshy.ui.component.kit.MeeshyAnchoredSheetHost
 import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonPair
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonSize
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
@@ -84,7 +82,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * La fiche d'un lien de conversation, détails ET édition (#7797) — miroir de `ShareLinkDetailView`
  * (iOS). De haut en bas : la carte du lien (dégradé de la marque, adresse `meeshy.me/chat/<linkId>`),
- * sa configuration en lecture, puis le formulaire qui la modifie. Le lien s'affiche DEPUIS la
+ * ses arrivées, sa configuration en lecture, puis activer / supprimer. « Modifier » ouvre le formulaire
+ * dans une feuille ancrée ; la fermer sans enregistrer efface le brouillon. Le lien s'affiche DEPUIS la
  * ligne de liste qui l'a ouvert (cache d'abord). Chaque action est optimiste ; un échec rend l'état
  * d'avant et le brouillon reste (voir [ShareLinkDetailViewModel]).
  */
@@ -244,37 +243,68 @@ private fun DetailContent(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    var formTop by remember { mutableFloatStateOf(0f) }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(MeeshySpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
-    ) {
-        HeroCard(presentation = presentation, description = link.description, onCopy = onCopy, onShare = onShare)
-        val stats by statsViewModel.state.collectAsStateWithLifecycle()
-        ShareLinkArrivalsSection(state = stats, onSeeAll = { onSeeAllArrivals(link.linkId) })
-        ShareLinkConfigurationCard(
-            link = link,
-            onEdit = { scope.launch { scroll.animateScrollTo(formTop.toInt()) } },
-        )
-        ShareLinkEditForm(
-            draft = state.draft,
-            isActive = link.isActive,
-            canSave = state.canSave,
-            isSaving = state.isSaving,
-            nowMillis = System.currentTimeMillis(),
-            onDraftChange = viewModel::onDraftChange,
-            onSave = viewModel::save,
-            onToggleActive = viewModel::toggleActive,
-            onDelete = onDelete,
-            modifier = Modifier.onGloballyPositioned { formTop = it.positionInParent().y },
-        )
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(MeeshySpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
+        ) {
+            HeroCard(presentation = presentation, description = link.description, onCopy = onCopy, onShare = onShare)
+            val stats by statsViewModel.state.collectAsStateWithLifecycle()
+            ShareLinkArrivalsSection(state = stats, onSeeAll = { onSeeAllArrivals(link.linkId) })
+            ShareLinkConfigurationCard(link = link, onEdit = viewModel::openEdit)
+            LinkLifecycleActions(isActive = link.isActive, onToggleActive = viewModel::toggleActive, onDelete = onDelete)
+        }
+        MeeshyAnchoredSheetHost(
+            open = Unit.takeIf { state.isEditing },
+            onDismissRequest = viewModel::closeEdit,
+            title = stringResource(R.string.shareLink_detail_editTitle),
+            height = MeeshyAnchoredSheetHeight.Fraction(EDIT_SHEET_FRACTION),
+        ) {
+            ShareLinkEditForm(
+                draft = state.draft,
+                canSave = state.canSave,
+                isSaving = state.isSaving,
+                nowMillis = System.currentTimeMillis(),
+                onDraftChange = viewModel::onDraftChange,
+                onSave = viewModel::save,
+                modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
+            )
+        }
     }
 }
+
+/** Activer / désactiver et supprimer le lien, sous sa configuration : deux gestes rares, côte à côte. */
+@Composable
+private fun LinkLifecycleActions(isActive: Boolean, onToggleActive: () -> Unit, onDelete: () -> Unit) {
+    MeeshyButtonPair(
+        primary = { modifier ->
+            MeeshyButton(
+                title = stringResource(if (isActive) R.string.share_link_detail_disable else R.string.share_link_detail_activate),
+                onClick = onToggleActive,
+                kind = MeeshyButtonKind.Glass,
+                size = MeeshyButtonSize.S44,
+                width = MeeshyButtonWidth.Fill,
+                modifier = modifier,
+            )
+        },
+        secondary = { modifier ->
+            MeeshyButton(
+                title = stringResource(R.string.share_link_detail_delete_confirm),
+                onClick = onDelete,
+                kind = MeeshyButtonKind.Danger,
+                size = MeeshyButtonSize.S44,
+                width = MeeshyButtonWidth.Fill,
+                isDestructive = true,
+                modifier = modifier,
+            )
+        },
+    )
+}
+
+private const val EDIT_SHEET_FRACTION = 0.92f
 
 /** La carte du lien : dégradé de la marque, adresse canonique, message d'invitation, partager / copier. */
 @Composable
