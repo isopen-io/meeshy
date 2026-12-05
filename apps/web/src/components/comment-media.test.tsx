@@ -137,6 +137,13 @@ describe('CommentMedia — une photo ou une vidéo s’ouvre en plein écran (#1
     expect(viewerLayer()?.getAttribute('data-viewer-attachment')).toBe('b.png');
   });
 
+  test('hors d’une conversation, la tuile reçoit l’accent de la marque : son disque de lecture se peint (#21530)', () => {
+    const host = mount([piece('v1', 'video/mp4')]);
+    const play = host.querySelector<HTMLElement>('[data-video-control="play-pause"]')!;
+    const scoped = play.closest<HTMLElement>('[data-comment-video]')!;
+    expect(scoped.style.getPropertyValue('--accent')).toBe('var(--color-ios-brand)');
+  });
+
   test('la vidéo est la tuile du fil : aucun lecteur natif, un seul contrôle mène au plein écran (#21530)', async () => {
     const host = mount([piece('clip.mp4', 'video/mp4')]);
     expect(host.querySelector('video')).not.toBeNull();

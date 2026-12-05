@@ -26,7 +26,9 @@ const CommentMediaViewer = lazy(() => import('./comment-media-viewer'));
  * partie (l'hôte la retire : le sticker la peint déjà).
  *
  * Un seul média joue à la fois, ici comme dans le fil (#9575) : la tuile par
- * son moteur, le son par le sien.
+ * son moteur, le son par le sien. Un commentaire n'a pas d'accent de
+ * conversation : la tuile reçoit celui de la marque, sans quoi son disque de
+ * lecture ne se peint pas.
  *
  * Une photo se TOUCHE, la surface d'une vidéo aussi (#13881), et le
  * pourcentage d'un son ouvre le sien (#21529) : la visionneuse commune
@@ -89,7 +91,7 @@ export function CommentMedia({
             data={{ 'data-comment-audio': piece.id }}
           />
         ) : isVideo(piece) ? (
-          <div key={piece.id} data-comment-video={piece.id} className="max-w-full" style={{ width: videoWidth(piece) }}>
+          <div key={piece.id} data-comment-video={piece.id} className="max-w-full" style={{ width: videoWidth(piece), ['--accent' as string]: 'var(--color-ios-brand)' }}>
             <VideoTile attachment={commentMediaAttachment(piece, commentId)} solo onExpand={open(piece)} />
           </div>
         ) : (

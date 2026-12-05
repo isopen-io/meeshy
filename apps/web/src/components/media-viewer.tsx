@@ -70,6 +70,8 @@ import { ViewerScenePage } from './viewer-scene-page';
  * sans action) ne le télécharge jamais, et la visionneuse garde son poids.
  */
 const ViewerMediaActions = lazy(() => import('./viewer-media-actions'));
+/** Sans réaction à dire, le badge du plateau ne se monte pas : une visionneuse sans action ne télécharge pas ce chunk pour rien. */
+const hasReactions = (attachment: Attachment): boolean => Object.values(attachment.reactionSummary ?? {}).some((count) => count > 0);
 const ViewerReactionBadge = lazy(() => import('./viewer-media-actions').then((actions) => ({ default: actions.ViewerReactionBadge })));
 
 /** LA PAGE AUDIO (#8333) — chunk à la demande : une visionneuse de photos ne la télécharge jamais (`budgets.json › viewer_audio_page`). */
@@ -828,6 +830,7 @@ export default function MediaViewer({
      colonne de commandes et sa transcription occupent toute la scène, une
      colonne posée dessus les couvrirait. */
   const floatsRail = currentSceneEntry === undefined && !audioPage;
+  const reactedHere = reacted !== null && reacted.attachmentId === current.id ? reacted.mine : null;
   const floatingRail = floatsRail && rail !== undefined ? yieldingChrome({ hidden: chromeHidden, reducedMotion: prefersReducedMotion() }) : null;
 
   return createPortal(
@@ -1033,11 +1036,11 @@ export default function MediaViewer({
             );
           })}
         </div>
-        {floatsRail && !maskedAttachment(current) ? (
+        {floatsRail && !maskedAttachment(current) && (reactedHere !== null || hasReactions(page?.attachment ?? current)) ? (
           <Suspense fallback={null}>
             <ViewerReactionBadge
               attachment={page?.attachment ?? current}
-              mine={reacted !== null && reacted.attachmentId === current.id ? reacted.mine : null}
+              mine={reactedHere}
               hidden={chromeHidden || (overlay.rail && overlay.attachmentId === current.id)}
             />
           </Suspense>
