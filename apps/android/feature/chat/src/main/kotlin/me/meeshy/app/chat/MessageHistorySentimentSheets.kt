@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -97,14 +98,13 @@ internal fun MessageHistorySheet(
         if (revisions == null) return@Column
         MessageDetailBanner(
             icon = MeeshyIcons.History,
-            title = stringResource(if (history.isEmpty) R.string.message_detail_edits_none_title else R.string.message_detail_edits_history_title),
-            detail = if (history.isEmpty) {
-                ""
+            title = if (history.isEmpty) {
+                stringResource(R.string.message_detail_edits_none_title)
             } else {
-                stringResource(if (count == 1) R.string.message_detail_edits_previous_one else R.string.message_detail_edits_previous_other, count)
+                pluralStringResource(R.plurals.message_detail_edits_previous, count, count)
             },
+            detail = "",
             accent = accentColor,
-            count = count.takeIf { it > 0 }?.toString(),
         )
         if (history.isEmpty) return@Column
         LazyColumn(

@@ -562,10 +562,11 @@
     <string name="member_management_title">MITGLIEDER</string>
     <string name="message_action_copyAddress">Adresse kopieren</string>
     <string name="message_detail_edits_current">Aktuell</string>
-    <string name="message_detail_edits_history_title">Verlauf</string>
     <string name="message_detail_edits_none_title">Keine Bearbeitungen</string>
-    <string name="message_detail_edits_previous_one">%1$d frühere Version</string>
-    <string name="message_detail_edits_previous_other">%1$d frühere Versionen</string>
+    <plurals name="message_detail_edits_previous">
+        <item quantity="one">%1$d frühere Version</item>
+        <item quantity="other">%1$d frühere Versionen</item>
+    </plurals>
     <string name="message_detail_edits_version_n">Version %1$d</string>
     <string name="message_detail_error_connection">Verbindungsfehler</string>
     <string name="message_detail_error_server">Serverfehler</string>

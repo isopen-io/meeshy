@@ -568,10 +568,12 @@
     <string name="member_management_title">MIEMBROS</string>
     <string name="message_action_copyAddress">Copiar la dirección</string>
     <string name="message_detail_edits_current">Actual</string>
-    <string name="message_detail_edits_history_title">Historial</string>
     <string name="message_detail_edits_none_title">Sin ediciones</string>
-    <string name="message_detail_edits_previous_one">%1$d versión anterior</string>
-    <string name="message_detail_edits_previous_other">%1$d versiones anteriores</string>
+    <plurals name="message_detail_edits_previous">
+        <item quantity="one">%1$d versión anterior</item>
+        <item quantity="many">%1$d de versiones anteriores</item>
+        <item quantity="other">%1$d versiones anteriores</item>
+    </plurals>
     <string name="message_detail_edits_version_n">Versión %1$d</string>
     <string name="message_detail_error_connection">Error de conexión</string>
     <string name="message_detail_error_server">Error del servidor</string>
