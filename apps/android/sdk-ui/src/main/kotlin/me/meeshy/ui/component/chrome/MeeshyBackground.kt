@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -18,8 +17,6 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.toIntSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,8 +30,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * content in this and make the `Scaffold` container transparent so the gradient
  * shows through.
  *
- * Orbs use `Modifier.blur` (Android 12+/API 31+; a low-opacity sharp disc on older
- * API levels — an acceptable degradation), matching iOS `blur(radius: size*0.25)`.
+ * Orbs are [ambientGlow] halos, matching iOS `blur(radius: size*0.25)`: the system blur from API 31,
+ * the same profile painted as a radial fade below it — never a sharp disc (#21931).
  */
 @Composable
 fun MeeshyBackground(
@@ -83,7 +80,6 @@ private fun Orb(color: Color, size: Dp, modifier: Modifier) {
     Box(
         modifier
             .size(size)
-            .blur(size * 0.25f, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-            .background(color, CircleShape),
+            .ambientGlow(color, size * 0.25f),
     )
 }
