@@ -50,7 +50,7 @@ private fun BubbleContent.contentKindSubject(source: String): MessageContentKind
     isViewOnce = isViewOnce,
     isBlurred = isBlurred,
     expiresAt = expiresAtIso,
-    metadata = MessageContentKind.Metadata(carriesLocation = locations.isNotEmpty()),
+    metadata = MessageContentKind.Metadata(carriesLocation = locations.isNotEmpty(), carriesPoll = isPoll),
     attachments = images.map { MessageContentKind.Piece(mimeType = "image/*") } +
         files.map { MessageContentKind.Piece(mimeType = if (it.isVideo) "video/*" else null, fileName = it.name) } +
         audios.map { MessageContentKind.Piece(mimeType = "audio/*") },

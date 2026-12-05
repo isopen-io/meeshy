@@ -5,7 +5,8 @@ import Foundation
 /// en UN site : ce que le message EST ; ce qu'un lecteur en FAIT est
 /// `MessageActionPolicy`. Ordre de lecture : supprimé, système (dont l'appel),
 /// formes de la métadonnée (sticker, lieu — écrit en `text` par le serveur,
-/// #7590 —, sondage), pièces jointes, texte. `MessageActionPolicyVectorTests`
+/// #7590 —, sondage, typé `poll` par la passerelle depuis #12638), pièces
+/// jointes, texte. `MessageActionPolicyVectorTests`
 /// rejoue les vecteurs partagés.
 public enum MessageContentKind: String, CaseIterable, Sendable {
     case text, link, image, video, audio, file, location, contact, poll, sticker, call, system, deleted, multi
@@ -168,7 +169,7 @@ public enum MessageContentKind: String, CaseIterable, Sendable {
         if subject.messageType == "system" { return callKinds.contains(subject.metadata.kind ?? "") ? .call : .system }
         if subject.messageType == "sticker" || subject.metadata.carriesSticker { return .sticker }
         if subject.messageType == "location" || subject.metadata.carriesLocation { return .location }
-        if subject.metadata.carriesPoll { return .poll }
+        if subject.messageType == "poll" || subject.metadata.carriesPoll { return .poll }
         let pieces = subject.pieces
         if pieces.count > 1 { return .multi }
         if let only = pieces.first { return pieceKind(only) }

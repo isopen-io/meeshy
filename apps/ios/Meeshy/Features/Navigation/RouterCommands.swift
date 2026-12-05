@@ -40,6 +40,18 @@ final class RouterCommands {
         router?.navigateToConversation(conversation, highlightMessageId: highlightMessageId)
     }
 
+    /// Ouvre la conversation, puis une porte de son composeur : la caméra ou le plateau des pièces
+    /// jointes. `nil` : la conversation seule, et une porte demandée plus tôt est oubliée.
+    func navigateToConversation(_ conversation: Conversation, opening door: ConversationComposerDoor?) {
+        router?.pendingComposerDoor = door.map { ConversationComposerDoorRequest(conversationId: conversation.id, door: $0) }
+        router?.navigateToConversation(conversation)
+    }
+
+    /// Ramasse la porte du composeur demandée pour cette conversation, une fois.
+    func consumePendingComposerDoor(for conversationId: String) -> ConversationComposerDoor? {
+        router?.consumePendingComposerDoor(for: conversationId)
+    }
+
     func openGame(at target: Route) {
         router?.openGame(at: target)
     }

@@ -124,6 +124,8 @@ internal fun ChatComposer(
     pendingAttachmentCount: Int = 0,
     /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
     onLocationRequest: (() -> Unit)? = null,
+    /** Ouvre la feuille de création d'un sondage (#21277) ; `null` = la tuile « Sondage » n'est pas offerte. */
+    onPollRequest: (() -> Unit)? = null,
     /** Les familles que le lien d'un invité ouvre ; restreintes, la porte « Fichier » ouvre la feuille de l'invité (#10006). */
     guestAllowance: GuestAttachmentAllowance = GuestAttachmentAllowance.UNRESTRICTED,
     conversationTitle: String = "",
@@ -209,7 +211,8 @@ internal fun ChatComposer(
     }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration) {
+    val stickerSheet = LocalComposerStickerSheet.current
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, stickerSheet != null, onPollRequest != null) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
@@ -217,6 +220,8 @@ internal fun ChatComposer(
             showContact = guestAllowance.offersContactsAndPlaces,
             showLocation = onLocationRequest != null,
             showEmoji = true,
+            showSticker = stickerSheet != null,
+            showPoll = onPollRequest != null,
             configuration = configuration,
         )
     }
@@ -352,7 +357,6 @@ internal fun ChatComposer(
         awaitingHostEmpty = true
         onSend()
     }
-    val stickerSheet = LocalComposerStickerSheet.current
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
     val openStickers: (() -> Unit)? = if (stickerSheet != null && affordances.canSendImages) {
         { interact(); haptics.light(); stickerSheetOpen = true }
@@ -665,6 +669,8 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Emoji -> dock.openEmojiPanel()
                                 AttachmentTileKind.Location -> onLocationRequest?.invoke()
                                 AttachmentTileKind.Contact -> pickContactCard()
+                                AttachmentTileKind.Poll -> onPollRequest?.invoke()
+                                AttachmentTileKind.Sticker -> openStickers?.invoke()
                             }
                         },
                     )

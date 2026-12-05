@@ -197,7 +197,7 @@ function ReglagesScreenBody({ progress }: { readonly progress: EngagementWithGam
 export default function ProgressionReglagesScreen() {
   suspendForGameCatalog(currentInterfaceLanguage(), 'progression');
   return (
-    <ProgressionPage titre={gameText('game.settings.title')} teinte={GAME_BRAND} compte={() => null}>
+    <ProgressionPage titre={gameText('game.settings.title')} teinte={GAME_BRAND} compte={() => null} regle={{ kind: 'section', section: 'regles' }}>
       {(progress) => <ReglagesScreenBody progress={progress} />}
     </ProgressionPage>
   );
