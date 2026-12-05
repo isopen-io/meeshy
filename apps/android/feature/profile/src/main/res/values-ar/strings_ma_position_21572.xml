@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Ma position » depuis mon profil ouvre la carte et la feuille de partage (#21572). -->
+<resources>
+    <string name="profile_own_position_open">موقعي</string>
+</resources>

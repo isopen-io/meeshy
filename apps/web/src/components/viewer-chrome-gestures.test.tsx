@@ -119,6 +119,16 @@ describe('useViewerSwipe — le doigt', () => {
     expect(follow.style.transform).toBe('');
   });
 
+  test('un hôte qui tient sa sortie garde la scène où le doigt l’a laissée : rien ne la ramène avant le démontage (#21530)', async () => {
+    const journal: string[] = [];
+    const { stage, follow } = await mount({ onDismiss: () => journal.push('dismiss'), holdsOnDismiss: true });
+    await act(async () => stage.dispatchEvent(pointer('pointerdown', 100, 100)));
+    await act(async () => stage.dispatchEvent(pointer('pointermove', 104, 280)));
+    await act(async () => stage.dispatchEvent(pointer('pointerup', 104, 280)));
+    expect(journal).toEqual(['dismiss']);
+    expect(follow.style.transform).toBe('translateY(180px)');
+  });
+
   test('un glissé trop court revient en place sans fermer', async () => {
     const journal: string[] = [];
     const { stage, follow } = await mount({ onDismiss: () => journal.push('dismiss') });

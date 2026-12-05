@@ -22,7 +22,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 ---
 
 ## OPUS-1 — La photo du viseur sort en définition vidéo
-- Statut : à faire
+- Statut : fait (#21488), avec OPUS-12 : définition native (plafond 12 Mpx) et format 4:3 en photo. Reste sur iPhone réel : délai toucher → flash sur iPhone 12 et récent, `thermalState` ≤ fair sur 10 min de viseur (trames 1920×1440), aperçu et photo de même teinte (#16505). La stabilisation reste à OPUS-10.
 - Signalé par : audit, le 2026-11-06
 - Point d'origine : audit B1 ; recoupe #16482, #16504, #16505, #16506
 - Constat : `apps/ios/Meeshy/Features/Main/Components/CameraModel.swift` règle la session en `.high` (format vidéo 1080p, ~243) et `takePhoto` prend la photo avec `AVCapturePhotoSettings()` nu (~511) : ni `maxPhotoDimensions`, ni `photoQualityPrioritization`, ni capture réactive / zéro décalage (iOS 17), ni stabilisation vidéo explicite.
@@ -143,7 +143,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : `/mnt/project-files/frames/09-audit-bogues-capture-camera.md` § S1, #9684 (aucune prise ne se perd).
 
 ## OPUS-12 — « Enregistrer l'original » met dans Photos une copie réduite à 2560 px, débruitée et rognée en 16:9
-- Statut : à faire
+- Statut : fait (#21488) : Photos reçoit les octets natifs de la prise, la copie bornée ne sert qu'à la retouche et à l'envoi ; armé en photo, l'objectif prend un format 4:3 (`CameraCaptureFormatRule`), une vidéo revient au 16:9 avant son premier segment ; en retouche, une photo s'ouvre à ses propres proportions. Reste sur iPhone réel : 4032×3024 dans Photos, délai toucher → photo suivante, coût de la bascule 4:3 → 16:9 à l'appui long en mode photo (après une vidéo, les photos du même armement restent en 16:9 jusqu'au réarmement), bascule avant/arrière < 400 ms (#9778) avec le format posé, zoom gardé, looks à cadre rendus sur une toile 3:4, `thermalState` ≤ fair sur 10 min.
 - Décision : Jacques, le 2026-11-08 : l'original enregistré à la définition native et en 4:3 en photo ; la version bornée ne sert qu'à l'envoi. Plein écran : la prise garde son format, le viseur remplit l'écran, les boutons se posent dessus ; la photo n'est plus rognée aux proportions de l'écran.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § F1 ; recoupe OPUS-1
@@ -192,7 +192,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : `/mnt/project-files/frames/03-peau-teint-naturel-et-lissage.md`, #9199.
 
 ## OPUS-16 — Une prise en retouche est perdue si l'app est tuée avant « Terminé »
-- Statut : à faire
+- Statut : fait (#21646). Reste à vérifier sur iPhone réel : photo puis vidéo en retouche, arrière-plan, fermeture forcée, relancement → la retouche se rouvre ; après « Terminé » ou la croix, rien ne se rouvre. Limites : la retouche rouverte part de la prise brute (look, cadre, cadrage, texte, découpe non gardés) ; « Terminé » mène au composer de création, pas à la conversation d'origine.
 - Décision : Jacques, le 2026-11-08 : la prise est copiée dans le brouillon (dans l'app, pas dans Photos) dès son arrivée ; au relancement la retouche se rouvre ; la copie s'efface à « Terminé » ou à l'abandon.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § S4
@@ -204,7 +204,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #9684.
 
 ## OPUS-17 — Le HDR de la photo disparaît dès qu'on peint un filtre, un cadre ou un texte
-- Statut : à faire
+- Statut : fait (#21680) : le look se peint toujours sur la base SDR, puis le noyau `meeshyPhotoHeadroom` rend à la photo (avant le cadre et le texte, qui restent au blanc de référence) le gain de luminance de sa carte ; la photo part avec la base SDR d'avant et une carte de gain calculée par Core Image (`.hdrImage`), EXIF compris (`ComposerPhotoRender.painted`, « Terminé », ⬇︎ et galerie du viseur). Reste sur iPhone réel : photo avec filtre et cadre HDR dans Photos sur écran HDR, cadre et texte non éblouissants, coût relevé dans le journal (« HDR photo painted in N ms »).
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § F2
 - Constat : sans look, la prise garde sa carte de gain (`PhotoCaptureProcessor.swift:119-131`). Avec un look, un cadre ou un texte, la prise est décodée sans carte de gain (`Features/Composer/ComposerCaptureSession+Takes.swift:275-282`) et peinte en RGBA8 (`Features/Composer/ComposerLookPainter.swift:251-259`) : la photo sort SDR. La vidéo, elle, garde HLG/PQ (`ComposerLookVideoExporter.swift:100-107`).
@@ -226,7 +226,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #4080, #9347.
 
 ## OPUS-19 — Au viseur, l'état parle à cinq endroits à la fois au lieu d'une seule ligne
-- Statut : décision attendue
+- Statut : fait (#21673), selon l'option recommandée (grand compte au centre, puce du chrono dans la rangée haute, chrono de la miniature retiré, alerte thermique et astuce dans une capsule sous la rangée haute ; choix réversible si Jacques tranche autrement). Reste à vérifier sur iPhone réel : une seule ligne d'état dans le scénario de reproduction, capsule hors de l'encoche en plein écran et lisible sous un cadre clair, chrono non tronqué en Dynamic Type XXL.
 - Signalé par : routine caméra, le 2026-11-08
 - Point d'origine : CAM-9 (doc 08 § R4)
 - Constat : les messages d'état du viseur vivent à cinq endroits, sur deux couches du montage, et peuvent s'afficher ensemble. (1) Le chrono de prise est une puce dans la rangée haute, à droite de la croix (`ComposerSceneCameraBar.swift:164`, `:187`, `chronoChip` `:475`, règle `ComposerCaptureTopRow.showsChrono` `:82`). (2) Il se répète sur la miniature choisie (`ComposerLookStrip.swift:332`, `chosenOverlay`, posé `:314` et `:464`). (3) Le retardateur est un grand chiffre de 96 pt au centre du viseur (`ComposerCaptureCountdown`, `ComposerSceneCameraBar.swift:595`, monté `ComposerCaptureViews.swift:598`), une forme voulue par CAM-4. (4) L'alerte thermique est peinte sur la couche IMAGE (`ComposerCaptureViews.swift:95-97`, règle `ComposerFramePacing.swift:100`), pas sur celle des commandes. (5) L'astuce de geste est sous le déclencheur (`ComposerCaptureBottomRow.swift:222`, `:238`).

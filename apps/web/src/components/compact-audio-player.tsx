@@ -56,7 +56,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
     setElement(next);
     host.onElement?.(next);
   }, []);
-  const { isPlaying, waiting, progress, position, duration, rate, toggle, seek, setRate } = useElementPlayback(element, durationSeconds);
+  const { isPlaying, waiting, failed, progress, position, duration, rate, toggle, seek, setRate } = useElementPlayback(element, durationSeconds);
   const total = duration > 0 ? duration : durationSeconds;
   const waves = useMemo(() => waveformOf({ id: waveId }, WAVE_BARS), [waveId]);
 
@@ -94,8 +94,8 @@ export function CompactAudioPlayer({ src, label, waveId, language, durationSecon
         isPlaying={isPlaying}
         progress={progress}
         fallbackDuration={durationSeconds}
-        phase={waiting && isPlaying ? 'buffering' : 'ready'}
-        toggleLabel={translate(language, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+        phase={failed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+        toggleLabel={translate(language, failed ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
         progressLabel={translate(language, 'media.audio.position')}
         onToggle={toggle}
         {...(tint === undefined ? {} : { tint })}

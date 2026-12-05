@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:profile": {
+      "resDir": "feature/profile/src/main/res",
+      "entries": [
+        {
+          "androidName": "profile_own_position_open",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

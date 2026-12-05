@@ -81,3 +81,33 @@ describe('le bloc héros de ma dernière position', () => {
     expect(node.querySelector('[data-profile-where-hero]')).toBeNull();
   });
 });
+
+describe('l’entrée « Ma position » de mon profil (#21567)', () => {
+  test('je ne partage pas encore : l’entrée existe, dit « Partagée avec personne » et propose de partager', async () => {
+    const node = await mount(<ProfileOwnPositionHero language="fr" name="Moi" sharing={storeOf(EMPTY_ROSTER)} locate={async () => known(0)} />);
+    await settle();
+    const entry = node.querySelector<HTMLButtonElement>('[data-own-position-entry]');
+    expect(entry).not.toBeNull();
+    expect(entry?.textContent).toContain('Ma position');
+    expect(entry?.textContent).toContain('Partagée avec personne');
+    expect(entry?.textContent).toContain('Partager');
+  });
+
+  test('toucher l’entrée ouvre la carte centrée sur moi ET la feuille de partage', async () => {
+    const opened: string[] = [];
+    const node = await mount(<ProfileOwnPositionHero language="fr" name="Moi" sharing={storeOf(EMPTY_ROSTER)} locate={async () => null} open={(url) => opened.push(url)} />);
+    await settle();
+    await act(async () => node.querySelector<HTMLButtonElement>('[data-own-position-entry]')?.click());
+    expect(opened).toEqual(['/positions?share=1']);
+  });
+
+  test('ma position part et se connaît : le bloc héros ouvre la même adresse, et dit à combien de personnes', async () => {
+    const opened: string[] = [];
+    const node = await mount(<ProfileOwnPositionHero language="fr" name="Moi" sharing={storeOf(SHARING)} locate={async () => known(0)} open={(url) => opened.push(url)} />);
+    await settle();
+    await act(async () => undefined);
+    expect(node.querySelector('[data-own-position-entry]')?.textContent).toContain('Visible par 1 personne');
+    await act(async () => node.querySelector<HTMLButtonElement>('[data-profile-where-hero]')?.click());
+    expect(opened).toEqual(['/positions?share=1']);
+  });
+});

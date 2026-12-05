@@ -86,6 +86,45 @@ enum GallerySaveSubject {
     }
 }
 
+/// **Un seul (...) par écran** (#21517) : les commandes de lecture rejoignent le
+/// menu du couloir haut, et le rail ne garde que ce qui n'est pas une entrée
+/// de menu — le son et AirPlay.
+nonisolated enum GalleryPlaybackControls {
+    static let menu: MeeshyVideoPlayer.ControlSet = [.speed, .loop, .pip]
+    static let rail: MeeshyVideoPlayer.ControlSet = [.mute, .airplay]
+}
+
+/// La section lecture du menu : elle n'existe que sur une piste attachée (loi 4).
+struct GalleryPlaybackMenuSection: View {
+    let isActiveTrack: Bool
+    let manager: SharedAVPlayerManager
+
+    var body: some View {
+        if isActiveTrack {
+            Section {
+                VideoPlaybackMenuItems(manager: manager, controls: GalleryPlaybackControls.menu)
+            }
+        }
+    }
+}
+
+/// Le même (...) quand la page n'a rien à sortir, ou que le portillon de sortie
+/// la retient : la lecture seule, ou l'emplacement vide.
+struct GalleryPlaybackOnlyMenu: View {
+    let isActiveTrack: Bool
+    let manager: SharedAVPlayerManager
+
+    var body: some View {
+        if isActiveTrack {
+            FullscreenMoreMenu {
+                GalleryPlaybackMenuSection(isActiveTrack: true, manager: manager)
+            }
+        } else {
+            Color.clear.frame(width: FullscreenChromeMetrics.tapTarget, height: FullscreenChromeMetrics.tapTarget)
+        }
+    }
+}
+
 /// Monte le menu ⋯ quand le portillon de sortie laisse partir la pièce de la
 /// page ; sinon réserve sa place, pour que le couloir haut ne bouge pas d'une
 /// page à l'autre.
@@ -94,10 +133,14 @@ enum GallerySaveSubject {
 /// les deux transports du menu (`requestSaveCurrent`, `shareCurrentOutsideMeeshy`)
 /// vivent dans une extension, qui ne lit pas l'environnement — c'est le
 /// coordinateur qui refuse pour eux.
-struct GalleryExitGatedMenu<Menu: View>: View {
+///
+/// Portillon fermé, `fallback` tient l'emplacement : les commandes de lecture
+/// d'une vidéo ne sortent rien de l'app, elles ne partent pas avec les actions.
+struct GalleryExitGatedMenu<Menu: View, Fallback: View>: View {
     let contentId: String?
     let coordinator: MediaSaveCoordinator
     @ViewBuilder let menu: () -> Menu
+    @ViewBuilder let fallback: () -> Fallback
     @Environment(\.contentExitGate) private var exitGate
 
     var body: some View {
@@ -105,7 +148,7 @@ struct GalleryExitGatedMenu<Menu: View>: View {
             if let contentId, exitGate.mayLeave(contentId) {
                 menu()
             } else {
-                Color.clear.frame(width: FullscreenChromeMetrics.tapTarget, height: FullscreenChromeMetrics.tapTarget)
+                fallback()
             }
         }
         .onAppear { coordinator.exitGate = exitGate }
@@ -147,12 +190,11 @@ extension ConversationMediaGalleryView {
         if let subject = currentSaveSubject {
             GalleryExitGatedMenu(contentId: currentExitContentId, coordinator: saveCoordinator) {
                 FullscreenMoreMenu(isBusy: saveCoordinator.isProcessing) {
+                    GalleryPlaybackMenuSection(isActiveTrack: currentAttachmentIsActiveTrack, manager: videoManager)
                     Button {
                         requestSaveCurrent()
                     } label: {
-                        // Trois vues dans le label d'une entrée de menu : titre,
-                        // SOUS-TITRE, glyphe. C'est le seul emplacement où la note
-                        // de marque peut vivre sous son verbe plutôt qu'à côté.
+                        // Titre, SOUS-TITRE, glyphe : le seul emplacement où la note de marque vit sous son verbe.
                         Text(saveVerb)
                         Text(subject.brandingNote)
                         Image(systemName: "arrow.down.to.line")
@@ -184,10 +226,11 @@ extension ConversationMediaGalleryView {
                 }
                 .disabled(saveCoordinator.isProcessing)
                 .accessibilityValue(saveStateAccessibilityValue)
-                // Le flux vit DANS la présentation plein écran : une sheet attachée
-                // sous un `fullScreenCover` ne se présente pas (SwiftUI iOS 16).
+                // Le flux vit DANS le plein écran : une sheet sous un `fullScreenCover` ne se présente pas (iOS 16).
                 .mediaSaveFlow(saveCoordinator)
-            }
+            } fallback: { GalleryPlaybackOnlyMenu(isActiveTrack: currentAttachmentIsActiveTrack, manager: videoManager) }
+        } else if currentAttachmentIsActiveTrack {
+            GalleryPlaybackOnlyMenu(isActiveTrack: true, manager: videoManager)
         } else {
             Color.clear.frame(width: FullscreenChromeMetrics.tapTarget, height: FullscreenChromeMetrics.tapTarget)
         }

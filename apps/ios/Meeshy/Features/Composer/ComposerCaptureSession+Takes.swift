@@ -303,7 +303,7 @@ extension ComposerCaptureSession {
         let galerie = gallery
         let brut = camera.librarySave
         let precedent = galleryChain
-        let proportions = ComposerTakeAspect.aspect(canvas: canvasAspect, take: image.size)
+        let proportions = ComposerTakeAspect.photo(canvas: canvasAspect, take: image.size)
         beginGallerySave()
         galleryChain = Task { @MainActor [weak self] in
             defer { self?.endGallerySave() }
@@ -326,9 +326,8 @@ extension ComposerCaptureSession {
                                                scenes: any ComposerLookSceneProviding) async -> Data? {
         guard let debout = data.flatMap(uprightImage) ?? fallback.flatMap(ComposerPhotoLookSource.upright) else { return nil }
         if let prise = ComposerPhotoEncoding.untouchedTake(data, of: debout, paints: ComposerLiveLookRule.rendersLive(look), aspect: aspect) { return prise }
-        guard let rendu = await ComposerLookPainter.renderPhoto(debout, look: look, framing: .identity, aspect: aspect,
-                                                                person: person, date: date, scenes: scenes) else { return nil }
-        return await ComposerPhotoEncoding.encode(rendu, like: data)
+        return await ComposerPhotoRender.painted(debout, take: data, look: look, framing: .identity, aspect: aspect,
+                                                 person: person, date: date, scenes: scenes)?.data
     }
 
     /// Les octets décodés DEBOUT, à leur pleine définition.

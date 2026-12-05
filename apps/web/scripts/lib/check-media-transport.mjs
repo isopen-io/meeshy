@@ -15,6 +15,7 @@
  * même visionneuse). `expect` et `setScheme` sont REMIS par l'hôte, jamais
  * redéfinis. `waitForRowSettled` vient de `check-media.mjs`.
  */
+import { awaitCondition } from './await-fact.mjs';
 import { requireRowSettled } from './check-media.mjs';
 
 const TRIPLE_VIDEO_ID = 'media-12';
@@ -124,10 +125,26 @@ export async function checkViewerVideoTransport({ browser, BASE, expect, setSche
       Math.abs(geometry.stage.bottom - geometry.stage.top - (geometry.bottom.top - geometry.top.bottom)) <= 1,
     `${label} la scène prend toute la hauteur entre les deux couloirs : la colonne ne lui retranche rien (${JSON.stringify({ stage: geometry.stage, top: geometry.top, bottom: geometry.bottom })})`,
   );
+  /* `TAP_FLOOR - 0.5`, LA MÊME TOLÉRANCE QU'EN #18607 (#21683). `getBoundingClientRect`
+     rend la boîte APRÈS placement : un bouton de 44 px posé à une ordonnée
+     fractionnaire se mesure à ±0,00003 px de 44 selon la passe. Mesuré ici sur
+     le MÊME arbre, pour le MÊME bouton (le cinquième de la colonne) :
+     44.000030517578125 à une exécution, **43.999969482421875** à la suivante —
+     les sept autres tombant à 44 exactement. Comparer `>= 44` nu fait donc
+     décider un rouge par un tirage au sort, et ce rouge-là DÉCRIT une violation
+     d'accessibilité : il envoie chercher une régression de design là où il n'y a
+     qu'un arrondi. Une cible réellement trop petite l'est de plusieurs pixels,
+     jamais de trois cent-millièmes. Les cinq autres assertions géométriques de
+     cette fonction portent déjà cette tolérance.
+     #18607 avait mesuré et documenté exactement cela — dans UN fichier, et
+     `TAP_FLOOR` est redéclaré par chacun : la règle n'a pas voyagé avec le nom.
+     L'inventaire des sites restés nus est dans #21683. */
+  const TAP_FLOOR = 44;
   expect(
-    geometry.columnButtons.length >= 2 && geometry.columnButtons.every((b) => b.width >= 44 && b.height >= 44) &&
+    geometry.columnButtons.length >= 2 &&
+      geometry.columnButtons.every((b) => b.width >= TAP_FLOOR - 0.5 && b.height >= TAP_FLOOR - 0.5) &&
       geometry.slider !== null && geometry.columnButtons.every((b) => b.bottom <= geometry.slider.top + 0.5),
-    `${label} les boutons de la colonne gardent leur cible de 44 px et ne recouvrent pas la piste (${JSON.stringify(geometry.columnButtons)})`,
+    `${label} les boutons de la colonne gardent leur cible de ${TAP_FLOOR} px au sous-pixel près et ne recouvrent pas la piste (${JSON.stringify(geometry.columnButtons)})`,
   );
   const initial = await viewerVideoState(page);
   expect(
@@ -154,6 +171,27 @@ export async function checkViewerVideoTransport({ browser, BASE, expect, setSche
   expect(
     duringDrag !== null && Math.abs(duringDrag.currentTime - expectedDuring) < 0.8,
     `${label} doigt encore posé à 80 % : la lecture y est déjà (${duringDrag?.currentTime} s, attendu ≈ ${expectedDuring.toFixed(2)} s)`,
+  );
+  // ===== T2 bis (#21530) — la bulle de la position est CENTRÉE sur la pastille, doigt posé =====
+  await awaitCondition(
+    page,
+    () => {
+      const bubble = document.querySelector('[data-media-transport-scrub]');
+      return bubble?.getAttribute('data-shown') === 'true' && bubble.getAnimations().every((animation) => animation.playState === 'finished');
+    },
+    null,
+    { timeoutMs: 2000 },
+  );
+  const scrub = await page.evaluate(() => {
+    const centre = (selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      return rect === undefined ? null : rect.left + rect.width / 2;
+    };
+    return { bubble: centre('[data-media-transport-scrub]'), thumb: centre('.media-transport-thumb') };
+  });
+  expect(
+    scrub.bubble !== null && scrub.thumb !== null && Math.abs(scrub.bubble - scrub.thumb) <= 8,
+    `${label} la bulle de la position est centrée sur la pastille (bulle ${scrub.bubble}, pastille ${scrub.thumb})`,
   );
   await page.mouse.up();
   expect((await topCorridorOpacity(page)) === '1', `${label} parcourir la piste ne bascule pas le plateau en plein cadre`);
@@ -208,10 +246,33 @@ export async function checkViewerVideoTransport({ browser, BASE, expect, setSche
 
   // ===== T5 — Échap dans le menu referme le menu, jamais la visionneuse =====
   await page.locator('[data-viewer-video-controls]').getByRole('button', { name: "Plus d'options" }).click();
-  await page.getByRole('menuitemradio', { name: '1×' }).focus();
-  await page.keyboard.press('Escape');
-  expect(await menuGone(), `${label} Échap referme le menu`);
-  expect((await page.locator('[data-media-viewer]').count()) === 1, `${label} Échap dans le menu laisse la visionneuse ouverte`);
+  /* LE MENU EST PROUVÉ OUVERT AVANT ÉCHAP (#21625), et c'est cette ligne qui
+     rend les deux témoins suivants capables de tomber. `menuGone()` ATTEND un
+     détachement : il est vrai TRIVIALEMENT sur un menu qui ne s'est jamais
+     ouvert, parce qu'« il est parti » et « il n'est jamais venu » rendent la
+     même réponse. Mesuré en arrêtant en CAPTURE le second clic sur « ⋯ » : sans
+     cette ligne, le gate ne rougit pas ici — il fait expirer le `focus()`
+     suivant au bout de TRENTE secondes, sous un message (`locator.focus:
+     Timeout 30000ms exceeded`) qui ne nomme ni le menu ni la cause, et il
+     emporte avec lui les deux assertions de T5 et les cinq de T6, qu'il
+     n'évalue plus. Un échec NOMMÉ coûte deux secondes et laisse le reste du
+     gate mesurer. */
+  const menuRouvert = await page
+    .locator('[data-viewer-video-controls] [role="menu"]')
+    .waitFor({ state: 'attached', timeout: 2000 })
+    .then(() => true)
+    .catch(() => false);
+  expect(menuRouvert, `${label} le disque « ⋯ » rouvre le menu après un choix de vitesse`);
+  /* Les deux témoins d'Échap n'ont de sens que sur un menu OUVERT : les jouer
+     sur un menu fermé mesurerait le comportement d'Échap dans la visionneuse,
+     qui est de la refermer — c'est-à-dire un rouge JUSTE pour une propriété que
+     personne n'a voulu tester, deux assertions plus loin que la cause. */
+  if (menuRouvert) {
+    await page.getByRole('menuitemradio', { name: '1×' }).focus();
+    await page.keyboard.press('Escape');
+    expect(await menuGone(), `${label} Échap referme le menu`);
+    expect((await page.locator('[data-media-viewer]').count()) === 1, `${label} Échap dans le menu laisse la visionneuse ouverte`);
+  }
 
   // ===== T6 — le double tap latéral (#6369) avance/recule de 10 s, comme iOS =====
   // La vidéo de `media-12` dure ~7 s : le pas de 10 s dépasse toujours la

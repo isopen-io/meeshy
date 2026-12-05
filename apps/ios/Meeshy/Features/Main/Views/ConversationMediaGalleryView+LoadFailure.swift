@@ -28,6 +28,41 @@ nonisolated struct GalleryImageLoadPhase: Equatable {
     }
 }
 
+/// Ce que le chargement SYNCHRONE d'une vidéo a produit.
+nonisolated enum GalleryVideoLoadVerdict: Equatable {
+    case mounted
+    case failed
+}
+
+/// Ce qui tient le centre d'une page vidéo.
+nonisolated enum GalleryVideoCenter: Equatable {
+    case transport
+    case playOrDownload
+    case unavailable
+}
+
+/// **Une vidéo que le moteur n'a pas montée a un état DESSINÉ.**
+///
+/// `load()` pose la piste active avant de trouver un lecteur, et ne fait rien
+/// d'asynchrone : un lecteur absent juste après l'appel est un échec définitif.
+/// La page se croyait pourtant « attachée » sur la seule URL, retirait son
+/// bouton et restait noire.
+nonisolated enum GalleryVideoLoadRule {
+    static func verdict(enginePlayerPresent: Bool) -> GalleryVideoLoadVerdict {
+        enginePlayerPresent ? .mounted : .failed
+    }
+
+    static func center(loadFailed: Bool, isPlayerAttached: Bool) -> GalleryVideoCenter {
+        if loadFailed { return .unavailable }
+        return isPlayerAttached ? .transport : .playOrDownload
+    }
+
+    /// Les zones de saut n'existent que sur une piste réellement montée.
+    static func seekZonesArmed(isActive: Bool, center: GalleryVideoCenter) -> Bool {
+        isActive && center == .transport
+    }
+}
+
 /// Pictogramme + phrase + « Réessayer », posés au centre du cadre. Ni image
 /// brisée, ni indicateur : l'absence se DIT.
 struct GalleryMediaUnavailableView: View {
