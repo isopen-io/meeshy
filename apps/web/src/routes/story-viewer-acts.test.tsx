@@ -131,3 +131,33 @@ describe('/story/:id — le chargement à cache vide', () => {
     expect(status.querySelector('.animate-pulse')).toBeNull();
   });
 });
+
+describe('/story/:id — le menu « … » ne répète pas le rail', () => {
+  test('sur la story d’autrui, « Envoyer » vit au rail seul', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    expect(actions(host)).toContain('forward');
+    const items = await openMenu(host);
+    expect(items).not.toContain('share');
+  });
+
+  test('sur ma story, ni « Envoyer » ni « Imager » ne se répètent au menu quand le rail les porte', async () => {
+    const host = await mountAt('/story/st-mienne');
+    const rail = actions(host);
+    const items = await openMenu(host);
+    expect(rail).toContain('forward');
+    expect(items).not.toContain('share');
+    if (rail.includes('imager')) expect(items).not.toContain('imager');
+  });
+});
+
+describe('/story/:id — la session plein écran', () => {
+  test('« Plein écran » masque la barre haute jusqu’au choix inverse', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    const header = () => host.querySelector('[data-story-header]');
+    expect(header()?.getAttribute('data-chrome-yields')).not.toBe('hidden');
+    await openMenu(host);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="fullscreen"]')?.click());
+    await tick();
+    expect(header()?.getAttribute('data-chrome-yields')).toBe('hidden');
+  });
+});

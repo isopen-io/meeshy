@@ -311,6 +311,8 @@ export default function StoryScreen() {
      — jamais pendant une pause d'une autre cause (double-tap central), qui
      laisse l'en-tête lisible. */
   const [chromeHidden, setChromeHidden] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const chromeHeld = fullscreen !== chromeHidden;
   const [mediaFailed, setMediaFailed] = useState(false);
   /** Le fil de commentaires, ouvert par « Commentaires » ou par « Répondre »
    * — une seule zone de saisie pour les deux (spécification porteur du
@@ -570,7 +572,7 @@ export default function StoryScreen() {
   });
   /* UNE loi (#8601, `chrome-yields.ts`) : feuille ouverte ou appui long ⇒
      l'en-tête, la légende et le rail cèdent ENSEMBLE ; feuille et média restent. */
-  const chromeYielded = chromeYields({ sheetOpen, held: chromeHidden });
+  const chromeYielded = chromeYields({ sheetOpen, held: chromeHeld });
   /* LA SCÈNE CÈDE AUSSI (#8643, `scene-yields.ts`) : floutée pendant qu'on lit
      le fil (ou les vues). Écrire ne la réduit plus : la zone de commentaires
      MONTE avec le composeur et le clavier (#9894, `comments-zone.ts`), et
@@ -606,7 +608,7 @@ export default function StoryScreen() {
      passer à la suivante (le composeur ne change jamais de publication à
      mi-phrase). Seule la pause demandée la fige. */
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const removal = useStoryRemoval({ storyId: currentStory?.id, isMine: group?.isMine === true, announce, onRemoved: dismissByUser });
+  const removal = useStoryRemoval({ storyId: currentStory?.id, authorId: visitor ? undefined : group?.authorId, isMine: group?.isMine === true, announce, onRemoved: dismissByUser });
   const acts = useStoryActs({
     storyId: currentStory?.id,
     isMine: group?.isMine === true,
@@ -797,7 +799,7 @@ export default function StoryScreen() {
                 framing={readerCardFraming({
                   viewport: sceneSize,
                   safeTop: safeTopSize.height,
-                  presentation: chromeHidden ? 'free' : 'carded',
+                  presentation: chromeHeld ? 'free' : 'carded',
                 })}
                 playing={!paused && !scrub.scrubbing}
                 muted={storySoundMuted}
@@ -846,11 +848,14 @@ export default function StoryScreen() {
             language={interfaceLanguage}
             onClose={dismissByUser}
             onSave={ownerRail.handlers.save}
-            onShare={storySend.handlers.forward}
-            onImager={ownerRail.imager}
+            onShare={rail.shown && rail.handlers.forward !== undefined ? undefined : storySend.handlers.forward}
+            onImager={rail.shown && rail.handlers.imager !== undefined ? undefined : ownerRail.imager}
             onToggleComments={commentSettings.onToggle}
             commentsDisabled={commentSettings.disabled}
             onRemove={removal.onRemove}
+            onMakePrivate={removal.onMakePrivate}
+            fullscreen={fullscreen}
+            onToggleFullscreen={() => setFullscreen((current) => !current)}
             ownStory={group.isMine}
             onReport={acts.onReport}
             onDelete={acts.onDelete}
@@ -897,7 +902,7 @@ export default function StoryScreen() {
               (`showsReply` : la story d'autrui, jamais la sienne). */}
           <StoryBottomBar
             hidden={chromeYields({ sheetOpen })}
-            held={chromeHidden}
+            held={chromeHeld}
             language={interfaceLanguage}
             showsCaption={hasMedia}
             content={resolvedContent}

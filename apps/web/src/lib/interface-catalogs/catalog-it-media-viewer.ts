@@ -42,6 +42,8 @@ const itMediaViewer = {
   'media.sound.mute': 'Disattiva il sottofondo',
   'media.sound.unmute': 'Riattiva il sottofondo',
   'media.audio.track_of': 'Messaggio vocale {index} di {total}',
+  'media.viewer.fullscreen.enter': 'Schermo intero',
+  'media.viewer.fullscreen.exit': 'Esci da schermo intero',
 };
 
 export default itMediaViewer;

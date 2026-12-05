@@ -305,6 +305,29 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(calls).toEqual(['share', 'imager']);
   });
 
+  test('« Plein écran » ouvre le menu, et son libellé dit le retour quand la session est en plein écran', () => {
+    const calls: string[] = [];
+    const el = mount(topBar({ onToggleFullscreen: () => calls.push('fullscreen'), onReport: () => undefined }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys[0]).toBe('fullscreen');
+    const entry = el.querySelector('[role="menuitem"][data-viewer-menu-item="fullscreen"]');
+    expect(entry?.textContent).toContain('Plein écran');
+    click(entry);
+    expect(calls).toEqual(['fullscreen']);
+    const inFullscreen = mount(topBar({ fullscreen: true, onToggleFullscreen: () => undefined }));
+    click(inFullscreen.querySelector('[data-story-options]'));
+    expect(inFullscreen.querySelector('[data-viewer-menu-item="fullscreen"]')?.textContent).toContain('Quitter le plein écran');
+  });
+
+  test('« Rendre privée » se pose juste avant « Retirer », pour la modération', () => {
+    const el = mount(topBar({ onReport: () => undefined, onMakePrivate: () => undefined, onRemove: () => undefined }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys).toEqual(['report', 'makePrivate', 'remove']);
+    expect(el.querySelector('[data-viewer-menu-item="makePrivate"]')?.textContent).toContain('Rendre privée');
+  });
+
   test('sur SA story, « Enregistrer » vit au rail seul : le menu ne le répète pas, comme iOS', () => {
     const el = mount(topBar({ ownStory: true, onSave: () => undefined, onShare: () => undefined }));
     click(el.querySelector('[data-story-options]'));

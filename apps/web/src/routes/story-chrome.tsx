@@ -7,6 +7,7 @@ import { GLYPHS } from '@/components/glyphs';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
+import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
 import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
 import { ViewerCaption } from '@/components/viewer-caption';
@@ -57,6 +58,9 @@ export function StoryTopBar({
   onToggleComments,
   commentsDisabled = false,
   onRemove,
+  onMakePrivate,
+  fullscreen = false,
+  onToggleFullscreen,
   ownStory = false,
   onReport,
   onDelete,
@@ -85,6 +89,11 @@ export function StoryTopBar({
   readonly commentsDisabled?: boolean;
   /** « Retirer » (#11150) — la modération, sur la story d'un autre ; absent ⇒ aucune entrée. */
   readonly onRemove?: (() => void) | undefined;
+  /** « Rendre privée » — la modération, sur la story d'un autre ; absent ⇒ aucune entrée. */
+  readonly onMakePrivate?: (() => void) | undefined;
+  /** La session plein écran, dont le menu dit l'entrée ou la sortie. */
+  readonly fullscreen?: boolean;
+  readonly onToggleFullscreen?: (() => void) | undefined;
   /** La story regardée est celle du lecteur : « Enregistrer » reste au rail auteur, jamais répété au menu. */
   readonly ownStory?: boolean;
   /** « Signaler » — la story d'autrui ; absent ⇒ aucune entrée. */
@@ -117,6 +126,12 @@ export function StoryTopBar({
             probe={{ 'data-story-options': '' }}
             onOpenChange={onOptionsOpenChange}
             items={[
+              {
+                key: 'fullscreen',
+                label: translate(language, fullscreen ? 'media.viewer.fullscreen.exit' : 'media.viewer.fullscreen.enter'),
+                glyph: <GlyphSvg glyph={fullscreen ? STORY_READER_GLYPHS.cornersIn : STORY_READER_GLYPHS.cornersOut} size={18} />,
+                onSelect: onToggleFullscreen,
+              },
               { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: ownStory ? undefined : onSave },
               { key: 'share', label: translate(language, 'story.action.share'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
               { key: 'imager', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
@@ -127,6 +142,7 @@ export function StoryTopBar({
                 onSelect: onToggleComments,
               },
               { key: 'report', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport },
+              { key: 'makePrivate', label: translate(language, 'moderation.makePrivate.action'), glyph: <GlyphSvg glyph={GLYPHS.lock} size={18} />, onSelect: ownStory ? undefined : onMakePrivate },
               { key: 'remove', label: translate(language, 'moderation.remove.action'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: onRemove, destructive: true },
               { key: 'delete', label: translate(language, 'storiesMine.action.delete'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: ownStory ? onDelete : undefined, destructive: true },
             ]}

@@ -127,3 +127,56 @@ describe('useStoryRemoval', () => {
     expect(journal).toEqual(['remove:s-1', 'announce:Contenu retiré', 'closed']);
   });
 });
+
+function PrivateProbe(props: { readonly role: string | null; readonly isMine: boolean; readonly ok: boolean; readonly journal: string[] }) {
+  const { role, isMine, ok, journal } = props;
+  const removal = useStoryRemoval({
+    storyId: 's-1',
+    authorId: 'u-autre',
+    isMine,
+    platformRole: role,
+    announce: (message) => journal.push(`announce:${message}`),
+    onRemoved: () => journal.push('closed'),
+    makePrivate: async (params) => {
+      journal.push(`private:${params.authorId}:${params.postId}:${params.reason}`);
+      return ok;
+    },
+  });
+  return (
+    <div>
+      {removal.onMakePrivate === undefined ? null : (
+        <button type="button" data-probe-private onClick={removal.onMakePrivate}>
+          private
+        </button>
+      )}
+      {removal.sheet}
+    </div>
+  );
+}
+
+describe('useStoryRemoval — « Rendre privée », comme le menu d’iOS', () => {
+  test('offert aux mêmes rôles que « Retirer », jamais sur la sienne', async () => {
+    expect((await mounter.mount(<PrivateProbe role="MODERATOR" isMine={false} ok journal={[]} />)).querySelector('[data-probe-private]')).not.toBeNull();
+    expect((await mounter.mount(<PrivateProbe role="ADMIN" isMine ok journal={[]} />)).querySelector('[data-probe-private]')).toBeNull();
+    expect((await mounter.mount(<PrivateProbe role="USER" isMine={false} ok journal={[]} />)).querySelector('[data-probe-private]')).toBeNull();
+  });
+
+  test('le motif saisi, la story passe en privé, l’issue s’annonce et le lecteur reste ouvert', async () => {
+    const journal: string[] = [];
+    const host = await mounter.mount(<PrivateProbe role="ADMIN" isMine={false} ok journal={journal} />);
+    await mounter.click(host.querySelector('[data-probe-private]'));
+    expect(host.ownerDocument.querySelector('[data-content-removal-sheet]')?.textContent).toContain('Rendre ce contenu privé');
+    await fill(host, 'Hors charte');
+    await mounter.settle();
+    expect(journal).toEqual(['private:u-autre:s-1:Hors charte', 'announce:Story rendue privée']);
+  });
+
+  test('un refus se dit', async () => {
+    const journal: string[] = [];
+    const host = await mounter.mount(<PrivateProbe role="ADMIN" isMine={false} ok={false} journal={journal} />);
+    await mounter.click(host.querySelector('[data-probe-private]'));
+    await fill(host, 'Hors charte');
+    await mounter.settle();
+    expect(journal).toEqual(['private:u-autre:s-1:Hors charte', 'announce:La story n’a pas pu être rendue privée.']);
+  });
+});

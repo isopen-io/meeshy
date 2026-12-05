@@ -42,6 +42,8 @@ const arMediaViewer = {
   'media.sound.mute': 'كتم صوت الخلفية',
   'media.sound.unmute': 'تشغيل صوت الخلفية',
   'media.audio.track_of': 'رسالة صوتية {index} من {total}',
+  'media.viewer.fullscreen.enter': 'ملء الشاشة',
+  'media.viewer.fullscreen.exit': 'الخروج من ملء الشاشة',
 };
 
 export default arMediaViewer;

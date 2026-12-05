@@ -42,6 +42,8 @@ const frMediaViewer = {
   'media.sound.mute': 'Couper le son de fond',
   'media.sound.unmute': 'Réactiver le son de fond',
   'media.audio.track_of': 'Vocal {index} sur {total}',
+  'media.viewer.fullscreen.enter': 'Plein écran',
+  'media.viewer.fullscreen.exit': 'Quitter le plein écran',
 } as const;
 
 export default frMediaViewer;

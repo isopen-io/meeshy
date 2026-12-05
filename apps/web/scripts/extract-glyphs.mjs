@@ -1086,6 +1086,18 @@ emit({
   role: "LE JEU DE LA PASTILLE D'AUDIENCE DU STUDIO (#7683) : les deux audiences choisissables que le socle ne porte pas, charge avec /stories/new et /posts/new.",
 });
 
+/**
+ * LE JEU DU LECTEUR DE STORIES (#21764) : « Plein écran » et « Quitter le plein
+ * écran » du menu « … », comme `StoryViewerView+Header.swift`. Un jeu propre
+ * plutôt qu'un import de celui des appels, que le lecteur ne charge pas.
+ */
+emit({
+  ids: ['corners-out', 'corners-in'],
+  output: join(HERE, '../src/components/glyphs-story-reader.ts'),
+  constant: 'STORY_READER_GLYPHS',
+  role: 'LE JEU DU LECTEUR DE STORIES (#21764) : entrer et quitter le plein ecran du menu, charges avec /story/:id.',
+});
+
 emit({
   ids: ['user-minus', 'user-check'],
   output: join(HERE, '../src/components/glyphs-story-audience-people.ts'),
