@@ -12,7 +12,7 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ProfileActionKind, ProfileRelation } from '@/lib/profile/relation';
 import type { ProfilePostsFilter, ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
-import { BRAND, BRAND_FILL, FOCUS, INK, INK_2 } from './user-profile-style';
+import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
 import { ActionButton, ContextBanner } from './user-profile-header';
 
 /**
@@ -86,7 +86,6 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   online,
   busy,
   onAction,
-  onSignIn,
   circle = null,
   pending = null,
 }: {
@@ -98,41 +97,22 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   readonly online: boolean;
   readonly busy: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
-  readonly onSignIn: () => void;
   /** La ligne du CERCLE (#13940) — un emplacement opaque, iso `profileRelationSection` d'iOS : le niveau commun
    * et sa montée, posés au-dessus des gestes. `null` : rien à dire, la section est celle d'avant. */
   readonly circle?: ReactNode;
   readonly pending?: ProfileActionKind | null;
 }) {
   const resting = actions.filter((kind) => !TUCKED_ACTIONS.includes(kind));
+  if (!signedIn) return null;
   return (
     <section className="grid gap-2">
       {relation.kind === 'friend' ? null : <MeeshySectionHeader title={translate(language, 'userProfile.relation.circle.title')} level={2} />}
       <div data-profile-relation={relation.kind} className="grid gap-2">
-        {signedIn ? (
-          <>
-            <ContextBanner language={language} relation={relation} name={name} />
-            {circle}
-            {resting.map((kind) => (
-              <ActionButton key={kind} language={language} kind={kind} name={name} disabled={busy || !online} isPending={pending === kind} onAction={onAction} />
-            ))}
-          </>
-        ) : (
-          <div data-profile-signin className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
-            <p className="text-body font-semibold" style={{ color: INK }}>
-              {translate(language, 'userProfile.signin.title')}
-            </p>
-            <button
-              type="button"
-              data-profile-signin-cta
-              onClick={onSignIn}
-              className={`btn-press mt-1 grid w-full place-items-center rounded-card px-4 text-body font-semibold ${FOCUS}`}
-              style={{ minHeight: 48, color: 'var(--color-ios-on-brand)', backgroundColor: BRAND_FILL, outlineColor: BRAND }}
-            >
-              {translate(language, 'userProfile.signin.cta')}
-            </button>
-          </div>
-        )}
+        <ContextBanner language={language} relation={relation} name={name} />
+        {circle}
+        {resting.map((kind) => (
+          <ActionButton key={kind} language={language} kind={kind} name={name} disabled={busy || !online} isPending={pending === kind} onAction={onAction} />
+        ))}
       </div>
     </section>
   );

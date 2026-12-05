@@ -46,7 +46,6 @@ const esUserProfile = {
   'userProfile.action.blockLabel': 'Bloquear a {name}',
   'userProfile.blocked.title': 'Has bloqueado a esta persona',
   'userProfile.blocked.body': 'Sus publicaciones y estadísticas quedan ocultas mientras dure el bloqueo.',
-  'userProfile.signin.title': 'Inicia sesión para conectar',
   'userProfile.signin.cta': 'Iniciar sesión',
   'userProfile.announce.blocked': 'Persona bloqueada',
   'userProfile.announce.blockFailed': 'No se pudo bloquear',

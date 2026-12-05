@@ -530,7 +530,7 @@ try {
       // ------------------------------------------------ 9 bis a. les cartes Talkie, Ensemble, Envoyer un contenu (#21806)
       /* La source de fixtures ne sert aucun Proche : ces trois cartes ne s'y montent pas. Leur RECETTE se mesure donc
          sur une sonde posée dans le panneau Actions, peinte des MÊMES jetons (`BRAND_SOFT` de `user-profile-style.ts`,
-         l'encre secondaire, un bouton à contour de marque) : un retour à l'indigo plein y rougit dans les deux schémas. */
+         l'encre secondaire, un bouton à contour de marque écrit à l'encre `BRAND_INK`) : un retour à l'indigo plein y rougit dans les deux schémas. */
       await page.evaluate(() => {
         const host = document.querySelector('[data-profile-face="actions"]');
         const brand = 'var(--color-ios-brand)';
@@ -538,7 +538,7 @@ try {
           const card = document.createElement('div');
           card.setAttribute(`data-gate-${row}-row`, '');
           card.style.backgroundColor = `color-mix(in srgb, ${brand} 8%, transparent)`;
-          card.innerHTML = `<p style="color: var(--color-ios-ink-2)">texte</p><button type="button" style="color: ${brand}; border: 1.5px solid ${brand}; background: transparent">geste</button>`;
+          card.innerHTML = `<p class="text-caption" style="color: var(--color-ios-ink-2)">texte</p><button type="button" class="text-body font-bold text-[color:var(--ios-indigo-400)] light:text-[color:var(--ios-indigo-600)]" style="border: 1.5px solid ${brand}; background: transparent">geste</button>`;
           host?.appendChild(card);
         }
       });

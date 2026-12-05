@@ -18,7 +18,7 @@ import { useTogetherClient } from '@/lib/together/use-together-client';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
-import { BRAND, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
+import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **REGARDER OU ÉCOUTER ENSEMBLE, DEPUIS LA FICHE D'UN PROCHE** (#17055, sous-lot
@@ -108,8 +108,8 @@ export const ProfileTogetherRowView = memo(function ProfileTogetherRowView({
         data-together-open=""
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
-        style={{ minHeight: 52, color: BRAND, border: `1.5px solid ${BRAND}`, outlineColor: BRAND }}
+        className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS} ${BRAND_INK}`}
+        style={{ minHeight: 52, border: `1.5px solid ${BRAND}`, outlineColor: BRAND }}
       >
         <span>
           <span aria-hidden="true">🎬 </span>

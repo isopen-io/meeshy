@@ -38,7 +38,7 @@ describe('les cartes Talkie, Ensemble et Envoyer un contenu', () => {
   test('Talkie, offert ou non, se pose sur la teinte douce, jamais sur l’indigo plein', () => {
     for (const html of [talkie(true), talkie(false)]) {
       expect(html).toContain(BRAND_SOFT);
-      expect(html).not.toContain(BRAND_FILL);
+      expect(html).not.toContain(`background-color:${BRAND_FILL}`);
     }
   });
 
@@ -46,6 +46,6 @@ describe('les cartes Talkie, Ensemble et Envoyer un contenu', () => {
     const html = renderToStaticMarkup(<ProfileSendContentRow language="fr" person={{ id: 'p', name: 'Ada' }} viewerId="me" onNotice={noop} />);
     expect(html).toContain('data-send-content-row');
     expect(html).toContain(BRAND_SOFT);
-    expect(html).not.toContain(BRAND_FILL);
+    expect(html).not.toContain(`background-color:${BRAND_FILL}`);
   });
 });

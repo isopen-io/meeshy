@@ -13,7 +13,7 @@ import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { isTuckedAction, ProfileBlockedCard, ProfileRelationSection, ProfileSafetySection, ProfileSelfSection, ProfileStatsSection } from '@/routes/user-profile-sections';
-import { openWriteOf, ProfileTalkButton } from '@/routes/user-profile-talk';
+import { openWriteOf, ProfileSignInButton, ProfileTalkButton } from '@/routes/user-profile-talk';
 import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, ProfileSkeleton } from '@/routes/user-profile-states';
 
 import { GameBannerOwnSlot, GameBannerVisitorSlot } from './game-profile-slots';
@@ -91,7 +91,6 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                   busy={busy}
                   pending={pending}
                   onAction={onAction}
-                  onSignIn={onSignIn}
                 />
               )}
               {relation.kind === 'blocked' ? null : (
@@ -114,7 +113,11 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                   {translate(language, 'userProfile.peek.openPage')}
                   <GlyphSvg glyph={FEED_GLYPHS.caretRight} size={16} className="rtl:-scale-x-100" />
                 </Link>
-                <ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />
+                {signedIn || isSelf ? (
+                  <ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />
+                ) : (
+                  <ProfileSignInButton language={language} onSignIn={onSignIn} />
+                )}
               </div>
               {signedIn && !isSelf && relation.kind !== 'blocked' ? (
                 <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} pending={pending} onAction={onAction} />
