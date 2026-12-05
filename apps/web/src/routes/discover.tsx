@@ -316,6 +316,7 @@ export default function DiscoverScreen() {
   const confirmUnblock = useCallback(() => {
     if (unblockTarget === null) return;
     setUnblockTarget(null);
+    impact('medium');
     void performUnblock({ person: unblockTarget, deps }).then((o) => report(o, 'discover.announce.unblocked', 'discover.announce.unblockFailed'));
   }, [unblockTarget, deps, report]);
 
@@ -354,7 +355,12 @@ export default function DiscoverScreen() {
     setInvite({ status: 'sending', sentTo: '' });
     void performEmailInvitation({ email: address, deps }).then((status) => {
       setInvite({ status, sentTo: address });
-      if (status === 'sent') setEmail('');
+      if (status !== 'sent') {
+        warning();
+        return;
+      }
+      success();
+      setEmail('');
     });
   }, [invite.status, email, deps]);
 
@@ -379,6 +385,7 @@ export default function DiscoverScreen() {
   const onDismiss = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
+      impact('light');
       void performDismissSuggestion({ userId: person.id, deps }).then((o) => report(o, 'discover.announce.dismissed', 'discover.announce.dismissFailed'));
     },
     [admitTap, deps, report],
