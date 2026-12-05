@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { LiveAnnouncement } from '@/components/live-announcement';
@@ -15,20 +15,22 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
-import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type DetailAction, type InfoRow } from '@/routes/link-families-parts';
+import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type InfoRow } from '@/routes/link-families-parts';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { roleLabel, visibilityLabel } from '@/routes/community-links';
+import { LinkActiveRow } from '@/routes/links-active-row';
+import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, navigate } from '@/routes/route-table';
 
 /**
  * **LE LIEN D'UNE COMMUNAUTÉ** (#6410) — miroir `CommunityLinkDetailView.swift` :
- * carte d'en-tête, barre d'actions (copier, partager, ouvrir la communauté),
+ * carte d'en-tête, rangée d'actions (copier, QR, partager, ouvrir la communauté),
  * puis les informations que l'en-tête ne porte pas déjà : membres, création.
  *
  * **Le lien d'entrée se met en pause** (#20255, passerelle #19661) : quand la
- * liste sert `joinLinkPaused`, l'en-tête dit « Actif » ou « Inactif » et la
- * barre porte la bascule, optimiste avec retour arrière — même geste que la
+ * liste sert `joinLinkPaused`, l'en-tête dit « Actif » ou « Inactif » et
+ * l'interrupteur « Actif » sous le billet porte la bascule, optimiste avec retour arrière — même geste que la
  * fiche d'un lien de suivi. Seules les arrivées PAR LE LIEN s'arrêtent ; la
  * communauté et ses membres n'en dépendent pas. Une passerelle qui ne sert pas
  * l'état n'offre aucune bascule (rien n'est inventé).
@@ -51,20 +53,6 @@ const TOGGLE_FAILURE: Readonly<Record<Exclude<LinkFamilyOutcome, 'done' | 'busy'
   offline: 'links.announce.offline',
   failed: 'links.announce.toggleFailed',
 };
-
-export function joinLinkToggleAction(language: InterfaceLanguage, link: CommunityLink, onToggle: () => void): readonly DetailAction[] {
-  if (link.joinLinkPaused === null) return [];
-  const active = !link.joinLinkPaused;
-  return [
-    {
-      name: 'toggle',
-      label: translate(language, active ? 'links.detail.disable' : 'links.detail.activate'),
-      glyph: <LinksGlyph name={active ? 'pauseCircle' : 'playCircle'} size={20} />,
-      tint: active ? 'var(--color-warning)' : 'var(--color-success)',
-      onClick: onToggle,
-    },
-  ];
-}
 
 export default function CommunityLinkScreen() {
   const { community } = useParams<'/links/communities/$community'>();
@@ -91,6 +79,7 @@ export default function CommunityLinkScreen() {
     },
     [admitTap, announce, deps, language],
   );
+  const [showingCode, setShowingCode] = useState(false);
   const title = link === undefined ? translateLinkFamilies(language, 'links.hub.community.title') : link.name;
 
   const content = (() => {
@@ -113,21 +102,26 @@ export default function CommunityLinkScreen() {
               {
                 name: 'copy',
                 label: translate(language, sharing.copiedId === link.id ? 'links.detail.copied' : 'links.detail.copy'),
-                glyph: <LinksGlyph name="copy" size={20} />,
-                tint: sharing.copiedId === link.id ? 'var(--color-success)' : COMMUNITY_TINT,
+                glyph: <LinksGlyph name="copy" size={22} />,
+                tint: COMMUNITY_TINT,
+                active: sharing.copiedId === link.id,
                 onClick: () => sharing.copy(link.id, url),
               },
-              { name: 'share', label: translate(language, 'links.detail.share'), glyph: <LinksGlyph name="export" size={20} />, tint: COMMUNITY_TINT, onClick: () => sharing.share(link.name, url) },
+              { name: 'qr', label: translateLinkFamilies(language, 'links.face.profile.code'), glyph: <LinksGlyph name="qrCode" size={22} />, tint: COMMUNITY_TINT, onClick: () => setShowingCode(true) },
+              { name: 'share', label: translate(language, 'links.detail.share'), glyph: <LinksGlyph name="export" size={22} />, tint: COMMUNITY_TINT, onClick: () => sharing.share(link.name, url) },
               {
                 name: 'open',
                 label: translateLinkFamilies(language, 'linkFamilies.community.open'),
-                glyph: <LinksGlyph name="arrowSquareOut" size={20} />,
-                tint: 'var(--ios-indigo-500)',
+                glyph: <LinksGlyph name="arrowSquareOut" size={22} />,
+                tint: COMMUNITY_TINT,
                 onClick: () => navigate(href('community', { community: link.id })),
               },
-              ...joinLinkToggleAction(language, link, () => toggle(link)),
             ]}
           />
+          {link.joinLinkPaused === null ? null : (
+            <LinkActiveRow language={language} isActive={!link.joinLinkPaused} tint={COMMUNITY_TINT} disabled={!online} onToggle={() => toggle(link)} />
+          )}
+          {showingCode ? <LinksCodeSheet language={language} url={url} label={link.name} onClose={() => setShowingCode(false)} /> : null}
           {infoRows.length === 0 ? null : (
             <FamilySection id="community-info-title" title={translate(language, 'links.detail.info')}>
               <InfoList rows={infoRows} />

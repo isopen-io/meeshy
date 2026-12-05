@@ -5,7 +5,14 @@ import { useStore } from 'zustand/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
-import { performDeleteTrackingLink, performSetTrackingLinkActive, type LinkFamilyOutcome, type TrackingActionDeps } from '@/lib/api/link-family-actions';
+import {
+  performDeleteTrackingLink,
+  performSetTrackingLinkActive,
+  performUpdateTrackingLink,
+  type LinkFamilyOutcome,
+  type TrackingActionDeps,
+  type TrackingLinkUpdateOutcome,
+} from '@/lib/api/link-family-actions';
 import {
   trackingDisplayNameOf,
   trackingLinkClicksQueryOptions,
@@ -14,6 +21,7 @@ import {
   trackingLinkUrl,
   type MyTrackingLink,
   type TrackingClick,
+  type TrackingLinkPatch,
   type TrackingLinksPage,
 } from '@/lib/api/my-tracking-links';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -39,13 +47,16 @@ import {
   type InfoRow,
 } from '@/routes/link-families-parts';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { LinkActiveRow, LinkDeleteButton } from '@/routes/links-active-row';
+import { LinksCodeSheet } from '@/routes/links-code-sheet';
+import { TrackingLinkEditSheet } from '@/routes/my-tracking-link-edit';
 import { href, navigate } from '@/routes/route-table';
 
 /**
  * **LE DÉTAIL D'UN LIEN DE SUIVI** (#6408) — miroir `TrackingLinkDetailView.swift` :
- * carte d'en-tête (nom, adresse, puces UTM, état écrit), barre d'actions
- * (copier, partager, désactiver, supprimer), statistiques, ventilations,
- * derniers clics, configuration UTM.
+ * carte d'en-tête (nom, adresse, puces UTM, état écrit), rangée d'actions
+ * (copier, QR, partager, modifier), interrupteur « Actif », statistiques,
+ * ventilations, derniers clics, configuration UTM, et Supprimer en bas.
  *
  * **Le lien se lit dans la liste de SES liens** : ouvert depuis la liste, il se
  * peint sans attendre ; par une adresse directe, les pages se chargent jusqu'à
@@ -54,9 +65,8 @@ import { href, navigate } from '@/routes/route-table';
  *
  * **Désactiver et supprimer sont optimistes**, avec retour arrière
  * (`link-family-actions.ts`) ; l'écran attend la réponse avant de se fermer
- * sur une suppression, pour pouvoir DIRE un refus. iOS n'offre que supprimer : la passerelle sert
- * aussi la bascule (`PATCH /tracking-links/:token`), comme pour les liens de
- * partage — même geste, même place.
+ * sur une suppression, pour pouvoir DIRE un refus. Modifier passe par le même
+ * `PATCH /tracking-links/:token` que la bascule (`TrackingLinkEditSheet`).
  */
 
 const DEVICE_LABEL: Readonly<Record<string, PlainLinkFamiliesKey>> = {
@@ -131,6 +141,12 @@ const TOGGLE_FAILURE: Readonly<Record<Exclude<LinkFamilyOutcome, 'done' | 'busy'
   failed: 'links.announce.toggleFailed',
 };
 
+const SAVE_ANNOUNCE = {
+  done: 'linkFamilies.announce.saved',
+  failed: 'linkFamilies.announce.saveFailed',
+  unchanged: 'linkFamilies.announce.unchanged',
+} as const satisfies Readonly<Record<Exclude<TrackingLinkUpdateOutcome, 'offline'>, PlainLinkFamiliesKey>>;
+
 export default function MyTrackingLinkScreen() {
   const { token } = useParams<'/links/tracking/$token'>();
   const language = currentInterfaceLanguage();
@@ -191,6 +207,21 @@ export default function MyTrackingLinkScreen() {
     [announce, deps, language],
   );
 
+  const [editing, setEditing] = useState(false);
+  const [showingCode, setShowingCode] = useState(false);
+  const save = useCallback(
+    (current: MyTrackingLink, patch: TrackingLinkPatch) => {
+      setEditing(false);
+      void performUpdateTrackingLink({ link: current, patch, deps }).then((outcome) =>
+        announce(
+          outcome === 'offline' ? translate(language, 'links.announce.offline') : translateLinkFamilies(language, SAVE_ANNOUNCE[outcome]),
+          outcome === 'failed' || outcome === 'offline' ? 'error' : 'neutral',
+        ),
+      );
+    },
+    [announce, deps, language],
+  );
+
   const title = link === undefined ? translateLinkFamilies(language, 'links.hub.tracking.title') : trackingDisplayNameOf(link);
   const served = stats.data ?? null;
 
@@ -216,35 +247,23 @@ export default function MyTrackingLinkScreen() {
                   {
                     name: 'copy',
                     label: translate(language, sharing.copiedId === link.token ? 'links.detail.copied' : 'links.detail.copy'),
-                    glyph: <LinksGlyph name="copy" size={20} />,
-                    tint: sharing.copiedId === link.token ? 'var(--color-success)' : TRACKING_TINT,
+                    glyph: <LinksGlyph name="copy" size={22} />,
+                    tint: TRACKING_TINT,
+                    active: sharing.copiedId === link.token,
                     onClick: () => sharing.copy(link.token, trackingLinkUrl(sharing.origin, link.token)),
                   },
+                  { name: 'qr', label: translateLinkFamilies(language, 'links.face.profile.code'), glyph: <LinksGlyph name="qrCode" size={22} />, tint: TRACKING_TINT, onClick: () => setShowingCode(true) },
                   {
                     name: 'share',
                     label: translate(language, 'links.detail.share'),
-                    glyph: <LinksGlyph name="export" size={20} />,
+                    glyph: <LinksGlyph name="export" size={22} />,
                     tint: TRACKING_TINT,
                     onClick: () => sharing.share(trackingDisplayNameOf(link), trackingLinkUrl(sharing.origin, link.token)),
                   },
-                  {
-                    name: 'toggle',
-                    label: translate(language, link.isActive ? 'links.detail.disable' : 'links.detail.activate'),
-                    glyph: <LinksGlyph name={link.isActive ? 'pauseCircle' : 'playCircle'} size={20} />,
-                    tint: link.isActive ? 'var(--color-warning)' : 'var(--color-success)',
-                    onClick: () => toggle(link),
-                    disabled: !online,
-                  },
-                  {
-                    name: 'delete',
-                    label: translateLinkFamilies(language, 'linkFamilies.delete'),
-                    glyph: <LinksGlyph name="trash" size={20} />,
-                    tint: 'var(--color-error)',
-                    onClick: () => setConfirming(true),
-                    disabled: !online,
-                  },
+                  { name: 'edit', label: translateLinkFamilies(language, 'linkFamilies.edit'), glyph: <LinksGlyph name="pencilSimple" size={22} />, tint: TRACKING_TINT, onClick: () => setEditing(true), disabled: !online },
                 ]}
               />
+              <LinkActiveRow language={language} isActive={link.isActive} tint={TRACKING_TINT} disabled={!online} onToggle={() => toggle(link)} />
               <FamilySection id="tracking-stats-title" title={translate(language, 'links.detail.stats')}>
                 <FamilyStats
                   language={language}
@@ -286,6 +305,9 @@ export default function MyTrackingLinkScreen() {
               <FamilySection id="tracking-utm-title" title={translateLinkFamilies(language, 'linkFamilies.tracking.utm')}>
                 <InfoList rows={utmRows(language, link)} />
               </FamilySection>
+              <LinkDeleteButton label={translateLinkFamilies(language, 'linkFamilies.delete')} disabled={!online} marker="data-tracking-delete" onPress={() => setConfirming(true)} />
+              {showingCode ? <LinksCodeSheet language={language} url={trackingLinkUrl(sharing.origin, link.token)} label={trackingDisplayNameOf(link)} onClose={() => setShowingCode(false)} /> : null}
+              {editing ? <TrackingLinkEditSheet language={language} link={link} onSave={(patch) => save(link, patch)} onClose={() => setEditing(false)} /> : null}
               {confirming ? (
                 <ConfirmDialog
                   name="deleteTrackingLink"

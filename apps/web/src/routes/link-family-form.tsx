@@ -35,7 +35,7 @@ export function Field({
   readonly onChange: (value: string) => void;
   readonly help?: string;
   readonly error?: string | null;
-  readonly type?: 'text' | 'url';
+  readonly type?: 'text' | 'url' | 'date';
   readonly inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
   readonly dir?: 'ltr';
   readonly maxLength?: number;
@@ -69,7 +69,7 @@ export function Field({
         {...(inputMode === undefined ? {} : { inputMode })}
         {...(dir === undefined ? {} : { dir })}
         {...(maxLength === undefined ? {} : { maxLength })}
-        onChange={(event) => onChange(event.currentTarget.value)}
+        onInput={(event) => onChange(event.currentTarget.value)}
         className="min-w-0 bg-transparent text-body outline-none"
         style={{ minHeight: 44, color: SECTION_INK }}
       />

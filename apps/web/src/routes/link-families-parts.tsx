@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
 import { SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
@@ -560,30 +561,29 @@ export type DetailAction = {
   readonly tint: string;
   readonly onClick: () => void;
   readonly disabled?: boolean;
+  readonly active?: boolean;
+  readonly hint?: string;
 };
 
-/** Miroir des `actionsBar` : des tuiles égales, chacune nommée par son mot. */
+/** Miroir de `MeeshyActionGrid` d'iOS : une rangée de disques de verre, chacun nommé par son mot. */
 export function DetailActions({ actions }: { readonly actions: readonly DetailAction[] }) {
   return (
-    <div data-detail-actions className={`grid gap-2.5 ${actions.length >= 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
-      {actions.map((action) => (
-        <button
-          key={action.name}
-          type="button"
-          data-detail-action={action.name}
-          onClick={action.onClick}
-          disabled={action.disabled === true}
-          className="grid min-w-0 justify-items-center gap-1.5 rounded-card px-1 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-          style={{ ...CARD_STYLE, minHeight: 72, outlineColor: BRAND }}
-        >
-          <span aria-hidden="true" style={{ color: action.tint }}>
-            {action.glyph}
-          </span>
-          <span className="max-w-full truncate text-chip font-semibold" style={{ color: INK }}>
-            {action.label}
-          </span>
-        </button>
-      ))}
+    <div data-detail-actions>
+      <MeeshyActionGrid columns={{ fixed: actions.length }}>
+        {actions.map((action) => (
+          <MeeshyLabeledAction
+            key={action.name}
+            title={action.label}
+            glyph={action.glyph}
+            tint={action.tint}
+            kind={action.active === true ? 'active' : undefined}
+            disabled={action.disabled === true}
+            hint={action.hint}
+            onPress={action.onClick}
+            data={{ 'data-detail-action': action.name }}
+          />
+        ))}
+      </MeeshyActionGrid>
     </div>
   );
 }

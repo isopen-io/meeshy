@@ -88,6 +88,13 @@ describe('meeshyActionGridRecipe — la grille ne laisse jamais une action seule
 });
 
 describe('MeeshyLabeledAction — une cible, une action', () => {
+  test('un hôte pose son repère data-* sur l’action, jamais sur le bouton', () => {
+    const host = mount(<MeeshyLabeledAction title="Copier" glyph={glyph} onPress={() => undefined} data={{ 'data-detail-action': 'copy' }} />);
+    const root = host.querySelector('[data-detail-action="copy"]');
+    expect(root?.hasAttribute('data-kit-action')).toBe(true);
+    expect(root?.querySelectorAll('button').length).toBe(1);
+  });
+
   test('un seul bouton : libellé, puis valeur, pastille ; le glyphe est muet', () => {
     const container = mount(<MeeshyLabeledAction title="Bring" glyph={glyph} value="2 / 3 aujourd’hui" badge="3" onPress={() => {}} />);
     const buttons = container.querySelectorAll('button');

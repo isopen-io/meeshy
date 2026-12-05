@@ -17,6 +17,7 @@ import {
   createTrackingLink,
   deleteTrackingLink,
   setTrackingLinkActive,
+  updateTrackingLink,
   TRACKING_LINKS_QUERY_KEY,
   TRACKING_LINKS_QUERY_PREFIX,
   TRACKING_LINKS_SUMMARY_QUERY_KEY,
@@ -26,6 +27,7 @@ import {
   type TrackingLinkDraft,
   type TrackingLinkDraftField,
   type TrackingLinksData,
+  type TrackingLinkPatch,
   type TrackingLinksSummary,
 } from './my-tracking-links';
 
@@ -117,6 +119,31 @@ export function performSetTrackingLinkActive({
     restoreTracking(deps, list, summary);
     return 'failed';
   });
+}
+
+export const withTrackingPatched = (data: TrackingLinksData | undefined, token: string, patch: TrackingLinkPatch): TrackingLinksData | undefined =>
+  mapPages(data, (page) => ({ ...page, links: page.links.map((link) => (link.token === token ? { ...link, ...patch } : link)) }));
+
+export type TrackingLinkUpdateOutcome = 'done' | 'offline' | 'failed' | 'unchanged';
+
+export async function performUpdateTrackingLink({
+  link,
+  patch,
+  deps,
+}: {
+  readonly link: MyTrackingLink;
+  readonly patch: TrackingLinkPatch;
+  readonly deps: TrackingActionDeps;
+}): Promise<TrackingLinkUpdateOutcome> {
+  if (Object.keys(patch).length === 0) return 'unchanged';
+  if (!deps.isOnline()) return 'offline';
+  const list = deps.queryClient.getQueryData<TrackingLinksData>(TRACKING_LINKS_QUERY_KEY);
+  const summary = deps.queryClient.getQueryData<TrackingLinksSummary>(TRACKING_LINKS_SUMMARY_QUERY_KEY);
+  deps.queryClient.setQueryData<TrackingLinksData>(TRACKING_LINKS_QUERY_KEY, (data) => withTrackingPatched(data, link.token, patch));
+  const result = await updateTrackingLink(deps, link.token, patch);
+  if (result.ok) return 'done';
+  restoreTracking(deps, list, summary);
+  return 'failed';
 }
 
 export async function performDeleteTrackingLink({ link, deps }: { readonly link: MyTrackingLink; readonly deps: TrackingActionDeps }): Promise<LinkFamilyOutcome> {

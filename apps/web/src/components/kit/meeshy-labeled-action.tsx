@@ -42,6 +42,7 @@ export type MeeshyLabeledActionProps = {
   readonly menu?: ReactNode;
   readonly menuLabel?: string | undefined;
   readonly className?: string | undefined;
+  readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
 };
 
 const MENU_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -148,6 +149,7 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
   menu,
   menuLabel,
   className,
+  data,
 }: MeeshyLabeledActionProps) {
   if (title === '') throw new Error('MeeshyLabeledAction : le libellé est obligatoire — aucune action n’est un glyphe seul.');
   const hintId = useId();
@@ -188,6 +190,7 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
       data-pending={isPending === true ? '' : undefined}
       data-featured={isFeatured === true ? '' : undefined}
       data-pressed={isPressed && recipe.isActionable ? '' : undefined}
+      {...data}
       ref={rootRef}
     >
       <button
