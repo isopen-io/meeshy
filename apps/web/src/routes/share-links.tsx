@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import { SHARE_LINKS_PAGE_SIZE, shareLinksQueryOptions } from '@/lib/api/links';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -17,7 +18,6 @@ import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import {
-  LinksAnnouncement,
   LinksHeader,
   LinksLoadError,
   LinksOfflineNotice,
@@ -112,7 +112,7 @@ export default function ShareLinksScreen() {
           </ul>
         </div>
       </div>
-      <LinksAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </main>
   );
 }

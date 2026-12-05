@@ -5,6 +5,8 @@ import { useStore } from 'zustand/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { AFFILIATE_TOKENS_PAGE_SIZE, affiliateLinkUrl, affiliateStatsQueryOptions, affiliateTokensQueryOptions, type AffiliateToken, type Referral } from '@/lib/api/affiliate-tokens';
 import { apiDeps } from '@/lib/api/deps';
 import { performDeleteAffiliateToken, type AffiliateActionDeps } from '@/lib/api/link-family-actions';
@@ -19,8 +21,9 @@ import { useOnline } from '@/lib/net/online';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
+import { AffiliateInviteSheet } from '@/routes/affiliate-invite-sheet';
 import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySection, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
-import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
 
 /**
  * **SES LIENS DE PARRAINAGE** (#6409) — miroir `AffiliateView.swift` : en-tête
@@ -206,6 +209,7 @@ export default function AffiliateLinksScreen() {
     [],
   );
   const [confirming, setConfirming] = useState<AffiliateToken | null>(null);
+  const [inviting, setInviting] = useState(false);
   const remove = useCallback(
     (token: AffiliateToken) => {
       setConfirming(null);
@@ -314,6 +318,16 @@ export default function AffiliateLinksScreen() {
               <ReferralList language={language} referrals={served.referrals} />
             </FamilySection>
           )}
+          <div data-affiliate-invite>
+            <MeeshyButton
+              kind="primary"
+              width="fill"
+              tint={AFFILIATE_TINT}
+              glyph={<LinksGlyph name="userPlus" size={18} />}
+              title={translateLinkFamilies(language, 'linkFamilies.affiliate.invite')}
+              onPress={() => setInviting(true)}
+            />
+          </div>
         </div>
       </div>
       {confirming === null ? null : (
@@ -328,7 +342,8 @@ export default function AffiliateLinksScreen() {
           onCancel={() => setConfirming(null)}
         />
       )}
-      <LinksAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} />
+      {inviting ? <AffiliateInviteSheet language={language} deps={deps} onAnnounce={announce} onClose={() => setInviting(false)} /> : null}
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </main>
   );
 }

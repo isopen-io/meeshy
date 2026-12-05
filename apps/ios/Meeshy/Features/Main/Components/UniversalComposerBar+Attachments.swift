@@ -238,59 +238,45 @@ extension UniversalComposerBar {
         }
     }
 
-    /// The attachment types offered by the carousel. Each tile is included only
-    /// when the host actually wired its callback (or, for voice, when the mode
-    /// allows it) — so a context like comments that only wires photo/file/voice
-    /// never shows a dead camera or emoji tile. Camera and sticker are not
-    /// listed: the glass doors of the toolbar already serve them (#9173).
+    /// WHICH tiles, in WHAT order, is `ComposerAttachmentLadder` (pure, tested) :
+    /// this view only wires the action, and an unwired door shows no tile.
     private var carouselTiles: [CarouselTile] {
-        var tiles: [CarouselTile] = []
-        // The dedicated "Photos" tile is only listed when there is NO recent-media
-        // strip below (the strip already exposes photo/video picking + a tile to
-        // open the full library). Hosts without the strip keep this tile so photo
-        // access never disappears.
-        if onPhotoLibrary != nil && onRecentMediaSelected == nil {
-            tiles.append(CarouselTile(
-                id: "photo", icon: "photo.fill", color: MeeshyColors.tileAmethystHex,
-                label: String(localized: "composer.attach.photo", defaultValue: "Photos", bundle: .main)
-            ) { fire { onPhotoLibrary?() } })
+        let offer = ComposerAttachmentOffer(
+            photoLibrary: onPhotoLibrary != nil,
+            recentMediaStrip: onRecentMediaSelected != nil,
+            camera: resolvedOnCamera != nil,
+            file: onFilePicker != nil,
+            contact: onContactPicker != nil,
+            poll: onPollRequest != nil,
+            location: showLocation && onLocationRequest != nil,
+            voice: resolvedShowVoice,
+            emoji: showEmoji && onRequestTextEmoji != nil,
+            sticker: resolvedOnStickerPicker != nil
+        )
+        return ComposerAttachmentLadder.tiles(offer).map { kind in
+            CarouselTile(id: kind.rawValue, icon: kind.symbol, color: kind.colorHex,
+                         label: kind.label, action: carouselAction(for: kind))
         }
-        if onFilePicker != nil {
-            tiles.append(CarouselTile(
-                id: "file", icon: "doc.fill", color: MeeshyColors.tileSkyHex,
-                label: String(localized: "composer.attach.file", defaultValue: "Fichier", bundle: .main)
-            ) { fire { onFilePicker?() } })
-        }
-        if onContactPicker != nil {
-            tiles.append(CarouselTile(
-                id: "contact", icon: "person.crop.circle.fill", color: "5B8DEF",
-                label: String(localized: "composer.attach.contact", defaultValue: "Contact", bundle: .main)
-            ) { fire { onContactPicker?() } })
-        }
-        if showLocation && onLocationRequest != nil {
-            tiles.append(CarouselTile(
-                id: "location", icon: "location.fill", color: MeeshyColors.tileEmeraldHex,
-                label: String(localized: "composer.attach.location", defaultValue: "Position", bundle: .main)
-            ) { fire { onLocationRequest?() } })
-        }
-        if resolvedShowVoice {
-            tiles.append(CarouselTile(
-                id: "voice", icon: "mic.fill", color: "E74C3C",
-                label: String(localized: "composer.attach.voice", defaultValue: "Vocal", bundle: .main)
-            ) {
-                // Voice records inline (the recording bar takes over the row),
-                // so the carousel must step aside immediately.
+    }
+
+    private func carouselAction(for kind: ComposerAttachmentTileKind) -> () -> Void {
+        switch kind {
+        case .photo: return { fire { onPhotoLibrary?() } }
+        case .camera: return { fire { resolvedOnCamera?() } }
+        case .file: return { fire { onFilePicker?() } }
+        case .contact: return { fire { onContactPicker?() } }
+        case .poll: return { fire { onPollRequest?() } }
+        case .location: return { fire { onLocationRequest?() } }
+        case .voice:
+            // Voice records inline (the recording bar takes over the row),
+            // so the carousel must step aside immediately.
+            return {
                 closeAttachMenu()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { startRecording() }
-            })
+            }
+        case .emoji: return { fire { onRequestTextEmoji?() } }
+        case .sticker: return { fire { resolvedOnStickerPicker?() } }
         }
-        if showEmoji && onRequestTextEmoji != nil {
-            tiles.append(CarouselTile(
-                id: "emoji", icon: "face.smiling.fill", color: "FF9F43",
-                label: String(localized: "composer.attach.emoji", defaultValue: "Emoji", bundle: .main)
-            ) { fire { onRequestTextEmoji?() } })
-        }
-        return tiles
     }
 
     /// Closes the carousel then runs `action` on the next runloop tick so the

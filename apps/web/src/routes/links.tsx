@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { communityLinksQueryOptions, summarizeCommunityLinks } from '@/lib/api/community-links';
 import { apiDeps } from '@/lib/api/deps';
 import { shareLinksQueryOptions } from '@/lib/api/links';
@@ -19,7 +20,7 @@ import { profileSendRequest } from '@/lib/view/profile-share';
 import { HUB_FAMILIES, LinkFamilyCard, type LinkFamily } from '@/routes/link-families-parts';
 import { LinksAddresses } from '@/routes/links-addresses';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
-import { LINKS_HUB_TOP_RESERVE, LinksAnnouncement, LinksHeader } from '@/routes/links-parts';
+import { LINKS_HUB_TOP_RESERVE, LinksHeader } from '@/routes/links-parts';
 import { LinksProfileTicket } from '@/routes/links-profile-ticket';
 
 const isCounted = (family: LinkFamily): family is CountedFamily => family !== 'affiliate';
@@ -87,7 +88,7 @@ export default function LinksScreen() {
         </div>
       </main>
       {user !== null && codeOpen ? <LinksCodeSheet language={language} url={profileShareUrl(user.username)} onClose={closeCode} /> : null}
-      <LinksAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </div>
   );
 }

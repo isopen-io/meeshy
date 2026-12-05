@@ -32,6 +32,6 @@ button[data-call-caption-line] > span[dir='auto'] {
 @media (prefers-reduced-motion: reduce) {
   [data-call-caption-waiting],
   button[data-call-caption-line] > span[dir='auto'] {
-    --reduced-fade: 150ms;
+    --reduced-fade: 160ms;
   }
 }

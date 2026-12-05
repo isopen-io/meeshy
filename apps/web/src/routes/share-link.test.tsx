@@ -8,10 +8,11 @@ import type { ShareLinkStats } from '@/lib/api/link-stats';
 import type { MyShareLink, ShareLinkPatch, ShareLinkPolicy } from '@/lib/api/links';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
+import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals } from './share-link-detail-parts';
+import { ArrivalCountries, arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from './share-link-detail-parts';
 import { EditLinkForm } from './share-link-edit';
 
 /**
@@ -24,7 +25,7 @@ import { EditLinkForm } from './share-link-edit';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => {
-  await Promise.all([loadInterfaceCatalog('fr'), loadInviteCatalog('fr')]);
+  await Promise.all([loadInterfaceCatalog('fr'), loadInviteCatalog('fr'), loadLinkFamiliesCatalog('fr')]);
   ensureHappyDomRegistered({ url: 'http://localhost/links/share/mshy_l1' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
@@ -93,29 +94,113 @@ const STATS: ShareLinkStats = {
 };
 
 describe('la carte du lien', () => {
-  test('le groupe, la date, « Actif », l’adresse lisible, le message, puis Partager et Copier le lien', () => {
-    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} />);
+  test('le groupe, la date, l’adresse lisible, le message, puis Copier · QR · Partager · Modifier — l’état n’est dit qu’une fois, par l’interrupteur', () => {
+    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
     const text = plain(html);
     expect(text).toContain('Nova Club');
     expect(text).toContain('Créé le 2 sept. 2026');
-    expect(text).toContain('Actif');
+    expect(text).not.toContain('Actif');
+    expect(html).not.toContain('data-share-link-status');
     expect(text).toContain('meeshy.me/chat/mshy_l1');
     expect(text).not.toContain('https://');
     expect(text).toContain('« Viens, on commente l’épisode. »');
-    expect(html.match(/data-share-link-action="([a-z]+)"/gu)).toEqual(['data-share-link-action="share"', 'data-share-link-action="copy"']);
+    expect(html.match(/data-share-link-action="([a-z]+)"/gu)).toEqual(['copy', 'qr', 'share', 'edit'].map((name) => `data-share-link-action="${name}"`));
+    expect(html.match(/data-kit-action-hit/gu)?.length).toBe(4);
   });
 
-  test('un lien fermé : « Inactif » ÉCRIT, et la cause se lit', () => {
+  test('le nom accessible du billet porte le groupe, l’adresse et l’état', () => {
+    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link({ isActive: false })} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
+    const label = /data-share-link-hero[^>]*aria-label="([^"]+)"|aria-label="([^"]+)"[^>]*data-share-link-hero/u.exec(html);
+    const name = label?.[1] ?? label?.[2] ?? '';
+    expect(name).toContain('Nova Club');
+    expect(name).toContain('meeshy.me/chat/mshy_l1');
+    expect(name).toContain('Inactif');
+  });
+
+  test('un lien fermé : la cause se lit sur le billet', () => {
     const html = renderToStaticMarkup(
-      <InviteLinkCard language="fr" link={link({ isActive: false, inactiveReason: 'CONVERSATION_CLOSED' })} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} />,
+      <InviteLinkCard language="fr" link={link({ isActive: false, inactiveReason: 'CONVERSATION_CLOSED' })} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />,
     );
-    expect(plain(html)).toContain('Inactif');
     expect(html).toContain('data-share-link-reason');
   });
 
-  test('copié : le bouton le dit', () => {
-    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied onShare={noop} onCopy={noop} />);
+  test('copié : le bouton le dit par son mot et une coche, sans devenir un interrupteur', () => {
+    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
     expect(plain(html)).toContain('Copié');
+    expect(html).not.toContain('data-kind="active"');
+    expect(html).not.toContain('aria-pressed');
+    expect(html).toContain('link-check');
+  });
+
+  test('les quatre disques sont du verre de la page, pas celui d’un média', () => {
+    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
+    expect(html.match(/data-glass-tone="theme"/gu)?.length).toBe(4);
+  });
+
+  test('une politique pas encore lue : Modifier attend, et le dit', () => {
+    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link({ policy: null })} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
+    expect(html).toContain('La configuration de ce lien se charge…');
+    expect(html).toMatch(/data-share-link-action="edit"[\s\S]*?aria-disabled="true"/u);
+  });
+});
+
+describe('les entrées d’un lien plafonné', () => {
+  test('une jauge sous l’interrupteur : la part prise et les places restantes', () => {
+    const html = renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 12, maxUses: 50 })} />);
+    const text = plain(html);
+    expect(text).toContain('Entrées');
+    expect(text).toContain('24 % du quota');
+    expect(text).toContain('Places restantes : 38');
+    expect(html).toContain('data-kit-meter');
+  });
+
+  test('plein : « Complet »', () => {
+    expect(plain(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 50, maxUses: 50 })} />))).toContain('Complet');
+  });
+
+  test('sans plafond : aucune jauge, la configuration garde sa ligne', () => {
+    expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ maxUses: null })} />)).toBe('');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ maxUses: null })} policy={POLICY} />)).toContain('data-share-link-config="uses"');
+  });
+
+  test('plafonné : la configuration ne redit pas le remplissage', () => {
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ currentUses: 12, maxUses: 50 })} policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
+  });
+});
+
+describe('remettre le compteur à zéro', () => {
+  test('dès qu’une entrée est comptée, le pied de fiche l’offre', () => {
+    const html = renderToStaticMarkup(<ShareLinkResetUses language="fr" link={link({ currentUses: 3 })} disabled={false} onPress={noop} />);
+    expect(plain(html)).toContain('Remettre le compteur à zéro');
+    expect(html).toContain('data-share-link-reset');
+  });
+
+  test('un compteur à zéro n’a rien à remettre', () => {
+    expect(renderToStaticMarkup(<ShareLinkResetUses language="fr" link={link({ currentUses: 0 })} disabled={false} onPress={noop} />)).toBe('');
+  });
+});
+
+describe('les arrivées par pays', () => {
+  test('une barre par pays : drapeau, nom et part', () => {
+    const html = renderToStaticMarkup(<ArrivalCountries language="fr" stats={{ ...STATS, arrivalsByCountry: [{ country: 'FR', count: 3 }, { country: 'CM', count: 1 }] }} />);
+    const text = plain(html);
+    expect(text).toContain('Arrivées par pays');
+    expect(text).toContain('France');
+    expect(text).toContain('75 %');
+    expect(text).toContain('Cameroun');
+    expect(text).toContain('25 %');
+    expect(html.match(/data-share-link-country=/gu)?.length).toBe(2);
+  });
+
+  test('aucun pays servi : la section ne se dessine pas', () => {
+    expect(renderToStaticMarkup(<ArrivalCountries language="fr" stats={STATS} />)).toBe('');
+  });
+});
+
+describe('« Voir les N arrivées »', () => {
+  test('répond au toucher avant que la liste arrive', () => {
+    const html = renderToStaticMarkup(<RecentArrivals language="fr" linkId="mshy_l1" stats={{ ...STATS, arrivals: 412 }} now={NOW} />);
+    expect(html).toMatch(/data-share-link-arrivals-all[^>]*class="[^"]*btn-press-fade|class="[^"]*btn-press-fade[^"]*"[^>]*data-share-link-arrivals-all/u);
   });
 });
 
@@ -184,7 +269,7 @@ describe('la configuration, en lecture', () => {
     expect(text).toMatch(/Expire le 1 oct\. 2026/u);
     expect(text).toContain('Toutes les langues');
     expect(text).toContain('Fichiers non autorisé');
-    expect(html).toContain('href="#link-edit"');
+    expect(text).not.toContain('Modifier');
   });
 
   test('compte obligatoire : plus aucune rangée « demandée » ne s’ajoute au compte', () => {

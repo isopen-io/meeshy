@@ -189,8 +189,8 @@ describe('bubbleTranslate — la bulle se déplace en `translate`, jamais en lef
     expect(bubbleTranslate({ origin: { left: 280, top: 96 }, drag: { x: -30, y: 12 } })).toBe('250px calc(108px + env(safe-area-inset-top))');
   });
 
-  test('l’aimantation au bord ne joue QUE `translate`, au tempo de l’ancienne transition', () => {
-    expect(BUBBLE_SETTLE_TRANSITION).toBe('translate 420ms cubic-bezier(0.22, 1, 0.36, 1)');
+  test('l’aimantation au bord ne joue QUE `translate`, sur le ressort `travel` du kit (glideResponse d’iOS)', () => {
+    expect(BUBBLE_SETTLE_TRANSITION).toBe('translate var(--motion-travel-duration) var(--motion-travel)');
   });
 });
 

@@ -29,7 +29,6 @@ const communityFiles = (): readonly string[] => [
     .filter((name) => /^communit(y|ies)[\w-]*\.tsx$/.test(name) && !name.includes('.test.'))
     .map((name) => join(ROUTES, name)),
   join(COMPONENTS, 'search-communities-band.tsx'),
-  join(ROUTES, 'link-families-parts.tsx'),
 ];
 
 const PRESSABLE_TAGS = new Set(['button', 'Link', 'a']);

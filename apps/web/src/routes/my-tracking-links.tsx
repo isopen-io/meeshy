@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import { TRACKING_LINKS_PAGE_SIZE, trackingDisplayNameOf, trackingLinksQueryOptions, trackingLinksSummaryQueryOptions, trackingLinkUrl, type MyTrackingLink } from '@/lib/api/my-tracking-links';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -18,7 +19,7 @@ import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, TRACKING_TINT, SEPARATOR } from '@/routes/link-families-parts';
-import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
 
 /**
  * **SES LIENS DE SUIVI** (#6408) — miroir `TrackingLinksView.swift` : en-tête
@@ -204,7 +205,7 @@ export default function MyTrackingLinksScreen() {
           </ul>
         </div>
       </div>
-      <LinksAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </main>
   );
 }
