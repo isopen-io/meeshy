@@ -49,6 +49,7 @@ import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -139,6 +140,10 @@ export const FEED_HEADER_HEIGHT = 64;
  * de 44 px atteignable (`check-floating-clearance.mjs`).
  */
 export const FEED_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - FEED_HEADER_HEIGHT;
+
+export function scrollFeedToTop(frame: HTMLElement | null): void {
+  frame?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
 
 export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; readonly railProps: StoryRailProps }) {
   const language = currentInterfaceLanguage();
@@ -326,7 +331,7 @@ export default function FeedScreen() {
    */
   const newPosts = useQuery({ queryKey: FEED_NEW_COUNT_KEY, queryFn: () => 0, staleTime: Infinity, gcTime: Infinity });
   const onSeeNewPosts = useCallback(() => {
-    frame.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollFeedToTop(frame.current);
     clearNewPostCount(queryClient);
   }, [queryClient]);
 

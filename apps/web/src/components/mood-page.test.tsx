@@ -151,6 +151,14 @@ describe('ce que la page peint', () => {
     expect(host.querySelector('[data-mood-backdrop-fill]')).not.toBeNull();
   });
 
+  test('Fermer porte la croix du jeu de glyphes, en verre du kit, jamais un caractère', () => {
+    const { host } = render();
+    const close = host.querySelector<HTMLButtonElement>('[data-mood-close]');
+    expect(close?.querySelector('svg')).not.toBeNull();
+    expect(close?.textContent).not.toContain('✕');
+    expect(close?.className).toContain('glass');
+  });
+
   test('ma propre humeur n’a pas de champ de réponse', () => {
     const { host } = render({ mine: true });
     expect(host.querySelector('[data-mood-reply]')).toBeNull();

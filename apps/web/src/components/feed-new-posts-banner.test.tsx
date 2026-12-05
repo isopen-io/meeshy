@@ -144,3 +144,24 @@ describe('et elle a un EFFET (loi 4)', () => {
     expect(bouton(host)?.className).toContain('pointer-events-auto');
   });
 });
+
+describe('elle entre et sort en mouvement, flèche en tête, comme iOS', () => {
+  test('une flèche ↑ précède le libellé, décor muet', async () => {
+    const host = await monter({ count: 2 });
+    const svg = bouton(host)?.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    expect(bouton(host)?.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+  });
+
+  test('la pilule est une couche animée, et sort au lieu de disparaître quand le compte retombe', async () => {
+    const host = await monter({ count: 2 });
+    expect(bouton(host)?.hasAttribute('data-layer-motion')).toBe(true);
+    await act(async () => root?.render(<FeedNewPostsBanner count={0} topPx={72} onTap={() => {}} />));
+    expect(bouton(host)?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(bouton(host)).toBe(null);
+  });
+});

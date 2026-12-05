@@ -260,6 +260,7 @@ function GestureBar({
           rouge — le web le posait à découvert, à côté du verbe réversible. */}
       {/* **« IMAGER », L'ICÔNE SEULE** (#16541) — à découvert dans le rail,
           plus dans le « … » ; le libellé vit sur `aria-label` et `title`. */}
+      <span aria-hidden="true" className="flex-1" />
       {onImage === undefined ? null : (
         <button
           type="button"

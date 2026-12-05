@@ -1,3 +1,4 @@
+import { Glyph } from '@/components/glyph';
 import { useState, type FormEvent } from 'react';
 
 import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
@@ -179,10 +180,10 @@ export function MoodPageBody({
           data-mood-close
           onClick={onClose}
           aria-label={moodComposeText(language, 'mood.page.close')}
-          className="glass mt-3 grid size-11 place-items-center rounded-full text-xl leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="glass mt-3 grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-on-media)' }}
         >
-          <span aria-hidden="true">✕</span>
+          <Glyph name="x" size={16} />
         </button>
       </header>
 
