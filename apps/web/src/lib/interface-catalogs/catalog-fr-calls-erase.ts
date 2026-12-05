@@ -20,6 +20,7 @@ const frCallsErase = {
   'callJoin.detail.participants': 'Participants',
   'callJoin.detail.reactions': 'Réactions',
   'calls.filter.videoOnly': 'Appels vidéo seulement',
+  'calls.filter.video': 'Vidéo',
 } as const;
 
 export default frCallsErase;

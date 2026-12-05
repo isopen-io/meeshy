@@ -20,6 +20,7 @@ const deCallsErase = {
   'callJoin.detail.participants': 'Teilnehmende',
   'callJoin.detail.reactions': 'Reaktionen',
   'calls.filter.videoOnly': 'Nur Videoanrufe',
+  'calls.filter.video': 'Video',
 } as const;
 
 export default deCallsErase;

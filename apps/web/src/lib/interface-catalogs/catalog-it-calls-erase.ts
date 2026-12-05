@@ -20,6 +20,7 @@ const itCallsErase = {
   'callJoin.detail.participants': 'Partecipanti',
   'callJoin.detail.reactions': 'Reazioni',
   'calls.filter.videoOnly': 'Solo videochiamate',
+  'calls.filter.video': 'Video',
 } as const;
 
 export default itCallsErase;

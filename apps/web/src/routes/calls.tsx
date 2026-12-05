@@ -49,6 +49,7 @@ import {
   CallsHeader,
   CallsOfflineNotice,
   CallsSearchEmpty,
+  CallsSearchRow,
   CallsSkeleton,
 } from '@/routes/calls-parts';
 
@@ -134,6 +135,7 @@ export default function CallsScreen() {
   const onSelect = useCallback(
     (next: CallHistoryFilter) => {
       const kept = [...search.entries()].filter(([name]) => name !== CALL_FILTER_PARAM);
+      setEraseFailed(false);
       setSearch(new URLSearchParams(next === 'all' ? kept : [...kept, [CALL_FILTER_PARAM, next]]), true);
     },
     [search, setSearch],
@@ -155,6 +157,7 @@ export default function CallsScreen() {
   const onToggleEdit = useCallback(() => {
     setEditing((value) => !value);
     setConfirmingClear(false);
+    setEraseFailed(false);
   }, []);
 
   const onToggleVideo = useCallback(() => {
@@ -223,7 +226,6 @@ export default function CallsScreen() {
         language={language}
         selected={filter}
         onSelect={onSelect}
-        search={{ value: query, onChange: setQuery }}
         video={{ pressed: type === 'video', onToggle: onToggleVideo }}
       />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
@@ -236,7 +238,8 @@ export default function CallsScreen() {
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(language, 'calls.loading') } : {})}
       >
         <li aria-hidden="true" className="shrink-0" style={{ height: CALLS_TOP_RESERVE }} />
-        {eraseFailed ? <CallsEraseFailed language={language} /> : null}
+        <CallsSearchRow language={language} search={{ value: query, onChange: setQuery }} />
+        {eraseFailed ? <CallsEraseFailed language={language} onDismiss={() => setEraseFailed(false)} /> : null}
         {body}
       </ul>
     </main>
