@@ -15,6 +15,7 @@
  * même visionneuse). `expect` et `setScheme` sont REMIS par l'hôte, jamais
  * redéfinis. `waitForRowSettled` vient de `check-media.mjs`.
  */
+import { awaitCondition } from './await-fact.mjs';
 import { requireRowSettled } from './check-media.mjs';
 
 const TRIPLE_VIDEO_ID = 'media-12';
@@ -154,6 +155,27 @@ export async function checkViewerVideoTransport({ browser, BASE, expect, setSche
   expect(
     duringDrag !== null && Math.abs(duringDrag.currentTime - expectedDuring) < 0.8,
     `${label} doigt encore posé à 80 % : la lecture y est déjà (${duringDrag?.currentTime} s, attendu ≈ ${expectedDuring.toFixed(2)} s)`,
+  );
+  // ===== T2 bis (#21530) — la bulle de la position est CENTRÉE sur la pastille, doigt posé =====
+  await awaitCondition(
+    page,
+    () => {
+      const bubble = document.querySelector('[data-media-transport-scrub]');
+      return bubble?.getAttribute('data-shown') === 'true' && bubble.getAnimations().every((animation) => animation.playState === 'finished');
+    },
+    null,
+    { timeoutMs: 2000 },
+  );
+  const scrub = await page.evaluate(() => {
+    const centre = (selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      return rect === undefined ? null : rect.left + rect.width / 2;
+    };
+    return { bubble: centre('[data-media-transport-scrub]'), thumb: centre('.media-transport-thumb') };
+  });
+  expect(
+    scrub.bubble !== null && scrub.thumb !== null && Math.abs(scrub.bubble - scrub.thumb) <= 8,
+    `${label} la bulle de la position est centrée sur la pastille (bulle ${scrub.bubble}, pastille ${scrub.thumb})`,
   );
   await page.mouse.up();
   expect((await topCorridorOpacity(page)) === '1', `${label} parcourir la piste ne bascule pas le plateau en plein cadre`);
