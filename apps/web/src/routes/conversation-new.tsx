@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import '@/styles/kit-motion.css';
+import '@/styles/conversation-new.css';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import type { CreationEncryptionMode } from '@meeshy/shared/utils/conversation-creation-encryption';
 import { CreationEncryptionPicker } from '@/components/creation-encryption-picker';
 import { Glyph } from '@/components/glyph';
+import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from '@/components/info-hint';
-import { PeerAvatar } from '@/components/peer-avatar';
 import { createDirectConversation, createGroupConversation, CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
 import { appQueryClient } from '@/lib/api/query-client';
+import { blockedIdsOf, lazyBlockedUsersQueryOptions } from '@/lib/api/blocked-peers';
 import { sessionStore } from '@/lib/api/session';
 import { searchUsers } from '@/lib/api/users-search';
 import { resolveViewer } from '@/lib/api/viewer';
@@ -31,12 +34,11 @@ import { useOnline } from '@/lib/net/online';
 import { useServedGlobalRole } from '@/lib/view/use-admin-access';
 import { creationRefusalText } from '@/lib/view/end-to-end-peer-without-device';
 import { coldStateOf, type ColdState } from '@/lib/view/cold-state';
-import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { GroupComposer } from '@/routes/conversation-new-group';
+import { GroupComposer, GroupCreateButton } from '@/routes/conversation-new-group';
+import { FriendsSkeleton, PersonRow } from '@/routes/conversation-new-person';
 import { Link, href, navigate } from '@/routes/route-table';
 
 /**
@@ -103,6 +105,12 @@ type Mode = 'direct' | 'group';
 export default function ConversationNewScreen() {
   const [mode, setMode] = useState<Mode>('direct');
   const [query, setQuery] = useState('');
+  const searchField = useRef<HTMLInputElement | null>(null);
+  const groupFormId = useId();
+  const clearQuery = () => {
+    setQuery('');
+    searchField.current?.focus();
+  };
   const [debounced, setDebounced] = useState('');
   const [creationFailure, setCreationFailure] = useState<string | null>(null);
   const [draft, setDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
@@ -127,6 +135,8 @@ export default function ConversationNewScreen() {
 
   const accepted = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'accepted'), enabled }, appQueryClient);
   useExhaustPages(accepted, enabled);
+  const blockedPeople = useInfiniteQuery({ ...lazyBlockedUsersQueryOptions(apiDeps), enabled }, appQueryClient);
+  const blockedIds = useMemo(() => blockedIdsOf(blockedPeople.data), [blockedPeople.data]);
   const friends = useMemo(
     () => friendsOf({ accepted: flattenFriendRequests(accepted.data), viewerId }),
     [accepted.data, viewerId],
@@ -218,6 +228,8 @@ export default function ConversationNewScreen() {
     },
   });
 
+  const openingId = create.isPending ? create.variables?.participantId : undefined;
+
   /** UN TAP NE FAIT PAS LA MÊME CHOSE DANS LES DEUX MODES — ouvrir, ou cocher. */
   const pick = (participantId: string) => {
     if (mode === 'direct') {
@@ -230,6 +242,14 @@ export default function ConversationNewScreen() {
         ? current.participantIds.filter((id) => id !== participantId)
         : [...current.participantIds, participantId],
     }));
+    if (groupField === 'participants') {
+      setGroupField(null);
+      setGroupMessage(null);
+    }
+  };
+
+  const unpick = (participantId: string) => {
+    setDraft((current) => ({ ...current, participantIds: current.participantIds.filter((id) => id !== participantId) }));
     if (groupField === 'participants') {
       setGroupField(null);
       setGroupMessage(null);
@@ -278,27 +298,68 @@ export default function ConversationNewScreen() {
         >
           <Glyph name="x" size={18} />
         </Link>
-        <h1 className="flex-1 truncate text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+        <h1 className="flex-1 truncate text-center text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
           {translate(currentInterfaceLanguage(), 'newConversation.title.direct')}
         </h1>
+        {mode === 'group' ? (
+          <GroupCreateButton formId={groupFormId} busy={createGroup.isPending} online={online} ready={draft.title.trim() !== ''} />
+        ) : (
+          <span aria-hidden="true" className="size-11 shrink-0" />
+        )}
       </header>
 
       <div className="shrink-0 px-4 pb-2">
         <div className="flex items-center gap-2 rounded-[14px] px-4" style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)' }}>
           <Glyph name="magnifyingGlass" size={18} style={{ color: 'var(--color-ios-ink-3)' }} />
           <input
+            ref={searchField}
             type="search"
             value={query}
             onInput={(e) => setQuery(e.currentTarget.value)}
             placeholder={translate(currentInterfaceLanguage(), 'newConversation.search.placeholder')}
             aria-label={translate(currentInterfaceLanguage(), 'newConversation.search.label')}
-            className="w-full bg-transparent py-2 text-body outline-none"
+            className="w-full bg-transparent py-2 text-body outline-none [&::-webkit-search-cancel-button]:appearance-none"
             style={{ color: 'var(--color-ios-ink)' }}
           />
+          {query === '' ? null : (
+            <button
+              type="button"
+              data-new-search-clear
+              onClick={clearQuery}
+              aria-label={translate(currentInterfaceLanguage(), 'list.search.clear')}
+              className="-me-3 grid size-11 shrink-0 place-items-center rounded-full"
+              style={{ color: 'var(--color-ios-ink-3)' }}
+            >
+              <Glyph name="x" size={14} />
+            </button>
+          )}
         </div>
       </div>
 
-      <GroupToggle on={mode === 'group'} solo={draft.participantIds.length === 0} onToggle={() => switchMode(mode === 'group' ? 'direct' : 'group')} />
+      <GroupToggle
+        on={mode === 'group'}
+        solo={draft.participantIds.length === 0}
+        locked={mode === 'group' && draft.participantIds.length > 1}
+        onToggle={() => switchMode(mode === 'group' ? 'direct' : 'group')}
+      />
+
+      {mode === 'group' ? (
+        <div className="shrink-0 pb-2">
+          <GroupComposer
+            formId={groupFormId}
+            draft={draft}
+            chosen={chosen}
+            online={online}
+            refusedField={groupField}
+            refusalMessage={groupMessage}
+            focused={focused}
+            onEditTitle={editTitle}
+            onFocus={setFocused}
+            onRemove={unpick}
+            onSubmit={submitGroup}
+          />
+        </div>
+      ) : null}
 
       {creationFailure === null ? null : (
         <p role="alert" className="shrink-0 px-4 pb-2 text-caption" style={{ color: 'var(--color-error)' }}>
@@ -308,21 +369,6 @@ export default function ConversationNewScreen() {
 
       <div className="flex-1 overflow-y-auto pb-safe">
         <CreationEncryptionPicker offer={encryptionOffer} selected={encryptionMode} onSelect={setPickedEncryption} />
-        {mode === 'group' ? (
-          <GroupComposer
-            draft={draft}
-            chosen={chosen}
-            busy={createGroup.isPending}
-            online={online}
-            refusedField={groupField}
-            refusalMessage={groupMessage}
-            focused={focused}
-            onEditTitle={editTitle}
-            onFocus={setFocused}
-            onRemove={pick}
-            onSubmit={submitGroup}
-          />
-        ) : null}
 
         <FriendsSection
           state={coldStateOf(accepted)}
@@ -331,6 +377,8 @@ export default function ConversationNewScreen() {
           filtering={query.trim() !== ''}
           typedEnough={typedEnough}
           disabled={mode === 'direct' && create.isPending}
+          openingId={openingId}
+          blockedIds={blockedIds}
           selection={mode === 'group' ? draft.participantIds : null}
           onPick={pick}
           onRetry={() => void accepted.refetch()}
@@ -344,6 +392,8 @@ export default function ConversationNewScreen() {
             term={trimmed}
             online={online}
             disabled={mode === 'direct' && create.isPending}
+            openingId={openingId}
+            blockedIds={blockedIds}
             selection={mode === 'group' ? draft.participantIds : null}
             onPick={pick}
             onRetry={() => void results.refetch()}
@@ -360,7 +410,17 @@ export default function ConversationNewScreen() {
  * `switch` plutôt que deux onglets : on ne change pas de panneau, on change ce
  * qu'un tap PRODUIT. Personne choisie, il dit qu'un groupe se crée seul.
  */
-function GroupToggle({ on, solo, onToggle }: { readonly on: boolean; readonly solo: boolean; readonly onToggle: () => void }) {
+function GroupToggle({
+  on,
+  solo,
+  locked,
+  onToggle,
+}: {
+  readonly on: boolean;
+  readonly solo: boolean;
+  readonly locked: boolean;
+  readonly onToggle: () => void;
+}) {
   const info = useInfoHint();
   const language = currentInterfaceLanguage();
   const hint = {
@@ -372,38 +432,17 @@ function GroupToggle({ on, solo, onToggle }: { readonly on: boolean; readonly so
   return (
     <div className="mb-2 shrink-0">
       <div className="mx-4 flex items-center gap-1">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          data-new-group-toggle
-          {...(noted ? { 'aria-describedby': info.id } : {})}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] px-3.5 py-2 text-start focus-visible:outline-2"
-          style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', backgroundColor: 'var(--color-ios-card)' }}
-        >
-          <span
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-full"
-            style={{ color: 'var(--color-ios-brand)', backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)' }}
-          >
-            <Glyph name="users" size={16} />
-          </span>
-          <span className="min-w-0 flex-1 text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-            {translate(language, 'newConversation.title.group')}
-          </span>
-          <span
-            aria-hidden="true"
-            className="grid size-6 shrink-0 place-items-center rounded-full"
-            style={{
-              border: on ? 'none' : '1px solid color-mix(in srgb, var(--color-ios-ink-3) 50%, transparent)',
-              backgroundColor: on ? 'var(--color-ios-brand)' : 'transparent',
-              color: 'var(--color-ios-on-brand)',
-            }}
-          >
-            {on ? <Glyph name="check" size={12} /> : null}
-          </span>
-        </button>
+        <MeeshyToggleRow
+          title={translate(language, 'newConversation.title.group')}
+          accessory={{ type: 'toggle', isOn: on }}
+          tone="theme"
+          leading={<Glyph name="users" size={16} />}
+          data={{ 'data-new-group-toggle': '' }}
+          disabled={locked}
+          describedBy={noted ? info.id : undefined}
+          onAction={onToggle}
+          className="min-w-0 flex-1 rounded-[14px]"
+        />
         {noted ? <InfoHintButton hint={hint} state={info} /> : null}
       </div>
       {noted ? <InfoHintText hint={hint} state={info} className="px-4" /> : null}
@@ -418,6 +457,8 @@ function FriendsSection(props: {
   readonly filtering: boolean;
   readonly typedEnough: boolean;
   readonly disabled: boolean;
+  readonly openingId: string | undefined;
+  readonly blockedIds: ReadonlySet<string> | undefined;
   readonly selection: readonly string[] | null;
   readonly onPick: (participantId: string) => void;
   readonly onRetry: () => void;
@@ -426,11 +467,7 @@ function FriendsSection(props: {
      que le cache persisté porte le panier, même périmé : aucune attente n'est
      peinte devant des amis déjà connus. */
   if (props.state === 'loading') {
-    return (
-      <p aria-live="polite" className="px-4 py-6 text-center text-title" style={{ color: 'var(--color-ios-ink-3)' }}>
-        {translate(currentInterfaceLanguage(), 'newConversation.friends.loading')}
-      </p>
-    );
+    return <FriendsSkeleton />;
   }
   if (props.state === 'offline' || props.state === 'error') {
     return (
@@ -470,6 +507,8 @@ function FriendsSection(props: {
             key={person.id}
             person={person}
             disabled={props.disabled}
+            opening={props.openingId === person.id}
+            blocked={props.blockedIds?.has(person.id) === true}
             {...(props.selection === null ? {} : { selected: props.selection.includes(person.id) })}
             onPick={props.onPick}
           />
@@ -487,6 +526,8 @@ function OthersSection(props: {
   readonly term: string;
   readonly online: boolean;
   readonly disabled: boolean;
+  readonly openingId: string | undefined;
+  readonly blockedIds: ReadonlySet<string> | undefined;
   readonly selection: readonly string[] | null;
   readonly onPick: (participantId: string) => void;
   readonly onRetry: () => void;
@@ -533,6 +574,8 @@ function OthersSection(props: {
               key={person.id}
               person={person}
               disabled={props.disabled}
+              opening={props.openingId === person.id}
+              blocked={props.blockedIds?.has(person.id) === true}
               {...(props.selection === null ? {} : { selected: props.selection.includes(person.id) })}
               onPick={props.onPick}
             />
@@ -540,66 +583,6 @@ function OthersSection(props: {
         )}
       </ul>
     </section>
-  );
-}
-
-/**
- * UNE RANGÉE, DEUX SENS. `selected` ABSENT ⇒ mode direct, la rangée OUVRE une
- * conversation et ne se déclare rien. `selected` présent ⇒ mode groupe, la
- * rangée est une case à cocher et le DIT (`aria-pressed`) : sans cela, un
- * lecteur d'écran entendrait « bouton », toucherait, et n'apprendrait jamais
- * que quelqu'un vient d'être ajouté.
- */
-function PersonRow(props: {
-  readonly person: PersonSummary;
-  readonly disabled: boolean;
-  readonly selected?: boolean;
-  readonly onPick: (participantId: string) => void;
-}) {
-  const name = props.person.displayName ?? props.person.username;
-  /* LA PHOTO (#6975) — `PersonSummary.avatar` est servi, et la surface
-     VOISINE la passait déjà (`discover-parts.tsx:222`) : deux listes de
-     personnes, la même donnée, un visage d'un côté et des initiales de
-     l'autre. */
-  const photo = participantAvatarOf(props.person);
-  const choosing = props.selected !== undefined;
-  return (
-    <li>
-      <button
-        type="button"
-        disabled={props.disabled}
-        data-person={props.person.id}
-        {...(choosing ? { 'aria-pressed': props.selected } : {})}
-        onClick={() => props.onPick(props.person.id)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-start disabled:opacity-50"
-        style={{ minHeight: 44 }}
-      >
-        <PeerAvatar
-          presenceKey={props.person.id}
-          ringRef={props.person.ring}
-          initials={initialsOf(name)}
-          color={colorForName(name)}
-          size={40}
-          {...(photo === undefined ? {} : { src: photo })}
-        />
-        <span className="flex-1 truncate text-body font-medium" style={{ color: 'var(--color-ios-ink)' }}>
-          {name}
-        </span>
-        {choosing ? (
-          <span
-            aria-hidden="true"
-            className="grid size-6 shrink-0 place-items-center rounded-full"
-            style={{
-              border: props.selected === true ? 'none' : '1px solid color-mix(in srgb, var(--color-ios-ink-3) 50%, transparent)',
-              backgroundColor: props.selected === true ? 'var(--color-ios-brand)' : 'transparent',
-              color: 'var(--color-ios-on-brand)',
-            }}
-          >
-            {props.selected === true ? <Glyph name="check" size={12} /> : null}
-          </span>
-        ) : null}
-      </button>
-    </li>
   );
 }
 
