@@ -1,5 +1,9 @@
 # Bancs de performance
 
-Vide au 2026-11-27 : aucune mesure de performance n'a été faite par une passe. Un banc n'entre ici qu'avec sa commande, son matériel, sa charge et ses chiffres avant et après.
+Un banc n'entre ici qu'avec sa commande, son matériel, sa charge et ses chiffres avant et après.
 
 Bancs existants ailleurs dans le dépôt : `translation-benchmark.yml`, `translation-benchmark-device.yml`, `ios-wmo-probe.yml`, et le budget de poids du web (`apps/web`, `measure-weight`).
+
+## Bancs
+
+- [`android-ouverture-fil-et-demarrage-s8.md`](android-ouverture-fil-et-demarrage-s8.md) — ouverture d'un fil et démarrage à froid sur le S8, debug et release (#22009, #22012, 2026-12-05).
