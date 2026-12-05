@@ -30,7 +30,7 @@ internal fun Modifier.sceneZoom(key: String?): Modifier {
     val self = this
     return with(scopes.shared) {
         self.sharedElement(
-            state = rememberSharedContentState(key = key),
+            sharedContentState = rememberSharedContentState(key = key),
             animatedVisibilityScope = scopes.visibility,
         )
     }
