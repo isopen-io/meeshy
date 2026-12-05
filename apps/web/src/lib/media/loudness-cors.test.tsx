@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { createCorsLedger, createLoudnessApplier, useLoudnessLevel, type CorsLedger, type LoudnessGraph } from './loudness-level';
+import { createCorsLedger, createLoudnessApplier, createMediaLevelTaps, createMediaRouter, mediaLevelProof, mediaSameOrigin, useLoudnessLevel, type CorsLedger, type LoudnessGraph } from './loudness-level';
 
 /**
  * #12285 (web), tour 5 — SÛR PAR DÉFAUT. Un `<audio>` branché sur un
@@ -45,6 +45,45 @@ describe('createCorsLedger — la preuve CORS, une fois par origine', () => {
     await ledger.probe(SRC);
     ledger.refuse(SRC);
     expect(ledger.verdict(SRC)).toBe('refused');
+  });
+});
+
+describe('mediaSameOrigin — une source de la page s’écoute sans CORS (#21693)', () => {
+  const page = 'https://meeshy.me/c/1';
+
+  test('un blob créé par la page, un data: ou un chemin de la page sont de même origine', () => {
+    expect(mediaSameOrigin({ src: 'blob:https://meeshy.me/1f2e', pageHref: page })).toBe(true);
+    expect(mediaSameOrigin({ src: 'data:audio/wav;base64,UklGRg==', pageHref: page })).toBe(true);
+    expect(mediaSameOrigin({ src: '/api/v1/attachments/file/a.m4a', pageHref: page })).toBe(true);
+  });
+
+  test('une autre origine, une source vide ou une page inconnue ne le sont pas', () => {
+    expect(mediaSameOrigin({ src: 'https://gate.meeshy.me/a.m4a', pageHref: page })).toBe(false);
+    expect(mediaSameOrigin({ src: 'blob:https://autre.test/1f2e', pageHref: page })).toBe(false);
+    expect(mediaSameOrigin({ src: '', pageHref: page })).toBe(false);
+    expect(mediaSameOrigin({ src: 'blob:https://meeshy.me/1f2e', pageHref: null })).toBe(false);
+  });
+});
+
+describe('le spectre écoute un son de la page même sans le mode CORS (#21693)', () => {
+  const taps = (pageHref: string) =>
+    createMediaLevelTaps({
+      router: createMediaRouter(() => ({ setGain: () => undefined, resume: () => undefined, tap: () => ({ rms: () => 0.4, release: () => undefined }) })),
+      proven: mediaLevelProof(() => pageHref),
+      ready: () => true,
+    });
+
+  test('un élément blob: sans crossOrigin est branché', () => {
+    const element = document.createElement('audio');
+    element.src = 'blob:https://meeshy.me/1f2e';
+    expect(element.crossOrigin).toBeNull();
+    expect(taps('https://meeshy.me/c/1').tap(element)?.rms()).toBe(0.4);
+  });
+
+  test('un élément d’une autre origine, sans preuve CORS, ne l’est pas', () => {
+    const element = document.createElement('audio');
+    element.src = 'https://gate.meeshy.me/a.m4a';
+    expect(taps('https://meeshy.me/c/1').tap(element)).toBeNull();
   });
 });
 
