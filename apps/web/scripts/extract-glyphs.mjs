@@ -186,6 +186,9 @@ const USED = [
   // socle — les quatorze autres vivent dans le jeu d'écran ci-dessous.
   'trophy',
   'download-simple',
+  // L'accès rapide « Inviter » (#21704, `person.badge.plus` d'iOS) : `QuickAction.glyph` est un nom du socle, et
+  // `link-simple` y désigne déjà « Créer un lien de partage ».
+  'user-plus',
 ];
 
 /**
@@ -1050,6 +1053,20 @@ emit({
   output: join(HERE, '../src/components/glyphs-lens-preview.ts'),
   constant: 'LENS_PREVIEW_GLYPHS',
   role: "LE JEU de la ligne d'apercu de la Lentille (#7547) : les icones du composeur partage que le socle ne porte pas.",
+});
+
+/**
+ * LE JEU DU CHROME DE LA LISTE (#21704) — chargé avec la liste, jamais dans le socle : la « Recherche globale » de
+ * la barre (`text.magnifyingglass` d'iOS → `list-magnifying-glass`) et la dernière cellule « Voir toutes les
+ * stories » du rail (`squares-four`). `magnifying-glass` reste au SOCLE.
+ */
+const LIST_CHROME = ['list-magnifying-glass', 'squares-four'];
+
+emit({
+  ids: LIST_CHROME,
+  output: join(HERE, '../src/components/glyphs-list-chrome.ts'),
+  constant: 'LIST_CHROME_GLYPHS',
+  role: 'LE JEU du chrome de la liste (#21704) : recherche globale et « Voir toutes les stories ».',
 });
 
 /**

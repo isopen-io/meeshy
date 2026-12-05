@@ -147,6 +147,7 @@ const deShellLabels = {
   'list.search.placeholder': 'Suchen…',
   'list.search.label': 'Unterhaltung suchen',
   'list.search.clear': 'Löschen',
+  'list.search.global': 'Globale Suche',
   'list.search.communities': 'Communitys',
   'list.search.communities.all': 'Alle anzeigen',
   'list.search.communities.all.label': 'Alle Communitys anzeigen',

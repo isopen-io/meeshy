@@ -147,6 +147,7 @@ const esShellLabels = {
   'list.search.placeholder': 'Buscar…',
   'list.search.label': 'Buscar una conversación',
   'list.search.clear': 'Borrar',
+  'list.search.global': 'Búsqueda global',
   'list.search.communities': 'Comunidades',
   'list.search.communities.all': 'Ver todo',
   'list.search.communities.all.label': 'Ver todas las comunidades',

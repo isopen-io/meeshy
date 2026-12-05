@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { ListHeader } from '@/components/list-header';
 import { GlobalSearchOverlay, ListMessageSearchMount } from '@/components/list-search-mounts';
+import { ListSearchBar } from '@/components/list-search-bar';
 import { SearchCommunitiesBand } from '@/components/search-communities-band';
 import { StoryRail } from '@/components/story-rail';
 import { Glyph } from '@/components/glyph';
@@ -955,48 +956,21 @@ export default function ConversationsScreen() {
         flottaison, qui en dépend, ne change pas.
       */}
       <div data-search-bar-layer className="pointer-events-none absolute inset-0 z-10 overflow-clip">
-      <div
-        ref={searchBarRef}
-        data-search-bar
-        data-search-bar-away={searchBarAway ? 'true' : 'false'}
-        inert={searchBarAway}
-        className="pointer-events-auto absolute inset-x-0 bottom-0 px-4 pt-2 pb-safe"
-        style={{
-          transform: searchBarAway ? 'translateY(calc(100% + 16px))' : 'translateY(0)',
-          opacity: searchBarAway ? 0 : 1,
-          transition: searchMotionReduced ? 'none' : 'transform 250ms ease-out, opacity 250ms ease-out',
-        }}
-      >
-        {/* #10924 — SES communautés au focus, ou rien ; posées AU-DESSUS de la
-          barre, hors de sa hauteur mesurée. #11036 — repliées dès le premier
-          caractère, pour laisser voir les résultats. `pointerdown` retenu : le focus
-          reste au champ jusqu'au clic d'une carte. */}
-        {searchCommunitiesShown({ focused: searchFocused, query: search }) ? <SearchCommunitiesBand language={interfaceLanguage} className="glass-prominent glass-card absolute inset-x-4 bottom-full mb-2" /> : null}
-        <div
-          className="glass-prominent glass-card flex items-center gap-3 px-4 py-3"
-          style={{
-            borderRadius: 22,
-            border: '1px solid var(--color-edge)',
-          }}
-        >
-          <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            placeholder={translate(interfaceLanguage, 'list.search.placeholder')}
-            aria-label={translate(interfaceLanguage, 'list.search.label')}
-            className="w-0 min-w-0 flex-1 bg-transparent text-input outline-none placeholder:text-ios-ink-3"
-          />
-          {search ? (
-            <button type="button" onClick={() => setSearch('')} className="grid size-6 place-items-center">
-              <Glyph name="x" size={14} title={translate(interfaceLanguage, 'list.search.clear')} style={{ color: 'var(--color-error)' }} />
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <ListSearchBar
+        language={interfaceLanguage}
+        query={search}
+        onQuery={setSearch}
+        focused={searchFocused}
+        onFocusChange={setSearchFocused}
+        away={searchBarAway}
+        reduced={searchMotionReduced}
+        barRef={searchBarRef}
+        communities={
+          searchCommunitiesShown({ focused: searchFocused, query: search }) ? (
+            <SearchCommunitiesBand language={interfaceLanguage} className="glass-prominent glass-card" />
+          ) : null
+        }
+      />
       </div>
       {renameConversation === undefined && blockConversation === undefined ? null : (
         <Suspense fallback={null}>

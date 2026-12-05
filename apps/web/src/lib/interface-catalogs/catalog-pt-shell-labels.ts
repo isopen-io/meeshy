@@ -147,6 +147,7 @@ const ptShellLabels = {
   'list.search.placeholder': 'Pesquisar…',
   'list.search.label': 'Pesquisar uma conversa',
   'list.search.clear': 'Limpar',
+  'list.search.global': 'Pesquisa global',
   'list.search.communities': 'Comunidades',
   'list.search.communities.all': 'Ver tudo',
   'list.search.communities.all.label': 'Ver todas as comunidades',

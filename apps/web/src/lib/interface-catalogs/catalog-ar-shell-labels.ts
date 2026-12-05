@@ -147,6 +147,7 @@ const arShellLabels = {
   'list.search.placeholder': 'بحث…',
   'list.search.label': 'البحث عن محادثة',
   'list.search.clear': 'مسح',
+  'list.search.global': 'البحث الشامل',
   'list.search.communities': 'المجتمعات',
   'list.search.communities.all': 'عرض الكل',
   'list.search.communities.all.label': 'عرض كل المجتمعات',

@@ -147,6 +147,7 @@ const itShellLabels = {
   'list.search.placeholder': 'Cerca…',
   'list.search.label': 'Cerca una conversazione',
   'list.search.clear': 'Cancella',
+  'list.search.global': 'Ricerca globale',
   'list.search.communities': 'Community',
   'list.search.communities.all': 'Vedi tutto',
   'list.search.communities.all.label': 'Vedi tutte le community',

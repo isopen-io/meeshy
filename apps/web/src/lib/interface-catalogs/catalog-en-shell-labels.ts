@@ -147,6 +147,7 @@ const enShellLabels = {
   'list.search.placeholder': 'Search…',
   'list.search.label': 'Search conversations',
   'list.search.clear': 'Clear',
+  'list.search.global': 'Global search',
   'list.search.communities': 'Communities',
   'list.search.communities.all': 'See all',
   'list.search.communities.all.label': 'See all communities',

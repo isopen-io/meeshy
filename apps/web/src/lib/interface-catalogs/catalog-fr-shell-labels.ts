@@ -155,6 +155,7 @@ const frShellLabels = {
   'list.search.placeholder': 'Rechercher…',
   'list.search.label': 'Rechercher une conversation',
   'list.search.clear': 'Effacer',
+  'list.search.global': 'Recherche globale',
   'list.search.communities': 'Communautés',
   'list.search.communities.all': 'Voir tout',
   'list.search.communities.all.label': 'Voir toutes les communautés',
