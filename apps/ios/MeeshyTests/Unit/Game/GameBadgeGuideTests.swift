@@ -269,6 +269,47 @@ final class GameBadgeGuideTests: XCTestCase {
         }
     }
 
+    // MARK: - L'adresse d'un concept du glossaire (#18424, miroir de `concept-<clé>` du web #18423)
+
+    func test_aConcept_opensTheRulesAtItsGlossaryEntry_oneLevelBelowProgression() {
+        let route = GameNavigationMap.rulesEntry(of: .flame)
+
+        XCTAssertEqual(route, .progressionRules(rule: nil, section: nil, concept: .concept(.flame)))
+        XCTAssertEqual(GameNavigationMap.parent(of: route), .progression, "le carnet reste une porte de la première page")
+        XCTAssertEqual(GameNavigationMap.badgesGuide, .progressionRules(rule: nil, section: .badges), "« Comprendre les badges » ne change pas")
+    }
+
+    func test_everyGlossaryEntry_hasItsOwnAddress() {
+        let addresses = GameRulesGlossary.keys.map(GameRulesPage.conceptID)
+        XCTAssertEqual(Set(addresses).count, addresses.count, "deux entrées du glossaire partagent une adresse : \(addresses)")
+        XCTAssertEqual(GameRulesPage.conceptID(.concept(.flame)), "game.rules.concept.flame", "l'identifiant que les témoins lisent ne bouge pas")
+        for concept in ProgressionConcept.allCases {
+            XCTAssertTrue(GameRulesGlossary.keys.contains(.concept(concept)), "« \(concept.rawValue) » n'a pas d'entrée où la fiche puisse mener")
+        }
+    }
+
+    func test_theRulesPageOpenedAtAConcept_rendersThatEntry() {
+        let rendu = RenderedScreen(GameRulesPage(focusedRule: nil, focusedSection: nil, focusedConcept: .concept(.flame)),
+                                   size: CGSize(width: 402, height: 12000))
+        ecran = rendu
+
+        XCTAssertNotNil(rendu.frame(of: GameRulesPage.conceptID(.concept(.flame)), borne: 5),
+                        "l'entrée de la Flamme manque au carnet. Vus : \(rendu.identifiers)")
+    }
+
+    func test_theConceptSheet_showsTheMomentFirst_thenItsExplanation_thenLeadsToTheRules() throws {
+        let fiche = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Game/ProgressionConceptPage.swift"), encoding: .utf8)
+        let order = ["hero(fiche)", "section(ConceptText.ficheWhere)", "ProgressionConceptSectionTitle(text: ConceptText.sectionAct)",
+                     "section(ConceptText.ficheWhat)", "identifier: \"progression.concept.rules\"", "section(ConceptText.ficheEarn)",
+                     "section(ConceptText.ficheUse)", "ProgressionConceptSectionTitle(text: ConceptText.ficheMore)"]
+        let positions = try order.map { try XCTUnwrap(fiche.range(of: $0)?.lowerBound, "« \($0) » manque à la fiche") }
+        XCTAssertEqual(positions, positions.sorted(), "la fiche ne suit pas héros → où j'en suis → gestes → c'est quoi (et le carnet) → gagner → s'en servir → plus loin")
+        XCTAssertTrue(fiche.contains("onOpenRules: { router.push(GameNavigationMap.rulesEntry(of: $0)) }"),
+                      "« Comment ça marche » de la fiche ne mène pas à l'entrée du concept dans le carnet")
+    }
+
     func test_everyTableOfContentsEntry_isTranslatedInTheSevenLanguages() throws {
         let catalog = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

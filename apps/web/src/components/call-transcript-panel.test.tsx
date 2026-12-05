@@ -11,7 +11,10 @@ import { authorInk } from '@/lib/view/author-ink';
 import { readFileSync } from 'node:fs';
 
 import { BOUNDED_JOURNAL_CLASS } from './call-journal-fold';
-import { CallTranscriptLines } from './call-transcript-panel';
+import { appQueryClient } from '@/lib/api/query-client';
+import { callTranscriptQueryKey } from '@/lib/calls/call-transcript';
+
+import { CallTranscriptLines, CallTranscriptPanel } from './call-transcript-panel';
 
 /**
  * LE JOURNAL D'APRÈS L'APPEL, FIDÈLE (#16634, `docs/product/appels-vue-finale.md`
@@ -248,5 +251,32 @@ describe('#19687 — sous la carte du fil, le journal ENTIER tient dans une zone
 
   test('la page de détail garde sa hauteur : seule la carte du fil borne le journal', () => {
     expect(readFileSync(new URL('../routes/call-detail-parts.tsx', import.meta.url), 'utf8')).not.toContain('data-call-transcript-scroll');
+  });
+});
+
+describe('la fiche ne montre pas de transcription vide (#21935)', () => {
+  const quiet = { id: 't-call-q', title: 'Transcription de l’appel' };
+
+  test('en chargement, rien : ni titre, ni « Chargement… »', async () => {
+    await loadCallControlsCatalog('fr');
+    expect(renderToStaticMarkup(<CallTranscriptPanel callId="call-q-pending" language="fr" quiet={quiet} />)).toBe('');
+  });
+
+  test('sans phrase ni note, rien non plus', async () => {
+    await loadCallControlsCatalog('fr');
+    appQueryClient.setQueryData(callTranscriptQueryKey('call-q-empty'), null);
+    expect(renderToStaticMarkup(<CallTranscriptPanel callId="call-q-empty" language="fr" quiet={quiet} />)).toBe('');
+  });
+
+  test('avec du contenu, le titre de section est rendu par le panneau, aligné sur les autres titres', async () => {
+    await loadCallControlsCatalog('fr');
+    appQueryClient.setQueryData(callTranscriptQueryKey('call-q-full'), {
+      callId: 'call-q-full',
+      startedAtMs: 0,
+      segments: [{ id: 's1', speakerId: 'u-awa', speakerDisplayName: 'Awa', capturedAtMs: 4000, text: 'Bonjour', language: 'fr', translations: [] }],
+      captures: [],
+    });
+    const html = renderToStaticMarkup(<CallTranscriptPanel callId="call-q-full" language="fr" quiet={quiet} />);
+    expect(html).toMatch(/<section aria-labelledby="t-call-q"[^>]*><h3 id="t-call-q" class="px-4 pt-3 text-caption font-semibold"[^>]*>Transcription de l’appel<\/h3>/);
   });
 });

@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -11,6 +12,7 @@ import { callStore } from '@/lib/calls/call-store';
 import { topBannersAbove } from '@/lib/calls/call-top-banners';
 import { translateCallRecording as translate } from '@/lib/i18n-call-recording-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **CE QUE CHACUN VOIT D'UN ENREGISTREMENT D'APPEL** (#8064) — chunk à part,
@@ -71,6 +73,10 @@ function AskCard({ ask, language, onAnswer, offset, reserves, reserveEnd }: { re
   usePublishRecordingCard(node, reserves);
   useFollowPlace(node, offset);
   useFollowInline(node, reserveEnd);
+  const answer = (accepted: boolean) => {
+    impact('medium');
+    onAnswer(accepted);
+  };
   return (
     <div ref={node}>
       <MeeshyGlass role="alertdialog" aria-label={ask.question} density="dense" className="flex flex-col gap-3 rounded-card p-4 text-on-media" data-call-recording-ask="">
@@ -79,10 +85,10 @@ function AskCard({ ask, language, onAnswer, offset, reserves, reserveEnd }: { re
           <p className="text-body font-semibold">{ask.question}</p>
         </div>
         <div className="flex gap-2.5">
-          <button type="button" onClick={() => onAnswer(false)} className="glass-call-disc min-h-11 flex-1 rounded-full px-4 text-body font-semibold" data-call-recording-answer="refuse">
+          <button type="button" onClick={() => answer(false)} className="glass-call-disc call-button-press min-h-11 flex-1 rounded-full px-4 text-body font-semibold" data-call-recording-answer="refuse">
             {translate(language, 'callRecording.refuse')}
           </button>
-          <button type="button" onClick={() => onAnswer(true)} className="min-h-11 flex-1 rounded-full px-4 text-body font-semibold active:opacity-80" style={{ background: 'var(--color-on-media)', color: 'var(--ios-indigo-950)' }} data-call-recording-answer="accept">
+          <button type="button" onClick={() => answer(true)} className="call-button-press min-h-11 flex-1 rounded-full px-4 text-body font-semibold" style={{ background: 'var(--color-on-media)', color: 'var(--ios-indigo-950)' }} data-call-recording-answer="accept">
             {translate(language, 'callRecording.accept')}
           </button>
         </div>
@@ -123,9 +129,12 @@ function StatusCapsule({ status, language, stowed, offset, reserveEnd, onStop }:
         ) : (
           <button
             type="button"
-            onClick={onStop}
+            onClick={() => {
+              impact('medium');
+              onStop();
+            }}
             aria-label={translate(language, recording ? 'callRecording.stop' : 'callRecording.cancel')}
-            className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
+            className="call-button-press min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
             style={{ background: 'var(--color-on-media)', color: 'var(--ios-error-dark)' }}
             data-call-recording-stop=""
           >

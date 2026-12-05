@@ -138,9 +138,101 @@ une décision du porteur, pas d'une session.
 > bien ÉCRIT ne dit rien de son ARRIVÉE : deux affirmations, et seule la
 > seconde porte la valeur.
 
+## Deux AUTRES rouges rencontrés, et ils ne sont pas de la même espèce
+
+### Le cliquet des boutons muets était rouge sur `dev` — réparé ici (#21844)
+
+`bun test` rendait **823 boutons muets pour un plafond de 822**. Prouvé à
+`dev` NU, en deux commandes, parce que `press-ratchet.test.ts` ne dépend que
+de `node:fs`, `node:path` et `bun:test` et tourne donc sur un export sans
+`node_modules` :
+
+```bash
+git archive origin/dev apps/web/src apps/web/scripts | tar -x -C /tmp/devnu
+cd /tmp/devnu/apps/web && bun test scripts/lib/press-ratchet.test.ts   # 823/822, 1 fail
+```
+
+Et le coupable s'est nommé en comparant le compte muet **par fichier** entre le
+commit qui a posé le plafond (`661c128ab`) et `dev` — `measurePress` appliquée
+à un fichier à la fois, sur les deux arbres :
+
+| fichier | au plafond posé | sur `dev` |
+|---|---|---|
+| `src/routes/settings-voice.tsx` | 0 | **1** (+1) |
+
+*(tous les autres : inchangés.)* La rangée de la Voix (`260274e90`) porte
+`className={ROW_CLASS}`, et `ROW_CLASS` n'a **aucune** marque d'appui : toucher
+la Voix ne rendait rien. Réparé par `active:opacity-80` — l'idiome des rangées
+du dépôt, et NON géométrique, donc sans démêlé avec
+`check-animated-properties.mjs`. Le plafond ne bouge pas, le compte redescend à
+822.
+
+> **Un cliquet global dit QU'ON a franchi, jamais QUI.** Le compte par FICHIER
+> sur deux arbres le dit en une table, et c'est une mesure, pas une lecture de
+> `git log` : le commit coupable ne se devine pas d'un diff de 104 commits.
+
+Les ~16 autres rangées de réglages partagent `ROW_CLASS` et sont muettes elles
+aussi, comptées dans le plafond depuis toujours. Les rendre sensibles est UNE
+ligne, mais c'est un **lot d'écran** avec ses gardes et sa recette, pas un
+effet de bord : **#21845**.
+
+### `check-settings.mjs` : j'ai conclu « artefact de moteur », et c'était FAUX
+
+**Ce paragraphe remplace ce que ce journal affirmait d'abord, et la correction
+est l'enseignement du cycle.**
+
+Huit invariants rompus en local, tous sur le segmenté du thème : boutons à
+**36 px au lieu de 44**, et contraste **1,06:1** sur le libellé non choisi. J'ai
+écrit que c'était la cinquième espèce de rouge local — l'écart de moteur,
+Chromium 1243 en conteneur contre 1255 en CI — sur la foi d'un fait VRAI : la
+tranche 2, qui porte ce gate, était `success` sur le sha où la tranche 3
+rougissait (run 47503837918).
+
+**Mesuré après coup, et les deux horodatages tranchent :**
+
+| | horodatage |
+|---|---|
+| `fc031279`, le sha du verdict dont la tranche 2 était verte | **09:21 UTC** |
+| `661c128ab`, le lot du thème qui pose le défaut | **11:47 UTC** |
+
+Le vert jugeait un arbre qui ne contenait PAS le code fautif ; mon arbre local,
+fusionné à `f644342014`, le contenait. **J'ai comparé mon rouge à un verdict
+portant sur un autre arbre, et appelé cela une mesure.** Le défaut était réel,
+et la CI l'a confirmé en rougissant la tranche 2 sur `e6036e8f7`.
+
+Il est réparé depuis, par le lot des réglages (#21902) : `check-settings.mjs`
+rend **exit 0** sur l'arbre courant, et les chiffres disent lesquels —
+`themeLibre` **1,06 → 12,36**, `themeChoisi` **1,11 → 17,79**.
+
+> **Un verdict de CI est attaché à un SHA, pas à une branche ni à une
+> journée.** Avant d'opposer un rouge local à un vert de CI, vérifier que le
+> vert JUGEAIT le code qui produit le rouge :
+> `git merge-base --is-ancestor <suspect> <sha-du-vert>`.
+
+Le dépôt le savait, et je l'avais lu le matin même : `scripts/ci/dev-verte.mjs`
+existe pour dire « ce verdict porte sur tel sha, la branche a avancé de N
+commits, il ne dit rien d'eux ». J'ai appliqué cette prudence au verdict de
+`dev` — c'est elle qui a ouvert ce cycle — et je l'ai oubliée sur une TRANCHE.
+
+Deux corollaires, et le second est le plus utile :
+
+- **Une conclusion étayée par des faits vrais n'est pas vraie pour autant.** Le
+  numéro de version (1243 / 1255) et le verdict de tranche étaient tous deux
+  exacts, et parlaient de deux arbres différents. La question à poser à sa
+  propre démonstration : *mes faits portent-ils sur le même objet ?*
+- **Une explication qui DISPENSE d'agir mérite d'être vérifiée plus durement
+  qu'une qui oblige à agir.** La règle du dépôt dit « un rouge local que la CI
+  ne reproduit pas est un rouge d'ARBRE jusqu'à preuve du contraire » ; j'ai
+  inversé la charge dès qu'une explication d'environnement s'est présentée,
+  parce qu'elle se présentait.
+
+Détail :
+`tasks/lessons/2026-12-05-un-verdict-de-ci-porte-sur-un-sha-le-comparer-a-un-rouge-local-d-un-autre-arbre-n-est-pas-une-comparaison.md`.
+
 ## Suivis ouverts
 
 - **#21661** : le verdict planifié ne tourne pas — décision porteur attendue.
+- **#21845** : les ~16 rangées de réglages muettes — lot d'écran à faire.
 - **#21721** (les 375 globals non-prototypes), **#21625 point 2**, **#21683**,
   et les 79 fichiers au pas-de-deux manuel — hérités des cycles 232-233,
   intacts.

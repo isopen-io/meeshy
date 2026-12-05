@@ -138,8 +138,8 @@ try {
         pseudo: await contrastOf(page, '[data-keypad-result="u-amina"] .text-caption'),
         saisie: await contrastOf(page, '[data-keypad-input]'),
       };
-      const calls = await heights(page, '[data-keypad-call]');
-      check(calls.length === 2 && calls.every((h) => h >= TAP_FLOOR), `${label} : les deux boutons d'appel font au moins ${TAP_FLOOR} (${JSON.stringify(calls)})`);
+      const calls = await heights(page, '[data-keypad-result="u-amina"] button[aria-haspopup="menu"]');
+      check(calls.length === 1 && calls.every((h) => h >= TAP_FLOOR), `${label} : UN bouton d'appel, d'au moins ${TAP_FLOOR} (${JSON.stringify(calls)})`);
       await capture(page, `pave-numero-${slug}`);
       await page.click('[data-keypad-delete]');
       await page.fill('[data-keypad-input]', '+221999');
@@ -149,6 +149,10 @@ try {
       // ------------------------------------------------ 3. appeler un résultat
       await page.fill('[data-keypad-input]', 'Amina');
       await page.waitForSelector('[data-keypad-result="u-amina"]');
+      await page.click('[data-keypad-result="u-amina"] button[aria-haspopup="menu"]');
+      await page.waitForFunction(() => document.querySelector('.call-dial-menu')?.getAnimations().every((motion) => motion.playState === 'finished') === true);
+      const choices = await heights(page, '[data-keypad-result="u-amina"] [data-keypad-call]');
+      check(choices.length === 2 && choices.every((h) => h >= TAP_FLOOR), `${label} : le bouton ouvre le choix vocal / vidéo (${JSON.stringify(choices)})`);
       await page.click('[data-keypad-result="u-amina"] [data-keypad-call="audio"]');
       const fromKeypad = await callScreenFor(page);
       check(fromKeypad.name === 'Appel avec Amina Diallo' && fromKeypad.gone, `${label} : « Appel vocal à Amina » ouvre l'écran d'appel vers elle (${JSON.stringify(fromKeypad)})`);
