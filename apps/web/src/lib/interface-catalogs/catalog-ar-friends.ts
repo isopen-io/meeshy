@@ -15,7 +15,6 @@ const arFriends = {
   'friends.section.suggestions': 'اقتراحات',
   'friends.suggestions.seeAll': 'عرض الكل',
   'friends.suggestions.dismissLabel': 'عدم اقتراح {name} مجددًا',
-  'friends.suggestions.message': 'مراسلة',
   'friends.suggestions.messageLabel': 'مراسلة {name}',
   'friends.reason.inYourContacts': 'ضمن جهات اتصالك',
   'friends.reason.hasYouInContacts': 'أنت ضمن جهات اتصاله',

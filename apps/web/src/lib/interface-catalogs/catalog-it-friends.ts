@@ -15,7 +15,6 @@ const itFriends = {
   'friends.section.suggestions': 'Suggerimenti',
   'friends.suggestions.seeAll': 'Vedi tutto',
   'friends.suggestions.dismissLabel': 'Non suggerire più {name}',
-  'friends.suggestions.message': 'Scrivi',
   'friends.suggestions.messageLabel': 'Scrivi a {name}',
   'friends.reason.inYourContacts': 'Nei tuoi contatti',
   'friends.reason.hasYouInContacts': 'Ti ha nei suoi contatti',

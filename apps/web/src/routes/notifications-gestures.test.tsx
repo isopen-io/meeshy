@@ -147,3 +147,28 @@ describe('les états de la cloche viennent du kit', () => {
     expect(html).not.toContain('background-color:var(--color-edge)');
   });
 });
+
+describe('« Écrire » d’une notification montre que le tap est pris', () => {
+  test('pendant l’ouverture de la conversation, la puce est occupée et son glyphe devient une attente', () => {
+    const idle = renderToStaticMarkup(quickRow(false));
+    expect(idle.match(/<button[^>]*data-quick-action="write"[^>]*>/)?.[0]).not.toContain('aria-busy');
+    const busy = renderToStaticMarkup(
+      <ul>
+        <NotificationRow
+          notification={invite()}
+          language="fr"
+          now={new Date('2026-09-13T08:05:00.000Z')}
+          onOpen={noop}
+          onMarkRead={noop}
+          onDelete={noop}
+          onQuickAction={noop}
+          isFriend={false}
+          connectRequested={false}
+          writing
+        />
+      </ul>,
+    );
+    expect(busy.match(/<button[^>]*data-quick-action="write"[^>]*>/)?.[0]).toContain('aria-busy="true"');
+    expect(busy).toContain('data-quick-action-busy');
+  });
+});

@@ -76,6 +76,8 @@ export type NotificationRowProps = {
   readonly isFriend?: boolean;
   /** Une demande est déjà partie vers l'acteur : le bouton le dit. */
   readonly connectRequested?: boolean;
+  /** La conversation avec l'acteur est en train de s'ouvrir : « Écrire » est occupé. */
+  readonly writing?: boolean;
 };
 
 export type SurfaceProps = {
@@ -245,11 +247,13 @@ function QuickActions({
   actions,
   language,
   connectRequested,
+  writing,
   onQuickAction,
 }: {
   readonly actions: readonly NotificationQuickAction[];
   readonly language: InterfaceLanguage;
   readonly connectRequested: boolean;
+  readonly writing: boolean;
   readonly onQuickAction: (action: NotificationQuickAction) => void;
 }) {
   return (
@@ -268,6 +272,7 @@ function QuickActions({
             type="button"
             data-quick-action={action.kind}
             disabled={sent}
+            {...(action.kind === 'write' && writing ? { 'aria-busy': true } : {})}
             onClick={() => onQuickAction(action)}
             className="btn-press flex items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default"
             style={{
@@ -284,7 +289,15 @@ function QuickActions({
               </PopOn>
             ) : (
               <>
-                <GlyphSvg glyph={glyph} size={14} />
+                {writing ? (
+                  <span data-quick-action-busy aria-hidden="true" className="grid place-items-center motion-safe:animate-spin">
+                    <svg viewBox="0 0 16 16" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                      <path d="M8 2a6 6 0 1 0 6 6" />
+                    </svg>
+                  </span>
+                ) : (
+                  <GlyphSvg glyph={glyph} size={14} />
+                )}
                 {label}
               </>
             )}
@@ -339,6 +352,7 @@ function NotificationRowView({
   onQuickAction,
   isFriend = false,
   connectRequested = false,
+  writing = false,
 }: NotificationRowProps) {
   const { id, metadata, state } = notification;
   const accent = notificationAccent(notification.type);
@@ -442,7 +456,7 @@ function NotificationRowView({
         </div>
       </NotificationSwipe>
       {actions.length === 0 || onQuickAction === undefined ? null : (
-        <QuickActions actions={actions} language={language} connectRequested={connectRequested} onQuickAction={(action) => onQuickAction(id, action)} />
+        <QuickActions actions={actions} language={language} connectRequested={connectRequested} writing={writing} onQuickAction={(action) => onQuickAction(id, action)} />
       )}
     </li>
   );

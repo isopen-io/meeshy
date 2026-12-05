@@ -15,7 +15,6 @@ const deFriends = {
   'friends.section.suggestions': 'Vorschläge',
   'friends.suggestions.seeAll': 'Alle ansehen',
   'friends.suggestions.dismissLabel': '{name} nicht mehr vorschlagen',
-  'friends.suggestions.message': 'Schreiben',
   'friends.suggestions.messageLabel': '{name} schreiben',
   'friends.reason.inYourContacts': 'In deinen Kontakten',
   'friends.reason.hasYouInContacts': 'Hat dich in den Kontakten',

@@ -418,7 +418,11 @@ export default function NotificationsScreen() {
             onQuickAction={onQuickAction}
             {...(notification.actor === null
               ? {}
-              : { isFriend: quick.isFriend(notification.actor.id), connectRequested: quick.connectRequested(notification.actor.id) })}
+              : {
+                  isFriend: quick.isFriend(notification.actor.id),
+                  connectRequested: quick.connectRequested(notification.actor.id),
+                  writing: quick.writingId === notification.actor.id,
+                })}
           />
         ))}
         <LensPaginationFooter
