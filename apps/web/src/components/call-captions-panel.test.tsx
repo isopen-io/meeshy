@@ -15,7 +15,7 @@ import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
-import { CallCaptionsPanel } from './call-captions-panel';
+import { CallCaptionsPanel, type CaptionsTimer } from './call-captions-panel';
 
 const footerOf = (html: string): string => html.slice(html.indexOf('data-call-captions-footer'));
 
@@ -277,16 +277,119 @@ describe('les gestes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    const render = () => act(() => root.render(<CallCaptionsPanel call={live()} language="fr" colorOf={colorOf} surface="glass" clock={h.elapsed} />));
+    const render = () => act(() => root.render(<CallCaptionsPanel call={live()} language="fr" colorOf={colorOf} surface="glass" timer={h.timer} />));
     render();
     try {
       expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(false);
-      h.advance(TRANSLATION_WAIT_MS - 1);
+      act(() => h.advance(TRANSLATION_WAIT_MS - 1));
       render();
       expect(host.textContent).toContain('Traduction en cours');
-      h.advance(2);
+      act(() => h.advance(2));
       render();
       expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(true);
+      expect(host.textContent).not.toContain('Traduction en cours');
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      h.engine.hangup();
+    }
+  });
+
+  test('les points tombent SEULS quand l’horloge du contrôleur franchit l’échéance : aucun rerendu, le réveil suit l’horloge qu’il lit (#20419)', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    const channel = { readyState: 'open', send: () => undefined, onmessage: null as ((event: { data: string }) => void) | null, onclose: null };
+    h.links[0]?.deps.onChannel?.(channel as unknown as RTCDataChannel);
+    channel.onmessage?.({ data: JSON.stringify({ type: 'transcript-entry', entry: { id: 'w-es', callId: 'call-1', speakerId: PEER, speakerDisplayName: 'Amina', text: 'Hola a todos', language: 'es', capturedAtMs: 5_000, isFinal: true, confidence: 0.9 } }) });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<CallCaptionsPanel call={h.call() as ActiveCall} language="fr" colorOf={colorOf} surface="glass" timer={h.timer} />));
+    try {
+      expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(false);
+      act(() => h.advance(TRANSLATION_WAIT_MS - 1));
+      expect(host.textContent).toContain('Traduction en cours');
+      act(() => h.advance(1));
+      expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(true);
+      expect(host.textContent).not.toContain('Traduction en cours');
+      expect(host.querySelector('[data-call-caption-languages]')?.textContent).toBe('ES');
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      h.engine.hangup();
+    }
+  });
+
+  test('deux attentes échelonnées tombent chacune SEULE à SON échéance : le réveil se reprogramme sur la suivante, et rien ne reste armé au démontage (#20419)', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    const channel = { readyState: 'open', send: () => undefined, onmessage: null as ((event: { data: string }) => void) | null, onclose: null };
+    h.links[0]?.deps.onChannel?.(channel as unknown as RTCDataChannel);
+    const entry = (id: string, text: string, capturedAtMs: number) => channel.onmessage?.({ data: JSON.stringify({ type: 'transcript-entry', entry: { id, callId: 'call-1', speakerId: PEER, speakerDisplayName: 'Amina', text, language: 'es', capturedAtMs, isFinal: true, confidence: 0.9 } }) });
+    const armed = new Set<object>();
+    const timer: CaptionsTimer = {
+      now: h.timer.now,
+      schedule: (ms, fn) => {
+        const token = {};
+        armed.add(token);
+        const cancel = h.timer.schedule(ms, () => {
+          armed.delete(token);
+          fn();
+        });
+        return () => {
+          armed.delete(token);
+          cancel();
+        };
+      },
+    };
+    entry('w-1', 'Hola a todos', 5_000);
+    h.advance(1_000);
+    entry('w-2', 'Buenas tardes', 6_000);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const leaving = () => [...host.querySelectorAll('[data-call-caption-waiting]')].map((dots) => dots.hasAttribute('data-leaving'));
+    act(() => root.render(<CallCaptionsPanel call={h.call() as ActiveCall} language="fr" colorOf={colorOf} surface="glass" timer={timer} />));
+    try {
+      expect(leaving()).toEqual([false, false]);
+      act(() => h.advance(TRANSLATION_WAIT_MS - 1_000));
+      expect(leaving()).toEqual([true, false]);
+      expect(armed.size).toBe(1);
+      act(() => h.advance(999));
+      expect(leaving()).toEqual([true, false]);
+      act(() => root.unmount());
+      expect(armed.size).toBe(0);
+    } finally {
+      host.remove();
+      h.engine.hangup();
+    }
+  });
+
+  test('la seconde attente tombe seule à son échéance, sans rerendu (#20419)', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    const channel = { readyState: 'open', send: () => undefined, onmessage: null as ((event: { data: string }) => void) | null, onclose: null };
+    h.links[0]?.deps.onChannel?.(channel as unknown as RTCDataChannel);
+    const entry = (id: string, text: string, capturedAtMs: number) => channel.onmessage?.({ data: JSON.stringify({ type: 'transcript-entry', entry: { id, callId: 'call-1', speakerId: PEER, speakerDisplayName: 'Amina', text, language: 'es', capturedAtMs, isFinal: true, confidence: 0.9 } }) });
+    entry('w-1', 'Hola a todos', 5_000);
+    h.advance(1_000);
+    entry('w-2', 'Buenas tardes', 6_000);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const leaving = () => [...host.querySelectorAll('[data-call-caption-waiting]')].map((dots) => dots.hasAttribute('data-leaving'));
+    act(() => root.render(<CallCaptionsPanel call={h.call() as ActiveCall} language="fr" colorOf={colorOf} surface="glass" timer={h.timer} />));
+    try {
+      act(() => h.advance(TRANSLATION_WAIT_MS - 1_000));
+      expect(leaving()).toEqual([true, false]);
+      act(() => h.advance(1_000));
+      expect(leaving()).toEqual([true, true]);
       expect(host.textContent).not.toContain('Traduction en cours');
     } finally {
       act(() => root.unmount());

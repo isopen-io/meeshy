@@ -13,7 +13,6 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import me.meeshy.app.contacts.FriendsScreen
 import me.meeshy.app.contacts.MyCirclesScreen
-import me.meeshy.app.contacts.MyNetworkTile
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.popFrom
 import me.meeshy.app.navigation.pushFrom
@@ -21,7 +20,7 @@ import me.meeshy.app.navigation.rememberConversationOpener
 import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 
 /**
- * « Mes cercles » en écran (#21588) : la tuile Cercles de la vue Amis y mène. Les cercles ne sont plus un onglet du hub ;
+ * « Mes cercles » en écran (#21588) : le bouton Cercles de l'en-tête de la vue Amis y mène (#22022). Les cercles ne sont plus un onglet du hub ;
  * leur écran est réemployé tel quel (`CirclesTab`). Chaque ouverture crée une entrée neuve : le rail repart de « Tout ».
  */
 class MyNetworkDestinations @Inject constructor() : NavGraphContributor {
@@ -48,17 +47,10 @@ internal interface MyNetworkDestinationsModule {
 }
 
 /**
- * Où mène une tuile « Mon réseau » : Amis et Carnet ouvrent « Mes amis » ([Routes.CONTACTS], la route d'hier, toujours
- * servie : le carnet du téléphone n'a pas encore d'écran sur Android), Cercles ouvre [MyNetworkDestinations.ROUTE].
- */
-internal fun MyNetworkTile.route(): String = when (this) {
-    MyNetworkTile.Friends, MyNetworkTile.Phonebook -> Routes.CONTACTS
-    MyNetworkTile.Circles -> MyNetworkDestinations.ROUTE
-}
-
-/**
  * La vue Amis en écran, telle que ses routes la posent ([Routes.CONTACTS_DISCOVER] et la route « Demandes d'amis ») :
- * les tuiles ouvrent mon réseau, le menu ouvre les personnes bloquées.
+ * les boutons de l'en-tête ouvrent mes cercles ([MyNetworkDestinations.ROUTE]) et mon carnet — « Mes amis »
+ * ([Routes.CONTACTS], la route d'hier, comme la tuile Carnet le faisait : le carnet du téléphone n'a pas encore d'écran
+ * sur Android) ; le menu ouvre les personnes bloquées.
  */
 @Composable
 internal fun FriendsDestination(navController: NavHostController, entry: NavBackStackEntry) {
@@ -67,7 +59,8 @@ internal fun FriendsDestination(navController: NavHostController, entry: NavBack
         onBack = { navController.popFrom(entry) },
         onOpenProfile = rememberProfileOpenerOverSheet(navController),
         onOpenConversation = { openConversation(it, null) },
-        onOpenNetwork = { tile -> navController.pushFrom(entry, tile.route()) },
+        onOpenCircles = { navController.pushFrom(entry, MyNetworkDestinations.ROUTE) },
+        onOpenPhonebook = { navController.pushFrom(entry, Routes.CONTACTS) },
         onOpenBlocked = { navController.pushFrom(entry, Routes.BLOCKED_USERS) },
     )
 }

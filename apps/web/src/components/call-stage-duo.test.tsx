@@ -11,6 +11,7 @@ import { DEFAULT_SELF_CORNER, DEFAULT_SELF_TILE, selfTileRestingFactor, selfTile
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { stubPrototype } from '@/test-support/prototype-patch';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 
 import { CallStage, duoCornerView } from './call-stage';
 
@@ -220,6 +221,19 @@ describe('ma vignette se glisse de coin en coin (#8747)', () => {
     expect(view.frame().getAttribute('data-call-self-tile-corner')).toBe('bottom-left');
     expect(view.find('[data-call-self-tile-status]')?.textContent).toBe('Ma vignette : en bas à gauche');
     expect(view.swaps.count).toBe(0);
+    view.done();
+  });
+
+  test('changer de coin répond d’un haptique léger, comme le dépôt d’iOS ; rester au même coin, non', () => {
+    fresh();
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = mount();
+    view.drag(-40, 60);
+    expect(cues).toEqual([]);
+    view.key('ArrowLeft');
+    expect(cues).toEqual(['light']);
+    installHapticsDriver(null);
     view.done();
   });
 
