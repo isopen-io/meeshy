@@ -61,7 +61,7 @@ describe('la capsule d’un son envoyé se remplit avec l’avancement (#21693)'
 
   test('en RTL, elle se remplit depuis la droite', async () => {
     const host = await render(
-      <div dir="rtl">
+      <div dir="rtl" style={{ direction: 'rtl' }}>
         <MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.25} />
       </div>,
     );
@@ -70,7 +70,7 @@ describe('la capsule d’un son envoyé se remplit avec l’avancement (#21693)'
 
   test('en RTL, un nouvel avancement servi par l’hôte ne la fait jamais repartir de la gauche', async () => {
     const host = await render(
-      <div dir="rtl">
+      <div dir="rtl" style={{ direction: 'rtl' }}>
         <MeeshyAudioCapsule media={clock(20, 80)} isPlaying={false} progress={0.25} restingFraction={0} />
       </div>,
     );
@@ -79,7 +79,7 @@ describe('la capsule d’un son envoyé se remplit avec l’avancement (#21693)'
     const observer = new MutationObserver((records) => records.forEach((record) => seen.push(record.oldValue ?? '')));
     if (node !== null) observer.observe(node, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
     await render(
-      <div dir="rtl">
+      <div dir="rtl" style={{ direction: 'rtl' }}>
         <MeeshyAudioCapsule media={clock(40, 80)} isPlaying={false} progress={0.5} restingFraction={0} />
       </div>,
     );
@@ -87,6 +87,22 @@ describe('la capsule d’un son envoyé se remplit avec l’avancement (#21693)'
     observer.disconnect();
     expect(seen.filter((style) => style.includes('translateX(-'))).toEqual([]);
     expect(node?.style.transform).toBe('translateX(50%)');
+  });
+
+  test('elle lit son sens comme le geste de sa piste : sur le style calculé, pas sur l’attribut le plus proche', async () => {
+    const host = await render(
+      <div dir="ltr" style={{ direction: 'rtl' }}>
+        <MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.25} />
+      </div>,
+    );
+    expect(fill(host)?.style.transform).toBe('translateX(75%)');
+  });
+
+  test('au repos, la part déjà écoutée se peint pâle ; en lecture, elle prend la teinte pleine', async () => {
+    const resting = await render(<MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.25} />);
+    expect(fill(resting)?.style.opacity).toBe('0.4');
+    const playing = await render(<MeeshyAudioCapsule media={clock(20, 80)} isPlaying progress={0.25} restingFraction={0.25} />);
+    expect(fill(playing)?.style.opacity).toBe('1');
   });
 
   test('sa teinte suit celle que pose l’hôte, sinon l’accent de la conversation', async () => {
@@ -135,6 +151,14 @@ describe('l’horodateur d’un son envoyé diminue', () => {
     const counter = host.querySelector('[data-audio-remaining]');
     expect(counter?.className).toContain('text-mini');
     expect(counter?.className).not.toContain('text-time');
+  });
+
+  test('sa place ne bouge pas au premier tap : la largeur réservée est celle du texte le plus long, au repos comme en lecture', async () => {
+    const width = (host: HTMLDivElement): string => host.querySelector<HTMLElement>('[data-audio-remaining]')?.style.minWidth ?? '';
+    const resting = width(await render(<AudioRemainingCounter media={clock(0, 600)} isPlaying={false} restingSeconds={600} restingFraction={0} />));
+    const playing = width(await render(<AudioRemainingCounter media={clock(1, 600)} isPlaying restingSeconds={600} restingFraction={0} />));
+    expect(resting).toBe('6ch');
+    expect(playing).toBe(resting);
   });
 
   test('sans élément, la durée posée sert d’horloge', async () => {

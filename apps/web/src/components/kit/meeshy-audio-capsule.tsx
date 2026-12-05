@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 
 import { formatAudioRemaining, formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import { useMediaFrames } from '@/lib/view/frame-progress';
+import { readsRightToLeft } from '@/lib/view/seek-track';
 
 import { meeshyAudioClockOf, type MeeshyAudioClock } from './meeshy-audio-play-ring';
 
@@ -23,11 +24,6 @@ const HOST_TINT = 'var(--audio-capsule-tint, var(--accent, var(--color-ios-brand
 
 const clamp01 = (value: number): number => Math.min(Math.max(Number.isFinite(value) ? value : 0, 0), 1);
 
-const isRightToLeft = (element: HTMLElement): boolean => {
-  const declared = element.closest('[dir]')?.getAttribute('dir');
-  return declared === undefined || declared === null ? typeof getComputedStyle === 'function' && getComputedStyle(element).direction === 'rtl' : declared === 'rtl';
-};
-
 export const capsuleFillTransform = (fraction: number, rtl: boolean): string => {
   const offset = Math.round((rtl ? 1 - fraction : fraction - 1) * 100_000) / 1_000;
   return `translateX(${offset === 0 ? 0 : offset}%)`;
@@ -45,11 +41,13 @@ export const MeeshyAudioCapsule = memo(function MeeshyAudioCapsule({ media, isPl
   const rtlRef = useRef<boolean | null>(null);
   const clock = useMemo(() => meeshyAudioClockOf(media, fallbackDuration), [media, fallbackDuration]);
   const fractionOf = (live: number): number => clamp01(isPlaying || live > 0 ? live : progress > 0 ? progress : restingFraction);
+  const opacityOf = (live: number): string => (isPlaying || live > 0 ? '1' : '0.4');
   const paint = (live: number): void => {
     const node = fillRef.current;
     if (node === null) return;
-    rtlRef.current = rtlRef.current ?? isRightToLeft(node);
+    rtlRef.current = rtlRef.current ?? readsRightToLeft(node);
     node.style.transform = capsuleFillTransform(fractionOf(live), rtlRef.current);
+    node.style.opacity = opacityOf(live);
   };
   const firstTransform = useRef(capsuleFillTransform(fractionOf(0), false)).current;
   useLayoutEffect(() => paint(0), []);
@@ -66,7 +64,7 @@ export const MeeshyAudioCapsule = memo(function MeeshyAudioCapsule({ media, isPl
         ref={fillRef}
         data-audio-capsule-fill=""
         className="absolute inset-0 rounded-full"
-        style={{ backgroundColor: tint, transform: firstTransform }}
+        style={{ backgroundColor: tint, transform: firstTransform, opacity: opacityOf(0) }}
       />
     </span>
   );
@@ -91,8 +89,10 @@ export const AudioRemainingCounter = memo(function AudioRemainingCounter({ media
   const ref = useRef<HTMLSpanElement | null>(null);
   const shown = useRef('');
   const clock = useMemo(() => meeshyAudioClockOf(media, restingSeconds), [media, restingSeconds]);
+  const totalOf = (): number => (clock === null || !Number.isFinite(clock.duration) || clock.duration <= 0 ? restingSeconds : clock.duration);
+  const reservedOf = (): string => `${formatAudioRemaining({ total: totalOf(), position: 0 }).length}ch`;
   const text = (): string => {
-    const total = clock === null || !Number.isFinite(clock.duration) || clock.duration <= 0 ? restingSeconds : clock.duration;
+    const total = totalOf();
     const elapsed = clock === null ? 0 : clock.currentTime;
     const position = elapsed > 0 ? elapsed : clamp01(restingFraction) * total;
     if (!isPlaying && position <= 0) return formatAudioTime(total);
@@ -108,10 +108,18 @@ export const AudioRemainingCounter = memo(function AudioRemainingCounter({ media
       if (node === null || shown.current === next) return;
       shown.current = next;
       node.textContent = next;
+      node.style.minWidth = reservedOf();
     },
   });
   return (
-    <span ref={ref} data-audio-remaining="" aria-hidden="true" className={className === undefined ? `shrink-0 ${size} tabular-nums` : `shrink-0 ${size} tabular-nums ${className}`} {...data}>
+    <span
+      ref={ref}
+      data-audio-remaining=""
+      aria-hidden="true"
+      className={className === undefined ? `shrink-0 ${size} tabular-nums` : `shrink-0 ${size} tabular-nums ${className}`}
+      style={{ minWidth: reservedOf(), justifyContent: 'flex-end', textAlign: 'end' }}
+      {...data}
+    >
       {text()}
     </span>
   );
