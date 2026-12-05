@@ -1052,6 +1052,9 @@ async function runAuthorRail(colorScheme) {
  * d'un iPhone à encoche (47 / 34 pt).
  *
  * Les deux états partagent le MÊME nœud : une mesure les couvre tous les deux.
+ * Un refus de la passerelle (cas de cette adresse sous fixtures) n'a plus de
+ * croix depuis #21764 : sa notice garde « Retour » pour seule sortie, et c'est
+ * elle que la mesure confine alors.
  */
 {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
@@ -1060,7 +1063,7 @@ async function runAuthorRail(colorScheme) {
   await page.addStyleTag({ content: ':root{--safe-top:47px;--safe-bottom:34px}' });
   await page.waitForSelector('[role="alert"]', { timeout: 8000 });
 
-  const porte = await confinementDe(page, 'button[data-viewer-exit="close"]', { nom: "la croix de l'état « Story introuvable »" });
+  const porte = await confinementDe(page, 'button[data-viewer-exit="close"], [data-refused-notice] button', { nom: "la porte de sortie de l'état « Story introuvable »" });
   check(porte.ok, `#7040 : sous une encoche de 47, ${porte.message}`);
   await context.close();
 }
