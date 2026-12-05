@@ -10,6 +10,7 @@ import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { success, warning } from '@/lib/view/haptics';
 
 import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SETTINGS_EXIT, SignedOutPage } from './link-page-parts';
 
@@ -78,6 +79,7 @@ export function DataExportPage({
     setState({ phase: 'exporting' });
     const result = await deps.request();
     if (!result.ok) {
+      warning();
       setState({ phase: 'failed', failure: reachFailureOf(result) });
       return;
     }
@@ -86,6 +88,7 @@ export function DataExportPage({
 
   async function deliver(file: ExportFile) {
     const outcome = await deps.download(file.fileName, file.jsonText);
+    if (outcome === 'delivered') success();
     setState(outcome === 'delivered' ? { phase: 'done' } : { phase: 'ready', file, undelivered: outcome === 'unavailable' });
   }
 
@@ -141,7 +144,7 @@ export function DataExportPage({
         </>
       }
     >
-      <ActionButton disabled={!online || exporting} onClick={() => void runExport()}>
+      <ActionButton disabled={!online || exporting} busy={exporting} onClick={() => void runExport()}>
         {translate(language, exporting ? 'dataExport.action.exporting' : 'dataExport.action.start')}
       </ActionButton>
       <ActionLink to="settings" tone="secondary">

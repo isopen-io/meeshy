@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 import { AuthColumn } from '@/components/auth-column';
 import { Glyph } from '@/components/glyph';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { GlyphName } from '@/components/glyphs';
 import type { ReachFailure } from '@/lib/api/link-failure';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -79,7 +80,7 @@ export function LinkAlert({ children }: { readonly children: ReactNode }) {
 }
 
 const ACTION_CLASS =
-  'grid w-full place-items-center rounded-field px-6 text-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2';
+  'btn-press grid w-full place-items-center rounded-field px-6 text-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2';
 
 const ACTION_HEIGHT = 52;
 
@@ -108,6 +109,7 @@ export function ActionButton({
   tone = 'primary',
   type = 'button',
   disabled = false,
+  busy = false,
   onClick,
   data,
   children,
@@ -115,6 +117,8 @@ export function ActionButton({
   readonly tone?: ActionTone;
   readonly type?: 'button' | 'submit';
   readonly disabled?: boolean;
+  /** Le geste attend la passerelle : un anneau du kit tourne devant le libellé, sans texte de plus. */
+  readonly busy?: boolean;
   readonly onClick?: () => void;
   /** Les attributs `data-*` par lesquels un témoin ou une recette nomme ce geste. */
   readonly data?: Readonly<Record<`data-${string}`, string>>;
@@ -123,13 +127,22 @@ export function ActionButton({
   return (
     <button
       {...data}
+      data-link-action=""
       type={type}
       disabled={disabled}
+      aria-busy={busy}
       onClick={onClick}
       className={ACTION_CLASS}
-      style={{ ...ACTION_FILL[tone], minHeight: ACTION_HEIGHT, opacity: disabled ? 0.5 : 1 }}
+      style={{ ...ACTION_FILL[tone], minHeight: ACTION_HEIGHT, opacity: disabled && !busy ? 0.5 : 1 }}
     >
-      {children}
+      {busy ? (
+        <span className="inline-flex items-center gap-2">
+          <MeeshyProgressRing progress={null} label={null} diameter={18} tint={{ solid: 'currentColor' }} />
+          {children}
+        </span>
+      ) : (
+        children
+      )}
     </button>
   );
 }

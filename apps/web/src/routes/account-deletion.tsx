@@ -22,6 +22,7 @@ import { sessionStore } from '@/lib/api/session';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { success, warning } from '@/lib/view/haptics';
 import { forgetEmailLinkSecret } from '@/lib/links/email-link-secret';
 import { useEmailLinkSearch } from '@/lib/links/email-link-search';
 
@@ -113,9 +114,11 @@ function DeletionLinkPage({ link, online, language, deps }: PageProps & { readon
     const result = await deps.resolve(link);
     if (result.ok) {
       forgetEmailLinkSecret();
+      success();
       setState({ phase: 'done', resolution: result.data });
       return;
     }
+    warning();
     const failure = deletionFailureOf(result);
     if (failure === 'expired' || failure === 'invalid') {
       forgetEmailLinkSecret();
@@ -156,7 +159,7 @@ function DeletionLinkPage({ link, online, language, deps }: PageProps & { readon
         </>
       }
     >
-      <ActionButton tone={copy.tone} disabled={working || !online} onClick={() => void resolve()}>
+      <ActionButton tone={copy.tone} disabled={working || !online} busy={working} onClick={() => void resolve()}>
         {translate(language, working ? 'accountDeletion.working' : copy.action)}
       </ActionButton>
       <ActionLink to="list" tone="secondary">
@@ -244,9 +247,11 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
     const result = await deps.request(password);
     if (result.ok) {
       setPassword('');
+      success();
       setState({ phase: 'sent' });
       return;
     }
+    warning();
     setState({ phase: 'editing', failure: requestFailureOf(result) });
   }
 
@@ -304,7 +309,7 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
         />
         {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
         {failure === null || (failure === 'offline' && !online) ? null : <LinkAlert>{translate(language, REQUEST_FAILURE_COPY[failure])}</LinkAlert>}
-        <ActionButton type="submit" tone="danger" disabled={!ready}>
+        <ActionButton type="submit" tone="danger" disabled={!ready} busy={sending}>
           {translate(language, sending ? 'accountDeletion.working' : 'accountDeletion.request.action')}
         </ActionButton>
         <ActionLink to="settings" tone="secondary">
