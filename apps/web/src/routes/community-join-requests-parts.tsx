@@ -8,7 +8,7 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
-import { RowFailureNote, type RowFailure } from '@/routes/community-members-parts';
+import { RowFailureNote, SectionCount, type RowFailure } from '@/routes/community-members-parts';
 
 /**
  * **LES DEMANDES EN ATTENTE, EN TÊTE DE L'ÉCRAN MEMBRES** (#19871) — pour
@@ -28,6 +28,7 @@ const REJECT_INK = 'var(--color-ios-ink-2)';
 const ACCEPT_INK = 'var(--color-success)';
 const tintOf = (ink: string) => `color-mix(in srgb, ${ink} 12%, transparent)`;
 const DECISION_CLASS = 'grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2';
+const DIMMABLE_TRANSITION = 'transform 100ms ease-out, opacity var(--motion-reduced-duration) var(--motion-reduced)';
 const ROW_SEPARATOR = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 
 const regionName = (language: InterfaceLanguage, code: string): string => {
@@ -48,6 +49,7 @@ export function JoinRequestsSection({
   requests,
   hasMore,
   busy,
+  pendingIds = new Set<string>(),
   onAccept,
   onReject,
   onMore,
@@ -58,6 +60,7 @@ export function JoinRequestsSection({
   readonly failure?: (RowFailure & { readonly requestId: string }) | null;
   readonly hasMore: boolean;
   readonly busy: boolean;
+  readonly pendingIds?: ReadonlySet<string>;
   readonly onAccept: (request: CommunityJoinRequest) => void;
   readonly onReject: (request: CommunityJoinRequest) => void;
   readonly onMore: () => void;
@@ -66,7 +69,8 @@ export function JoinRequestsSection({
   return (
     <GroupedSection
       id="community-join-requests"
-      title={`${translateMembership(language, 'community.members.requests.section')} · ${count}`}
+      title={translateMembership(language, 'community.members.requests.section')}
+      trail={<SectionCount count={count} marker="data-community-join-requests-count" />}
       icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.clock} size={12} />}
     >
       <ul data-community-join-requests>
@@ -76,7 +80,7 @@ export function JoinRequestsSection({
             language={language}
             request={request}
             first={index === 0}
-            pending={busy}
+            pending={busy || pendingIds.has(request.id)}
             onAccept={() => onAccept(request)}
             onReject={() => onReject(request)}
             failure={failure?.requestId === request.id ? failure : null}
@@ -120,7 +124,7 @@ function JoinRequestRow({
     .filter((part): part is string => part !== null)
     .join(' · ');
   return (
-    <li data-community-join-request={request.id} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
+    <li data-community-join-request={request.id} data-row={request.id} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
       <div className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
         <span aria-hidden="true" className="shrink-0">
           <RingedAvatar
@@ -148,7 +152,7 @@ function JoinRequestRow({
           disabled={pending}
           onClick={onReject}
           className={`${DECISION_CLASS} ${PRESS_FEEDBACK}`}
-          style={{ color: REJECT_INK, backgroundColor: tintOf(REJECT_INK), outlineColor: REJECT_INK, opacity: pending ? 0.55 : 1 }}
+          style={{ color: REJECT_INK, backgroundColor: tintOf(REJECT_INK), outlineColor: REJECT_INK, opacity: pending ? 0.55 : 1, transition: DIMMABLE_TRANSITION }}
         >
           <Glyph name="x" size={16} />
         </button>
@@ -159,7 +163,7 @@ function JoinRequestRow({
           disabled={pending}
           onClick={onAccept}
           className={`${DECISION_CLASS} ${PRESS_FEEDBACK}`}
-          style={{ color: ACCEPT_INK, backgroundColor: tintOf(ACCEPT_INK), outlineColor: ACCEPT_INK, opacity: pending ? 0.55 : 1 }}
+          style={{ color: ACCEPT_INK, backgroundColor: tintOf(ACCEPT_INK), outlineColor: ACCEPT_INK, opacity: pending ? 0.55 : 1, transition: DIMMABLE_TRANSITION }}
         >
           <Glyph name="check" size={16} />
         </button>

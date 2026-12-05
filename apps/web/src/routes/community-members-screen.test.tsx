@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { CommunityJoinRequest } from '@/lib/api/community-join-requests';
+import type { ApiResult } from '@/lib/api/http';
 import { communityJoinRequestsQueryKey } from '@/lib/api/community-join-requests';
 import { communityMembersQueryKey, type CommunityMember } from '@/lib/api/community-members';
 import { friendRequestsQueryKey, type FriendRequestRecord } from '@/lib/api/friend-requests';
@@ -80,5 +81,23 @@ describe('zéro doublon', () => {
     const { host } = await open([]);
     expect(host.querySelector('[data-community-members-invite]')).not.toBeNull();
     expect(host.querySelector('[data-community-members-empty] button')).toBeNull();
+  });
+});
+
+describe('les demandes en attente s’enchaînent', () => {
+  test('deux acceptations successives, sans attendre la première, partent toutes deux', async () => {
+    const second: CommunityJoinRequest = { ...request, id: 'jr-2', userId: 'u-moussa', name: 'Moussa', username: 'moussa' };
+    const held: RoutedReply = (req) => (req.method === 'POST' ? (new Promise(() => undefined) as unknown as ApiResult<unknown>) : undefined);
+    const { host, calls } = await mountAt({ url: '/communities/m-club/members', community: communityFixture(), ready: '[data-community-members-back]', replies: [held], seed: () => seed([member({})], [request, second]) });
+    await mounter.click(host.querySelector<HTMLElement>('[data-community-join-request="jr-1"] [data-community-join-request-accept]'));
+    const next = host.querySelector<HTMLButtonElement>('[data-community-join-request="jr-2"] [data-community-join-request-accept]');
+    expect(next?.disabled).toBe(false);
+    await mounter.click(next);
+    expect(calls().filter((req) => req.method === 'POST').map((req) => req.path)).toEqual([expect.stringContaining('jr-1'), expect.stringContaining('jr-2')]);
+  });
+
+  test('une demande se déclare rangée animable par son identifiant', async () => {
+    const { host } = await open([member({})], [request]);
+    expect(host.querySelector('[data-community-join-request="jr-1"]')?.getAttribute('data-row')).toBe('jr-1');
   });
 });

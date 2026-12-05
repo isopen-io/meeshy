@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
+import { ROW_MENU_GLYPHS } from '@/components/glyphs-row-menu';
 import type { CommunityMember } from '@/lib/api/community-members';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
@@ -106,7 +108,7 @@ describe('l’écran Membres', () => {
         <li />
       </MemberSection>,
     );
-    expect(html).toContain('Créateur · 1');
+    expect(html.replace(/<[^>]+>/g, '')).toContain('Créateur · 1');
     expect(html).toContain('data-community-member-section="creator"');
     expect(html).toContain('var(--color-warning)');
   });
@@ -117,7 +119,44 @@ describe('l’écran Membres', () => {
         <li />
       </MemberSection>,
     );
-    expect(html).toContain('Administrateurs · 2');
+    expect(html.replace(/<[^>]+>/g, '')).toContain('Administrateurs · 2');
+  });
+
+  test('chaque section porte le glyphe de son rôle, comme iOS', () => {
+    const section = (role: 'creator' | 'admin' | 'moderator' | 'member') =>
+      renderToStaticMarkup(
+        <MemberSection language="fr" role={role} count={1}>
+          <li />
+        </MemberSection>,
+      );
+    expect(section('creator')).toContain(ROW_MENU_GLYPHS.starFill.body);
+    expect(section('admin')).toContain(COMMUNITIES_GLYPHS.shieldCheck.body);
+    expect(section('moderator')).toContain(COMMUNITIES_GLYPHS.shield.body);
+    expect(section('member')).not.toContain(COMMUNITIES_GLYPHS.shield.body);
+    expect(section('member')).not.toContain(COMMUNITIES_GLYPHS.shieldCheck.body);
+    expect(new Set([section('admin'), section('moderator'), section('member')].map((html) => html.match(/<svg[\s\S]*?<\/svg>/u)?.[0])).size).toBe(3);
+  });
+
+  test('chaque geste de rôle porte le glyphe du rôle qu’il donne', () => {
+    const html = row({ gestures: { roles: ['admin', 'moderator', 'member'], canRemove: false }, expanded: true });
+    const gesture = (role: string) => html.slice(html.indexOf(`data-community-member-make="${role}"`), html.indexOf('</button>', html.indexOf(`data-community-member-make="${role}"`)));
+    expect(gesture('admin')).toContain(COMMUNITIES_GLYPHS.shieldCheck.body);
+    expect(gesture('moderator')).toContain(COMMUNITIES_GLYPHS.shield.body);
+    expect(gesture('member')).not.toContain(COMMUNITIES_GLYPHS.shield.body);
+    expect(gesture('member')).not.toContain(COMMUNITIES_GLYPHS.shieldCheck.body);
+  });
+
+  test('une ligne de membre se déclare rangée animable par son identifiant', () => {
+    expect(row()).toContain('data-row="row-1"');
+  });
+
+  test('le compte d’une section vit dans son propre nœud, qui rebondit quand il change', () => {
+    const html = renderToStaticMarkup(
+      <MemberSection language="fr" role="admin" count={2}>
+        <li />
+      </MemberSection>,
+    );
+    expect(html).toMatch(/data-community-member-section-count[^>]*>2</u);
   });
 
   test('vide, la phrase seule : « Inviter » vit dans l’en-tête', () => {

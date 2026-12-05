@@ -36,9 +36,9 @@ describe('les demandes en attente', () => {
   });
 
   test('la section dit combien attendent ; « + » quand d’autres pages restent', () => {
-    expect(section()).toContain('Demandes en attente · 1');
+    expect(section().replace(/<[^>]+>/g, '')).toContain('Demandes en attente · 1');
     const more = section({ hasMore: true, requests: [request(), request({ id: 'q2', name: 'Bob' })] });
-    expect(more).toContain('Demandes en attente · 2+');
+    expect(more.replace(/<[^>]+>/g, '')).toContain('Demandes en attente · 2+');
     expect(more).toContain('data-community-join-requests-more');
     expect(section()).not.toContain('data-community-join-requests-more');
   });

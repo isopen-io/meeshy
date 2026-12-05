@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
@@ -24,6 +24,7 @@ import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
@@ -88,7 +89,7 @@ export default function CommunityMembersScreen() {
   const [failure, setFailure] = useState<{ readonly targetId: string; readonly failure: GestureFailure } | null>(null);
   const [removing, setRemoving] = useState<CommunityMember | null>(null);
   const [rejecting, setRejecting] = useState<CommunityJoinRequest | null>(null);
-  const [deciding, setDeciding] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<ReadonlySet<string>>(new Set());
   const [inviting, setInviting] = useState(false);
   const announcer = useLiveAnnouncer();
 
@@ -132,6 +133,10 @@ export default function CommunityMembersScreen() {
   const onRefresh = useCallback(() => Promise.all([refetchMembers(), steward ? refetchRequests() : null]).then(() => undefined), [refetchMembers, refetchRequests, steward]);
   const pull = usePullToRefresh({ root: scroller, onRefresh, threshold: PULL_THRESHOLD });
 
+  const sections = useMemo(() => (rows === null ? [] : memberSectionsOf(rows, community?.createdBy ?? null)), [rows, community?.createdBy]);
+  const order = useMemo(() => [...requests, ...sections.flatMap((section) => section.members)], [requests, sections]);
+  useListReorderFlip(scroller, order);
+
   const actionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine };
 
   const settle = (target: CommunityMember, outcome: MemberGestureOutcome): GestureFailure | null => {
@@ -162,12 +167,12 @@ export default function CommunityMembersScreen() {
   };
 
   const decide = async (request: CommunityJoinRequest, decision: JoinRequestDecision) => {
-    if (community === undefined || deciding !== null) return;
+    if (community === undefined || deciding.has(request.id)) return;
     setRejecting(null);
-    setDeciding(request.id);
+    setDeciding((current) => new Set([...current, request.id]));
     setFailure(null);
     const outcome = await performDecideJoinRequest({ community, request, decision, deps: actionDeps });
-    setDeciding(null);
+    setDeciding((current) => new Set([...current].filter((id) => id !== request.id)));
     const failed = requestFailureOf(outcome);
     setFailure(failed === null ? null : { targetId: request.id, failure: failed });
     if (outcome.status === 'accepted') announcer.announce(translateMembership(language, 'community.members.requests.accepted', { name: request.name }));
@@ -201,14 +206,15 @@ export default function CommunityMembersScreen() {
             language={language}
             requests={requests}
             hasMore={joinRequests.hasNextPage}
-            busy={deciding !== null || !online}
+            busy={!online}
+            pendingIds={deciding}
             onAccept={(request) => void decide(request, 'accept')}
             onReject={(request) => setRejecting(request)}
             onMore={() => void joinRequests.fetchNextPage()}
             failure={failure === null || failedRow === null ? null : { requestId: failure.targetId, ...failedRow }}
           />
         )}
-        {memberSectionsOf(rows, community?.createdBy ?? null).map((section) => (
+        {sections.map((section) => (
           <MemberSection key={section.role} language={language} role={section.role} count={section.members.length}>
             {section.members.map((member, index) => (
               <MemberRow

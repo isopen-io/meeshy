@@ -5,7 +5,9 @@ import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-a
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
+import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
 import { ROW_MENU_GLYPHS } from '@/components/glyphs-row-menu';
+import { PopOn } from '@/components/toggle-pop';
 import type { CommunityMember, CommunityMemberRole, CommunityMemberSectionRole, MemberGestures } from '@/lib/api/community-members';
 import { communityAccent } from '@/lib/communities/view';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
@@ -53,6 +55,36 @@ const MAKE_KEY = {
   member: 'community.members.make.member',
 } as const;
 
+const ROLE_GLYPH: Readonly<Record<CommunityMemberSectionRole, ReactNode>> = {
+  creator: (
+    <span aria-hidden="true" style={{ color: 'var(--color-warning)' }}>
+      <GlyphSvg glyph={ROW_MENU_GLYPHS.starFill} size={12} />
+    </span>
+  ),
+  admin: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shieldCheck} size={12} />,
+  moderator: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shield} size={12} />,
+  member: <Glyph name="user" size={12} />,
+};
+
+const ROLE_GESTURE_GLYPH: Readonly<Record<CommunityMemberRole, ReactNode>> = {
+  admin: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shieldCheck} size={18} />,
+  moderator: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shield} size={18} />,
+  member: <Glyph name="user" size={18} />,
+};
+
+export function SectionCount({ count, marker }: { readonly count: string; readonly marker: `data-${string}` }) {
+  return (
+    <span>
+      {' · '}
+      <PopOn value={count} className="inline-block">
+        <span {...{ [marker]: '' }} className="tabular-nums">
+          {count}
+        </span>
+      </PopOn>
+    </span>
+  );
+}
+
 export function MemberSection({
   language,
   role,
@@ -67,16 +99,9 @@ export function MemberSection({
   return (
     <GroupedSection
       id={`community-members-${role}`}
-      title={`${translateMembership(language, SECTION_KEY[role])} · ${new Intl.NumberFormat(language).format(count)}`}
-      icon={
-        role === 'creator' ? (
-          <span aria-hidden="true" style={{ color: 'var(--color-warning)' }}>
-            <GlyphSvg glyph={ROW_MENU_GLYPHS.starFill} size={12} />
-          </span>
-        ) : (
-          <Glyph name="users" size={12} />
-        )
-      }
+      title={translateMembership(language, SECTION_KEY[role])}
+      trail={<SectionCount count={new Intl.NumberFormat(language).format(count)} marker="data-community-member-section-count" />}
+      icon={ROLE_GLYPH[role]}
     >
       <ul data-community-member-section={role}>{children}</ul>
     </GroupedSection>
@@ -127,7 +152,7 @@ export function MemberRow({
   const manageable = gestures.canRemove || gestures.roles.length > 0;
   const panelId = `community-member-${member.id}-gestures`;
   return (
-    <li data-community-member={member.userId} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
+    <li data-community-member={member.userId} data-row={member.id} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
       <div className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
         <span aria-hidden="true" className="shrink-0">
           <RingedAvatar
@@ -179,7 +204,7 @@ export function MemberRow({
               className={`${PRESS_FEEDBACK} flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2`}
               style={{ color: INK, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 10%, transparent)' }}
             >
-              <GlyphSvg glyph={ROW_MENU_GLYPHS.shieldCheck} size={18} />
+              {ROLE_GESTURE_GLYPH[role]}
               {translateMembership(language, MAKE_KEY[role])}
             </button>
           ))}
