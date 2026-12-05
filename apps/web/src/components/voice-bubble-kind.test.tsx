@@ -6,6 +6,7 @@ import { messagesOf } from '@/lib/api/fixtures';
 import { MEDIA_CONVERSATION_ID, MEDIA_VOICE_EN_WITNESS_ID } from '@/lib/api/fixtures-media';
 import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { AUDIO_TRACK_MIN_WIDTH } from '@/lib/view/audio-kind-presentation';
 
 import { Attachments } from './attachment-blocks';
 import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
@@ -84,14 +85,22 @@ describe('un audio dit ce qu’il est avant qu’on l’écoute (#21179)', () =>
     expect(markup).toMatch(/kit-wave-counter[^>]*data-voice-time[^>]*>1:15</);
   });
 
-  test('sur le spectre, le temps à contour se range au bout de la piste, hors des barres du centre ; l’onde le garde centré', () => {
-    expect(html(audio({ audioKind: 'talkie', duration: 75_000 }))).toMatch(/class="kit-wave-counter kit-wave-counter--end"[^>]*data-voice-time/);
-    expect(html(audio({ audioKind: 'voice', duration: 75_000 }))).not.toContain('kit-wave-counter--end');
+  test('sur le spectre, le temps se pose après les barres, dans le flux, jamais par-dessus ; l’onde le garde centré', () => {
+    expect(html(audio({ audioKind: 'talkie', duration: 75_000 }))).toMatch(/<canvas[^>]*data-voice-spectrum[^>]*>(?:<\/canvas>)?<span[^>]*data-counter-place="inline"[^>]*data-voice-time/);
+    expect(html(audio({ audioKind: 'voice', duration: 75_000 }))).toMatch(/data-counter-place="center"[^>]*data-voice-time/);
+    expect(html(audio({ audioKind: 'voice', duration: 75_000 }))).not.toContain('data-counter-place="inline"');
   });
 
-  test('un nom long garde sa fin et son extension : seule sa tête se coupe sur une bulle étroite', () => {
+  test('la capsule d’un nom court et le spectre gardent une largeur propre ; l’onde n’en a pas besoin', () => {
+    const minWidth = `min-width:${AUDIO_TRACK_MIN_WIDTH}`;
+    expect(html(audio({ audioKind: 'file', originalName: 'a.mp3' }))).toMatch(new RegExp(`role="slider"[^>]*style="[^"]*${minWidth.replace(/[()]/g, '\\$&')}`));
+    expect(html(audio({ audioKind: 'talkie' }))).toMatch(new RegExp(`role="slider"[^>]*style="[^"]*${minWidth.replace(/[()]/g, '\\$&')}`));
+    expect(html(audio({ audioKind: 'voice' }))).not.toContain(minWidth);
+  });
+
+  test('un nom long garde sa fin et son extension : la tête vient d’abord, la fin ensuite', () => {
     const markup = html(audio({ audioKind: 'file', originalName: 'enregistrement-conference-annuelle-2026.mp3' }));
-    expect(markup).toMatch(/data-voice-filename[^>]*>[\s\S]*class="min-w-0 truncate"[\s\S]*data-voice-filename-tail=""[^>]*class="shrink-0"[^>]*>[^<]*\.mp3</);
+    expect(markup).toMatch(/data-voice-filename[^>]*>\s*<span[^>]*>enregistrement[^<]*<\/span>\s*<span[^>]*data-voice-filename-tail=""[^>]*>[^<]*\.mp3</);
   });
 
   test('en RTL, un nom de fichier latin garde sa tête avant son extension : son sens se lit sur son texte, pas sur la page', () => {

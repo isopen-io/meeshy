@@ -26,7 +26,7 @@ import { handOffVideoPosition } from '@/lib/view/video-handoff';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
 import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
-import { audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
+import { AUDIO_TRACK_MIN_WIDTH, audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import {
   karaokeSegments,
   KARAOKE_TONE_MS,
@@ -394,7 +394,7 @@ function VoiceAttachment({
           aria-valuenow={Math.round(position)}
           aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(total)}`}
           className="relative flex h-11 flex-1 cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : {})}
+          {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : { style: { minWidth: AUDIO_TRACK_MIN_WIDTH } })}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             seek(seekFractionIn(e.currentTarget, e.clientX) * total);
@@ -413,7 +413,7 @@ function VoiceAttachment({
           {presentation.track === 'progress' ? (
             <MeeshyAudioCapsule media={playingElement} isPlaying={isPlaying} progress={progress} restingFraction={restingFraction} fallbackDuration={seconds} height={12} />
           ) : presentation.track === 'spectrum' ? (
-            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: restingFraction })} data={{ 'data-voice-spectrum': '' }} />
+            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: restingFraction })} data={{ 'data-voice-spectrum': '' }} className="min-w-0 flex-1" />
           ) : (
             waves.map((h, i) => (
               <span
@@ -434,7 +434,7 @@ function VoiceAttachment({
               restingSeconds={seconds}
               seconds={position}
               data={VOICE_TIME_DATA}
-              {...(presentation.track === 'spectrum' ? { className: 'kit-wave-counter--end' } : {})}
+              {...(presentation.track === 'spectrum' ? { place: 'inline' as const } : {})}
             />
           )}
         </span>

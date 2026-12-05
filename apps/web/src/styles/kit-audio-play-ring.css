@@ -167,11 +167,13 @@
     transform: translate(50%, -50%);
   }
 
-  .kit-wave-counter--end,
-  [dir='rtl'] .kit-wave-counter--end {
-    inset-inline-start: auto;
-    inset-inline-end: 0;
-    transform: translateY(-50%);
+  .kit-wave-counter--inline,
+  [dir='rtl'] .kit-wave-counter--inline {
+    position: static;
+    inset: auto;
+    transform: none;
+    flex-shrink: 0;
+    margin-inline-start: 0.25rem;
   }
 }
 

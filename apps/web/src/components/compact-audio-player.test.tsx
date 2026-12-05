@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
+import { AUDIO_TRACK_MIN_WIDTH, audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { createMediaCoordinator } from '@/lib/view/media-coordinator';
 import { kitMount } from '@/test-support/kit-mount';
 
@@ -241,10 +241,19 @@ describe('CompactAudioPlayer — la forme suit le type de son (#21693)', () => {
     expect(state()).toBe('live');
   });
 
-  test('sur le spectre, le temps à contour se range au bout de la piste ; sur l’onde, il reste au centre', async () => {
+  test('sur le spectre, le temps se pose après les barres, dans le flux ; sur l’onde, il reste au centre', async () => {
     const talkie = await player({ presentation: audioPresentationOf({ audioKind: 'talkie' }) });
-    expect(talkie.container.querySelector('.kit-wave-counter')?.className).toContain('kit-wave-counter--end');
+    const counter = talkie.container.querySelector('[data-compact-audio-wave] [data-kit-wave-counter]');
+    expect(counter?.getAttribute('data-counter-place')).toBe('inline');
+    expect(counter?.previousElementSibling?.matches('canvas[data-compact-audio-spectrum]')).toBe(true);
     const bare = await player();
-    expect(bare.container.querySelector('.kit-wave-counter')?.className).not.toContain('kit-wave-counter--end');
+    expect(bare.container.querySelector('[data-kit-wave-counter]')?.getAttribute('data-counter-place')).toBe('center');
+  });
+
+  test('la capsule et le spectre gardent une largeur propre, même à côté d’un nom court ; l’onde n’en a pas besoin', async () => {
+    const minWidth = async (extra: Partial<Parameters<typeof CompactAudioPlayer>[0]>): Promise<string> => ((await player(extra)).container.querySelector('[data-compact-audio-wave]') as HTMLElement).style.minWidth;
+    expect(await minWidth({ label: 'a.mp3', presentation: audioPresentationOf({ audioKind: 'file', originalName: 'a.mp3' }) })).toBe(AUDIO_TRACK_MIN_WIDTH);
+    expect(await minWidth({ presentation: audioPresentationOf({ audioKind: 'talkie' }) })).toBe(AUDIO_TRACK_MIN_WIDTH);
+    expect(await minWidth({})).toBe('');
   });
 });

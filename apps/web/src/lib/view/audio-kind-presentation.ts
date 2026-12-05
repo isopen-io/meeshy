@@ -14,6 +14,8 @@ export type AudioPresentation = {
 
 const FILE_NAME_MAX = 28;
 
+export const AUDIO_TRACK_MIN_WIDTH = 'min(9rem, 100%)';
+
 export function audioPresentationOf(attachment: { readonly audioKind?: string | null | undefined; readonly originalName?: string | null | undefined }): AudioPresentation {
   const name = (attachment.originalName ?? '').trim();
   switch (attachment.audioKind) {

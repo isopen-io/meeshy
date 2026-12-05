@@ -4,7 +4,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { spectrumRestLevel } from '@/lib/talkie/talkie-spectrum';
 import { useSpectrumReading } from '@/lib/talkie/use-spectrum-reading';
-import { formatAudioTime, type AudioPresentation } from '@/lib/view/audio-kind-presentation';
+import { AUDIO_TRACK_MIN_WIDTH, formatAudioTime, type AudioPresentation } from '@/lib/view/audio-kind-presentation';
 import type { MediaCoordinator } from '@/lib/view/media-coordinator';
 import { waveformOf } from '@/lib/view/voice-wave';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
@@ -124,7 +124,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
           aria-valuenow={Math.round(element?.currentTime ?? position)}
           aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(total)}`}
           className="relative flex min-w-0 flex-1 cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ height: DIAL, touchAction: 'pan-y' }}
+          style={presentation.track === 'waveform' ? { height: DIAL, touchAction: 'pan-y' } : { height: DIAL, touchAction: 'pan-y', minWidth: AUDIO_TRACK_MIN_WIDTH }}
           onPointerDown={(event) => {
             event.stopPropagation();
             event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -138,7 +138,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
           {isFile ? (
             <MeeshyAudioCapsule media={element} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={durationSeconds} height={10} {...(tint === undefined ? {} : { tint })} />
           ) : presentation.track === 'spectrum' ? (
-            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: progress })} data={{ 'data-compact-audio-spectrum': '' }} />
+            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: progress })} data={{ 'data-compact-audio-spectrum': '' }} className="min-w-0 flex-1" />
           ) : (
             waves.map((height, index) => (
               <span key={index} className="flex-1 rounded-full" style={{ height: `${Math.max(12, height * 2.6)}%`, backgroundColor: 'currentColor', opacity: index / waves.length < progress ? 1 : 0.4 }} />
@@ -150,7 +150,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
               isPlaying={isPlaying}
               restingSeconds={total}
               seconds={position}
-              {...(presentation.track === 'spectrum' ? { className: 'kit-wave-counter--end' } : {})}
+              {...(presentation.track === 'spectrum' ? { place: 'inline' as const } : {})}
               {...(counterStroke === undefined ? {} : { stroke: counterStroke })}
             />
           )}
