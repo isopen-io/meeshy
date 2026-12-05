@@ -18,6 +18,12 @@ const frStoriesMine = {
   'storiesMine.delete.success': 'Story supprimée',
   'storiesMine.delete.failure': 'Échec de la suppression',
   'storiesMine.offline': 'Hors ligne — la suppression sera possible au retour du réseau.',
+  'storiesMine.action.openDated': 'Ouvrir, {date}',
+  'storiesMine.reactions': 'Réactions',
+  'storiesMine.reactions.count.one': '{count} réaction',
+  'storiesMine.reactions.count.other': '{count} réactions',
+  'storiesMine.comments.count.one': '{count} commentaire',
+  'storiesMine.comments.count.other': '{count} commentaires',
 } as const;
 
 export default frStoriesMine;

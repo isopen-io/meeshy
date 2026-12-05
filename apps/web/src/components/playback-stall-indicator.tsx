@@ -4,7 +4,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
-import { VIEWER_GLASS } from './viewer-chrome';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 
 /** Un buffer plus court (un seek, un tour de boucle) ne fait rien clignoter —
  * le délai de grâce d'iOS (`stallIndicatorGraceTask`). */
@@ -37,10 +37,10 @@ export function PlaybackStallIndicator({ stalled, language }: { readonly stalled
       <span
         data-playback-stall
         {...(presence.leaving ? {} : { role: 'status', 'aria-label': translate(language, 'media.buffering') })}
-        className={`${VIEWER_GLASS} grid size-13 place-items-center rounded-full`}
+        className="grid place-items-center"
         {...layerMotion(presence.leaving, FADE_ONLY)}
       >
-        <span aria-hidden="true" className="block size-6 animate-spin rounded-full border-2 border-on-media border-t-transparent motion-reduce:animate-none" />
+        <MeeshyProgressRing progress={null} label={null} diameter={76} />
       </span>
     </span>
   );

@@ -53,6 +53,17 @@ describe('PlaybackStallIndicator', () => {
     expect(shown()).toBe(false);
   });
 
+  test('la roue est l’anneau indéterminé du kit, celui de la visionneuse vidéo, jamais un spinner dessiné à la main', async () => {
+    container = window.document.createElement('div');
+    window.document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => root.render(<PlaybackStallIndicator stalled language="fr" />));
+    await act(() => wait(STALL_INDICATOR_GRACE_MS + 50));
+    const stall = container.querySelector('[data-playback-stall]');
+    expect(stall?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    expect(stall?.querySelector('.animate-spin')).toBeNull();
+  });
+
   test('un micro-buffer plus court que la grâce ne montre rien', async () => {
     container = window.document.createElement('div');
     window.document.body.appendChild(container);

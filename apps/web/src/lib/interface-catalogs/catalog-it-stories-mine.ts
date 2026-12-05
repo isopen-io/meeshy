@@ -12,6 +12,12 @@ const itStoriesMine = {
   'storiesMine.delete.success': 'Storia eliminata',
   'storiesMine.delete.failure': 'Eliminazione non riuscita',
   'storiesMine.offline': 'Offline — potrai eliminare quando la rete tornerà disponibile.',
+  'storiesMine.action.openDated': 'Apri, {date}',
+  'storiesMine.reactions': 'Reazioni',
+  'storiesMine.reactions.count.one': '{count} reazione',
+  'storiesMine.reactions.count.other': '{count} reazioni',
+  'storiesMine.comments.count.one': '{count} commento',
+  'storiesMine.comments.count.other': '{count} commenti',
 };
 
 export default itStoriesMine;

@@ -111,3 +111,23 @@ describe('/story/st-mienne — ma story se manie comme sur iOS', () => {
     await waitFor(host, '[data-confirm-dialog="my-story-delete"]');
   });
 });
+
+describe('/story/:id — le chargement à cache vide', () => {
+  test('montre l’anneau indéterminé du kit, jamais un disque qui pulse', async () => {
+    navigate('/story/st-amie-1', true);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mounted = { container, root };
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={appQueryClient}>
+          <Router wrap={(children) => children} skeleton={null} />
+        </QueryClientProvider>,
+      );
+    });
+    const status = await waitFor(container, '[role="status"]:has([data-kit-progress-ring]), [role="status"] .animate-pulse');
+    expect(status.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    expect(status.querySelector('.animate-pulse')).toBeNull();
+  });
+});

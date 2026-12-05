@@ -127,6 +127,15 @@ describe('StoriesMineView — les trois états', () => {
   });
 });
 
+describe('StoriesMineView — la carte ouvre ce qu’iOS ouvre', () => {
+  test('le menu « … » offre « Envoyer » à côté de Modifier et Supprimer', async () => {
+    const host = await mountScreen();
+    await menuOf(host, 'st-mienne');
+    const keys = [...host.querySelectorAll('li[data-my-story="st-mienne"] [data-viewer-menu-item]')].map((el) => el.getAttribute('data-viewer-menu-item'));
+    expect(keys).toEqual(['share', 'edit', 'delete']);
+  });
+});
+
 describe('StoriesMineView — supprimer, optimiste', () => {
   test('la rangée ET la modale partent AVANT la réponse réseau', async () => {
     const gateway = deferredRemove();

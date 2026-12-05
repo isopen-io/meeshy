@@ -12,6 +12,12 @@ const ptStoriesMine = {
   'storiesMine.delete.success': 'Story excluída',
   'storiesMine.delete.failure': 'Falha ao excluir',
   'storiesMine.offline': 'Sem conexão — a exclusão será possível quando a rede voltar.',
+  'storiesMine.action.openDated': 'Abrir, {date}',
+  'storiesMine.reactions': 'Reações',
+  'storiesMine.reactions.count.one': '{count} reação',
+  'storiesMine.reactions.count.other': '{count} reações',
+  'storiesMine.comments.count.one': '{count} comentário',
+  'storiesMine.comments.count.other': '{count} comentários',
 };
 
 export default ptStoriesMine;

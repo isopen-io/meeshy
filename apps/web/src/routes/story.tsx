@@ -6,6 +6,7 @@ import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
 import { PrismPastille } from '@/components/message-blocks';
 import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
 import { StoryActionRail } from '@/components/story-action-rail';
@@ -748,11 +749,7 @@ export default function StoryScreen() {
       {loading ? (
         <div className="grid flex-1 place-items-center" role="status">
           <div className="grid gap-3 justify-items-center">
-            <div
-              aria-hidden="true"
-              className="animate-pulse rounded-full"
-              style={{ width: 32, height: 32, background: 'var(--color-media-fill)' }}
-            />
+            <MeeshyProgressRing progress={null} label={null} diameter={32} />
             <p className="text-body">{translate(interfaceLanguage, 'story.viewer.loading')}</p>
           </div>
         </div>
