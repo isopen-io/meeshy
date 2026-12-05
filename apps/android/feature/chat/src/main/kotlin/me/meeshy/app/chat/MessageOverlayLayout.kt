@@ -21,134 +21,105 @@ data class OverlayRect(
 data class OverlayPoint(val x: Float, val y: Float)
 
 /**
- * The resolved geometry of the long-press overlay "cluster": the reactions
- * emoji bar on top, the elevated preview bubble hero in the middle, and the
- * action menu underneath — each already positioned and, for the preview,
- * uniformly scaled.
+ * La géométrie résolue de la surcouche d'appui long : la barre de réactions en haut, la bulle mise en avant au milieu,
+ * le menu d'actions dessous.
  *
- * @property scale the uniform scale applied to the source bubble (1.0 when it
- *   fits at full size; < 1 when capped for height or squeezed to fit vertically).
- * @property preview the scaled preview-bubble rect, centered on the message's
- *   trailing/leading edge (never horizontally clamped — the hero tracks its
- *   source bubble faithfully).
- * @property emojiBar the center of the quick-reactions bar.
- * @property actionMenu the center of the action menu.
+ * @property scale l'échelle uniforme de la bulle, dans `[PREVIEW_SCALE_FLOOR, 1]`.
+ * @property preview le cadre VISIBLE de la bulle mise en avant, ancré au bord de sa bulle source.
+ * @property scrollsInternally la bulle réduite dépasse encore sa place : elle défile dans son cadre.
+ * @property emojiBar le centre de la barre de réactions, `null` quand la loi n'ouvre pas la réaction.
+ * @property actionMenu le centre du menu d'actions.
  */
 data class MessageOverlayCluster(
     val scale: Float,
     val preview: OverlayRect,
-    val emojiBar: OverlayPoint,
+    val scrollsInternally: Boolean,
+    val emojiBar: OverlayPoint?,
     val actionMenu: OverlayPoint,
 )
 
 /**
- * Pure layout law of the long-press overlay's floating preview presentation — a
- * faithful port of the "native-lean" geometry inside iOS `MessageOverlayMenu`
- * (`Features/Main/Components/MessageOverlayMenu.swift`). It stacks
- * `[emoji bar] · gap · [preview bubble] · gap · [action menu]` into one cluster,
- * scales the hero so tall bubbles stay on-screen, and clamps the cluster inside
- * the safe area — all as one deterministic, UI-free function tested through
- * [MessageOverlayLayoutTest].
+ * La loi pure de la surcouche d'appui long, miroir de iOS `MessageOverlayMenu` (#21925) et de son
+ * `MessageOverlayPreviewFit` : `[barre de 52] · 12 · [bulle] · 6 · [menu]`, la bulle à l'échelle 1 qui ne se réduit
+ * que si elle ne tient pas avec son chrome, jamais sous 60 % — au-delà elle défile dans son cadre. Le cluster part de
+ * la cellule et remonte quand elle est trop basse : c'est lui qui bouge, jamais la liste.
  *
- * No Android/Compose type is referenced: inputs and outputs are bare [Float]s and
- * value records so the whole thing is JVM-coverable.
+ * Toutes les valeurs sont en dp, comme les points d'iOS. Aucune dépendance Android : couverte en JVM par
+ * [MessageOverlayLayoutTest].
  */
 object MessageOverlayLayout {
-    /** Visual cap on the preview bubble's height before proportional shrinking. */
-    const val MAX_PREVIEW_HEIGHT = 320f
-
-    /** Height reserved for the quick-reactions emoji bar. */
     const val EMOJI_BAR_HEIGHT = 52f
-
-    /** Vertical gap between the three cluster members. */
-    const val GAP = 12f
-
-    /** Horizontal inset kept between the emoji bar / menu and the screen edges. */
+    const val EMOJI_GAP = 12f
+    const val MENU_GAP = 6f
     const val SIDE_PADDING = 16f
-
-    /** Nominal width of the quick-reactions emoji bar (used only for X clamping). */
-    const val EMOJI_BAR_WIDTH = 300f
-
-    /** Floor on the height-driven preview scale — keep the hero legible. */
-    const val PREVIEW_SCALE_FLOOR = 0.55f
-
-    /** Floor on the fit-to-screen scale — never collapse the hero to nothing. */
-    const val FIT_SCALE_FLOOR = 0.4f
-
-    /** Minimum available vertical band the cluster is laid out within. */
+    const val PREVIEW_SCALE_FLOOR = 0.6f
+    const val MIN_PREVIEW_ROOM = 60f
     const val MIN_AVAILABLE = 160f
-
-    /** Minimum usable bubble height when computing the squeeze scale. */
-    private const val MIN_FIT_BUBBLE_HEIGHT = 60f
-
-    /** Inset from the safe-area top/bottom before the cluster may extend. */
     private const val EDGE_INSET = 12f
 
-    /**
-     * Resolve the overlay cluster for a message.
-     *
-     * @param bubble source bubble frame (root coordinates, same unit as the rest).
-     * @param screenWidth full presentation width.
-     * @param screenHeight full presentation height.
-     * @param safeTop top safe-area inset.
-     * @param safeBottom bottom safe-area inset.
-     * @param menuWidth action-menu width (caller-measured; used for X clamping).
-     * @param menuHeight action-menu height (caller-measured; drives the fit math).
-     * @param isOutgoing true for the current user's own messages (anchor trailing).
-     */
+    /** iOS `emojiBandReferenceWidth × emojiBandLengthFactor`. */
+    private const val EMOJI_BAND_WIDTH = 280f * 1.4f
+
+    /** iOS `LongPressPeekWidth` : la largeur entre deux marges de 12, plafonnée à 560, à 80 %. */
+    private const val MENU_SIDE_MARGIN = 12f
+    private const val MENU_MAX_WIDTH = 560f
+    private const val MENU_FOOTPRINT = 0.8f
+
+    fun menuWidth(screenWidth: Float): Float =
+        maxOf(0f, minOf(MENU_MAX_WIDTH, screenWidth - 2f * MENU_SIDE_MARGIN)) * MENU_FOOTPRINT
+
+    fun emojiBarWidth(screenWidth: Float): Float = minOf(EMOJI_BAND_WIDTH, maxOf(0f, screenWidth - 2f * SIDE_PADDING))
+
+    /** La hauteur au-delà de laquelle le menu défile, pour laisser à la bulle sa place minimale. */
+    fun menuMaxHeight(screenHeight: Float, safeTop: Float, safeBottom: Float, showsEmojiBar: Boolean): Float =
+        maxOf(0f, available(screenHeight, safeTop, safeBottom) - emojiChrome(showsEmojiBar) - MENU_GAP - MIN_PREVIEW_ROOM)
+
     fun compute(
         bubble: OverlayRect,
         screenWidth: Float,
         screenHeight: Float,
         safeTop: Float,
         safeBottom: Float,
-        menuWidth: Float,
         menuHeight: Float,
         isOutgoing: Boolean,
+        showsEmojiBar: Boolean = true,
     ): MessageOverlayCluster {
-        val previewScale = if (bubble.height > MAX_PREVIEW_HEIGHT) {
-            maxOf(PREVIEW_SCALE_FLOOR, MAX_PREVIEW_HEIGHT / bubble.height)
-        } else {
-            1.0f
-        }
-        val scaledBubbleHeight = bubble.height * previewScale
-
         val availTop = safeTop + EDGE_INSET
         val availBottom = screenHeight - safeBottom - EDGE_INSET
-        val available = maxOf(MIN_AVAILABLE, availBottom - availTop)
-        val chrome = EMOJI_BAR_HEIGHT + GAP * 2f + menuHeight
+        val emojiChrome = emojiChrome(showsEmojiBar)
+        val room = maxOf(MIN_PREVIEW_ROOM, available(screenHeight, safeTop, safeBottom) - emojiChrome - MENU_GAP - menuHeight)
+        val natural = maxOf(1f, bubble.height)
+        val scale = maxOf(PREVIEW_SCALE_FLOOR, minOf(1f, room / natural))
+        val scaled = natural * scale
+        val previewH = minOf(scaled, room)
+        val previewW = bubble.width * scale
+        val clusterH = emojiChrome + previewH + MENU_GAP + menuHeight
 
-        val fitScale = if (scaledBubbleHeight + chrome > available) {
-            maxOf(
-                FIT_SCALE_FLOOR,
-                minOf(previewScale, maxOf(MIN_FIT_BUBBLE_HEIGHT, available - chrome) / maxOf(1f, bubble.height)),
-            )
-        } else {
-            previewScale
-        }
-
-        val bubbleW = bubble.width * fitScale
-        val bubbleH = bubble.height * fitScale
-        val clusterH = EMOJI_BAR_HEIGHT + GAP + bubbleH + GAP + menuHeight
-
-        val anchorX = if (isOutgoing) bubble.right - bubbleW / 2f else bubble.left + bubbleW / 2f
-        val desiredTop = bubble.top - EMOJI_BAR_HEIGHT - GAP
+        val anchorX = if (isOutgoing) bubble.right - previewW / 2f else bubble.left + previewW / 2f
+        val desiredTop = bubble.top - emojiChrome
         val clusterTop = maxOf(availTop, minOf(desiredTop, availBottom - clusterH))
-
-        val emojiY = clusterTop + EMOJI_BAR_HEIGHT / 2f
-        val bubbleTop = clusterTop + EMOJI_BAR_HEIGHT + GAP
-        val menuY = bubbleTop + bubbleH + GAP + menuHeight / 2f
-
-        val menuX = clampX(anchorX, screenWidth, menuWidth)
-        val emojiX = clampX(anchorX, screenWidth, EMOJI_BAR_WIDTH)
+        val previewTop = clusterTop + emojiChrome
 
         return MessageOverlayCluster(
-            scale = fitScale,
-            preview = OverlayRect(left = anchorX - bubbleW / 2f, top = bubbleTop, width = bubbleW, height = bubbleH),
-            emojiBar = OverlayPoint(x = emojiX, y = emojiY),
-            actionMenu = OverlayPoint(x = menuX, y = menuY),
+            scale = scale,
+            preview = OverlayRect(left = anchorX - previewW / 2f, top = previewTop, width = previewW, height = previewH),
+            scrollsInternally = scaled > room + 0.5f,
+            emojiBar = if (showsEmojiBar) {
+                OverlayPoint(x = clampX(anchorX, screenWidth, emojiBarWidth(screenWidth)), y = clusterTop + EMOJI_BAR_HEIGHT / 2f)
+            } else {
+                null
+            },
+            actionMenu = OverlayPoint(
+                x = clampX(anchorX, screenWidth, menuWidth(screenWidth)),
+                y = previewTop + previewH + MENU_GAP + menuHeight / 2f,
+            ),
         )
     }
+
+    private fun emojiChrome(showsEmojiBar: Boolean): Float = if (showsEmojiBar) EMOJI_BAR_HEIGHT + EMOJI_GAP else 0f
+
+    private fun available(screenHeight: Float, safeTop: Float, safeBottom: Float): Float =
+        maxOf(MIN_AVAILABLE, (screenHeight - safeBottom - EDGE_INSET) - (safeTop + EDGE_INSET))
 
     private fun clampX(anchorX: Float, screenWidth: Float, elementWidth: Float): Float {
         val half = elementWidth / 2f
