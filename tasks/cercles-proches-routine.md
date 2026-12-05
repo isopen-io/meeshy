@@ -2910,3 +2910,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `redis-server` ; 192 suites position, relations et cliquets, 3 511/3 511 ; `tsc` passerelle 0. Serveur seul : aucun
   contrat ni client ne change.
 - Prochain lot : #21502 (disjoncteur Redis), sinon l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351).
+
+## 2026-12-05 — réveil de 01 h 13 UTC : disjoncteur Redis ouvert, la passerelle sert sa mémoire (#21502)
+
+- Reprise : aucune PR de la routine ouverte (#21627 fusionnée par Jacques). Lot : #21502, qu'aucune branche n'écrivait.
+- Lot : `viaRedis` (`CacheStore.ts`) lève quand le disjoncteur ouvert n'a pas envoyé la commande ; `get`, `set`,
+  `del`, `keys`, `setnx`, `expire`, `info` et `publish` replient donc sur la mémoire du processus pendant toute la
+  coupure (avant : écritures perdues, `get` à `null`, aucun verrou), `getStrict` lève toujours. L'événement `ready`
+  d'ioredis réarme le disjoncteur sans attendre ses 20 s.
+- Audit adversarial : aucun bloquant, trois points corrigés dans le lot. Un `set` réussi dans Redis efface la copie
+  mémoire (la coupure suivante ne ressert plus une valeur plus ancienne) ; `get` retombe sur la mémoire quand Redis
+  n'a pas la clé (`get` et `setnx` disent la même chose, un verrou pris en mémoire se libère par « get === jeton puis
+  del ») ; `expire` prolonge la copie mémoire. Suivi : #21670 (limiteurs pris en mémoire : un processus seulement,
+  non recopiés dans Redis au retour).
+- Gates (arbre fusionné avec `dev` 18688e2fa) : 8 témoins rouges sur le code d'avant ; 325 suites CacheStore,
+  disjoncteur, verrous et consommateurs de `setnx`, 5 571/5 571 ; `tsc` passerelle 0 ; dette `any` 481/481 ; cliquet
+  des tests jamais chargés vert.
+- Prochain lot : l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351), sinon #21503.
