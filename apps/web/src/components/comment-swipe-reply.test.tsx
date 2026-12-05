@@ -128,6 +128,14 @@ describe('CommentSwipe — la loi d’iOS sous le doigt', () => {
     expect(host.querySelector<HTMLElement>('[data-comment-swipe-content]')?.style.transform ?? '').toBe('');
   });
 
+  test('relâchée, la rangée revient sur le ressort du kit, celui du glissé d’un message', async () => {
+    const host = await monter(<CommentSwipe onReply={() => {}}><p>texte</p></CommentSwipe>);
+    const surface = host.querySelector('[data-comment-swipe]');
+    if (surface === null) throw new Error('surface absente');
+    await glisser(surface, [[10, 10], [60, 10]]);
+    expect(host.querySelector<HTMLElement>('[data-comment-swipe-content]')?.style.transition ?? '').toContain('var(--motion-morph)');
+  });
+
   test('un glissé VERTICAL appartient au défilement : rien ne bouge', async () => {
     let replies = 0;
     const host = await monter(<CommentSwipe onReply={() => (replies += 1)}><p>texte</p></CommentSwipe>);

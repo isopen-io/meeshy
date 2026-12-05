@@ -46,8 +46,7 @@ const reducedMotion = (): boolean =>
 /** Le clic synthétique qui suit un `pointerup` arrive dans la même tâche ou la suivante. */
 const SWALLOW_CLICK_MS = 400;
 
-/** Le ressort iOS (`.spring(response: 0.42, dampingFraction: 0.62)`) approché par une courbe à dépassement. */
-const SPRING_BACK = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+const SPRING_BACK = 'transform var(--motion-morph-duration) var(--motion-morph)';
 
 export function CommentSwipe({
   onReply,
