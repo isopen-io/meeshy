@@ -72,6 +72,20 @@ final class MeeshyCommandsWiringGuardTests: XCTestCase {
         XCTAssertTrue(list.contains(".modifier(ListChromeZoomDestination(.plus))"), "le lien de partage grandit depuis le « + » qui le porte")
     }
 
+    /// La racine pose le namespace du zoom (`RootEnvironmentLayer`) SOUS la couche des feuilles : une feuille
+    /// attachée plus haut ne l'hérite pas, et sa destination retombait en silence sur la présentation système.
+    func test_newConversationSheet_receivesTheZoomNamespaceExplicitly() throws {
+        let hosts = try code("Meeshy/Features/Navigation/SceneCommandHosts.swift")
+        let destination = try XCTUnwrap(hosts.range(of: ".modifier(ListChromeZoomDestination(.plus))"))
+        let namespace = try XCTUnwrap(hosts.range(of: ".environment(\\.zoomTransitionNamespace, zoomNamespace)"))
+        XCTAssertLessThan(destination.lowerBound, namespace.lowerBound, "le namespace se pose AU-DESSUS de la destination qui le lit")
+        for path in ["Meeshy/Features/Main/Views/RootLayers/RootViewLayers.swift",
+                     "Meeshy/Features/Main/Views/RootLayers/iPadRootViewLayers.swift"] {
+            let layer = try code(path)
+            XCTAssertTrue(layer.contains("statusViewModel: statusViewModel, zoomNamespace: storyZoomNamespace))"), path)
+        }
+    }
+
     func test_listHeader_placesEachActionOnce_inKitGlass() throws {
         let header = try code("Meeshy/Features/Main/Views/ConversationListHeaderActions.swift")
         XCTAssertFalse(header.contains(".adaptiveGlass("), "une seule recette de disque : HeaderActionButton")
@@ -102,6 +116,9 @@ final class MeeshyCommandsWiringGuardTests: XCTestCase {
         XCTAssertTrue(search.contains("MeeshyBadge(.count(count), surface: .solid, kind: .err, size: .s18)"))
         let create = try code("Meeshy/Features/Main/Views/NewConversationView.swift")
         XCTAssertTrue(create.contains("kind: .accent, size: .s36"), "« Créer » est un bouton du kit")
+        XCTAssertFalse(create.contains("disabledReason:"), "dans la barre, la raison écrite sous « Créer » le pousserait au milieu")
+        XCTAssertTrue(create.contains(".accessibilityHint(canCreate ? \"\" : String(localized: \"conversation.new.create.reason\""),
+                      "éteint, « Créer » dit pourquoi à VoiceOver")
         XCTAssertFalse(create.contains("hand.raised.fill"), "« Bloqué » se dit une fois")
     }
 }

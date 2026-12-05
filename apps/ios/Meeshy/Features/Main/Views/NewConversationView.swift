@@ -140,12 +140,10 @@ struct NewConversationView: View {
             Spacer()
 
             if isGroupMode {
-                // L'action principale du mode groupe : teinte de marque, la
-                // conversation n'a pas encore d'accent.
+                // L'action principale du mode groupe, en teinte de marque (la conversation n'a pas encore
+                // d'accent). Éteinte, elle dit pourquoi à VoiceOver, sans texte qui déborderait la barre.
                 MeeshyButton(String(localized: "common.create", defaultValue: "Créer"), kind: .accent, size: .s36,
-                             isPending: viewModel.isCreating,
-                             disabledReason: canCreate ? nil : String(localized: "conversation.new.create.reason",
-                                                                      defaultValue: "Choisissez au moins une personne et nommez le groupe", bundle: .main)) {
+                             isPending: viewModel.isCreating) {
                     HapticFeedback.medium()
                     Task {
                         await viewModel.createConversation(
@@ -154,6 +152,9 @@ struct NewConversationView: View {
                     }
                 }
                 .disabled(!canCreate)
+                .accessibilityHint(canCreate ? "" : String(localized: "conversation.new.create.reason",
+                                                           defaultValue: "Choisissez au moins une personne et nommez le groupe",
+                                                           bundle: .main))
                 .accessibilityIdentifier("new-conversation-create")
             }
         }

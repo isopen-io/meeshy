@@ -229,7 +229,7 @@ struct iPadRootView: View {
             conversationViewModel: conversationViewModel,
             storyViewerCoordinator: storyViewerCoordinator,
             showSharePicker: $showSharePicker,
-            showNewConversation: $showNewConversation,
+            showNewConversation: $showNewConversation, storyZoomNamespace: storyZoomNamespace,
             notificationPreviewConversation: $sheetTargets.notificationPreview,
             onOpenFullConversation: openConversation
         ))

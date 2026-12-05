@@ -177,6 +177,20 @@ final class ConversationSearchCommunitiesBandTests: XCTestCase {
         XCTAssertTrue(empty.contains("String(localized: \"search.everywhere\""), "« Aucun résultat » propose d'élargir la recherche")
     }
 
+    /// #21692, règle 3 — champ actif, le panneau montre déjà « Chercher partout » : l'état vide ne le
+    /// redit pas. Il ne le propose qu'une fois le panneau replié (clavier fermé).
+    func test_noResultsState_offersSearchEverywhere_onlyWhenThePanelDoesNot() throws {
+        let list = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift")
+        )
+        XCTAssertTrue(list.contains("onSearchEverywhere: showSearchOverlay ? nil : { showGlobalSearch = true }"))
+        let empty = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift")
+        )
+        XCTAssertTrue(empty.contains("let onSearchEverywhere: (() -> Void)?"))
+        XCTAssertTrue(empty.contains("actionLabel: onSearchEverywhere.map {"), "sans action, aucun libellé de bouton")
+    }
+
     /// #21692 — la liste, ses en-têtes de section, ses filtres et le dépôt d'une
     /// conversation sur une section bougent aux jetons de MeeshyMotion, donc
     /// sous « Réduire les animations ».

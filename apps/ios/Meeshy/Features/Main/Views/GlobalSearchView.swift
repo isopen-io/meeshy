@@ -431,8 +431,8 @@ struct GlobalSearchView: View {
                     .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .medium))
                     .foregroundStyle(theme.textMuted)
                     .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                    .meeshyTouchMargin(horizontal: MeeshyTapTarget.margin(forVisualSide: MeeshyControlSize.small),
-                                       vertical: MeeshyTapTarget.margin(forVisualSide: MeeshyControlSize.small, room: MeeshySpacing.smPlus))
+                    .meeshyTapTarget()
+                    .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.small))
             }
             // La rangée est un élément VoiceOver combiné (bouton « relancer la
             // recherche ») : le bouton de suppression imbriqué serait absorbé et

@@ -44,6 +44,8 @@ struct ListChromeZoomDestination: ViewModifier {
 struct NewConversationSheetHost: ViewModifier {
     @Binding var isPresented: Bool
     let statusViewModel: StatusViewModel
+    /// La racine pose ce namespace SOUS l'hôte : la feuille ne le reçoit pas d'elle-même.
+    let zoomNamespace: Namespace.ID
 
     func body(content: Content) -> some View {
         content
@@ -54,6 +56,7 @@ struct NewConversationSheetHost: ViewModifier {
                     .presentationDragIndicator(.visible)
                     .closesForConversationOpening(.sheet)
                     .modifier(ListChromeZoomDestination(.plus))
+                    .environment(\.zoomTransitionNamespace, zoomNamespace)
             }
             .modifier(PublishesSceneAction(keyPath: \.meeshyNewConversation, perform: { isPresented = true }))
     }

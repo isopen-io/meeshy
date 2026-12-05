@@ -698,7 +698,7 @@ struct ConversationListView: View {
                             branch: emptyBranch,
                             onNewConversation: onNewConversation,
                             onRetry: { Task { await conversationViewModel.forceRefresh() } },
-                            onSearchEverywhere: { showGlobalSearch = true }
+                            onSearchEverywhere: showSearchOverlay ? nil : { showGlobalSearch = true }
                         )
                     } else {
                         sectionsContent

@@ -336,7 +336,7 @@ struct RootView: View {
             statusViewModel: statusViewModel,
             conversationViewModel: conversationViewModel,
             showSharePicker: $showSharePicker,
-            showNewConversation: $showNewConversation,
+            showNewConversation: $showNewConversation, storyZoomNamespace: storyZoomNamespace,
             showFeed: $showFeed,
             feedWasVisibleBeforeNav: $feedWasVisibleBeforeNav,
             deepLinkRouter: deepLinkRouter,
