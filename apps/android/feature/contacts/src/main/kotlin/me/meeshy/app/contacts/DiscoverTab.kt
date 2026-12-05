@@ -1,12 +1,7 @@
 package me.meeshy.app.contacts
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,13 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -43,19 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -64,7 +46,6 @@ import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.net.api.UserSearchResult
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.ConnectionFeedbackHost
-import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PersonAvatar
@@ -72,10 +53,8 @@ import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.component.people.ScrollOffsetReporter
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
-import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -115,7 +94,9 @@ fun DiscoverTab(
             onSendEmail = viewModel::sendEmailInvitation,
             onPhoneChanged = viewModel::onPhoneTextChanged,
             onSendSms = {
-                if (!sendSmsInvite(context, state.phoneText)) viewModel.onSmsUnavailable()
+                if (state.canSendSms && !sendSmsInvite(context, state.phoneText, state.smsInviteLink)) {
+                    viewModel.onSmsUnavailable()
+                }
             },
             onRefresh = viewModel::refresh,
             onRetry = viewModel::retry,
@@ -164,7 +145,7 @@ internal fun DiscoverContent(
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         ) {
             item(key = "invite-email", contentType = "invite") {
-                EmailInviteCard(state.emailText, state.isSendingInvite, onEmailChanged, onSendEmail)
+                EmailInviteCard(state.emailText, state.ownEmail, state.isSendingInvite, onEmailChanged, onSendEmail)
             }
             item(key = "invite-sms", contentType = "invite") {
                 SmsInviteCard(state.phoneText, onPhoneChanged, onSendSms)
@@ -262,133 +243,8 @@ private fun CascadeIn(index: Int, content: @Composable () -> Unit) {
 private const val CASCADE_MAX_INDEX = 12
 private const val CASCADE_RISE_PX = 24f
 
-@Composable
-private fun InviteCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    MeeshyGlassSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
-        shape = RoundedCornerShape(MeeshyRadius.lg),
-    ) {
-        Column(
-            modifier = Modifier.padding(MeeshySpacing.mdPlus),
-            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus)) {
-                Icon(icon, contentDescription = null, tint = MeeshyTheme.tokens.textPrimary, modifier = Modifier.size(18.dp))
-                Text(title, fontSize = MeeshyFontSize.label, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary)
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-internal fun EmailInviteCard(
-    emailText: String,
-    isSending: Boolean,
-    onEmailChanged: (String) -> Unit,
-    onSend: () -> Unit,
-) {
-    InviteCard(Icons.Filled.Email, stringResource(R.string.contacts_discover_email_title)) {
-        InviteField(
-            value = emailText,
-            onValueChange = onEmailChanged,
-            placeholder = stringResource(R.string.contacts_discover_email_placeholder),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-            ),
-            sendLabel = stringResource(R.string.contacts_discover_email_send),
-            sendDescription = stringResource(R.string.contacts_discover_email_send_a11y),
-            enabled = emailText.isNotEmpty() && !isSending,
-            onSend = onSend,
-        )
-    }
-}
-
-@Composable
-internal fun SmsInviteCard(phoneText: String, onPhoneChanged: (String) -> Unit, onSend: () -> Unit) {
-    InviteCard(Icons.Filled.Sms, stringResource(R.string.contacts_discover_sms_title)) {
-        InviteField(
-            value = phoneText,
-            onValueChange = onPhoneChanged,
-            placeholder = stringResource(R.string.contacts_discover_sms_placeholder),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            sendLabel = stringResource(R.string.contacts_discover_sms_send),
-            sendDescription = stringResource(R.string.contacts_discover_sms_send_a11y),
-            enabled = phoneText.isNotEmpty(),
-            onSend = onSend,
-        )
-    }
-}
-
-@Composable
-private fun InviteField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    keyboardOptions: KeyboardOptions,
-    sendLabel: String,
-    sendDescription: String,
-    enabled: Boolean,
-    onSend: () -> Unit,
-) {
-    val tokens = MeeshyTheme.tokens
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .background(tokens.inputBackground, RoundedCornerShape(MeeshyRadius.sm))
-                .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
-        ) {
-            if (value.isEmpty()) Text(placeholder, color = tokens.textMuted, fontSize = MeeshyFontSize.label)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = tokens.textPrimary, fontSize = MeeshyFontSize.label),
-                cursorBrush = SolidColor(MeeshyPalette.Indigo500),
-                keyboardOptions = keyboardOptions,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .heightIn(min = MeeshyControlSize.minTouchTarget)
-                .alpha(if (enabled) 1f else DISABLED_ALPHA)
-                .background(MeeshyPalette.Indigo500, RoundedCornerShape(MeeshyRadius.pill))
-                .clickable(enabled = enabled, role = Role.Button, onClick = onSend)
-                .padding(horizontal = MeeshySpacing.mdPlus)
-                .semantics { contentDescription = sendDescription },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(sendLabel, color = Color.White, fontSize = MeeshyFontSize.caption, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
 /** Capsule indigo désactivée à 40 % d'opacité (iOS `indigo500.opacity(0.4)`). */
 internal const val DISABLED_ALPHA = 0.4f
-
-/** Ouvre l'application SMS avec le texte littéral iOS ; `false` quand aucune ne répond (jamais de plantage). */
-internal fun sendSmsInvite(context: Context, phoneNumber: String): Boolean =
-    try {
-        context.startActivity(
-            Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phoneNumber"))
-                .putExtra("sms_body", SMS_INVITE_MESSAGE)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
-
-/** Port de `DiscoverViewModel.smsMessage` : texte fixe, volontairement non localisé comme sur iOS. */
-internal const val SMS_INVITE_MESSAGE = "Rejoins-moi sur Meeshy ! Telecharge l'app : https://meeshy.me/download"
 
 @Composable
 internal fun ResultRow(

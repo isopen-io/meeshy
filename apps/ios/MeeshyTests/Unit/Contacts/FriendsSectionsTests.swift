@@ -1,6 +1,7 @@
 import XCTest
 @testable import Meeshy
 import MeeshySDK
+import MeeshyUI
 
 /// Les sections de la vue Amis (#21317) : « À répondre », « Suggestions », « En attente », croisées avec
 /// l'état VIVANT des relations que les événements `friend-request:*` tiennent à jour.
@@ -118,5 +119,74 @@ final class FriendsSectionsTests: XCTestCase {
         XCTAssertEqual(FriendsPanel(initialTab: .blocked), .blocked)
         XCTAssertNil(FriendsPanel(initialTab: .requests))
         XCTAssertNil(FriendsPanel(initialTab: .discover))
+    }
+
+    // MARK: - Le rail de sections (planche des vues complexes)
+
+    private func threeSections() -> FriendsSections {
+        resolve(
+            received: [request("r1", from: "alice", to: "me"), request("r2", from: "dan", to: "me")],
+            sent: [request("s1", from: "me", to: "bob")],
+            suggestions: [suggestion("chloe")],
+            statuses: [
+                "alice": .pendingReceived(requestId: "r1"),
+                "dan": .pendingReceived(requestId: "r2"),
+                "bob": .pendingSent(requestId: "s1")
+            ]
+        )
+    }
+
+    func test_filled_followsTheListOrder_andSkipsEmptySections() {
+        XCTAssertEqual(threeSections().filled, [.toAnswer, .suggestions, .pending])
+        XCTAssertEqual(resolve(suggestions: [suggestion("chloe")]).filled, [.suggestions])
+        XCTAssertEqual(resolve().filled, [])
+    }
+
+    func test_count_isTheSectionHeaderCount_suggestionsHaveNone() {
+        let sections = threeSections()
+        XCTAssertEqual(sections.count(of: .toAnswer), 2)
+        XCTAssertNil(sections.count(of: .suggestions))
+        XCTAssertEqual(sections.count(of: .pending), 1)
+    }
+
+    func test_rail_threeSections_allFirstThenOneChipPerSection_tilesUnderAllOnly() {
+        let rail = MeeshySectionRail(filled: threeSections().filled, requested: .all)
+
+        XCTAssertEqual(rail.items, [.all, .section(.toAnswer), .section(.suggestions), .section(.pending)])
+        XCTAssertTrue(rail.showsAllOnlyContent, "les tuiles « Mon réseau » paraissent sous « Tout »")
+
+        let onlyPending = MeeshySectionRail(filled: threeSections().filled, requested: .section(.pending))
+        XCTAssertEqual(onlyPending.visibleSections, [.pending])
+        XCTAssertFalse(onlyPending.showsAllOnlyContent, "sous une puce, pas de tuiles")
+    }
+
+    func test_rail_lessThanThreeSections_noRail() {
+        let sections = resolve(suggestions: [suggestion("chloe")], statuses: [:])
+        XCTAssertFalse(MeeshySectionRail(filled: sections.filled, requested: .all).showsRail)
+    }
+
+    /// Je réponds à la dernière demande sous « À répondre » : la section se vide, la sélection revient à « Tout ».
+    func test_rail_answeringTheLastRequest_bringsTheSelectionBackToAll() {
+        let afterAnswer = resolve(
+            sent: [request("s1", from: "me", to: "bob"), request("s2", from: "me", to: "eve")],
+            suggestions: [suggestion("chloe")],
+            statuses: ["bob": .pendingSent(requestId: "s1"), "eve": .pendingSent(requestId: "s2")]
+        )
+        XCTAssertEqual(
+            MeeshySectionRail<FriendsSection>.kept(requested: .section(.toAnswer), filled: afterAnswer.filled, isSearching: false),
+            .all
+        )
+    }
+
+    func test_sectionRawValues_nameTheAccessibilityIdentifiers() {
+        XCTAssertEqual(FriendsSection.allCases.map(\.rawValue), ["to-answer", "suggestions", "pending"])
+    }
+
+    // MARK: - Les tuiles « Mon réseau »
+
+    func test_networkTiles_areFriendsCirclesPhonebook_inThatOrder() {
+        XCTAssertEqual(FriendsNetworkDoor.allCases, [.friends, .circles, .phonebook])
+        XCTAssertEqual(FriendsNetworkDoor.allCases.map(\.rawValue), ["friends", "circles", "phonebook"])
+        XCTAssertTrue(FriendsNetworkDoor.allCases.allSatisfy { !$0.title.isEmpty })
     }
 }

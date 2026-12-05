@@ -172,6 +172,7 @@ describe('POST /invitations/email', () => {
         registeredUser: { id: USER_ID, emailVerifiedAt: new Date() },
       };
     });
+    ((appTracked as unknown) as Record<string, unknown>).emailService = { sendInvitationEmail: jest.fn().mockResolvedValue(undefined) };
     await appTracked.register(invitationRoutes);
     await appTracked.ready();
 
@@ -199,10 +200,10 @@ describe('POST /invitations/email', () => {
     await appTracked.close();
   });
 
-  it('returns 201 and logs warn when emailService is not available', async () => {
-    const warnSpy = jest.fn();
+  it('returns 503 EMAIL_SERVICE_UNAVAILABLE and writes nothing when emailService is not available', async () => {
+    const prisma = makePrisma();
     const appNoEmail = Fastify({ logger: false });
-    appNoEmail.decorate('prisma', makePrisma() as unknown);
+    appNoEmail.decorate('prisma', prisma as unknown);
     appNoEmail.decorate('authenticate', async (req: Parameters<typeof app.authenticate>[0]) => {
       (req as unknown as Record<string, unknown>).user = { userId: USER_ID };
       (req as unknown as Record<string, unknown>).authContext = {
@@ -210,10 +211,6 @@ describe('POST /invitations/email', () => {
         registeredUser: { id: USER_ID, emailVerifiedAt: new Date() },
       };
     });
-    (appNoEmail as unknown as Record<string, { warn: typeof warnSpy }>).log = {
-      ...(appNoEmail.log as unknown as Record<string, unknown>),
-      warn: warnSpy,
-    } as unknown as (typeof appNoEmail)['log'];
     await appNoEmail.register(invitationRoutes);
     await appNoEmail.ready();
 
@@ -224,8 +221,44 @@ describe('POST /invitations/email', () => {
       payload: { email: 'friend@example.com' },
     });
 
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(503);
+    const body = res.json();
+    expect(body.success).toBe(false);
+    expect(body.code).toBe('EMAIL_SERVICE_UNAVAILABLE');
+    expect(prisma.affiliateToken.create).not.toHaveBeenCalled();
+    expect(prisma.emailInvitation.create).not.toHaveBeenCalled();
     await appNoEmail.close();
+  });
+
+  it('trims and lowercases the address before validating, looking up and storing it', async () => {
+    const prisma = makePrisma();
+    const appNorm = Fastify({ logger: false });
+    appNorm.decorate('prisma', prisma as unknown);
+    appNorm.decorate('authenticate', async (req: Parameters<typeof app.authenticate>[0]) => {
+      (req as unknown as Record<string, unknown>).user = { userId: USER_ID };
+      (req as unknown as Record<string, unknown>).authContext = {
+        isAuthenticated: true,
+        registeredUser: { id: USER_ID, emailVerifiedAt: new Date() },
+      };
+    });
+    (appNorm as unknown as Record<string, unknown>).emailService = { sendInvitationEmail: jest.fn().mockResolvedValue(undefined) };
+    await appNorm.register(invitationRoutes);
+    await appNorm.ready();
+
+    const res = await appNorm.inject({
+      method: 'POST',
+      url: '/invitations/email',
+      headers: AUTH_HEADER,
+      payload: { email: '  Friend@Example.COM ' },
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: { email: { equals: 'friend@example.com', mode: 'insensitive' } },
+      select: { id: true },
+    });
+    expect(prisma.emailInvitation.create.mock.calls[0][0].data.email).toBe('friend@example.com');
+    await appNorm.close();
   });
 
   it('returns 404 when the authenticated user is not found', async () => {
@@ -358,6 +391,7 @@ describe('POST /invitations/email', () => {
         registeredUser: { id: USER_ID, emailVerifiedAt: new Date() },
       };
     });
+    ((appBad as unknown) as Record<string, unknown>).emailService = { sendInvitationEmail: jest.fn().mockResolvedValue(undefined) };
     await appBad.register(invitationRoutes);
     await appBad.ready();
 
