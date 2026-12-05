@@ -20,12 +20,23 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 const mockCheckLimit: any = jest.fn(async () => true);
 const mockGetRateLimitInfo: any = jest.fn(() => ({ resetIn: 5000 }));
 
+// `requireActual` pour les CONSTANTES (§ « un double PARTIEL d'un module perd
+// en silence tout ce que le module GAGNE ») : ce double énumérait UN budget sur
+// trente-cinq, et `MESSAGE_SEND_REPLAY` (#21945) y serait arrivé `undefined`.
+// `spend` est dérivé de `mockCheckLimit` / `mockGetRateLimitInfo`, que les
+// témoins de cette suite pilotent déjà.
 jest.mock('../../../utils/socket-rate-limiter.js', () => ({
+  ...jest.requireActual('../../../utils/socket-rate-limiter.js'),
   getSocketRateLimiter: () => ({
     checkLimit: (...a: any[]) => mockCheckLimit(...a),
     getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
+    spend: async (...a: any[]) => {
+      const allowed = await mockCheckLimit(...a);
+      const info = mockGetRateLimitInfo(...a) ?? {};
+      return { allowed: Boolean(allowed), window: info.resetTime ?? 1, resetInMs: info.resetIn ?? 0 };
+    },
+    giveBack: async () => undefined,
   }),
-  SOCKET_RATE_LIMITS: { MESSAGE_SEND: 'message:send' },
 }));
 
 const mockValidateMessageLength: any = jest.fn(() => ({ isValid: true, error: undefined }));
