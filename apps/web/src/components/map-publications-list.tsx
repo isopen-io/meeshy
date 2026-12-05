@@ -36,7 +36,7 @@ export const MapPublicationModeSwitch = memo(function MapPublicationModeSwitch({
           aria-checked={option === mode}
           data-map-publication-mode-option={option}
           onClick={() => onChange(option)}
-          className="min-h-[44px] flex-1 rounded-chip px-3 text-caption font-semibold transition-[color,background-color,transform] active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press min-h-[44px] flex-1 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={option === mode ? { backgroundColor: 'var(--color-brand)', color: 'var(--color-ios-on-brand)' } : { color: 'var(--color-ink)' }}
         >
           {translateCircles(language, MODE_KEY[option])}
@@ -59,7 +59,7 @@ export function PublicationRows({ language, rows, preferredLanguages, onOpen }: 
               type="button"
               data-map-publication-row={row.id}
               onClick={() => onOpen(row)}
-              className="grid min-h-[44px] w-full gap-0.5 rounded-card px-3 py-2 text-start transition-transform active:scale-[0.99] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="grid min-h-[44px] w-full gap-0.5 rounded-card px-3 py-2 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ backgroundColor: 'var(--color-panel)', border: '1px solid var(--color-border)' }}
             >
               <span className="flex items-baseline justify-between gap-2">

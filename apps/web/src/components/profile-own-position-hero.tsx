@@ -112,7 +112,7 @@ function OwnPositionEntry({ language, recipients, onOpen }: { readonly language:
       type="button"
       data-own-position-entry=""
       onClick={onOpen}
-      className="btn-press flex min-h-[56px] w-full items-center gap-3 rounded-card px-4 py-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press flex min-h-14 w-full items-center gap-3 rounded-card px-4 py-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ backgroundColor: 'var(--color-panel)', border: '1px solid var(--color-border)', outlineColor: 'var(--color-brand)' }}
     >
       <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-brand-softer)', color: 'var(--color-brand)' }}>
