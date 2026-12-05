@@ -9,7 +9,7 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { compile, match } from '@/lib/router';
 
 import { AffiliateTokenRow, ReferralList } from './affiliate-links';
-import { CommunityOpenRow, communityEditAction, communityInfoRows } from './community-link';
+import { CommunityOpenRow, communityEditAction } from './community-link';
 import { CommunityLinkRow } from './community-links';
 import { BreakdownCard, DetailActions, DetailHero, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
 import { LinkActiveRow } from './links-active-row';
@@ -192,9 +192,9 @@ describe('les liens communauté', () => {
     expect(html).toContain('Modérateur');
   });
 
-  test('le détail ne répète ni l’adresse, ni le rôle, ni les membres déjà dits, et pas de date qu’on n’a pas', () => {
-    expect(communityInfoRows('fr', community()).map((row) => row.key)).toEqual([]);
-    expect(communityInfoRows('fr', community({ createdAt: '2026-05-10T12:00:00.000Z' })).map((row) => row.key)).toEqual(['createdAt']);
+  test('la date de création se dit dans la rangée « rôle · membres », pas dans une carte à une ligne ; sans date, rien ne s’invente', () => {
+    expect(renderToStaticMarkup(<CommunityOpenRow language="fr" link={community({ createdAt: '2026-05-10T12:00:00.000Z' })} />).replace(/<[^>]+>/gu, '')).toContain('Administrateur · 248 membres · Créé le 10 mai 2026');
+    expect(renderToStaticMarkup(<CommunityOpenRow language="fr" link={community()} />)).not.toContain('Créé le');
   });
 
   test('la quatrième action du billet est « Modifier », qui mène aux réglages de la communauté', () => {
