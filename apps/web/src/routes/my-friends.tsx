@@ -93,6 +93,7 @@ export default function MyFriendsScreen() {
   const announcer = useLiveAnnouncer(ANNOUNCE_MS);
   const { announce } = announcer;
   const admitTap = useTapGate();
+  const [writingId, setWritingId] = useState<string | null>(null);
   const onWrite = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
@@ -100,7 +101,9 @@ export default function MyFriendsScreen() {
         announce(translate(language, 'discover.announce.offline'), 'error');
         return;
       }
+      setWritingId(person.id);
       void createDirectConversation(apiDeps, person.id).then((result) => {
+        setWritingId(null);
         if (result.ok) navigate(href('thread', { conversation: result.data.id }));
         else announce(translate(language, 'discover.announce.messageFailed'), 'error');
       });
@@ -171,6 +174,7 @@ export default function MyFriendsScreen() {
             onRetry={() => void accepted.refetch()}
             onOpen={onOpen}
             onWrite={onWrite}
+            writingId={writingId}
             renameLabel={circlesReady ? translateCircles(language, 'circles.rename.action') : null}
             onRename={onRename}
           />
@@ -194,6 +198,7 @@ export type MyFriendsBodyProps = {
   readonly onRetry: () => void;
   readonly onOpen: (person: PersonSummary) => void;
   readonly onWrite: (person: PersonSummary) => void;
+  readonly writingId: string | null;
   /** « Renommer » d'une ligne, déjà traduit ; `null` tant que le catalogue des cercles n'est pas là. */
   readonly renameLabel: string | null;
   readonly onRename: (person: PersonSummary) => void;
@@ -204,7 +209,7 @@ export type MyFriendsBodyProps = {
  * props) : `routes/my-friends.test.tsx` le rend sans requête. Le catalogue
  * « Mes amis » doit être chargé.
  */
-export function MyFriendsBody({ language, body, friends, presences, query, searching, onRetry, onOpen, onWrite, renameLabel, onRename }: MyFriendsBodyProps) {
+export function MyFriendsBody({ language, body, friends, presences, query, searching, onRetry, onOpen, onWrite, writingId, renameLabel, onRename }: MyFriendsBodyProps) {
   switch (body) {
     case 'loading':
       return (
@@ -246,7 +251,17 @@ export function MyFriendsBody({ language, body, friends, presences, query, searc
       return <MeeshyStateBlock kind="empty" size="compact" title={translateMyFriends(language, 'myFriends.search.empty', { query })} />;
     case 'list':
       return (
-        <FriendsList language={language} friends={friends} presences={presences} searching={searching} onOpen={onOpen} onWrite={onWrite} renameLabel={renameLabel} onRename={onRename} />
+        <FriendsList
+          language={language}
+          friends={friends}
+          presences={presences}
+          searching={searching}
+          onOpen={onOpen}
+          onWrite={onWrite}
+          writingId={writingId}
+          renameLabel={renameLabel}
+          onRename={onRename}
+        />
       );
   }
 }
@@ -258,9 +273,10 @@ function FriendsList({
   searching,
   onOpen,
   onWrite,
+  writingId,
   renameLabel,
   onRename,
-}: Pick<MyFriendsBodyProps, 'language' | 'friends' | 'presences' | 'searching' | 'onOpen' | 'onWrite' | 'renameLabel' | 'onRename'>) {
+}: Pick<MyFriendsBodyProps, 'language' | 'friends' | 'presences' | 'searching' | 'onOpen' | 'onWrite' | 'writingId' | 'renameLabel' | 'onRename'>) {
   const heading = translateMyFriends(language, 'myFriends.section.onMeeshy');
   return (
     <section data-my-friends-section="on-meeshy" className="flex flex-col">
@@ -276,6 +292,7 @@ function FriendsList({
             presence={presences[index] ?? 'offline'}
             onOpen={onOpen}
             onWrite={onWrite}
+            writing={writingId === friend.person.id}
             renameLabel={renameLabel}
             onRename={onRename}
           />
@@ -291,6 +308,7 @@ const FriendRow = memo(function FriendRow({
   presence,
   onOpen,
   onWrite,
+  writing,
   renameLabel,
   onRename,
 }: {
@@ -299,6 +317,7 @@ const FriendRow = memo(function FriendRow({
   readonly presence: UserPresenceStatus;
   readonly onOpen: (person: PersonSummary) => void;
   readonly onWrite: (person: PersonSummary) => void;
+  readonly writing: boolean;
   readonly renameLabel: string | null;
   readonly onRename: (person: PersonSummary) => void;
 }) {
@@ -341,6 +360,7 @@ const FriendRow = memo(function FriendRow({
             size={40}
             glyphTint="var(--color-ios-brand)"
             data={{ 'data-my-friend-write': person.id }}
+            busy={writing}
             onPress={() => onWrite(person)}
           />
         }

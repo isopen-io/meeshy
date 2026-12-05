@@ -59,6 +59,7 @@ const render = (overrides: Partial<MyFriendsBodyProps> = {}): string =>
       onRetry={noop}
       onOpen={noop}
       onWrite={noop}
+      writingId={null}
       renameLabel="Renommer"
       onRename={noop}
       {...overrides}
@@ -122,6 +123,16 @@ describe('la liste « Sur Meeshy »', () => {
     const html = render();
     expect(html).toContain('aria-label="Écrire à Lina Haddad"');
     expect(html).toContain('data-my-friend-write="u-bruno"');
+  });
+
+  test('pendant l’ouverture de sa conversation, « Écrire » de cette ligne seule montre l’attente', () => {
+    const html = render({ writingId: 'u-lina' });
+    const lina = html.match(/<button[^>]*data-my-friend-write="u-lina"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    const bruno = html.match(/<button[^>]*data-my-friend-write="u-bruno"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    expect(lina).toContain('aria-busy="true"');
+    expect(lina).toContain('data-kit-progress-ring');
+    expect(bruno).not.toContain('aria-busy');
+    expect(bruno).not.toContain('data-kit-progress-ring');
   });
 
   test('chaque ligne offre « Renommer », nommé, sans contrôle de plus au repos', () => {
