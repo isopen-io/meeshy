@@ -513,7 +513,7 @@ describe('la légende tronquée se déplie au tap, comme iOS', () => {
     />
   );
 
-  test('tronquée, elle devient un bouton replié ; un tap la déplie avec un retour léger, sans toucher à la scène', () => {
+  test('tronquée, un tap sur la légende la déplie avec un retour léger, sans toucher à la scène', () => {
     overflowing(240, 96);
     const cues: HapticCue[] = [];
     installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
@@ -526,8 +526,8 @@ describe('la légende tronquée se déplie au tap, comme iOS', () => {
       </div>,
     );
     const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
-    expect(fold?.getAttribute('role')).toBe('button');
-    expect(fold?.getAttribute('aria-expanded')).toBe('false');
+    expect(fold?.hasAttribute('role')).toBe(false);
+    expect(fold?.hasAttribute('tabindex')).toBe(false);
     act(() => {
       fold?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       fold?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
@@ -538,12 +538,46 @@ describe('la légende tronquée se déplie au tap, comme iOS', () => {
     expect(cues).toEqual(['light']);
   });
 
+  test('tronquée, le clavier et le lecteur d’écran l’atteignent par un bouton frère, nommé et dit replié', () => {
+    overflowing(240, 96);
+    const changes: boolean[] = [];
+    const el = mount(bar({ expanded: false, onChange: (next) => changes.push(next) }));
+    const toggle = el.querySelector<HTMLButtonElement>('button[data-story-caption-toggle]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle?.textContent).toBe('Plus');
+    expect(toggle?.closest('[data-story-caption-fold]')).toBeNull();
+    click(toggle);
+    expect(changes).toEqual([true]);
+  });
+
+  test('une légende tronquée qui porte un lien ne met aucun lien dans un bouton, et le lien ne la déplie pas', () => {
+    overflowing(240, 96);
+    const changes: boolean[] = [];
+    const el = mount(
+      <StoryBottomBar
+        hidden={false}
+        language="fr"
+        showsCaption
+        content={{ text: `${'Une très longue légende. '.repeat(20)} https://meeshy.me`, language: 'fr' }}
+        mediaCaption={null}
+        rail={null}
+        captionExpanded={false}
+        onCaptionExpandedChange={(next) => changes.push(next)}
+      />,
+    );
+    const links = [...el.querySelectorAll('[data-story-caption-fold] a')];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.closest('[role="button"], button')).toBeNull();
+    click(links[0] as HTMLElement);
+    expect(changes).toEqual([]);
+  });
+
   test('dépliée, elle n’est plus rognée et un second tap la replie', () => {
     overflowing(240, 96);
     const changes: boolean[] = [];
     const el = mount(bar({ expanded: true, onChange: (next) => changes.push(next) }));
     const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
-    expect(fold?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('button[data-story-caption-toggle]')?.getAttribute('aria-expanded')).toBe('true');
     expect(el.querySelector<HTMLElement>('[data-story-caption-fold] [lang]')?.style.getPropertyValue('-webkit-line-clamp')).toBe('');
     click(fold);
     expect(changes).toEqual([false]);
@@ -553,5 +587,6 @@ describe('la légende tronquée se déplie au tap, comme iOS', () => {
     overflowing(80, 80);
     const el = mount(bar({ expanded: false, onChange: () => undefined }));
     expect(el.querySelector('[data-story-caption-fold]')?.hasAttribute('role')).toBe(false);
+    expect(el.querySelector('[data-story-caption-toggle]')).toBeNull();
   });
 });

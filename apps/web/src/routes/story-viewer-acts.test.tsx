@@ -219,18 +219,19 @@ describe('/story/:id — la légende tronquée se déplie', () => {
     const restore = overflow();
     try {
       const host = await mountAt('/story/st-amie-2');
-      const fold = await waitFor(host, '[data-story-caption-fold][role="button"]');
+      const fold = await waitFor(host, '[data-story-caption-fold]');
+      const toggle = await waitFor(host, 'button[data-story-caption-toggle]');
       const sceneLayer = () => host.querySelector<HTMLElement>('[data-story-scene-yield]');
       const hold = () => host.querySelector('[data-story-hold]')?.getAttribute('data-story-hold');
       expect(sceneLayer()?.style.opacity).not.toBe('0.28');
       await act(async () => (fold as HTMLElement).click());
       await tick();
-      expect(fold.getAttribute('aria-expanded')).toBe('true');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
       expect(sceneLayer()?.style.opacity).toBe('0.28');
       expect(hold()).toBe('loop');
       await act(async () => (fold as HTMLElement).click());
       await tick();
-      expect(fold.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
       expect(sceneLayer()?.style.opacity).toBe('1');
     } finally {
       restore();

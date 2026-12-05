@@ -53,9 +53,11 @@ const keepFromScene = (event: SyntheticEvent): void => event.stopPropagation();
 function CaptionFold({
   expanded,
   onExpandedChange,
+  label,
   children,
 }: {
   readonly expanded: boolean;
+  readonly label: string;
   readonly onExpandedChange: ((expanded: boolean) => void) | undefined;
   readonly children: ReactNode;
 }) {
@@ -78,29 +80,38 @@ function CaptionFold({
     onExpandedChange(!expanded);
   };
   return (
-    <div
-      ref={ref}
-      data-story-caption-fold=""
-      data-claims-gesture=""
-      role="button"
-      tabIndex={0}
-      aria-expanded={expanded}
-      className="pointer-events-auto flex min-w-0 cursor-pointer flex-col gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ outlineColor: 'var(--color-on-media)' }}
-      onPointerDown={keepFromScene}
-      onPointerUp={keepFromScene}
-      onClick={(event) => {
-        event.stopPropagation();
-        toggle();
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        toggle();
-      }}
-    >
-      {children}
-    </div>
+    <>
+      <div
+        ref={ref}
+        data-story-caption-fold=""
+        data-claims-gesture=""
+        className="pointer-events-auto flex min-w-0 cursor-pointer flex-col gap-1"
+        onPointerDown={keepFromScene}
+        onPointerUp={keepFromScene}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (event.target instanceof Element && event.target.closest('a, button') !== null) return;
+          toggle();
+        }}
+      >
+        {children}
+      </div>
+      <button
+        type="button"
+        data-story-caption-toggle=""
+        aria-expanded={expanded}
+        className="btn-press-fade sr-only pointer-events-auto self-start rounded-chip px-2 text-caption font-semibold focus-visible:not-sr-only focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-on-media)', outlineColor: 'var(--color-on-media)' }}
+        onPointerDown={keepFromScene}
+        onPointerUp={keepFromScene}
+        onClick={(event) => {
+          event.stopPropagation();
+          toggle();
+        }}
+      >
+        {label}
+      </button>
+    </>
   );
 }
 
@@ -260,7 +271,7 @@ export function StoryBottomBar({
       {...(hasCaption
         ? {
             caption: (
-              <CaptionFold expanded={captionExpanded} onExpandedChange={onCaptionExpandedChange}>
+              <CaptionFold expanded={captionExpanded} onExpandedChange={onCaptionExpandedChange} label={translate(language, 'action.more')}>
                 {content === null ? null : (
                   <StoryContentCaption caption={content} trackingLinks={trackingLinks} style={captionStyle} {...(storyId === undefined ? {} : { storyId })} />
                 )}
