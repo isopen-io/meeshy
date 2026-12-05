@@ -12,10 +12,10 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import type { AcceptOptions } from '@/lib/calls/engine';
 import { browserSelfPreview, callerFirstName, hasLiveVideo, incomingAcceptOptions, incomingConsentKey, startSelfPreview, type IncomingChoice, type SelfPreviewDeps } from '@/lib/calls/incoming-self-preview';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
-import { playToggleRebound } from '@/lib/calls/call-toggle-rebound';
 import { HeldSwap } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { playMeeshyRebound } from '@/components/kit/meeshy-motion';
 import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
@@ -88,7 +88,7 @@ function Toggle({ active, label, glyph, onPress, data }: { readonly active: bool
   useEffect(() => {
     if (shown.current === active) return;
     shown.current = active;
-    playToggleRebound(disc.current, prefersReducedMotion());
+    playMeeshyRebound(disc.current, prefersReducedMotion());
   }, [active]);
   const press = () => {
     impact('light');

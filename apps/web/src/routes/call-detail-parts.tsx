@@ -111,6 +111,17 @@ function RedialButton({
   );
 }
 
+export function CallDetailTranscriptSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="call-transcript-section" data-call-transcript-section="">
+      <h3 id={id} className="px-4 pt-3 text-caption font-semibold" style={{ color: INK_2 }}>
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 function DetailRow({ glyph, label, value, field }: { readonly glyph: ReactNode; readonly label: string; readonly value: string; readonly field: string }) {
   return (
     <div data-call-detail-row={field} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
@@ -241,9 +252,11 @@ export function CallDetailCard({
       )}
       {missed ? null : (
         <div className="contents" data-call-detail-transcript={detail.callId}>
-          <Suspense fallback={null}>
-            <CallTranscriptPanel callId={detail.callId} language={language} quiet={{ id: `transcript-${detail.callId}`, title: translate(language, 'callTranscript.title') }} />
-          </Suspense>
+          <CallDetailTranscriptSection id={`transcript-${detail.callId}`} title={translate(language, 'callTranscript.title')}>
+            <Suspense fallback={null}>
+              <CallTranscriptPanel callId={detail.callId} language={language} />
+            </Suspense>
+          </CallDetailTranscriptSection>
         </div>
       )}
       <Link

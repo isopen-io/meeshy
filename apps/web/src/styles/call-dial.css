@@ -38,3 +38,12 @@
     opacity: 1;
   }
 }
+
+.call-transcript-section {
+  display: none;
+  gap: 0.5rem;
+}
+
+.call-transcript-section:has([data-call-transcript='error'], [data-call-transcript-line], [data-call-transcript-note]) {
+  display: grid;
+}
