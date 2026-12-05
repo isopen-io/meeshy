@@ -51,11 +51,20 @@
 // figée se périmerait EN SILENCE à la prochaine montée de happy-dom, et le
 // silence est exactement ce que ce cliquet existe pour retirer.
 //
+// `new Window()` plutôt que `GlobalRegistrator.register()` : le cliquet ne
+// monte rien d'autre, et il n'a pas à polluer son propre processus. Les deux
+// oracles ont été COMPARÉS sur douze paires, dont celles qui surprennent
+// (`Document.prototype.hidden` et `Element.prototype.clientHeight`, héritées
+// toutes les deux ; `HTMLElement.prototype.click`, propre alors que
+// `HTMLAnchorElement.prototype.click` ne l'est pas) : **zéro écart**. La
+// question se repose à chaque montée de happy-dom, et le discriminant est ce
+// script de comparaison, pas une lecture de code.
+//
 // --self-test : un monde synthétique prouve chaque forme, puis le verdict.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -524,4 +533,9 @@ const main = async () => {
   return 0;
 };
 
-process.exit(await main());
+// Ce fichier est à la fois un SCRIPT (la CI l'invoque) et un MODULE (son
+// self-test et les sondes importent `collectPrototypeSites` / `verdict`).
+// Sans cette garde, un simple `import` lançait la mesure entière et sortait du
+// processus de l'appelant.
+const estPointDEntree = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (estPointDEntree) process.exit(await main());
