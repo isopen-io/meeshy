@@ -204,7 +204,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #9684.
 
 ## OPUS-17 — Le HDR de la photo disparaît dès qu'on peint un filtre, un cadre ou un texte
-- Statut : à faire
+- Statut : fait (#21680) : le look se peint toujours sur la base SDR, puis le noyau `meeshyPhotoHeadroom` rend à la photo (avant le cadre et le texte, qui restent au blanc de référence) le gain de luminance de sa carte ; la photo part avec la base SDR d'avant et une carte de gain calculée par Core Image (`.hdrImage`), EXIF compris (`ComposerPhotoRender.painted`, « Terminé », ⬇︎ et galerie du viseur). Reste sur iPhone réel : photo avec filtre et cadre HDR dans Photos sur écran HDR, cadre et texte non éblouissants, coût relevé dans le journal (« HDR photo painted in N ms »).
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § F2
 - Constat : sans look, la prise garde sa carte de gain (`PhotoCaptureProcessor.swift:119-131`). Avec un look, un cadre ou un texte, la prise est décodée sans carte de gain (`Features/Composer/ComposerCaptureSession+Takes.swift:275-282`) et peinte en RGBA8 (`Features/Composer/ComposerLookPainter.swift:251-259`) : la photo sort SDR. La vidéo, elle, garde HLG/PQ (`ComposerLookVideoExporter.swift:100-107`).

@@ -18,7 +18,6 @@ struct KernelPinPad: View {
     @State private var code = ""
     @State private var alphanumeric = false
     @State private var shake: CGFloat = 0
-    @FocusState private var fieldFocused: Bool
 
     private let pinLength = 6
 
@@ -40,7 +39,6 @@ struct KernelPinPad: View {
                    : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
                 code = ""
                 alphanumeric.toggle()
-                fieldFocused = alphanumeric
             }
             .font(.footnote)
         }
@@ -48,7 +46,7 @@ struct KernelPinPad: View {
         .modifier(KernelShake(amount: shake))
         .adaptiveOnChange(of: rejection) { _, _ in
             code = ""
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            HapticFeedback.error()
             withAnimation(.default) { shake += 1 }
         }
         .disabled(isWorking)
@@ -78,11 +76,7 @@ struct KernelPinPad: View {
     }
 
     private var alphanumericField: some View {
-        SecureField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $code)
-            .textContentType(.oneTimeCode)
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
-            .focused($fieldFocused)
+        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $code, role: .current)
             .submitLabel(.go)
             .onSubmit(submit)
             .padding(12)
@@ -117,7 +111,7 @@ struct KernelPinPad: View {
     }
 
     private func tap(_ key: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        HapticFeedback.light()
         if key == "⌫" {
             if !code.isEmpty { code.removeLast() }
             return

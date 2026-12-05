@@ -23,6 +23,7 @@ import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { MediaUnavailable } from './media-unavailable';
 import { ViewerInfoLine } from './viewer-info-line';
+import { viewerVideoMenu, type ViewerVideoMenuModel } from './viewer-video-menu';
 
 /**
  * LA BARRE DE LECTURE EST UN CHUNK À PART (#6359) — elle ne sert qu'une
@@ -113,16 +114,21 @@ export default function ViewerVideoPage({
   isActive,
   presentation,
   onToggleRef,
+  onSeekRef,
   slots,
   showsFacts,
   language,
   stageTap,
   onMenuOpenChange,
+  onMenuModel,
+  centerYields = false,
 }: {
   readonly attachment: Attachment;
   readonly isActive: boolean;
   readonly presentation: StagePresentation;
   readonly onToggleRef: (toggle: (() => void) | null) => void;
+  /** Le saut de 10 s du double tap, remis au clavier de l'hôte : même pas, même pulsation, même butée. */
+  readonly onSeekRef?: ((seek: ((zone: LateralSeekJump['zone']) => void) | null) => void) | undefined;
   readonly slots: ViewerVideoSlots;
   /** Les cotes et le poids de la ligne d'informations — avec un porteur seulement (règle du pied). */
   readonly showsFacts: boolean;
@@ -131,6 +137,10 @@ export default function ViewerVideoPage({
   readonly stageTap?: ViewerStageTap | undefined;
   /** Le menu « ⋯ » de la vidéo s'ouvre ou se ferme : l'hôte tient son chrome. */
   readonly onMenuOpenChange?: ((open: boolean) => void) | undefined;
+  /** Présent ⇒ l'hôte rend le « ⋯ » unique de la colonne (plateau court) : la page lui remet ses entrées et ne rend que le muet. */
+  readonly onMenuModel?: ((model: ViewerVideoMenuModel | null) => void) | undefined;
+  /** Une ouverture du chrome (la traînée d'émojis d'un plateau court) passe sur le centre : le bouton s'efface, inerte. */
+  readonly centerYields?: boolean | undefined;
 }) {
   /** `report` (#7225, W6) — la visionneuse est l'écran où une vidéo se
    * REGARDE vraiment : c'est là que la reprise se voit et que la progression
@@ -144,6 +154,7 @@ export default function ViewerVideoPage({
   const playback = useMediaPlayback({
     attachmentId: attachment.id,
     tracksTime: true,
+    sharesMute: true,
     report: {
       kind: 'watched',
       ...(attachment.duration !== undefined ? { durationMs: attachment.duration } : {}),
@@ -173,15 +184,21 @@ export default function ViewerVideoPage({
     [],
   );
 
+  const leapRef = useRef<((zone: LateralSeekJump['zone']) => void) | null>(null);
   useEffect(() => {
     if (isActive) {
       onToggleRef(() => toggleRef.current());
+      onSeekRef?.((zone) => leapRef.current?.(zone));
       if (statusRef.current !== 'playing') toggleRef.current();
     } else {
       if (statusRef.current === 'playing') toggleRef.current();
       onToggleRef(null);
+      onSeekRef?.(null);
     }
-    return () => onToggleRef(null);
+    return () => {
+      onToggleRef(null);
+      onSeekRef?.(null);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);
 
@@ -190,6 +207,16 @@ export default function ViewerVideoPage({
   useEffect(() => {
     if (isActive && pausedOnEntry && statusRef.current === 'playing') toggleRef.current();
   }, [isActive, pausedOnEntry]);
+
+  const menuModelRef = useRef(onMenuModel);
+  menuModelRef.current = onMenuModel;
+  const lendsMenu = onMenuModel !== undefined && isActive;
+  const { rate, pictureInPicture, setRate, togglePictureInPicture } = playback;
+  useEffect(() => {
+    if (!lendsMenu) return undefined;
+    menuModelRef.current?.(viewerVideoMenu({ rate, pictureInPicture, setRate, togglePictureInPicture }, language));
+    return () => menuModelRef.current?.(null);
+  }, [lendsMenu, rate, pictureInPicture, setRate, togglePictureInPicture, language]);
 
   const posterUrl = attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== '' ? attachmentSrc(attachment.thumbnailUrl) : undefined;
   const paused = showsPausedBadge(presentation, true, playing);
@@ -217,7 +244,8 @@ export default function ViewerVideoPage({
 
   /* LES DEUX TIERS LATÉRAUX ATTENDENT LE SECOND TAP (`+Seek.swift` d'iOS) : le
      tap simple y bascule le plateau après la fenêtre du double tap, jamais
-     deux fois pendant un saut. Le centre garde son tap immédiat : `lateralSeek`
+     deux fois pendant un saut ; un tap de plus dans la foulée d'un saut saute
+     encore. Le centre garde son tap immédiat : `lateralSeek`
      y rend `null` et l'événement remonte à la scène tel quel. */
   const jumpOf = (event: ReactMouseEvent<HTMLDivElement>): LateralSeekJump | null => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -235,11 +263,15 @@ export default function ViewerVideoPage({
     impact('light');
     setJump((last) => ({ zone: target.zone, count: (last?.count ?? 0) + 1 }));
   };
+  leapRef.current = (zone) => {
+    const target = lateralSeek({ x: zone === 'backward' ? 0 : 1, width: 1, position: playback.position, duration: playback.duration });
+    if (target !== null) leap(target);
+  };
   const onLateralClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const target = jumpOf(event);
     if (target === null || stageTap === undefined) return;
     event.stopPropagation();
-    if (dropPendingTap()) {
+    if (dropPendingTap() || performance.now() - jumpedAt.current < LATERAL_TAP_DELAY_MS * 2) {
       leap(target);
       return;
     }
@@ -303,7 +335,8 @@ export default function ViewerVideoPage({
         <button
           type="button"
           data-viewer-center-toggle=""
-          data-effaced={effaced || paused ? 'true' : 'false'}
+          data-effaced={effaced || paused || centerYields ? 'true' : 'false'}
+          {...(centerYields ? { inert: true } : {})}
           aria-label={translate(language, playing ? 'media.video.pause' : 'media.video.play')}
           className="media-viewer-center-toggle"
           onClick={(event) => {
@@ -319,6 +352,7 @@ export default function ViewerVideoPage({
         >
           <MeeshyGlassButtonFace
             size={64}
+            tint="accent"
             glyph={
               <span key={playing ? 'pause' : 'play'} className="media-viewer-center-glyph">
                 {playing ? <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={28} /> : <Glyph name="fillPlay" size={28} />}
@@ -341,7 +375,7 @@ export default function ViewerVideoPage({
         ? createPortal(
             <OffStage>
               <Suspense fallback={null}>
-                <VideoRailControls playback={playback} language={language} onMenuOpenChange={onMenuOpenChange} />
+                <VideoRailControls playback={playback} language={language} onMenuOpenChange={onMenuOpenChange} menu={onMenuModel === undefined ? viewerVideoMenu(playback, language) : null} />
               </Suspense>
             </OffStage>,
             slots.rail,
