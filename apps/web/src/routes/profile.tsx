@@ -347,7 +347,7 @@ export default function ProfileScreen() {
                     <ProfileCircles language={language} enabled={enabled} online={online} />
                     {profile === undefined ? (
                       profileQuery.status === 'error' ? (
-                        <ProfileLoadError language={language} onRetry={() => void profileQuery.refetch()} />
+                        <ProfileLoadError language={language} retrying={profileQuery.isFetching} onRetry={() => void profileQuery.refetch()} />
                       ) : (
                         <ProfileSectionsSkeleton language={language} />
                       )

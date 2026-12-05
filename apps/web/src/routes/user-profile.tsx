@@ -332,6 +332,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                               viewerId={rowViewerId}
                               loading={shared.isPending}
                               failed={shared.isError}
+                              retrying={shared.isFetching}
                               onRetry={() => void shared.refetch()}
                             />
                           ) : null}

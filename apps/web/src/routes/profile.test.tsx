@@ -410,6 +410,12 @@ describe('les états', () => {
     expect(html).toContain('Réessayer');
   });
 
+  test('pendant la relecture du profil, « Réessayer » attend et le dit', () => {
+    const html = renderToStaticMarkup(<ProfileLoadError language="fr" retrying onRetry={noop} />);
+    expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*data-profile-retry/);
+    expect(renderToStaticMarkup(<ProfileLoadError language="fr" onRetry={noop} />)).not.toContain('aria-busy');
+  });
+
   test('hors ligne, le profil reste lisible et le dit', () => {
     const html = renderToStaticMarkup(<ProfileOfflineNotice language="fr" />);
     expect(html).toContain('role="status"');

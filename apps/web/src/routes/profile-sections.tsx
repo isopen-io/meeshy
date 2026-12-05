@@ -842,7 +842,7 @@ export function ProfileHeroSkeleton() {
   );
 }
 
-export function ProfileLoadError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
+export function ProfileLoadError({ language, onRetry, retrying = false }: { readonly language: InterfaceLanguage; readonly onRetry: () => void; readonly retrying?: boolean }) {
   return (
     <div role="alert" className="grid justify-items-center gap-3 rounded-card px-6 py-8 text-center" style={CARD_STYLE}>
       <span style={{ color: 'var(--color-error)' }}>
@@ -854,15 +854,15 @@ export function ProfileLoadError({ language, onRetry }: { readonly language: Int
       <p className="text-caption" style={{ color: INK_2 }}>
         {translate(language, 'profile.error.body')}
       </p>
-      <button
-        type="button"
-        data-profile-retry
-        onClick={onRetry}
-        className={`grid place-items-center rounded-chip px-4 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
-        style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
-      >
-        {translate(language, 'profile.retry')}
-      </button>
+      <MeeshyButton
+        kind="text"
+        size={44}
+        title={translate(language, 'profile.retry')}
+        onPress={onRetry}
+        isPending={retrying}
+        pendingLabel={translate(language, 'profile.loading')}
+        data={{ 'data-profile-retry': '' }}
+      />
     </div>
   );
 }
