@@ -277,14 +277,14 @@ describe('les gestes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    const render = () => act(() => root.render(<CallCaptionsPanel call={live()} language="fr" colorOf={colorOf} surface="glass" clock={h.elapsed} />));
+    const render = () => act(() => root.render(<CallCaptionsPanel call={live()} language="fr" colorOf={colorOf} surface="glass" timer={h.timer} />));
     render();
     try {
       expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(false);
-      h.advance(TRANSLATION_WAIT_MS - 1);
+      act(() => h.advance(TRANSLATION_WAIT_MS - 1));
       render();
       expect(host.textContent).toContain('Traduction en cours');
-      h.advance(2);
+      act(() => h.advance(2));
       render();
       expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(true);
       expect(host.textContent).not.toContain('Traduction en cours');

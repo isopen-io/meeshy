@@ -84,18 +84,36 @@ function WaitingDots({ waiting, label }: { readonly waiting: boolean; readonly l
 }
 
 /**
- * Rend le composant à l'échéance de la prochaine attente : l'attente retombe, l'étiquette de la langue reste.
- * Lit l'horloge MONOTONE sur laquelle le contrôleur pose l'échéance (`CaptionsDeps.elapsed`, #20298) : la même, `monotonicClock`, jamais une seconde (#20320).
+ * L'horloge sur laquelle le contrôleur pose l'échéance ET le minuteur qui en compte les délais, ensemble :
+ * un délai lu sur une horloge ne se programme que sur le minuteur qui avance avec elle (#20419).
  */
-function useWaitingClock(deadlines: readonly (number | null)[], clock: () => number): number {
+export type CaptionsTimer = {
+  readonly now: () => number;
+  readonly schedule: (ms: number, fn: () => void) => () => void;
+};
+
+/** Par défaut : l'horloge MONOTONE que le chunk des sous-titres remet au contrôleur (`CaptionsDeps.elapsed`, #20298), et le minuteur du navigateur. */
+const monotonicTimer: CaptionsTimer = {
+  now: monotonicClock,
+  schedule: (ms, fn) => {
+    const handle = setTimeout(fn, ms);
+    return () => clearTimeout(handle);
+  },
+};
+
+/**
+ * Rend le composant à l'échéance de la prochaine attente : l'attente retombe, l'étiquette de la langue reste.
+ * Lit l'horloge MONOTONE sur laquelle le contrôleur pose l'échéance (`CaptionsDeps.elapsed`, #20298) : la même, `monotonicClock`, jamais une seconde (#20320) ;
+ * et se réveille sur le minuteur qui l'accompagne (#20419).
+ */
+function useWaitingClock(deadlines: readonly (number | null)[], timer: CaptionsTimer): number {
   const [, wake] = useState(0);
-  const elapsed = clock();
+  const elapsed = timer.now();
   const next = Math.min(...deadlines.map((until) => (until !== null && until > elapsed ? until : Number.POSITIVE_INFINITY)));
   useEffect(() => {
     if (!Number.isFinite(next)) return undefined;
-    const handle = setTimeout(() => wake((tick) => tick + 1), Math.max(0, next - clock()));
-    return () => clearTimeout(handle);
-  }, [next, clock]);
+    return timer.schedule(Math.max(0, next - timer.now()), () => wake((tick) => tick + 1));
+  }, [next, timer]);
   return elapsed;
 }
 
@@ -189,8 +207,8 @@ type PanelProps = {
   readonly surface?: CaptionsSurface;
   /** Ouvre tout l'appel à la place des sous-titres : absent, le bouton « Journal » n'est pas posé. */
   readonly onOpenJournal?: (() => void) | undefined;
-  /** L'horloge monotone du contrôleur qui a posé les échéances ; par défaut celle que le chunk des sous-titres lui remet. */
-  readonly clock?: () => number;
+  /** L'horloge monotone du contrôleur qui a posé les échéances, et son minuteur ; par défaut celle que le chunk des sous-titres lui remet. */
+  readonly timer?: CaptionsTimer;
 };
 
 /** Où les sous-titres se posent : dans le verre de la pilule (`captions`) ou seuls, à sa place (`captionsAlone`). */
@@ -219,7 +237,7 @@ export function CallCaptionsSlot({ slot, shown, ...panel }: Omit<PanelProps, 'su
   );
 }
 
-export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', onOpenJournal, clock = monotonicClock }: PanelProps) {
+export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', onOpenJournal, timer = monotonicTimer }: PanelProps) {
   /* La colonne du journal est ouverte (W1) quand l'écran lui réserve le bord de fin : « Journal » est alors actif, et le retoucher la referme (#17932). */
   const journalOpen = useStore(callChromeStore, (chrome) => chrome.journalReserve > 0);
   const { revealed, toggle } = useCaptionReveals(call.callId ?? '', 'band');
@@ -228,7 +246,7 @@ export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', 
   const clockOf = (at: number): string | null => (call.connectedAt === null ? null : formatCallClock((at - call.connectedAt) / 1000));
   const note = call.transcription === 'idle' ? null : NOTE_KEY[call.transcription];
   const speaker = (caption: CallCaption): string => (caption.mine ? translate(language, 'callCaptions.self') : caption.speakerName !== '' ? caption.speakerName : translate(language, 'callCaptions.participant'));
-  const elapsed = useWaitingClock(lines.map((entry) => (entry.type === 'note' ? null : (entry.caption.origin?.awaitingUntil ?? null))), clock);
+  const elapsed = useWaitingClock(lines.map((entry) => (entry.type === 'note' ? null : (entry.caption.origin?.awaitingUntil ?? null))), timer);
   const footer = callCaptionsFooter(lines.map((entry) => (entry.type === 'note' ? EVENT_FOOTER_LINE : captionFooterLine(entry.caption, captionReveal(entry.caption, mode, revealed.has(entry.caption.id)).mode, elapsed))));
   const footerText = footer === null ? null : callCaptionsFooterLabel(language, footer);
 
