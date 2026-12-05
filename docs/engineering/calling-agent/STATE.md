@@ -3654,3 +3654,26 @@ socket jusqu'au client.
 0. Si la PR du brouillon n'est pas fusionnée, la faire fusionner (lot documentaire, CI verte).
 1. #16615 attend la validation du porteur (6 questions au § 6 du brouillon). **Ne pas ouvrir les issues de livraison avant.**
 2. Sans réponse : #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 109 — 2026-12-05
+
+- **Base** : `origin/dev` @ `1e4827395`. #16615 attend toujours la validation du porteur (aucun retour sur la PR #21830, fusionnée).
+- **Objectif** : **#20419**. Le panneau des sous-titres web fait tomber ses points d'attente SEUL à l'échéance, et un test le prouve sans rerendu manuel.
+- **Branche** : `claude/determined-volta-c109`.
+- **Livré** (web seulement) :
+  - `CallCaptionsPanel` reçoit `timer?: CaptionsTimer` (`{ now(), schedule(ms, fn) => cancel }`) à la place de `clock?: () => number`. `useWaitingClock` lit l'échéance ET programme son réveil sur le même objet : un délai compté sur une horloge part sur le minuteur qui avance avec elle.
+  - Défaut `monotonicTimer` = `monotonicClock` + vrai `setTimeout`/`clearTimeout` : la production ne change pas. Le seul hôte (`call-screen.tsx` via `CallCaptionsSlot`) ne passait pas `clock`.
+  - Le harnais `call-engine-harness.ts` rend `timer`, qui passe par `deps.schedule`/`deps.cancel` et avance avec `h.advance`.
+- **Tests** :
+  - Rouge `d505fa545` (1 échec sur 42 : `data-leaving` reste `false`), vert `71952b061`, témoins de la QA `90f594a1b`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné (`dev` @ `66e36a275`) : `44 pass, 0 fail` sur `call-captions-panel.test.tsx`.
+  - QA : `bun test src/components/call- src/lib/calls` 3533 pass / 0 fail (234 fichiers) ; `tsc --noEmit` vert. Bun local 1.4.4.
+  - Poids : `call_captions_panel` 2,07 → 2,10 Ko (plafond 3), `call_engine` 14,85 Ko (plafond 16). `profile` et `user_profile` dépassent déjà sur `dev` (#21868), sans lien.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**. 7 mutations. M2 (effet sans dépendances), M6 (annulation retirée) et M7 (sans `next`) survivaient au témoin livré. Les deux témoins de `90f594a1b` (deux échéances échelonnées, réveils armés comptés, 0 après démontage) les tuent.
+- **`dev`** : rouge sur Qualité TS, voie de parité et Playwright tranches 2 et 4 (run 47525810282), étranger à la routine. La PR attend donc une CI verte.
+- **Limites** : non rejoué sous bun 1.3.14 ; aucun test navigateur réel.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20419 n'est pas fusionnée : fusionner `dev` dans la branche, lire sa CI (« Tests · web » et la voie de parité), fusionner au vert, fermer #20419.
+1. #16615 attend toujours le porteur. Sans réponse : #20335 (le jumeau iOS de ce lot, à coordonner avec la routine iOS), #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
