@@ -1,5 +1,10 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +37,10 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.link.LinkMetadata
 import me.meeshy.sdk.link.LinkPreviewParser
 import me.meeshy.sdk.link.LinkPreviewState
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyThemeTokens
@@ -71,30 +80,44 @@ internal fun LinkPreviewCard(
         },
         contentAlignment = if (isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        when (state) {
-            is LinkPreviewState.None -> Unit
-            is LinkPreviewState.Loading -> LinkChip(
-                accentColor = accentColor,
-                host = LinkPreviewParser.hostOf(state.url) ?: state.url,
-                subtitle = state.url,
-                dim = true,
-                ink = ink,
-                onClick = { onOpenUrl(state.url) },
-            )
-            is LinkPreviewState.BareLink -> LinkChip(
-                accentColor = accentColor,
-                host = LinkPreviewParser.hostOf(state.url) ?: state.url,
-                subtitle = state.url,
-                dim = false,
-                ink = ink,
-                onClick = { onOpenUrl(state.url) },
-            )
-            is LinkPreviewState.Card -> RichLinkCard(
-                metadata = state.metadata,
-                accentColor = accentColor,
-                ink = ink,
-                onClick = { onOpenUrl(state.metadata.id) },
-            )
+        val reduce = LocalReduceMotion.current
+        AnimatedContent(
+            targetState = state,
+            contentKey = { it::class },
+            contentAlignment = if (isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
+            transitionSpec = {
+                meeshyContentTransform(
+                    reduce,
+                    fadeIn(MeeshyMotion.springDefault()) togetherWith fadeOut(MeeshyMotion.springDefault()),
+                ).using(SizeTransform(clip = false) { _, _ -> MeeshyMotion.springDefault() })
+            },
+            label = "link-preview",
+        ) { shown ->
+            when (shown) {
+                is LinkPreviewState.None -> Unit
+                is LinkPreviewState.Loading -> LinkChip(
+                    accentColor = accentColor,
+                    host = LinkPreviewParser.hostOf(shown.url) ?: shown.url,
+                    subtitle = shown.url,
+                    dim = true,
+                    ink = ink,
+                    onClick = { onOpenUrl(shown.url) },
+                )
+                is LinkPreviewState.BareLink -> LinkChip(
+                    accentColor = accentColor,
+                    host = LinkPreviewParser.hostOf(shown.url) ?: shown.url,
+                    subtitle = shown.url,
+                    dim = false,
+                    ink = ink,
+                    onClick = { onOpenUrl(shown.url) },
+                )
+                is LinkPreviewState.Card -> RichLinkCard(
+                    metadata = shown.metadata,
+                    accentColor = accentColor,
+                    ink = ink,
+                    onClick = { onOpenUrl(shown.metadata.id) },
+                )
+            }
         }
     }
 }
@@ -116,6 +139,7 @@ private fun LinkChip(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
         modifier = Modifier
             .widthIn(max = 280.dp)
+            .pressable()
             .clip(RoundedCornerShape(MeeshyRadius.md))
             .background(accentColor.copy(alpha = 0.10f * alpha))
             .clickable(onClickLabel = openLabel, onClick = onClick)
@@ -159,6 +183,7 @@ private fun RichLinkCard(
     Column(
         modifier = Modifier
             .widthIn(max = 280.dp)
+            .pressable()
             .clip(RoundedCornerShape(MeeshyRadius.md))
             .background(accentColor.copy(alpha = 0.10f))
             .clickable(onClickLabel = openLabel, onClick = onClick),
