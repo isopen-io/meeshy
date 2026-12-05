@@ -1,7 +1,14 @@
 package me.meeshy.app.chat
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -73,6 +80,12 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.bounceOnTap
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.MessageExitTransport
 import me.meeshy.sdk.model.MessageMenuEntries
@@ -159,6 +172,7 @@ internal fun MessageActionsSheet(
     // springs back. The lift follows the finger via [MessageOverlayDragLaw.displayOffset].
     val scope = rememberCoroutineScope()
     val liftOffset = remember { Animatable(0f) }
+    val reduce = LocalReduceMotion.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
@@ -169,7 +183,7 @@ internal fun MessageActionsSheet(
             OverlayDragHandle(
                 accentColor = accentColor,
                 onDrag = { translation -> scope.launch { liftOffset.snapTo(MessageOverlayDragLaw.displayOffset(translation)) } },
-                onSettle = { scope.launch { liftOffset.animateTo(0f) } },
+                onSettle = { scope.launch { liftOffset.animateTo(0f, meeshySpec(reduce, MeeshyMotion.springDefault())) } },
                 onOutcome = { outcome ->
                     when (outcome) {
                         MessageOverlayDragOutcome.OpenMore -> onExploreLanguages()
@@ -222,8 +236,7 @@ internal fun MessageActionsSheet(
             val tiers = remember(ctx, bubble.isViewOnce, bubble.isDeleted) {
                 MessageActionResolver.split(MessageActionMenu.actions(ctx), contentHidden = bubble.isViewOnce || bubble.isDeleted)
             }
-            val shownActions = if (showAllActions) tiers.primary + tiers.more else tiers.primary
-            shownActions.forEach { action ->
+            val actionRow: @Composable (MessageAction) -> Unit = { action ->
                 when (action) {
                     MessageAction.Reply -> SheetAction(
                         icon = Icons.AutoMirrored.Filled.Reply,
@@ -403,7 +416,17 @@ internal fun MessageActionsSheet(
                     )
                 }
             }
-            if (!showAllActions && tiers.more.isNotEmpty()) {
+            tiers.primary.forEach { actionRow(it) }
+            AnimatedVisibility(
+                visible = showAllActions,
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+            ) {
+                Column { tiers.more.forEach { actionRow(it) } }
+            }
+            AnimatedVisibility(
+                visible = !showAllActions && tiers.more.isNotEmpty(),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springDefault()) + fadeOut(MeeshyMotion.springDefault())),
+            ) {
                 SheetAction(
                     icon = MeeshyIcons.MoreHorizontal,
                     label = stringResource(R.string.action_more),
@@ -444,6 +467,17 @@ private fun OverlayDragHandle(
     onOutcome: (MessageOverlayDragOutcome) -> Unit,
 ) {
     var armed by remember { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
+    val grabberWidth by animateDpAsState(
+        if (armed) GRABBER_ARMED_WIDTH else GRABBER_REST_WIDTH,
+        meeshySpec(reduce, MeeshyMotion.springFast()),
+        label = "grabberWidth",
+    )
+    val grabberColor by animateColorAsState(
+        if (armed) accentColor else MeeshyTheme.tokens.backgroundTertiary,
+        meeshySpec(reduce, MeeshyMotion.springFast()),
+        label = "grabberColor",
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -483,10 +517,10 @@ private fun OverlayDragHandle(
     ) {
         Box(
             modifier = Modifier
-                .width(if (armed) 48.dp else 32.dp)
+                .width(grabberWidth)
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(if (armed) accentColor else MeeshyTheme.tokens.backgroundTertiary),
+                .background(grabberColor),
         )
     }
 }
@@ -524,6 +558,7 @@ private fun SheetAction(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .bounceOnTap(scale = SHEET_ACTION_PRESS_SCALE)
             .clickable(onClick = onClick)
             .semantics { role = Role.Button }
             .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
@@ -534,3 +569,7 @@ private fun SheetAction(
         Text(text = label, style = MaterialTheme.typography.bodyLarge, color = tint)
     }
 }
+
+private val GRABBER_REST_WIDTH = 32.dp
+private val GRABBER_ARMED_WIDTH = 48.dp
+private const val SHEET_ACTION_PRESS_SCALE = 0.98f
