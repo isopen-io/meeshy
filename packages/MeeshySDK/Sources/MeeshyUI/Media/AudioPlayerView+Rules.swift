@@ -227,7 +227,7 @@ extension AudioKindPresentation.Heading {
     }
 
     /// Le nom du fichier, pour un fichier audio seulement : un talkie ou une messagerie ne le montrent jamais.
-    nonisolated var fileName: String? {
+    public nonisolated var fileName: String? {
         guard case .file(let name) = self else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
