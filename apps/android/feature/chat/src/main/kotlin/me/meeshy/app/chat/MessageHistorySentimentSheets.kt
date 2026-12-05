@@ -59,6 +59,7 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.motion.staggeredAppear
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -122,7 +123,7 @@ internal fun MessageHistorySheet(
                     timestamp = hourMinute(row.timestampMillis),
                     accent = accentColor,
                     isCurrent = isCurrent,
-                    modifier = Modifier.animateItem().staggeredAppear(index),
+                    modifier = Modifier.animateItem().staggeredAppear(index.coerceAtMost(STAGGER_CAP)),
                 )
             }
         }

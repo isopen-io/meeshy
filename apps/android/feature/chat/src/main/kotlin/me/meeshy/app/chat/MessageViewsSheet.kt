@@ -71,6 +71,7 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.motion.staggeredAppear
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -307,7 +308,7 @@ private fun ViewerList(
                     accentColor = accentColor,
                     now = now,
                     strings = strings,
-                    modifier = Modifier.animateItem().staggeredAppear(index),
+                    modifier = Modifier.animateItem().staggeredAppear(index.coerceAtMost(STAGGER_CAP)),
                 )
             }
         }
