@@ -1,6 +1,8 @@
 package me.meeshy.app.chat
 
 import me.meeshy.ui.icons.MeeshyIcons
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +27,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +54,15 @@ import me.meeshy.sdk.model.StarredMessage
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.chrome.MeeshyBackground
-import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonActivation
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.media.rememberMediaKindStrings
 import me.meeshy.sdk.model.StarredAttachmentKind
 import me.meeshy.sdk.model.media.MediaKindLabel
@@ -80,6 +88,7 @@ fun StarredMessagesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     val mediaStrings = rememberMediaKindStrings()
+    val reduce = LocalReduceMotion.current
 
     MeeshyBackground {
         Scaffold(
@@ -94,12 +103,12 @@ fun StarredMessagesScreen(
                     ),
                     title = { Text(stringResource(R.string.starred_title)) },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                MeeshyIcons.Back,
-                                contentDescription = stringResource(R.string.starred_back),
-                            )
-                        }
+                        MeeshyGlassButton(
+                            icon = MeeshyIcons.Back,
+                            label = stringResource(R.string.starred_back),
+                            onClick = onBack,
+                            size = MeeshyGlassButtonSize.S36,
+                        )
                     },
                     actions = {
                         if (!state.isEmpty) StarredMoreMenu(onClearAll = { confirmClear = true })
@@ -112,20 +121,31 @@ fun StarredMessagesScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                if (state.isEmpty) {
-                    StarredEmptyState()
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                    ) {
-                        items(state.rows, key = { it.message.messageId }) { row ->
-                            StarredRow(
-                                row = row,
-                                mediaStrings = mediaStrings,
-                                onOpen = { onOpenMessage(row.message.conversationId, row.message.messageId) },
-                                onUnstar = { viewModel.unstar(row.message.messageId) },
-                            )
+                AnimatedContent(
+                    targetState = state.isEmpty,
+                    transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+                    label = "starredEmpty",
+                ) { empty ->
+                    if (empty) {
+                        StarredEmptyState()
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                        ) {
+                            items(state.rows, key = { it.message.messageId }) { row ->
+                                StarredRow(
+                                    row = row,
+                                    mediaStrings = mediaStrings,
+                                    onOpen = { onOpenMessage(row.message.conversationId, row.message.messageId) },
+                                    onUnstar = { viewModel.unstar(row.message.messageId) },
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                                        placementSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                                        fadeOutSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -147,15 +167,13 @@ fun StarredMessagesScreen(
 private fun StarredMoreMenu(onClearAll: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
-            MeeshyGlassSurface(shape = CircleShape, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.Filled.MoreHoriz,
-                    contentDescription = stringResource(R.string.starred_more_options),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-        }
+        MeeshyGlassButton(
+            icon = Icons.Filled.MoreHoriz,
+            label = stringResource(R.string.starred_more_options),
+            onClick = { open = true },
+            size = MeeshyGlassButtonSize.S36,
+            activation = MeeshyGlassButtonActivation.Expanded(open),
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.starred_remove_all), color = MaterialTheme.colorScheme.error) },
@@ -192,6 +210,7 @@ private fun StarredRow(
     mediaStrings: MediaKindStrings,
     onOpen: () -> Unit,
     onUnstar: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val message = row.message
     val name = message.conversationName?.takeIf { it.isNotBlank() } ?: "?"
@@ -200,7 +219,7 @@ private fun StarredRow(
     val hint = stringResource(R.string.starred_row_hint)
     val removeLabel = stringResource(R.string.starred_remove)
     var menuOpen by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
