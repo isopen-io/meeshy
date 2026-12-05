@@ -46,9 +46,11 @@ describe('la pastille de retour en bas compose comme iOS', () => {
     expect(attachmentSrc(relative)).not.toBe(relative);
   });
 
-  test('un vocal montre l’anneau de lecture du kit, en décor, sans miniature ni second bouton', () => {
+  test('un vocal montre la tuile au micro, sans disque ▶ qui promettrait une lecture ni « 0 % », sans second bouton', () => {
     const button = pill({ unreadCount: 1, attachment: VOICE });
-    expect(button.querySelector('[data-kit-play-ring]')).not.toBeNull();
+    expect(button.querySelector('[data-kit-play-ring]')).toBeNull();
+    expect(button.textContent).not.toContain('%');
+    expect(button.querySelector('[data-unread-attachment-glyph] svg')).not.toBeNull();
     expect(button.querySelector('img')).toBeNull();
     expect(button.querySelectorAll('button')).toHaveLength(0);
     expect(button.textContent).toContain('Audio');

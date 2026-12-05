@@ -4,7 +4,6 @@ import { Avatar } from './avatar';
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { GLYPHS } from './glyphs';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
-import { MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { TypingDots } from './typing-dots';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -170,10 +169,7 @@ const MEDIA_GLYPH: Readonly<Record<UnreadAttachmentKind, GlyphShape>> = {
 };
 
 function UnreadAttachmentColumn({ piece }: { readonly piece: UnreadAttachmentPreview }) {
-  if (piece.kind === 'audio') {
-    return <MeeshyAudioPlayRing media={null} isPlaying={false} progress={0} toggleLabel="" progressLabel="" surface="tint" tint="currentColor" />;
-  }
-  if (piece.thumbnailUrl !== null) {
+  if (piece.kind !== 'audio' && piece.thumbnailUrl !== null) {
     return (
       <img
         src={attachmentSrc(piece.thumbnailUrl)}
@@ -187,6 +183,7 @@ function UnreadAttachmentColumn({ piece }: { readonly piece: UnreadAttachmentPre
   }
   return (
     <span
+      data-unread-attachment-glyph=""
       className="grid shrink-0 place-items-center rounded-md"
       style={{ width: ATTACHMENT_TILE, height: ATTACHMENT_TILE, backgroundColor: 'color-mix(in srgb, currentColor 18%, transparent)' }}
     >
