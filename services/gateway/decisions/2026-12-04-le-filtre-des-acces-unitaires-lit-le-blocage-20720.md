@@ -45,6 +45,28 @@ comptait la vue et **faisait apparaître Carol dans la liste des vues d'Alice**.
 Le blocage n'empêchait pas la lecture, et laissait le lecteur bloqué **se
 signaler à la personne qui l'avait bloqué**.
 
+### CE QUE CE LOT NE FERME PAS, ET QU'IL FAUT DIRE ICI (correction du 2026-12-04, audit adversarial)
+
+**Le récit ci-dessus — « `GET /api/v1/posts/<id>` rendait 200 et le contenu » — reste
+vrai SANS JETON après ce lot.** La route est montée en `optionalAuth`
+(`routes/posts/core.ts`), et un visiteur sans compte passe par
+`mayServePostToAnonymous` (publication `PUBLIC`, vivante, auteur actif). Carol lit
+donc le contenu public d'Alice en se déconnectant.
+
+Ce que ce lot ferme réellement, et c'est la moitié qui compte, est le volet
+d'**IDENTITÉ** : plus de ligne `PostView`, plus de `PostMediaDownload`, plus de
+`PostEngagement` nominative — **Carol ne se SIGNALE plus**, et c'est le défaut que
+l'issue décrit comme le pire (« le blocage laisse le lecteur bloqué se signaler à
+la personne qui l'a bloqué »). La voie anonyme ne le restaure pas :
+`anonymousReach.ts` n'écrit qu'un `AnonymousPostOpen(postId, readerKey)` dont la
+clé est un HMAC, sans aucune identité ; elle laisse seulement gonfler des
+compteurs agrégés, ce que tout visiteur peut déjà faire.
+
+> Il faut l'écrire ICI, sous peine qu'une prochaine passe lise « le blocage ferme
+> la lecture » dans ce document et s'appuie dessus. Un décision-record qui
+> raconte le défaut par son scénario le plus parlant doit dire quelle moitié du
+> scénario il a refermée.
+
 ### La décision du point 3 de l'issue, prise explicitement
 
 **Le blocage ferme la voie de la référence.** Être nommé est un acte de l'auteur ;

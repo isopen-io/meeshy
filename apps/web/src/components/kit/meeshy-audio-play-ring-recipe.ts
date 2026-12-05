@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 
 export type MeeshyAudioPlayRingSize = 'compact' | 'row' | 'large';
 export type MeeshyAudioPlayRingSurface = 'tint' | 'ink' | 'frosted';
-export type MeeshyAudioPlayRingPhase = 'ready' | 'buffering';
+export type MeeshyAudioPlayRingPhase = 'ready' | 'buffering' | 'failed';
 
 export const MEESHY_AUDIO_PLAY_RING = {
   compact: { disc: 24, ring: 32, stroke: 2.5, glyph: 11, percent: 9 },

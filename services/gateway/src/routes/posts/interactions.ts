@@ -18,6 +18,8 @@ import {
   hardenedRateLimitConfig,
 } from './socialRateLimit';
 import { resolveInteractionTarget } from '../../services/posts/postVisibility';
+import { idlePostRemovalSeparated } from '../../services/posts/idlePostRemovalGate';
+import { registerPinRoutes } from './interactions-pin';
 import { mayRepostSource } from '../../services/posts/moderationHold';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate';
 import { refuseDailyGesture } from '../../utils/daily-gesture-refusal';
@@ -356,6 +358,13 @@ export function registerInteractionRoutes(
       }
       const { post, removedEmoji } = outcome;
 
+      // L'exemption du retrait n'est pas une exemption d'oracle (#21501) :
+      // `services/posts/idlePostRemovalGate.ts`, qui dit pourquoi cette règle ne
+      // vit pas dans le gate unifié des commentaires de `dev` (#21636).
+      if (await idlePostRemovalSeparated(prisma, authContext.registeredUser.id, targetPostId, removedEmoji)) {
+        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
+      }
+
       // Broadcast unlike via Socket.IO — porte l'id de la CIBLE réelle, comme
       // le like. Mirror the like broadcast routing per post type.
       //
@@ -592,59 +601,11 @@ export function registerInteractionRoutes(
   });
 
 
-  // POST /posts/:postId/pin — Pin a post (author only)
-  fastify.post('/posts/:postId/pin', {
-    schema: { params: postIdParamsSchema },
-    preValidation: [requiredAuth],
-  }, async (request: FastifyRequest<{ Params: PostParams }>, reply: FastifyReply) => {
-    try {
-      const authContext = (request as UnifiedAuthRequest).authContext;
-      if (!authContext?.registeredUser) {
-        return sendUnauthorized(reply, 'Authentication required', { code: 'UNAUTHORIZED' });
-      }
-
-      const { postId } = request.params;
-      const post = await postService.pinPost(postId, authContext.registeredUser.id);
-      if (!post) {
-        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
-      }
-
-      return sendSuccess(reply, { pinned: true });
-    } catch (error) {
-      if (error instanceof Error && error.message === 'FORBIDDEN') {
-        return sendForbidden(reply, 'Only the author can pin this post', { code: 'FORBIDDEN' });
-      }
-      enhancedLogger.error('[POST /posts/:postId/pin]', error);
-      return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
-    }
-  });
-
-  // DELETE /posts/:postId/pin — Unpin a post (author only)
-  fastify.delete('/posts/:postId/pin', {
-    schema: { params: postIdParamsSchema },
-    preValidation: [requiredAuth],
-  }, async (request: FastifyRequest<{ Params: PostParams }>, reply: FastifyReply) => {
-    try {
-      const authContext = (request as UnifiedAuthRequest).authContext;
-      if (!authContext?.registeredUser) {
-        return sendUnauthorized(reply, 'Authentication required', { code: 'UNAUTHORIZED' });
-      }
-
-      const { postId } = request.params;
-      const post = await postService.unpinPost(postId, authContext.registeredUser.id);
-      if (!post) {
-        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
-      }
-
-      return sendSuccess(reply, { pinned: false });
-    } catch (error) {
-      if (error instanceof Error && error.message === 'FORBIDDEN') {
-        return sendForbidden(reply, 'Only the author can unpin this post', { code: 'FORBIDDEN' });
-      }
-      enhancedLogger.error('[DELETE /posts/:postId/pin]', error);
-      return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
-    }
-  });
+  // L'ÉPINGLAGE vit dans `interactions-pin.ts` — extrait le 2026-12-04 parce que ce
+  // fichier était à 999 lignes, une sous le plafond du cliquet #4426, et que la
+  // règle du dépôt est d'EXTRAIRE avant d'ajouter. Épingler est une surface, pas
+  // une tranche : deux routes, un seul service, aucune dépendance au reste.
+  registerPinRoutes(fastify, postService, requiredAuth);
 
   // GET /posts/:postId/views — l'ancienne liste « Vu par », sous la porte de la liste enrichie
   // (`viewerListAccess` : auteur d'une story ; ADMIN/BIGBOSS pour tout contenu, lecture tracée)

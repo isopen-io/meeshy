@@ -27,7 +27,8 @@
  * exactement la fuite que ce module ferme, et sur un chemin VIVANT : **retirer
  * sa réaction est permis même après un blocage** (décision écrite,
  * `separatedCommentAuthors.ts`), donc `DELETE …/like` et
- * `comment:reaction-remove` n'ont PAS la porte `threadContentAuthorsSeparatedFrom`.
+ * `comment:reaction-remove` n'ont la porte `threadContentAuthorsSeparatedFrom` que
+ * sur leur branche SANS EFFET (#21495, #21496), jamais sur un retrait réel.
  * A, que B a bloqué, y retire sa réaction au commentaire de B — et B se voyait
  * annoncer l'activité de A. `keep` nomme donc l'acteur, et lui seul (audit
  * adversarial du lot).

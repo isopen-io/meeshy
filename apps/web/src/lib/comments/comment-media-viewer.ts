@@ -32,7 +32,7 @@ export function commentMediaAttachment(piece: FeedMedia, commentId: string): Att
     fileName: piece.id,
     originalName: piece.id,
     mimeType: piece.mimeType ?? '',
-    fileSize: 0,
+    fileSize: positive(piece.fileSize) ?? 0,
     fileUrl: piece.fileUrl,
     ...(typeof piece.thumbnailUrl === 'string' && piece.thumbnailUrl !== '' ? { thumbnailUrl: piece.thumbnailUrl } : {}),
     ...(width !== undefined ? { width } : {}),

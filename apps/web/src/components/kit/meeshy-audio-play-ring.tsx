@@ -46,6 +46,8 @@ export type MeeshyAudioPlayRingProps = {
 
 const PLAY = 'M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.8l-10-6.5A1 1 0 0 0 8 5.5Z';
 const PAUSE = 'M8 5h2.5v14H8zM13.5 5H16v14h-2.5z';
+const RETRY = 'M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z';
+const GLYPH_PATH = { play: PLAY, pause: PAUSE, retry: RETRY } as const;
 
 const pageLocale = (): string | undefined => (typeof document === 'undefined' || document.documentElement.lang === '' ? undefined : document.documentElement.lang);
 
@@ -70,11 +72,12 @@ export const meeshyAudioClockOf = (media: MeeshyAudioClock | null, fallbackDurat
   });
 };
 
-function Glyph({ isPlaying, morphs }: { readonly isPlaying: boolean; readonly morphs: boolean }) {
+function Glyph({ isPlaying, failed, morphs }: { readonly isPlaying: boolean; readonly failed: boolean; readonly morphs: boolean }) {
+  const name = failed ? 'retry' : isPlaying ? 'pause' : 'play';
   return (
-    <span key={isPlaying ? 'pause' : 'play'} className="kit-play-ring__glyph" data-kit-play-ring-glyph={isPlaying ? 'pause' : 'play'} data-morphs={morphs ? '' : undefined} aria-hidden="true">
+    <span key={name} className="kit-play-ring__glyph" data-kit-play-ring-glyph={name} data-morphs={morphs || failed ? '' : undefined} aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="currentColor">
-        <path d={isPlaying ? PAUSE : PLAY} />
+        <path d={GLYPH_PATH[name]} />
       </svg>
     </span>
   );
@@ -100,6 +103,7 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
   const percentRef = useRef<HTMLElement | null>(null);
   const shownPercent = useRef(-1);
   const morphs = useMorphs(isPlaying);
+  const failed = phase === 'failed';
   const isLive = isPlaying || progress > 0;
   const said = meeshyAudioPlayRingRecipe({ size, fraction: isLive ? progress : restingFraction });
   const locale = pageLocale();
@@ -133,12 +137,12 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
   const toggle =
     onToggle === undefined ? (
       <span className="kit-play-ring__disc" data-kit-play-ring-toggle="" data-surface={surface} {...toggleData}>
-        <Glyph isPlaying={isPlaying} morphs={morphs} />
+        <Glyph isPlaying={isPlaying} failed={failed} morphs={morphs} />
       </span>
     ) : surface === 'frosted' ? (
       <MeeshyGlassButton
         label={toggleLabel}
-        glyph={<Glyph isPlaying={isPlaying} morphs={morphs} />}
+        glyph={<Glyph isPlaying={isPlaying} failed={failed} morphs={morphs} />}
         onPress={onToggle}
         size={said.size === 'large' ? 64 : 44}
         tint="accent"
@@ -147,12 +151,12 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
       />
     ) : (
       <button type="button" className="kit-play-ring__disc btn-press" data-kit-play-ring-toggle="" data-surface={surface} aria-label={toggleLabel} onClick={press} {...toggleData}>
-        <Glyph isPlaying={isPlaying} morphs={morphs} />
+        <Glyph isPlaying={isPlaying} failed={failed} morphs={morphs} />
       </button>
     );
   return (
-    <span className={className === undefined ? 'kit-play-ring' : `kit-play-ring ${className}`} data-kit-play-ring="" data-size={said.size} data-playing={isPlaying ? '' : undefined} data-phase={phase === 'buffering' ? 'buffering' : undefined} style={meeshyAudioPlayRingStyle(said, tint)} {...data}>
-      {onExpand === undefined ? (
+    <span className={className === undefined ? 'kit-play-ring' : `kit-play-ring ${className}`} data-kit-play-ring="" data-size={said.size} data-playing={isPlaying ? '' : undefined} data-phase={phase === 'ready' ? undefined : phase} style={meeshyAudioPlayRingStyle(said, tint)} {...data}>
+      {onExpand === undefined || failed ? (
         <span ref={setPercent} className="kit-play-ring__percent" data-kit-play-ring-percent="" aria-hidden="true" {...percentData}>
           {percentText}
         </span>
@@ -176,7 +180,7 @@ export const MeeshyAudioPlayRing = memo(function MeeshyAudioPlayRing(props: Mees
               ref={arcRef}
               className="kit-play-ring__arc"
               data-kit-play-ring-arc=""
-              data-resting={isLive ? undefined : ''}
+              data-resting={isLive && !failed ? undefined : ''}
               cx={said.ring / 2}
               cy={said.ring / 2}
               r={said.radius}

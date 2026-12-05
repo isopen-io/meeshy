@@ -23,7 +23,7 @@ extension ComposerCaptureSession {
         openFamily = nil
         activeEditTools = ComposerEditTools.initial(.photo)
         editChromeShown = true
-        editAspect = imageFormat?.aspect ?? ComposerEditScene.clampedAspect(ComposerTakeAspect.aspect(canvas: canvasAspect, take: CGSize(width: debout.width, height: debout.height)))
+        editAspect = imageFormat?.aspect ?? ComposerEditScene.clampedAspect(ComposerTakeAspect.photo(canvas: canvasAspect, take: CGSize(width: debout.width, height: debout.height)))
         openingAspect = editAspect
         phase = .editing(.photo)
         camera.pauseRunning()
