@@ -36,20 +36,20 @@ const reducedMotion = (): boolean =>
 const confirmPick = (tile: HTMLElement, done: () => void): void => {
   if (tile.dataset.picking !== undefined) return;
   impact('light');
+  tile.dataset.picking = '';
+  done();
+  const release = (): void => {
+    delete tile.dataset.picking;
+  };
   if (reducedMotion() || typeof tile.animate !== 'function') {
-    done();
+    setTimeout(release, MEESHY_MOTION_REBOUND.durationMs);
     return;
   }
-  tile.dataset.picking = '';
-  const settle = (): void => {
-    delete tile.dataset.picking;
-    done();
-  };
   const bounce = tile.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], {
     duration: MEESHY_MOTION_REBOUND.durationMs,
     easing: 'ease-out',
   });
-  bounce.finished.then(settle, settle);
+  bounce.finished.then(release, release);
 };
 
 const PLUS_GLYPH = {

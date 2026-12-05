@@ -31,7 +31,7 @@ const rail = (onPick: (emoji: string) => void) =>
   mounter.mount(<ReactionRailTiles emojis={['👍', '🔥']} language="fr" activeIndex={0} itemRef={() => {}} onPick={onPick} onExpand={() => {}} />);
 
 describe('le rail de réactions confirme le geste', () => {
-  test('la tuile touchée grossit puis revient, avec une haptique légère, avant de rendre la réaction', async () => {
+  test('la réaction part dans le même tick que le toucher, avec une haptique légère, pendant que la tuile rebondit', async () => {
     const cues: HapticCue[] = [];
     installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
     const picked: string[] = [];
@@ -42,12 +42,8 @@ describe('le rail de réactions confirme le geste', () => {
     if (tile && original) tile.animate = (keyframes, options) => (frames.push(keyframes as Keyframe[]), original(keyframes, options));
     tile?.click();
     expect(cues).toEqual(['light']);
-    expect(frames.flat().map((frame) => frame.transform)).toEqual(['scale(1)', 'scale(1.3)', 'scale(1)']);
-    expect(picked).toEqual([]);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    });
     expect(picked).toEqual(['🔥']);
+    expect(frames.flat().map((frame) => frame.transform)).toEqual(['scale(1)', 'scale(1.3)', 'scale(1)']);
   });
 
   test('deux touchers pendant le rebond ne rendent la réaction qu’une fois', async () => {
@@ -56,6 +52,7 @@ describe('le rail de réactions confirme le geste', () => {
     const tile = host.querySelector<HTMLButtonElement>('[aria-label="🔥"]');
     tile?.click();
     tile?.click();
+    expect(picked).toEqual(['🔥']);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 250));
     });
