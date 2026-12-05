@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { memo, useRef, useState } from 'react';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -133,11 +134,12 @@ export const ProfileTogetherRowView = memo(function ProfileTogetherRowView({
                       onClick={() => onInvite(piece)}
                       disabled={inviting !== null}
                       aria-busy={inviting === piece.attachment.id}
-                      className={`btn-press flex w-full items-center gap-2 rounded-chip px-3 text-start text-body disabled:opacity-60 ${FOCUS}`}
+                      className={`btn-press flex w-full items-center gap-2 rounded-chip px-3 text-start text-body ${FOCUS}`}
                       style={{ minHeight: 44, color: INK, outlineColor: BRAND }}
                     >
                       <span aria-hidden="true">{piece.media === 'video' ? '🎬' : '🎧'}</span>
-                      <span className="truncate">{piece.attachment.originalName}</span>
+                      <span className="min-w-0 flex-1 truncate">{piece.attachment.originalName}</span>
+                      {inviting === piece.attachment.id ? <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: BRAND }} /> : null}
                     </button>
                   </li>
                 ))}
