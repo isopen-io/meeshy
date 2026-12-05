@@ -84,8 +84,8 @@ const OUTSIDE: readonly CommunitySummary[] = [
 const CONVERSATIONS: Readonly<Record<string, CommunityConversationPage>> = {
   'm-deploiement': {
     conversations: [
-      { id: 'c-deploiement', identifier: null, title: 'Équipe déploiement', type: 'group', avatar: null, memberCount: 5, lastMessageAt: null },
-      { id: 'c-annonces', identifier: 'annonces', title: 'Annonces produit', type: 'broadcast', avatar: null, memberCount: 9, lastMessageAt: null },
+      { id: 'c-deploiement', identifier: null, title: 'Équipe déploiement', type: 'group', avatar: null, description: 'Les mises en production et leurs retours.', memberCount: 5, lastMessageAt: null },
+      { id: 'c-annonces', identifier: 'annonces', title: 'Annonces produit', type: 'broadcast', avatar: null, description: null, memberCount: 9, lastMessageAt: null },
     ],
     nextOffset: null,
   },

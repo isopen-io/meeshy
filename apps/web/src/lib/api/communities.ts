@@ -92,6 +92,7 @@ export type CommunityConversation = {
   readonly title: string | null;
   readonly type: string | null;
   readonly avatar: string | null;
+  readonly description: string | null;
   readonly memberCount: number;
   readonly lastMessageAt: string | null;
 };
@@ -138,6 +139,7 @@ const WireConversation = z.object({
   title: optionalText,
   type: optionalText,
   avatar: optionalText,
+  description: optionalText,
   memberCount: counter,
   lastMessageAt: optionalText,
   _count: z.optional(z.object({ participants: counter })),
@@ -203,6 +205,7 @@ export function decodeCommunityConversation(raw: unknown): CommunityConversation
     title: textOrNull(wire.title),
     type: textOrNull(wire.type),
     avatar: textOrNull(wire.avatar),
+    description: servedText(wire.description),
     memberCount: countOf(wire.memberCount, wire._count?.participants),
     lastMessageAt: textOrNull(wire.lastMessageAt),
   };

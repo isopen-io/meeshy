@@ -240,6 +240,7 @@ const provisionalRowOf = (conversation: Conversation): CommunityConversation => 
   title: conversation.title ?? null,
   type: conversation.type,
   avatar: conversation.avatar ?? null,
+  description: null,
   memberCount: conversation.memberCount,
   lastMessageAt: null,
 });

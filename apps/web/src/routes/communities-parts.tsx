@@ -424,9 +424,15 @@ export function CommunityConversationRow({
         <span className="truncate text-body font-semibold" style={{ color: INK }}>
           {title}
         </span>
-        <span className="text-caption" style={{ color: INK_2 }}>
-          {membersLabel(language, conversation.memberCount)}
-        </span>
+        {conversation.description === null ? null : (
+          <span className="line-clamp-1 text-caption" style={{ color: INK_2 }}>
+            {conversation.description}
+          </span>
+        )}
+      </span>
+      <span className="text-caption tabular-nums" style={{ color: INK_2 }}>
+        <span aria-hidden="true">{new Intl.NumberFormat(language).format(conversation.memberCount)}</span>
+        <span className="sr-only">{membersLabel(language, conversation.memberCount)}</span>
       </span>
       <span aria-hidden="true" style={{ color: INK_2 }}>
         <ScreenGlyph name="caretRight" size={14} />

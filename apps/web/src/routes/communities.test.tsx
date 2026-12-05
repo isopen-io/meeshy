@@ -54,6 +54,7 @@ const conversation = (overrides: Partial<CommunityConversation> = {}): Community
   title: 'Général',
   type: 'community',
   avatar: null,
+  description: null,
   memberCount: 1,
   lastMessageAt: null,
   ...overrides,
@@ -156,6 +157,20 @@ describe('le détail', () => {
   test('une conversation ouvre son fil ; sans titre elle se nomme par son identifiant', () => {
     expect(renderToStaticMarkup(<CommunityConversationRow language="fr" conversation={conversation()} />)).toContain('href="/c/c-general"');
     expect(renderToStaticMarkup(<CommunityConversationRow language="fr" conversation={conversation({ title: null })} />)).toContain('general');
+  });
+
+  test('une conversation de la communauté : sa description en sous-titre, son effectif discret en fin de ligne', () => {
+    const html = renderToStaticMarkup(<CommunityConversationRow language="fr" conversation={conversation({ description: 'Échanges du jeudi', memberCount: 12 })} />);
+    expect(html).toContain('Échanges du jeudi');
+    expect(html).toMatch(/line-clamp-1[^>]*>Échanges du jeudi/u);
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*>12<\/span>/u);
+    expect(html).toMatch(/class="sr-only"[^>]*>12 membres/u);
+    expect(html.indexOf('>12<')).toBeGreaterThan(html.indexOf('Échanges du jeudi'));
+  });
+
+  test('sans description, aucune ligne vide sous le titre', () => {
+    const html = renderToStaticMarkup(<CommunityConversationRow language="fr" conversation={conversation()} />);
+    expect(html).not.toContain('line-clamp-1');
   });
 
   test('l’état vide des conversations offre, à qui l’administre, d’en ajouter une — une cible de 44 px', async () => {
