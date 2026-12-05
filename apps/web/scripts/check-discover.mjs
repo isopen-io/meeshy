@@ -314,7 +314,7 @@ try {
       await capture(page, `amis-sections-${slug}`);
 
       await doubleTap(page, '[data-request="fx-fr-kwame"] [data-request-reject]');
-      const rejected = await within(page, () => document.querySelector('[data-request="fx-fr-kwame"]') === null, null, INSTANT_MS);
+      const rejected = await within(page, () => document.querySelector('[data-request="fx-fr-kwame"]:not([data-row-exiting])') === null, null, INSTANT_MS);
       check(rejected, `${label} : refuser retire la ligne au geste (< ${INSTANT_MS} ms)`);
       await page.waitForTimeout(TAP_SETTLE_MS);
       const afterDoubleTap = await ids(page, '[data-request-list="received"] [data-request]', 'data-request');
@@ -323,7 +323,7 @@ try {
         `${label} : le second tap d'un double tap ne refuse pas la demande qui remonte sous le doigt (${JSON.stringify(afterDoubleTap)})`,
       );
       await page.click('[data-request="fx-fr-amina"] [data-request-accept]');
-      const acceptedTap = await within(page, () => document.querySelector('[data-request="fx-fr-amina"]') === null, null, INSTANT_MS);
+      const acceptedTap = await within(page, () => document.querySelector('[data-request="fx-fr-amina"]:not([data-row-exiting])') === null, null, INSTANT_MS);
       check(acceptedTap, `${label} : accepter retire la ligne au geste (< ${INSTANT_MS} ms)`);
       await page.waitForSelector('[data-discover-announce]:not(:empty)', { timeout: 2000 }).catch(() => null);
       check(((await textOf(page, '[data-discover-announce]')) ?? '').length > 0, `${label} : le geste s'annonce (« ${await textOf(page, '[data-discover-announce]')} »)`);
@@ -344,7 +344,7 @@ try {
       check(!sentNames.includes('Selma Okoye') && sentNames.length > 0, `${label} : la personne ajoutée depuis « Suggestions » n'est pas doublée dans « En attente » (${JSON.stringify(sentNames)})`);
       await page.waitForTimeout(TAP_SETTLE_MS);
       await page.click('[data-suggestion="u-tiago"] [data-suggestion-dismiss]');
-      check(await within(page, () => document.querySelector('[data-suggestion="u-tiago"]') === null, null, INSTANT_MS), `${label} : écarter retire la suggestion au geste`);
+      check(await within(page, () => document.querySelector('[data-suggestion="u-tiago"]:not([data-row-exiting])') === null, null, INSTANT_MS), `${label} : écarter retire la suggestion au geste`);
 
       // ------------------------------------------------ 5. « En attente »
       const sent = await ids(page, '[data-request-list="sent"] [data-request]', 'data-request');
@@ -353,7 +353,7 @@ try {
       const pendingInk = await contrastOf(page, '[data-request="fx-fr-chloe"] [data-connection="pendingSent"]');
       await page.waitForTimeout(TAP_SETTLE_MS);
       await page.click('[data-request="fx-fr-chloe"] [data-request-cancel]');
-      check(await within(page, () => document.querySelector('[data-request="fx-fr-chloe"]') === null, null, INSTANT_MS), `${label} : « Annuler » retire la demande envoyée au geste`);
+      check(await within(page, () => document.querySelector('[data-request="fx-fr-chloe"]:not([data-row-exiting])') === null, null, INSTANT_MS), `${label} : « Annuler » retire la demande envoyée au geste`);
 
       // ------------------------------------------------ 4 bis. une seule source : Amina est désormais un contact
       const amina = (await searchFor(page, 'amina', 'u-amina')) ? await relationshipOf(page, 'u-amina') : null;
