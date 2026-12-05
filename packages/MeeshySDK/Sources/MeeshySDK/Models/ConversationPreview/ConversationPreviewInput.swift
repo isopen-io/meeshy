@@ -108,6 +108,9 @@ public struct ConversationPreviewMessage: Sendable, Hashable, Decodable {
     public let location: ConversationPreviewPlace?
     public let attachment: ConversationPreviewAttachment?
     public let attachmentSummary: LastMessageAttachmentSummary?
+    /// Les contenus que désignent les liens du message, résolus par la passerelle (#21959) ; absent, le composeur lit
+    /// les adresses directes du texte.
+    public let sharedContentSummary: LastMessageSharedContentSummary?
 
     public init(
         id: String,
@@ -132,7 +135,8 @@ public struct ConversationPreviewMessage: Sendable, Hashable, Decodable {
         sticker: ConversationPreviewSticker? = nil,
         location: ConversationPreviewPlace? = nil,
         attachment: ConversationPreviewAttachment? = nil,
-        attachmentSummary: LastMessageAttachmentSummary? = nil
+        attachmentSummary: LastMessageAttachmentSummary? = nil,
+        sharedContentSummary: LastMessageSharedContentSummary? = nil
     ) {
         self.id = id
         self.senderId = senderId
@@ -157,6 +161,7 @@ public struct ConversationPreviewMessage: Sendable, Hashable, Decodable {
         self.location = location
         self.attachment = attachment
         self.attachmentSummary = attachmentSummary
+        self.sharedContentSummary = sharedContentSummary
     }
 }
 

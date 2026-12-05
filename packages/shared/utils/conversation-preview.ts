@@ -30,10 +30,12 @@ import type {
   ConversationLastReaction,
   LastMessageAttachmentSummary,
   LastMessageCallSummary,
+  LastMessageSharedContentSummary,
   PreviewProtection,
 } from '../types/conversation-preview.js';
 import type { LastMessagePreviewAttachment } from '../types/socketio-events/conversation.js';
 import type { AttachmentProtectionFlags } from './attachment-protection.js';
+import { contentLinkTarget, type ContentKind } from './content-link.js';
 import { resolvePrismTranslation } from './conversation-helpers.js';
 import { formatClock } from './duration-format.js';
 import { ephemeralDeadline } from './ephemeral-deadline.js';
@@ -210,6 +212,8 @@ export type ConversationPreviewMessage = {
   readonly location?: { readonly name?: string | null; readonly address?: string | null } | null;
   readonly attachment?: ConversationPreviewAttachment | null;
   readonly attachmentSummary?: LastMessageAttachmentSummary | null;
+  /** Les contenus que désignent les liens du message, résolus par la passerelle (#21959) ; absent, le composeur lit les adresses directes du texte. */
+  readonly sharedContentSummary?: LastMessageSharedContentSummary | null;
 };
 
 export type ConversationPreviewInput = {
@@ -558,6 +562,8 @@ function bodyOf(message: ConversationPreviewMessage, input: ConversationPreviewI
     return { icon: 'sticker', segments, sealed: segments };
   }
   if (count === 0) {
+    const shared = sharedContentBody(message, text, str);
+    if (shared) return shared;
     const segments = text ? [text] : [];
     return { icon: null, segments, sealed: segments };
   }
@@ -592,6 +598,103 @@ function bodyOf(message: ConversationPreviewMessage, input: ConversationPreviewI
   const sealed = withText([nature], text);
   if (text) return { icon: kind, segments: [text, ...(named ? [label(name)] : []), ...details], sealed };
   return { icon: kind, segments: [named ? label(name) : nature, ...details], sealed };
+}
+
+type SharedKind = ContentKind;
+
+const SHARED_KINDS: readonly SharedKind[] = ['POST', 'REEL', 'STORY', 'STATUS'];
+
+const SHARED_ONE_KEY: Readonly<Record<SharedKind, ConversationPreviewStringKey>> = {
+  POST: 'shared.post',
+  REEL: 'shared.reel',
+  STORY: 'shared.story',
+  STATUS: 'shared.mood',
+};
+
+const SHARED_MANY_KEY: Readonly<Record<SharedKind, ConversationPreviewStringKey>> = {
+  POST: 'shared.post.many',
+  REEL: 'shared.reel.many',
+  STORY: 'shared.story.many',
+  STATUS: 'shared.mood.many',
+};
+
+const TEXT_LINK = /https:\/\/[^\s<>"']+/g;
+const LINK_TAIL = /[.,;:!?)\]]+$/;
+const SHARE_PHRASE_MARK = '🔗';
+
+type ContentLink = {
+  /** L'adresse telle qu'elle est écrite, ponctuation qui la suit comprise. */
+  readonly written: string;
+  /** `null` : un lien suivi ou une forme ancienne, dont le type ne se lit pas dans l'adresse. */
+  readonly type: SharedKind | null;
+  /** Le lien est porté par une phrase de partage (« 🔗 Réel de Rui : … ») : c'est un contenu, même sans type lu. */
+  readonly phrased: boolean;
+};
+
+/** Les liens de CONTENU d'un texte (adresse directe ou lien suivi), ligne par ligne. */
+function contentLinksOf(text: string): readonly ContentLink[] {
+  return text.split('\n').flatMap((line) => {
+    const phrased = line.trim().startsWith(SHARE_PHRASE_MARK);
+    return (line.match(TEXT_LINK) ?? []).flatMap((written) => {
+      const target = contentLinkTarget(written.replace(LINK_TAIL, ''));
+      if (target === null) return [];
+      return [{ written, type: target.kind === 'content' ? target.type : null, phrased }];
+    });
+  });
+}
+
+/**
+ * Le compte servi par la passerelle ; sinon celui que le texte permet : les
+ * adresses directes TYPÉES, plus les liens d'une phrase de partage dont le type
+ * ne se lit pas (ils comptent, sans type).
+ */
+function sharedSummaryOf(message: ConversationPreviewMessage, links: readonly ContentLink[]): LastMessageSharedContentSummary | null {
+  const served = message.sharedContentSummary ?? null;
+  if (served && served.count > 0) return served;
+  const counted = links.filter((link) => link.type !== null || link.phrased);
+  if (counted.length === 0) return null;
+  const kinds = Object.fromEntries(
+    SHARED_KINDS.map((kind) => [kind, counted.filter((link) => link.type === kind).length] as const).filter(([, n]) => n > 0),
+  );
+  return { count: counted.length, kinds };
+}
+
+/**
+ * La légende d'un partage : le texte sans ses liens de contenu ni la phrase de
+ * partage (« 🔗 Réel de Rui : … »), que le libellé remplace.
+ */
+function sharedCaption(text: string, links: readonly { readonly written: string }[]): string {
+  const stripped = links.reduce((rest, link) => rest.split(link.written).join(''), text);
+  return stripped
+    .split('\n')
+    .map((line) => line.split(' ').filter((word) => word !== '').join(' '))
+    .filter((line) => line !== '' && !line.startsWith(SHARE_PHRASE_MARK))
+    .join(' ');
+}
+
+/**
+ * Un réel, une story, une publication ou une humeur partagé se dit par son nom
+ * et son nombre, jamais par son adresse (#21958) : « Réel », « 3 réels »,
+ * « 3 contenus partagés » quand les types sont mêlés, « Contenu partagé » quand
+ * le type ne se lit pas (un lien suivi que la passerelle n'a pas encore résolu).
+ */
+function sharedContentBody(message: ConversationPreviewMessage, text: PreviewSegment | null, str: Str): Body | null {
+  const written = text?.text ?? '';
+  const links = contentLinksOf(written);
+  const summary = sharedSummaryOf(message, links);
+  if (summary === null) return null;
+  const kinds = SHARED_KINDS.filter((kind) => (summary.kinds[kind] ?? 0) > 0);
+  const [only] = kinds;
+  const kind = kinds.length === 1 && only && summary.kinds[only] === summary.count ? only : null;
+  const one = summary.count === 1;
+  const head = kind
+    ? label(one ? str(SHARED_ONE_KEY[kind]) : str(SHARED_MANY_KEY[kind], { count: summary.count }))
+    : label(one ? str('shared.one') : str('shared.mixed.many', { count: summary.count }));
+  const caption = sharedCaption(written, links);
+  const segments: readonly PreviewSegment[] = text && caption !== ''
+    ? [head, { kind: 'text', text: caption, language: text.kind === 'text' ? text.language : null }]
+    : [head];
+  return { icon: 'forward', segments, sealed: segments };
 }
 
 /**

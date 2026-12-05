@@ -49,6 +49,18 @@ public enum PreviewParam: Codable, Sendable, Hashable {
     }
 }
 
+/// Les CONTENUS PARTAGÉS d'un dernier message (#21958, #21959) : les réels, stories, publications et humeurs que
+/// désignent ses liens. `kinds` compte par type (`PostType.rawValue` : `POST`, `REEL`, `STORY`, `STATUS`).
+public struct LastMessageSharedContentSummary: Codable, Sendable, Hashable {
+    public let count: Int
+    public let kinds: [String: Int]
+
+    public init(count: Int, kinds: [String: Int]) {
+        self.count = count
+        self.kinds = kinds
+    }
+}
+
 /// Le résumé de TOUTES les pièces jointes du dernier message. `kinds` compte
 /// par famille (`image`, `video`, `audio`, `file`) ; une famille absente vaut 0.
 public struct LastMessageAttachmentSummary: Codable, Sendable, Hashable {
