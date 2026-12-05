@@ -86,6 +86,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
   });
   const { status, progress, position, duration, rate, toggle, bind, seek, setRate, buffering: waiting } = playback;
   const isPlaying = status === 'playing';
+  const isFailed = status === 'error';
 
   const startRef = useRef({ toggle, setRate });
   useEffect(() => {
@@ -161,11 +162,11 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
             isPlaying={isPlaying}
             progress={progress}
             fallbackDuration={totalSeconds}
-            phase={status === 'error' ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+            phase={isFailed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
             size="compact"
             surface="ink"
             tint="var(--ios-on-brand)"
-            toggleLabel={translate(language, status === 'error' ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+            toggleLabel={translate(language, isFailed ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
             progressLabel={translate(language, 'media.audio.position')}
             onToggle={toggle}
             toggleData={TOGGLE_DATA}
