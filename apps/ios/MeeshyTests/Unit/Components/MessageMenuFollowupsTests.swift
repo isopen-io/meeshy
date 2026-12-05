@@ -151,13 +151,17 @@ final class MessageMenuFollowupsTests: XCTestCase {
         }
     }
 
-    func test_quickBar_namesItsActionsFromTheTable() throws {
+    /// #21691 — la rangée d'actions de la barre rapide, jamais rendue, a
+    /// quitté le fil : la barre ne garde que ses emojis, et ne nomme donc
+    /// aucune action, ni hors de la table (#11234) ni depuis elle. Les quatre
+    /// actions restent au menu d'appui long, au glissé et à VoiceOver.
+    func test_quickBar_namesNoActionOfItsOwn() throws {
         let row = try source("Features/Main/Views/ConversationView+MessageRow.swift")
         for key in ["\"action.reply\"", "\"action.copy\"", "\"action.forward\"", "\"action.delete\""] {
             XCTAssertFalse(row.contains(key), "la barre rapide nomme \(key) hors de la table (#11234)")
         }
         for verb in ["reply", "copy", "forward", "delete"] {
-            XCTAssertTrue(row.contains("MessageActionVerb.\(verb).filledSymbol"), "la barre rapide dessine « \(verb) » depuis la table")
+            XCTAssertFalse(row.contains("MessageActionVerb.\(verb).filledSymbol"), "la barre rapide ne redouble pas « \(verb) »")
         }
         XCTAssertEqual(MessageActionVerb.forward.filledSymbol, "\(MessageActionVerb.forward.symbol).fill")
     }

@@ -185,7 +185,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // n'en porte plus aucun et sort de la liste.
         "Features/Main/Components/ComposerAttachmentZone.swift",
         "Features/Main/Views/ConversationView+ComposerBanners.swift",
-        "Features/Main/Views/ConversationView+MessageRow.swift",
         "Features/Main/Views/FeedCommentsSheet.swift",
         // #6040 — RELOCALISATION pure, même forme qu'au #4084 et au #4102 : la
         // FEUILLE de composition quitte `FeedView+Attachments.swift` (1 391
@@ -253,7 +252,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // 26 → 21 (#12568) : cinq initiales d'avatar figées (appel ×4, commentaire
     // de story) laissent la place à `CachedAvatarImage`.
     // 21 → 20 (#17907) : le compteur des onglets de la fiche conversation part avec eux.
-    private static let textCeiling = 20
+    // 20 → 19 (#21691) : le micro-libellé de 9 pt de la rangée d'actions de la
+    // barre de réaction rapide, jamais rendue, part avec elle.
+    private static let textCeiling = 19
 
     /// Tous receveurs confondus. **Ne doit que DESCENDRE.** 247 avant le
     /// correctif du 264i, 245 après (le glyphe et le chiffre de la tuile de
@@ -378,7 +379,11 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // passent par `meeshyScaledFont` (−6) ; il ne fige plus que des textes encadrés.
     // 92 → 91 (#17907) : la pastille de compte des onglets de la fiche conversation part avec
     // l'ancienne barre d'onglets (elle ne rendait plus rien) ; le fichier sort de `bearingFiles`.
-    private static let totalCeiling = 91
+    // 91 → 87 (#21691) : la rangée d'actions jamais rendue de la barre de réaction
+    // rapide part avec son glyphe et son libellé (`ConversationView+MessageRow.swift`
+    // sort de `bearingFiles`), et les deux ✕ des bandeaux de réponse et d'édition
+    // deviennent des boutons de verre du kit.
+    private static let totalCeiling = 87
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 

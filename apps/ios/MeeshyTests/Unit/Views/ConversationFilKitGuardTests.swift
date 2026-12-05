@@ -313,8 +313,12 @@ final class ConversationFilKitGuardTests: XCTestCase {
         for token in Self.handDrawnGlass + Self.localCurves {
             XCTAssertFalse(sheet.contains(token), "MessageMoreSheet garde \(token)")
         }
-        XCTAssertFalse(sheet.contains("common.cancel\", defaultValue: \"Annuler\""),
-                       "le ✕ du haut ferme : il s'appelle « Fermer », pas « Annuler »")
+        guard let close = sheet.range(of: "private var closeButton: some View {") else { return XCTFail("✕ du haut introuvable") }
+        let closeBody = String(sheet[close.lowerBound...].prefix(600))
+        XCTAssertTrue(closeBody.contains("common.close\", defaultValue: \"Fermer\""),
+                      "le ✕ du haut ferme : il s'appelle « Fermer »")
+        XCTAssertFalse(closeBody.contains("common.cancel"),
+                       "le ✕ du haut ferme : il ne s'appelle pas « Annuler » (celui de la boîte « Ce média » annule, lui)")
         XCTAssertEqual(sheet.components(separatedBy: "MeeshyGlassButton(").count - 1, 2, "les deux ✕ sont ceux du kit")
         XCTAssertTrue(sheet.contains("MeeshyMotion.delay(index: index)"), "la grille entre en cascade par le décalage du kit")
         XCTAssertTrue(sheet.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
