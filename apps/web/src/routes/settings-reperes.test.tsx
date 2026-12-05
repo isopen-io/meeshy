@@ -110,7 +110,7 @@ describe('confidentialité : chaque bascule propre à Meeshy dit ce qu’elle fa
     expect(read).toContain('Réciproque');
     expect(read).toContain('ne vous retrouveront pas par votre numéro ou votre e-mail');
     expect(read).toContain('seuls vos amis peuvent vous faire sonner');
-    expect(read).toContain('« était sur Meeshy récemment », au plus une fois toutes les 3 heures');
+    expect(read).toContain('« était sur Meeshy récemment », au plus toutes les 3 heures.');
   });
 
   test('les bascules du carnet et du retour portent le mot du lexique, et chaque bascule cite sa phrase', async () => {
@@ -119,7 +119,7 @@ describe('confidentialité : chaque bascule propre à Meeshy dit ce qu’elle fa
     const back = host.querySelector('[role="switch"][aria-label="Annoncer mon retour"]');
     expect(hidden).not.toBeNull();
     expect(back).not.toBeNull();
-    const described = host.querySelector(`[id="${back?.getAttribute('aria-describedby')}"]`);
+    const described = host.querySelector(`[id="${back?.getAttribute('aria-describedby')?.split(' ')[0]}"]`);
     expect(described?.textContent).toContain('était sur Meeshy récemment');
     expect(described?.className ?? '').not.toContain('sr-only');
   });
@@ -138,6 +138,27 @@ describe('statut en ligne : la première phrase reste, la nuance passe derrière
     expect(note?.className).toContain('sr-only');
     const toggle = host.querySelector('[role="switch"][aria-label="Statut en ligne"]');
     expect(toggle?.getAttribute('aria-describedby')?.split(' ')).toContain(note?.id ?? '?');
+  });
+});
+
+describe('annoncer mon retour et recevoir des Bring : la phrase reste, la condition passe derrière un (i)', () => {
+  test('le retour ne s’annonce jamais quand le statut est masqué, dit derrière son (i)', async () => {
+    const host = await mount(
+      <SettingsContent>
+        <PrivacySection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />
+      </SettingsContent>,
+    );
+    expect(atRest(host)).not.toContain('Jamais si');
+    const button = infoButton(host, 'Et si mon statut en ligne est masqué ?');
+    expect(host.querySelector(`[id="${button.getAttribute('aria-controls')}"]`)?.textContent).toBe('Votre retour n’est jamais annoncé.');
+  });
+
+  test('un Proche fait sonner pour l’urgence ; ce que coupe la bascule est derrière son (i)', async () => {
+    const host = await mount(<NotificationsSection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(atRest(host)).toContain('Un Proche peut faire sonner votre téléphone pour une urgence extrême, même en silencieux.');
+    expect(atRest(host)).not.toContain('Coupé, personne');
+    const button = infoButton(host, 'Que se passe-t-il si je le coupe ?');
+    expect(host.querySelector(`[id="${button.getAttribute('aria-controls')}"]`)?.textContent).toBe('Coupé, personne ne peut plus vous faire sonner.');
   });
 });
 

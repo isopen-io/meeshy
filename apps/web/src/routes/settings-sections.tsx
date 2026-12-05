@@ -327,6 +327,7 @@ export function AppearanceSection({
           label={themeLabel}
           value={theme}
           onChange={onTheme}
+          tone="theme"
           className="ms-auto"
           options={THEME_CHOICES.map(({ preference, label, glyph }) => ({
             id: preference,

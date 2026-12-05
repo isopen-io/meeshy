@@ -254,8 +254,9 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     const toggle = switchNamed(host, RETURN);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.getAttribute('data-setting')).toBe('notifyContactsOnReturn');
-    expect(host.textContent).toContain('au plus une fois toutes les 3 heures');
-    expect(host.textContent).toContain('Jamais si votre statut en ligne est masqué.');
+    expect(host.textContent).toContain('au plus toutes les 3 heures');
+    const condition = [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Et si mon statut en ligne est masqué ?');
+    expect(host.querySelector(`[id="${condition?.getAttribute('aria-controls') ?? 'absent'}"]`)?.textContent).toBe('Votre retour n’est jamais annoncé.');
   });
 
   test('« prévenir mes contacts » se dit dans chaque langue du catalogue, jamais par sa clé', async () => {
@@ -446,6 +447,7 @@ describe('l’apparence', () => {
     const host = appearance({ theme: 'dark' });
     const row = host.querySelector('[data-settings-theme-row]');
     expect(row?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Thème');
+    expect(row?.querySelector('[role="radiogroup"]')?.getAttribute('data-tone')).toBe('theme');
     const checked = [...(row?.querySelectorAll('[role="radio"]') ?? [])].map((radio) => [radio.textContent, radio.getAttribute('aria-checked'), radio.getAttribute('data-theme-choice')]);
     expect(checked).toEqual([
       ['Auto', 'false', 'system'],

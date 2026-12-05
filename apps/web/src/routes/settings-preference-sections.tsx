@@ -141,6 +141,7 @@ const PRIVACY_TOGGLES = [
     key: 'notifyContactsOnReturn',
     label: 'settings.privacy.notify_contacts_on_return',
     caption: 'settings.privacy.notify_contacts_on_return.info',
+    note: { question: 'settings.privacy.notify_contacts_on_return.question', text: 'settings.privacy.notify_contacts_on_return.more' },
     icon: { set: 'socle', name: 'users' },
     tint: 'var(--color-success)',
   },
@@ -178,7 +179,14 @@ const NOTIFICATION_GENERAL_TOGGLES = [
 ] as const satisfies readonly ToggleSpec[];
 
 const NOTIFICATION_MESSAGE_TOGGLES = [
-  { key: 'bringEnabled', label: 'settings.notif.bring', caption: 'settings.notif.bring.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-error)' },
+  {
+    key: 'bringEnabled',
+    label: 'settings.notif.bring',
+    caption: 'settings.notif.bring.info',
+    note: { question: 'settings.notif.bring.question', text: 'settings.notif.bring.more' },
+    icon: { set: 'socle', name: 'phone' },
+    tint: 'var(--color-error)',
+  },
   { key: 'voicemailEnabled', label: 'settings.notif.voicemail', caption: 'settings.notif.voicemail.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
   { key: 'togetherEnabled', label: 'settings.notif.together', caption: 'settings.notif.together.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-ios-brand)' },
   { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
