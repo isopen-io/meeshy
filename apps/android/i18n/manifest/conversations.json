@@ -577,12 +577,6 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.a11y.copied",
-          "androidName": "my_share_links_copied",
-          "status": "adopted"
-        },
-        {
           "androidName": "my_share_links_copy",
           "status": "android-only"
         },
@@ -734,12 +728,6 @@
           "catalog": "app",
           "iosKey": "share.link.create.title",
           "androidName": "share_link_create_title",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.a11y.copied",
-          "androidName": "share_link_created_copied",
           "status": "adopted"
         },
         {

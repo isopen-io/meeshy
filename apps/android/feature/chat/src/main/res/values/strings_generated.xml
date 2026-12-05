@@ -101,7 +101,6 @@
     <string name="chat_exit_blocked_source_unavailable">The original message is no longer available.</string>
     <string name="chat_exit_blocked_title">This message stays in Meeshy</string>
     <string name="chat_exit_blocked_understood">Got it</string>
-    <string name="chat_explorer_close_translation">Close translation</string>
     <string name="chat_explorer_original_banner">Original • %1$s</string>
     <string name="chat_explorer_retranslate">Retranslate</string>
     <string name="chat_explorer_retranslate_a11y">Translate again</string>
@@ -756,7 +755,6 @@
     <string name="transcription_fiche_a11y_cloned_voice">cloned voice</string>
     <string name="transcription_fiche_a11y_confidence">%1$d%% confidence</string>
     <string name="transcription_fiche_a11y_in_language">Transcription in %1$s</string>
-    <string name="transcription_fiche_a11y_in_progress">Transcribing</string>
     <string name="transcription_fiche_cloned">Clone</string>
     <string name="transcription_fiche_empty">No transcription</string>
     <string name="transcription_fiche_speakers">%1$d speakers detected</string>

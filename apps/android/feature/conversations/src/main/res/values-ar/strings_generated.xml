@@ -16,7 +16,6 @@
     <string name="context_invite_friends">دعوة أصدقائي</string>
     <string name="context_rename">إعادة تسمية</string>
     <string name="context_report">إبلاغ</string>
-    <string name="conversationCard_expired">انتهت صلاحية الرابط</string>
     <string name="conversation_row_avatar_a11y_details">تفاصيل %1$s</string>
     <string name="conversation_row_avatar_a11y_profile">عرض الملف الشخصي لـ %1$s</string>
     <string name="conversations_action_archive">أرشفة</string>
@@ -221,7 +220,6 @@
     <string name="links_tracking_create_field_name">الاسم الداخلي</string>
     <string name="links_tracking_create_field_name_placeholder">مثال: حملة إنستغرام</string>
     <string name="links_tracking_create_field_url">* رابط الوجهة</string>
-    <string name="links_tracking_create_in_progress">جارٍ الإنشاء</string>
     <string name="links_tracking_create_token_placeholder">مثال: summer24 (6 أحرف على الأقل)</string>
     <string name="links_tracking_create_token_title">رمز مخصّص (اختياري)</string>
     <string name="links_tracking_create_utm_campaign">الحملة</string>
@@ -247,7 +245,6 @@
     <string name="links_tracking_stats_uniques">فريدة</string>
     <string name="links_tracking_title">روابط التتبّع</string>
     <string name="my_share_links_back">رجوع</string>
-    <string name="my_share_links_copied">تم نسخ الرابط</string>
     <string name="my_share_links_empty_title">لا توجد روابط مشاركة</string>
     <string name="my_share_links_expired">منتهٍ</string>
     <string name="my_share_links_expiry_24h">24 ساعة</string>
@@ -340,7 +337,6 @@
     <string name="share_link_create_choose_group">اختر مجموعة أو مجتمعًا</string>
     <string name="share_link_create_submit">إنشاء الرابط ونسخه</string>
     <string name="share_link_create_title">رابط مشاركة جديد</string>
-    <string name="share_link_created_copied">تم نسخ الرابط</string>
     <string name="share_link_created_copy">نسخ الرابط</string>
     <string name="share_link_created_done">إنهاء</string>
     <string name="share_link_created_share">مشاركة</string>
@@ -363,14 +359,6 @@
     <string name="share_link_field_name_placeholder">مثال: مشاركة تويتر</string>
     <string name="share_link_field_slug_placeholder">مثال: my-group-2025</string>
     <string name="share_link_limit_uses">تحديد عدد الاستخدامات</string>
-    <plurals name="share_link_max_uses">
-        <item quantity="zero">بدون استخدامات</item>
-        <item quantity="one">استخدام واحد كحد أقصى</item>
-        <item quantity="two">استخدامان كحد أقصى</item>
-        <item quantity="few">%1$d استخدامات كحد أقصى</item>
-        <item quantity="many">%1$d استخدامًا كحد أقصى</item>
-        <item quantity="other">%1$d استخدام كحد أقصى</item>
-    </plurals>
     <string name="share_link_picker_empty_cta">محادثة جديدة</string>
     <string name="share_link_picker_empty_title">لا توجد مجموعة: أنشئ واحدة لمشاركة رابط.</string>
     <string name="share_link_picker_search">ابحث عن مجموعة…</string>
@@ -390,7 +378,6 @@
     <string name="share_link_type_group">مجموعة</string>
     <string name="share_link_type_public">عام</string>
     <string name="share_link_unlimited">غير محدود</string>
-    <string name="share_link_uses_label">استخدامات</string>
     <string name="sharelinks_detail_language_selected">محدد</string>
     <string name="sharelinks_list_retry">إعادة المحاولة</string>
 </resources>

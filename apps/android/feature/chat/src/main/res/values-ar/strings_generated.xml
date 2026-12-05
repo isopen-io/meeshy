@@ -109,7 +109,6 @@
     <string name="chat_exit_blocked_source_unavailable">الرسالة الأصلية لم تعد متاحة.</string>
     <string name="chat_exit_blocked_title">هذه الرسالة لا تغادر Meeshy</string>
     <string name="chat_exit_blocked_understood">حسنًا</string>
-    <string name="chat_explorer_close_translation">إغلاق الترجمة</string>
     <string name="chat_explorer_original_banner">الأصل • %1$s</string>
     <string name="chat_explorer_retranslate">إعادة الترجمة</string>
     <string name="chat_explorer_retranslate_a11y">إعادة الترجمة</string>
@@ -784,7 +783,6 @@
     <string name="transcription_fiche_a11y_cloned_voice">صوت مستنسَخ</string>
     <string name="transcription_fiche_a11y_confidence">الثقة %1$d %%</string>
     <string name="transcription_fiche_a11y_in_language">نسخ نصي بـ %1$s</string>
-    <string name="transcription_fiche_a11y_in_progress">جارٍ النسخ النصي</string>
     <string name="transcription_fiche_cloned">نسخة</string>
     <string name="transcription_fiche_empty">لا يوجد نص منسوخ</string>
     <string name="transcription_fiche_speakers">تم اكتشاف %1$d متحدثين</string>

@@ -16,7 +16,6 @@
     <string name="context_invite_friends">Meine Freunde einladen</string>
     <string name="context_rename">Umbenennen</string>
     <string name="context_report">Melden</string>
-    <string name="conversationCard_expired">Link abgelaufen</string>
     <string name="conversation_row_avatar_a11y_details">Details zu %1$s</string>
     <string name="conversation_row_avatar_a11y_profile">Profil von %1$s anzeigen</string>
     <string name="conversations_action_archive">Archivieren</string>
@@ -209,7 +208,6 @@
     <string name="links_tracking_create_field_name">Interner Name</string>
     <string name="links_tracking_create_field_name_placeholder">z. B. Instagram-Kampagne</string>
     <string name="links_tracking_create_field_url">Ziel-URL *</string>
-    <string name="links_tracking_create_in_progress">Wird erstellt</string>
     <string name="links_tracking_create_token_placeholder">z. B. summer24 (min. 6 Zeichen)</string>
     <string name="links_tracking_create_token_title">Eigenes Token (optional)</string>
     <string name="links_tracking_create_utm_campaign">Kampagne</string>
@@ -235,7 +233,6 @@
     <string name="links_tracking_stats_uniques">Eindeutig</string>
     <string name="links_tracking_title">Tracking-Links</string>
     <string name="my_share_links_back">Zurück</string>
-    <string name="my_share_links_copied">Link kopiert</string>
     <string name="my_share_links_empty_title">Keine Freigabelinks</string>
     <string name="my_share_links_expired">Abgelaufen</string>
     <string name="my_share_links_expiry_24h">24 Stunden</string>
@@ -316,7 +313,6 @@
     <string name="share_link_create_choose_group">Gruppe oder Community auswählen</string>
     <string name="share_link_create_submit">Link erstellen und kopieren</string>
     <string name="share_link_create_title">Neuer Freigabelink</string>
-    <string name="share_link_created_copied">Link kopiert</string>
     <string name="share_link_created_copy">Link kopieren</string>
     <string name="share_link_created_done">Fertig</string>
     <string name="share_link_created_share">Teilen</string>
@@ -339,10 +335,6 @@
     <string name="share_link_field_name_placeholder">z. B. Twitter-Freigabe</string>
     <string name="share_link_field_slug_placeholder">z. B. meine-gruppe-2025</string>
     <string name="share_link_limit_uses">Nutzungen begrenzen</string>
-    <plurals name="share_link_max_uses">
-        <item quantity="one">maximal %1$d Nutzung</item>
-        <item quantity="other">maximal %1$d Nutzungen</item>
-    </plurals>
     <string name="share_link_picker_empty_cta">Neue Unterhaltung</string>
     <string name="share_link_picker_empty_title">Keine Gruppe: Erstelle eine, um einen Link zu teilen.</string>
     <string name="share_link_picker_search">Gruppe suchen…</string>
@@ -362,7 +354,6 @@
     <string name="share_link_type_group">Gruppe</string>
     <string name="share_link_type_public">Öffentlich</string>
     <string name="share_link_unlimited">Unbegrenzt</string>
-    <string name="share_link_uses_label">Nutzungen</string>
     <string name="sharelinks_detail_language_selected">ausgewählt</string>
     <string name="sharelinks_list_retry">Erneut versuchen</string>
 </resources>
