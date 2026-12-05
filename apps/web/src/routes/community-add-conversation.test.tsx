@@ -63,30 +63,48 @@ const conversation = (id: string, overrides: Partial<Conversation> = {}): Conver
   ...overrides,
 });
 
-async function mountSheet({ online = true, answer }: { readonly online?: boolean; readonly answer: ApiResult<unknown> }) {
+type SheetSetup = {
+  readonly online?: boolean;
+  readonly answer: ApiResult<unknown>;
+  readonly listed?: boolean;
+  readonly more?: boolean;
+  readonly read?: (request: HttpRequest) => Promise<ApiResult<unknown>>;
+};
+
+async function mountSheet({ online = true, answer, listed = true, more = false, read }: SheetSetup) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  queryClient.setQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY, {
-    pages: [
-      {
-        conversations: [conversation('a'), conversation('b', { currentUserRole: 'member' }), conversation('c', { communityId: 'c9' })],
-        pagination: { limit: 30, offset: 0, total: 3, hasMore: false },
-        cursorPagination: { limit: 30, hasMore: false, nextCursor: null },
-      },
-    ],
-    pageParams: [undefined],
-  });
+  if (listed)
+    queryClient.setQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY, {
+      pages: [
+        {
+          conversations: [conversation('a'), conversation('b', { currentUserRole: 'member' }), conversation('c', { communityId: 'c9' })],
+          pagination: { limit: 30, offset: 0, total: 3, hasMore: more },
+          cursorPagination: { limit: 30, hasMore: more, nextCursor: more ? 'cursor-2' : null },
+        },
+      ],
+      pageParams: [undefined],
+    });
   queryClient.setQueryData<InfiniteData<CommunityConversationPage, number>>(communityConversationsQueryKey('c1'), { pages: [{ conversations: [], nextOffset: null }], pageParams: [0] });
   const sent: HttpRequest[] = [];
   let release: () => void = () => undefined;
   const transport = {
     request: (request: HttpRequest) => {
       sent.push(request);
+      if (request.method === 'GET') return read === undefined ? new Promise<ApiResult<unknown>>(() => undefined) : read(request);
       return new Promise<ApiResult<unknown>>((resolve) => (release = () => resolve(answer)));
     },
   } as unknown as HttpTransport;
   const deps = { source: 'gateway' as const, transport, queryClient, isOnline: () => online };
   const events: string[] = [];
-  await mounter.mount(<CommunityAddConversationSheet community={community} deps={deps} language="fr" onClose={() => events.push('fermée')} onDone={(status) => events.push(status)} />);
+  await mounter.mount(
+    <CommunityAddConversationSheet
+      community={community}
+      deps={deps}
+      language="fr"
+      onClose={() => events.push('fermée')}
+      onDone={(status, tone) => events.push(tone === 'error' ? `erreur : ${status}` : status)}
+    />,
+  );
   await mounter.settle();
   const rows = () => queryClient.getQueryData<InfiniteData<CommunityConversationPage, number>>(communityConversationsQueryKey('c1'))?.pages[0]?.conversations.map((row) => row.id) ?? [];
   return { sent, events, rows, release: () => release() };
@@ -123,7 +141,38 @@ describe('CommunityAddConversationSheet', () => {
     await mounter.click(document.querySelector<HTMLElement>('[data-community-add-conversation-candidate="a"]'));
     release();
     await mounter.settle();
-    expect(events).toEqual(['fermée', 'Vous ne pouvez pas ajouter cette conversation.']);
+    expect(events).toEqual(['fermée', 'erreur : Vous ne pouvez pas ajouter cette conversation.']);
     expect(rows()).toEqual([]);
+  });
+
+  test('la liste en vol : des lignes squelettes, jamais une feuille blanche', async () => {
+    await mountSheet({ answer: { ok: true, data: null }, listed: false });
+    expect(document.querySelectorAll('[data-community-add-conversation-skeleton]').length).toBe(3);
+    expect(document.querySelector('[data-community-add-conversation-empty]')).toBeNull();
+  });
+
+  test('la liste en échec : une ligne qui se relance', async () => {
+    const reads: HttpRequest[] = [];
+    await mountSheet({
+      answer: { ok: true, data: null },
+      listed: false,
+      read: async (request) => {
+        reads.push(request);
+        return { ok: false, status: 500, error: 'panne' };
+      },
+    });
+    await mounter.settle();
+    const retry = document.querySelector<HTMLElement>('[data-community-add-conversation-retry]');
+    expect(retry?.textContent).toContain('Réessayer');
+    const before = reads.length;
+    await mounter.click(retry);
+    expect(reads.length).toBeGreaterThan(before);
+  });
+
+  test('une recherche qui ne trouve rien dans la page chargée va chercher les suivantes', async () => {
+    const { sent } = await mountSheet({ answer: { ok: true, data: null }, more: true });
+    mounter.type(document, 'input[type="search"]', 'zeta');
+    await mounter.settle();
+    expect(sent.some((request) => request.method === 'GET' && request.path.includes('before=cursor-2'))).toBe(true);
   });
 });

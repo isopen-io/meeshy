@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { ApiError } from '@/lib/api/client';
 import {
   COMMUNITIES_QUERY_PREFIX,
@@ -20,6 +21,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useParams, useSearch } from '@/lib/router';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import {
   BackLink,
@@ -65,7 +67,8 @@ import { href, navigate } from '@/routes/route-table';
  * **« Ajouter une conversation »** (#21932) ouvre, à l'administrateur et au
  * créateur, la feuille `community-add-conversation.tsx` — par sa tuile et par
  * l'état vide de l'onglet Conversations, comme `AddChannelSheet` d'iOS. Son
- * bilan se dit dans la même zone d'état que celui d'une invitation.
+ * bilan, comme celui d'une invitation, passe par la pastille du kit
+ * (`LiveAnnouncement`), à l'encre d'erreur quand l'ajout est refusé.
  *
  * **Deux onglets, Conversations et Publications** (#6379), comme le
  * `Picker(.segmented)` d'iOS. L'onglet Publications (`community-posts.tsx`) est
@@ -104,7 +107,12 @@ export default function CommunityScreen() {
   const [inviting, setInviting] = useState(false);
   const [addingConversation, setAddingConversation] = useState(false);
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
-  const [inviteStatus, setInviteStatus] = useState<string | null>(() => takeInviteStatus(communityId));
+  const [handedStatus] = useState<string | null>(() => takeInviteStatus(communityId));
+  const announcer = useLiveAnnouncer();
+  const { announce } = announcer;
+  useEffect(() => {
+    if (handedStatus !== null) announce(handedStatus);
+  }, [handedStatus, announce]);
   const [search] = useSearch();
   const throughLink = arrivesThroughLink(search);
   const enabled = apiDeps.source === 'fixtures' || signedIn;
@@ -212,11 +220,6 @@ export default function CommunityScreen() {
                 onAddConversation={addConversation}
                 canEditSettings={canEditSettingsOf(community, viewerId)}
               />
-              {inviteStatus === null ? null : (
-                <p role="status" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }} data-community-invite-status>
-                  {inviteStatus}
-                </p>
-              )}
               <CommunityMembershipAction
                 language={language}
                 action={membershipAction}
@@ -251,7 +254,7 @@ export default function CommunityScreen() {
             deps={actionDeps}
             language={language}
             onClose={() => setInviting(false)}
-            onDone={setInviteStatus}
+            onDone={(status) => announce(status)}
           />
         </Suspense>
       ) : null}
@@ -262,10 +265,11 @@ export default function CommunityScreen() {
             deps={actionDeps}
             language={language}
             onClose={() => setAddingConversation(false)}
-            onDone={setInviteStatus}
+            onDone={(status, tone) => announce(status, tone)}
           />
         </Suspense>
       ) : null}
+      <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="communityDetail" />
       <div className="absolute start-0 top-0 px-2 pt-safe">
         <div className="pt-2.5">
           <BackLink to="communities" label={translate(language, 'community.detail.back')} overMedia={community !== undefined} />

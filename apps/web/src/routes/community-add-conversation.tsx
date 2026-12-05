@@ -1,8 +1,9 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { GlyphSvg } from '@/components/glyph';
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
 import { Sheet } from '@/components/sheet';
 import type { CommunitySummary } from '@/lib/api/communities';
@@ -15,6 +16,8 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { initialsOf } from '@/lib/view/conversation';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
+import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 
 /**
  * **AJOUTER UNE CONVERSATION À LA COMMUNAUTÉ** (#21932) — miroir
@@ -35,6 +38,10 @@ const STATUS_KEY = {
   offline: 'community.membership.offline',
 } as const satisfies Readonly<Record<AddConversationOutcome['status'], CommunityMembershipCatalogKey>>;
 
+const TONE = { added: 'neutral', refused: 'error', error: 'error', offline: 'neutral' } as const satisfies Readonly<Record<AddConversationOutcome['status'], AnnouncementTone>>;
+
+const SKELETON_ROWS = [0, 1, 2] as const;
+
 const titleOf = (conversation: Conversation): string => conversation.title ?? conversation.identifier ?? conversation.id;
 
 export default function CommunityAddConversationSheet({
@@ -48,7 +55,7 @@ export default function CommunityAddConversationSheet({
   readonly deps: CommunityActionDeps;
   readonly language: InterfaceLanguage;
   readonly onClose: () => void;
-  readonly onDone: (status: string) => void;
+  readonly onDone: (status: string, tone: AnnouncementTone) => void;
 }) {
   const t = translateMembership;
   const online = useOnline();
@@ -60,10 +67,18 @@ export default function CommunityAddConversationSheet({
     return needle === '' ? addable : addable.filter((conversation) => titleOf(conversation).toLocaleLowerCase(language).includes(needle));
   }, [list.data, query, language]);
 
+  const canLoadMore = list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError;
+  const viewport = useRef<Element | null>(null);
+  const sentinel = useLoadMoreSentinel({ root: viewport, rootMargin: '0px 0px 240px 0px', enabled: canLoadMore, onReach: () => void list.fetchNextPage() });
+  const searching = query.trim() !== '';
+  useEffect(() => {
+    if (searching && offered.length === 0 && canLoadMore) void list.fetchNextPage();
+  }, [searching, offered.length, canLoadMore, list]);
+
   const add = (conversation: Conversation) => {
     if (!online) return;
     onClose();
-    void performAddConversationToCommunity({ community, conversation, deps }).then((outcome) => onDone(t(language, STATUS_KEY[outcome.status])));
+    void performAddConversationToCommunity({ community, conversation, deps }).then((outcome) => onDone(t(language, STATUS_KEY[outcome.status]), TONE[outcome.status]));
   };
 
   return (
@@ -106,7 +121,31 @@ export default function CommunityAddConversationSheet({
           </li>
         );
       })}
-      {offered.length === 0 && list.data !== undefined ? (
+      {list.data === undefined && !list.isError
+        ? SKELETON_ROWS.map((index) => (
+            <li key={index} aria-hidden="true" data-community-add-conversation-skeleton className="flex items-center gap-3 px-4 py-2" style={{ minHeight: ROW_MIN_HEIGHT }}>
+              <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+              <span className="min-w-0 flex-1">
+                <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+              </span>
+            </li>
+          ))
+        : null}
+      {list.data === undefined && list.isError ? (
+        <li role="alert" className="grid justify-items-center gap-2 px-4 py-6 text-center">
+          <button
+            type="button"
+            onClick={() => void list.refetch()}
+            data-community-add-conversation-retry
+            className={`${PRESS_FEEDBACK} rounded-chip px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+            style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+          >
+            {t(language, 'community.members.retry')}
+          </button>
+        </li>
+      ) : null}
+      {list.hasNextPage ? <li ref={sentinel.observe} aria-hidden="true" style={{ height: 1 }} /> : null}
+      {offered.length === 0 && list.data !== undefined && !list.hasNextPage ? (
         <li className="px-4 py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }} data-community-add-conversation-empty>
           {t(language, 'community.conversations.add.empty')}
         </li>

@@ -68,6 +68,9 @@ const MARKERS = {
   /* Les membres d'une communauté (#21932) — une demande acceptée ou retirée,
      le bilan d'une invitation partie de l'en-tête. */
   communityMembers: { 'data-community-members-announce': '' },
+  /* Le détail d'une communauté (#21932) — le bilan d'une invitation ou d'un
+     ajout de conversation, à l'encre d'erreur quand il est refusé. */
+  communityDetail: { 'data-community-detail-announce': '' },
   /* Le fil et ses écrans frères (détail, réels, hashtag, enregistrements) —
      l'issue d'un geste posé sur une publication. */
   feed: { 'data-feed-announce': '' },

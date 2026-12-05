@@ -470,8 +470,10 @@ try {
       check((await textOf(page, '[data-community-invite-submit]')) === 'Inviter 1 personne', `${label} : le choix se dit sur le bouton`);
       await capture(page, `communaute-inviter-${slug}`);
       await page.click('[data-community-invite-submit]');
-      await page.waitForSelector('[data-community-invite-status]');
-      check((await textOf(page, '[data-community-invite-status]')) === '1 personne a rejoint la communauté.', `${label} : l'invitation se dit, la feuille se ferme`);
+      const invitedSaid = await page
+        .waitForFunction(() => document.querySelector('[data-community-detail-announce]')?.textContent === '1 personne a rejoint la communauté.', null, { timeout: 5000 })
+        .then(() => true, () => false);
+      check(invitedSaid, `${label} : l'invitation se dit dans la pastille, la feuille se ferme`);
       check((await page.$('[data-community-invite]')) === null, `${label} : la feuille est fermée après l'envoi`);
       // AJOUTER UNE CONVERSATION (#21932) : le créateur l'ouvre par sa tuile, la feuille liste les
       // conversations qu'il administre, s'atteint à 44 px, tient AA, et le bilan se dit au détail.
@@ -489,7 +491,7 @@ try {
       check(addInk !== null && addInk >= WCAG_AA, `${label} : chaque conversation proposée tient AA — ${addInk}`);
       await capture(page, `communaute-ajouter-conversation-${slug}`);
       await page.click('[data-community-add-conversation-candidate]');
-      await page.waitForFunction(() => document.querySelector('[data-community-invite-status]')?.textContent === 'Conversation ajoutée.');
+      await page.waitForFunction(() => document.querySelector('[data-community-detail-announce]')?.textContent === 'Conversation ajoutée.');
       check((await page.$('[data-community-add-conversation]')) === null, `${label} : la feuille se ferme au geste, l'ajout se dit au détail`);
       // LES RÉGLAGES (#6377) : le créateur y entre depuis le détail, le formulaire est rempli
       // depuis le cache, « Enregistrer » n'agit qu'une fois quelque chose changé, le nouveau nom
@@ -642,10 +644,10 @@ try {
       await page.waitForSelector('[data-community-title]');
       check((await textOf(page, '[data-community-title]')) === 'Atelier web', `${label} : créée, l'écran devient son détail`);
       check(((await textOf(page, '[data-community-hero] [data-community-privacy]')) ?? '') === 'Publique', `${label} : publique, comme choisi`);
-      check(
-        (await textOf(page, '[data-community-invite-status]')) === '1 personne a rejoint la communauté.',
-        `${label} : le détail dit que la personne choisie à la création y est entrée`,
-      );
+      const handedSaid = await page
+        .waitForFunction(() => document.querySelector('[data-community-detail-announce]')?.textContent === '1 personne a rejoint la communauté.', null, { timeout: 5000 })
+        .then(() => true, () => false);
+      check(handedSaid, `${label} : le détail dit que la personne choisie à la création y est entrée`);
       await page.goBack();
       await page.waitForURL('**/communities');
       await page.waitForSelector('[data-community-card]');
