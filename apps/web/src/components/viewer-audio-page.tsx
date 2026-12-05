@@ -336,7 +336,7 @@ export default function ViewerAudioPage({
             }}
           >
             {presentation.track === 'progress' ? (
-              <MeeshyAudioCapsule media={audioElement} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={totalSeconds} height={12} />
+              <MeeshyAudioCapsule media={audioElement} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={totalSeconds} height={12} trackTint="var(--color-on-media)" />
             ) : presentation.track === 'spectrum' ? (
               <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying} restLevel={spectrumRestLevel({ samples: waves, fraction })} data={{ 'data-viewer-audio-spectrum': '' }} />
             ) : (
@@ -357,7 +357,7 @@ export default function ViewerAudioPage({
             )}
           </div>
           {presentation.track === 'progress' ? (
-            <AudioRemainingCounter media={audioElement} isPlaying={isPlaying} restingSeconds={totalSeconds} restingFraction={0} className="self-end font-semibold opacity-70" />
+            <AudioRemainingCounter media={audioElement} isPlaying={isPlaying} restingSeconds={totalSeconds} restingFraction={0} size="text-mini" className="self-end font-semibold opacity-70" />
           ) : (
             <span data-viewer-audio-duration className="self-end text-mini font-semibold tabular-nums opacity-70">
               {formatMediaTime(totalSeconds)}

@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -39,21 +40,44 @@ const render = async (node: React.ReactNode): Promise<HTMLDivElement> => {
 const clock = (currentTime: number, duration: number) => ({ currentTime, duration });
 
 describe('la capsule d’un son envoyé se remplit avec l’avancement (#21693)', () => {
+  const fill = (host: HTMLElement): HTMLElement | null => host.querySelector<HTMLElement>('[data-audio-capsule-fill]');
+
   test('au repos, elle montre ce qui a déjà été écouté', async () => {
     const host = await render(<MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.25} />);
-    expect(host.querySelector<HTMLElement>('[data-audio-capsule-fill]')?.style.transform).toBe('scaleX(0.25)');
+    expect(fill(host)?.style.transform).toBe('translateX(-75%)');
   });
 
   test('en pause après un déplacement à la moitié, elle est remplie à moitié', async () => {
     const host = await render(<MeeshyAudioCapsule media={clock(40, 80)} isPlaying={false} progress={0.5} restingFraction={0} />);
-    expect(host.querySelector<HTMLElement>('[data-audio-capsule-fill]')?.style.transform).toBe('scaleX(0.5)');
+    expect(fill(host)?.style.transform).toBe('translateX(-50%)');
   });
 
-  test('elle part du début de la ligne, donc de la droite en RTL', async () => {
-    const host = await render(<MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0} />);
-    const fill = host.querySelector<HTMLElement>('[data-audio-capsule-fill]');
-    expect(fill?.className).toContain('origin-left');
-    expect(fill?.className).toContain('rtl:origin-right');
+  test('le remplissage glisse sans s’étirer : sa tête reste ronde', async () => {
+    const host = await render(<MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.1} />);
+    expect(fill(host)?.style.transform).not.toContain('scale');
+    expect(fill(host)?.className).toContain('rounded-full');
+    expect(fill(host)?.className).not.toContain('origin-left');
+  });
+
+  test('en RTL, elle se remplit depuis la droite', async () => {
+    const host = await render(
+      <div dir="rtl">
+        <MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.25} />
+      </div>,
+    );
+    expect(fill(host)?.style.transform).toBe('translateX(75%)');
+  });
+
+  test('sa teinte suit celle que pose l’hôte, sinon l’accent de la conversation', async () => {
+    const host = await render(<MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.25} />);
+    const tint = fill(host)?.style.backgroundColor ?? '';
+    expect(tint.startsWith('var(--audio-capsule-tint')).toBe(true);
+    expect(tint).toContain('--accent');
+  });
+
+  test('une piste posée sur un média prend la teinte fournie à 35 %', () => {
+    const markup = renderToStaticMarkup(<MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0} trackTint="var(--color-on-media)" />);
+    expect(markup).toMatch(/data-audio-capsule=""[^>]*color-mix\(in srgb, var\(--color-on-media\) 35%/);
   });
 
   test('elle est décorative : le curseur de l’hôte porte la valeur', async () => {
@@ -83,6 +107,13 @@ describe('l’horodateur d’un son envoyé diminue', () => {
 
   test('un son déjà écouté en partie dit ce qu’il en reste, même avant de reprendre', async () => {
     expect(text(await render(<AudioRemainingCounter media={clock(0, 80)} isPlaying={false} restingSeconds={80} restingFraction={0.5} />))).toBe('−0:40');
+  });
+
+  test('sur un média, il prend la taille que l’hôte lui donne', async () => {
+    const host = await render(<AudioRemainingCounter media={clock(0, 83)} isPlaying={false} restingSeconds={83} restingFraction={0} size="text-mini" />);
+    const counter = host.querySelector('[data-audio-remaining]');
+    expect(counter?.className).toContain('text-mini');
+    expect(counter?.className).not.toContain('text-time');
   });
 
   test('sans élément, la durée posée sert d’horloge', async () => {

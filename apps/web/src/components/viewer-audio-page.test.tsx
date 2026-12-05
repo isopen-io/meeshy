@@ -227,6 +227,13 @@ describe('Le plein écran audio prend la forme du type de son (#21693)', () => {
     });
     expect(page()?.querySelector('[data-audio-remaining]')?.textContent).toBe('0:12');
   });
+
+  test('le temps restant a la taille de la durée des autres formes, au même endroit', async () => {
+    await openViewer([voice({ audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' })]);
+    const remaining = page()?.querySelector('[data-audio-remaining]');
+    expect(remaining?.className).toContain('text-mini');
+    expect(remaining?.className).not.toContain('text-time');
+  });
 });
 
 describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', () => {
