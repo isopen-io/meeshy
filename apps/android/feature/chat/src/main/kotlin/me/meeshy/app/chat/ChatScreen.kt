@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleEdge
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleHost
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -237,6 +239,12 @@ fun ChatScreen(
                 ) {
                     ChatHeaderHost(host, remember(viewModel) { viewModel.controllers.find<ChatServerSearch>() })
                 }
+                MeeshyStatusCapsuleHost(
+                    item = host.chrome.headerNotice,
+                    onDismiss = { id -> if (host.chrome.headerNotice?.id == id) host.chrome.headerNotice = null },
+                    modifier = Modifier.padding(top = headerHeight),
+                    edge = MeeshyStatusCapsuleEdge.Top,
+                )
                 // L'acte du Rêve qui avance (#17367) : sous la bande de l'en-tête, jamais sur la saisie.
                 ChatActAdvancePill(
                     advance = actAdvance.takeUnless { chromeHidden },

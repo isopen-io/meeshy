@@ -1,17 +1,11 @@
 package me.meeshy.app.chat
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +25,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,8 +64,13 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyUnreadBadge
-import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.profile.PeerMood
@@ -80,7 +78,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 /** Les mesures de l'en-tête iOS (1 pt = 1 dp) : `ConversationView+Header`, `ThemedBackButton`. */
 internal object ChatHeaderMetrics {
-    /** Cercle de verre des actions (MeeshyControlSize.small). */
+    /** Cercle de verre du talkie (MeeshyControlSize.small). */
     val ACTION_GLASS = 28.dp
     /** Cible tactile des actions (MeeshyControlSize.tapTarget). */
     val TAP_TARGET = 44.dp
@@ -94,7 +92,6 @@ internal object ChatHeaderMetrics {
     val BACK_DIVIDER_HEIGHT = 22.dp
     /** Ombre de l'avatar replié. */
     val AVATAR_SHADOW = 8.dp
-    const val PRESSED_SCALE = 0.9f
 }
 
 /**
@@ -135,7 +132,12 @@ internal fun ChatConversationHeaderBand(
                 .clearAndSetSemantics { },
         )
         // La grappe s'efface pendant le défilement et revient à l'arrêt (iOS `hiddenWhileScrolling`).
-        val actionsAlpha by animateFloatAsState(if (actionsHidden) 0f else 1f, label = "headerActions")
+        val reduce = LocalReduceMotion.current
+        val actionsAlpha by animateFloatAsState(
+            targetValue = if (actionsHidden) 0f else 1f,
+            animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce),
+            label = "headerActions",
+        )
         Row(
             modifier = Modifier
                 .graphicsLayer { alpha = actionsAlpha }
@@ -165,18 +167,16 @@ private fun Modifier.yieldingToTalkie(yields: Boolean): Modifier {
     val reduceMotion = LocalReduceMotion.current
     val alpha by animateFloatAsState(
         targetValue = if (yields) 0f else 1f,
-        animationSpec = if (reduceMotion) snap() else tween(TALKIE_YIELD_MS),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduceMotion),
         label = "talkieYield",
     )
     return graphicsLayer { this.alpha = alpha }.then(if (yields) Modifier.clearAndSetSemantics { } else Modifier)
 }
 
-private const val TALKIE_YIELD_MS = 180
-
 /**
  * Le retour iOS (`ThemedBackButton`) : chevron gras de 16 en dégradé [accent, indigo300] dans un
  * emplacement de 40, puis, s'il y a des non-lus ailleurs, un trait de 1×22 et la pastille rouge.
- * Le tout sur une capsule de verre au contour dégradé ; pressé, il se réduit à 0,9.
+ * Le tout sur la capsule de verre du kit, teintée de l'accent ; la pression est celle de Meeshy.
  */
 @Composable
 internal fun ChatHeaderBackButton(
@@ -186,12 +186,6 @@ internal fun ChatHeaderBackButton(
     compact: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) ChatHeaderMetrics.PRESSED_SCALE else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "backScale",
-    )
     val haptic = LocalHapticFeedback.current
     val description = if (unread > 0) {
         pluralStringResource(R.plurals.chat_header_back_unread, unread, unread)
@@ -227,7 +221,7 @@ internal fun ChatHeaderBackButton(
     }
     Box(
         modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .pressable()
             .defaultMinSize(minWidth = if (compact) 24.dp else ChatHeaderMetrics.BACK_SLOT, minHeight = ChatHeaderMetrics.BACK_SLOT)
             .clip(capsule)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
@@ -242,15 +236,10 @@ internal fun ChatHeaderBackButton(
         contentAlignment = Alignment.Center,
     ) {
         if (showsCapsule) {
-            MeeshyGlassSurface(
+            MeeshyGlass(
                 shape = capsule,
-                modifier = Modifier
-                    .shadow(6.dp, capsule, ambientColor = accentColor.copy(alpha = 0.3f), spotColor = accentColor.copy(alpha = 0.3f))
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(listOf(accentColor.copy(alpha = 0.5f), MeeshyPalette.Indigo300.copy(alpha = 0.5f))),
-                        shape = capsule,
-                    ),
+                tint = accentColor.copy(alpha = 0.3f),
+                interactionSource = interaction,
             ) { content() }
         } else {
             content()
@@ -258,10 +247,7 @@ internal fun ChatHeaderBackButton(
     }
 }
 
-/**
- * Une action de la grappe iOS : un glyphe de 12 en dégradé [accent, secondaire] dans un cercle
- * de verre de 28 teinté de l'accent, au centre d'une cible de 44.
- */
+/** Une action de la grappe iOS : le bouton de verre du kit, teinté de l'accent de la conversation. */
 @Composable
 internal fun ChatHeaderGlassAction(
     icon: ImageVector,
@@ -270,26 +256,14 @@ internal fun ChatHeaderGlassAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .size(ChatHeaderMetrics.TAP_TARGET)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics {
-                this.contentDescription = contentDescription
-                role = Role.Button
-                onClick { onClick(); true }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        ChatHeaderGlassDisc(tint = accentColor.copy(alpha = 0.4f)) {
-            GradientIcon(
-                icon = icon,
-                brush = Brush.linearGradient(listOf(accentColor, MeeshyPalette.Indigo500)),
-                modifier = Modifier.size(ChatHeaderMetrics.ACTION_GLYPH + 2.dp),
-            )
-        }
-    }
+    MeeshyGlassButton(
+        icon = icon,
+        label = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+        size = MeeshyGlassButtonSize.S36,
+        tint = accentColor,
+    )
 }
 
 /**
@@ -377,9 +351,10 @@ internal fun ChatHeaderAvatar(
     Box {
         Box(
             modifier = Modifier
+                .pressable()
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = false, radius = (context.size / 2f).dp),
+                    indication = null,
                     onClick = open,
                     onLongClick = if (door.hasLongPressMenu) {
                         {
@@ -459,8 +434,8 @@ internal fun GradientIcon(icon: ImageVector, brush: Brush, modifier: Modifier = 
 }
 
 /**
- * La bande DÉPLIÉE de l'en-tête iOS (`ConversationExpandedHeaderBand`) : un bloc de verre de
- * rayon 22 au contour dégradé, avec le retour compact, le NOM de la conversation (13, gras
+ * La bande DÉPLIÉE de l'en-tête iOS (`ConversationExpandedHeaderBand`) : un bloc de verre du kit de
+ * rayon 22 teinté de l'accent, avec le retour compact, le NOM de la conversation (13, gras
  * arrondi, deux lignes), la rangée des puces (chiffrement, frappe ou effectif) et l'avatar
  * identité à droite. Aucune action : appel et recherche n'existent que replié (arbitrage iOS
  * du 2026-08-18). Toucher le nom ouvre la fiche Conversation ; la zone libre replie.
@@ -479,17 +454,12 @@ internal fun ChatConversationExpandedBand(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(22.dp)
-    MeeshyGlassSurface(
+    MeeshyGlass(
         shape = shape,
+        tint = accentColor.copy(alpha = 0.15f),
         modifier = modifier
             .fillMaxWidth()
             .padding(top = MeeshySpacing.sm, start = MeeshySpacing.sm, end = MeeshySpacing.sm)
-            .shadow(8.dp, shape, clip = false, ambientColor = accentColor.copy(alpha = 0.15f), spotColor = accentColor.copy(alpha = 0.15f))
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(listOf(accentColor.copy(alpha = 0.4f), MeeshyPalette.Indigo300.copy(alpha = 0.15f))),
-                shape = shape,
-            )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle),
     ) {
         Row(
@@ -510,12 +480,14 @@ internal fun ChatConversationExpandedBand(
                     color = if (MeeshyTheme.isDark) Color.White else MeeshyPalette.Indigo950,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onTitleTap,
-                    ),
+                    modifier = Modifier
+                        .pressable()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onTitleTap,
+                        ),
                 )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),

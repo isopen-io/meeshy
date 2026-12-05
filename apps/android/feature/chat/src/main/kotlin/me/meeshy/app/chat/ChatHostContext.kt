@@ -105,6 +105,8 @@ internal class ChatChromeState(val listGate: ChatListUpdateGate? = null) {
     var isHeaderExpanded by mutableStateOf(false)
     /** Le geste en cours : clavier d'abord, puis repli du chrome (en-tête, barre de saisie). */
     val threadScroll = ThreadChromeScroll()
+    /** Ce qu'un contrôle de l'en-tête a à dire (le Bring) : posé dans la capsule de statut juste sous la bande. */
+    var headerNotice by mutableStateOf<me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem?>(null)
 }
 
 /**
