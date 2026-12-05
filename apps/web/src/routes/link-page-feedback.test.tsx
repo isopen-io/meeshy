@@ -9,7 +9,7 @@ import { loadRevokeSessionsCatalog } from '@/lib/i18n-revoke-sessions-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { entranceAnimationOf, pressEffectOf } from '@/test-support/style-effects';
+import { entranceAnimationOf, pressEffectOf, transitionedPropertiesOf } from '@/test-support/style-effects';
 
 import { AccountDeletionPage } from './account-deletion';
 import { LinkPage } from './link-page-parts';
@@ -61,6 +61,7 @@ describe('le bouton d’une page de lien montre qu’il travaille, puis le résu
 
     const button = actionButton(host);
     expect(pressEffectOf(button)).toBe('scale');
+    expect(transitionedPropertiesOf(button)).toEqual(['scale', 'opacity']);
     await click(button);
     expect(actionButton(host)?.getAttribute('aria-busy')).toBe('true');
     expect(actionButton(host)?.querySelector('[data-kit-progress-ring]')?.getAttribute('aria-hidden')).toBe('true');

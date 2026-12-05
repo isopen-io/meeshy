@@ -140,6 +140,12 @@ describe('le compte, et la suppression du compte en pied (#18593)', () => {
     expect(host.textContent).not.toContain('Indisponible sur cet environnement');
   });
 
+  test('la suppression se distingue d’une rangée : un trait rouge, sans fond de carte (iso iOS)', () => {
+    const link = dom(<DeleteAccountButton language="fr" />).querySelector<HTMLElement>('[data-settings-account-deletion]');
+    expect(link?.style.backgroundColor).toBe('transparent');
+    expect(link?.getAttribute('style') ?? '').toMatch(/border:\s*1px solid color-mix\(in srgb, var\(--color-danger\)/);
+  });
+
   /* Le legacy est décommissionné (#6702) : la sécurité a été MASQUÉE jusqu'à
      son portage (loi 4) ; elle revient au volet des sessions (#6720). */
   test('la sécurité revient (#6720) : elle ouvre le volet des sessions des réglages, jamais une adresse legacy', () => {

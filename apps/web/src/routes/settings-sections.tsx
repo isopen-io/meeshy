@@ -140,7 +140,13 @@ export function DeleteAccountButton({ language }: { readonly language: Interface
       data-settings-account-deletion
       onClick={() => impact('rigid')}
       className="btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
-      style={{ minHeight: 52, color: 'var(--color-danger)', outlineColor: 'var(--color-danger)', ...SECTION_CARD_STYLE }}
+      style={{
+        minHeight: 52,
+        color: 'var(--color-danger)',
+        outlineColor: 'var(--color-danger)',
+        backgroundColor: 'transparent',
+        border: '1px solid color-mix(in srgb, var(--color-danger) 30%, transparent)',
+      }}
     >
       <span aria-hidden="true">
         <IconOf icon={{ set: 'ecran', name: 'userMinus' }} size={18} />

@@ -83,3 +83,22 @@ export function entranceAnimationOf(element: Element | null | undefined): string
     .filter((name) => keyframes.has(name));
   return played[0] ?? null;
 }
+
+const utilityBodies = (): ReadonlyMap<string, string> =>
+  new Map(
+    blocks()
+      .filter((block) => block.prelude.startsWith('@utility '))
+      .map((block) => [block.prelude.slice('@utility '.length).trim(), block.body] as const),
+  );
+
+export function transitionedPropertiesOf(element: Element | null | undefined): readonly string[] {
+  if (element === null || element === undefined) return [];
+  const utilities = utilityBodies();
+  const declared = [...element.classList].flatMap((token) => {
+    const body = utilities.get(token);
+    if (body === undefined) return [];
+    const transition = /(?:^|;|\s)transition:\s*([^;]+);/.exec(body)?.[1] ?? '';
+    return transition.split(',').map((part) => part.trim().split(/\s+/)[0] ?? '').filter((name) => name !== '');
+  });
+  return [...new Set(declared)];
+}

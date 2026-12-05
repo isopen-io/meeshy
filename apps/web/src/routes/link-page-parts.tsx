@@ -129,7 +129,7 @@ export function LinkAlert({ children }: { readonly children: ReactNode }) {
 }
 
 const ACTION_CLASS =
-  'btn-press grid w-full place-items-center rounded-field px-6 text-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2';
+  'btn-press-fade grid w-full place-items-center rounded-field px-6 text-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2';
 
 const ACTION_HEIGHT = 52;
 
