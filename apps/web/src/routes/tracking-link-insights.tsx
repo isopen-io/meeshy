@@ -72,12 +72,14 @@ export function TrackingClicksChart({
   clicks,
   lastClickedAt,
   isLoading,
+  isError = false,
   now,
 }: {
   readonly language: InterfaceLanguage;
   readonly clicks: readonly { readonly clickedAt: string }[];
   readonly lastClickedAt: string | null;
   readonly isLoading: boolean;
+  readonly isError?: boolean;
   readonly now: Date;
 }) {
   const [period, setPeriod] = useState<ClickPeriod>('week');
@@ -94,29 +96,33 @@ export function TrackingClicksChart({
   return (
     <section data-tracking-chart="" aria-label={title} className="grid gap-3">
       <MeeshySectionHeader title={title} level={2} />
-      <MeeshySegmented
-        label={translateLinkFamilies(language, 'linkFamilies.tracking.period.label')}
-        value={period}
-        onChange={setPeriod}
-        tone="theme"
-        options={PERIODS.map((id) => ({
-          id,
-          title: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}`),
-          label: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}.spoken`),
-          marker: { name: 'data-tracking-period', value: id },
-        }))}
-      />
-      <MeeshyChart
-        kind="bars"
-        points={total === 0 ? [] : points}
-        summary={translateLinkFamilies(language, 'linkFamilies.tracking.chart.summary', { count: format.format(total) })}
-        tint={TRACKING_TINT}
-        size="regular"
-        markers={[{ kind: 'peak' }]}
-        axisLabels={axisLabelsOf(language, days)}
-        isLoading={isLoading}
-        emptyText={translateLinkFamilies(language, 'linkFamilies.tracking.chart.empty')}
-      />
+      {isError ? null : (
+        <>
+          <MeeshySegmented
+            label={translateLinkFamilies(language, 'linkFamilies.tracking.period.label')}
+            value={period}
+            onChange={setPeriod}
+            tone="theme"
+            options={PERIODS.map((id) => ({
+              id,
+              title: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}`),
+              label: translateLinkFamilies(language, `linkFamilies.tracking.period.${id}.spoken`),
+              marker: { name: 'data-tracking-period', value: id },
+            }))}
+          />
+          <MeeshyChart
+            kind="bars"
+            points={total === 0 ? [] : points}
+            summary={translateLinkFamilies(language, 'linkFamilies.tracking.chart.summary', { count: format.format(total) })}
+            tint={TRACKING_TINT}
+            size="regular"
+            markers={[{ kind: 'peak' }]}
+            axisLabels={axisLabelsOf(language, days)}
+            isLoading={isLoading}
+            emptyText={translateLinkFamilies(language, 'linkFamilies.tracking.chart.empty')}
+          />
+        </>
+      )}
       <p data-tracking-last-click="" className="ps-1 text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
         {lastClickedAt === null
           ? translateLinkFamilies(language, 'linkFamilies.tracking.noClick')

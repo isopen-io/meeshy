@@ -280,6 +280,13 @@ describe('la fiche d’un lien de suivi, Statistiques', () => {
     const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt={null} isLoading={false} now={new Date()} />);
     expect(html).toContain('Aucun clic sur la période');
   });
+
+  test('des clics qui n’ont pas pu se lire ne se disent pas « aucun clic » : la courbe se tait, le dernier clic reste dit', () => {
+    const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt="2026-10-10T08:00:00.000Z" isLoading={false} isError now={new Date()} />);
+    expect(html).not.toContain('Aucun clic sur la période');
+    expect(html).not.toContain('data-tracking-period');
+    expect(html).toContain('data-tracking-last-click');
+  });
 });
 
 describe('une section de mesures dans ses trois temps', () => {

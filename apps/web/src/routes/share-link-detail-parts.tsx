@@ -312,7 +312,6 @@ export function LinkStatTiles({ language, stats }: { readonly language: Interfac
   );
 }
 
-/** Langues des arrivants — la même barre que la page d'accueil (`LanguageShareBar`). Absente tant qu'il n'y a aucune arrivée : la rubrique « Arrivés récemment » dit le vide, une seule fois. */
 /** Miroir de « Arrivées par pays » d'iOS : une barre par pays, du plus fourni au moins fourni. */
 export function ArrivalCountries({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: ShareLinkStats }) {
   if (stats.arrivalsByCountry.length === 0) return null;
@@ -354,6 +353,7 @@ export function ArrivalCountries({ language, stats }: { readonly language: Inter
   );
 }
 
+/** Langues des arrivants — la même barre que la page d'accueil (`LanguageShareBar`). Absente tant qu'il n'y a aucune arrivée : la rubrique « Arrivés récemment » dit le vide, une seule fois. */
 export function ArrivalLanguages({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: ShareLinkStats }) {
   const shares = languageSharesOf(stats.arrivalsByLanguage);
   if (shares.length === 0) return null;

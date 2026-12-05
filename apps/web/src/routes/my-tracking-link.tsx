@@ -269,7 +269,7 @@ export default function MyTrackingLinkScreen() {
               />
               <LinkActiveRow language={language} isActive={link.isActive} tint={TRACKING_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.tracking.inactiveHint')} disabled={!online} onToggle={() => toggle(link)} />
               <TrackingFigures language={language} link={link} stats={served} isLoading={stats.isPending} />
-              <TrackingClicksChart language={language} clicks={clicks.data ?? []} lastClickedAt={link.lastClickedAt} isLoading={clicks.isPending && clicks.data === undefined} now={now} />
+              <TrackingClicksChart language={language} clicks={clicks.data ?? []} lastClickedAt={link.lastClickedAt} isLoading={clicks.isPending && clicks.data === undefined} isError={clicks.isError && clicks.data === undefined} now={now} />
               <LinksSectionStates
                 language={language}
                 name="breakdowns"
