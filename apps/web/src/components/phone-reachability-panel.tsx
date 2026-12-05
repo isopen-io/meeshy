@@ -60,7 +60,7 @@ function useRelationLevel(userId: string, deps: PhoneReachabilityDeps, client: Q
 
 function usePersonSettings(userId: string, deps: PhoneReachabilityDeps, client: QueryClient, enabled: boolean) {
   const queryKey = phoneReachabilityPersonSettingsQueryKey(userId);
-  useRelationSettingsLive({ client, watched: { userId, scope: 'phone-reachability', queryKey }, enabled });
+  useRelationSettingsLive({ client, watched: { userId, scope: 'phone-reachability' }, enabled });
   const query = useQuery({ queryKey, enabled, queryFn: async ({ signal }) => unwrap(await loadPhoneReachabilityPersonSettings(deps, userId, signal)) }, client);
   const [problem, setProblem] = useState<SettingsProblemKey | null>(null);
   const save = async (shared: boolean): Promise<void> => {

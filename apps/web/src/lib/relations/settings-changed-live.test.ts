@@ -7,8 +7,8 @@ import { applyRelationSettingsChanged, relationSettingsChangeOf } from './settin
 const ALICE = '6650a1b2c3d4e5f6a7b8c9d0';
 const BOB = '6650a1b2c3d4e5f6a7b8c9d1';
 
-const watched = (scope: 'person' | 'battery' | 'phone-reachability', userId = ALICE) =>
-  ({ userId, scope, queryKey: ['relations', scope, userId] as const });
+const watched = (scope: 'person' | 'battery' | 'phone-reachability', userId = ALICE) => ({ userId, scope });
+const FAMILIES = ['settings', 'battery-settings', 'phone-reachability-settings'] as const;
 
 describe('relation:settings-changed (#19397) — décodage', () => {
   test('lit l\'autre et la famille à relire', () => {
@@ -26,9 +26,9 @@ describe('relation:settings-changed (#19397) — décodage', () => {
 describe('relation:settings-changed (#19397) — la fiche ouverte se relit', () => {
   const seeded = (): QueryClient => {
     const client = new QueryClient();
-    for (const scope of ['person', 'battery', 'phone-reachability'] as const) {
-      client.setQueryData(['relations', scope, ALICE], { stale: false });
-      client.setQueryData(['relations', scope, BOB], { stale: false });
+    for (const family of FAMILIES) {
+      client.setQueryData(['relations', family, ALICE], { stale: false });
+      client.setQueryData(['relations', family, BOB], { stale: false });
     }
     return client;
   };
@@ -40,7 +40,7 @@ describe('relation:settings-changed (#19397) — la fiche ouverte se relit', () 
     const applied = applyRelationSettingsChanged(client, watched('battery'), { userId: ALICE, scope: 'battery', at: 'x' });
 
     expect(applied).toBe(true);
-    expect(invalidated(client)).toEqual([['relations', 'battery', ALICE]]);
+    expect(invalidated(client)).toEqual([['relations', 'battery-settings', ALICE]]);
   });
 
   test('une autre personne ou une autre famille ne relit rien', () => {
@@ -56,5 +56,18 @@ describe('relation:settings-changed (#19397) — la fiche ouverte se relit', () 
     const client = seeded();
     expect(applyRelationSettingsChanged(client, watched('person'), { scope: 'person' })).toBe(false);
     expect(invalidated(client)).toEqual([]);
+  });
+});
+
+describe('relation:settings-changed (#19397) — chaque famille vise SA requête', () => {
+  test('person, batterie et injoignabilité invalident chacune leur clé, rien d\'autre', () => {
+    const expected = { person: 'settings', battery: 'battery-settings', 'phone-reachability': 'phone-reachability-settings' } as const;
+    for (const scope of ['person', 'battery', 'phone-reachability'] as const) {
+      const client = new QueryClient();
+      for (const family of FAMILIES) client.setQueryData(['relations', family, ALICE], {});
+      applyRelationSettingsChanged(client, watched(scope), { userId: ALICE, scope, at: 'x' });
+      const hit = client.getQueryCache().getAll().filter((query) => query.state.isInvalidated).map((query) => query.queryKey);
+      expect(hit).toEqual([['relations', expected[scope], ALICE]]);
+    }
   });
 });

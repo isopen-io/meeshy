@@ -94,7 +94,7 @@ function useRelationLevel(userId: string, deps: BatteryDeps, client: QueryClient
 
 function usePersonSettings(userId: string, deps: BatteryDeps, client: QueryClient, enabled: boolean) {
   const queryKey = batteryPersonSettingsQueryKey(userId);
-  useRelationSettingsLive({ client, watched: { userId, scope: 'battery', queryKey }, enabled });
+  useRelationSettingsLive({ client, watched: { userId, scope: 'battery' }, enabled });
   const query = useQuery(
     { queryKey, enabled, queryFn: async ({ signal }) => unwrap(await loadBatteryPersonSettings(deps, userId, signal)) },
     client,

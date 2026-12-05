@@ -115,7 +115,7 @@ export function CircleReceptionBlockSwitch({
   const spec = SPECS[block];
   const opens = reaches(level, spec.minLevel);
   const key = personSettingsQueryKey(userId);
-  useRelationSettingsLive({ client: appQueryClient, watched: { userId, scope: 'person', queryKey: key }, enabled: opens });
+  useRelationSettingsLive({ client: appQueryClient, watched: { userId, scope: 'person' }, enabled: opens });
   const settings = useQuery(
     {
       queryKey: key,
