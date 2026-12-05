@@ -601,36 +601,6 @@ button.focus-stamp::after {
   opacity: 1;
 }
 
-.thread-notice-pill {
-  animation: thread-notice-in var(--motion-rise-duration) var(--motion-rise) both;
-}
-
-@keyframes thread-notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes thread-notice-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .thread-notice-pill {
-    animation-name: thread-notice-fade;
-  }
-}
-
 [data-reaction-new] {
   animation: reaction-land var(--motion-morph-duration) var(--motion-morph) backwards;
 }

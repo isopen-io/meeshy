@@ -1,3 +1,5 @@
+import '@/styles/thread-notice.css';
+
 import { Avatar } from './avatar';
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { GLYPHS } from './glyphs';
@@ -245,28 +247,36 @@ export function OlderLoadIndicator({
         /* `role="status"` avec un TEXTE visuellement masqué : une région
            live annonce son CONTENU qui change, jamais son nom calculé
            (revue-correction #6195, motif `LensPaginationFooter`). */
-        <span
+        <MeeshyGlass
+          as="span"
+          tone="theme"
+          density="dense"
+          tint="card"
           role="status"
-          className="glass-prominent glass-card rounded-chip inline-flex items-center px-3 py-1.5"
+          className="thread-older-pill rounded-chip inline-flex items-center px-3 py-1.5"
           style={{ color: 'var(--color-ios-ink-2)', border: '0.5px solid var(--color-edge)' }}
         >
           <TypingDots color="currentColor" />
           <span className="sr-only">{translate(currentInterfaceLanguage(), 'thread.older.loading')}</span>
-        </span>
+        </MeeshyGlass>
       ) : (
         /* UN REFUS OFFRE SON REJEU — un échec silencieux laisserait le haut
            du fil muet et l'historique inatteignable sans que rien ne le dise
            (loi 4 : un contrôle existe s'il a un effet). Cible de 44 px,
            comme le « Réessayer » de la Lentille. */
-        <button
+        <MeeshyGlass
+          as="button"
           type="button"
+          interactive
+          tone="theme"
+          tint="card"
           onClick={onRetry}
-          className="glass-prominent glass-card rounded-chip inline-flex items-center gap-2 px-3 text-mini font-semibold"
+          className="thread-older-pill rounded-chip inline-flex items-center gap-2 px-3 text-mini font-semibold"
           style={{ color: 'var(--color-ios-ink)', border: '0.5px solid var(--color-edge)', minHeight: 44 }}
         >
           {translate(currentInterfaceLanguage(), 'thread.older.failed')} <span aria-hidden>·</span>{' '}
           {translate(currentInterfaceLanguage(), 'common.retry')}
-        </button>
+        </MeeshyGlass>
       )}
     </div>
   );
