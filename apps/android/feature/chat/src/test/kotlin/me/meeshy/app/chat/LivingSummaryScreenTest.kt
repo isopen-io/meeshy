@@ -15,6 +15,7 @@ import me.meeshy.sdk.model.reading.summary.FaceRampEntry
 import me.meeshy.sdk.model.reading.summary.SummaryProtectionBadge
 import me.meeshy.sdk.model.reading.summary.SummaryProtectionEntry
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +35,7 @@ class LivingSummaryScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val Accent = MeeshyPalette.Blue500
     private val noMenu = SummaryEntryMenu(offered = { emptyList() }, run = { _, _ -> })
 
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
@@ -67,26 +69,26 @@ class LivingSummaryScreenTest {
 
     @Test
     fun `the header states the real counts`() {
-        show { SummaryHeader(digest(complete = true)) }
+        show { SummaryHeader(digest(complete = true), Accent) }
         compose.onNodeWithText("312 messages · 9 people").assertIsDisplayed()
     }
 
     @Test
     fun `a partial window says it is partial`() {
-        show { SummaryHeader(digest(complete = false)) }
+        show { SummaryHeader(digest(complete = false), Accent) }
         compose.onNodeWithText("Based on the last 312 messages").assertIsDisplayed()
     }
 
     @Test
     fun `a complete window does not claim to be partial`() {
-        show { SummaryHeader(digest(complete = true)) }
+        show { SummaryHeader(digest(complete = true), Accent) }
         compose.onNodeWithText("Based on the last 312 messages").assertDoesNotExist()
     }
 
     @Test
     fun `a face reads who waits and how many messages, and a tap hands the entry back`() {
         var tapped: FaceRampEntry? = null
-        show { FaceRampSection(listOf(face("Bob", 3)), noMenu) { tapped = it } }
+        show { FaceRampSection(listOf(face("Bob", 3)), noMenu, Accent) { tapped = it } }
 
         compose.onNodeWithContentDescription("Bob, 3 messages are waiting for you").performClick()
 
@@ -109,7 +111,7 @@ class LivingSummaryScreenTest {
 
     @Test
     fun `the agent panel carries its title and its text`() {
-        show { AgentPanel("Le groupe prépare le week-end.") }
+        show { AgentPanel("Le groupe prépare le week-end.", Accent) }
         compose.onNodeWithText("Agent overview").assertIsDisplayed()
         compose.onNodeWithText("Le groupe prépare le week-end.").assertIsDisplayed()
     }
@@ -117,7 +119,7 @@ class LivingSummaryScreenTest {
     @Test
     fun `a face with no evidence offers no menu action`() {
         val noEvidence = face("Dana", 1).copy(evidenceMessageIds = emptyList())
-        show { FaceRampSection(listOf(noEvidence), noMenu) {} }
+        show { FaceRampSection(listOf(noEvidence), noMenu, Accent) {} }
         val actions = compose.onNodeWithContentDescription("Dana, 1 messages are waiting for you")
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertThat(actions).isEmpty()
