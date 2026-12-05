@@ -67,8 +67,11 @@ const sourcesOfTree = () =>
  * s'enfoncent à l'appui (`btn-press` sur la bascule, les boutons de session, de lien et de reprise) : 823 sur l'arbre
  * fusionné avec dev (9d9009a7e4). Au #21806, les gestes du profil s'enfoncent par la recette du dépôt et ses boutons
  * d'état et ses appels passent au kit : 808 sur l'arbre fusionné avec dev (f644342014).
+ * Au #21844, la rangée de la Voix répond à l'appui — la seule que le cliquet
+ * accusait, trouvée en comparant le compte PAR FICHIER entre le commit du
+ * plafond et `dev` : 807 sur l'arbre fusionné avec dev (f644342014).
  */
-const PLAFOND = { mute: 808, durations: 16 } as const;
+const PLAFOND = { mute: 807, durations: 16 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
