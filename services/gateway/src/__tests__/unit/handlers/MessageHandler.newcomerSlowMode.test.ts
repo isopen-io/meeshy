@@ -23,21 +23,13 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 const mockCheckLimit: any = jest.fn(async () => true);
 const mockGetRateLimitInfo: any = jest.fn(() => ({ resetIn: 5000 }));
 
-// `requireActual` pour les CONSTANTES (§ « un double PARTIEL d'un module perd
-// en silence tout ce que le module GAGNE ») : ce double énumérait UN budget sur
-// trente-cinq, et `MESSAGE_SEND_REPLAY` (#21945) y serait arrivé `undefined`.
-// `spend` est dérivé de `mockCheckLimit` / `mockGetRateLimitInfo`, que les
-// témoins de cette suite pilotent déjà.
+// `requireActual` : énumérer les budgets à la main laisse tout budget NEUF à `undefined` (#21945).
 jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  ...jest.requireActual('../../../utils/socket-rate-limiter.js'),
+  ...(jest.requireActual('../../../utils/socket-rate-limiter.js') as Record<string, unknown>),
   getSocketRateLimiter: () => ({
     checkLimit: (...a: any[]) => mockCheckLimit(...a),
     getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-    spend: async (...a: any[]) => {
-      const allowed = await mockCheckLimit(...a);
-      const info = mockGetRateLimitInfo(...a) ?? {};
-      return { allowed: Boolean(allowed), window: info.resetTime ?? 1, resetInMs: info.resetIn ?? 0 };
-    },
+    spend: async (...a: any[]) => { const i = mockGetRateLimitInfo(...a) ?? {}; return { allowed: Boolean(await mockCheckLimit(...a)), window: i.resetTime ?? 1, resetInMs: i.resetIn ?? 0 }; },
     giveBack: async () => undefined,
   }),
 }));
