@@ -504,7 +504,7 @@ export default function ReelsScreen() {
           />
         ))}
       </div>
-      <CommentsSheetPortal host={comments} />
+      <CommentsSheetPortal host={comments} commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
     </>
   );
 

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CommentThread } from '@/components/comment-thread';
 import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { translateFeedCard } from '@/lib/i18n-feed-card';
+import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import { useFlip } from '@/lib/use-flip';
 import { COMMENTS_ZONE_MOTION, commentsZoneOf, commentsZoneStageOf, type CommentsComposerPresence, type CommentsZone, type CommentsZoneStage } from '@/lib/view/comments-zone';
@@ -74,6 +75,7 @@ export type PublicationCommentsSheetProps = {
   readonly risesWithComposer?: boolean;
   /** La story que le lecteur joue (#13922) — « Imager » compose la carte de ses commentaires autour d'elle. */
   readonly story?: StoryPlaybackStory;
+  readonly commentCount?: number;
 };
 
 /** LE CLAVIER ET LE COMPOSEUR FONT LA ZONE (#9894) — `null` hors lecteur de stories. */
@@ -85,7 +87,12 @@ function useRisingZone(rises: boolean): { readonly stage: CommentsZoneStage; rea
   return { stage, zone: commentsZoneOf({ stage, keyboardInset: keyboard.inset }), onComposerChange: setComposer };
 }
 
-export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesWithComposer = false, story }: PublicationCommentsSheetProps) {
+function commentsSheetTitle(language: InterfaceLanguage, count: number | undefined): string {
+  if (count === undefined || !Number.isFinite(count) || count <= 0) return translate(language, 'comments.title');
+  return translateFeedCard(language, count === 1 ? 'feed.post.comments.count.one' : 'feed.post.comments.count.other', { count: String(count) });
+}
+
+export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesWithComposer = false, story, commentCount }: PublicationCommentsSheetProps) {
   const language = currentInterfaceLanguage();
   const panneau = useRef<HTMLDivElement | null>(null);
   /* ÉCRIRE (#8643, jumelle de #8642) — lecteur des Réels : la liste se
@@ -209,10 +216,7 @@ export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesW
         zIndex: 3,
       }}
     >
-      <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1">
-        <h2 className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-          {translate(language, 'comments.title')}
-        </h2>
+      <div className="grid shrink-0 grid-cols-[44px_1fr_44px] items-center px-3 pt-2 pb-1">
         <button
           type="button"
           data-story-comments-close
@@ -223,6 +227,10 @@ export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesW
         >
           <Glyph name="x" size={16} />
         </button>
+        <h2 className="truncate text-center text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+          {commentsSheetTitle(language, commentCount)}
+        </h2>
+        <span aria-hidden="true" className="size-11"></span>
       </div>
       <CommentThread
         postId={postId}

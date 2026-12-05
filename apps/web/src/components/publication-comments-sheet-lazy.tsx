@@ -36,8 +36,10 @@ export function CommentsSheetPortal({
   host,
   risesWithComposer = false,
   story,
+  commentCount,
 }: {
   readonly host: CommentsSheetHost;
+  readonly commentCount?: number | undefined;
   readonly risesWithComposer?: boolean;
   /** La story que le lecteur joue (#13922) — remise au fil seulement si c'est la sienne. */
   readonly story?: StoryPlaybackStory;
@@ -50,6 +52,7 @@ export function CommentsSheetPortal({
         onWritingBar={host.reportWriting}
         risesWithComposer={risesWithComposer}
         {...(story !== undefined && story.id === host.postId ? { story } : {})}
+        {...(commentCount === undefined ? {} : { commentCount })}
       />
     </Suspense>
   ) : null;
