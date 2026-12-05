@@ -50,10 +50,15 @@ struct AudioPercentRowReserveTests {
         #expect(recipe.rowBottomReserve(lines: 1, clearance: 5) == recipe.percentDepth(lines: 1) - 5)
     }
 
-    @Test("une carte (12 + 8 pt de marge) ne réserve rien sous le pourcentage")
-    func test_cardRow_reservesNothing() {
+    @Test("une carte suivie d'une transcription (12 + 6 pt) ne s'allonge que de quelques points")
+    func test_cardRow_reservesAFewPointsAtMost() {
         let recipe = AudioProgressRingRecipe.resolve(discDiameter: 40)
-        #expect(recipe.rowBottomReserve(lines: 1, clearance: 20) == 0)
+        #expect(recipe.rowBottomReserve(lines: 1, clearance: 18) < 6)
+    }
+
+    @Test("une ligne sous l'anneau compte ses glyphes contourés : une fois et demie la police")
+    func test_lineHeight_coversOutlinedGlyphs() {
+        #expect(AudioProgressRingRecipe.underRingLineHeight >= Double(AudioProgressRingRecipe.percentFontSize) * 1.5)
     }
 }
 

@@ -139,8 +139,10 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         percentTop - discDiameter / 2
     }
 
-    /// La hauteur d'une ligne écrite sous l'anneau (pourcentage, taille).
-    public static let underRingLineHeight: Double = Double(percentFontSize) * 1.25
+    /// La hauteur d'une ligne écrite sous l'anneau (pourcentage, taille) :
+    /// glyphes contourés compris, mesurée au simulateur (#21889) — à 1,25 le
+    /// pourcentage d'une note sans transcription touchait le trait du pied.
+    public static let underRingLineHeight: Double = Double(percentFontSize) * 1.5
 
     /// Ce que le texte sous l'anneau descend sous le cadre du disque : la
     /// cible du pourcentage puis ses `lines` lignes.
@@ -150,8 +152,7 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
 
     /// **La rangée reste compacte (#21889)** : le texte sous l'anneau se pose
     /// dans la marge que l'hôte laisse déjà sous la rangée (`clearance`), et la
-    /// rangée ne s'allonge que de ce qui manque. Une carte (12 + 8 pt) ne
-    /// s'allonge pas ; une rangée plate, de quelques points.
+    /// rangée ne s'allonge que de ce qui manque : quelques points au plus.
     public func rowBottomReserve(lines: Int, clearance: Double) -> Double {
         max(0, percentDepth(lines: lines) - max(0, clearance))
     }
