@@ -148,3 +148,23 @@ describe('PublicationLanguageBar — un chip par langue prête, et rien d’iner
     expect(beaucoup.querySelector('[data-story-language-bar]')?.hasAttribute('data-story-language-bar-scroll')).toBe(true);
   });
 });
+
+describe('PublicationLanguageBar — le verre et le ressort des disques voisins', () => {
+  test('la pilule est le verre des plein écrans, jamais un voile peint à la main', async () => {
+    const host = await monter();
+    const bar = host.querySelector<HTMLElement>('[data-story-language-bar]');
+    expect(bar?.className).toContain('glass-call');
+    expect(bar?.style.background).toBe('');
+    expect(bar?.style.border).toBe('');
+  });
+
+  test('elle surgit par un ressort depuis le bouton, et sort en fondu quand elle se ferme', async () => {
+    const host = await monter();
+    const bar = host.querySelector<HTMLElement>('[data-story-language-bar]');
+    expect(bar?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(bar?.hasAttribute('data-leaving')).toBe(false);
+    expect(bar?.style.getPropertyValue('--layer-scale')).toBe('0.85');
+    const leaving = await monter({ leaving: true });
+    expect(leaving.querySelector('[data-story-language-bar]')?.hasAttribute('data-leaving')).toBe(true);
+  });
+});

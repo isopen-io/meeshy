@@ -24,6 +24,7 @@ import { useOnline } from '@/lib/net/online';
 import { STORY_DEFAULT_REACTION, hasReactedToStory } from '@/lib/stories/reaction';
 import { storyRailParticipated, usePublicationParticipation } from '@/lib/view/publication-participation';
 import { ADVANCED_STORY, entryAttribution } from '@/lib/view/content-open';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import { useStoryTelemetry } from '@/lib/telemetry/story-telemetry';
 import { useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
 import { resolveStoryCaption } from '@/lib/stories/caption';
@@ -585,6 +586,7 @@ export default function StoryScreen() {
      avancer la story recouverte (D-91, même loi que la feuille de
      commentaires). */
   const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || language.barOpen;
+  const languageBar = useLayerPresence(language.barOpen ? true : null);
   useStoryKeyboardShortcuts({
     advance: userAdvance,
     paused,
@@ -922,7 +924,7 @@ export default function StoryScreen() {
                      `ViewerActionRail` garde l'identité DOM du bouton quand
                      elle apparaît, et le focus lui revient à la fermeture
                      (`use-story-language.ts`). */
-                  {...(language.barOpen
+                  {...(languageBar.value !== null
                     ? {
                         anchored: {
                           action: 'translations' as const,
@@ -933,6 +935,7 @@ export default function StoryScreen() {
                               language={interfaceLanguage}
                               onSelect={language.choose}
                               onClose={language.closeBar}
+                              leaving={languageBar.leaving}
                             />
                           ),
                         },
