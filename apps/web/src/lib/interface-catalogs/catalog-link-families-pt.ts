@@ -106,6 +106,7 @@ const pt = {
   'linkFamilies.affiliate.create.maxUses': 'Máximo',
   'linkFamilies.affiliate.create.maxUses.invalid': 'Um número inteiro entre 1 e 100.000.',
   'linkFamilies.affiliate.create.button': 'Criar o link',
+  'linkFamilies.community.pageTitle': 'Link da comunidade',
   'linkFamilies.community.stats.public': 'Públicas',
   'linkFamilies.community.stats.members': 'Membros',
   'linkFamilies.community.role.admin': 'Administrador',

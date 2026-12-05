@@ -112,7 +112,7 @@ export default function ShareLinksScreen() {
           </ul>
         </div>
       </div>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LinksAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} />
     </main>
   );
 }

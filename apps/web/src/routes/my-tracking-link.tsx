@@ -191,7 +191,7 @@ export default function MyTrackingLinkScreen() {
   const served = stats.data ?? null;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <LinksHeader language={language} back="myTrackingLinks" backLabel={translateLinkFamilies(language, 'linkFamilies.tracking.back')} title={title} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
@@ -305,7 +305,7 @@ export default function MyTrackingLinkScreen() {
           )}
         </div>
       </main>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LinksAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} />
     </div>
   );
 }

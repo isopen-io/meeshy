@@ -71,6 +71,8 @@ const MARKERS = {
   /* Le détail d'une communauté (#21932) — le bilan d'une invitation ou d'un
      ajout de conversation, à l'encre d'erreur quand il est refusé. */
   communityDetail: { 'data-community-detail-announce': '' },
+  /* « Mes liens » et leurs fiches — copier, partager, une bascule refusée. */
+  links: { 'data-links-announcement': '' },
   /* Le fil et ses écrans frères (détail, réels, hashtag, enregistrements) —
      l'issue d'un geste posé sur une publication. */
   feed: { 'data-feed-announce': '' },

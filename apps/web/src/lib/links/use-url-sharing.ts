@@ -48,7 +48,7 @@ export function useUrlSharing(language: InterfaceLanguage): UrlSharing {
     (id: string, url: string) => {
       void copyLinkText(url, portailDuNavigateur()).then((outcome) => {
         if (outcome !== 'copied') {
-          announce(translate(language, 'links.announce.copyFailed'));
+          announce(translate(language, 'links.announce.copyFailed'), 'error');
           return;
         }
         announce(translate(language, 'links.announce.copied'));
@@ -64,7 +64,7 @@ export function useUrlSharing(language: InterfaceLanguage): UrlSharing {
     (title: string, url: string) => {
       void partagerLien({ title, text: title, url }).then((outcome) => {
         if (outcome === 'copie') announce(translate(language, 'links.announce.copied'));
-        if (outcome === 'indisponible') announce(translate(language, 'links.announce.shareUnavailable'));
+        if (outcome === 'indisponible') announce(translate(language, 'links.announce.shareUnavailable'), 'error');
       });
     },
     [announce, language],

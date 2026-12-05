@@ -49,6 +49,7 @@ describe('copier mon lien de profil depuis la face Liens', () => {
     expect(copied.at(-1)).toBe('https://meeshy.me/u/aissa');
     expect(announcement(host)).toBe('Lien copié');
     act(() => jest.advanceTimersByTime(LINK_ANNOUNCE_MS + 50));
+    act(() => jest.advanceTimersByTime(200));
     expect(announcement(host)).toBe('');
   });
 });

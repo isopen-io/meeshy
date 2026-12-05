@@ -133,13 +133,13 @@ export default function CommunityLinkScreen() {
       if (!admitTap() || current.joinLinkPaused === null) return;
       const paused = !current.joinLinkPaused;
       void performSetCommunityJoinLinkPaused({ link: current, paused, deps }).then((outcome) => {
-        if (outcome === 'busy') return;
-        announce(translate(language, outcome === 'done' ? (paused ? 'links.announce.disabled' : 'links.announce.activated') : TOGGLE_FAILURE[outcome]));
+        if (outcome === 'busy' || outcome === 'done') return;
+        announce(translate(language, TOGGLE_FAILURE[outcome]), 'error');
       });
     },
     [admitTap, announce, deps, language],
   );
-  const title = link === undefined ? translateLinkFamilies(language, 'links.hub.community.title') : link.name;
+  const title = translateLinkFamilies(language, 'linkFamilies.community.pageTitle');
 
   const content = (() => {
     if (link !== undefined) {
@@ -180,7 +180,7 @@ export default function CommunityLinkScreen() {
   })();
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <LinksHeader language={language} back="communityLinks" backLabel={translateLinkFamilies(language, 'linkFamilies.community.back')} title={title} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
@@ -191,7 +191,7 @@ export default function CommunityLinkScreen() {
       {link !== undefined && codeOpen ? (
         <LinksCodeSheet language={language} url={communityLinkUrl(sharing.origin, link.identifier)} label={translateLinkFamilies(language, 'linkFamilies.community.codeLabel')} onClose={() => setCodeOpen(false)} />
       ) : null}
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LinksAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} />
     </div>
   );
 }

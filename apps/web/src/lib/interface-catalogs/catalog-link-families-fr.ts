@@ -114,6 +114,7 @@ const fr = {
   'linkFamilies.affiliate.create.maxUses': 'Maximum',
   'linkFamilies.affiliate.create.maxUses.invalid': 'Un nombre entier entre 1 et 100 000.',
   'linkFamilies.affiliate.create.button': 'Créer le lien',
+  'linkFamilies.community.pageTitle': 'Lien de communauté',
   'linkFamilies.community.stats.public': 'Publiques',
   'linkFamilies.community.stats.members': 'Membres',
   'linkFamilies.community.role.admin': 'Administrateur',

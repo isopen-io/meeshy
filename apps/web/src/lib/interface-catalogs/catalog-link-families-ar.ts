@@ -106,6 +106,7 @@ const ar = {
   'linkFamilies.affiliate.create.maxUses': 'الحد الأقصى',
   'linkFamilies.affiliate.create.maxUses.invalid': 'عدد صحيح بين 1 و100000.',
   'linkFamilies.affiliate.create.button': 'إنشاء الرابط',
+  'linkFamilies.community.pageTitle': 'رابط المجتمع',
   'linkFamilies.community.stats.public': 'العامة',
   'linkFamilies.community.stats.members': 'الأعضاء',
   'linkFamilies.community.role.admin': 'مسؤول',
