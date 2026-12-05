@@ -133,7 +133,7 @@ public fun AudioPlayerView(
     } else Modifier
     Column(modifier.then(card)) {
         topSlot?.invoke()
-        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, compact, isDark, accent, framed)
+        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, state.title, compact, isDark, accent, framed)
         val discRowHeight = (AudioPlayerButtonGeometry.discCenterDp(compact) * 2f).dp
         Row(
             modifier = Modifier
@@ -221,7 +221,7 @@ private fun PlayerBody(
                 liveLevel = liveLevel?.takeIf { shape == AudioTrackShape.SPECTRUM && state.isPlaying },
             )
             when (shape) {
-                AudioTrackShape.CAPSULE -> CapsuleOverlay(state, compact, isDark, accent)
+                AudioTrackShape.CAPSULE -> CapsuleOverlay(state, compact, isDark)
                 AudioTrackShape.WAVE -> TrackCounter(state, compact, isDark)
                 AudioTrackShape.SPECTRUM -> TalkieClocks(state, compact, isDark)
             }
@@ -273,33 +273,21 @@ private fun androidx.compose.foundation.layout.BoxScope.TrackCounter(
     )
 }
 
-/** Dans la capsule d'un fichier : son titre au départ, et l'horodateur qui décompte le temps restant au bout. */
+/** Dans la capsule d'un fichier : l'horodateur qui décompte le temps restant, au bout ; le nom vit dans l'en-tête (#21856). */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.CapsuleOverlay(
     state: AudioPlayerState,
     compact: Boolean,
     isDark: Boolean,
-    accent: Color,
 ) {
     val ink = if (isDark) Color.White else Color.Black
-    val title = state.title ?: stringResource(R.string.audio_player_kind_file)
     Row(
         modifier = Modifier
             .matchParentSize()
             .padding(horizontal = (AudioFileCapsule.cornerRadiusDp(compact) / 2f).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.End,
     ) {
-        Icon(imageVector = MeeshyIcons.MusicNote, contentDescription = null, tint = accent, modifier = Modifier.size(if (compact) 12.dp else 14.dp))
-        Text(
-            text = title,
-            fontWeight = FontWeight.Medium,
-            fontSize = AudioFileCapsule.TITLE_FONT_SP.sp.boundedScale(),
-            color = ink.copy(alpha = 0.9f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).testTag(AUDIO_FILE_CAPSULE_TITLE_TAG),
-        )
         Text(
             text = AudioFileCapsule.clockLabel(state.durationSeconds, state.display.elapsedSeconds).orEmpty(),
             fontFamily = FontFamily.Monospace,
@@ -312,12 +300,14 @@ private fun androidx.compose.foundation.layout.BoxScope.CapsuleOverlay(
     }
 }
 
-internal const val AUDIO_FILE_CAPSULE_TITLE_TAG = "audio_file_capsule_title"
+internal const val AUDIO_KIND_HEADER_TITLE_TAG = "audio_kind_header_title"
+internal const val AUDIO_KIND_HEADER_DETAIL_TAG = "audio_kind_header_detail"
 internal const val AUDIO_FILE_CAPSULE_CLOCK_TAG = "audio_file_capsule_clock"
 
 @Composable
 private fun AudioKindHeader(
     presentation: AudioPresentation,
+    fileName: String?,
     compact: Boolean,
     isDark: Boolean,
     accent: Color,
@@ -353,7 +343,18 @@ private fun AudioKindHeader(
                 color = ink.copy(alpha = if (isDark) 0.7f else 0.6f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(AUDIO_KIND_HEADER_TITLE_TAG),
             )
+            fileName?.takeIf { presentation == AudioPresentation.FILE && it.isNotBlank() }?.let { name ->
+                Text(
+                    text = name,
+                    fontSize = (if (compact) 11 else 12).sp.boundedScale(),
+                    color = ink.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).testTag(AUDIO_KIND_HEADER_DETAIL_TAG),
+                )
+            }
         }
     }
 }

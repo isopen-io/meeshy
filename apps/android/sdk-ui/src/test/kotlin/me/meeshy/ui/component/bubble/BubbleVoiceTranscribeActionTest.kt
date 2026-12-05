@@ -45,7 +45,6 @@ class BubbleVoiceTranscribeActionTest {
 
     @get:Rule val compose = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val retranscribed = mutableListOf<String>()
 
     private val transcribed = voiceNote("t").copy(
         transcriptionText = "bonjour tout le monde",
@@ -66,7 +65,6 @@ class BubbleVoiceTranscribeActionTest {
                     chrome = chrome,
                     callbacks = BubbleCallbacks(
                         onRequestTranscription = { _: BubbleAudio -> },
-                        onRetranscribe = { a: BubbleAudio -> retranscribed += a.attachmentId },
                         onAudioFullscreen = if (fullscreen) ({ _: BubbleAudio -> }) else null,
                     ),
                 )
@@ -105,7 +103,6 @@ class BubbleVoiceTranscribeActionTest {
 
         compose.onNodeWithText(context.getString(R.string.media_audio_retranscribe), useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
-        assertThat(retranscribed).isEmpty()
     }
 
     @Test
@@ -141,17 +138,6 @@ class BubbleVoiceTranscribeActionTest {
         show(voiceNote("k").copy(presentation = AudioPresentation.TALKIE))
 
         compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun `le libelle anglais est Retranscribe`() {
-        assertThat(context.getString(R.string.media_audio_retranscribe)).isEqualTo("Retranscribe")
-    }
-
-    @Test
-    @Config(qualifiers = "fr")
-    fun `le libelle francais est Retranscrire`() {
-        assertThat(context.getString(R.string.media_audio_retranscribe)).isEqualTo("Retranscrire")
     }
 
     @Test

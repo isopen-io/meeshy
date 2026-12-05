@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import java.text.NumberFormat
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.chrome.TopChromeBarMotion
 import me.meeshy.sdk.model.chrome.TopChromeTint
 import me.meeshy.sdk.model.playback.MiniPlayerVisibility
@@ -230,6 +232,7 @@ private fun MiniPlayToggle(
         onFullscreen = onOpen,
         labelInk = Color(TopChromeTint.AUDIO_ARGB),
         isLabelAnnounced = false,
+        percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.MINI_PLAYER),
     ) {
         Box(
             modifier = Modifier
