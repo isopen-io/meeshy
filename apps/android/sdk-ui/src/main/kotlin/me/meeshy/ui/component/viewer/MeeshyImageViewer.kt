@@ -103,13 +103,13 @@ public fun MeeshyImageViewer(
         val scope = rememberCoroutineScope()
         val haptics = rememberMeeshyHaptics()
         val shareTitle = stringResource(R.string.viewer_share_outside)
-        val positionLabel = stringResource(R.string.viewer_position, pagerState.currentPage + 1, imageUrls.size)
+        val positionLabel = stringResource(R.string.viewer_position, pagerState.settledPage + 1, imageUrls.size)
 
         SystemBarsForViewer(immersive = !chrome.showsChrome)
 
-        LaunchedEffect(pagerState.currentPage, imageUrls) {
+        LaunchedEffect(pagerState.settledPage, imageUrls) {
             val loader = context.imageLoader
-            ImageViewerPrefetch.neighbors(currentIndex = pagerState.currentPage, total = imageUrls.size)
+            ImageViewerPrefetch.neighbors(currentIndex = pagerState.settledPage, total = imageUrls.size)
                 .forEach { index -> loader.enqueue(
                     ImageRequest.Builder(context).data(imageUrls[index])
                         .apply { if (secure) diskCachePolicy(CachePolicy.DISABLED) }
@@ -123,7 +123,7 @@ public fun MeeshyImageViewer(
             }
         }
 
-        val page = pagerState.currentPage
+        val page = pagerState.settledPage
         val exits = ImageViewerExits.offered(
             isExportable = ImageViewerExits.isExportable(exportable, page),
             canSave = onImageSaved != null && GalleryImageSaver.isSupported,
@@ -132,7 +132,7 @@ public fun MeeshyImageViewer(
         fun runExit(exit: ImageViewerExit) {
             if (busy) return
             busy = true
-            val url = imageUrls[pagerState.currentPage]
+            val url = imageUrls[pagerState.settledPage]
             scope.launch {
                 when (exit) {
                     ImageViewerExit.Save -> {
@@ -157,6 +157,7 @@ public fun MeeshyImageViewer(
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = !currentPageZoomed,
+                flingBehavior = rememberPagerSwipeCommitFling(pagerState),
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics { stateDescription = positionLabel },
@@ -165,7 +166,7 @@ public fun MeeshyImageViewer(
                     url = imageUrls[index],
                     thumbnailUrl = thumbnailUrls.getOrNull(index),
                     altText = altTexts.getOrNull(index)?.takeIf { it.isNotBlank() },
-                    isActive = index == pagerState.currentPage,
+                    isActive = index == pagerState.settledPage,
                     onZoomChanged = { zoomed -> if (index == pagerState.settledPage) currentPageZoomed = zoomed },
                     onTap = { chrome = chrome.tappingMedia() },
                     onDragProgress = { dragProgress = it },
