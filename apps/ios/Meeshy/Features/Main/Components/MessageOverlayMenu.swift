@@ -123,12 +123,13 @@ struct MessageOverlayMenu: View {
     /// entrant, background) — le cluster ne reste jamais figé hors position ;
     /// sans ressort sous Reduce Motion.
     @GestureState(reset: { _, transaction in
-        transaction.animation = MainActor.assumeIsolated {
-            MeeshyMotion.animation(.rise, reduce: MeeshyMotion.shouldReduce(
+        let reduce = MainActor.assumeIsolated {
+            MeeshyMotion.shouldReduce(
                 system: UIAccessibility.isReduceMotionEnabled,
                 userForced: MeeshyAccessibilityPreferences.shared.reduceMotion
-            ))
+            )
         }
+        transaction.animation = MeeshyMotion.animation(.rise, reduce: reduce)
     })
     private var liveDragTranslation: CGFloat = 0
     /// Le facteur de réduction de l'aperçu GARDÉ au relâchement (#9043).

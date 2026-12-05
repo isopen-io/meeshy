@@ -73,8 +73,13 @@ final class MessageMenuFollowupsTests: XCTestCase {
         let sites = [
             "Features/Main/Views/ConversationView+OverlayMenu.swift",
             "Features/Main/Views/ConversationView+MessageSheets.swift",
-            "Features/Main/Views/ConversationView+MessageRow.swift",
         ]
+        // #21691 — la rangée d'actions de la barre de réaction rapide, jamais
+        // rendue, a quitté `ConversationView+MessageRow.swift` : la barre ne
+        // copie plus rien, elle ne garde que ses emojis.
+        let row = try source("Features/Main/Views/ConversationView+MessageRow.swift")
+        XCTAssertFalse(row.contains("?.translatedContent ?? msg.content, of: msg"))
+        XCTAssertFalse(row.contains("QuickReactionActionsRow"))
         for path in sites {
             let code = try source(path)
             XCTAssertFalse(
