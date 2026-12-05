@@ -35,7 +35,7 @@ const row: MessageSearchRowModel = {
 
 const section = (over: Partial<Parameters<typeof MessageSearchSection>[0]> = {}) =>
   renderToStaticMarkup(
-    <MessageSearchSection language="fr" query="plage" state="ready" rows={[row]} hasMore={false} busy={false} onMore={() => {}} onRetry={() => {}} {...over} />,
+    <MessageSearchSection language="fr" state="ready" rows={[row]} hasMore={false} busy={false} onMore={() => {}} onRetry={() => {}} {...over} />,
   );
 
 describe('la section « Messages » de la recherche de la liste', () => {
@@ -49,7 +49,12 @@ describe('la section « Messages » de la recherche de la liste', () => {
     expect(html).toContain('href="/c/c1?message=m1"');
     expect(html).toContain('on se voit à la plage');
     expect(html).toContain('Traduit');
-    expect(html).toContain('href="/chats?search=plage"');
+  });
+
+  test('elle ne double pas « Recherche globale », que la barre de recherche porte en permanence (#21704)', () => {
+    const html = section();
+    expect(html).not.toContain('href="/chats?search=plage"');
+    expect(html).not.toContain('Rechercher partout');
   });
 
   test('vide, en échec, hors ligne et avec une suite : chaque état est dit', () => {

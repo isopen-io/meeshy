@@ -6,7 +6,6 @@ const fr = {
   'search.label': 'Rechercher partout',
   'search.clear': 'Effacer la recherche',
   'search.back': 'Retour',
-  'search.everywhere': 'Rechercher partout',
   'search.hint': 'Tapez au moins deux caractères',
   'search.loading': 'Recherche en cours',
   'search.loadMore': 'Afficher plus',
