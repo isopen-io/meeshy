@@ -164,13 +164,17 @@ describe('où est Chromium', () => {
     expect(withEnv(unforced, chromiumCandidates).length).toBeGreaterThan(1);
   });
 
-  test("aucune garde de apps/web n'épingle une révision de Chromium", () => {
+  // La garde porte sur le CODE, pas sur la prose : une révision nommée entre
+  // accents graves explique le défaut et doit rester lisible, tandis qu'un
+  // chemin épinglé vit dans un littéral de chaîne. D'où les guillemets dans le
+  // motif — et la garde se juge donc aussi elle-même, ce fichier compris.
+  test("aucune garde de apps/web n'épingle une révision de Chromium dans un littéral", () => {
     const root = new URL('..', import.meta.url).pathname;
     const sources = readdirSync(root, { recursive: true, encoding: 'utf8' })
       .filter((entry) => entry.endsWith('.mjs') || entry.endsWith('.ts'))
       .map((entry) => join(root, entry))
-      .filter((file) => statSync(file).isFile() && !file.endsWith('browser.test.ts'));
-    const pinned = sources.filter((file) => /chromium[_a-z]*-\d+/.test(readFileSync(file, 'utf8')));
+      .filter((file) => statSync(file).isFile());
+    const pinned = sources.filter((file) => /['"][^'"\n]*chromium[_a-z]*-\d+\//.test(readFileSync(file, 'utf8')));
     expect(pinned.map((file) => file.slice(root.length))).toEqual([]);
   });
 });
