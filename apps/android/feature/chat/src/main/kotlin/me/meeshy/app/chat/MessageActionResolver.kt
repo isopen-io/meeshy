@@ -23,6 +23,7 @@ internal object MessageActionResolver {
         MessageAction.Reply,
         MessageAction.OpenLink,
         MessageAction.CopyLink,
+        MessageAction.PollResults,
         MessageAction.Map,
         MessageAction.Edit,
         MessageAction.Select,
