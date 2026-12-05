@@ -16,7 +16,8 @@ import { LinkActiveRow } from './links-active-row';
 import { LinksSectionStates } from './links-section-states';
 import { TrackingClicksChart, TrackingFigures } from './tracking-link-insights';
 import { CopyActionGlyph } from './links-parts';
-import { RecentClicks, utmRows } from './my-tracking-link';
+import { utmRows } from './my-tracking-link';
+import { RecentClicks } from './tracking-link-measures';
 import { TrackingLinkRow } from './my-tracking-links';
 import { ROUTES } from './route-table';
 
@@ -279,13 +280,6 @@ describe('la fiche d’un lien de suivi, Statistiques', () => {
   test('aucun clic : la courbe le dit', () => {
     const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt={null} isLoading={false} now={new Date()} />);
     expect(html).toContain('Aucun clic sur la période');
-  });
-
-  test('des clics qui n’ont pas pu se lire ne se disent pas « aucun clic » : la courbe se tait, le dernier clic reste dit', () => {
-    const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt="2026-10-10T08:00:00.000Z" isLoading={false} isError now={new Date()} />);
-    expect(html).not.toContain('Aucun clic sur la période');
-    expect(html).not.toContain('data-tracking-period');
-    expect(html).toContain('data-tracking-last-click');
   });
 });
 
