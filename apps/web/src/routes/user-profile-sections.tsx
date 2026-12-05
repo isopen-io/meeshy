@@ -94,18 +94,20 @@ export function ProfileSafetySection({
   name,
   disabled,
   onAction,
+  pending = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly kinds: readonly ProfileActionKind[];
   readonly name: string;
   readonly disabled: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
+  readonly pending?: ProfileActionKind | null;
 }) {
   if (kinds.length === 0) return null;
   return (
     <div data-profile-safety="" className="grid gap-2">
       {kinds.map((kind) => (
-        <ActionButton key={kind} language={language} kind={kind} name={name} disabled={disabled} onAction={onAction} />
+        <ActionButton key={kind} language={language} kind={kind} name={name} disabled={disabled} isPending={pending === kind} onAction={onAction} />
       ))}
     </div>
   );
@@ -124,6 +126,7 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   onAction,
   onSignIn,
   circle = null,
+  pending = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly relation: ProfileRelation;
@@ -137,6 +140,7 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   /** La ligne du CERCLE (#13940) — un emplacement opaque, iso `profileRelationSection` d'iOS : le niveau commun
    * et sa montée, posés au-dessus des gestes. `null` : rien à dire, la section est celle d'avant. */
   readonly circle?: ReactNode;
+  readonly pending?: ProfileActionKind | null;
 }) {
   const resting = actions.filter((kind) => !TUCKED_ACTIONS.includes(kind));
   const tucked = actions.filter((kind) => TUCKED_ACTIONS.includes(kind));
@@ -153,7 +157,7 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
             <ContextBanner language={language} relation={relation} name={name} />
             {circle}
             {resting.map((kind) => (
-              <ActionButton key={kind} language={language} kind={kind} name={name} disabled={busy || !online} onAction={onAction} />
+              <ActionButton key={kind} language={language} kind={kind} name={name} disabled={busy || !online} isPending={pending === kind} onAction={onAction} />
             ))}
             {tucked.length === 0 ? null : (
               <ProfileMoreActions language={language} kinds={tucked} name={name} disabled={busy || !online} onAction={onAction} />
@@ -189,12 +193,14 @@ export function ProfileBlockedCard({
   online,
   busy,
   onAction,
+  pending = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly name: string;
   readonly online: boolean;
   readonly busy: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
+  readonly pending?: ProfileActionKind | null;
 }) {
   return (
     <div data-profile-blocked className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
@@ -204,7 +210,7 @@ export function ProfileBlockedCard({
       <p className="text-caption" style={{ color: INK_2 }}>
         {translate(language, 'userProfile.blocked.body')}
       </p>
-      <ActionButton language={language} kind="unblock" name={name} disabled={busy || !online} onAction={onAction} />
+      <ActionButton language={language} kind="unblock" name={name} disabled={busy || !online} isPending={pending === 'unblock'} onAction={onAction} />
     </div>
   );
 }

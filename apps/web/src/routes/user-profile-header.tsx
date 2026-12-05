@@ -1,5 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react';
 
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MembershipLine } from './profile-membership-line';
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
 import { AvatarRing, ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
@@ -251,12 +252,14 @@ export function ActionButton({
   name,
   disabled,
   onAction,
+  isPending = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly kind: ProfileActionKind;
   readonly name: string;
   readonly disabled: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
+  readonly isPending?: boolean;
 }) {
   const tone = TONE_COLOR[ACTIONS[kind].tone];
   const filled = kind === 'add' || kind === 'accept';
@@ -266,9 +269,11 @@ export function ActionButton({
       type="button"
       data-profile-action={kind}
       disabled={disabled}
+      aria-busy={isPending ? true : undefined}
+      data-pending={isPending ? '' : undefined}
       aria-label={translate(language, ACTIONS[kind].aria, { name })}
       onClick={() => onAction(kind)}
-      className={`flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold disabled:opacity-45 ${FOCUS} ${brandInk ? BRAND_INK : ''}`}
+      className={`btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold ${isPending ? '' : 'disabled:opacity-45'} ${FOCUS} ${brandInk ? BRAND_INK : ''}`}
       style={{
         minHeight: 48,
         outlineColor: tone,
@@ -281,7 +286,7 @@ export function ActionButton({
       }}
     >
       <span aria-hidden="true" className="grid place-items-center">
-        {ACTION_GLYPH[kind]}
+        {isPending ? <MeeshyProgressRing progress={null} label={null} diameter={14} tint={{ solid: 'currentColor' }} /> : ACTION_GLYPH[kind]}
       </span>
       {actionText(language, kind, name)}
     </button>

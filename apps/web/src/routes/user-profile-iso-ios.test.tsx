@@ -201,3 +201,13 @@ describe('changer de face fait glisser la face dans le sens du geste (MeeshySegm
     expect(leaving?.getAttribute('aria-hidden')).toBe('true');
   });
 });
+
+describe('les gestes relationnels s’enfoncent sous le doigt', () => {
+  test('chaque geste relationnel s’enfonce sous le doigt par la recette du dépôt', async () => {
+    const el = await mount('kwame-mensah');
+    await openFace(el, 'actions');
+    const classes = [...el.querySelectorAll('[data-profile-action]')].map((node) => node.className.includes('btn-press'));
+    expect(classes.length).toBeGreaterThan(0);
+    expect(classes.every(Boolean)).toBe(true);
+  });
+});

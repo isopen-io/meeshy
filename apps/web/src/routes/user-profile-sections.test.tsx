@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { FriendRequestRecord } from '@/lib/api/friend-requests';
 import type { PublicProfileStats } from '@/lib/api/public-profile';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import type { ProfileRelation } from '@/lib/profile/relation';
+import type { ProfileActionKind, ProfileRelation } from '@/lib/profile/relation';
 import { actionsFor } from '@/lib/profile/relation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -176,6 +176,7 @@ const relationSection = (params: {
   readonly relation: ProfileRelation;
   readonly signedIn?: boolean;
   readonly online?: boolean;
+  readonly pending?: ProfileActionKind | null;
 }) =>
   parse(
     renderToStaticMarkup(
@@ -186,12 +187,22 @@ const relationSection = (params: {
         name="Kwame Mensah"
         signedIn={params.signedIn ?? true}
         online={params.online ?? true}
-        busy={false}
+        busy={(params.pending ?? null) !== null}
+        pending={params.pending ?? null}
         onAction={noop}
         onSignIn={noop}
       />,
     ),
   );
+
+describe('ProfileRelationSection — le geste touché dit qu’il attend', () => {
+  test('« Ajouter » en vol : ce bouton seul est en attente, les autres sont seulement désactivés', () => {
+    const el = relationSection({ relation: { kind: 'none' }, pending: 'add' });
+    expect(el.querySelector('[data-profile-action="add"]')?.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('[data-profile-action="write"]')?.hasAttribute('aria-busy')).toBe(false);
+    expect(el.querySelector('[data-profile-action="write"]')?.hasAttribute('disabled')).toBe(true);
+  });
+});
 
 describe('ProfileRelationSection — un contrôle existe s’il a un effet', () => {
   test('un lecteur SANS session reçoit une invitation à se connecter, jamais un bouton désactivé', () => {

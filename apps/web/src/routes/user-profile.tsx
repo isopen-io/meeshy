@@ -191,6 +191,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
     viewerId,
     signedIn,
     busy,
+    pending,
     onAction,
     reporting,
     closeReport,
@@ -314,7 +315,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
               }
             />
             {relation.kind === 'blocked' ? (
-              <ProfileBlockedCard language={language} name={name} online={online} busy={busy} onAction={onAction} />
+              <ProfileBlockedCard language={language} name={name} online={online} busy={busy} pending={pending} onAction={onAction} />
             ) : (
               <>
                 <MeeshySegmentedPages selection={face} order={PROFILE_FACES}>
@@ -359,6 +360,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             signedIn={signedIn}
                             online={online}
                             busy={busy}
+                            pending={pending}
                             onAction={onAction}
                             onSignIn={onSignIn}
                             circle={
@@ -380,7 +382,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                         onSend={signedIn ? () => openSendSheet(profileSendRequest({ id: person.id, username: person.username, name, avatar: person.avatar ?? null })) : undefined}
                         onCopied={announce}
                       />
-                      {signedIn ? <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} onAction={onAction} /> : null}
+                      {signedIn ? <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} pending={pending} onAction={onAction} /> : null}
                     </ProfileFacePanel>
                     )
                   }
