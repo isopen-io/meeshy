@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog';
+import { closeConversationPreview } from '@/lib/notifications/conversation-preview';
 import type { NotificationRecord } from '@/lib/notifications/record';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
@@ -23,6 +24,7 @@ beforeAll(async () => {
 afterEach(() => {
   mounter.unmountAll();
   installHapticsDriver(null);
+  closeConversationPreview();
 });
 
 afterAll(async () => {
@@ -95,6 +97,39 @@ describe('la bannière in-app bouge sur les ressorts du kit, comme RootSharedLay
     expect(cues).toEqual([]);
     await act(async () => card(host)?.dispatchEvent(pointer('pointermove', 150)));
     await act(async () => card(host)?.dispatchEvent(pointer('pointermove', 160)));
+    expect(cues).toEqual(['light']);
+  });
+
+  test('toucher la carte la fait partir par la même sortie animée, puis s’en va une fois', async () => {
+    let dismissed = 0;
+    const host = await mounter.mount(<NotificationBanner notification={{ ...record, context: {} }} onDismiss={() => (dismissed += 1)} />);
+    await mounter.click(card(host)?.querySelector<HTMLButtonElement>('button:not([data-banner-dismiss])') ?? null);
+    expect(card(host)?.hasAttribute('data-banner-leaving')).toBe(true);
+    expect(dismissed).toBe(0);
+    await act(async () => card(host)?.dispatchEvent(ended('transform')));
+    await act(async () => card(host)?.dispatchEvent(ended('opacity')));
+    expect(dismissed).toBe(1);
+  });
+
+  test('tirer vers le bas ouvre l’aperçu et la carte part par la sortie animée', async () => {
+    let dismissed = 0;
+    const host = await mounter.mount(<NotificationBanner notification={record} onDismiss={() => (dismissed += 1)} />);
+    await act(async () => card(host)?.dispatchEvent(pointer('pointerdown', 100)));
+    await act(async () => card(host)?.dispatchEvent(pointer('pointermove', 170)));
+    await act(async () => card(host)?.dispatchEvent(pointer('pointerup', 170)));
+    expect(card(host)?.hasAttribute('data-banner-leaving')).toBe(true);
+    expect(dismissed).toBe(0);
+    await act(async () => card(host)?.dispatchEvent(ended('opacity')));
+    expect(dismissed).toBe(1);
+  });
+
+  test('le ✕ s’enfonce sous le doigt et se sent', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const host = await mounter.mount(<NotificationBanner notification={record} onDismiss={noop} />);
+    const dismiss = host.querySelector<HTMLButtonElement>('[data-banner-dismiss]');
+    expect(dismiss?.classList.contains('btn-press')).toBe(true);
+    await mounter.click(dismiss);
     expect(cues).toEqual(['light']);
   });
 });
