@@ -52,8 +52,9 @@ enum Route: Hashable {
     /// « Comment ça marche » (#9379) — les huit règles du jeu et les sept cartes
     /// de l'intégration, la page que Mee et Meo rouvrent. `rule` : la règle (1 à 8) à
     /// laquelle la page s'ouvre — « Comment gagner » du héro (#5841) mène à la première. `section` : la section du
-    /// carnet où la page s'ouvre — « Comprendre les badges » (#9640) mène à celle des badges.
-    case progressionRules(rule: Int? = nil, section: GameRulesSection? = nil)
+    /// carnet où la page s'ouvre — « Comprendre les badges » (#9640) mène à celle des badges. `concept` : l'entrée du
+    /// glossaire où la page s'ouvre — « Comment ça marche » de la fiche d'un concept (#18424) mène à la sienne.
+    case progressionRules(rule: Int? = nil, section: GameRulesSection? = nil, concept: GameRulesGlossaryKey? = nil)
     /// Le carnet de progression (#9382) — les photos des grands moments, sur
     /// l'appareil.
     case progressionNotebook

@@ -184,4 +184,6 @@ extension GameText {
 
     static var doorSettings: String { String(localized: "game2.door.settings", defaultValue: "Réglages du jeu", bundle: .main) }
 
+    static var doorRules: String { String(localized: "game.door.rules", defaultValue: "Comment ça marche", bundle: .main) }
+
 }

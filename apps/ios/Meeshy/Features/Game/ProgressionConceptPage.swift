@@ -8,15 +8,19 @@ import MeeshyUI
 ///  1. la tête — l'emblème en grand, la valeur, une ligne, la jauge vers l'étape suivante ; ou TA LUMIÈRE (la tête des
 ///     Étincelles, #11180) ; ou, quand le concept a sa PIÈCE de jeu (anneau du niveau, l'Héritage et sa frappe,
 ///     détail de la joute, Élans), cette pièce À SA PLACE — jamais les deux (amendement n° 4) ;
-///  2. « C'est quoi ? » — ce que c'est (`what`) et à quoi ça sert (`why`), lus au repos ; comment ça marche (`how`)
-///     passe derrière le (i) « Comment ça marche ? » du pourquoi, et n'existe pas quand `what` le dit déjà ;
-///  3. « Où j'en suis » — ce que la tête ne dit pas déjà, et rien d'autre : un fait ne paraît qu'une fois par écran
+///  2. « Où j'en suis » — ce que la tête ne dit pas déjà, et rien d'autre : un fait ne paraît qu'une fois par écran
 ///     (`ProgressionConceptFiche`, #11180) ; la section disparaît quand elle n'a rien à ajouter ;
-///  4. « Comment en gagner » — les deux conseils qui développent la carte (`tip1`, `tip2`) ; puis « Comment m'en
-///     servir » — l'usage du concept, en clair (`use`, #10540) ;
-///  5. « À toi de jouer » — les GESTES du concept (frapper, ouvrir le coffre, changer une mission, protéger ou
+///  3. « À toi de jouer » — les GESTES du concept (frapper, ouvrir le coffre, changer une mission, protéger ou
 ///     rallumer la Flamme…) : ils vivent ICI, plus sur la première page ;
+///  4. « C'est quoi ? » — ce que c'est (`what`) et à quoi ça sert (`why`), lus au repos ; comment ça marche (`how`)
+///     passe derrière le (i) « Comment ça marche ? » du pourquoi, et n'existe pas quand `what` le dit déjà ; la ligne
+///     « Comment ça marche » ouvre le carnet à l'entrée du concept (#18424) ;
+///  5. « Comment en gagner » — les deux conseils qui développent la carte (`tip1`, `tip2`) ; puis « Comment m'en
+///     servir » — l'usage du concept, en clair (`use`, #10540) ;
 ///  6. « Aller plus loin » — les sous-pages (classement de la ligue, parcours de saison, règles…).
+///
+/// L'INSTANT D'ABORD (#18424, miroir de la fiche web #18423) : les trois premières sections disent où l'on en est et
+/// ce qu'on peut faire maintenant ; l'explication vient ensuite.
 ///
 /// Les vues du jeu ne sont pas réécrites : elles se RANGENT dans la fiche de leur concept, pilotées par le même
 /// `ProgressionViewModel` (retour instantané, restauration sur échec, clé d'idempotence).
@@ -93,7 +97,8 @@ struct ProgressionConceptPage: View {
                         isDark: colorScheme == .dark,
                         onOpenLink: { open($0) },
                         onReveal: { reveal = $0 },
-                        onOpenConcept: { router.push(.progressionConcept($0)) }
+                        onOpenConcept: { router.push(.progressionConcept($0)) },
+                        onOpenRules: { router.push(GameNavigationMap.rulesEntry(of: $0)) }
                     )
                 } else if viewModel.showsSkeleton {
                     ProgressionSkeleton()
@@ -137,6 +142,8 @@ struct ProgressionConceptContent: View {
     let onReveal: (ProgressionRevealRequest) -> Void
     /// Ouvre la fiche d'un autre concept (la fiche des Étincelles mène à l'Héritage, où vivent le prix et le manque).
     var onOpenConcept: (ProgressionConcept) -> Void = { _ in }
+    /// « Comment ça marche » : le carnet ouvert à l'entrée du concept (#18424).
+    var onOpenRules: (ProgressionConcept) -> Void = { _ in }
 
     /// « Jeu masqué » (#9481) : la fiche se lit alors comme devant un serveur sans jeu.
     @ObservedObject private var prefs = GameDevicePrefsStore.current()
@@ -168,14 +175,6 @@ struct ProgressionConceptContent: View {
             ForEach(offers) { offer in
                 GamePhotoOfferView(moment: offer, onStart: { photos.start($0) }, onLater: { photos.later($0) })
             }
-            section(ConceptText.ficheWhat) {
-                MeeshyInfoNoted(note: ConceptText.whatNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
-                    sentence(ConceptText.what(concept))
-                }
-                MeeshyInfoNoted(note: ConceptText.howNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
-                    sentence(ConceptText.why(concept), strong: true)
-                }
-            }
             if fiche.hasWhere {
                 section(ConceptText.ficheWhere) {
                     if let state = fiche.state {
@@ -187,6 +186,27 @@ struct ProgressionConceptContent: View {
                         ProgressionConceptFacts(facts: fiche.facts, concept: concept)
                     }
                 }
+            }
+            // L'instant d'abord (#18424, miroir de la fiche web #18423) : la tête, « Où j'en suis », les gestes ; puis
+            // l'explication, qui mène au carnet ouvert à l'entrée du concept.
+            if ProgressionConceptGestures.exist(for: concept, progress: progress, game: game), !hasPiece {
+                VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+                    ProgressionConceptSectionTitle(text: ConceptText.sectionAct)
+                    gestures
+                }
+                .id(ProgressionConceptSection.act)
+            }
+            section(ConceptText.ficheWhat) {
+                MeeshyInfoNoted(note: ConceptText.whatNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
+                    sentence(ConceptText.what(concept))
+                }
+                MeeshyInfoNoted(note: ConceptText.howNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
+                    sentence(ConceptText.why(concept), strong: true)
+                }
+                ProgressionConceptRow(
+                    title: GameText.doorRules, symbol: "questionmark.circle",
+                    identifier: "progression.concept.rules", action: { onOpenRules(concept) }
+                )
             }
             section(ConceptText.ficheEarn) {
                 sentence(ConceptText.tip1(concept))
@@ -203,13 +223,6 @@ struct ProgressionConceptContent: View {
                     title: GameFicheCopy.toHeritage, symbol: "chevron.forward.circle",
                     identifier: "progression.concept.link.heritage", action: { onOpenConcept(.meesh) }
                 )
-            }
-            if ProgressionConceptGestures.exist(for: concept, progress: progress, game: game), !hasPiece {
-                VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
-                    ProgressionConceptSectionTitle(text: ConceptText.sectionAct)
-                    gestures
-                }
-                .id(ProgressionConceptSection.act)
             }
             let links = ProgressionConceptModel.links(concept).filter { game != nil || !$0.needsGame }
             if !links.isEmpty {

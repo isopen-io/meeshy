@@ -150,8 +150,8 @@ struct RootRouteDestination: View {
             // le bord est rendu par `restoresEdgeSwipe(for:)`, posé sur `body`.
             ProgressionSectionPage(section: section)
                 .navigationBarHidden(true)
-        case .progressionRules(let rule, let section):
-            GameRulesPage(focusedRule: rule, focusedSection: section)
+        case .progressionRules(let rule, let section, let concept):
+            GameRulesPage(focusedRule: rule, focusedSection: section, focusedConcept: concept)
                 .navigationBarHidden(true)
         case .progressionNotebook:
             GameNotebookPage()

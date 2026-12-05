@@ -82,6 +82,12 @@ enum GameNavigationMap {
     /// retour y ramène, quelle que soit la page d'où l'on vient (`Router.openGame(at:)` pose la chaîne).
     static let badgesGuide: Route = .progressionRules(rule: nil, section: .badges)
 
+    /// « Comment ça marche » de la fiche d'un concept (#18424, miroir de `concept-<clé>` du web) : le carnet ouvert à
+    /// l'entrée du glossaire qui l'explique. Poussé au-dessus de la fiche : le retour y ramène.
+    static func rulesEntry(of concept: ProgressionConcept) -> Route {
+        .progressionRules(rule: nil, section: nil, concept: .concept(concept))
+    }
+
     /// Ce qu'un lien « Aller plus loin » d'une fiche ouvre : sa sous-page.
     static func route(for link: ProgressionConceptLink) -> Route {
         switch link {
