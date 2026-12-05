@@ -282,7 +282,23 @@ cd services/gateway && bun run test:coverage                   # 740/740 suites 
 **`bun.lock` ne se committe que depuis le bun épinglé par la CI** (#20026). Un
 bun plus récent (1.4.x des conteneurs de session) réécrit `bun.lock` de
 `lockfileVersion` 1 en 3 sans changer une dépendance, et la CI comme les images
-Docker ne le relisent plus. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
+Docker ne le relisent plus. **Mesuré deux fois le 2026-12-04** : une session l'a
+réécrit en format 3 et Docker a rendu « Unknown lockfile version » (`597086f606`).
+
+**Et quand un lot DOIT committer `bun.lock`, voici comment obtenir le bun épinglé**
+(#21512) : `bun.sh` est refusé par le proxy sortant des conteneurs, mais le
+binaire est sur npm —
+
+```bash
+npm pack @oven/bun-linux-x64@1.3.14          # la version de BUN_VERSION, jamais « latest »
+tar xzf oven-bun-linux-x64-1.3.14.tgz -C /tmp/bunpin
+/tmp/bunpin/package/bin/bun --version        # vérifier AVANT d'installer
+/tmp/bunpin/package/bin/bun install --ignore-scripts
+node scripts/check-bun-lockfile-parity.mjs   # le gate dit si le format a tenu
+```
+
+Sans cette voie, l'interdit ci-dessus n'est pas praticable, et c'est ainsi qu'on
+finit par committer un lockfile de format 3. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
 que le hook de fin de session réclame de committer se restaure, il ne se pousse
 pas. `node scripts/check-bun-lockfile-parity.mjs` (job `quality`) le refuse, et
 exige le même `BUN_VERSION` dans tous les workflows et Dockerfiles ; monter bun
@@ -306,6 +322,18 @@ préparé » :
 > d'abord à l'ARBRE, pas au lot.** La CI construit `shared` et génère le client
 > elle-même, donc elle ne voit jamais ces trois-là : un rouge local que la CI
 > ne reproduit pas est un rouge d'arbre jusqu'à preuve du contraire.
+
+> **ET CE TABLEAU SE LIT DANS LES DEUX SENS : un VERT local que la CI contredit
+> est le même artefact périmé** (mesuré le 2026-12-04). Un témoin de `apps/web`
+> rendait 19 verts chez nous et tombait en CI, parce que l'ensemble qu'il
+> compare vient de `@meeshy/shared` et que `dist` précédait la fusion de `dev`
+> qui l'avait enrichi. Ce sens-là est le pire des deux : **un rouge pose une
+> question, un vert n'en pose aucune** — et un chiffre de suite mesuré sur un
+> `dist` périmé part dans un corps de PR sans que rien ne demande à être
+> vérifié. Les trois commandes ci-dessus ne sont donc pas un remède à un
+> symptôme : ce sont les **préconditions d'une mesure**, à rejouer après CHAQUE
+> fusion de `dev` et avant de citer un chiffre. L'ordre est : `fetch` → `merge`
+> → `bun run build` dans `packages/shared` → `prisma generate` → les suites.
 
 **Et la quatrième ligne n'est pas un ARTEFACT : c'est un BINAIRE SYSTÈME absent**
 (mesuré le 2026-11-28). **SIX suites** rendent **17 rouges** dans un conteneur
@@ -371,6 +399,42 @@ faite, et c'est la seule qui tranche.
 > artefacts ; quand ils sont tous à jour, la question suivante est
 > **« qu'est-ce que la CI INSTALLE que je n'ai pas ? »**, et elle se répond dans
 > le workflow, jamais dans le dépôt.
+
+**Et la cinquième espèce ne demande ni commande ni paquet : LE RUNNER N'EST PAS
+LE MÊME** (mesuré le 2026-12-04, #21472). La CI épingle `BUN_VERSION: 1.3.14` ;
+un conteneur de session tourne sous le bun courant (1.4.4 au 2026-12-04), et
+leurs runtimes ne se comportent pas pareil. Mesuré, même fichier, deux
+runners :
+
+| ce qui diverge | 1.3.14 (CI) | 1.4.4 (session) |
+|---|---|---|
+| `AsyncLocalStorage.enterWith()` dans un `beforeEach`, relu dans le corps du témoin | le store arrive | `undefined` (chaque hook et le corps sont des contextes frères) |
+
+Ce seul écart rendait `apps/web/src/test-support/act-leak-guard.test.ts` rouge
+en conteneur et VERT sur `dev` — et le cycle 229 en a conclu, à tort, que la
+garde anti-cascade du web était cassée dans le dépôt.
+
+> **Avant d'écrire « cassé sur `dev` », rejouer sous le bun que la CI ÉPINGLE**
+> (`curl` de la release `bun-v<BUN_VERSION>`, deux minutes) **ou lire le job de
+> `dev` lui-même.** Les quatre espèces précédentes s'effacent par une commande
+> dans le dépôt ; celle-ci ne s'efface pas — elle se CONSTATE, et le
+> discriminant est un numéro de version qui ne se lit nulle part dans le code.
+**ET « `dev` est-elle verte ? » SE LIT PAR UNE COMMANDE, jamais en remontant la
+liste des runs** (#21661) :
+
+```bash
+node scripts/ci/dev-verte.mjs     # 0 vert · 1 rouge · 3 aucun verdict · 2 lecture impossible
+```
+
+Deux pièges que cet outil existe pour éviter. **Une ANNULATION n'est pas un
+verdict rouge, c'est l'ABSENCE de verdict** : la cadence de fusion évince la
+plupart des runs de `dev` avant qu'ils démarrent — 43 des 50 derniers le
+2026-12-05 — et les compter comme des échecs fait paraître la branche rouge
+quand elle n'a pas été jugée. **Et un verdict porte sur un SHA, pas sur une
+branche** : l'outil dit de combien de commits `dev` a avancé depuis, parce qu'un
+vert à neuf commits de la tête ne dit rien des neuf. Un `schedule` de `ci.yml`
+rend un verdict complet toutes les deux heures hors du groupe des poussées —
+décision, coût et levier dans `infrastructure/verdict-planifie-de-dev.md`.
 
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et

@@ -39,6 +39,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'routes/share-link-form.tsx', combien: 2, pourquoi: ENTITE },
   { fichier: 'routes/user-profile-conversations.tsx', combien: 1, pourquoi: ENTITE },
   { fichier: 'components/vitrine-preview.tsx', combien: 1, pourquoi: 'l’aperçu « Voir comme » dit ce que les cercles OUVRENT (ses rangées) ; le contour équipé reste celui de la fiche sous la feuille, non rejoué ici — suivi #19169' },
+  { fichier: 'components/shared-locations-map-layers.tsx', combien: 1, pourquoi: 'mon épingle sur la carte (#21568) : l’avatar de 40 px se pose DANS la goutte de l’épingle, un contour illustré débordant y serait rogné — même raison que « Voir sur la carte »' },
   { fichier: 'components/profile-see-on-map.tsx', combien: 1, pourquoi: 'l’avatar de 40 px de la rangée « Voir sur la carte » voyage vers l’épingle (K29) : un contour illustré débordant serait rogné par le voyage — suivi #18881' },
   { fichier: 'routes/profile-sections.tsx', combien: 1, pourquoi: ANNEAU_HOTE },
   { fichier: 'routes/user-profile-header.tsx', combien: 1, pourquoi: ANNEAU_HOTE },

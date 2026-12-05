@@ -514,6 +514,9 @@ struct ConversationMediaGalleryView: View {
         .adaptiveOnChange(of: currentPageID) { oldID, newID in
             handlePageChange(from: oldID, to: newID)
         }
+        // Le pager vit autant que la galerie : toute sortie, même venue de
+        // l'hôte, rend la piste — ou la laisse à la fenêtre PiP qui la joue.
+        .onDisappear { stopActiveVideoAudio() }
     }
 
     // MARK: - Gallery Page

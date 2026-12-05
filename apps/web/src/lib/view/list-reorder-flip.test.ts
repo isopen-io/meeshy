@@ -92,8 +92,14 @@ describe('useListReorderFlip — mesure avant et après le commit, puis anime', 
     played.splice(0);
     reduced = false;
     const proto = HTMLElement.prototype;
-    const originalRect = proto.getBoundingClientRect;
-    const originalAnimate = proto.animate;
+    /* LE DESCRIPTEUR PROPRE, PAS LA VALEUR HÉRITÉE (#21658) : `animate` et
+       `getBoundingClientRect` vivent sur `Element.prototype`. Les lire sur
+       `HTMLElement.prototype` les lit par HÉRITAGE, et les y réécrire crée une
+       propriété PROPRE qui porte la fonction héritée — une OMBRE qui masque
+       définitivement l'espion de tout fichier suivant. Mesuré : ce fichier
+       suivi de `meeshy-segmented.test.tsx` rend 3 rouges. */
+    const ownRect = Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect');
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
     const originalMatchMedia = window.matchMedia;
     proto.getBoundingClientRect = function (this: HTMLElement) {
       const index = this.hasAttribute('data-row') ? [...(this.parentElement?.children ?? [])].indexOf(this) : -1;
@@ -112,8 +118,10 @@ describe('useListReorderFlip — mesure avant et après le commit, puis anime', 
       removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia;
     restore = () => {
-      proto.getBoundingClientRect = originalRect;
-      proto.animate = originalAnimate;
+      if (ownRect === undefined) Reflect.deleteProperty(proto, 'getBoundingClientRect');
+      else Object.defineProperty(proto, 'getBoundingClientRect', ownRect);
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
       window.matchMedia = originalMatchMedia;
     };
   });

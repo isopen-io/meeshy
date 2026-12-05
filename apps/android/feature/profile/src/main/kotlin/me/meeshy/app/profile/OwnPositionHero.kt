@@ -35,6 +35,10 @@ import me.meeshy.sdk.location.awaitFreshLocationFix
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.ProfileOwnPositionPreview
 import me.meeshy.sdk.relation.SharedLocationSharing
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.icons.MeeshyIcons
 
 /** Ma dernière position connue et l'instant de ce relevé. */
 data class OwnKnownPosition(val point: GeoPoint, val atMillis: Long)
@@ -83,8 +87,9 @@ class OwnPositionHeroViewModel @Inject constructor(
 }
 
 /**
- * Ma fiche (#20199, #20242) : le bloc héros de MA dernière position connue, avec son heure, seulement quand ma position
- * part et que l'appareil en connaît une — jamais une carte vide. Le toucher ouvre la carte de mes proches.
+ * Ma fiche (#20199, #20242, #21572) : le bloc héros de MA dernière position connue, avec son heure, quand ma position part
+ * et que l'appareil en connaît une — jamais une carte vide ; sinon, l'entrée « Ma position ». L'un comme l'autre ouvre la
+ * carte centrée sur moi ET la feuille qui partage ma position à plusieurs.
  */
 @Composable
 internal fun OwnPositionHero(viewModel: OwnPositionHeroViewModel = hiltViewModel()) {
@@ -100,6 +105,14 @@ internal fun OwnPositionHero(viewModel: OwnPositionHeroViewModel = hiltViewModel
             atMillis = preview.atMillis,
             onTap = { isOpen = true },
         )
+    } else {
+        MeeshyButton(
+            title = stringResource(R.string.profile_own_position_open),
+            onClick = { isOpen = true },
+            icon = MeeshyIcons.Location,
+            kind = MeeshyButtonKind.Tinted,
+            width = MeeshyButtonWidth.Fill,
+        )
     }
-    if (isOpen) LocationMapDialog(focusUserId = null, displayName = null, onClose = { isOpen = false })
+    if (isOpen) LocationMapDialog(focusUserId = null, displayName = null, onClose = { isOpen = false }, opensSharing = true)
 }
