@@ -40,7 +40,7 @@ export function StarredMoreMenu({ language, onRemoveAll }: { readonly language: 
     setBox({ top: vertical.top, right: window.innerWidth - anchor.right + placement.right, width: placement.width });
   };
 
-  const label = translate(language, 'starred.messages.more_options');
+  const label = translate(language, 'action.more');
 
   return (
     <span

@@ -244,7 +244,7 @@ describe('retirer DEPUIS l’écran', () => {
 });
 
 describe('« Tout retirer » derrière le ⋯ de l’en-tête, comme iOS', () => {
-  const more = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header button[aria-label="Plus d’options"]');
+  const more = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header button[aria-label="Plus"]');
 
   test('le ⋯ n’existe pas sur une liste vide', () => {
     appQueryClient.setQueryData(STARRED_LIST_QUERY_KEY, listOf([]));

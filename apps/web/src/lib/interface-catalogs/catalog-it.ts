@@ -191,7 +191,6 @@ const it = {
   'starred.messages.notStarrable': 'Questo messaggio non può essere aggiunto ai preferiti',
   'settings.tools.starred': 'Messaggi preferiti',
   'starred.messages.title': 'Messaggi preferiti',
-  'starred.messages.more_options': 'Altre opzioni',
   'starred.messages.remove_all': 'Rimuovi tutto',
   'starred.messages.loading': 'Caricamento dei messaggi preferiti',
   'starred.messages.empty.title': 'Nessun messaggio preferito',
