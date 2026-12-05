@@ -78,7 +78,7 @@ export function SettingsPacksScreen({ language }: { readonly language: Interface
           </ChromeActionDisc>
         </Link>
         <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: SECTION_INK }}>
-          {translateStickerPacks(language, 'packs.title')}
+          {translate(language, 'settings.packs.shop')}
         </h1>
       </header>
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">

@@ -73,6 +73,7 @@ export function AccountSwitcherSheet({
   }, [accounts.vault, accounts.switcher, activeUser.id]);
 
   const choose = (account: DeviceAccount) => {
+    impact('light');
     if (accounts.switcher.switchTo(account.user.id) === 'switched') {
       onSwitched();
       return;
@@ -82,6 +83,7 @@ export function AccountSwitcherSheet({
   };
 
   const add = () => {
+    impact('light');
     accounts.switcher.suspend();
     onSignInRequired(null);
   };
@@ -100,7 +102,7 @@ export function AccountSwitcherSheet({
           type="button"
           data-accounts-add
           onClick={add}
-          className="flex items-center justify-center gap-2 rounded-[14px] px-4 text-body font-semibold focus-visible:outline-2"
+          className="btn-press flex items-center justify-center gap-2 rounded-[14px] px-4 text-body font-semibold focus-visible:outline-2"
           style={{ minHeight: 52, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
         >
           <span aria-hidden="true">

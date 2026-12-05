@@ -6,6 +6,8 @@
 const fr = {
   'voiceRights.title': 'Voix',
   'voiceRights.intro': 'Choisissez ce que Meeshy peut faire de vos messages vocaux.',
+  'voiceRights.orientation': 'Gardez votre voix dans vos messages traduits.',
+  'voiceRights.manage': 'Gérer',
   'voiceRights.right.voice-transcription': 'Transcrire mes vocaux',
   'voiceRights.caption.voice-transcription': 'Le texte de vos vocaux s’affiche, traduit, chez chaque destinataire.',
   'voiceRights.right.voice-translation': 'Traduire mes vocaux en audio',
