@@ -112,3 +112,63 @@ describe('disjoncteur Redis ouvert : la mémoire du processus sert', () => {
   });
 });
 
+
+describe('après le retour de Redis, la mémoire de la coupure ne contredit pas Redis', () => {
+  const rearm = () => (handlers.get('ready') ?? []).forEach((handler) => handler());
+
+  it('une écriture réussie dans Redis efface la valeur gardée pendant la coupure : la coupure suivante ne la ressert pas', async () => {
+    const store = await openStore();
+    await store.set('cfg', 'v1-panne', 600);
+    redisSet.mockImplementation(async () => 'OK');
+    rearm();
+    await store.set('cfg', 'v2-redis', 600);
+    redisGet.mockImplementation(refused as never);
+    for (const key of ['a', 'b', 'c']) await store.get(key);
+    expect(store.isAvailable()).toBe(false);
+
+    expect(await store.get('cfg')).toBeNull();
+    await store.close();
+  });
+
+  it('une clé posée pendant la coupure se relit par get au retour quand Redis ne l’a pas : setnx et get disent la même chose', async () => {
+    const store = await openStore();
+    await store.set('salt', 'sel-panne', 600);
+    redisGet.mockImplementation(async () => null);
+    redisSet.mockImplementation(async () => 'OK');
+    rearm();
+
+    const pris = await store.setnx('salt', 'autre', 600);
+    expect({ pris, lu: await store.get('salt') }).toEqual({ pris: false, lu: 'sel-panne' });
+    await store.close();
+  });
+
+  it('un verrou pris en mémoire pendant la coupure se libère au retour par « get === jeton puis del »', async () => {
+    const store = await openStore();
+    expect(await store.setnx('lock', 'tok', 10)).toBe(true);
+    redisGet.mockImplementation(async () => null);
+    redisDel.mockImplementation(async () => 0);
+    redisSet.mockImplementation(async () => 'OK');
+    rearm();
+
+    if ((await store.get('lock')) === 'tok') await store.del('lock');
+
+    expect(await store.setnx('lock', 'tok2', 10)).toBe(true);
+    await store.close();
+  });
+
+  it('expire prolonge un verrou pris en mémoire quand Redis ne le connaît pas', async () => {
+    const store = await openStore();
+    expect(await store.setnx('lock', 'tok', 10)).toBe(true);
+    redisExpire.mockImplementation(async () => 0);
+    rearm();
+
+    expect(await store.expire('lock', 30)).toBe(true);
+    await store.close();
+  });
+
+  it('publish disjoncteur ouvert rend 0, jamais null', async () => {
+    const store = await openStore();
+    expect(await store.publish('canal', 'm')).toBe(0);
+    await store.close();
+  });
+});

@@ -156,11 +156,17 @@ export class RedisCacheStore implements CacheStore {
     return result;
   }
 
+  /**
+   * Redis d'abord, puis la mémoire du processus (#21502) : une clé posée pendant une coupure (un verrou, un sel)
+   * se relit au retour de Redis tant qu'il ne la connaît pas, si bien que `get` et `setnx` disent la même chose et
+   * qu'un verrou pris en mémoire se libère par « get === jeton puis del ». Une écriture réussie dans Redis efface
+   * la copie mémoire (`set`) : la coupure suivante ne ressert jamais une valeur plus ancienne que Redis.
+   */
   async get(key: string): Promise<string | null> {
     if (this.redis) {
       try {
         const value = await this.viaRedis(this.redis, (client) => client.get(key));
-        return value;
+        return value ?? this.getMemory(key);
       } catch {
         // fall through to memory
       }
@@ -180,6 +186,7 @@ export class RedisCacheStore implements CacheStore {
         await this.viaRedis(this.redis, (client) =>
           ttlSeconds ? client.set(key, value, 'EX', ttlSeconds) : client.set(key, value),
         );
+        this.memoryCache.delete(key);
         return;
       } catch {
         // fall through to memory
@@ -247,7 +254,7 @@ export class RedisCacheStore implements CacheStore {
     if (this.redis) {
       try {
         const result = await this.viaRedis(this.redis, (client) => client.expire(key, seconds));
-        return result === 1;
+        if (result === 1) return true;
       } catch {
         // fall through to memory
       }
@@ -266,10 +273,7 @@ export class RedisCacheStore implements CacheStore {
   async publish(channel: string, message: string): Promise<number> {
     if (this.redis) {
       try {
-        const result = await this.circuitBreaker.execute(
-          () => this.redis!.publish(channel, message)
-        );
-        return result as number;
+        return await this.viaRedis(this.redis, (client) => client.publish(channel, message));
       } catch {
         return 0;
       }
