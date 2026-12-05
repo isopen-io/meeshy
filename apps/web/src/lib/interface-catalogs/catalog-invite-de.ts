@@ -211,6 +211,11 @@ const de = {
   'world.unavailable': 'Der Zugang ohne Konto ist gerade nicht geöffnet.',
   'world.error.enter': 'Der Zutritt ist gerade nicht möglich. Versuch es noch einmal.',
   'world.error.offline': 'Keine Verbindung. Versuch es erneut, sobald du online bist.',
+  'linkDetail.entries.title': 'Eintritte',
+  'linkDetail.entries.spoken': '{count} von {max}',
+  'linkDetail.entries.share': '{percent} des Kontingents',
+  'linkDetail.entries.left': 'Freie Plätze: {count}',
+  'linkDetail.entries.full': 'Voll',
 } satisfies InviteCatalog;
 
 export default de;

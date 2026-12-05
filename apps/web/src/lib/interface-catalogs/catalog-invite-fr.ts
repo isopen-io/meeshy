@@ -218,6 +218,11 @@ const fr = {
   'world.unavailable': 'L’entrée sans compte n’est pas ouverte pour le moment.',
   'world.error.enter': 'Impossible d’entrer pour le moment. Réessayez.',
   'world.error.offline': 'Pas de connexion. Réessayez une fois en ligne.',
+  'linkDetail.entries.title': 'Entrées',
+  'linkDetail.entries.spoken': '{count} sur {max}',
+  'linkDetail.entries.share': '{percent} du quota',
+  'linkDetail.entries.left': 'Places restantes : {count}',
+  'linkDetail.entries.full': 'Complet',
 } as const;
 
 export default fr;

@@ -33,7 +33,7 @@ import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, navigate } from '@/routes/route-table';
 import { LinkConfiguration, useShareLinkEditing } from '@/routes/share-link-configuration';
-import { ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals } from '@/routes/share-link-detail-parts';
+import { ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals, ShareLinkEntries } from '@/routes/share-link-detail-parts';
 
 /**
  * **LA PAGE DU CRÉATEUR D'UN LIEN D'INVITATION** (#7797, maquette validée) —
@@ -185,6 +185,7 @@ export default function ShareLinkScreen() {
                   onEdit={editing.open}
                 />
                 <LinkActiveRow language={language} isActive={link.isActive} tint={SHARE_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.share.inactiveHint')} disabled={!online || !(link.isActive || canReactivate(link))} onToggle={() => toggle(link)} />
+                <ShareLinkEntries language={language} link={link} />
                 <LinkStatTiles language={language} stats={served} />
                 {served === null || served === undefined ? null : (
                   <>

@@ -211,6 +211,11 @@ const es = {
   'world.unavailable': 'La entrada sin cuenta no está abierta por ahora.',
   'world.error.enter': 'No se pudo entrar por ahora. Inténtalo de nuevo.',
   'world.error.offline': 'Sin conexión. Inténtalo de nuevo cuando estés en línea.',
+  'linkDetail.entries.title': 'Entradas',
+  'linkDetail.entries.spoken': '{count} de {max}',
+  'linkDetail.entries.share': '{percent} del cupo',
+  'linkDetail.entries.left': 'Plazas restantes: {count}',
+  'linkDetail.entries.full': 'Completo',
 } satisfies InviteCatalog;
 
 export default es;

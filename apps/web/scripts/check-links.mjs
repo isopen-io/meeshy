@@ -275,7 +275,7 @@ try {
 
       check((await textOf(page, '[data-share-link-url]')) === 'meeshy.me/chat/equipe-deploiement', `${label} : l'adresse du lien se lit, sans protocole`);
       check(await servedText(page, '[data-share-link-stat="arrivals"] strong', '412'), `${label} : les arrivées servies se lisent (${await textOf(page, '[data-share-link-stat="arrivals"] strong')})`);
-      check((await textOf(page, '[data-share-link-config="uses"] dd')) === '12 / 50', `${label} : utilisations et maximum dans la configuration`);
+      check((await textOf(page, '[data-share-link-entries] [data-kit-meter-end-caption]')) === 'Places restantes : 38' && (await page.$('[data-share-link-config="uses"]')) === null, `${label} : un lien plafonné montre sa jauge d'entrées, et la configuration ne la redit pas`);
       check((await textOf(page, '[data-share-link-config="expires"] dd')) === 'Jamais', `${label} : aucune expiration inventée`);
       check(await servedCount(page, '[data-share-link-arrival]', 3), `${label} : les trois derniers arrivés (${(await page.$$('[data-share-link-arrival]')).length})`);
       await capture(page, `detail-${slug}`);
@@ -296,8 +296,9 @@ try {
         actif: '[data-links-active-toggle] .kit-row__title',
         tuile: '[data-share-link-stat="visits"] strong',
         'tuile sans compte': '[data-share-link-stat="anonymous"] span',
-        'configuration, libellé': '[data-share-link-config="uses"] dt',
-        'configuration, valeur': '[data-share-link-config="uses"] dd',
+        'configuration, libellé': '[data-share-link-config="expires"] dt',
+        'configuration, valeur': '[data-share-link-config="expires"] dd',
+        'entrées, légende': '[data-share-link-entries] [data-kit-meter-end-caption]',
       });
       await assertGlyphs(label, 'le détail', page, 'data-share-link-action');
 
@@ -454,7 +455,7 @@ try {
       await page.waitForURL(/\/links\/share\/mshy_recette_\d+$/);
       await page.waitForSelector('[data-share-link-hero]');
       check((await textOf(page, '[data-link-breadcrumb] [aria-current]')) === 'Recette du gate', `${label} : le lien créé REMPLACE l'écran de création`);
-      check((await textOf(page, '[data-share-link-config="uses"] dd')) === '0 / 25', `${label} : avec sa limite`);
+      check((await textOf(page, '[data-share-link-entries] [data-kit-meter-end-caption]')) === 'Places restantes : 25', `${label} : avec sa limite`);
       check(((await textOf(page, '[data-share-link-config="expires"] dd')) ?? 'Jamais') !== 'Jamais', `${label} : et son expiration`);
       await capture(page, `cree-${slug}`);
       await page.goBack();

@@ -12,7 +12,7 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals } from './share-link-detail-parts';
+import { arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals, ShareLinkEntries } from './share-link-detail-parts';
 import { EditLinkForm } from './share-link-edit';
 
 /**
@@ -141,6 +141,30 @@ describe('la carte du lien', () => {
     const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link({ policy: null })} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
     expect(html).toContain('La configuration de ce lien se charge…');
     expect(html).toMatch(/data-share-link-action="edit"[\s\S]*?aria-disabled="true"/u);
+  });
+});
+
+describe('les entrées d’un lien plafonné', () => {
+  test('une jauge sous l’interrupteur : la part prise et les places restantes', () => {
+    const html = renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 12, maxUses: 50 })} />);
+    const text = plain(html);
+    expect(text).toContain('Entrées');
+    expect(text).toContain('24 % du quota');
+    expect(text).toContain('Places restantes : 38');
+    expect(html).toContain('data-kit-meter');
+  });
+
+  test('plein : « Complet »', () => {
+    expect(plain(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ currentUses: 50, maxUses: 50 })} />))).toContain('Complet');
+  });
+
+  test('sans plafond : aucune jauge, la configuration garde sa ligne', () => {
+    expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ maxUses: null })} />)).toBe('');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ maxUses: null })} policy={POLICY} />)).toContain('data-share-link-config="uses"');
+  });
+
+  test('plafonné : la configuration ne redit pas le remplissage', () => {
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ currentUses: 12, maxUses: 50 })} policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
   });
 });
 

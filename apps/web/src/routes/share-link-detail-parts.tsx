@@ -4,6 +4,8 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { Avatar } from '@/components/avatar';
 import { Glyph } from '@/components/glyph';
 import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
+import { MeeshyMeter } from '@/components/kit/meeshy-meter';
+import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { endonymOf, LanguageShareBar } from '@/components/language-share-bar';
 import { SECTION_BRAND_INK, SECTION_CARD_STYLE } from '@/components/grouped-section';
 import type { RecentArrival, ShareLinkStats } from '@/lib/api/link-stats';
@@ -197,6 +199,31 @@ export function InviteLinkCard({
         </MeeshyActionGrid>
       </div>
     </div>
+  );
+}
+
+/** Miroir d'`entriesMeter` d'iOS : un lien plafonné montre son remplissage d'un coup d'œil, sous l'interrupteur. */
+export function ShareLinkEntries({ language, link }: { readonly language: InterfaceLanguage; readonly link: MyShareLink }) {
+  if (link.maxUses === null || link.maxUses <= 0) return null;
+  const format = new Intl.NumberFormat(language);
+  const fraction = Math.min(1, link.currentUses / link.maxUses);
+  const remaining = Math.max(0, link.maxUses - link.currentUses);
+  const title = translateInvite(language, 'linkDetail.entries.title');
+  return (
+    <section data-share-link-entries aria-label={title} className="grid gap-2 px-1">
+      <MeeshySectionHeader title={title} form="overline" level={2} />
+      <MeeshyMeter
+        value={fraction}
+        label={title}
+        spokenValue={translateInvite(language, 'linkDetail.entries.spoken', { count: format.format(link.currentUses), max: format.format(link.maxUses) })}
+        kind="accent"
+        fullKind="warn"
+        tint={SHARE_TINT}
+        size={12}
+        startCaption={translateInvite(language, 'linkDetail.entries.share', { percent: new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(fraction) })}
+        endCaption={remaining === 0 ? translateInvite(language, 'linkDetail.entries.full') : translateInvite(language, 'linkDetail.entries.left', { count: format.format(remaining) })}
+      />
+    </section>
   );
 }
 
@@ -465,12 +492,14 @@ export function ConfigurationCard({
             {translateInvite(language, 'linkDetail.config.limits')}
           </h3>
           <dl>
-            <ConfigRow row="uses" label={translateInvite(language, 'linkDetail.config.uses')}>
-              {translateInvite(language, 'linkDetail.config.uses.value', {
-                count: format.format(link.currentUses),
-                max: link.maxUses === null ? translateInvite(language, 'linkDetail.config.unlimited') : format.format(link.maxUses),
-              })}
-            </ConfigRow>
+            {link.maxUses === null ? (
+              <ConfigRow row="uses" label={translateInvite(language, 'linkDetail.config.uses')}>
+                {translateInvite(language, 'linkDetail.config.uses.value', {
+                  count: format.format(link.currentUses),
+                  max: translateInvite(language, 'linkDetail.config.unlimited'),
+                })}
+              </ConfigRow>
+            ) : null}
             <ConfigRow row="concurrent" label={translateInvite(language, 'linkDetail.config.concurrent')}>
               {policy.maxConcurrentUsers === null
                 ? translateInvite(language, 'linkDetail.config.unlimited')
