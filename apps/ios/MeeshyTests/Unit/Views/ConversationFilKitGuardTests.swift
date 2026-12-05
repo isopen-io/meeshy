@@ -291,4 +291,48 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(minimized.contains("composer.minimized.voice"), "la légende « Vocal » reste")
         XCTAssertTrue(minimized.contains(".frame(width: 50, height: 50)"), "Écrire reste l'action principale, à 50 pt")
     }
+
+    // MARK: - Le menu d'appui long, « Plus… » et la flamme
+
+    /// Le menu d'appui long : plus aucun ressort local, et le retour du geste
+    /// lit les DEUX interrupteurs de mouvement réduit (l'interrupteur de l'app
+    /// n'était pas lu par le `@GestureState`).
+    func test_overlayMenu_animatesThroughTheKit_andReadsBothSwitches() throws {
+        let menu = try source(Self.components + "MessageOverlayMenu.swift")
+        XCTAssertFalse(menu.contains(".spring("), "le menu s'anime par les jetons de MeeshyMotion")
+        XCTAssertTrue(menu.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+        XCTAssertTrue(menu.contains("userForced: MeeshyAccessibilityPreferences.shared.reduceMotion"),
+                      "le retour du geste lit l'interrupteur de l'app")
+        XCTAssertTrue(menu.contains(".meeshyMotion(.rise, value: isVisible)"))
+    }
+
+    /// « Plus… » : verre du kit, ✕ du kit nommés « Fermer », cascade par le
+    /// décalage du kit, aucun ressort ni courbe locale.
+    func test_moreSheet_isKitGlass_closesWithNamedKitButtons_andCascadesThroughTheKit() throws {
+        let sheet = try source(Self.components + "MessageMoreSheet.swift")
+        for token in Self.handDrawnGlass + Self.localCurves {
+            XCTAssertFalse(sheet.contains(token), "MessageMoreSheet garde \(token)")
+        }
+        XCTAssertFalse(sheet.contains("common.cancel\", defaultValue: \"Annuler\""),
+                       "le ✕ du haut ferme : il s'appelle « Fermer », pas « Annuler »")
+        XCTAssertEqual(sheet.components(separatedBy: "MeeshyGlassButton(").count - 1, 2, "les deux ✕ sont ceux du kit")
+        XCTAssertTrue(sheet.contains("MeeshyMotion.delay(index: index)"), "la grille entre en cascade par le décalage du kit")
+        XCTAssertTrue(sheet.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+    }
+
+    /// La flamme et la pastille d'acte : verre du kit, neutre (ni teinte ni
+    /// accent) et hors du toucher ; ressorts remplacés par les jetons.
+    func test_headerFlame_andActPill_animateThroughTheKit_withNeutralGlass() throws {
+        let flame = try source(Self.views + "ConversationHeaderFlame.swift")
+        for token in Self.handDrawnGlass + [".spring(", ".easeInOut"] {
+            XCTAssertFalse(flame.contains(token), "ConversationHeaderFlame garde \(token)")
+        }
+        XCTAssertTrue(flame.contains(".meeshyMotion(.morph, value: text)"), "le compteur défile au jeton morph")
+        XCTAssertTrue(flame.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+        guard let pill = flame.range(of: "struct ConversationActAdvancePill") else { return XCTFail("pastille d'acte introuvable") }
+        let body = String(flame[pill.lowerBound...].prefix(1800))
+        XCTAssertTrue(body.contains(".meeshyGlass(in: Capsule())"), "verre neutre : ni teinte ni accent")
+        XCTAssertTrue(body.contains(".allowsHitTesting(false)"), "la pastille reste insensible au toucher")
+        XCTAssertTrue(body.contains(".meeshyMotion(.rise, value: watch.shown)"))
+    }
 }
