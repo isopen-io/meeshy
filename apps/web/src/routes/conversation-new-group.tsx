@@ -115,7 +115,7 @@ export function GroupComposer({
 
 /**
  * « CRÉER », EN FIN DE BARRE (#21704) — le bouton de `NewConversationView` en mode groupe : désactivé tant qu'on ne
- * peut pas créer, il dit « Création… » pendant l'envoi. Il soumet le composeur par son `id`.
+ * peut pas créer, il garde « Créer » pendant l'envoi, l'attente posée par-dessus à largeur stable. Il soumet le composeur par son `id`.
  */
 export function GroupCreateButton({ formId, busy, online }: { readonly formId: string; readonly busy: boolean; readonly online: boolean }) {
   const disabled = busy || !online;
@@ -129,7 +129,14 @@ export function GroupCreateButton({ formId, busy, online }: { readonly formId: s
       className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-chip px-2 text-body font-bold disabled:opacity-50"
       style={{ color: 'var(--color-ios-brand)' }}
     >
-      {translate(currentInterfaceLanguage(), busy ? 'newConversation.group.creating' : 'common.create')}
+      <span className="[grid-area:1/1]" style={{ opacity: busy ? 0 : 1 }}>
+        {translate(currentInterfaceLanguage(), 'common.create')}
+      </span>
+      {busy ? (
+        <span data-group-submit-pending aria-hidden="true" className="grid place-items-center [grid-area:1/1]">
+          <span className="new-person-spinner" />
+        </span>
+      ) : null}
     </button>
   );
 }

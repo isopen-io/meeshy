@@ -204,7 +204,6 @@ const itShellLabels = {
   'newConversation.search.noMatch': 'Nessuno corrisponde a «{term}».',
   'newConversation.group.name': 'Nome del gruppo',
   'newConversation.group.name.placeholder': 'Team di rilascio',
-  'newConversation.group.creating': 'Creazione del gruppo…',
   'newConversation.group.offline': 'Offline: il gruppo sarà creato quando tornerà la rete.',
   'newConversation.group.chosen.one': '{count} persona',
   'newConversation.group.chosen.other': '{count} persone',

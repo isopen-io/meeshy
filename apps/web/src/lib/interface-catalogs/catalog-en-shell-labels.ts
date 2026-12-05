@@ -204,7 +204,6 @@ const enShellLabels = {
   'newConversation.search.noMatch': 'No one matches “{term}”.',
   'newConversation.group.name': 'Group name',
   'newConversation.group.name.placeholder': 'Deployment team',
-  'newConversation.group.creating': 'Creating the group…',
   'newConversation.group.offline': 'Offline — the group will be created once the network is back.',
   'newConversation.group.chosen.one': '{count} person',
   'newConversation.group.chosen.other': '{count} people',

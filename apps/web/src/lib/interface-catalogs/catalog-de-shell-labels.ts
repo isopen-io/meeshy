@@ -204,7 +204,6 @@ const deShellLabels = {
   'newConversation.search.noMatch': 'Niemand passt zu „{term}“.',
   'newConversation.group.name': 'Gruppenname',
   'newConversation.group.name.placeholder': 'Deployment-Team',
-  'newConversation.group.creating': 'Gruppe wird erstellt…',
   'newConversation.group.offline': 'Offline – die Gruppe wird erstellt, sobald das Netz zurück ist.',
   'newConversation.group.chosen.one': '{count} Person',
   'newConversation.group.chosen.other': '{count} Personen',
