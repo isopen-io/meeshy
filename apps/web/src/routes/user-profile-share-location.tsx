@@ -182,7 +182,7 @@ export function ShareLocationChoiceSheet({
           type="button"
           data-share-location-confirm=""
           onClick={() => onShare({ precision, durationMinutes })}
-          className={`grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
+          className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
           style={{ minHeight: 48, color: 'var(--color-on-state)', backgroundColor: 'var(--ios-indigo-600)', outlineColor: BRAND }}
         >
           {translateCircles(language, 'shareLocation.confirm')}

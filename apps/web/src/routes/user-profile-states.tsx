@@ -123,7 +123,7 @@ export function ProfilePostsEmpty({ language, filter, onClear }: { readonly lang
           type="button"
           data-profile-posts-clear
           onClick={onClear}
-          className={`grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
+          className={`btn-press grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
           {translate(language, 'userProfile.stat.filterClear')}
@@ -199,7 +199,7 @@ export function ProfilePostsMore({
       data-profile-posts-more
       onClick={onMore}
       disabled={loading || !online}
-      className={`mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold disabled:opacity-45 ${FOCUS} ${BRAND_INK}`}
+      className={`btn-press mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold disabled:opacity-45 ${FOCUS} ${BRAND_INK}`}
       style={{ minHeight: 44, outlineColor: BRAND }}
     >
       {translate(language, loading ? 'userProfile.posts.loading' : 'userProfile.posts.loadMore')}

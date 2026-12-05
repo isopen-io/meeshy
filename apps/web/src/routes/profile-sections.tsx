@@ -214,7 +214,7 @@ function UploadVeil({
         data-profile-cancel-upload={kind}
         aria-label={translate(language, 'profile.image.cancel')}
         onClick={() => onCancel(kind)}
-        className="grid place-items-center rounded-chip focus-visible:outline-2"
+        className="btn-press grid place-items-center rounded-chip focus-visible:outline-2"
         style={{ minWidth: 44, minHeight: 44, color: 'var(--color-on-media)', outlineColor: 'var(--color-on-media)' }}
       >
         <span className="grid place-items-center rounded-chip" style={{ width: 32, height: 32, backgroundColor: 'var(--color-scrim)' }}>
@@ -244,7 +244,7 @@ function PickButton({
       data-profile-pick={kind}
       aria-label={label}
       onClick={() => onPick(kind)}
-      className="absolute grid place-items-center rounded-chip focus-visible:outline-2"
+      className="btn-press absolute grid place-items-center rounded-chip focus-visible:outline-2"
       style={{ minWidth: 44, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...style }}
     >
       <span
@@ -604,7 +604,7 @@ export function LanguagesSection({
                 type="button"
                 disabled={disabled}
                 onClick={() => onOpen(rank)}
-                className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
+                className="btn-press-fade flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
                 style={{ minHeight: 56, outlineColor: 'var(--color-ios-brand)', opacity: disabled ? 0.6 : 1 }}
               >
                 <FieldIcon spec={{ set: 'ecran', name: 'globe' }} />
@@ -635,7 +635,7 @@ export function LanguagesSection({
                   data-prism-clear={rank}
                   aria-label={translate(language, clear)}
                   onClick={() => onClear(rank)}
-                  className="grid shrink-0 place-items-center focus-visible:outline-2"
+                  className="btn-press grid shrink-0 place-items-center focus-visible:outline-2"
                   style={{ minWidth: 44, minHeight: 44, color: INK_2, outlineColor: 'var(--color-ios-brand)' }}
                 >
                   <Glyph name="x" size={14} />
@@ -717,7 +717,7 @@ export function SavedContentSection({ language }: { readonly language: Interface
       icon={<GlyphSvg glyph={SETTINGS_GLYPHS.bookmarkFill} size={12} />}
     >
       {SAVED_CONTENT.map(({ to, label, glyph, tint }) => (
-        <Link key={to} to={to} data-profile-saved={to} className={ENTRY_CLASS} style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}>
+        <Link key={to} to={to} data-profile-saved={to} className={ENTRY_PRESS_CLASS} style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}>
           <RowIcon tint={tint}>
             <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={15} />
           </RowIcon>
@@ -736,14 +736,14 @@ export function SavedContentSection({ language }: { readonly language: Interface
 /** L'accent des bannières de design sur MON profil : l'indigo de la marque, la couleur que mon profil porte déjà. Source UNIQUE partagée (`@meeshy/shared`), jamais un littéral réécrit ici. */
 export const DECOR_ACCENT = DEFAULT_AUTHOR_ACCENT;
 
-const ENTRY_CLASS = 'flex items-center gap-3 px-3.5 focus-visible:outline-2';
+const ENTRY_PRESS_CLASS = 'btn-press-fade flex items-center gap-3 px-3.5 focus-visible:outline-2';
 
 export function ProgressionEntry({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <Link
       to="progression"
       data-profile-progression
-      className={`${ENTRY_CLASS} rounded-card py-2.5`}
+      className={`${ENTRY_PRESS_CLASS} rounded-card py-2.5`}
       style={{ ...CARD_STYLE, minHeight: 56, outlineColor: 'var(--color-ios-brand)' }}
     >
       <FieldIcon spec={{ set: 'socle', name: 'trophy' }} />
@@ -798,7 +798,7 @@ export function DecorEntries({
           data-profile-decor-entry={side}
           disabled={disabled}
           onClick={() => onOpen(side)}
-          className={`${ENTRY_CLASS} rounded-card py-2.5 text-start disabled:opacity-45`}
+          className={`${ENTRY_PRESS_CLASS} rounded-card py-2.5 text-start disabled:opacity-45`}
           style={{ ...CARD_STYLE, minHeight: 56, outlineColor: 'var(--color-ios-brand)' }}
         >
           <FieldIcon spec={icon} />

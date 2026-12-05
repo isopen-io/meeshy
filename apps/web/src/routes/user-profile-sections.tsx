@@ -126,7 +126,7 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
               type="button"
               data-profile-signin-cta
               onClick={onSignIn}
-              className={`mt-1 grid w-full place-items-center rounded-card px-4 text-body font-semibold ${FOCUS}`}
+              className={`btn-press mt-1 grid w-full place-items-center rounded-card px-4 text-body font-semibold ${FOCUS}`}
               style={{ minHeight: 48, color: 'var(--color-ios-on-brand)', backgroundColor: BRAND_FILL, outlineColor: BRAND }}
             >
               {translate(language, 'userProfile.signin.cta')}
@@ -186,7 +186,7 @@ export function ProfileSelfSection({ language }: { readonly language: InterfaceL
     <div data-profile-self className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
       <Link
         to="profile"
-        className="grid place-items-center rounded-chip text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid place-items-center rounded-chip text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
         {translate(language, 'userProfile.self.edit')}
@@ -332,7 +332,7 @@ export const ProfileStatsBand = memo(function ProfileStatsBand({
                 aria-pressed={active}
                 aria-label={translate(language, active ? 'userProfile.stat.filterClear' : 'userProfile.stat.filterLabel', { name: label })}
                 onClick={() => onFilter(tap)}
-                className={`${TILE_CLASS} w-full ${FOCUS}`}
+                className={`btn-press ${TILE_CLASS} w-full ${FOCUS}`}
                 style={{
                   ...SECTION_CARD_STYLE,
                   minHeight: 64,
