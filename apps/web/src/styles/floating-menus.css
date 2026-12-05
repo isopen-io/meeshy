@@ -78,33 +78,28 @@
  */
 .floating-disc {
   box-shadow:
-    0 5px 10px color-mix(in srgb, #000 35%, transparent),
-    inset 0 0 0 1.5px color-mix(in srgb, #fff 22%, transparent);
-  transition: transform 160ms ease;
+    var(--shadow-soft),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--color-ios-on-brand) 22%, transparent);
 }
 
-.floating-disc:active {
-  transform: scale(0.94);
+.floating-disc[aria-expanded='true'] {
+  animation: floating-disc-pop var(--motion-morph-duration) var(--motion-morph);
 }
 
-/**
- * PENDANT LE GESTE, AUCUNE TRANSITION.
- *
- * `.floating-disc` amortit `transform` sur 160 ms — juste pour l'enfoncement,
- * faux pour un déplacement : le disque suivrait le doigt avec un sixième de
- * seconde de retard, ce qui se lit comme une application qui rame (dimension 4)
- * alors que rien n'est perdu. Le décalage vivant est posé en ligne par
- * `use-floating-drag.ts` à chaque `pointermove` ; il doit s'appliquer SEC.
- *
- * Et l'enfoncement `:active` est neutralisé du même coup : il vaut pour un
- * appui, jamais pour une course — sans quoi le disque rapetisserait pendant
- * qu'on le traîne, à l'exact opposé du `scale(1.15)` d'iOS.
- */
+@keyframes floating-disc-pop {
+  from {
+    scale: 0.88;
+  }
+  to {
+    scale: 1;
+  }
+}
+
 [data-dragging] .floating-disc,
 .floating-disc[data-dragging],
 .floating-disc[data-dragging]:active {
   transition: none;
-  transform: none;
+  scale: none;
 }
 
 /**
@@ -128,22 +123,14 @@
   }
 }
 
-/**
- * Les MÊMES images sous un AUTRE nom (#18460, revue) : CSS ne relance pas une
- * animation dont le nom ne change pas. Passer `floating-rung-in` en `reverse`
- * une fois l'entrée jouée la laissait dans sa phase « après », tenue sur sa
- * première image : l'échelle disparaissait d'un coup et restait montée,
- * invisible, le temps de la cascade. Un nom neuf démarre une animation neuve,
- * que `reverse` rejoue en miroir exact de l'entrée.
- */
 @keyframes floating-rung-out {
   from {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.3) rotate(-30deg);
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
   }
   to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
   }
 }
 
@@ -161,19 +148,19 @@
  */
 .floating-rung {
   transform: translate(-50%, -50%);
-  animation: floating-rung-in var(--floating-rung-ms) cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  animation: floating-rung-in var(--motion-morph-duration) var(--motion-morph) backwards;
   animation-delay: calc(var(--rung) * var(--floating-rung-stagger));
 }
 
 /**
- * LE RETOUR (#18460) — `menuAnimation` d'iOS joue aussi la fermeture : chaque
- * barreau rejoue son entrée à l'envers, le dernier rang parti le premier.
+ * LE RETOUR (#18460, #21704) — `MenuRungAnimation` d'iOS ferme en `springFast`,
+ * sans rebond : chaque barreau fond, le dernier rang parti le premier.
  * L'échelle reste montée le temps de la cascade (`floatingLadderExitMs`) ; sous
  * « Réduire les animations », elle se démonte tout de suite.
  */
 @media (prefers-reduced-motion: no-preference) {
   .floating-rung[data-leaving] {
-    animation: floating-rung-out var(--floating-rung-ms) cubic-bezier(0.2, 0.9, 0.3, 1.2) reverse forwards;
+    animation: floating-rung-out var(--motion-reduced-duration) var(--motion-reduced) forwards;
     animation-delay: calc((var(--rung-count) - 1 - var(--rung)) * var(--floating-rung-stagger));
   }
 }
@@ -187,7 +174,7 @@
     animation: none;
   }
 
-  .floating-disc {
-    transition: none;
+  .floating-disc[aria-expanded='true'] {
+    animation: none;
   }
 }

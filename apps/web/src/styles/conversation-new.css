@@ -1,0 +1,93 @@
+/*
+ * LA FEUILLE « NOUVELLE CONVERSATION » CONFIRME SES GESTES (#21704) — miroir de `NewConversationView.swift`.
+ *
+ * Cocher une personne fait entrer la coche en rebond (`spring(0.3, 0.8)` d'iOS, le ressort `morph` du kit) ;
+ * toucher quelqu'un en direct remplace l'accessoire de SA rangée par une attente ; l'effacement du champ entre
+ * en pop. Le composeur de groupe entre en montée, une pastille choisie paraît en rebond et part en fondu. Seuls
+ * `transform` et `opacity` s'animent ; sous mouvement réduit, il ne reste que des fondus.
+ */
+.new-person-check,
+[data-new-search-clear] {
+  animation: new-conversation-pop var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+.new-chosen-chip {
+  animation: new-conversation-pop var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+.new-chosen-chip[data-leaving] {
+  animation: new-conversation-leave var(--motion-reduced-duration) var(--motion-reduced) both;
+}
+
+.new-group-composer {
+  animation: new-conversation-rise var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+.new-person-spinner {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border-radius: 999px;
+  border: 2px solid var(--color-edge);
+  border-block-start-color: var(--color-ios-brand);
+  animation: new-conversation-spin 900ms linear infinite;
+}
+
+@keyframes new-conversation-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes new-conversation-leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes new-conversation-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes new-conversation-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-person-check,
+  [data-new-search-clear],
+  .new-chosen-chip,
+  .new-group-composer {
+    animation-name: new-conversation-fade;
+  }
+
+  .new-chosen-chip[data-leaving] {
+    animation-name: new-conversation-leave;
+  }
+
+  .new-person-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+@keyframes new-conversation-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
