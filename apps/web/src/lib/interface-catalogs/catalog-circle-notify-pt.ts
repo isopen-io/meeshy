@@ -32,6 +32,8 @@ const pt = {
   'circleNotify.retry': 'Tentar novamente',
   'settings.notif.push': 'Notificações push',
   'settings.notif.email': 'E-mail',
+  'settings.notif.general': 'Geral',
+  'settings.privacy.visibility': 'Visibilidade',
 } as const satisfies CircleNotifyCatalog;
 
 export default pt;

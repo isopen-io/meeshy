@@ -71,6 +71,7 @@ describe('les volets des réglages', () => {
     expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
     expect(switches(host).slice(0, 2)).toEqual(['pushEnabled', 'soundEnabled']);
     expect(switches(host)).toHaveLength(8);
+    expect(host.querySelector('#settings-notifications')?.textContent).toBe('GÉNÉRAL');
   });
 
   test('`?volet=confidentialite` porte les huit bascules de confidentialité', async () => {
@@ -79,6 +80,7 @@ describe('les volets des réglages', () => {
     await until(() => host.querySelector('[data-setting="showOnlineStatus"]') !== null);
     expect(host.querySelector('h1')?.textContent).toBe('Confidentialité');
     expect(switches(host)).toHaveLength(8);
+    expect(host.querySelector('#settings-privacy')?.textContent).toBe('VISIBILITÉ');
   });
 
   test('un réglage désigné qui vit dans un volet ouvre ce volet', async () => {

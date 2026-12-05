@@ -1,7 +1,7 @@
 /**
  * « QUI EST PRÉVENU » (#14063), FRANÇAIS — la SOURCE des clés `circleNotify.*` : la section de Réglages ›
- * Notifications. Il porte aussi les deux libellés propres au volet Notifications (`settings.notif.push`,
- * `settings.notif.email`, #21807), chargés avec lui. Hors du catalogue d'interface, arrivé à son plafond : chargé
+ * Notifications. Il porte aussi les libellés propres aux volets Notifications et Confidentialité (#21807) —
+ * Push, E-mail et les titres de section d'iOS, Général et Visibilité —, chargés avec eux. Hors du catalogue d'interface, arrivé à son plafond : chargé
  * par la section (`i18n-circle-notify-catalog.ts`), jamais au démarrage.
  */
 const fr = {
@@ -31,6 +31,8 @@ const fr = {
   'circleNotify.retry': 'Réessayer',
   'settings.notif.push': 'Notifications push',
   'settings.notif.email': 'E-mail',
+  'settings.notif.general': 'Général',
+  'settings.privacy.visibility': 'Visibilité',
 } as const;
 
 export default fr;

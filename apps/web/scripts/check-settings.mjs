@@ -178,7 +178,7 @@ try {
       // ------------------------------------------------ 1. les réglages, et plus l'écran d'attente
       await page.goto(`${BASE}/settings`, { waitUntil: 'load' });
       await page.waitForSelector('[data-settings-profile]');
-      await page.waitForSelector('section[aria-labelledby="settings-privacy"] [role="switch"]');
+      await page.waitForSelector('[data-settings-privacy]');
       await page.waitForTimeout(300);
       /* LES DEUX STRATES (#18593, iso #18589) — le pli « Annexes » est replié à l'ouverture : ses blocs ne sont pas montés. */
       check((await page.getAttribute('[data-settings-annex]', 'aria-expanded')) === 'false', `${label} : le pli « Annexes » est replié à l'ouverture`);
@@ -197,15 +197,11 @@ try {
         return last?.getAttribute('href') ?? null;
       });
       check(footer === '/account/deletion', `${label} : la suppression du compte est la dernière rangée (${footer})`);
-      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 16, `${label} : seize bascules que la passerelle obéit`);
-      check(
-        (await page.$$('section[aria-labelledby="settings-notifications"] [role="switch"][data-setting="bringEnabled"]')).length === 1,
-        `${label} : « Recevoir des Bring » vit en Notifications, synchronisé par /me/preferences (#16588)`,
-      );
-      check(
-        (await page.$$('section[aria-labelledby="settings-privacy"] [role="switch"][data-setting="saveMediaToGallery"]')).length === 1,
-        `${label} : « Sauvegarder média » vit en Confidentialité, synchronisée par /me/preferences, comme sur iOS (#14641)`,
-      );
+      /* LES VOLETS (#21807) — l'accueil ne déroule plus les bascules de la passerelle : Confidentialité et
+         Notifications sont des rangées qui ouvrent leur volet, comme les feuilles d'iOS. */
+      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
+      check((await page.getAttribute('[data-settings-privacy]', 'href')) === '/settings?volet=confidentialite', `${label} : « Confidentialité » ouvre son volet`);
+      check((await page.getAttribute('[data-settings-notifications]', 'href')) === '/settings?volet=notifications', `${label} : « Notifications » ouvre son volet`);
       check(
         (await page.$$('[role="switch"][data-setting="deviceTranslation"]')).length === 1,
         `${label} : et celle de l'appareil — traduire sur cet appareil (#9898), un réglage local qui n'attend aucune passerelle`,
@@ -232,6 +228,35 @@ try {
       );
       check((await textOf(page, '[data-settings-version]')) === VERSION, `${label} : la version servie est celle du paquet (${VERSION})`);
       await capture(page, `reglages-${suffix}`);
+
+      /* Les seize bascules que la passerelle obéit vivent dans les deux volets. */
+      await page.click('[data-settings-notifications]');
+      await page.waitForSelector('section[aria-labelledby="settings-notifications"] [role="switch"]');
+      check((await textOf(page, 'h1')) === 'Notifications', `${label} : le volet Notifications dit son titre`);
+      const notificationSwitches = await page.$$eval('section[aria-labelledby="settings-notifications"] [role="switch"]', (els) => els.map((el) => el.getAttribute('data-setting')));
+      check(notificationSwitches.length === 8 && notificationSwitches[0] === 'pushEnabled' && notificationSwitches[1] === 'soundEnabled', `${label} : huit bascules de notification, Push puis Sons (${JSON.stringify(notificationSwitches)})`);
+      check(notificationSwitches.includes('bringEnabled'), `${label} : « Recevoir des Bring » vit en Notifications, synchronisé par /me/preferences (#16588)`);
+      check((await page.getAttribute('[data-settings-email]', 'href')) === '/settings/notifications', `${label} : l'e-mail suit Push et mène à sa page`);
+      const notificationReach = await reachScrolled(page);
+      check(notificationReach.every((c) => c.ok && c.hauteur >= TAP_FLOOR), `${label} : chaque contrôle du volet Notifications s'atteint et fait ${TAP_FLOOR} px — ${JSON.stringify(notificationReach.filter((c) => !c.ok || c.hauteur < TAP_FLOOR))}`);
+      await capture(page, `reglages-notifications-${suffix}`);
+      await page.click('header a[href="/settings"]');
+      await page.waitForSelector('[data-settings-privacy]');
+      await page.click('[data-settings-privacy]');
+      await page.waitForSelector('section[aria-labelledby="settings-privacy"] [role="switch"]');
+      check((await textOf(page, 'h1')) === 'Confidentialité', `${label} : le volet Confidentialité dit son titre`);
+      const privacySwitches = await page.$$eval('section[aria-labelledby="settings-privacy"] [role="switch"]', (els) => els.map((el) => el.getAttribute('data-setting')));
+      check(privacySwitches.length === 8, `${label} : huit bascules de confidentialité (${JSON.stringify(privacySwitches)})`);
+      check(privacySwitches.includes('saveMediaToGallery'), `${label} : « Sauvegarder média » vit en Confidentialité, synchronisée par /me/preferences, comme sur iOS (#14641)`);
+      const privacyInks = {
+        libelle: await contrastOf(page, 'section[aria-labelledby="settings-privacy"] .text-body'),
+        legende: await contrastOf(page, 'section[aria-labelledby="settings-privacy"] .text-caption'),
+      };
+      check(Object.values(privacyInks).every((ratio) => ratio !== null && ratio >= WCAG_AA), `${label} : les textes du volet Confidentialité tiennent AA — ${JSON.stringify(privacyInks)}`);
+      await capture(page, `reglages-confidentialite-${suffix}`);
+      await page.click('header a[href="/settings"]');
+      await page.waitForSelector('[data-settings-privacy]');
+      await unfoldAnnex(page);
 
       // ------------------------------------------------ 2. atteignabilité
       /* #10634 — la carte de profil commence sous l'en-tête, comme
@@ -264,8 +289,8 @@ try {
       // ------------------------------------------------ 3. contraste AA
       const inks = {
         titreSection: await contrastOf(page, '#settings-account'),
-        libelle: await contrastOf(page, 'section[aria-labelledby="settings-privacy"] .text-body'),
-        legende: await contrastOf(page, 'section[aria-labelledby="settings-privacy"] .text-caption'),
+        libelle: await contrastOf(page, 'section[aria-labelledby="settings-account"] .text-body'),
+        legende: await contrastOf(page, '[data-settings-content-languages] .text-caption'),
         identifiant: await contrastOf(page, '[data-settings-profile] .text-caption'),
         themeChoisi: await contrastOf(page, '[data-theme-choice][aria-pressed="true"]'),
         themeLibre: await contrastOf(page, '[data-theme-choice][aria-pressed="false"]'),
@@ -293,6 +318,7 @@ try {
       check((await stored(page, SCHEME_KEY)) === null, `${label} : « Auto » retire le choix stocké`);
 
       // ------------------------------------------------ 5. une bascule, optimiste ; hors ligne
+      await page.click('[data-settings-privacy]');
       await page.waitForSelector('[data-setting="showOnlineStatus"]');
       const before = await page.getAttribute('[data-setting="showOnlineStatus"]', 'aria-checked');
       await page.click('[data-setting="showOnlineStatus"]');
@@ -308,11 +334,13 @@ try {
 
       await context.setOffline(true);
       await page.waitForSelector('[data-settings-offline]');
-      await unfoldAnnex(page);
       check(
-        (await page.$$eval('[role="switch"]:not([data-setting="deviceTranslation"])', (els) => els.filter((el) => !el.disabled).length)) === 0,
+        (await page.$$eval('[role="switch"]', (els) => els.filter((el) => !el.disabled).length)) === 0,
         `${label} : hors ligne, aucune bascule de la passerelle n'est actionnable`,
       );
+      await page.click('header a[href="/settings"]');
+      await page.waitForSelector('[data-settings-offline]');
+      await unfoldAnnex(page);
       check(
         (await page.$$eval('[role="switch"][data-setting="deviceTranslation"]', (els) => els.filter((el) => !el.disabled).length)) === 1,
         `${label} : hors ligne, la bascule de l'appareil reste actionnable — son accord est local (#9898)`,

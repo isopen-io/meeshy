@@ -32,6 +32,8 @@ const ar = {
   'circleNotify.retry': 'إعادة المحاولة',
   'settings.notif.push': 'الإشعارات الفورية',
   'settings.notif.email': 'البريد الإلكتروني',
+  'settings.notif.general': 'عام',
+  'settings.privacy.visibility': 'الظهور',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;

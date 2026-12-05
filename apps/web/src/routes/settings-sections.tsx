@@ -560,9 +560,13 @@ type PreferenceSectionProps = {
    d'adresse depuis le décommissionnement du legacy (#6702) : leur rangée
    « Plus d'options » est MASQUÉE jusqu'à leur portage — jamais une rangée qui
    ne mène nulle part (loi 4). */
-export function PrivacySection({ language, view, disabled, onToggle, onRetry }: PreferenceSectionProps) {
+export function PrivacySection({ language, view, disabled, onToggle, onRetry, title }: PreferenceSectionProps & { readonly title?: string }) {
   return (
-    <GroupedSection id="settings-privacy" title={upper(language, 'settings.privacy.title')} icon={SECTION_ICON({ set: 'socle', name: 'lock' })}>
+    <GroupedSection
+      id="settings-privacy"
+      title={title === undefined ? upper(language, 'settings.privacy.title') : title.toLocaleUpperCase(language)}
+      icon={SECTION_ICON({ set: 'socle', name: 'lock' })}
+    >
       <Toggles language={language} view={view} specs={PRIVACY_TOGGLES} disabled={disabled} onToggle={onToggle} onRetry={onRetry} />
     </GroupedSection>
   );
@@ -602,9 +606,14 @@ export function NotificationsSection({
   onToggle,
   onRetry,
   device = null,
-}: PreferenceSectionProps & { readonly device?: DevicePushRow | null }) {
+  title,
+}: PreferenceSectionProps & { readonly device?: DevicePushRow | null; readonly title?: string }) {
   return (
-    <GroupedSection id="settings-notifications" title={upper(language, 'settings.section.notifications')} icon={SECTION_ICON({ set: 'socle', name: 'bell' })}>
+    <GroupedSection
+      id="settings-notifications"
+      title={title === undefined ? upper(language, 'settings.section.notifications') : title.toLocaleUpperCase(language)}
+      icon={SECTION_ICON({ set: 'socle', name: 'bell' })}
+    >
       {device !== null && device.permission !== 'granted' ? <DevicePushRowView language={language} device={device} /> : null}
       <Toggles
         language={language}
