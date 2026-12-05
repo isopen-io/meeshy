@@ -85,7 +85,6 @@ object TalkieSpectrum {
 object AudioFileCapsule {
     const val HEIGHT_DP: Float = 28f
     const val COMPACT_HEIGHT_DP: Float = 26f
-    const val TITLE_FONT_SP: Float = 12f
     const val CLOCK_FONT_SP: Float = 11f
     private const val MINUS = "−"
 

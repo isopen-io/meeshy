@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.AudioPlayerChrome
+import me.meeshy.sdk.model.media.AudioAvailability
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.ui.R
@@ -138,6 +139,19 @@ class AudioPlayerViewSemanticsTest {
         val button = compose.onNodeWithContentDescription(str(R.string.media_audio_play)).fetchSemanticsNode().boundsInRoot
         val outsetPx = with(compose.density) { (AudioProgressRing.OUTSET_DP + 1f).dp.toPx() }
         assertThat(button.left - root.left).isAtMost(outsetPx)
+    }
+
+    @Test
+    fun `un telechargement qui compte ecrit son pourcentage de transfert sous l anneau`() {
+        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.9, availability = AudioAvailability.Downloading(progress = 0.4)))
+        compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertExists()
+        compose.onNodeWithContentDescription(str(R.string.media_audio_open_fullscreen, 40)).assertExists()
+    }
+
+    @Test
+    fun `un telechargement encore muet n ecrit aucun pourcentage`() {
+        show(AudioPlayerState(durationSeconds = 30.0, availability = AudioAvailability.Downloading(progress = 0.0)))
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(0)
     }
 
     @Test

@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.playback.BubbleVoiceProjection
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -234,6 +236,7 @@ private fun QuotedVoiceButton(
         modifier = modifier,
         showsProgress = playback != null,
         onFullscreen = onFullscreen,
+        percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.QUOTED_REPLY),
     ) {
         MeeshyGlassButton(
             label = stringResource(if (playing) R.string.fullscreen_pause else R.string.media_audio_play),
