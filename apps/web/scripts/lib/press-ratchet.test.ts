@@ -64,9 +64,11 @@ const sourcesOfTree = () =>
  * la liste, les disques flottants et la pastille de catégorie s'enfoncent par le kit : 839 sur l'arbre fusionné avec dev
  * (f6795d7f28). Au #21705, les contrôles du fil de conversation répondent à l'appui et ses fondus prennent
  * les durées nommées du mouvement : 831 et 16 sur l'arbre fusionné avec dev (fc0312792f). Au #21765, les médias, la portée et l'aperçu des commentaires de la carte du
- * fil répondent à l'appui : 829 sur l'arbre fusionné avec dev (51e371dadd).
+ * fil répondent à l'appui : 829 sur l'arbre fusionné avec dev (51e371dadd) ; puis les flèches du carrousel passent au verre
+ * du kit, la feuille des commentaires, l'humeur et les états d'erreur du fil répondent par le kit : 822 sur l'arbre
+ * fusionné avec dev (d716566324).
  */
-const PLAFOND = { mute: 829, durations: 16 } as const;
+const PLAFOND = { mute: 822, durations: 16 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
