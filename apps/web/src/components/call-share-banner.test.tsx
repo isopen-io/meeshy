@@ -9,6 +9,7 @@ import { NO_LIVE_FRAME } from '@/lib/calls/call-live-frame-store';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import CallScreenShareBanner from './call-share-banner';
@@ -83,13 +84,18 @@ describe('le bandeau de partage', () => {
     view.done();
   });
 
-  test('Arrêter arrête le partage', () => {
+  test('Arrêter arrête le partage, s’enfonce sur le ressort de la pilule et vibre franchement', () => {
     const original = callActions.toggleScreen;
     const taps: number[] = [];
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
     callActions.toggleScreen = () => void taps.push(1);
     const view = mount(true);
+    expect(view.find('[data-call-screen-share-stop]')?.className.split(' ')).toContain('call-button-press');
     act(() => view.find('[data-call-screen-share-stop]')?.click());
     expect(taps).toHaveLength(1);
+    expect(cues).toEqual(['medium']);
+    installHapticsDriver(null);
     view.done();
     callActions.toggleScreen = original;
   });

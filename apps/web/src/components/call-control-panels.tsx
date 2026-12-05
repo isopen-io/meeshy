@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import type { ReactNode } from 'react';
 
 import { CALL_REACTION_EMOJIS, type CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
@@ -10,6 +11,7 @@ import { callRecording } from '@/lib/calls/call-recording-live';
 import { onRowKeyDown, onRowWheel } from '@/lib/calls/call-row-keys';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **DEUX PANNEAUX DU `(…)`** (#8439, #8437, #8550) — la palette « Réagir »
@@ -38,7 +40,7 @@ type PanelBase = {
   readonly back?: PanelBack | undefined;
 };
 
-const ITEM = 'grid place-items-center rounded-full transition-transform hover:bg-media-fill focus-visible:bg-media-fill active:scale-90 motion-reduce:transition-none';
+const ITEM = 'call-button-press grid place-items-center rounded-full hover:bg-media-fill focus-visible:bg-media-fill';
 
 export function CallReactionPalette({ react = callActions.react, ...base }: PanelBase & { readonly react?: (emoji: CallReactionEmoji) => void }) {
   const title = t(base.language, 'callControls.react.palette');
@@ -50,7 +52,10 @@ export function CallReactionPalette({ react = callActions.react, ...base }: Pane
             key={emoji}
             type="button"
             aria-label={t(base.language, 'callControls.react.send', { emoji })}
-            onClick={() => react(emoji)}
+            onClick={() => {
+              impact('light');
+              react(emoji);
+            }}
             className={`${ITEM} size-14 text-[1.9rem] leading-none`}
             data-call-react={emoji}
             data-row-item=""

@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 import type { ConversationCard } from '@meeshy/shared/types/conversation-card';
 
 import { LiveAnnouncement } from '@/components/live-announcement';
+import { PendingLabel } from '@/routes/link-page-parts';
 import { endRevokedSession } from '@/lib/api/account-caches';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { cardWithMembership, conversationCardQueryKey, conversationCardsFilter, leaveConversation, loadConversationCard } from '@/lib/api/conversation-card';
@@ -537,7 +538,7 @@ export function ChatJoin({
         {ended === null && (load.kind === 'loading' || (entering && load.kind === 'ready')) ? <InvitationPending language={language} /> : null}
 
         {ended === null && load.kind === 'refused' ? (
-          <div className="mx-auto grid w-full max-w-md content-center py-8">
+          <div className="link-result mx-auto grid w-full max-w-md content-center py-8">
             <RefusalBanner language={language} refusal={load.refusal} {...(PASSING_REFUSALS.has(load.refusal) && online ? { onRetry: retryLoad } : {})} />
           </div>
         ) : null}
@@ -545,7 +546,7 @@ export function ChatJoin({
         {ended !== null || invitation === null || entering ? null : (
           <div
             data-invite-layout
-            className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:grid-rows-[auto_auto_auto_1fr] md:items-start md:gap-x-8 md:gap-y-4"
+            className="link-result grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:grid-rows-[auto_auto_auto_1fr] md:items-start md:gap-x-8 md:gap-y-4"
           >
             <div className="grid gap-5 md:row-span-4">
               <InviterBlock language={language} invitation={invitation} />
@@ -671,10 +672,10 @@ function JoinAction({
         onClick={onJoin}
         disabled={disabled}
         aria-busy={joining}
-        className="grid w-full place-items-center rounded-bubble text-body font-extrabold text-ios-on-brand transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ minHeight: 54, backgroundColor: INVITE_ACTION_FLOOR, backgroundImage: INVITE_ACTION_BACKGROUND, opacity: disabled ? 0.6 : 1, outlineColor: 'var(--color-ios-brand)' }}
+        className="btn-press grid w-full place-items-center rounded-bubble text-body font-extrabold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ minHeight: 54, backgroundColor: INVITE_ACTION_FLOOR, backgroundImage: INVITE_ACTION_BACKGROUND, opacity: disabled && !joining ? 0.6 : 1, outlineColor: 'var(--color-ios-brand)' }}
       >
-        {translateInvite(language, joining ? 'invite.join.joining' : 'invite.join.account')}
+        <PendingLabel pending={joining}>{translateInvite(language, joining ? 'invite.join.joining' : 'invite.join.account')}</PendingLabel>
       </button>
       {online ? null : (
         <p className="text-center text-caption" style={{ color: INK_2 }}>
