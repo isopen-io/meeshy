@@ -239,6 +239,7 @@ import androidx.compose.material.icons.filled.ZoomOut as FiZoomOut
 import androidx.compose.material.icons.outlined.AccountCircle as OuAccountCircle
 import androidx.compose.material.icons.outlined.AddCircle as OuAddCircle
 import androidx.compose.material.icons.outlined.BookmarkBorder as OuBookmarkBorder
+import androidx.compose.material.icons.outlined.CalendarMonth as OuCalendarMonth
 import androidx.compose.material.icons.outlined.Cancel as OuCancel
 import androidx.compose.material.icons.outlined.CheckCircle as OuCheckCircle
 import androidx.compose.material.icons.outlined.Cloud as OuCloud
@@ -400,6 +401,7 @@ public object MeeshyIcons {
     public val BrokenImage: ImageVector get() = Icons.Filled.FiBrokenImage
     public val Call: ImageVector get() = Icons.Filled.FiCall
     public val CallEnd: ImageVector get() = Icons.Filled.FiCallEnd
+    public val Calendar: ImageVector get() = Icons.Outlined.OuCalendarMonth
     public val Camera: ImageVector get() = Icons.Filled.FiPhotoCamera
     public val Campaign: ImageVector get() = Icons.Filled.FiCampaign
     public val ChartBar: ImageVector get() = Icons.Filled.FiBarChart

@@ -329,6 +329,12 @@
    "reason": "aucun équivalent Material fidèle : vecteur maison MeeshyVectorIcons.BubbleTailOutline (24 dp)"
   },
   {
+   "symbol": "calendar",
+   "status": "mapped",
+   "role": "Calendar",
+   "reason": "Icons.Outlined.CalendarMonth; sans .fill, rendu en Outlined"
+  },
+  {
    "symbol": "camera.fill",
    "status": "mapped",
    "role": "Camera",
@@ -2288,6 +2294,10 @@
    "directional": false
   },
   "CallEnd": {
+   "origin": "material",
+   "directional": false
+  },
+  "Calendar": {
    "origin": "material",
    "directional": false
   },
