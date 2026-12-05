@@ -41,10 +41,10 @@ afterEach(() => {
   appQueryClient.clear();
 });
 
-async function mountDetail(): Promise<HTMLDivElement> {
+async function mountDetail(postId = 'post-scene-text'): Promise<HTMLDivElement> {
   sessionStore.setState({ session: ACCOUNT });
   const { Router } = createRouter({ post: { pattern: '/post/$post', screen: async () => ({ default: PostDetailScreen }) } }, () => <p>absent</p>);
-  navigate('/post/post-scene-text', true);
+  navigate(`/post/${postId}`, true);
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -73,5 +73,17 @@ describe('le détail d’une publication épingle sa saisie de commentaire', () 
     expect(scroller).not.toBeNull();
     expect(scroller?.contains(send ?? null)).toBe(false);
     expect(el.querySelector('[data-comment-thread]')).not.toBeNull();
+  });
+
+  test('sans saisie épinglée (publication absente), le défilement garde seul la marge du bas de l’appareil', async () => {
+    const el = await mountDetail('post-inexistant-21765');
+    expect(el.querySelector('[data-comment-composer-slot]')).toBeNull();
+    expect(el.querySelector('#contenu')?.classList.contains('pb-safe')).toBe(true);
+  });
+
+  test('avec la saisie épinglée, la marge du bas passe à l’emplacement, jamais aux deux', async () => {
+    const el = await mountDetail();
+    expect(el.querySelector('[data-comment-composer-slot]')?.classList.contains('pb-safe')).toBe(true);
+    expect(el.querySelector('#contenu')?.classList.contains('pb-safe')).toBe(false);
   });
 });

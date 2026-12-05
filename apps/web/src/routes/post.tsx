@@ -180,6 +180,7 @@ export default function PostDetailScreen() {
   });
   const { visitor, ask } = invitation;
   const [composerSlot, setComposerSlot] = useState<HTMLDivElement | null>(null);
+  const pinsComposer = model !== undefined && !visitor;
   const body = postDetailBodyOf({ served: model !== undefined, visitor, refused: isRefusal(post.error), failed: post.isError });
   /* LA LECTURE DU DÉTAIL (#10401) — ouvrir une publication est une
      impression `detail` ET une vue, comptées tout de suite ; la durée et la
@@ -226,7 +227,7 @@ export default function PostDetailScreen() {
           écran n'a aucun chrome à l'intérieur de son défilement — pas de
           plateau de stories à laisser courir de bord à bord. L'en-tête, lui,
           prend la fenêtre, comme celui du fil. */}
-      <main ref={frame} id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-3" style={READING_COLUMN_STYLE}>
+      <main ref={frame} id="contenu" className={`scrollbar-none flex flex-1 flex-col overflow-y-auto px-3 ${pinsComposer ? '' : 'pb-safe'}`} style={READING_COLUMN_STYLE}>
         {model !== undefined ? (
           <FeedPostCard
             model={model}
@@ -267,7 +268,7 @@ export default function PostDetailScreen() {
           </div>
         ) : null}
       </main>
-      {model !== undefined && !visitor ? <div ref={setComposerSlot} data-comment-composer-slot="" className="shrink-0 pb-safe" style={READING_COLUMN_STYLE} /> : null}
+      {pinsComposer ? <div ref={setComposerSlot} data-comment-composer-slot="" className="shrink-0 pb-safe" style={READING_COLUMN_STYLE} /> : null}
       {model !== undefined ? (
         <SceneFullscreenGallery
           request={sceneGallery.open}
