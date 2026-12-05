@@ -117,19 +117,35 @@ describe('QuickActions — un geste qui attend le réseau le montre, et son reto
     return { promise, resolve: (value: QuickFeedback | null) => box.resolve(value) };
   };
 
-  test('la tuile qui attend est occupée, désactivée, et montre l’indicateur du kit à la place de son glyphe', async () => {
+  test('pendant l’attente, le focus clavier reste sur l’action lancée, et un second appui ne relance rien', async () => {
+    const wait = deferred();
+    const calls: string[] = [];
+    const host = await mount(rendu([action({ hero: true, run: () => (calls.push('run'), wait.promise) })], 0));
+    const hero = buttonNamed(host, 'Inviter des amis');
+    hero?.focus();
+    await click(hero);
+    expect(hero?.disabled).toBe(false);
+    expect(hero?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(hero);
+    await click(hero);
+    expect(calls).toEqual(['run']);
+    wait.resolve(null);
+    await settle();
+  });
+
+  test('la tuile qui attend est occupée, inerte, et montre l’indicateur du kit à la place de son glyphe', async () => {
     const wait = deferred();
     const host = await mount(rendu([action({ hero: true }), story(() => wait.promise)], 0));
     await click(buttonNamed(host, 'Plus'));
     const tile = buttonNamed(host, 'Créer une story');
     await click(tile);
     expect(tile?.getAttribute('aria-busy')).toBe('true');
-    expect(tile?.disabled).toBe(true);
+    expect(tile?.getAttribute('aria-disabled')).toBe('true');
     expect(tile?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
     wait.resolve(null);
     await settle();
     expect(tile?.getAttribute('aria-busy')).toBeNull();
-    expect(tile?.disabled).toBe(false);
+    expect(tile?.getAttribute('aria-disabled')).toBeNull();
     expect(tile?.querySelector('[data-kit-progress-ring]')).toBeNull();
   });
 

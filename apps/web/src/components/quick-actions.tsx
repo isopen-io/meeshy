@@ -146,7 +146,7 @@ export function QuickActions({ moreLabel, actions, conversationCount }: QuickAct
                   <button
                     type="button"
                     onClick={() => lancer(action)}
-                    disabled={pending.has(action.key)}
+                    aria-disabled={pending.has(action.key) || undefined}
                     aria-busy={pending.has(action.key) || undefined}
                     title={action.hint}
                     className="btn-press grid w-full place-items-center gap-1.5 rounded-hero px-1 py-3 focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -196,7 +196,7 @@ function PrimaryAction({
         <button
           type="button"
           onClick={() => onRun(action)}
-          disabled={busy}
+          aria-disabled={busy || undefined}
           aria-busy={busy || undefined}
           className="btn-press flex w-full min-w-0 flex-1 items-center gap-3 rounded-hero px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={
