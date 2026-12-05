@@ -68,6 +68,23 @@ Deux propriétés de cet arbitrage :
 | envoi refusé plus bas (longueur, blocage, permissions, mode lent) | non | idem : sonder une porte fermée ne redevient pas gratuit |
 | jeton d'une fenêtre qui a ROULÉ | non | le magasin ne l'a plus ; créditer la suivante lui offrirait un jeton qu'elle n'a jamais chargé |
 
+### Ce que le lot COÛTE, chiffré
+
+Dispenser un rejeu de payer élève le plafond de requêtes du chemin d'envoi. Le
+chiffre, par compte et par minute :
+
+| | avant | après |
+|---|---|---|
+| envois admis (écriture) | 20 | 20 |
+| rejeux admis (lecture de dédup seule) | 0 au-delà des 20 | **60** |
+| **total chemin d'envoi** | **20** | **80** |
+
+Soit un plafond **quadruplé** sur les lectures de dédup — c'est le prix de
+l'enveloppe légitime, et il est **borné, par compte, et sous le limiteur global
+de 300 req/min par IP** qui garde déjà `POST /messages`. Le dire est le seul
+moyen de le juger : un lot de budget qui annonce ce qu'il rend sans annoncer ce
+qu'il ouvre ne se relit pas.
+
 ## La forme
 
 - `SocketRateLimiter.spend()` est `checkLimit` qui **DIT en plus quelle fenêtre

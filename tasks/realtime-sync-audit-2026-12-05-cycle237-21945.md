@@ -85,6 +85,18 @@ Deux propriétés de cet arbitrage, et ce sont elles qui le rendent livrable seu
 > rends ? »** — et elle se répond en comptant ce que coûte le chemin qu'on vient
 > de dispenser de payer.
 
+### Et le lot dit ce qu'il OUVRE, pas seulement ce qu'il rend
+
+Dispenser un rejeu de payer élève le plafond du chemin d'envoi, par compte et
+par minute : **20 → 80** (20 envois écrivants + 60 rejeux en lecture de dédup
+seule). Un plafond **quadruplé** sur les lectures de dédup, borné, par compte,
+et sous le limiteur global de 300 req/min par IP.
+
+> **Un lot de budget qui annonce ce qu'il rend sans annoncer ce qu'il ouvre ne
+> se relit pas.** Le chiffre n'est pas une concession à un auditeur : c'est la
+> seule forme sous laquelle l'arbitrage « 60 est-il le bon nombre ? » peut être
+> contesté par quelqu'un d'autre que son auteur.
+
 ## La forme : une identité de fenêtre, parce qu'une seconde lecture ne peut pas la dire
 
 `SocketRateLimiter.spend()` est `checkLimit` **qui dit en plus quelle fenêtre il
