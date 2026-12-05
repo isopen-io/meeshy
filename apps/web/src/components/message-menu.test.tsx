@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { useState } from 'react';
 
 import { message, minutesAgo } from '@/lib/api/fixtures-base';
-import { forwardMenuItems, messageMenuContextOf, messageMenuItems, translationChoices, type MessageMenuItem } from '@/lib/view/message-actions';
+import { forwardMenuItems, MAX_PRIMARY_MENU_ACTIONS, messageMenuContextOf, messageMenuItems, translationChoices, type MessageMenuItem } from '@/lib/view/message-actions';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { menuScope } from '@/test-support/menu-viewer';
@@ -204,7 +204,7 @@ describe('MessageMenu — ouvrir (T8)', () => {
     });
     const list = document.querySelector('.message-menu-list')!;
     const labels = Array.from(list.querySelectorAll('[role="menuitem"]')).map((b) => b.textContent);
-    expect(labels).toEqual(['Répondre', 'Copier', 'Transférer', 'Traduire', 'Sélectionner', 'Imager', 'Plus…']);
+    expect(labels).toEqual(['Répondre', 'Sélectionner', 'Copier', 'Imager', 'Transférer', 'Traduire', 'Plus…']);
   });
 
   test('l’aperçu contient le texte de la rangée et AUCUN data-message/data-row dupliqué', () => {
@@ -393,7 +393,7 @@ describe('MessageMenu — les libellés viennent du catalogue (#7555)', () => {
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    expect(labelsOf()).toEqual(['Reply', 'Copy', 'Forward', 'Translate', 'Select', 'Make an image', 'More…']);
+    expect(labelsOf()).toEqual(['Reply', 'Select', 'Copy', 'Make an image', 'Forward', 'Translate', 'More…']);
   });
 
   test('interface AR ⇒ le menu rendu est arabe, et son rail s’annonce en arabe', () => {
@@ -402,7 +402,7 @@ describe('MessageMenu — les libellés viennent du catalogue (#7555)', () => {
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    expect(labelsOf()).toEqual(['رد', 'نسخ', 'إعادة توجيه', 'ترجمة', 'تحديد', 'تحويل إلى صورة', 'المزيد…']);
+    expect(labelsOf()).toEqual(['رد', 'تحديد', 'نسخ', 'تحويل إلى صورة', 'إعادة توجيه', 'ترجمة', 'المزيد…']);
     expect(document.querySelector('[data-message-menu-rail]')?.getAttribute('aria-label')).toBe(
       translate('ar', 'message.menu.react'),
     );
@@ -519,7 +519,7 @@ describe('MessageMenu — garde de protection (T11, D-23)', () => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
     const labels = Array.from(document.querySelectorAll('.message-menu-list [role="menuitem"]')).map((b) => b.textContent);
-    expect(labels).toEqual(['Répondre', 'Transférer', 'Sélectionner', 'Plus…']);
+    expect(labels).toEqual(['Répondre', 'Sélectionner', 'Transférer', 'Plus…']);
   });
 });
 
@@ -547,23 +547,24 @@ describe('MessageMenu — les groupes (#11210)', () => {
     const list = document.querySelector('.message-menu-list')!;
     const groups = Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((b) => b.dataset.group);
     const changes = groups.filter((group, i) => i > 0 && group !== groups[i - 1]).length;
-    expect(new Set(groups)).toEqual(new Set(['primary', 'organize', 'more', 'moderation', 'destructive']));
+    expect(new Set(groups)).toEqual(new Set(['primary', 'destructive', 'moderation', 'more']));
     expect(list.querySelectorAll('[data-message-menu-separator]').length).toBe(changes);
   });
 
-  test('« Retirer » est au menu rapide d’un MODERATOR ; « Supprimer » porte la variante destructive, en dernier', () => {
+  test('« Retirer » est au menu rapide d’un MODERATOR ; « Supprimer » porte la variante destructive, après les gestes du contenu ; « Plus… » ferme la liste', () => {
     open(moderated(null));
     const buttons = Array.from(document.querySelectorAll<HTMLElement>('.message-menu-list [role="menuitem"]'));
-    expect(buttons.map((b) => b.textContent)).toContain('Retirer');
-    const last = buttons.at(-1);
-    expect([last?.textContent, last?.dataset.variant]).toEqual(['Supprimer', 'destructive']);
+    const labels = buttons.map((b) => b.textContent);
+    expect(labels.slice(-3)).toEqual(['Supprimer', 'Retirer', 'Plus…']);
+    const remove = buttons.find((b) => b.textContent === 'Supprimer');
+    expect(remove?.dataset.variant).toBe('destructive');
     expect(buttons.filter((b) => b.dataset.variant === 'destructive').length).toBe(1);
   });
 
-  test('#12632 — un envoi en échec offre « Abandonner », en dernier, dans la couleur de l’erreur', () => {
+  test('#12632 — un envoi en échec offre « Abandonner », juste avant « Plus… », dans la couleur de l’erreur', () => {
     const failed = message({ id: 'cid_x', conversationId: 'c-a', senderId: 'u-viewer', content: 'texte', originalLanguage: 'fr', translations: [], createdAt: minutesAgo(1) });
     open(messageMenuItems({ ...messageMenuContextOf(failed, { now: Date.now(), scope: menuScope(), failed: true }), piecesLabels: true, canDiscard: true }));
-    const last = Array.from(document.querySelectorAll<HTMLElement>('.message-menu-list [role="menuitem"]')).at(-1);
+    const last = Array.from(document.querySelectorAll<HTMLElement>('.message-menu-list [role="menuitem"]')).at(-2);
     expect([last?.textContent, last?.dataset.variant, last?.style.color]).toEqual(['Abandonner', 'destructive', 'var(--color-error)']);
   });
 
@@ -604,7 +605,7 @@ describe('MessageMenu — les groupes (#11210)', () => {
         canEdit: true,
         hasDefaultExportFormat: true,
       });
-      expect(items.length).toBeGreaterThanOrEqual(12);
+      expect(items.length).toBe(MAX_PRIMARY_MENU_ACTIONS + 2);
       const el = mount({ items });
       const rect = { top: 300, bottom: 400, left: 16, right: 344, width: 328, height: 100, x: 16, y: 300 };
       row(el).getBoundingClientRect = () => ({ ...rect, toJSON: () => rect }) as DOMRect;
@@ -616,7 +617,7 @@ describe('MessageMenu — les groupes (#11210)', () => {
       const maxHeight = Number.parseFloat(list.style.maxHeight);
       expect(top + maxHeight).toBeLessThanOrEqual(640 - 12);
       expect(list.style.overflowY).toBe('auto');
-      expect(Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]')).at(-1)?.dataset.action).toBe('delete');
+      expect(Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((b) => b.dataset.action).slice(-2)).toEqual(['delete', 'more']);
     } finally {
       for (const [key, descriptor] of [['innerHeight', real.height], ['innerWidth', real.width]] as const) {
         if (descriptor === undefined) Reflect.deleteProperty(window, key);
