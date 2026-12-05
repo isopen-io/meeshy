@@ -36,7 +36,7 @@ import {
 } from '@/routes/communities-parts';
 import { CommunityInviteButton, CommunityMembersLink, CommunitySettingsLink } from '@/routes/community-members-parts';
 import { CommunityMembershipAction, type MembershipFailure, type MembershipGesture } from '@/routes/community-membership';
-import { CommunityDetailTabs, communityPanelId, communityTabId, type CommunityDetailTab } from '@/routes/community-tabs';
+import { CommunityDetailPages, CommunityDetailTabs, type CommunityDetailTab } from '@/routes/community-tabs';
 import { href, navigate } from '@/routes/route-table';
 
 /**
@@ -216,17 +216,17 @@ export default function CommunityScreen() {
                 onLeave={() => void changeMembership('leave')}
               />
               <CommunityDetailTabs language={language} selected={tab} onSelect={setTab} />
-              {tab === 'channels' ? (
-                <div id={communityPanelId('channels')} role="tabpanel" aria-labelledby={communityTabId('channels')}>
-                  <CommunityConversationsSection>{conversationBody}</CommunityConversationsSection>
-                </div>
-              ) : (
-                <section id={communityPanelId('posts')} role="tabpanel" aria-labelledby={communityTabId('posts')}>
-                  <Suspense fallback={null}>
-                    <CommunityPostsPanel language={language} communityId={community.id} online={online} scroller={scroller} canPublish={canPublishIn(community, viewerId)} />
-                  </Suspense>
-                </section>
-              )}
+              <CommunityDetailPages language={language} selected={tab}>
+                {(shown) =>
+                  shown === 'channels' ? (
+                    <CommunityConversationsSection>{conversationBody}</CommunityConversationsSection>
+                  ) : (
+                    <Suspense fallback={null}>
+                      <CommunityPostsPanel language={language} communityId={community.id} online={online} scroller={scroller} canPublish={canPublishIn(community, viewerId)} />
+                    </Suspense>
+                  )
+                }
+              </CommunityDetailPages>
             </div>
           </>
         )}

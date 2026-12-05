@@ -373,7 +373,8 @@ try {
       await page.waitForSelector('[data-community-posts] [data-feed-card-id]');
       const communityCards = await page.$$eval('[data-community-posts] [data-feed-card-id]', (els) => els.map((el) => el.getAttribute('data-feed-card-id')));
       check(communityCards.length === 2, `${label} : l'onglet Publications peint les deux publications de la communauté (${JSON.stringify(communityCards)})`);
-      check((await page.$('[data-community-conversation]')) === null, `${label} : un seul panneau à la fois`);
+      await page.waitForFunction(() => document.querySelector('[data-community-conversation]') === null, null, { timeout: 2000 }).catch(() => undefined);
+      check((await page.$('[data-community-conversation]')) === null, `${label} : un seul panneau à la fois, une fois la page du kit passée`);
       const tabInks = {
         choisi: await contrastOf(page, '[data-community-tab="posts"]'),
         autre: await contrastOf(page, '[data-community-tab="channels"]'),
