@@ -180,7 +180,8 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     const pastille = host.querySelector<HTMLButtonElement>('[data-story-header] [data-prism-toggle]')!;
     expect(pastille.className.split(' ')).toContain('chrome-action');
     const disc = () => host.querySelector('[data-story-header] [data-prism-toggle] [data-viewer-disc]');
-    expect(disc()?.className.split(' ')).toEqual(expect.arrayContaining(['glass-call', 'viewer-disc']));
+    expect(disc()?.className.split(' ')).toContain('glass-call');
+    expect(disc()?.className.split(' ')).toContain('viewer-disc');
     expect(disc()?.hasAttribute('data-viewer-pop')).toBe(false);
     await act(async () => pastille.click());
     expect(host.querySelector('[data-story-header] [data-prism-toggle]')?.getAttribute('aria-pressed')).toBe('true');
