@@ -87,6 +87,7 @@ extension StoryViewerView {
         ) {
         case .next:
             HapticFeedback.light()
+            reportStoryNavigation(StoryNavigationTelemetry.swipeNextAuthor(position: storyTelemetryPosition))
             groupTransition(forward: true) { landOnNextGroup() }
         case .previous:
             HapticFeedback.light()
@@ -125,14 +126,16 @@ extension StoryViewerView {
         }
     }
 
-    /// Bascule la session plein écran et synchronise l'état au repos du chrome.
-    /// Même mécanique que l'entrée par le menu « … » (`StoryViewerView+Sidebar`)
-    /// — un seul comportement, deux points d'entrée.
+    /// Bascule la session plein écran. Comme l'entrée du menu « … », elle
+    /// n'écrit que la session : le chrome en est DÉRIVÉ (`StoryReaderChromeLaw`).
     func setFullscreenSession(_ enabled: Bool) {
         isFullscreenStorySession = enabled
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-            chromeVisible = !enabled
-        }
+    }
+
+    /// L'appui long vient de figer : la seule pause qui masque le chrome.
+    func noteLongPressFreeze() {
+        isHoldPaused = true
+        reportStoryNavigation(StoryNavigationTelemetry.holdPause(position: storyTelemetryPosition))
     }
 
     /// Ramène la carte à sa position de repos après un geste vertical non

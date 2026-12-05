@@ -60,6 +60,7 @@ internal fun storyPlaybackCauses(
     dragging: Boolean,
     foreground: Boolean,
     interrupted: Boolean,
+    fullscreen: Boolean,
 ): StoryPlaybackCauses = StoryPlaybackCauses(
     explicitPause = state.isPaused || cover.groupIntro,
     reacting = rail.reactionBarVisible || rail.showFullEmojiPicker || rail.reactionFlight != null,
@@ -67,11 +68,13 @@ internal fun storyPlaybackCauses(
     coveredByScreen = !foreground,
     interrupted = interrupted,
     engaged = cover.sheet || cover.menu || cover.dialog || cover.composing || cover.reading || rail.languageBarVisible,
+    fullscreen = fullscreen,
 )
 
 /**
  * L'horloge du lecteur : une [StoryPlaybackClock] pilotée image par image, avec seek. Une story retenue se FIGE
- * (réaction, appui long, glissé, interruption) ou BOUCLE (commentaires, menu, langues, feuilles) : jamais de remise à
+ * (réaction, appui long, glissé, interruption) ou BOUCLE (commentaires, menu, langues, feuilles, session plein écran,
+ * #21966) : jamais de remise à
  * zéro à la fermeture d'une feuille, la barre reprend à sa position exacte (loi `pause > boucle > avance`). Le minuteur
  * attend le fond utilisable et se fige quand une vidéo bufferise. Une pause de l'utilisateur l'emporte sur la reprise.
  */
@@ -82,6 +85,7 @@ internal fun rememberStoryPlayback(
     cover: StoryViewerCover,
     rail: StoryRailController,
     dragging: Boolean,
+    fullscreen: Boolean,
     viewModel: StoryViewerViewModel,
 ): StoryPlaybackHandle {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -89,7 +93,7 @@ internal fun rememberStoryPlayback(
     val signals = viewModel.mediaSignal
     val interruption = viewModel.interruption
     var scrubbing by remember { mutableStateOf(false) }
-    val causes = storyPlaybackCauses(state, cover, rail, dragging || scrubbing, foreground, interruption.frozen)
+    val causes = storyPlaybackCauses(state, cover, rail, dragging || scrubbing, foreground, interruption.frozen, fullscreen)
     val hold = StoryPlaybackHold.resolve(causes)
     // L'interruption fige l'horloge, pas la vidéo : ExoPlayer reprend seul au retour du focus.
     val mediaPlaying = StoryPlaybackHold.resolve(causes.copy(interrupted = false)) != StoryPlaybackHold.Pause
@@ -128,7 +132,7 @@ internal fun rememberStoryPlayback(
         barClock.reset()
         viewModel.markCurrentViewed()
     }
-    SideEffect { interruption.bind(isPlaying = { holdNow != StoryPlaybackHold.Pause }, settleAsPause = viewModel::pauseByHold) }
+    SideEffect { interruption.bind(isPlaying = { holdNow != StoryPlaybackHold.Pause }, settleAsPause = viewModel::pauseBySystem) }
     LaunchedEffect(state.isPaused) { if (state.isPaused) interruption.userPaused() }
     val context = LocalContext.current
     LaunchedEffect(foreground) {
