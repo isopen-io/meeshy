@@ -218,3 +218,106 @@ describe('le rattrapage', () => {
     expect(await sosSnapshotFor(m.deps, AMI)).toEqual({ items: [] });
   });
 });
+
+describe('le code d’annulation protège aussi les réglages (audit B1)', () => {
+  it('une fois le code réglé, le retirer ou le changer exige le code en cours', async () => {
+    const m = monde();
+    expect(await m.regler({ cancelCode: '424242' })).toMatchObject({ kind: 'saved', settings: { hasCancelCode: true } });
+    expect(await m.regler({ cancelCode: null })).toEqual({ kind: 'code-required' });
+    expect(await m.regler({ cancelCode: null, currentCode: '000000' })).toEqual({ kind: 'code-invalid' });
+    expect(await m.regler({ cancelCode: '111111' })).toEqual({ kind: 'code-required' });
+    expect(await m.finAutorisee()).toBe('code-required');
+    expect(await m.regler({ cancelCode: null, currentCode: '424242' })).toMatchObject({ kind: 'saved', settings: { hasCancelCode: false } });
+    expect(await m.finAutorisee()).toBe('allowed');
+  });
+
+  it('retirer un Proche désigné exige le code en cours ; en ajouter un, non', async () => {
+    const m = monde();
+    await m.regler({ cancelCode: '424242' });
+    expect(await m.regler({ escalationUserIds: [PROCHE] })).toEqual({ kind: 'code-required' });
+    expect(await m.regler({ escalationUserIds: [PROCHE, AMI, PROCHE_NON_DESIGNE] })).toMatchObject({ kind: 'saved' });
+    expect(await m.regler({ escalationUserIds: [PROCHE], currentCode: '424242' })).toMatchObject({ kind: 'saved', settings: { escalationUserIds: [PROCHE] } });
+  });
+
+  it('pendant un SOS, ni le code ni la liste d’escalade ne peuvent être affaiblis, même avec le code', async () => {
+    const m = monde();
+    await m.regler({ cancelCode: '424242' });
+    await m.declencher();
+    expect(await m.regler({ cancelCode: null, currentCode: '424242' })).toEqual({ kind: 'sos-live' });
+    expect(await m.regler({ escalationUserIds: [], currentCode: '424242' })).toEqual({ kind: 'sos-live' });
+    expect(await m.regler({ escalationUserIds: [PROCHE, AMI, PROCHE_NON_DESIGNE] })).toMatchObject({ kind: 'saved' });
+    expect(await m.finAutorisee()).toBe('code-required');
+  });
+});
+
+describe('aucun SOS fantôme après la fin (audit M1)', () => {
+  it('fini pendant la boucle d’alerte : chaque lecteur déjà sonné reçoit la fin et le push de fin, après son alerte', async () => {
+    const m = monde();
+    m.auProchainPush(async () => {
+      await m.terminer();
+    });
+    await m.declencher();
+    for (const id of [SANG, SANG2]) {
+      expect(m.vers(id).at(-1)).toMatchObject({ event: SERVER_EVENTS.SOS_ENDED });
+      expect(m.poussesA(id).at(-1)).toBe('ended');
+    }
+    expect(await sosSnapshotFor(m.deps, SANG)).toEqual({ items: [] });
+  });
+
+  it('une position servie APRÈS que la fin est passée est suivie d’une fin', async () => {
+    const m = monde();
+    await m.declencher();
+    m.bloquer(SANG2);
+    m.auProchainPush(async () => {
+      await m.terminer();
+    });
+    m.avancer(5 * SEC);
+    await m.position(48.9);
+    expect(m.vers(SANG).at(-1)).toMatchObject({ event: SERVER_EVENTS.SOS_ENDED });
+  });
+});
+
+describe('l’expiration prévient vraiment (audit M2)', () => {
+  it('le cache garde l’épisode au-delà de l’heure, le temps que le balayage annonce l’expiration', async () => {
+    const m = monde();
+    await m.declencher();
+    m.avancer(60 * MIN + 10 * SEC);
+    await m.balayer();
+    expect(m.vers(SANG).at(-1)).toMatchObject({ event: SERVER_EVENTS.SOS_ENDED, data: { reason: 'expired' } });
+    expect(m.poussesA(SANG).at(-1)).toBe('ended');
+  });
+});
+
+describe('un SOS discret ne montre rien chez la personne (audit M3)', () => {
+  it('ni l’accusé ni le numéro d’urgence ne poussent quoi que ce soit chez elle ; le socket suffit', async () => {
+    const m = monde();
+    await m.declencher({ discreet: true });
+    await m.accuser(SANG, 'coming');
+    expect(m.evenementsVers(PERSONNE)).toContain(SERVER_EVENTS.SOS_ACK_RECEIVED);
+    expect(m.poussesA(PERSONNE)).toEqual([]);
+  });
+});
+
+describe('l’accusé d’un lecteur qui sort ne compte plus (audit M4)', () => {
+  it('un Sang qui accuse puis bloque n’empêche ni l’escalade ni le numéro d’urgence', async () => {
+    const m = monde();
+    await m.declencher();
+    await m.accuser(SANG2, 'seen');
+    m.bloquer(SANG2);
+    m.avancer(10 * SEC);
+    await m.position(48.9);
+    expect((await ownSosState(m.deps, PERSONNE))?.acks).toEqual([]);
+    m.avancer(5 * MIN);
+    await m.balayer();
+    expect(m.evenementsVers(PROCHE)).toContain(SERVER_EVENTS.SOS_STARTED);
+    expect(m.evenementsVers(PERSONNE)).toContain(SERVER_EVENTS.SOS_EMERGENCY_NUMBER_DUE);
+  });
+});
+
+describe('« atteints » compte les appareils qui ont reçu l’alerte (audit M5)', () => {
+  it('un Sang dont aucun appareil n’a reçu le push n’est pas compté', async () => {
+    const m = monde();
+    m.nonLivreA(SANG2);
+    expect(await m.declencher()).toMatchObject({ kind: 'started', reached: 1 });
+  });
+});

@@ -8,7 +8,8 @@
  *   sinon. Jamais la position : elle ne se lit que dans l'app.
  * - `ended` (au lecteur) : alerte `passive` qui remplace la précédente.
  * - `ack` et `emergency` (à la personne) : « Awa arrive », « Personne n'a encore répondu » ; un SOS
- *   DISCRET ne sonne pas chez la personne (`passive`).
+ *   DISCRET n'en pousse AUCUN : une bannière, même muette, se lirait sur l'écran verrouillé par celui
+ *   qui tient le téléphone. L'app les reçoit par le socket.
  *
  * Cadré dans la langue du destinataire (`utils/recipient-language.ts`). Le fil est OPAQUE
  * (pseudonyme HMAC de l'émetteur).
@@ -74,7 +75,7 @@ function build(push: SosPush, lang: string, emitter: Person, acker: Person | nul
       },
     };
   }
-  const quiet = push.discreet ? { interruptionLevel: 'passive' as const, muted: true } : { interruptionLevel: 'time-sensitive' as const };
+  const quiet = { interruptionLevel: 'time-sensitive' as const };
   if (push.kind === 'ack') {
     const who = acker ? nameOf(acker) : '';
     return {
@@ -104,6 +105,7 @@ const PERSON_SELECT = { id: true, username: true, displayName: true } as const;
 
 export function sosPusherOf(params: { readonly prisma: SosPushDb; readonly send: SosPushSend; readonly criticalAlerts: boolean }): SosRelayDeps['push'] {
   return async (push: SosPush) => {
+    if (push.discreet && (push.kind === 'ack' || push.kind === 'emergency')) return false;
     const [recipient, emitter, acker] = await Promise.all([
       params.prisma.user.findUnique({ where: { id: push.toUserId }, select: { id: true, ...RECIPIENT_LANG_SELECT } }) as Promise<Recipient | null>,
       params.prisma.user.findUnique({ where: { id: push.emitterId }, select: PERSON_SELECT }) as Promise<Person | null>,

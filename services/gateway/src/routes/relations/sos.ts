@@ -7,7 +7,7 @@ import { isSosLockBusy } from '../../services/sos/sosStore';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
-import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
+import { errorResponses, otherUserOf, sealedRelationLimiter, userIdParams } from './shared';
 
 const positionSchema = {
   type: 'object',
@@ -41,8 +41,8 @@ const sosErrors = { ...errorResponses, 503: errorResponseSchema } as const;
  * l'accusé en un geste — « Je l'ai vu », « J'arrive ». Le direct passe par `sos:started|updated|ended`.
  */
 export function registerRelationSos(fastify: FastifyInstance): void {
-  const reads = relationLimiter(fastify, 'rel:sos:r', 120);
-  const acks = relationLimiter(fastify, 'rel:sos:a', 30);
+  const reads = sealedRelationLimiter(fastify, 'me:hs9:r', 120);
+  const acks = sealedRelationLimiter(fastify, 'me:hs9:a', 30);
   const relayOf = () => sosRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.get('/sos', {

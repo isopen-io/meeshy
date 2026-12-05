@@ -131,11 +131,11 @@ describe('l’accusé et la fin', () => {
 
   it('avec un code réglé : sans lui 403, faux 403, juste la fin passe ; le haché ne sort jamais', async () => {
     const app = avecDoubles(await appli());
-    const regle = await app.call('PUT', '/api/v1/me/sos/settings', { cancelCode: '2468', escalationUserIds: [TIERS] }, MOI);
+    const regle = await app.call('PUT', '/api/v1/me/sos/settings', { cancelCode: '246824', escalationUserIds: [TIERS] }, MOI);
     await app.call('POST', '/api/v1/me/sos', {}, MOI);
     const sans = await app.call('POST', '/api/v1/me/sos/end', {}, MOI);
-    const faux = await app.call('POST', '/api/v1/me/sos/end', { code: '1357' }, MOI);
-    const juste = await app.call('POST', '/api/v1/me/sos/end', { code: '2468' }, MOI);
+    const faux = await app.call('POST', '/api/v1/me/sos/end', { code: '135713' }, MOI);
+    const juste = await app.call('POST', '/api/v1/me/sos/end', { code: '246824' }, MOI);
     const lu = await app.call('GET', '/api/v1/me/sos/settings', undefined, MOI);
     await app.close();
     expect(regle.body.data).toEqual({ escalationUserIds: [TIERS], hasCancelCode: true });
@@ -144,6 +144,19 @@ describe('l’accusé et la fin', () => {
     expect(juste.body.data).toEqual({ ended: true });
     expect(lu.body.data).toEqual({ escalationUserIds: [TIERS], hasCancelCode: true });
     expect(JSON.stringify([regle.body, lu.body])).not.toContain('$2');
+  });
+
+  it('le code réglé ne se retire pas sans lui, ni du tout pendant un SOS : la fin reste protégée', async () => {
+    const app = avecDoubles(await appli());
+    await app.call('PUT', '/api/v1/me/sos/settings', { cancelCode: '246824' }, MOI);
+    const retraitSansCode = await app.call('PUT', '/api/v1/me/sos/settings', { cancelCode: null }, MOI);
+    await app.call('POST', '/api/v1/me/sos', {}, MOI);
+    const retraitPendant = await app.call('PUT', '/api/v1/me/sos/settings', { cancelCode: null, currentCode: '246824' }, MOI);
+    const fin = await app.call('POST', '/api/v1/me/sos/end', {}, MOI);
+    await app.close();
+    expect([retraitSansCode.status, retraitSansCode.body.code]).toEqual([403, 'SOS_CODE_REQUIRED']);
+    expect([retraitPendant.status, retraitPendant.body.code]).toEqual([409, 'SOS_LIVE']);
+    expect([fin.status, fin.body.code]).toEqual([403, 'SOS_CODE_REQUIRED']);
   });
 
   it('la position en direct part au Sang pendant le SOS, et n’est pas gardée sans SOS', async () => {

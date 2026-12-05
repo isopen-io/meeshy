@@ -22,14 +22,40 @@ export async function readSosSettings(prisma: SosSettingsDb, userId: string): Pr
   return settingsOf((await prisma.user.findUnique({ where: { id: userId }, select: SELECT })) as Row | null);
 }
 
-export async function writeSosSettings(prisma: SosSettingsDb, params: { readonly userId: string; readonly update: SosSettingsUpdate }): Promise<SosSettings> {
+export type SosSettingsWrite =
+  | { readonly kind: 'saved'; readonly settings: SosSettings }
+  | { readonly kind: 'code-required' }
+  | { readonly kind: 'code-invalid' }
+  | { readonly kind: 'sos-live' };
+
+const normalizedEscalation = (ids: readonly string[], userId: string): readonly string[] =>
+  [...new Set(ids.map((id) => id.toLowerCase()))].filter((id) => id !== userId.toLowerCase());
+
+/**
+ * Le code d'annulation ne protège la fin que s'il protège AUSSI ce qui l'affaiblit : retirer ou changer
+ * le code, ou retirer un Proche désigné, exige le code en cours quand il est réglé — et rien de cela
+ * ne se fait pendant un SOS, même avec le code (celui qui tient le téléphone peut l'avoir extorqué).
+ * Ajouter un Proche reste libre : cela ne retire aucune protection.
+ */
+export async function writeSosSettings(
+  prisma: SosSettingsDb,
+  params: { readonly userId: string; readonly update: SosSettingsUpdate; readonly sosLive: () => Promise<boolean> },
+): Promise<SosSettingsWrite> {
   const { update, userId } = params;
-  const escalation = update.escalationUserIds === undefined
-    ? {}
-    : { sosEscalationUserIds: [...new Set(update.escalationUserIds.map((id) => id.toLowerCase()))].filter((id) => id !== userId.toLowerCase()) };
+  const row = (await prisma.user.findUnique({ where: { id: userId }, select: SELECT })) as Row | null;
+  const before = new Set((row?.sosEscalationUserIds ?? []).map((id) => id.toLowerCase()));
+  const escalationIds = update.escalationUserIds === undefined ? undefined : normalizedEscalation(update.escalationUserIds, userId);
+  const shrinks = escalationIds !== undefined && [...before].some((id) => !escalationIds.includes(id));
+  const weakens = update.cancelCode !== undefined || shrinks;
+  if (weakens && (await params.sosLive())) return { kind: 'sos-live' };
+  if (weakens && row?.sosCancelCodeHash) {
+    if (update.currentCode === undefined) return { kind: 'code-required' };
+    if (!(await verifyPassword(update.currentCode, row.sosCancelCodeHash))) return { kind: 'code-invalid' };
+  }
+  const escalation = escalationIds === undefined ? {} : { sosEscalationUserIds: [...escalationIds] };
   const code = update.cancelCode === undefined ? {} : { sosCancelCodeHash: update.cancelCode === null ? null : await hashPassword(update.cancelCode) };
-  const row = (await prisma.user.update({ where: { id: userId }, data: { ...escalation, ...code }, select: SELECT })) as Row;
-  return settingsOf(row);
+  const saved = (await prisma.user.update({ where: { id: userId }, data: { ...escalation, ...code }, select: SELECT })) as Row;
+  return { kind: 'saved', settings: settingsOf(saved) };
 }
 
 /** La fin est-elle autorisée ? Sans code réglé, oui ; avec, seulement le bon code. */

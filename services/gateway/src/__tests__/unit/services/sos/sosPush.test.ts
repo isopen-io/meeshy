@@ -70,12 +70,15 @@ describe('les pushs du SOS', () => {
     expect(m.sent[1]!.payload.collapseId).toBe(m.sent[0]!.payload.collapseId);
   });
 
-  it('l’accusé chez la personne dit qui arrive ; en SOS discret, il ne sonne pas', async () => {
+  it('l’accusé chez la personne dit qui arrive ; en SOS discret, rien ne part chez elle', async () => {
     const m = monde();
     await m.push({ toUserId: PERSONNE, emitterId: PERSONNE, kind: 'ack', discreet: false, ack: { userId: SANG, kind: 'coming' } });
     expect(m.sent[0]!.payload).toMatchObject({ title: 'Jacques arrive', interruptionLevel: 'time-sensitive', data: { type: 'sos_ack', userId: SANG, kind: 'coming' } });
-    await m.push({ toUserId: PERSONNE, emitterId: PERSONNE, kind: 'emergency', discreet: true });
-    expect(m.sent[1]!.payload).toMatchObject({ title: 'Personne n’a encore répondu', interruptionLevel: 'passive', muted: true });
+    expect(await m.push({ toUserId: PERSONNE, emitterId: PERSONNE, kind: 'emergency', discreet: true })).toBe(false);
+    expect(await m.push({ toUserId: PERSONNE, emitterId: PERSONNE, kind: 'ack', discreet: true, ack: { userId: SANG, kind: 'seen' } })).toBe(false);
+    expect(m.sent).toHaveLength(1);
+    await m.push({ toUserId: PERSONNE, emitterId: PERSONNE, kind: 'emergency', discreet: false });
+    expect(m.sent[1]!.payload).toMatchObject({ title: 'Personne n’a encore répondu', interruptionLevel: 'time-sensitive' });
   });
 
   it('rien de livré, rien de compté', async () => {

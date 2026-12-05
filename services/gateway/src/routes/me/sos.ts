@@ -159,7 +159,7 @@ export default async function sosMeRoutes(fastify: FastifyInstance): Promise<voi
     onRequest: [fastify.authenticate],
     preHandler: [settingsLimiter.middleware()],
     schema: {
-      description: 'Designate the Close links who receive my SOS when no Blood link answers (none by default), and set or remove my cancel code.',
+      description: 'Designate the Close links who receive my SOS when no Blood link answers (none by default), and set or remove my cancel code. Once a code is set, removing or changing it, or removing a designated link, needs the current code; none of that is possible while an SOS runs.',
       tags: ['me'],
       summary: 'Update my SOS settings',
       response: { 200: envelope(settingsSchema), ...sosErrors },
@@ -169,7 +169,12 @@ export default async function sosMeRoutes(fastify: FastifyInstance): Promise<voi
     const parsed = sosSettingsUpdateSchema.safeParse(request.body);
     if (!parsed.success) return sendBadRequest(reply, 'Réglage illisible');
     try {
-      return sendSuccess(reply, await writeSosSettings(fastify.prisma, { userId: request.user!.userId, update: parsed.data }));
+      const userId = request.user!.userId;
+      const written = await writeSosSettings(fastify.prisma, { userId, update: parsed.data, sosLive: async () => (await ownSosState(relayOf(), userId)) !== null });
+      if (written.kind === 'sos-live') return sendError(reply, 409, 'Impossible pendant un SOS', { code: 'SOS_LIVE' });
+      if (written.kind === 'code-required') return sendError(reply, 403, 'Code requis', { code: 'SOS_CODE_REQUIRED' });
+      if (written.kind === 'code-invalid') return sendError(reply, 403, 'Code incorrect', { code: 'SOS_CODE_INVALID' });
+      return sendSuccess(reply, written.settings);
     } catch (error) {
       logError(fastify.log, 'SOS settings write error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

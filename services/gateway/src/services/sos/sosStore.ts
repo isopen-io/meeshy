@@ -1,9 +1,11 @@
 /**
  * LE SOS d'une personne, au repos (#14148, #21115) : l'épisode (position, batterie, accusés,
  * escalade), SCELLÉ par `secret-at-rest` et lié au compte, avec les lecteurs servis (et par quel
- * chemin) et ceux qui ont VRAIMENT reçu l'alerte. Vit jusqu'à l'expiration, pas une minute de plus :
- * AUCUN historique. Un ENSEMBLE Redis tient les SOS en cours pour le balayage (jamais `KEYS`), et
- * toutes les clés sont nommées par un pseudonyme (HMAC) : aucune ne porte l'identifiant du compte.
+ * chemin) et ceux qui ont VRAIMENT reçu l'alerte. Vit jusqu'à l'expiration, plus le délai qu'il faut
+ * au balayage pour annoncer l'expiration (`SOS_EXPIRY_GRACE_SEC`) : AUCUN historique. Un ENSEMBLE Redis
+ * tient les SOS en cours pour le balayage (jamais `KEYS`) ; ses membres, comme toutes les clés, sont des
+ * pseudonymes (HMAC) : rien dans Redis ne dit en clair QUI est en SOS. Le balayage retrouve le compte
+ * par une clé `who` scellée.
  */
 import { SOS_ACK_KINDS, SOS_CONFIG, SOS_VIAS, type SosAck, type SosBattery, type SosPosition, type SosVia } from '@meeshy/shared/types/sos';
 import { sosExpiresAt, type SosRecord } from '@meeshy/shared/utils/sos';
@@ -26,9 +28,13 @@ const id = (userId: string): string => userId.toLowerCase();
 const nameOf = (userId: string): string => sealedPseudonym('sos.key', userId);
 const stateKey = (userId: string): string => `sos:state:${nameOf(userId)}`;
 const lockKey = (userId: string): string => `sos:lock:${nameOf(userId)}`;
+const whoKey = (name: string): string => `sos:who:${name}`;
 const contextOf = (userId: string): string => `Sos.state:${id(userId)}`;
-/** L'ensemble des SOS en cours (comme `battery:watched`) : le membre est l'identifiant du compte, sans rien d'autre. */
+const WHO_CONTEXT = 'Sos.who';
+/** L'ensemble des SOS en cours : le membre est le PSEUDONYME du compte, jamais son identifiant. */
 export const SOS_ACTIVE_SET = 'sos:active';
+/** Ce que l'épisode survit à son expiration : deux passes de balayage (15 s), large, pour annoncer la fin. */
+export const SOS_EXPIRY_GRACE_SEC = 120;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
@@ -87,12 +93,14 @@ function parse(raw: string): StoredSos | null {
 }
 
 const ttlSeconds = (record: SosRecord, now: number): number =>
-  Math.max(1, Math.min(SOS_CONFIG.liveMinutes * 60, Math.ceil((Date.parse(sosExpiresAt(record)) - now) / 1000)));
+  Math.max(1, Math.min(SOS_CONFIG.liveMinutes * 60, Math.ceil((Date.parse(sosExpiresAt(record)) - now) / 1000))) + SOS_EXPIRY_GRACE_SEC;
 
 /** Sans clé de scellement dans un environnement servi, LÈVE : rien n'est rangé en clair. */
 export async function storeSos(cache: SosCache, userId: string, record: StoredSos, now: number): Promise<void> {
-  await cache.set(stateKey(userId), sealSecret(JSON.stringify(record), contextOf(userId)), ttlSeconds(record, now));
-  await cache.addMember(SOS_ACTIVE_SET, id(userId));
+  const ttl = ttlSeconds(record, now);
+  await cache.set(stateKey(userId), sealSecret(JSON.stringify(record), contextOf(userId)), ttl);
+  await cache.set(whoKey(nameOf(userId)), sealSecret(id(userId), WHO_CONTEXT), ttl);
+  await cache.addMember(SOS_ACTIVE_SET, nameOf(userId));
 }
 
 /** Le SOS rangé, ou `null` (absent, expiré, illisible, scellé pour un autre compte). */
@@ -108,12 +116,32 @@ export async function readSos(cache: SosCache, userId: string): Promise<StoredSo
 
 export async function clearSos(cache: SosCache, userId: string): Promise<void> {
   await cache.del(stateKey(userId));
-  await cache.removeMember(SOS_ACTIVE_SET, id(userId));
+  await cache.del(whoKey(nameOf(userId)));
+  await cache.removeMember(SOS_ACTIVE_SET, nameOf(userId));
 }
 
-/** Les comptes dont un SOS est (peut-être) en cours : le balayage relit chacun sous son verrou. */
-export function activeSosEmitters(cache: SosCache): Promise<readonly string[]> {
-  return cache.members(SOS_ACTIVE_SET);
+async function emitterOf(cache: SosCache, name: string): Promise<string | null> {
+  const sealed = await cache.get(whoKey(name));
+  if (sealed === null) return null;
+  try {
+    return openSecret(sealed, WHO_CONTEXT);
+  } catch {
+    return null;
+  }
+}
+
+/** Les comptes dont un SOS est (peut-être) en cours : le balayage relit chacun sous son verrou. Un pseudonyme orphelin sort de l'ensemble. */
+export async function activeSosEmitters(cache: SosCache): Promise<readonly string[]> {
+  const names = await cache.members(SOS_ACTIVE_SET);
+  const resolved = await Promise.all(names.map(async (name) => ({ name, userId: await emitterOf(cache, name) })));
+  await Promise.all(resolved.filter((entry) => entry.userId === null).map((entry) => cache.removeMember(SOS_ACTIVE_SET, entry.name)));
+  return resolved.flatMap((entry) => (entry.userId === null ? [] : [entry.userId]));
+}
+
+/** Parmi `userIds`, ceux dont un SOS est (peut-être) en cours — sans ouvrir un seul épisode. */
+export async function amongActiveSos(cache: SosCache, userIds: readonly string[]): Promise<readonly string[]> {
+  const active = new Set(await cache.members(SOS_ACTIVE_SET));
+  return userIds.filter((userId) => active.has(nameOf(userId)));
 }
 
 /** Le verrou d'un émetteur est resté pris malgré les reprises : rien n'a été fait. */

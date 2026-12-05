@@ -7,6 +7,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { SosTrigger } from '@meeshy/shared/types/sos';
 import { ackSos, endSos, sweepSos, triggerSos, updateSosPosition, type SosPush, type SosRelayDeps } from '../../../../services/sos/sosRelay';
+import { ownSosState } from '../../../../services/sos/sosRelay';
+import { sosEndAllowed, writeSosSettings } from '../../../../services/sos/sosSettings';
 import { ADULT_BIRTH, messagingWorld, type CircleLink } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
 
@@ -24,6 +26,38 @@ export const T0 = Date.parse('2026-12-05T10:00:00.000Z');
 export const SEC = 1000;
 export const MIN = 60 * SEC;
 
+/** Le cache de la batterie, mais qui HONORE la durée de vie comme Redis, à l'horloge du monde. */
+function cacheQuiExpire(clock: () => number) {
+  const inner = batteryCacheInMemory();
+  const deadlines = new Map<string, number>();
+  const alive = (key: string): boolean => {
+    const deadline = deadlines.get(key);
+    if (deadline === undefined || clock() < deadline) return true;
+    inner.entries.delete(key);
+    deadlines.delete(key);
+    return false;
+  };
+  const track = (key: string, ttl?: number): void => {
+    if (ttl === undefined) deadlines.delete(key);
+    else deadlines.set(key, clock() + ttl * 1000);
+  };
+  return {
+    ...inner,
+    get: (key: string) => (alive(key) ? inner.get(key) : Promise.resolve(null)),
+    getStrict: (key: string) => (alive(key) ? inner.getStrict(key) : Promise.resolve(null)),
+    set: async (key: string, value: string, ttl?: number) => {
+      await inner.set(key, value, ttl);
+      track(key, ttl);
+    },
+    setnx: async (key: string, value: string, ttl?: number) => {
+      alive(key);
+      const won = await inner.setnx(key, value, ttl);
+      if (won) track(key, ttl);
+      return won;
+    },
+  };
+}
+
 type Emission = { readonly room: string; readonly event: string; readonly data: Record<string, unknown> };
 
 const LIENS: readonly CircleLink[] = [
@@ -35,6 +69,8 @@ const LIENS: readonly CircleLink[] = [
   [PERSONNE, BLOQUEUR, 'BLOOD'],
 ];
 const ROLE: Readonly<Record<string, string>> = { [ANALYSTE]: 'ANALYST', [ADMIN]: 'ADMIN' };
+
+const ownSosStateOf = (deps: SosRelayDeps) => ownSosState(deps, PERSONNE);
 
 export function monde(options: { readonly role?: string; readonly sansSang?: boolean } = {}) {
   const liens = options.sansSang ? LIENS.filter(([, , level]) => level !== 'BLOOD') : LIENS;
@@ -50,9 +86,10 @@ export function monde(options: { readonly role?: string; readonly sansSang?: boo
   });
   const emissions: Emission[] = [];
   const pushes: SosPush[] = [];
-  const cache = batteryCacheInMemory();
   let now = T0;
+  const cache = cacheQuiExpire(() => now);
   const nonLivres = new Set<string>();
+  const pendantLePush: Array<(push: SosPush) => Promise<void>> = [];
   const deps: SosRelayDeps = {
     prisma: world.prisma as unknown as PrismaClient,
     cache,
@@ -60,10 +97,21 @@ export function monde(options: { readonly role?: string; readonly sansSang?: boo
     now: () => now,
     push: async (push) => {
       pushes.push(push);
+      const hook = pendantLePush.shift();
+      if (hook) await hook(push);
       return !nonLivres.has(push.toUserId);
     },
   };
   const ligne = (userId: string) => world.users.rows.find((r) => r.id === userId)!;
+  const reglages = {
+    user: {
+      ...world.users,
+      update: async (args: { where: { id: string }; data: Record<string, unknown>; select?: Record<string, unknown> }) => {
+        Object.assign(ligne(args.where.id), args.data);
+        return world.users.findUnique({ where: { id: args.where.id }, ...(args.select ? { select: args.select } : {}) });
+      },
+    },
+  };
   return {
     deps,
     emissions,
@@ -73,6 +121,13 @@ export function monde(options: { readonly role?: string; readonly sansSang?: boo
     accuser: (readerId: string, kind: 'seen' | 'coming') => ackSos(deps, { readerId, emitterId: PERSONNE, kind }),
     terminer: () => endSos(deps, PERSONNE),
     balayer: () => sweepSos(deps),
+    regler: (update: Parameters<typeof writeSosSettings>[1]['update']) => writeSosSettings(reglages as unknown as PrismaClient, { userId: PERSONNE, update, sosLive: async () => (await ownSosStateOf(deps)) !== null }),
+    finAutorisee: (code?: string) => sosEndAllowed(reglages as unknown as PrismaClient, { userId: PERSONNE, code }),
+    /** Au prochain push, fait `run` AVANT que le push ne rende la main (la fin pendant la boucle d'alerte). */
+    auProchainPush: (run: (push: SosPush) => Promise<void>) => {
+      pendantLePush.push(run);
+    },
+
     avancer: (ms: number) => {
       now += ms;
     },

@@ -79,7 +79,7 @@ export type SosTrigger = z.infer<typeof sosTriggerSchema>;
 export const sosPositionUpdateSchema = z.object({ position: sosPositionSchema, battery: sosBatterySchema.optional() }).strict();
 export type SosPositionUpdate = z.infer<typeof sosPositionUpdateSchema>;
 
-export const SOS_CANCEL_CODE_PATTERN = /^\d{4,8}$/;
+export const SOS_CANCEL_CODE_PATTERN = /^\d{6,8}$/;
 const cancelCode = z.string().regex(SOS_CANCEL_CODE_PATTERN);
 
 /** La fin : le code d'annulation, exigé seulement s'il est réglé. */
@@ -94,6 +94,8 @@ export const sosSettingsUpdateSchema = z
   .object({
     escalationUserIds: z.array(objectId).max(SOS_CONFIG.maxEscalationContacts).optional(),
     cancelCode: cancelCode.nullable().optional(),
+    /** Le code en cours : exigé pour retirer ou changer le code, ou retirer un Proche désigné, quand un code est réglé. */
+    currentCode: cancelCode.optional(),
   })
   .strict();
 export type SosSettingsUpdate = z.infer<typeof sosSettingsUpdateSchema>;

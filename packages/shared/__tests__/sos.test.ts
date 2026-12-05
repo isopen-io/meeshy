@@ -185,14 +185,17 @@ describe('SOS — le fil', () => {
     expect(sosAckSchema.safeParse({ kind: 'coming' }).success).toBe(true);
     expect(sosAckSchema.safeParse({ kind: 'maybe' }).success).toBe(false);
     expect(sosEndSchema.safeParse({}).success).toBe(true);
-    expect(sosEndSchema.safeParse({ code: '1234' }).success).toBe(true);
+    expect(sosEndSchema.safeParse({ code: '123456' }).success).toBe(true);
+    expect(sosEndSchema.safeParse({ code: '1234' }).success).toBe(false);
     expect(sosEndSchema.safeParse({ code: '12' }).success).toBe(false);
   });
 
-  it('les réglages : au plus dix Proches désignés, un code de 4 à 8 chiffres ou son retrait', () => {
+  it('les réglages : au plus dix Proches désignés, un code de 6 à 8 chiffres ou son retrait, le code en cours pour l’affaiblir', () => {
     expect(sosSettingsUpdateSchema.safeParse({ escalationUserIds: [B, C] }).success).toBe(true);
     expect(sosSettingsUpdateSchema.safeParse({ escalationUserIds: Array.from({ length: 11 }, (_, i) => `64000000000000000000${String(i).padStart(4, '0')}`) }).success).toBe(false);
-    expect(sosSettingsUpdateSchema.safeParse({ cancelCode: '0042' }).success).toBe(true);
+    expect(sosSettingsUpdateSchema.safeParse({ cancelCode: '004242' }).success).toBe(true);
+    expect(sosSettingsUpdateSchema.safeParse({ cancelCode: '0042' }).success).toBe(false);
+    expect(sosSettingsUpdateSchema.safeParse({ cancelCode: null, currentCode: '004242' }).success).toBe(true);
     expect(sosSettingsUpdateSchema.safeParse({ cancelCode: 'abcd' }).success).toBe(false);
     expect(sosSettingsUpdateSchema.safeParse({ cancelCode: null }).success).toBe(true);
   });
