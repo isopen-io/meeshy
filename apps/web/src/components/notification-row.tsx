@@ -24,6 +24,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
 
 import { PeerAvatar } from './peer-avatar';
+import { PopOn } from './toggle-pop';
 import { Signature } from './game/signature';
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { GLYPHS } from './glyphs';
@@ -153,7 +154,7 @@ function CallBackButton({ language, callBack }: { readonly language: InterfaceLa
       data-notification-call-back={callBack.media}
       aria-label={translate(language, 'call.callBack.named', { name: callBack.title })}
       onClick={() => callActions.start(callBack)}
-      className="absolute top-1/2 end-12 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press absolute top-1/2 end-12 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
     >
       {callBack.media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={20} /> : <Glyph name="phone" size={20} />}
@@ -268,7 +269,7 @@ function QuickActions({
             data-quick-action={action.kind}
             disabled={sent}
             onClick={() => onQuickAction(action)}
-            className="flex items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default"
+            className="btn-press flex items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default"
             style={{
               minHeight: 44,
               outlineColor: 'var(--color-ios-brand)',
@@ -276,8 +277,17 @@ function QuickActions({
               backgroundColor: primary ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)',
             }}
           >
-            <GlyphSvg glyph={glyph} size={14} />
-            {label}
+            {action.kind === 'connect' ? (
+              <PopOn value={sent} className="flex items-center gap-1.5">
+                <GlyphSvg glyph={glyph} size={14} />
+                {label}
+              </PopOn>
+            ) : (
+              <>
+                <GlyphSvg glyph={glyph} size={14} />
+                {label}
+              </>
+            )}
           </button>
         );
       })}

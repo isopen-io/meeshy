@@ -1,7 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import '@/styles/chip-motion.css';
+import '@/styles/kit-motion.css';
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { CategoryGlyphView } from '@/components/notification-category-glyph';
@@ -18,6 +22,7 @@ import type { NotificationRecord } from '@/lib/notifications/record';
 import { notificationQuickActions, type NotificationQuickAction } from '@/lib/notifications/row-presentation';
 import { useSearch } from '@/lib/router';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { impact } from '@/lib/view/haptics';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
@@ -128,8 +133,11 @@ export function NotificationsHeader({
         <button
           type="button"
           data-mark-all-read
-          onClick={onMarkAllRead}
-          className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
+          onClick={() => {
+            impact('light');
+            onMarkAllRead();
+          }}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
           style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
         >
           {translate(language, 'notifications.markAllRead')}
@@ -158,6 +166,8 @@ function CategoryPill({
   ariaLabel,
   expanded,
   withGlyph = true,
+  popped,
+  riseRank,
   onPress,
 }: {
   readonly label: string;
@@ -167,18 +177,22 @@ function CategoryPill({
   readonly ariaLabel?: string;
   readonly expanded?: boolean;
   readonly withGlyph?: boolean;
+  readonly popped?: boolean;
+  readonly riseRank?: number;
   readonly onPress: () => void;
 }) {
   const hue = categoryHue(category);
+  const rises = riseRank !== undefined;
   return (
     <button
       type="button"
       {...dataAttributes}
+      {...(popped === true ? { 'data-popped': '' } : {})}
       {...(expanded === undefined ? { 'aria-pressed': pressed } : { 'aria-expanded': expanded })}
       {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
       onClick={onPress}
-      className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-      style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
+      className={`chip-pop grid shrink-0 place-items-center rounded-chip focus-visible:outline-2${rises ? ' chip-rise' : ''}`}
+      style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(rises ? ({ '--list-chip-rank': String(riseRank) } as CSSProperties) : {}) }}
     >
       <span
         className="flex items-center gap-1.5 rounded-chip px-2.5 text-caption font-semibold"
@@ -210,16 +224,21 @@ export function NotificationCategoryRail({
   readonly onSelect: (category: NotificationCategory) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [popped, setPopped] = useState<NotificationCategory | null>(null);
   const hiddenSelected = RAIL_SECONDARY.includes(selected);
   const moreLabel = translate(language, 'action.more');
-  const pill = (category: NotificationCategory) => (
+  const pill = (category: NotificationCategory, riseRank?: number) => (
     <CategoryPill
       key={category}
       category={category}
       label={categoryLabel(language, category)}
       pressed={category === selected}
+      popped={popped === category}
+      {...(riseRank === undefined ? {} : { riseRank })}
       dataAttributes={{ 'data-category': category }}
       onPress={() => {
+        impact('light');
+        setPopped(category === selected ? null : category);
         onSelect(category);
         setOpen(false);
       }}
@@ -232,7 +251,7 @@ export function NotificationCategoryRail({
       className="scrollbar-none flex shrink-0 items-center gap-1 overflow-x-auto px-3"
       style={{ height: NOTIFICATIONS_RAIL_HEIGHT }}
     >
-      {RAIL_PRIMARY.map(pill)}
+      {RAIL_PRIMARY.map((category) => pill(category))}
       <CategoryPill
         category={hiddenSelected ? selected : 'all'}
         label={hiddenSelected && !open ? categoryLabel(language, selected) : moreLabel}
@@ -243,7 +262,7 @@ export function NotificationCategoryRail({
         {...(hiddenSelected && !open ? { ariaLabel: translate(language, 'notifications.categories.moreActive', { category: categoryLabel(language, selected) }) } : {})}
         onPress={() => setOpen(!open)}
       />
-      {open ? RAIL_SECONDARY.map(pill) : null}
+      {open ? RAIL_SECONDARY.map((category, rank) => pill(category, rank)) : null}
     </div>
   );
 }
@@ -271,31 +290,22 @@ export function NotificationsEmpty({ language, category }: { readonly language: 
 export function NotificationsError({
   language,
   online,
+  retrying = false,
   onRetry,
 }: {
   readonly language: InterfaceLanguage;
   readonly online: boolean;
+  readonly retrying?: boolean;
   readonly onRetry: () => void;
 }) {
   return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 py-10 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'notifications.error.title' : 'notifications.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, online ? 'notifications.error.body' : 'notifications.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'notifications.retry')}
-      </button>
+    <li data-notifications-error className="grid flex-1 content-center px-6 py-10">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'notifications.error.title' : 'notifications.offline.title')}
+        message={translate(language, online ? 'notifications.error.body' : 'notifications.offline.body')}
+        primary={{ title: translate(language, 'notifications.retry'), perform: onRetry, isPending: retrying, data: { 'data-notifications-retry': '' } }}
+      />
     </li>
   );
 }
@@ -308,10 +318,10 @@ export function NotificationsSkeleton() {
     <div aria-hidden="true" className="flex flex-col">
       {SKELETON_ROWS.map((i) => (
         <div key={i} className="flex items-start gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--color-edge)' }}>
-          <div className="shrink-0 rounded-full" style={{ width: 44, height: 44, backgroundColor: 'var(--color-edge)' }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 44 }} className="shrink-0" />
           <div className="flex flex-1 flex-col gap-2 pt-1">
-            <div className="rounded-chip" style={{ width: '70%', height: 12, backgroundColor: 'var(--color-edge)' }} />
-            <div className="rounded-chip" style={{ width: '45%', height: 10, backgroundColor: 'var(--color-edge)' }} />
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.7, height: 12 }} />
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.45, height: 10 }} />
           </div>
         </div>
       ))}
@@ -387,7 +397,7 @@ export default function NotificationsScreen() {
 
   const body =
     list.data === undefined && list.isError ? (
-      <NotificationsError language={language} online={online} onRetry={() => void list.refetch()} />
+      <NotificationsError language={language} online={online} retrying={list.isFetching} onRetry={() => void list.refetch()} />
     ) : loading ? (
       <li>
         <NotificationsSkeleton />
