@@ -23,6 +23,7 @@ import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityRefused } from '@/routes/communities-parts';
 import { JoinRequestsSection } from '@/routes/community-join-requests-parts';
@@ -67,8 +68,6 @@ type GestureFailure = keyof typeof FAILURE_KEY;
 const failureOf = (outcome: MemberGestureOutcome): GestureFailure | null =>
   outcome.status === 'refused' || outcome.status === 'offline' || outcome.status === 'error' ? outcome.status : null;
 
-type RequestNotice = { readonly kind: 'accepted'; readonly name: string } | { readonly kind: 'gone' };
-
 const requestFailureOf = (outcome: JoinRequestOutcome): GestureFailure | null =>
   outcome.status === 'offline' || outcome.status === 'error' ? outcome.status : null;
 
@@ -87,9 +86,8 @@ export default function CommunityMembersScreen() {
   const [removing, setRemoving] = useState<CommunityMember | null>(null);
   const [rejecting, setRejecting] = useState<CommunityJoinRequest | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null);
-  const [notice, setNotice] = useState<RequestNotice | null>(null);
   const [inviting, setInviting] = useState(false);
-  const [inviteStatus, setInviteStatus] = useState<string | null>(null);
+  const announcer = useLiveAnnouncer();
 
   const detail = useQuery(
     {
@@ -160,13 +158,12 @@ export default function CommunityMembersScreen() {
     setRejecting(null);
     setDeciding(request.id);
     setFailure(null);
-    setNotice(null);
     const outcome = await performDecideJoinRequest({ community, request, decision, deps: actionDeps });
     setDeciding(null);
     const failed = requestFailureOf(outcome);
     setFailure(failed === null ? null : { targetId: request.id, failure: failed });
-    if (outcome.status === 'accepted') setNotice({ kind: 'accepted', name: request.name });
-    if (outcome.status === 'gone') setNotice({ kind: 'gone' });
+    if (outcome.status === 'accepted') announcer.announce(translateMembership(language, 'community.members.requests.accepted', { name: request.name }));
+    if (outcome.status === 'gone') announcer.announce(translateMembership(language, 'community.members.requests.gone'));
   };
 
   const rowFailureOf = (targetId: string) =>
@@ -175,14 +172,6 @@ export default function CommunityMembersScreen() {
   const failedRow = failure === null ? null : rowFailureOf(failure.targetId);
 
   const openInvite = community !== undefined && canInviteOf(community) ? () => setInviting(true) : undefined;
-
-  const announcement =
-    inviteStatus ??
-    (notice === null
-      ? ''
-      : notice.kind === 'accepted'
-        ? translateMembership(language, 'community.members.requests.accepted', { name: notice.name })
-        : translateMembership(language, 'community.members.requests.gone'));
 
   const refused =
     (detail.error instanceof ApiError && (detail.error.status === 403 || detail.error.status === 404)) ||
@@ -270,10 +259,10 @@ export default function CommunityMembersScreen() {
           {refused ? <CommunityRefused language={language} /> : body}
         </div>
       </main>
-      <LiveAnnouncement text={announcement} tone="neutral" marker="communityMembers" />
+      <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="communityMembers" />
       {inviting && community !== undefined ? (
         <Suspense fallback={null}>
-          <CommunityInviteSheet community={community} deps={actionDeps} language={language} onClose={() => setInviting(false)} onDone={setInviteStatus} />
+          <CommunityInviteSheet community={community} deps={actionDeps} language={language} onClose={() => setInviting(false)} onDone={(status) => announcer.announce(status)} />
         </Suspense>
       ) : null}
       {removing === null ? null : (
