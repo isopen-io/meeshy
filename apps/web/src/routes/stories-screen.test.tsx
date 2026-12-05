@@ -82,7 +82,7 @@ describe('Toutes les stories — cache-first et portes', () => {
   test('ma propre ligne ouvre « Mes stories », comme la tuile du rail', () => {
     const html = renderToStaticMarkup(<StoryRow language="fr" group={myGroup()} />);
     expect(html).toContain('href="/stories/mine"');
-    expect(html).toContain('aria-label="Gérer mes stories"');
+    expect(html).not.toContain('aria-label=');
     expect(html).not.toContain('href="/story/s-moi');
   });
 });

@@ -13,7 +13,7 @@ import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
-import { groupStoriesByAuthor, storyAuthorLabel, storyAuthorPresenceKey, type StoryTrayGroup } from '@/lib/view/story-tray';
+import { groupStoriesByAuthor, storyAuthorLabel, storyAuthorName, storyAuthorPresenceKey, type StoryTrayGroup } from '@/lib/view/story-tray';
 import { useSearch } from '@/lib/router';
 import { openLinkProps, useImpressionRef } from '@/lib/view/reading-telemetry';
 import { Link } from '@/routes/route-table';
@@ -78,7 +78,7 @@ export function StoryRow({ language, group }: { readonly language: InterfaceLang
   const body = <StoryRowBody language={language} group={group} />;
   if (group.isMine) {
     return (
-      <Link to="storiesMine" aria-label={translate(language, 'storiesMine.manage')} className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="storiesMine" className={ROW_CLASS} style={ROW_STYLE}>
         {body}
       </Link>
     );
@@ -107,7 +107,7 @@ function StoryRowBody({ language, group }: { readonly language: InterfaceLanguag
         <PeerAvatar
           presenceKey={storyAuthorPresenceKey(group)}
           ringRef={servedRingOf(group.author)}
-          initials={initialsOf(label)}
+          initials={initialsOf(storyAuthorName(group))}
           color={'var(--color-ios-brand)'}
           size={44}
           {...(photo === undefined ? {} : { src: photo })}

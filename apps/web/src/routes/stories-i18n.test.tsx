@@ -95,3 +95,13 @@ describe('StoriesEmpty — le (+) d’en-tête est la seule porte vers le studio
     expect(html).not.toContain('href="/stories/new"');
   });
 });
+
+describe('StoryRow — la ligne « Votre story »', () => {
+  test('son nom accessible est le texte qu’elle affiche, et son avatar porte les initiales de son auteur', async () => {
+    await loadInterfaceCatalog('fr');
+    const html = renderToStaticMarkup(<StoryRow language="fr" group={group({ isMine: true, author: { id: 'u-moi', displayName: 'Noa Mercier' } })} />);
+    expect(html).not.toContain('aria-label=');
+    expect(html).toContain('href="/stories/mine"');
+    expect(html).toMatch(/data-avatar-initials=""[^>]*>NM</);
+  });
+});
