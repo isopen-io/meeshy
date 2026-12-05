@@ -3,30 +3,145 @@ import Combine
 import MeeshySDK
 import MeeshyUI
 
+// MARK: - L'écran « Mes amis »
+
+/// « Mes amis » (V2 de la planche `docs/product/vues-complexes-vue-finale.md`), ouvert par la tuile
+/// Amis de la vue Amis et par `Route.contacts(.contacts)` (#21587). Les filleuls passent par le menu
+/// « Plus d'options ».
+struct MyFriendsScreen: View {
+    private var theme: ThemeManager { ThemeManager.shared }
+    @Environment(\.routerCommands) private var router
+    @State private var scrollRelay = ScrollOffsetRelay()
+    @State private var showsAffiliates = false
+    @StateObject private var contactsListVM = ContactsListViewModel()
+    @StateObject private var phonebookVM = PhonebookViewModel()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollOffsetReader(relay: scrollRelay) { offset in
+                CollapsibleHeader(
+                    title: PeopleTab.contacts.title,
+                    scrollOffset: offset,
+                    onBack: { router.pop() },
+                    titleColor: theme.textPrimary,
+                    backArrowColor: MeeshyColors.indigo500,
+                    backgroundColor: theme.backgroundPrimary,
+                    trailing: { moreMenu }
+                )
+            }
+            ContactsListTab(
+                viewModel: contactsListVM,
+                phonebookViewModel: phonebookVM,
+                onScrollOffsetChange: { scrollRelay.offset = $0 }
+            )
+        }
+        .background(theme.backgroundPrimary.ignoresSafeArea())
+        .navigationBarHidden(true)
+        .sheet(isPresented: $showsAffiliates) {
+            MyAffiliatesSheet()
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                showsAffiliates = true
+            } label: {
+                Label(String(localized: "contacts.list.filter.affiliates", defaultValue: "Filleuls", bundle: .main), systemImage: "person.badge.shield.checkmark")
+            }
+            .accessibilityIdentifier("contacts.more.affiliates")
+        } label: {
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+        }
+        .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
+        .accessibilityIdentifier("contacts.more")
+    }
+}
+
+/// Les filleuls, en feuille : « Lui écrire » la referme avant d'ouvrir la conversation.
+private struct MyAffiliatesSheet: View {
+    @StateObject private var viewModel = AffiliatesViewModel()
+    @Environment(\.dismiss) private var dismiss
+    private var theme: ThemeManager { ThemeManager.shared }
+
+    var body: some View {
+        NavigationStack {
+            AffiliatesListView(viewModel: viewModel, onLeave: { dismiss() })
+                .background(theme.backgroundPrimary.ignoresSafeArea())
+                .navigationTitle(String(localized: "contacts.list.filter.affiliates", defaultValue: "Filleuls", bundle: .main))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "common.close", defaultValue: "Fermer", bundle: .main)) { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+// MARK: - La liste « Mes amis »
+
+/// UNE liste en trois sections, dans l'ordre : « Sur Meeshy » (mes amis), « Carnet sur Meeshy »,
+/// « À inviter ». La recherche est en tête, le rail de sections dessous (planche, lois 1 à 15).
+///
+/// - Une section vide ne se dessine pas, et n'a pas de puce.
+/// - À partir de deux caractères, la recherche porte sur toute la vue : le rail sort, chaque section ne
+///   garde que ce qui répond. Effacer la recherche rend la puce qui était active.
+/// - Le carnet se synchronise depuis la tuile Carnet de la vue Amis ; ici, il se lit.
 struct ContactsListTab: View {
     @ObservedObject var viewModel: ContactsListViewModel
-    /// Répertoire (carnet d'adresses synchronisé). Vit au niveau du hub pour
-    /// que la liste survive aux allers-retours entre filtres.
+    /// Le carnet synchronisé : ses contacts sur Meeshy et ceux à inviter.
     @ObservedObject var phonebookViewModel: PhonebookViewModel
-    /// Filleuls de l'affiliation.
-    @ObservedObject var affiliatesViewModel: AffiliatesViewModel
-    var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
     @Environment(\.routerCommands) private var router
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @Environment(\.colorScheme) private var colorScheme
     @State private var renameTarget: FriendRequestUser?
     @State private var renameText = ""
+    @State private var invitationTarget: PhonebookInvitation?
+    /// La puce gardée : « Tout » à chaque ouverture, gardée au retour d'un profil ou d'une conversation.
+    @State private var railSelection: MeeshySectionRailItem<MyFriendsSection> = .all
 
     var body: some View {
+        let sections = MyFriendsSections.resolve(
+            friends: viewModel.friends,
+            phonebook: phonebookViewModel.contacts,
+            query: viewModel.searchQuery
+        )
+        let isSearching = MyFriendsSections.isSearching(viewModel.searchQuery)
+        let rail = MeeshySectionRail(filled: sections.filled, requested: railSelection, isSearching: isSearching)
         VStack(spacing: 0) {
-            filterChips
-            content
+            searchField
+            if rail.showsRail {
+                ContactsSectionRail(
+                    rail: rail,
+                    label: String(localized: "contacts.rail.label", defaultValue: "Sections de mes amis", bundle: .main),
+                    identifier: "contacts.rail",
+                    title: { $0.title },
+                    count: { sections.count(of: $0) },
+                    key: { $0.rawValue },
+                    onSelect: { railSelection = $0 }
+                )
+            }
+            content(sections, rail: rail)
         }
         .task { await viewModel.loadFriends() }
+        .task { await phonebookViewModel.load() }
+        .adaptiveOnChange(of: RailInputs(filled: sections.filled, isSearching: isSearching)) { _, inputs in
+            railSelection = MeeshySectionRail<MyFriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
+        }
+        .sheet(item: $invitationTarget) { invitation in
+            SMSComposerView(recipients: [invitation.phoneNumber], body: invitation.message)
+        }
         .modifier(FriendRenameAlert(target: $renameTarget, text: $renameText) { friend, name in
             Task { await rename(friend, to: name) }
         })
+    }
+
+    /// Ce dont dépend la puce gardée : les sections non vides et la recherche.
+    private struct RailInputs: Equatable {
+        let filled: [MyFriendsSection]
+        let isSearching: Bool
     }
 
     private func rename(_ friend: FriendRequestUser, to name: String) async {
@@ -39,105 +154,113 @@ struct ContactsListTab: View {
         renameTarget = friend
     }
 
-    // MARK: - Filter Chips
-
-    private var filterChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(ContactFilter.allCases, id: \.self) { filter in
-                    chipButton(filter)
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.smPlus)
-        }
-    }
-
-    private func chipButton(_ filter: ContactFilter) -> some View {
-        let isActive = viewModel.activeFilter == filter
-        let countSuffix: String = {
-            if filter == .phonebook {
-                let count = phonebookViewModel.contacts.count
-                return count > 0 ? " (\(count))" : ""
-            }
-            if filter == .affiliates {
-                let count = affiliatesViewModel.referrals.count
-                return count > 0 ? " (\(count))" : ""
-            }
-            guard filter == .all || filter == .online else { return "" }
-            let count = filter == .all ? viewModel.friends.count : viewModel.onlineCount
-            return count > 0 ? " (\(count))" : ""
-        }()
-
-        return ContactsFilterChip(title: "\(filter.title)\(countSuffix)", isSelected: isActive) {
-            viewModel.setFilter(filter)
-        }
-        .accessibilityLabel(String(format: String(localized: "contacts.list.filter-a11y", defaultValue: "Filtre : %@%@", bundle: .main), filter.title, countSuffix))
+    private var searchField: some View {
+        ContactsSearchField(
+            placeholder: String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main),
+            query: $viewModel.searchQuery
+        )
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.top, MeeshySpacing.xs)
+        .padding(.bottom, MeeshySpacing.xs)
+        .accessibilityIdentifier("contacts.search")
     }
 
     // MARK: - Content
 
     @ViewBuilder
-    private var content: some View {
-        if viewModel.activeFilter == .phonebook {
-            PhonebookListView(
-                viewModel: phonebookViewModel,
-                isActive: isActive,
-                onScrollOffsetChange: onScrollOffsetChange
-            )
-        } else if viewModel.activeFilter == .affiliates {
-            AffiliatesListView(
-                viewModel: affiliatesViewModel,
-                isActive: isActive,
-                onScrollOffsetChange: onScrollOffsetChange
-            )
-        } else if viewModel.loadState == .loading && viewModel.friends.isEmpty {
+    private func content(_ sections: MyFriendsSections, rail: MeeshySectionRail<MyFriendsSection>) -> some View {
+        if viewModel.loadState == .loading && viewModel.friends.isEmpty && sections.isEmpty {
             ContactsSkeletonList()
+        } else if sections.isEmpty {
+            emptyState
         } else {
-            friendsList(viewModel.filteredFriends)   // filtré UNE fois par rendu
-        }
-    }
-
-    @ViewBuilder
-    private func friendsList(_ friends: [FriendRequestUser]) -> some View {
-        if friends.isEmpty { emptyState } else { searchableList(friends) }
-    }
-
-    // MARK: - Searchable List
-
-    private func searchableList(_ friends: [FriendRequestUser]) -> some View {
-        VStack(spacing: 0) {
-            ContactsSearchField(
-                placeholder: String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main),
-                query: $viewModel.searchQuery
-            )
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.bottom, MeeshySpacing.xs)
-
             ScrollView(.vertical, showsIndicators: false) {
                 ContactsScrollSentinel()
-                LazyVStack(spacing: 0) {
-                    ForEach(friends, id: \.id) { friend in
-                        LivePresence { ContactRow(
-                            user: friend,
-                            moodEmoji: statusViewModel.statusForUser(userId: friend.id)?.moodEmoji,
-                            presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
-                            isDark: colorScheme == .dark,
-                            onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
-                            onRename: { beginRename(friend) },
-                            onMoodTap: statusViewModel.moodTapHandler(for: friend.id)
-                        )
-                        .equatable() }
-                        .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
-                            statusViewModel.trackImpression($0)
-                        }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if rail.shows(.onMeeshy) {
+                        header(.onMeeshy, count: sections.count(of: .onMeeshy))
+                        friendRows(sections.friends)
+                    }
+                    if rail.shows(.phonebookOnMeeshy) {
+                        header(.phonebookOnMeeshy, count: sections.count(of: .phonebookOnMeeshy))
+                        phonebookRows(sections.phonebookOnMeeshy)
+                    }
+                    if rail.shows(.toInvite) {
+                        header(.toInvite, count: sections.count(of: .toInvite))
+                        phonebookRows(sections.toInvite)
                     }
                 }
                 .padding(.top, MeeshySpacing.xs)
+                .padding(.bottom, MeeshySpacing.xl)
             }
-            .reportsContactsScroll(active: isActive, onChange: onScrollOffsetChange)
-            .refreshable { await viewModel.loadFriends(forceNetwork: true) }
+            .reportsContactsScroll(active: true, onChange: onScrollOffsetChange)
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { await refresh() }
         }
+    }
+
+    private func refresh() async {
+        async let friends: Void = viewModel.loadFriends(forceNetwork: true)
+        async let phonebook: Void = phonebookViewModel.load(forceNetwork: true)
+        _ = await (friends, phonebook)
+    }
+
+    private func header(_ section: MyFriendsSection, count: Int) -> some View {
+        MeeshySectionHeader(title: section.title, count: count)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.top, MeeshySpacing.md)
+            .padding(.bottom, MeeshySpacing.xs)
+            .accessibilityIdentifier("contacts.section.\(section.rawValue)")
+    }
+
+    private func friendRows(_ friends: [FriendRequestUser]) -> some View {
+        ForEach(friends, id: \.id) { friend in
+            LivePresence { ContactRow(
+                user: friend,
+                moodEmoji: statusViewModel.statusForUser(userId: friend.id)?.moodEmoji,
+                presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
+                isDark: colorScheme == .dark,
+                onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
+                onRename: { beginRename(friend) },
+                onMoodTap: statusViewModel.moodTapHandler(for: friend.id)
+            )
+            .equatable() }
+            .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
+                statusViewModel.trackImpression($0)
+            }
+        }
+    }
+
+    /// Les lignes du carnet : « Lui écrire » pour un compte Meeshy, « Inviter » par SMS sinon.
+    private func phonebookRows(_ contacts: [DirectoryContact]) -> some View {
+        ForEach(contacts) { contact in
+            LivePresence { DirectoryPersonRow(
+                name: contact.resolvedName,
+                subtitle: contact.subtitle,
+                avatarURL: contact.matchedUser?.avatar,
+                presence: contact.matchedUser.map { PresenceManager.shared.resolvedState(userId: $0.id, isOnline: $0.isOnline, lastActiveAt: $0.lastActiveAt) },
+                ring: contact.matchedUser?.avatarRing,
+                action: contact.isOnMeeshy ? .write : .invite,
+                accessibilityDetail: contact.isOnMeeshy
+                    ? String(localized: "contacts.phonebook.on-meeshy", defaultValue: "sur Meeshy", bundle: .main)
+                    : String(localized: "contacts.phonebook.not-on-meeshy", defaultValue: "pas encore sur Meeshy", bundle: .main),
+                isDark: colorScheme == .dark,
+                onAction: { contact.isOnMeeshy ? write(to: contact) : invite(contact) }
+            )
+            .equatable() }
+        }
+    }
+
+    private func write(to contact: DirectoryContact) {
+        Task {
+            guard let conversation = await phonebookViewModel.startConversation(with: contact) else { return }
+            HapticFeedback.success()
+            router.navigateToConversation(conversation)
+        }
+    }
+
+    private func invite(_ contact: DirectoryContact) {
+        invitationTarget = PhonebookInvitation.prepare(for: contact)
     }
 
     // MARK: - Empty State

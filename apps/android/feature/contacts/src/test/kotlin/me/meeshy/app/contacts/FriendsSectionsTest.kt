@@ -81,4 +81,18 @@ class FriendsSectionsTest {
         assertThat(FriendsSections.showsSkeleton(requests(), suggesting(isLoading = true))).isFalse()
         assertThat(FriendsSections.showsSkeleton(cold, suggesting(row("zoe"), isLoading = false))).isFalse()
     }
+
+    @Test
+    fun `the rail reads the three sections in list order, suggestions without a count`() {
+        val sections = FriendsSections.of(
+            requests(received = listOf(received("r1", "alice"), received("r3", "carl")), sent = listOf(sent("r2", "bob"))),
+            suggesting(row("zoe")),
+        )
+
+        val rail = sections.railSections
+
+        assertThat(rail.map { it.key })
+            .containsExactly(FriendsSections.TO_ANSWER, FriendsSections.SUGGESTIONS, FriendsSections.PENDING).inOrder()
+        assertThat(rail.map { it.count }).containsExactly(2, null, 1).inOrder()
+    }
 }
