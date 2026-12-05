@@ -155,7 +155,7 @@ function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly
  * grande porte (`grandesPortes`, dérivée du relevé). Le calque du texte peut
  * donc faire une ligne de haut sans que rien ne devienne inatteignable.
  */
-function FeedPostHeader({ model, storyRing, mood, isDetail, openOrigin, hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail: boolean; readonly openOrigin: OpenOrigin | null; readonly hosts: CardHosts }) {
+function FeedPostHeader({ model, storyRing, mood, isDetail, menuHosted, openOrigin, hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail: boolean; readonly menuHosted: boolean; readonly openOrigin: OpenOrigin | null; readonly hosts: CardHosts }) {
   const language = currentInterfaceLanguage();
   return (
     <div className="flex items-center gap-2.5 px-3 pt-3">
@@ -226,7 +226,7 @@ function FeedPostHeader({ model, storyRing, mood, isDetail, openOrigin, hosts }:
       </div>
       {/* LE « ⋯ » EN HAUT À DROITE (#7533) — miroir
           `FeedPostCard+Header.swift:164-241`, après le `Spacer()`. */}
-      <CardMenu model={model} isDetail={isDetail} tone="card" hosts={hosts} />
+      {menuHosted ? null : <CardMenu model={model} isDetail={isDetail} tone="card" hosts={hosts} />}
     </div>
   );
 }
@@ -662,7 +662,7 @@ function FeedPostVisual({
   );
 }
 
-export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerScene, storyRing, mood, isDetail = false, impressionSource = 'feed', impressionSurface = 'feed', listing, ...hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail?: boolean; readonly impressionSource?: ImpressionSource | null; readonly impressionSurface?: ContentSurface; readonly listing?: ListingContext } & CardHosts & SceneHosts) {
+export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerScene, storyRing, mood, isDetail = false, menuHosted = false, impressionSource = 'feed', impressionSurface = 'feed', listing, ...hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail?: boolean; readonly menuHosted?: boolean; readonly impressionSource?: ImpressionSource | null; readonly impressionSurface?: ContentSurface; readonly listing?: ListingContext } & CardHosts & SceneHosts) {
   // La lecture est une VALEUR REÇUE du magasin d'élection (#6898 § 5.3) —
   // JAMAIS un état local : seules les deux cartes dont le booléen bascule se
   // re-rendent (Zero Unnecessary Re-render).
@@ -722,7 +722,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
          incapable de dire de quelle publication il parle. */
       data-feed-card-id={model.id}
     >
-      <FeedPostHeader model={model} isDetail={isDetail} openOrigin={openOrigin} hosts={hosts} {...(storyRing === undefined ? {} : { storyRing })} {...(mood === undefined ? {} : { mood })} />
+      <FeedPostHeader model={model} isDetail={isDetail} menuHosted={menuHosted} openOrigin={openOrigin} hosts={hosts} {...(storyRing === undefined ? {} : { storyRing })} {...(mood === undefined ? {} : { mood })} />
       {bodyText !== undefined ? (
         <FeedPostOpenZone postId={model.id} isDetail={isDetail} openOrigin={openOrigin}>
           <FeedPostText postId={model.id} text={bodyText} mentions={model.validatedMentions} />

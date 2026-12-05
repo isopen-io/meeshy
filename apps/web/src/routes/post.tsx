@@ -1,9 +1,10 @@
 import { useScrollDepthTelemetry } from '@/lib/telemetry/scroll-depth';
 import { LiveAnnouncement } from '@/components/live-announcement';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { CommentThread } from '@/components/comment-thread';
 import { FeedPostCard } from '@/components/feed-post-card';
+import { ModelPostMenu } from '@/components/feed-post-menu';
 import { Glyph } from '@/components/glyph';
 import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { RefusedContentBackdrop, RefusedContentNotice, refusalViewOf } from '@/components/refused-content';
@@ -68,7 +69,7 @@ import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
  * propre marche, toutes tenues par #7118.
  */
 
-export function PostDetailHeader() {
+export function PostDetailHeader({ trailing }: { readonly trailing?: ReactNode } = {}) {
   return (
     <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
       <Link
@@ -84,6 +85,12 @@ export function PostDetailHeader() {
       <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(currentInterfaceLanguage(), 'post.detail.title')}
       </h1>
+      {trailing === undefined ? null : (
+        <>
+          <span className="flex-1" />
+          {trailing}
+        </>
+      )}
     </header>
   );
 }
@@ -209,7 +216,11 @@ export default function PostDetailScreen() {
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
-      <PostDetailHeader />
+      <PostDetailHeader
+        {...(model !== undefined && !visitor && !model.isReel
+          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} /> }
+          : {})}
+      />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <LiveAnnouncement text={announcement} tone={tone} marker="feed" {...(pinsComposer ? { bottomOffset: '12px' } : {})} />
         {/* LA MÊME COLONNE QUE LE FIL (#7449) — cet écran EST la destination du
@@ -233,6 +244,7 @@ export default function PostDetailScreen() {
               onComment={visitor ? ask : onComment}
               onRepost={visitor ? ask : onRepost}
               {...(visitor ? {} : { menu })}
+            menuHosted={!model.isReel && !visitor}
               preferredLanguages={readerLanguages}
               onOpenScene={sceneGallery.onOpenScene}
               registerScene={registerScene}

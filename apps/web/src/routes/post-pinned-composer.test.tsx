@@ -97,4 +97,12 @@ describe('le détail d’une publication épingle sa saisie de commentaire', () 
     expect(frame?.contains(el.querySelector('#contenu'))).toBe(true);
     expect(frame?.contains(slot)).toBe(false);
   });
+
+  test('le ⋯ de la publication vit dans l’en-tête du détail, une seule fois, hors de ce qui défile', async () => {
+    const el = await mountDetail();
+    const menus = el.querySelectorAll('[data-feed-post-menu]');
+    expect(menus.length).toBe(1);
+    expect(menus[0]?.closest('header')).not.toBeNull();
+    expect(el.querySelector('#contenu [data-feed-post-menu]')).toBeNull();
+  });
 });
