@@ -1,9 +1,19 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalChipsBand
 import me.meeshy.ui.component.focal.FocalChipsBandActions
 import me.meeshy.ui.component.focal.FocalChipsBandState
@@ -78,5 +88,46 @@ internal fun ElectedStrip(
                 )
             }
         },
+    )
+}
+
+/**
+ * L'échange de chrome à l'élection, sur l'horloge de la scène : l'ancien chrome (en-tête, ligne basse, heure) fond
+ * pendant que le cadre (verre, chip, bande) arrive, et la rangée descend sous sa chip. Les valeurs se lisent au dessin
+ * ou à la mise en page, jamais à la composition ; le cadre reste monté le temps de sa sortie ([frameFocus]).
+ */
+internal class ElectionChrome(
+    val lift: () -> Dp,
+    val chromeAlpha: () -> Float,
+    val frameAlpha: () -> Float,
+    val frameFocus: FlatRowFocus?,
+)
+
+@Composable
+internal fun rememberElectionChrome(focus: FlatRowFocus?, isFirstInGroup: Boolean, reduce: Boolean): ElectionChrome {
+    val focused = focus != null
+    val lift = animateDpAsState(
+        targetValue = if (focused) ElectedMetrics.lift(isFirstInGroup) else 0.dp,
+        animationSpec = ElectedMetrics.electionMotion(reduce),
+        label = "focal-lift",
+    )
+    val chromeAlpha = animateFloatAsState(
+        targetValue = if (focused) 0f else 1f,
+        animationSpec = ElectedMetrics.electionFade(reduce),
+        label = "focal-chrome",
+    )
+    val frameAlpha = animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = ElectedMetrics.electionFade(reduce),
+        label = "focal-frame",
+    )
+    var heldFocus by remember { mutableStateOf(focus) }
+    SideEffect { if (focus != null) heldFocus = focus }
+    val frameMounted by remember { derivedStateOf { frameAlpha.value > 0f } }
+    return ElectionChrome(
+        lift = { lift.value },
+        chromeAlpha = { chromeAlpha.value.coerceIn(0f, 1f) },
+        frameAlpha = { frameAlpha.value.coerceIn(0f, 1f) },
+        frameFocus = focus ?: heldFocus?.takeIf { frameMounted },
     )
 }

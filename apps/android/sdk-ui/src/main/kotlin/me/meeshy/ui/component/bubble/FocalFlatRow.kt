@@ -5,9 +5,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +42,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -207,13 +206,14 @@ private fun FlatStandardBody(
     val focused = focus != null
     // L'élue : seul son CONTENU grossit, depuis son bord haut d'attaque, en rendu seul (iOS
     // `FocalElectedLoupe`, 250 ms ease-out) ; la hauteur de rangée ne change jamais.
+    val reduce = LocalReduceMotion.current
     val loupe by animateFloatAsState(
         targetValue = focus?.contentScale ?: 1f,
-        animationSpec = tween(FocalMetrics.Scene.ENTER_DURATION_MS.toInt(), easing = LinearOutSlowInEasing),
+        animationSpec = ElectedMetrics.electionMotion(reduce),
         label = "focal-loupe",
     )
     var contentRect by remember { mutableStateOf<Rect?>(null) }
-    val lift = if (focused) ElectedMetrics.lift(content.isFirstInGroup) else 0.dp
+    val election = rememberElectionChrome(focus, content.isFirstInGroup, reduce)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val namedActions = callbacks.accessibilityActions
     val ink = MeeshyTheme.tokens.textPrimary
@@ -234,7 +234,7 @@ private fun FlatStandardBody(
         modifier = Modifier
             .fillMaxWidth()
             // Une SUITE élue descend sous sa chip d'identité, en rendu seul (iOS `focusLift`).
-            .offset(y = lift)
+            .offset { IntOffset(0, election.lift().roundToPx()) }
             .let { base ->
                 if (onLongPress == null) base
                 else base.combinedClickable(
@@ -259,7 +259,7 @@ private fun FlatStandardBody(
             FlatBadges(content)
             if (content.isFirstInGroup) {
                 // En focus l'identité passe sur la chip du cadre : l'en-tête garde sa place, s'efface.
-                Box(Modifier.graphicsLayer { alpha = if (focused) 0f else 1f }) {
+                Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
                     FocalIdentityHeader(input = rowInput, onSenderTap = callbacks.onSenderTap)
                 }
             }
@@ -290,24 +290,26 @@ private fun FlatStandardBody(
                 FlatFailedRetry(failure = BubbleFailure.of(content), onRetry = callbacks.onRetry)
             }
             // En focus, la bande du cadre remplace la ligne basse, qui garde sa place.
-            Box(Modifier.graphicsLayer { alpha = if (focused) 0f else 1f }) {
+            Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
                 FlatBottomLine(content, accentColor, callbacks)
             }
         } }
-        if (focus == null) {
+        val elected = election.frameFocus
+        if (elected == null) {
             Box(Modifier.weight(1f)) { column() }
         } else {
+            val frameLayer = Modifier.graphicsLayer { alpha = election.frameAlpha() }
             FocalElectedFrame(
-                contentScale = focus.contentScale,
-                lift = lift,
+                contentScale = elected.contentScale,
+                lift = election.lift,
                 contentRect = { contentRect },
-                card = { FocalGlassBlock() },
+                card = { Box(frameLayer) { FocalGlassBlock() } },
                 identityChip = {
-                    Box(Modifier.offset(x = -ElectedMetrics.chipInset)) {
+                    Box(frameLayer.offset(x = -ElectedMetrics.chipInset)) {
                         FocalIdentityChip(content, accentColor, callbacks.onSenderTap)
                     }
                 },
-                strip = { ElectedStrip(content, focus, accentColor, callbacks) },
+                strip = { Box(frameLayer) { ElectedStrip(content, elected, accentColor, callbacks) } },
                 modifier = Modifier.weight(1f),
                 column = column,
             )
@@ -315,7 +317,7 @@ private fun FlatStandardBody(
         // En focus, la chip de date dit la même chose : la colonne s'efface sans céder sa place.
         FocalMetaColumn(
             input = rowInput,
-            metaAlpha = { if (focused) 0f else metaAlpha() },
+            metaAlpha = { election.chromeAlpha() * metaAlpha() },
             onShowReadStatus = callbacks.onShowReadStatus,
         )
     }
