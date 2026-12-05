@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -123,7 +124,7 @@ describe('les lignes entrent en montée décalée, comme iOS', () => {
     for (const selector of ['[data-request-list="received"]', '[data-suggestion-list]', '[data-request-list="sent"]']) {
       expect(container.querySelector(selector)?.hasAttribute('data-discover-rise')).toBe(true);
     }
-    const css = await Bun.file(new URL('../styles/discover-rows.css', import.meta.url)).text();
+    const css = readFileSync(new URL('../styles/discover-rows.css', import.meta.url), 'utf8');
     expect(css).toContain('[data-discover-rise] > li');
     expect(css).toContain('var(--motion-rise-duration) var(--motion-rise)');
     expect(css).toContain('var(--motion-rise-step)');
