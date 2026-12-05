@@ -10,6 +10,10 @@
  */
 const frUserProfile = {
   'userProfile.self.edit': 'Modifier mon profil',
+  'userProfile.self.card': 'Ma fiche',
+  'userProfile.self.send': 'Envoyer mon profil',
+  'userProfile.self.copy': 'Copier mon lien',
+  'userProfile.self.qr': 'Mon QR',
   'userProfile.title': 'Profil',
   'userProfile.loading': 'Chargement du profil',
   'userProfile.section.relation': 'CONNEXION',
@@ -35,6 +39,7 @@ const frUserProfile = {
   'userProfile.posts.loaded': 'Publications ajoutées : {count}',
   'userProfile.posts.loadedNone': 'Aucune publication de plus à afficher',
   'userProfile.posts.loading': 'Chargement…',
+  'userProfile.posts.publish': 'Publier quelque chose',
   'userProfile.stat.posts': 'Publications',
   'userProfile.stat.reels': 'Réels',
   'userProfile.stat.stories': 'Stories',
@@ -121,6 +126,7 @@ const frUserProfile = {
   'userProfile.relation.links.card': 'Sa fiche',
   'userProfile.relation.links.shareOut': 'Partager hors de Meeshy',
   'userProfile.relation.links.qr': 'Son QR',
+  'userProfile.relation.links.qrFailed': 'Le QR n’a pas pu s’ouvrir',
   'userProfile.inCommon.title': 'En commun',
   'userProfile.inCommon.summary.conversations': '{count} conversations',
   'userProfile.inCommon.summary.communities': '{count} communautés',

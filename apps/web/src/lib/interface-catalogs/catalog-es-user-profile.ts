@@ -3,6 +3,10 @@ import type { UserProfileCatalogSlice } from './catalog-fr-user-profile';
 /** Le profil public de quelqu'un (#7083, #9063) — voir `catalog-fr-user-profile.ts`. */
 const esUserProfile = {
   'userProfile.self.edit': 'Editar mi perfil',
+  'userProfile.self.card': 'Mi perfil',
+  'userProfile.self.send': 'Enviar mi perfil',
+  'userProfile.self.copy': 'Copiar mi enlace',
+  'userProfile.self.qr': 'Mi QR',
   'userProfile.title': 'Perfil',
   'userProfile.loading': 'Cargando el perfil',
   'userProfile.section.relation': 'CONEXIÓN',
@@ -28,6 +32,7 @@ const esUserProfile = {
   'userProfile.posts.loaded': 'Publicaciones añadidas: {count}',
   'userProfile.posts.loadedNone': 'No hay más publicaciones que mostrar',
   'userProfile.posts.loading': 'Cargando…',
+  'userProfile.posts.publish': 'Publicar algo',
   'userProfile.stat.posts': 'Publicaciones',
   'userProfile.stat.reels': 'Reels',
   'userProfile.stat.stories': 'Historias',
@@ -114,6 +119,7 @@ const esUserProfile = {
   'userProfile.relation.links.card': 'Su perfil',
   'userProfile.relation.links.shareOut': 'Compartir fuera de Meeshy',
   'userProfile.relation.links.qr': 'Su QR',
+  'userProfile.relation.links.qrFailed': 'No se pudo abrir el QR',
   'userProfile.inCommon.title': 'En común',
   'userProfile.inCommon.summary.conversations': '{count} conversaciones',
   'userProfile.inCommon.summary.communities': '{count} comunidades',

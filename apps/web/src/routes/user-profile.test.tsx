@@ -632,6 +632,12 @@ describe('la fiche rend les gestes qui lui manquaient (#7188)', () => {
     expect(el.querySelector('[data-profile-face="vitrine"] [data-profile-self] a')?.getAttribute('href')).toBe('/me');
   });
 
+  test('sur sa propre fiche, « Ma fiche » parle à la première personne (#21806)', async () => {
+    const el = await mount('vous');
+    expect(text(el.querySelector('[data-profile-card] [data-kit-section-title]'))).toBe('Ma fiche');
+    expect(text(el.querySelector('[data-profile-card-copy]'))).toContain('Copier mon lien');
+  });
+
   /**
    * LE CONTRE-TÉMOIN — sans lui, on pourrait poser l'entrée d'édition sur
    * TOUTES les fiches, et proposer à chacun de modifier le profil d'un autre.

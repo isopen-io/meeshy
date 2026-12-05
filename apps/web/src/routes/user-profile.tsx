@@ -320,7 +320,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                       {isSelf || signedIn ? null : <VisitorVitrine language={language} targetId={person.id} />}
                       {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                       {isSelf ? <ProfileSelfSection language={language} /> : null}
-                      {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} onSend={onSendProfile} onCopied={announce} /> : null}
+                      {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} own onSend={onSendProfile} onCopied={announce} /> : null}
                       {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
                       <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                       {isSelf || !signedIn ? null : (
