@@ -24,11 +24,9 @@ class AudioPresentationTest {
     }
 
     @Test
-    fun `seul le fichier remplace l'onde par une barre et seul le vocal n'a pas de titre`() {
-        assertThat(AudioPresentation.entries.filter { it.showsWaveform })
-            .containsExactly(AudioPresentation.VOICE, AudioPresentation.TALKIE, AudioPresentation.VOICEMAIL)
+    fun `seuls le talkie et la messagerie ont un titre, le fichier porte le sien dans sa capsule`() {
         assertThat(AudioPresentation.entries.filter { it.hasHeader })
-            .containsExactly(AudioPresentation.FILE, AudioPresentation.TALKIE, AudioPresentation.VOICEMAIL)
+            .containsExactly(AudioPresentation.TALKIE, AudioPresentation.VOICEMAIL)
     }
 
     @Test

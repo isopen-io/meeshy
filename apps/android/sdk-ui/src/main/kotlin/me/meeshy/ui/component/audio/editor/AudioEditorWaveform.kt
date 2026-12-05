@@ -66,6 +66,12 @@ fun AudioEditorWaveform(
     val handleSlopPx = with(density) { HANDLE_SLOP.toPx() }
     val barWidthPx = with(density) { BAR_WIDTH.toPx() }
     val gapPx = with(density) { BAR_GAP.toPx() }
+    val minBarPx = with(density) { MIN_BAR.toPx() }
+    val cornerPx = with(density) { BAR_CORNER.toPx() }
+    val playheadPx = with(density) { PLAYHEAD_WIDTH.toPx() }
+    val playheadDotPx = with(density) { PLAYHEAD_DOT.toPx() }
+    val handleLinePx = with(density) { HANDLE_LINE.toPx() }
+    val handleKnobPx = with(density) { HANDLE_KNOB.toPx() }
 
     val cachedBars = remember(levels) { BarCache(levels) }
 
@@ -115,21 +121,23 @@ fun AudioEditorWaveform(
             bars.forEachIndexed { index, level ->
                 val position = if (barCount > 1) index.toDouble() / (barCount - 1) else 0.0
                 val role = AudioEditorWaveformLaw.role(position, played, sel)
-                val height = (level * size.height * BAR_FILL).coerceAtLeast(MIN_BAR_PX)
+                val height = (level * size.height * BAR_FILL).coerceAtLeast(minBarPx)
                 drawRoundRect(
                     color = colorFor(role, accent, tokens.textPrimary, tokens.error),
                     topLeft = Offset(index * step, (size.height - height) / 2f),
                     size = Size(width, height),
-                    cornerRadius = CornerRadius(CORNER_PX),
+                    cornerRadius = CornerRadius(cornerPx),
                 )
             }
-            sel?.let { drawHandles(it, if (it.isRemoval) tokens.error else accent) }
+            sel?.let { drawHandles(it, if (it.isRemoval) tokens.error else accent, handleLinePx, handleKnobPx) }
+            val headX = (played.coerceIn(0.0, 1.0) * size.width).toFloat()
             drawLine(
-                color = Color.White,
-                start = Offset((played * size.width).toFloat(), 0f),
-                end = Offset((played * size.width).toFloat(), size.height),
-                strokeWidth = PLAYHEAD_PX,
+                color = tokens.textPrimary,
+                start = Offset(headX, 0f),
+                end = Offset(headX, size.height),
+                strokeWidth = playheadPx,
             )
+            drawCircle(color = tokens.textPrimary, radius = playheadDotPx, center = Offset(headX, playheadDotPx))
         }
         selection()?.let { sel ->
             HandleAccessibility(sel.start, handleLabel(start = true, removal = sel.isRemoval)) { moveStart(it) }
@@ -174,11 +182,16 @@ private fun handleLabel(start: Boolean, removal: Boolean): String = stringResour
     },
 )
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHandles(selection: AudioEditorSelection, tint: Color) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHandles(
+    selection: AudioEditorSelection,
+    tint: Color,
+    linePx: Float,
+    knobPx: Float,
+) {
     listOf(selection.start, selection.end).forEach { fraction ->
         val x = (fraction.coerceIn(0.0, 1.0) * size.width).toFloat()
-        drawLine(tint, Offset(x, 0f), Offset(x, size.height), strokeWidth = HANDLE_LINE_PX)
-        drawCircle(tint, radius = HANDLE_KNOB_PX, center = Offset(x, size.height / 2f))
+        drawLine(tint, Offset(x, 0f), Offset(x, size.height), strokeWidth = linePx)
+        drawCircle(tint, radius = knobPx, center = Offset(x, size.height / 2f))
     }
 }
 
@@ -208,11 +221,12 @@ private val HANDLE_SLOP = 44.dp
 private val BAR_WIDTH = 3.dp
 private val BAR_GAP = 2.dp
 private const val BAR_FILL = 0.92f
-private const val MIN_BAR_PX = 6f
-private const val CORNER_PX = 3f
-private const val PLAYHEAD_PX = 4f
-private const val HANDLE_LINE_PX = 6f
-private const val HANDLE_KNOB_PX = 14f
+private val MIN_BAR = 2.dp
+private val BAR_CORNER = 1.dp
+private val PLAYHEAD_WIDTH = 2.dp
+private val PLAYHEAD_DOT = 4.dp
+private val HANDLE_LINE = 2.dp
+private val HANDLE_KNOB = 7.dp
 
 /** 99 crans entre 0 et 1 : TalkBack règle une poignée au centième, comme `MeeshyAdjustStep` (iOS). */
 private const val ADJUST_STEPS = 99

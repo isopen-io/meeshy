@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.QuotedNoticeText
 import me.meeshy.sdk.model.isProtected
+import me.meeshy.sdk.model.media.QuotedMediaFace
 import me.meeshy.sdk.util.resolveMediaUrl
 
 /**
@@ -87,19 +88,20 @@ internal object BubbleQuotedReplyBuilder {
                 senderName = senderName,
             )
         }
-        val image = representative?.takeIf { it.isQuotedImage }
+        val face = representative?.let { QuotedMediaFace.of(it.mimeType) } ?: QuotedMediaFace.None
         val served = servedText(reply, preferences)
         val card = quotedContentLink(reply, representative)
         return BubbleQuotedReply(
             text = card?.let { (url, _) -> ContentLinkDisplayText.hiding(url, served) } ?: served,
             isDeleted = false,
-            mediaKind = when {
-                image != null -> ReplyMediaKind.Image
-                representative != null -> ReplyMediaKind.File
-                else -> ReplyMediaKind.None
+            mediaKind = when (face) {
+                QuotedMediaFace.Image -> ReplyMediaKind.Image
+                QuotedMediaFace.Video -> ReplyMediaKind.Video
+                QuotedMediaFace.File -> ReplyMediaKind.File
+                QuotedMediaFace.None -> ReplyMediaKind.None
             },
-            thumbnailUrl = image
-                ?.let { it.thumbnailUrl ?: it.fileUrl }
+            thumbnailUrl = representative
+                ?.let { face.thumbnail(it.thumbnailUrl, it.fileUrl, pieceProtected = it.isProtected) }
                 ?.let { resolveMediaUrl(it, mediaBaseUrl) },
             senderName = senderName,
             audio = playableVoice(reply, representative, preferences, mediaBaseUrl),
@@ -140,7 +142,7 @@ internal object BubbleQuotedReplyBuilder {
     ): ApiMessageAttachment? {
         val named = reply.attachmentReplyTo?.attachmentId
         if (named != null) return attachments.firstOrNull { it.id == named }
-        return attachments.firstOrNull { it.isQuotedImage } ?: attachments.firstOrNull()
+        return QuotedMediaFace.representativeIndex(attachments.map { it.mimeType })?.let(attachments::get)
     }
 
     private fun servedText(
@@ -175,9 +177,6 @@ internal object BubbleQuotedReplyBuilder {
         mimeType == "application/x-location" -> "📍"
         else -> "📎"
     }
-
-    private val ApiMessageAttachment.isQuotedImage: Boolean
-        get() = mimeType?.startsWith("image/") == true
 
     private val ApiMessageAttachment.isQuotedAudio: Boolean
         get() = mimeType?.startsWith("audio/") == true

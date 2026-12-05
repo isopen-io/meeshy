@@ -4,6 +4,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { SESSIONS_QUERY_KEY, type ActiveSession, type ActiveSessions } from '@/lib/api/account-security';
 import type { ApiResult } from '@/lib/api/http';
 import { loadSessionsCatalog } from '@/lib/i18n-sessions-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { act } from 'react';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -29,7 +32,27 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-afterEach(unmountAll);
+afterEach(() => {
+  unmountAll();
+  installHapticsDriver(null);
+});
+
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40)));
+
+const recordCues = () => {
+  const cues: HapticCue[] = [];
+  installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+  return cues;
+};
+
+const whileOffline = async (run: () => Promise<void>) => {
+  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  try {
+    await run();
+  } finally {
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  }
+};
 
 const session = (overrides: Partial<ActiveSession>): ActiveSession => ({
   id: 's',
@@ -89,15 +112,28 @@ function harness(overrides: Partial<SecurityScreenDeps> = {}) {
 }
 
 describe('la liste', () => {
-  test('la courante en tête, marquée, SANS bouton de fermeture ; les autres en ont un', async () => {
+  test('la courante en tête, SANS bouton de fermeture ; les autres en ont un, en fin de leur titre', async () => {
     const { element } = harness();
     const host = await mount(element);
     await settle();
     const cards = [...host.querySelectorAll('[data-session]')];
     expect(cards.map((card) => card.getAttribute('data-session'))).toEqual(['ici', 'autre']);
-    expect(cards[0]?.textContent).toContain('Cet appareil');
     expect(cards[0]?.querySelector('[data-session-revoke]')).toBeNull();
-    expect(cards[1]?.querySelector('[data-session-revoke]')?.getAttribute('aria-label')).toBe('Fermer la session Pixel 7');
+    const revoke = cards[1]?.querySelector('[data-session-heading] [data-session-revoke]');
+    expect(revoke?.textContent).toBe('Déconnecter');
+    expect(revoke?.getAttribute('aria-label')).toBe('Déconnecter Pixel 7');
+  });
+
+  test('« Cet appareil », puis « Autres appareils », leurs sessions et « Déconnecter les autres », l’attribution en dernier', async () => {
+    const { element } = harness();
+    const host = await mount(element);
+    await settle();
+    const order = [...host.querySelectorAll('[data-sessions-subtitle], [data-session], [data-sessions-revoke-others], [data-sessions-attribution]')].map(
+      (node) => node.getAttribute('data-sessions-subtitle') ?? node.getAttribute('data-session') ?? (node.hasAttribute('data-sessions-revoke-others') ? 'déconnecter-les-autres' : 'attribution'),
+    );
+    expect(order).toEqual(['current', 'ici', 'others', 'autre', 'déconnecter-les-autres', 'attribution']);
+    expect([...host.querySelectorAll('[data-sessions-subtitle]')].map((node) => node.textContent)).toEqual(['Cet appareil', 'Autres appareils']);
+    expect(host.querySelector('[data-session="ici"]')?.textContent).not.toContain('Cet appareil');
   });
 
   test('chaque session dit tout ce que la passerelle sait, la ville « approximative »', async () => {
@@ -148,6 +184,27 @@ describe('les états dessinés', () => {
     const { element } = harness({ load: () => new Promise<ApiResult<ActiveSessions>>(() => undefined) });
     const host = await mount(element);
     expect(host.querySelector('[data-sessions-loading]')?.getAttribute('aria-label')).toBe('Chargement des sessions…');
+    expect(host.querySelectorAll('[data-sessions-loading] [data-kit-skeleton]')).toHaveLength(2);
+    expect(host.querySelector('[data-sessions-loading] .motion-safe\\:animate-pulse')).toBeNull();
+  });
+
+  test('hors ligne, un échec réseau ne redit pas la coupure : le bandeau la dit, la carte garde « Réessayer »', async () => {
+    await whileOffline(async () => {
+      const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+      const host = await mount(element);
+      await settle();
+      const banner = host.querySelector('[data-sessions-offline]')?.textContent ?? '';
+      expect(banner).not.toBe('');
+      expect(host.textContent?.split(banner).length).toBe(2);
+      expect(host.querySelector('[data-sessions-error] button')?.textContent).toBe('Réessayer');
+    });
+  });
+
+  test('en ligne, un échec réseau garde sa phrase sur la carte', async () => {
+    const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+    const host = await mount(element);
+    await settle();
+    expect(host.querySelector('[data-sessions-error] span')?.textContent).not.toBe('');
   });
 
   test('erreur : la cause et « Réessayer »', async () => {
@@ -166,17 +223,41 @@ describe('les états dessinés', () => {
     expect(host.querySelector('[data-sessions-empty]')?.textContent).toContain('Aucune session active');
   });
 
-  test('seul appareil : pas de « Déconnecter les autres », mais le dit', async () => {
+  test('seul appareil : ni « Autres appareils » ni « Déconnecter les autres », et rien de plus à lire', async () => {
     const { element } = harness({ load: async () => ({ ok: true, data: { sessions: [session({ id: 'ici', isCurrent: true })], geolocation: GEO }, status: 200 }) });
     const host = await mount(element);
     await settle();
     expect(host.querySelector('[data-sessions-revoke-others]')).toBeNull();
-    expect(host.querySelector('[data-sessions-alone]')).not.toBeNull();
+    expect(host.querySelector('[data-sessions-subtitle="others"]')).toBeNull();
+    expect(host.querySelector('[data-sessions-alone]')).toBeNull();
+  });
+});
+
+describe('réessayer se voit', () => {
+  test('le toucher remet le squelette, et un nouveau refus remonte l’erreur', async () => {
+    const answers: Array<(result: ApiResult<ActiveSessions>) => void> = [];
+    let calls = 0;
+    const { element } = harness({
+      load: () => {
+        calls += 1;
+        if (calls === 1) return Promise.resolve({ ok: false, status: 500, error: 'panne' });
+        return new Promise<ApiResult<ActiveSessions>>((resolve) => answers.push(resolve));
+      },
+    });
+    const host = await mount(element);
+    await settle();
+    await click(host.querySelector<HTMLButtonElement>('[data-sessions-error] button'));
+    expect(host.querySelector('[data-sessions-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-sessions-error]')).toBeNull();
+    answers[0]?.({ ok: false, status: 500, error: 'panne' });
+    await settle();
+    expect(host.querySelector('[data-sessions-error]')).not.toBeNull();
   });
 });
 
 describe('fermer', () => {
-  test('une session : confirmation, retrait immédiat, appel, annonce', async () => {
+  test('une session : confirmation, sortie en fondu, appel, annonce, haptique de réussite', async () => {
+    const cues = recordCues();
     const { element, calls } = harness();
     const host = await mount(element);
     await settle();
@@ -187,13 +268,17 @@ describe('fermer', () => {
     expect(dialog?.textContent).toContain('Pixel 7');
     const confirm = [...(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((button) => button.textContent === 'Fermer cette session') ?? null;
     if (confirm !== null) await click(confirm);
-    await settle();
+    expect(host.querySelector('[data-session="autre"]')?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
     expect(calls).toEqual(['revoke:autre']);
     expect(host.querySelector('[data-session="autre"]')).toBeNull();
+    expect(cues).toContain('success');
     expect(host.querySelector('[data-sessions-announce]')?.textContent).toBe('Session fermée');
+    expect(host.querySelector('[data-sessions-announce] [data-layer-motion]')).not.toBeNull();
   });
 
-  test('un refus remet la ligne et le dit', async () => {
+  test('un refus remet la ligne, le dit, et vibre l’avertissement', async () => {
+    const cues = recordCues();
     const { element } = harness({ revoke: async () => ({ ok: false, status: 500, error: 'panne' }), load: async () => ({ ok: true, data: served(), status: 200 }) });
     const host = await mount(element);
     await settle();
@@ -201,9 +286,11 @@ describe('fermer', () => {
     if (revoke !== null) await click(revoke);
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('[data-confirm-dialog] button')].find((button) => button.textContent === 'Fermer cette session') ?? null;
     if (confirm !== null) await click(confirm);
-    await settle();
+    await afterExit();
     expect(host.querySelector('[data-session="autre"]')).not.toBeNull();
+    expect(host.querySelector('[data-session="autre"]')?.hasAttribute('data-leaving')).toBe(false);
     expect(host.querySelector('[data-sessions-announce]')?.textContent).toBe('La session n’a pas pu être fermée. Réessayez.');
+    expect(cues).toContain('warning');
   });
 
   test('les autres appareils : la courante reste, le nombre fermé est dit', async () => {
@@ -214,7 +301,7 @@ describe('fermer', () => {
     if (others !== null) await click(others);
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('[data-confirm-dialog] button')].find((button) => button.textContent === 'Déconnecter les autres appareils') ?? null;
     if (confirm !== null) await click(confirm);
-    await settle();
+    await afterExit();
     expect(calls).toEqual(['others']);
     expect([...host.querySelectorAll('[data-session]')].map((card) => card.getAttribute('data-session'))).toEqual(['ici']);
     expect(host.querySelector('[data-sessions-announce]')?.textContent).toBe('Une session fermée');
@@ -229,5 +316,30 @@ describe('le chiffrement de bout en bout', () => {
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-e2ee-devices-row]');
     expect(row?.textContent).toContain('Mes appareils chiffrés');
     expect(row?.getAttribute('href')).toContain('volet=appareils-chiffres');
+  });
+});
+
+describe('les gestes enfoncent', () => {
+  test('les gestes de retrait enfoncent au toucher', async () => {
+    const { element } = harness();
+    const host = await mount(element);
+    await settle();
+    for (const selector of ['[data-session-revoke]', '[data-sessions-revoke-others]']) expect(host.querySelector(selector)?.className).toContain('btn-press');
+  });
+
+  test('« Réessayer » enfonce et vibre léger', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const { element } = harness({ load: async () => ({ ok: false, status: 500, error: 'panne' }) });
+      const host = await mount(element);
+      await settle();
+      const retry = host.querySelector<HTMLButtonElement>('[data-sessions-error] button');
+      expect(retry?.className).toContain('btn-press');
+      await click(retry);
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 });

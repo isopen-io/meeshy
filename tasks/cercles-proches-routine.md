@@ -2978,3 +2978,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates (arbre fusionné avec `dev` 90a9ea873) : 172 suites CacheStore, batterie, verrous et gardes racine,
   1 767/1 767 ; `tsc` passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 11 h 13 UTC : une coupure de talkie que Redis n'a pas écrite le dit (#18033)
+
+- Reprise : aucune PR de la routine ouverte (#21752 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18033 (constat m1 de l'audit de #14490), qu'aucune branche n'écrivait.
+- Lot : `CacheStore.setStrict` écrit dans Redis, ou REJETTE quand Redis est configuré et ne l'a pas prise (échec,
+  délai, disjoncteur ouvert sans commande envoyée). La copie mémoire est gardée malgré le rejet : l'instance qui a
+  reçu le blocage voit la coupure, et le retour de Redis la recopie (#21670). Sans Redis configuré, la mémoire fait
+  foi. `talkieCut` écrit la coupure par `setStrict` ; les quatre appelants (blocage, talkie coupé d'une personne,
+  bascule E2EE, tête-à-tête né chiffré) journalisaient déjà un rejet, qui n'arrivait jamais.
+- Témoins sur le VRAI `CacheStore` (`talkie-cut-strict-18033.test.ts`, ioredis simulé) : Redis injoignable ⇒ la
+  coupure rejette et l'instance la lit ; disjoncteur ouvert ⇒ rejet sans commande ; Redis qui répond ⇒ deux
+  écritures avec durée de vie ; sans Redis ⇒ mémoire. 2 rouges sur le code d'avant.
+- Gates : 57 suites talkie, blocages, chiffrement, création de conversation et CacheStore, 838/838 ; `tsc`
+  passerelle 0 ; dette `any` 481/481. Hors cryptographie, authentification et migration : pas d'audit adversarial.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #18034 (rejugement du talkie sous
+  charge) ou #18462 (script d'index sur base vide).

@@ -293,6 +293,7 @@ struct RootSheetsLayer: ViewModifier {
     let conversationViewModel: ConversationListViewModel
     @Binding var showSharePicker: Bool
     @Binding var showNewConversation: Bool
+    let storyZoomNamespace: Namespace.ID
     @Binding var showFeed: Bool
     @Binding var feedWasVisibleBeforeNav: Bool
     @ObservedObject var deepLinkRouter: DeepLinkRouter
@@ -371,7 +372,7 @@ struct RootSheetsLayer: ViewModifier {
             // #10947 — un partage relayé par l'extension (sans session, ou vers
             // une conversation chiffrée) rouvre ICI l'écran de partage unique.
             .shareRelayPresenter(consumer: ShareRelayConsumer.shared, router: router)
-            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel))
+            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel, zoomNamespace: storyZoomNamespace))
             .adaptiveOnChange(of: router.path) { _, newPath in
                 if !newPath.isEmpty && showFeed {
                     feedWasVisibleBeforeNav = true

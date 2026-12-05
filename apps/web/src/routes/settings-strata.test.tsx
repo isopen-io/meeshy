@@ -1,8 +1,10 @@
+import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import type { ReactNode } from 'react';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { SettingsBlockId } from '@/lib/settings/strata';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -58,7 +60,30 @@ describe('les strates', () => {
     const region = host.querySelector(`#${fold(host)?.getAttribute('aria-controls') ?? 'absent'}`);
     expect(region?.querySelector('[data-block="about"]')).not.toBeNull();
     await click(fold(host));
+    expect(fold(host)?.getAttribute('aria-expanded')).toBe('false');
+    expect(region?.querySelector('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
     expect(shown(host)).not.toContain('about');
+  });
+
+  test('le pli s’ouvre en mouvement : les annexes entrent en fondu, la flèche tourne sur le ressort, le doigt sent le geste', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const host = await mount(<SettingsStrata language="fr" blocks={blocks} initiallyUnfolded={false} />);
+      const caret = () => fold(host)?.querySelector('.settings-caret');
+      expect(caret()?.hasAttribute('data-open')).toBe(false);
+      await click(fold(host));
+      expect(cues).toEqual(['light']);
+      expect(caret()?.hasAttribute('data-open')).toBe(true);
+      expect(caret()?.getAttribute('style') ?? '').not.toContain('transform');
+      const region = host.querySelector(`#${fold(host)?.getAttribute('aria-controls') ?? 'absent'}`);
+      expect(region?.querySelector('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(false);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 
   test('désigné vers une annexe, il s’ouvre déplié', async () => {

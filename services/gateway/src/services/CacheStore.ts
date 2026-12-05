@@ -22,6 +22,13 @@ export type CacheStore = {
    */
   getStrict(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
+  /**
+   * L'écriture d'une clé que les AUTRES passerelles doivent lire (une coupure, #18033) : écrite dans Redis, ou
+   * REJETÉE quand Redis est configuré et ne l'a pas prise — échec, délai ou disjoncteur ouvert —, là où `set` se
+   * replierait en silence sur la mémoire de ce seul processus. La copie mémoire est gardée malgré le rejet : ce
+   * processus voit la clé, et le retour de Redis la recopie (#21670). Sans Redis configuré, la mémoire fait foi.
+   */
+  setStrict(key: string, value: string, ttlSeconds?: number): Promise<void>;
   del(key: string): Promise<void>;
   keys(pattern: string): Promise<string[]>;
   setnx(key: string, value: string, ttlSeconds?: number): Promise<boolean>;
@@ -248,6 +255,21 @@ export class RedisCacheStore implements CacheStore {
       }
     }
     this.setMemory(key, value, { ttlSeconds, lock: false });
+  }
+
+  async setStrict(key: string, value: string, ttlSeconds?: number): Promise<void> {
+    if (!this.redis) return this.setMemory(key, value, { ttlSeconds, lock: false });
+    try {
+      await this.viaRedis(
+        this.redis,
+        (client) => (ttlSeconds ? client.set(key, value, 'EX', ttlSeconds) : client.set(key, value)),
+        `${key} not written`,
+      );
+      this.memoryCache.delete(key);
+    } catch (error) {
+      this.setMemory(key, value, { ttlSeconds, lock: false });
+      throw error;
+    }
   }
 
   async del(key: string): Promise<void> {

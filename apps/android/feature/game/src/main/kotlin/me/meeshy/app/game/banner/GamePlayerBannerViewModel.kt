@@ -31,9 +31,12 @@ import me.meeshy.sdk.model.game.ChestStatus
 import me.meeshy.sdk.model.game.GameBlock
 import me.meeshy.sdk.model.game.GameOptimistic
 import me.meeshy.sdk.model.game.GamePlayerBanner
+import me.meeshy.sdk.model.game.GamePlayerBannerBackdrop
+import me.meeshy.sdk.model.game.GamePlayerBannerSheen
 import me.meeshy.sdk.model.game.GamePlayerBannerPresence
 import me.meeshy.sdk.model.game.GameRefusalLaw
 import me.meeshy.sdk.model.game.GameState
+import me.meeshy.sdk.session.SessionRepository
 
 /** Ce que l'hôte du bandeau lit : le bandeau, s'il a quelque chose à dire, et si sa présence le tient. */
 data class GamePlayerBannerUiState(
@@ -44,6 +47,10 @@ data class GamePlayerBannerUiState(
     val hidden: Boolean = false,
     /** Le gain de l'Offrande ouverte sur le bandeau (#21717), dit quelques secondes à la place de la pièce ; `null` sinon. */
     val offeringReward: Int? = null,
+    /** Compte les niveaux franchis sous les yeux du joueur : l'hôte fait passer le reflet sur l'anneau quand il change. */
+    val sheen: Int = 0,
+    /** La bannière de profil du joueur, posée en translucide sous les informations (#9536, #21585) ; `null` sinon. */
+    val backdrop: String? = null,
 ) {
     /** Le bandeau a de quoi se montrer, et l'ouverture ou un rappel le tient ; l'hôte y ajoute la place libre. */
     val wantsToShow: Boolean get() = banner != null && lingering && !hidden
@@ -62,6 +69,8 @@ data class GamePlayerBannerUiState(
  * - « Jeu masqué » : ni bandeau, ni lecture, ni rappel.
  * - L'Offrande prête s'ouvre SUR le bandeau ([openOffering], #21717) : capturer, appliquer en local, envoyer, restaurer
  *   sur un refus ; le gain servi se pose à la place de la pièce.
+ * - Un niveau franchi fait passer le reflet sur l'anneau ([GamePlayerBannerSheen]) ; la bannière de profil du joueur se
+ *   pose dessous en translucide ([GamePlayerBannerBackdrop]) — #21585.
  *
  * Il vit au niveau de l'activité (la racine le pose une fois) : changer d'onglet ou ouvrir un fil ne le recrée pas.
  */
@@ -75,6 +84,7 @@ class GamePlayerBannerViewModel internal constructor(
     private val now: () -> Long,
     private val claimChest: suspend (requestId: String) -> GameWriteOutcome<ChestClaimResponse>,
     private val newRequestId: () -> String,
+    profileBanner: Flow<String?> = flowOf(null),
 ) : ViewModel() {
 
     @Inject
@@ -83,6 +93,7 @@ class GamePlayerBannerViewModel internal constructor(
         applier: GameRealtimeApplier,
         prefs: GameDevicePrefsStore,
         gestures: GameGestureRepository,
+        session: SessionRepository,
     ) : this(
         cachedGame = engagement.observeCachedGame(),
         servedGame = applier.applied.map { it.block },
@@ -91,11 +102,13 @@ class GamePlayerBannerViewModel internal constructor(
         now = System::currentTimeMillis,
         claimChest = gestures::claimChest,
         newRequestId = { UUID.randomUUID().toString() },
+        profileBanner = session.currentUser.map { it?.banner },
     )
 
     private val presence = MutableStateFlow(GamePlayerBannerPresence.launched(now()))
     private val game = MutableStateFlow<GameBlock?>(null)
     private val offeringReward = MutableStateFlow<Int?>(null)
+    private val sheen = MutableStateFlow(0)
 
     /** UN identifiant par intention (#5743) : un second toucher après une coupure rejoue la même demande. */
     private var offeringRequestId: String? = null
@@ -106,13 +119,18 @@ class GamePlayerBannerViewModel internal constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, prefs.current().hidden)
 
-    val state: StateFlow<GamePlayerBannerUiState> = combine(game, presence, hidden, offeringReward) { block, held, isHidden, reward ->
+    private val surface: Flow<Pair<Int, String?>> =
+        combine(sheen, profileBanner.map(GamePlayerBannerBackdrop::of)) { passes, backdrop -> passes to backdrop }
+
+    val state: StateFlow<GamePlayerBannerUiState> = combine(game, presence, hidden, offeringReward, surface) { block, held, isHidden, reward, (passes, backdrop) ->
         GamePlayerBannerUiState(
             banner = block?.takeIf { !isHidden }?.let(GamePlayerBanner::make),
             lingering = held.lingering,
             generation = held.generation,
             hidden = isHidden,
             offeringReward = reward?.takeIf { !isHidden },
+            sheen = passes,
+            backdrop = backdrop?.takeIf { !isHidden },
         )
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, GamePlayerBannerUiState(hidden = hidden.value))
 
@@ -184,14 +202,21 @@ class GamePlayerBannerViewModel internal constructor(
     /** Une lecture : le bandeau la montre, et ce qui vient d'y naître le rappelle. `null` (compte vidé, jeu masqué) l'efface. */
     private fun adopt(block: GameBlock?) {
         if (openingOffering) return
-        game.value = block
+        show(block)
         presence.update { it.read(GameBannerMoment.of(block, hidden = hidden.value), now()) }
     }
 
     /** Un état que le bandeau a produit lui-même : il le montre, sans se rappeler pour son propre geste. */
     private fun ownGesture(block: GameBlock) {
-        game.value = block
+        show(block)
         presence.update { it.copy(moment = GameBannerMoment.of(block, hidden = hidden.value)) }
+    }
+
+    /** Le bloc que le bandeau montre désormais ; un niveau franchi sous les yeux du joueur fait passer le reflet. */
+    private fun show(block: GameBlock?) {
+        val before = game.value?.let(GamePlayerBanner::make)
+        game.value = block
+        if (!hidden.value && GamePlayerBannerSheen.plays(before, block?.let(GamePlayerBanner::make))) sheen.update { it + 1 }
     }
 
     /** Une relecture qui échoue ne retire RIEN : le bandeau garde ce qu'il montre. */

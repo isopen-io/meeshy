@@ -39,6 +39,8 @@ struct ConversationListEmptyState: View {
     let branch: ConversationListEmptyBranch
     let onNewConversation: (() -> Void)?
     let onRetry: () -> Void
+    /// `nil` tant que le panneau du focus montre déjà « Chercher partout » (#21692).
+    let onSearchEverywhere: (() -> Void)?
 
     @ViewBuilder
     var body: some View {
@@ -104,7 +106,7 @@ struct ConversationListEmptyState: View {
             // dupliquer les métriques dans chaque branche, ce
             // qui est précisément ce que ce restylage promet
             // (« même `.padding(.top, 60)` »).
-            ConversationSearchNoResultsState()
+            ConversationSearchNoResultsState(onSearchEverywhere: onSearchEverywhere)
         case .syncError:
             // Cold-start sync failed AND cache is empty: offer a
             // retry instead of the misleading "no conversations"
@@ -166,26 +168,22 @@ struct ConversationListEmptyState: View {
 // MARK: - Recherche sans conversation trouvée
 
 /// « Aucun résultat » — à condition qu'aucun MESSAGE ne réponde non plus
-/// (#14619) : sinon l'état vide contredirait la section qui les liste.
+/// (#14619) : sinon l'état vide contredirait la section qui les liste. Il
+/// propose d'élargir la recherche aux posts et aux utilisateurs (#21692),
+/// sauf quand le panneau du focus le propose déjà : une action, un chemin.
 struct ConversationSearchNoResultsState: View {
+    let onSearchEverywhere: (() -> Void)?
     @EnvironmentObject private var conversationViewModel: ConversationListViewModel
 
     var body: some View {
         ConversationSearchNoResultsGate(model: conversationViewModel.searchTextModel.messageSearch) {
-            Group {
-                if LentilleFeatureFlag.isLentilleListEnabled {
-                    EmptyStateView(
-                        icon: "magnifyingglass",
-                        title: String(localized: "search.no_results"),
-                        compact: true
-                    )
-                } else {
-                    EmptyStateView(
-                        icon: "magnifyingglass",
-                        title: String(localized: "search.no_results")
-                    )
-                }
-            }
+            EmptyStateView(
+                icon: "magnifyingglass",
+                title: String(localized: "search.no_results"),
+                actionLabel: onSearchEverywhere.map { _ in String(localized: "search.everywhere", defaultValue: "Chercher partout") },
+                compact: LentilleFeatureFlag.isLentilleListEnabled,
+                onAction: onSearchEverywhere
+            )
             .padding(.top, 60)
             .transition(.opacity)
         }

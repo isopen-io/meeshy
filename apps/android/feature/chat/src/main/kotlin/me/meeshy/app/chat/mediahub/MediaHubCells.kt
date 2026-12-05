@@ -1,14 +1,10 @@
 package me.meeshy.app.chat.mediahub
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -56,7 +50,11 @@ import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.sdk.model.mediahub.MediaHubItem
 import me.meeshy.sdk.model.mediahub.MediaHubPayload
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -100,15 +98,13 @@ internal fun MediaHubVisualTile(
     var menuOpen by remember { mutableStateOf(false) }
     val attachment = item.attachment ?: return
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "tile-press")
     val goToLabel = stringResource(R.string.media_hub_go_to_message)
     val widthPx = with(LocalDensity.current) { 140.dp.roundToPx() }
     val url = remember(attachment.id) { attachment.tileUrl(widthPx) }
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .scale(scale)
+            .pressable()
             .background(MeeshyTheme.tokens.backgroundTertiary)
             .combinedClickable(
                 interactionSource = source,
@@ -199,7 +195,7 @@ internal fun MediaHubStateView(icon: ImageVector, message: String, accent: Color
         Icon(icon, null, tint = accent, modifier = Modifier.size(36.dp))
         Text(message, color = MeeshyTheme.tokens.textSecondary, fontSize = MeeshyFontSize.subhead, textAlign = TextAlign.Center)
         if (actionLabel != null && onAction != null) {
-            OutlinedButton(onClick = onAction, border = BorderStroke(1.dp, accent)) { Text(actionLabel, color = accent) }
+            MeeshyButton(title = actionLabel, onClick = onAction, kind = MeeshyButtonKind.Outline, size = MeeshyButtonSize.S44, tint = accent)
         }
     }
 }

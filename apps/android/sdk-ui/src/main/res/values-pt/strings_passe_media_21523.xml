@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fullscreen_page_counter">%1$d / %2$d</string>
+    <string name="media_audio_transcription_see_less">Ver menos</string>
+    <string name="audio_editor_skip_back">Recuar 5 segundos</string>
+    <string name="audio_editor_skip_forward">Avançar 5 segundos</string>
+    <string name="audio_editor_error_dismiss">Ocultar a mensagem</string>
+    <string name="audio_editor_mode_label">Modo de edição</string>
+    <string name="viewer_share_failed">Não foi possível partilhar. Tente novamente.</string>
+</resources>
