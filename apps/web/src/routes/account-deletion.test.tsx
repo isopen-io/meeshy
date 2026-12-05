@@ -22,7 +22,7 @@ import { AccountDeletionPage, type AccountDeletionDeps } from './account-deletio
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click, type, submit } = createActMounter();
+const { mount, rerender, unmountAll, click, type, submit } = createActMounter();
 
 beforeAll(async () => {
   await loadInterfaceCatalog('en');
@@ -126,6 +126,15 @@ describe('le lien de l’e-mail — la conséquence d’abord, le clic ensuite',
     expect(host.textContent).toContain('Hors ligne');
   });
 
+  test('un échec réseau puis la coupure : « Hors ligne » ne se dit qu’une fois', async () => {
+    const script = scripted({ resolution: refused(0) });
+    const host = await mount(<AccountDeletionPage link={CONFIRM} signedIn={false} online language="fr" deps={script.deps} />);
+
+    await click(buttonNamed(host, 'Confirmer la suppression'));
+    await rerender(host, <AccountDeletionPage link={CONFIRM} signedIn={false} online={false} language="fr" deps={script.deps} />);
+    expect(host.textContent?.split('Hors ligne').length).toBe(2);
+  });
+
 });
 
 describe('déconnecté, sans lien — la page que Google Play déclare (#9921)', () => {
@@ -217,6 +226,17 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
 
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Mot de passe incorrect.');
     expect(host.querySelector('#account-deletion-password')).not.toBeNull();
+  });
+
+  test('un échec réseau puis la coupure : « Hors ligne » ne se dit qu’une fois', async () => {
+    const script = scripted({ request: refused(0) });
+    const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
+
+    type(host, '#account-deletion-phrase', 'SUPPRIMER MON COMPTE');
+    type(host, '#account-deletion-password', 'hunter2');
+    await submit(host);
+    await rerender(host, <AccountDeletionPage link={null} signedIn online={false} language="fr" deps={script.deps} />);
+    expect(host.textContent?.split('Hors ligne').length).toBe(2);
   });
 
   test('une demande déjà en cours renvoie à l’e-mail reçu', async () => {

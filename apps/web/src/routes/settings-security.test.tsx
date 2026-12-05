@@ -31,6 +31,15 @@ afterAll(async () => {
 
 afterEach(unmountAll);
 
+const whileOffline = async (run: () => Promise<void>) => {
+  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  try {
+    await run();
+  } finally {
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  }
+};
+
 const session = (overrides: Partial<ActiveSession>): ActiveSession => ({
   id: 's',
   deviceType: 'desktop',
@@ -148,6 +157,25 @@ describe('les états dessinés', () => {
     const { element } = harness({ load: () => new Promise<ApiResult<ActiveSessions>>(() => undefined) });
     const host = await mount(element);
     expect(host.querySelector('[data-sessions-loading]')?.getAttribute('aria-label')).toBe('Chargement des sessions…');
+  });
+
+  test('hors ligne, un échec réseau ne redit pas la coupure : le bandeau la dit, la carte garde « Réessayer »', async () => {
+    await whileOffline(async () => {
+      const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+      const host = await mount(element);
+      await settle();
+      const banner = host.querySelector('[data-sessions-offline]')?.textContent ?? '';
+      expect(banner).not.toBe('');
+      expect(host.textContent?.split(banner).length).toBe(2);
+      expect(host.querySelector('[data-sessions-error] button')?.textContent).toBe('Réessayer');
+    });
+  });
+
+  test('en ligne, un échec réseau garde sa phrase sur la carte', async () => {
+    const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+    const host = await mount(element);
+    await settle();
+    expect(host.querySelector('[data-sessions-error] span')?.textContent).not.toBe('');
   });
 
   test('erreur : la cause et « Réessayer »', async () => {

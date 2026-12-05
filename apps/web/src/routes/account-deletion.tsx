@@ -152,7 +152,7 @@ function DeletionLinkPage({ link, online, language, deps }: PageProps & { readon
         <>
           <LinkText>{translate(language, copy.body)}</LinkText>
           {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
-          {failure === null ? null : <LinkAlert>{translate(language, REACH_FAILURE_LINE[failure])}</LinkAlert>}
+          {failure === null || (failure === 'offline' && !online) ? null : <LinkAlert>{translate(language, REACH_FAILURE_LINE[failure])}</LinkAlert>}
         </>
       }
     >
@@ -303,7 +303,7 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
           style={FIELD_STYLE}
         />
         {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
-        {failure === null ? null : <LinkAlert>{translate(language, REQUEST_FAILURE_COPY[failure])}</LinkAlert>}
+        {failure === null || (failure === 'offline' && !online) ? null : <LinkAlert>{translate(language, REQUEST_FAILURE_COPY[failure])}</LinkAlert>}
         <ActionButton type="submit" tone="danger" disabled={!ready}>
           {translate(language, sending ? 'accountDeletion.working' : 'accountDeletion.request.action')}
         </ActionButton>

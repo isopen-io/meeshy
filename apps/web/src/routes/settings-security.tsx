@@ -162,7 +162,7 @@ export function SettingsSecurityScreen({
               failure === null ? (
                 <SessionsSkeleton label={t('sessions.loading')} />
               ) : (
-                <SessionsError t={t} failure={failure} onRetry={() => void query.refetch()} />
+                <SessionsError t={t} failure={failure} online={online} onRetry={() => void query.refetch()} />
               )
             ) : sessions.length === 0 ? (
               <div data-sessions-empty className="grid gap-1 rounded-card p-4 text-center" style={SECTION_CARD_STYLE}>
@@ -377,12 +377,24 @@ function SessionsSkeleton({ label }: { readonly label: string }) {
   );
 }
 
-function SessionsError({ t, failure, onRetry }: { readonly t: SessionsText; readonly failure: SecurityFailure; readonly onRetry: () => void }) {
+function SessionsError({
+  t,
+  failure,
+  online,
+  onRetry,
+}: {
+  readonly t: SessionsText;
+  readonly failure: SecurityFailure;
+  readonly online: boolean;
+  readonly onRetry: () => void;
+}) {
   return (
     <div role="alert" data-sessions-error={failure} className="grid gap-2 rounded-card p-4 text-center" style={SECTION_CARD_STYLE}>
-      <span className="text-body" style={{ color: SECTION_INK }}>
-        {t(failure === 'signed-out' ? 'sessions.signedOut' : failure === 'offline' ? 'sessions.offline' : 'sessions.error.title')}
-      </span>
+      {failure === 'offline' && !online ? null : (
+        <span className="text-body" style={{ color: SECTION_INK }}>
+          {t(failure === 'signed-out' ? 'sessions.signedOut' : failure === 'offline' ? 'sessions.offline' : 'sessions.error.title')}
+        </span>
+      )}
       {failure === 'signed-out' ? null : (
         <button
           type="button"

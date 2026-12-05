@@ -180,7 +180,7 @@ export function SettingsE2eeDevicesScreen({
               failure === null ? (
                 <DevicesSkeleton label={t('e2eeDevices.loading')} />
               ) : (
-                <DevicesError t={t} failure={failure} onRetry={() => void query.refetch()} />
+                <DevicesError t={t} failure={failure} online={online} onRetry={() => void query.refetch()} />
               )
             ) : devices.length === 0 ? (
               <div data-e2ee-devices-empty className="grid gap-1 rounded-card p-4 text-center" style={SECTION_CARD_STYLE}>
@@ -323,12 +323,24 @@ function DevicesSkeleton({ label }: { readonly label: string }) {
   );
 }
 
-function DevicesError({ t, failure, onRetry }: { readonly t: SessionsText; readonly failure: SecurityFailure; readonly onRetry: () => void }) {
+function DevicesError({
+  t,
+  failure,
+  online,
+  onRetry,
+}: {
+  readonly t: SessionsText;
+  readonly failure: SecurityFailure;
+  readonly online: boolean;
+  readonly onRetry: () => void;
+}) {
   return (
     <div role="alert" data-e2ee-devices-error={failure} className="grid gap-2 rounded-card p-4 text-center" style={SECTION_CARD_STYLE}>
-      <span className="text-body" style={{ color: SECTION_INK }}>
-        {t(failure === 'signed-out' ? 'e2eeDevices.signedOut' : failure === 'offline' ? 'e2eeDevices.offline' : 'e2eeDevices.error.title')}
-      </span>
+      {failure === 'offline' && !online ? null : (
+        <span className="text-body" style={{ color: SECTION_INK }}>
+          {t(failure === 'signed-out' ? 'e2eeDevices.signedOut' : failure === 'offline' ? 'e2eeDevices.offline' : 'e2eeDevices.error.title')}
+        </span>
+      )}
       {failure === 'signed-out' ? null : (
         <button
           type="button"

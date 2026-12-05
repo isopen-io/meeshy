@@ -17,7 +17,7 @@ import { REVOKE_SESSIONS_KEYS, RevokeSessionsPage, type RevokeSessionsPageDeps }
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(async () => {
   await loadRevokeSessionsCatalog('en');
@@ -69,6 +69,14 @@ describe('le lien « ce n’était pas moi »', () => {
     await click(buttonNamed(host, translate('fr', 'revokeSessions.action')));
     expect(host.textContent).toContain(translate('fr', 'revokeSessions.invalid'));
     expect(buttonNamed(host, translate('fr', 'revokeSessions.action'))).toBeNull();
+  });
+
+  test('un échec réseau puis la coupure : « Hors ligne » ne se dit qu’une fois', async () => {
+    const script = scripted(refused(0));
+    const host = await mount(<RevokeSessionsPage token="jwt.1" online language="fr" deps={script.deps} />);
+    await click(host.querySelector<HTMLButtonElement>('button'));
+    await rerender(host, <RevokeSessionsPage token="jwt.1" online={false} language="fr" deps={script.deps} />);
+    expect(host.textContent?.split('Hors ligne').length).toBe(2);
   });
 
   test('une panne garde le geste pour réessayer', async () => {

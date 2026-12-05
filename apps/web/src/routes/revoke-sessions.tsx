@@ -116,7 +116,7 @@ export function RevokeSessionsPage({
         <>
           <LinkText>{translateRevokeSessions(language, 'revokeSessions.body')}</LinkText>
           {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
-          {failure === null ? null : <LinkAlert>{translate(language, REACH_FAILURE_LINE[failure])}</LinkAlert>}
+          {failure === null || (failure === 'offline' && !online) ? null : <LinkAlert>{translate(language, REACH_FAILURE_LINE[failure])}</LinkAlert>}
         </>
       }
     >
