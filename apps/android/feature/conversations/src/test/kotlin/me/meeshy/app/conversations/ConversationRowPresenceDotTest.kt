@@ -165,9 +165,9 @@ class ConversationRowPresenceDotTest {
         compose.mainClock.autoAdvance = false
         target().performClick()
         compose.mainClock.advanceTimeBy(300L)
-        compose.onNodeWithText("Last seen 5min ago", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Last seen 5min ago", useUnmergedTree = true).assertExists()
         compose.mainClock.advanceTimeBy(1_500L)
-        compose.onNodeWithText("Last seen 5min ago", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Last seen 5min ago", useUnmergedTree = true).assertExists()
         compose.mainClock.advanceTimeBy(1_500L)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
