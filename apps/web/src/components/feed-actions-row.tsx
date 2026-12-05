@@ -1,6 +1,8 @@
 import { GlyphSvg } from './glyph';
 import { RollingCount, TogglePop } from './toggle-pop';
 import { FEED_GLYPHS } from './glyphs-feed';
+import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import type { FeedCardStats, FeedCardViewer } from '@/lib/feed/card-model';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -73,6 +75,7 @@ export function FeedActionsRow({
   onShare,
   onComment,
   onRepost,
+  onImager,
 }: {
   readonly postId: string;
   readonly stats: FeedCardStats;
@@ -82,11 +85,12 @@ export function FeedActionsRow({
   readonly onShare?: ShareHandler;
   readonly onComment?: CommentHandler;
   readonly onRepost?: RepostHandler;
+  readonly onImager?: (() => void) | undefined;
 }) {
   const ink = tone === 'onDark' ? 'var(--color-on-media)' : 'var(--color-ios-ink-2)';
   const language = currentInterfaceLanguage();
   return (
-    <div className="flex items-center justify-between" data-feed-actions>
+    <div className="flex items-center justify-between gap-2" data-feed-actions>
       {STAT_ITEMS.map((item) => {
         const label = translate(language, item.labelKey);
         /* « Partager » est un geste PONCTUEL, pas une bascule : un bouton
@@ -178,6 +182,18 @@ export function FeedActionsRow({
           </button>
         );
       })}
+      {onImager === undefined ? null : (
+        <button
+          type="button"
+          data-feed-gesture="imager"
+          aria-label={translate(language, 'media.viewer.imager')}
+          onClick={onImager}
+          className={`${PRESS_FEEDBACK} ms-auto grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
+          style={{ color: ink, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
+        >
+          <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={19} />
+        </button>
+      )}
     </div>
   );
 }

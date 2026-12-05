@@ -24,6 +24,8 @@ import { FeedSceneCarousel } from './feed-scene-carousel';
 import { FeedSceneMosaic } from './feed-scene-mosaic';
 import { FeedSceneSurface } from './feed-scene-surface';
 import { useSnapPager } from './use-snap-pager';
+import { publicationImageable } from '@/lib/feed/publication-imageable';
+import { imagerReel } from '@/lib/reels/reel-imager';
 import { RichText } from './rich-text';
 import { CAPTION_SCRIM } from './feed-media-mosaic';
 import { ViewerCaption } from './viewer-caption';
@@ -757,7 +759,14 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
         </div>
       ) : null}
       <div className="px-3">
-        <FeedActionsRow postId={model.id} stats={model.stats} viewer={model.viewer} tone="onLight" {...hostsOf(hosts, model)} />
+        <FeedActionsRow
+          postId={model.id}
+          stats={model.stats}
+          viewer={model.viewer}
+          tone="onLight"
+          {...hostsOf(hosts, model)}
+          {...(hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model) } : {})}
+        />
       </div>
       {isDetail ? null : <FeedCommentsPreview model={model} onComment={hosts.onComment} />}
     </article>
