@@ -161,13 +161,15 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         isTransferring || isLoading ? .transfer : .playback
     }
 
-    /// Le pourcentage écrit sous l'anneau dit ce que dit l'anneau : la lecture, ou le
-    /// transfert quand sa fraction est connue. Un transfert sans fraction
-    /// (balayage) laisse la lecture ; une durée inconnue masque tout.
-    public static func shownPercent(voice: AudioProgressRingVoice, playbackPercent: Int?, transferFraction: Double?) -> Int? {
+    /// Le pourcentage écrit sous l'anneau dit ce qui AVANCE : le transfert quand sa
+    /// fraction est connue, sinon la lecture VIVE (en cours ou en pause). Au repos,
+    /// rien : la part déjà écoutée teinte l'anneau et l'onde, elle ne s'écrit pas
+    /// (« 100 % » sur une note qu'on n'écoute pas ne veut rien dire, #21889). Une
+    /// durée inconnue masque tout.
+    public static func shownPercent(voice: AudioProgressRingVoice, isLive: Bool, playbackPercent: Int?, transferFraction: Double?) -> Int? {
         guard let playbackPercent else { return nil }
-        guard voice == .transfer, let transferFraction else { return playbackPercent }
-        return AudioWaveformChipLaw.percentage(transferFraction)
+        if voice == .transfer, let transferFraction { return AudioWaveformChipLaw.percentage(transferFraction) }
+        return isLive ? playbackPercent : nil
     }
 
     /// Le pourcentage n'est un bouton que si l'hôte ouvre un plein écran ; sinon
