@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { loadColorAliasMap, loadIosSchemes, resolveColor, wcagContrastRatio, type RGBA } from '../../../scripts/lib/glass-contrast.mjs';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes, stubPrototype } from '@/test-support/prototype-patch';
 
 import { MeeshyChipRow, type MeeshyChip, type MeeshyChipRowProps } from './meeshy-chip-row';
 import { meeshyChipRecipe, meeshyChipRowStyle, meeshyChipStyle, meeshyChipSize } from './meeshy-chip-row';
@@ -365,18 +366,30 @@ describe('les bords et la courante en vue', () => {
 
   test('la courante est centrée à l’apparition, sans animation', () => {
     const calls: ScrollToOptions[] = [];
-    const original = HTMLElement.prototype.scrollBy;
-    const rectOf = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.scrollBy = function (options?: ScrollToOptions | number): void {
-      if (typeof options === 'object') calls.push(options);
-    } as typeof HTMLElement.prototype.scrollBy;
-    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    const rendre = patchPrototypes([
+      [
+        Element.prototype,
+        'scrollBy',
+        {
+          value: function (options?: ScrollToOptions | number): void {
+            if (typeof options === 'object') calls.push(options);
+          },
+        },
+      ],
+      [
+        Element.prototype,
+        'getBoundingClientRect',
+        {
+          value: function (this: HTMLElement): DOMRect {
       const isRow = this.classList.contains('kit-chip-row');
       const index = ['a', 'b', 'c'].indexOf(this.dataset['kitChip'] ?? '');
       const left = isRow ? 0 : 100 * index;
       const width = isRow ? 200 : 80;
       return { left, right: left + width, top: 0, bottom: 36, width, height: 36, x: left, y: 0, toJSON: () => ({}) };
-    };
+          },
+        },
+      ],
+    ]);
     try {
       const { props } = harness({ selection: ['c'] });
       const view = mount(<MeeshyChipRow {...props} />);
@@ -390,22 +403,20 @@ describe('les bords et la courante en vue', () => {
       rerender(<MeeshyChipRow {...props} selection={['b']} />);
       expect(calls).toEqual([]);
     } finally {
-      HTMLElement.prototype.scrollBy = original;
-      HTMLElement.prototype.getBoundingClientRect = rectOf;
+      rendre();
     }
   });
 
   test('revealsSelection false : la rangée ne bouge pas', () => {
     const calls: ScrollToOptions[] = [];
-    const original = HTMLElement.prototype.scrollBy;
-    HTMLElement.prototype.scrollBy = function (options?: ScrollToOptions | number): void {
+    const rendre = stubPrototype(Element.prototype, 'scrollBy', function (options?: ScrollToOptions | number): void {
       if (typeof options === 'object') calls.push(options);
-    } as typeof HTMLElement.prototype.scrollBy;
+    });
     try {
       mount(<MeeshyChipRow {...harness({ selection: ['c'], revealsSelection: false }).props} />);
       expect(calls).toEqual([]);
     } finally {
-      HTMLElement.prototype.scrollBy = original;
+      rendre();
     }
   });
 

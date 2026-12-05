@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
 
 import { ProgressSegments } from './onboarding-visuals';
 
@@ -43,18 +44,14 @@ function layOut(segment: HTMLElement): DOMRect {
 
 async function stepping({ reduced }: { readonly reduced: boolean }): Promise<readonly Played[]> {
   const played: Played[] = [];
-  const ownAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
-  const ownRect = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
   const ownMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-  Object.defineProperty(HTMLElement.prototype, 'animate', {
-    configurable: true,
+  const rendreAnimate = patchPrototype(Element.prototype, 'animate', {
     value(this: HTMLElement, frames: Keyframe[]) {
       played.push({ index: [...(this.parentElement?.children ?? [])].indexOf(this), frames });
       return { cancel: () => undefined, onfinish: null } as unknown as Animation;
     },
   });
-  Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
-    configurable: true,
+  const rendreRect = patchPrototype(Element.prototype, 'getBoundingClientRect', {
     value(this: HTMLElement) {
       if (this.classList.contains('onb-progress-seg')) return layOut(this);
       return { left: 0, right: 600, top: 0, bottom: 6, width: 600, height: 6, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
@@ -70,13 +67,10 @@ async function stepping({ reduced }: { readonly reduced: boolean }): Promise<rea
     await mounter.rerender(host, <ProgressSegments position={3} count={5} label="3 sur 5" />);
     return played;
   } finally {
-    const restore = (target: object, name: string, own: PropertyDescriptor | undefined) => {
-      if (own === undefined) Reflect.deleteProperty(target, name);
-      else Object.defineProperty(target, name, own);
-    };
-    restore(HTMLElement.prototype, 'animate', ownAnimate);
-    restore(HTMLElement.prototype, 'getBoundingClientRect', ownRect);
-    restore(window, 'matchMedia', ownMedia);
+    rendreRect();
+    rendreAnimate();
+    if (ownMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
+    else Object.defineProperty(window, 'matchMedia', ownMedia);
   }
 }
 

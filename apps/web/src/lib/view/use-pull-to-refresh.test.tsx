@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 import { usePullToRefresh, type PullToRefresh } from './use-pull-to-refresh';
 
 /**
@@ -42,33 +43,45 @@ type Handlers = {
 
 let handlers: Handlers;
 let removed: (keyof Handlers)[];
-let originalAdd: typeof Element.prototype.addEventListener;
-let originalRemove: typeof Element.prototype.removeEventListener;
+let rendreEcouteurs: () => void = () => undefined;
 
 beforeEach(() => {
   handlers = {};
   removed = [];
-  originalAdd = Element.prototype.addEventListener;
-  originalRemove = Element.prototype.removeEventListener;
-  Element.prototype.addEventListener = function patchedAdd(this: Element, type: string, listener: unknown, options?: unknown) {
-    if (type === 'touchstart' || type === 'touchmove' || type === 'touchend' || type === 'touchcancel') {
-      (handlers as Record<string, unknown>)[type] = listener;
-      return;
-    }
-    return (originalAdd as (...a: unknown[]) => void).call(this, type, listener, options);
-  } as typeof Element.prototype.addEventListener;
-  Element.prototype.removeEventListener = function patchedRemove(this: Element, type: string, listener: unknown, options?: unknown) {
-    if (type === 'touchstart' || type === 'touchmove' || type === 'touchend' || type === 'touchcancel') {
-      removed.push(type as keyof Handlers);
-      return;
-    }
-    return (originalRemove as (...a: unknown[]) => void).call(this, type, listener, options);
-  } as typeof Element.prototype.removeEventListener;
+  const originalAdd = Element.prototype.addEventListener;
+  const originalRemove = Element.prototype.removeEventListener;
+  rendreEcouteurs = patchPrototypes([
+    [
+      Element.prototype,
+      'addEventListener',
+      {
+        value: function patchedAdd(this: Element, type: string, listener: unknown, options?: unknown) {
+          if (type === 'touchstart' || type === 'touchmove' || type === 'touchend' || type === 'touchcancel') {
+            (handlers as Record<string, unknown>)[type] = listener;
+            return;
+          }
+          return (originalAdd as (...a: unknown[]) => void).call(this, type, listener, options);
+        },
+      },
+    ],
+    [
+      Element.prototype,
+      'removeEventListener',
+      {
+        value: function patchedRemove(this: Element, type: string, listener: unknown, options?: unknown) {
+          if (type === 'touchstart' || type === 'touchmove' || type === 'touchend' || type === 'touchcancel') {
+            removed.push(type as keyof Handlers);
+            return;
+          }
+          return (originalRemove as (...a: unknown[]) => void).call(this, type, listener, options);
+        },
+      },
+    ],
+  ]);
 });
 
 afterEach(() => {
-  Element.prototype.addEventListener = originalAdd;
-  Element.prototype.removeEventListener = originalRemove;
+  rendreEcouteurs();
 });
 
 let container: HTMLDivElement;
