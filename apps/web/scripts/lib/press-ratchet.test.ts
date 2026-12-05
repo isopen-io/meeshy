@@ -63,9 +63,11 @@ const sourcesOfTree = () =>
  * l'entrée du Monde s'enfonce à l'appui : 843 sur l'arbre fusionné avec dev (90a9ea8735) ; puis les boutons d'état de
  * la liste, les disques flottants et la pastille de catégorie s'enfoncent par le kit : 839 sur l'arbre fusionné avec dev
  * (f6795d7f28). Au #21705, les contrôles du fil de conversation répondent à l'appui et ses fondus prennent
- * les durées nommées du mouvement : 831 et 16 sur l'arbre fusionné avec dev (fc0312792f).
+ * les durées nommées du mouvement : 831 et 16 sur l'arbre fusionné avec dev (fc0312792f). Au #21806, les gestes du
+ * profil s'enfoncent par la recette du dépôt et ses boutons d'état passent au kit : 826 sur l'arbre fusionné avec dev
+ * (fad92cb27b).
  */
-const PLAFOND = { mute: 831, durations: 16 } as const;
+const PLAFOND = { mute: 826, durations: 16 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
