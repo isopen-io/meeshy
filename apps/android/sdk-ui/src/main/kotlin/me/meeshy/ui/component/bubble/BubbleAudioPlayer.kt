@@ -209,8 +209,8 @@ internal fun RevealTranscriptionCta(onColor: Color, onReveal: () -> Unit) {
 }
 
 /**
- * #21749 — la place de « Transcrire » / « Retranscrire » : en bas à DROITE du lecteur, le texte seul (aucune icône devant),
- * l'indicateur d'attente d'une retranscription restant à sa gauche.
+ * #21749 — la place de « Transcrire » : en bas à DROITE du lecteur, le texte seul (aucune icône devant), l'indicateur
+ * d'attente restant à sa gauche.
  */
 @Composable
 internal fun TranscriptionActionRow(

@@ -57,7 +57,6 @@ const arStickerPacks = {
   'stickerPacks.problem.longestOverflows': 'نص بالطول الأقصى سيتجاوز المنطقة: كبّر المنطقة أو قلّل الطول',
   'stickerPacks.problem.count': 'تضم الحزمة من 3 إلى 120 ملصقًا',
   'stickerPacks.problem.packField': 'امنح الحزمة اسمًا ووصفًا وتوقيعًا',
-  'packs.title': 'الحزم والتنزيلات',
   'packs.segments': 'نوع الحزمة',
   'packs.segment.stickers': 'الملصقات',
   'packs.segment.frames': 'إطارات اللعبة',

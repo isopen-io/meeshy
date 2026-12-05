@@ -57,7 +57,6 @@ const enStickerPacks = {
   'stickerPacks.problem.longestOverflows': 'A text of the maximum length would overflow: enlarge the area or reduce the length',
   'stickerPacks.problem.count': 'A pack has between 3 and 120 stickers',
   'stickerPacks.problem.packField': 'Give the pack a name, a description and a signature',
-  'packs.title': 'Packs and downloads',
   'packs.segments': 'Pack type',
   'packs.segment.stickers': 'Stickers',
   'packs.segment.frames': 'Game frames',

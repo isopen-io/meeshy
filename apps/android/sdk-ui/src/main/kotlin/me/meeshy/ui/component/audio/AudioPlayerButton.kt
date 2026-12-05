@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.media.AudioAvailability
 import me.meeshy.sdk.model.waveform.AudioByteLabels
 import me.meeshy.sdk.model.waveform.AudioProgressRing
@@ -78,7 +80,8 @@ public fun AudioPlayerButton(
             isLive = isLive,
             showsProgress = AudioProgressRing.showsPlaybackRing(availability),
             onFullscreen = onFullscreen,
-            labelBelow = true,
+            percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.PLAYER),
+            labelFraction = { AudioProgressRing.shownFraction(availability, progressFraction) },
         ) {
             MeeshyGlassButton(
                 label = label,

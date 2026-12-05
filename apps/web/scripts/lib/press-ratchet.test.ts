@@ -29,7 +29,7 @@ const sourcesOfTree = () =>
   walk(join(APP, 'src')).map((path) => ({ path: relative(APP, path).split('\\').join('/'), text: readFileSync(path, 'utf8') }));
 
 /**
- * LE COMPTE DU JOUR (#18412), mesuré par ce script sur la tête de dev du
+ * LE 797 DU JOUR (#18412), mesuré par ce script sur la tête de dev du
  * commit : 1 105 balises, dont 1 019 sans réponse d'appui ; 21 durées
  * littérales dans 20 fichiers. Il ne descend que par un lot d'écran, et se
  * grave plus bas dans le même commit. 20 durées dans 19 fichiers depuis que
@@ -73,9 +73,10 @@ const sourcesOfTree = () =>
  * contenu refusé passe au bouton du kit : 797 sur l'arbre fusionné avec dev (5c2a12b8cb). Au #21765, les médias, la
  * portée et l'aperçu des commentaires de la carte du fil, les flèches du carrousel, la feuille des commentaires, l'humeur
  * et les états d'erreur du fil répondent par le kit, et le fondu d'une image du fil prend la durée nommée : 788 et 15
- * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15.
+ * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15. Au #21807 encore,
+ * les comptes, la permission de l'appareil et « Plus » répondent à l'appui : 765 sur l'arbre fusionné avec dev (791c9f5479).
  */
-const PLAFOND = { mute: 771, durations: 15 } as const;
+const PLAFOND = { mute: 765, durations: 15 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
