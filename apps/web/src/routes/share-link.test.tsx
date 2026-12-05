@@ -163,11 +163,11 @@ describe('les entrées d’un lien plafonné', () => {
     const html = renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ maxUses: null })} now={NOW} />);
     expect(html).toContain('data-share-link-entries');
     expect(html).not.toContain('data-kit-meter');
-    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ maxUses: null })} policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
   });
 
   test('plafonné : la configuration ne redit pas le remplissage', () => {
-    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ currentUses: 12, maxUses: 50 })} policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
   });
 });
 
@@ -263,7 +263,7 @@ describe('arrivés récemment', () => {
 
 describe('la configuration, en lecture', () => {
   test('droits cochés ou barrés, conditions, limites et langues', () => {
-    const html = renderToStaticMarkup(<ConfigurationCard language="fr" link={link()} policy={POLICY} />);
+    const html = renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />);
     const text = plain(html);
     expect(text).toContain('Compte Meeshy Facultatif');
     expect(text).toContain('Demander aux invités Compte Meeshy Facultatif Pseudo Obligatoire');
@@ -276,14 +276,14 @@ describe('la configuration, en lecture', () => {
   });
 
   test('compte obligatoire : plus aucune rangée « demandée » ne s’ajoute au compte', () => {
-    const text = plain(renderToStaticMarkup(<ConfigurationCard language="fr" link={link()} policy={{ ...POLICY, requireAccount: true }} />));
+    const text = plain(renderToStaticMarkup(<ConfigurationCard language="fr" policy={{ ...POLICY, requireAccount: true }} />));
     expect(text).toContain('Compte Meeshy Obligatoire');
     expect(text).not.toContain('Pseudo');
     expect(text).not.toContain('Rien');
   });
 
   test('sans politique lue : elle le dit, sans rien inventer', () => {
-    const html = renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ policy: null })} policy={null} />);
+    const html = renderToStaticMarkup(<ConfigurationCard language="fr" policy={null} />);
     expect(plain(html)).toContain('La configuration de ce lien se charge…');
     expect(html).not.toContain('Facultatif');
   });

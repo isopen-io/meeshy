@@ -234,7 +234,7 @@ const noArrival: ShareLinkStats = { visits: 0, arrivals: 0, anonymousArrivals: 0
 
 describe('la page d’un lien de partage', () => {
   test('la configuration dit « Autoriser » et les mêmes quatre mots que la création', () => {
-    const html = renderToStaticMarkup(<ConfigurationCard language="fr" link={link()} policy={POLICY} />);
+    const html = renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />);
     expect(html).toContain('Autoriser');
     for (const word of ['Messages', 'Images', 'Fichiers', 'Historique']) expect(html).toContain(`>${word}<`);
     expect(html).not.toContain('Droits des invités');

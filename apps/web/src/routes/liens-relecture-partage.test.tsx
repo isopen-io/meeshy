@@ -129,7 +129,7 @@ describe('les entrées se disent toujours sous l’interrupteur', () => {
   });
 
   test('la configuration ne redit ni les entrées ni l’échéance', () => {
-    const html = renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ expiresAt: '2026-12-27T10:00:00.000Z' })} policy={POLICY} />);
+    const html = renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />);
     expect(html).not.toContain('data-share-link-config="uses"');
     expect(html).not.toContain('data-share-link-config="expires"');
   });

@@ -272,7 +272,7 @@ describe('les tuiles de statistiques', () => {
 
 describe('la configuration en lecture', () => {
   test('« Demander aux invités », des rangées nominales, « Pseudo » — plus de « Demandé à l’arrivée » ni de « Prénom »', async () => {
-    const host = await mount(<ConfigurationCard language="fr" link={shareLink()} policy={{ ...POLICY, requireEmail: true }} />);
+    const host = await mount(<ConfigurationCard language="fr" policy={{ ...POLICY, requireEmail: true }} />);
     const text = seen(host).join(' | ');
     expect(text).toContain('Demander aux invités');
     expect(text).toContain('Pseudo');
@@ -283,7 +283,7 @@ describe('la configuration en lecture', () => {
   });
 
   test('compte obligatoire : seules les rangées utiles restent, sans « Rien »', async () => {
-    const host = await mount(<ConfigurationCard language="fr" link={shareLink()} policy={{ ...POLICY, requireAccount: true }} />);
+    const host = await mount(<ConfigurationCard language="fr" policy={{ ...POLICY, requireAccount: true }} />);
     const text = seen(host).join(' | ');
     expect(text).toContain('Compte Meeshy');
     expect(text).toContain('Obligatoire');
@@ -291,7 +291,7 @@ describe('la configuration en lecture', () => {
   });
 
   test('la configuration ne redit pas « Modifier » : le billet le porte', () => {
-    expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={shareLink()} policy={POLICY} />)).not.toContain('Modifier');
+    expect(renderToStaticMarkup(<ConfigurationCard language="fr" policy={POLICY} />)).not.toContain('Modifier');
   });
 });
 

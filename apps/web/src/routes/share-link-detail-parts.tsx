@@ -584,11 +584,9 @@ function RightMark({ language, label, granted }: { readonly language: InterfaceL
  */
 export function ConfigurationCard({
   language,
-  link,
   policy,
 }: {
   readonly language: InterfaceLanguage;
-  readonly link: MyShareLink;
   readonly policy: ShareLinkPolicy | null;
 }) {
   const format = new Intl.NumberFormat(language);
