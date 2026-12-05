@@ -49,7 +49,8 @@ describe('la rangée de tuiles du détail', () => {
   test('l’administrateur créateur a les quatre, dans l’ordre d’iOS', () => {
     const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
     expect(tiles(html)).toEqual(['members', 'invite', 'add-conversation', 'settings']);
-    expect(seen(html)).toBe('Membres Inviter Ajouter une conversation Réglages');
+    expect(seen(html)).toBe('Membres Inviter Conversation Réglages');
+    expect(html).toMatch(/aria-label="Ajouter une conversation"[^>]*data-community-tile="add-conversation"|data-community-tile="add-conversation"[^>]*aria-label="Ajouter une conversation"/u);
     expect(html).toContain('href="/communities/m-club/settings"');
   });
 
@@ -57,6 +58,11 @@ describe('la rangée de tuiles du détail', () => {
     const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
     expect(html).toContain('grid-flow-col');
     expect(html.match(/min-height:64px/g)?.length).toBe(4);
+  });
+
+  test('quatre tuiles à 320 px : le libellé se coupe par la césure de sa langue, jamais contre les bords', () => {
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
+    expect(html.match(/break-words hyphens-auto/g)?.length).toBe(4);
   });
 
   test('la tuile Membres ne redit pas le compte : la carte des compteurs le porte', () => {

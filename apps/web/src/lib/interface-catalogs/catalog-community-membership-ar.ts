@@ -65,6 +65,7 @@ const arCommunityMembership = {
   'community.invite.failed': 'فشلت الدعوة. حاول مرة أخرى.',
   'community.invite.throttled': 'عدد كبير جدًا من الإضافات حاليًا. حاول لاحقًا.',
   'community.invite.refused': 'لم يعد بإمكانك الدعوة إلى هذا المجتمع.',
+  'community.conversations.add.short': 'محادثة',
   'community.conversations.add': 'إضافة محادثة',
   'community.conversations.add.empty': 'لا توجد محادثة لإضافتها.',
   'community.conversations.add.done': 'تمت إضافة المحادثة.',

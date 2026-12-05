@@ -65,6 +65,7 @@ const ptCommunityMembership = {
   'community.invite.failed': 'O convite falhou. Tente novamente.',
   'community.invite.throttled': 'Demasiadas adições por agora. Tente mais tarde.',
   'community.invite.refused': 'Já não pode convidar para esta comunidade.',
+  'community.conversations.add.short': 'Conversa',
   'community.conversations.add': 'Adicionar uma conversa',
   'community.conversations.add.empty': 'Nenhuma conversa para adicionar.',
   'community.conversations.add.done': 'Conversa adicionada.',

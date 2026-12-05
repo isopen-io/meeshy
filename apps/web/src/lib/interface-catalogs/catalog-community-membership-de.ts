@@ -65,6 +65,7 @@ const deCommunityMembership = {
   'community.invite.failed': 'Die Einladung ist fehlgeschlagen. Versuche es erneut.',
   'community.invite.throttled': 'Gerade zu viele Hinzufügungen. Versuche es später erneut.',
   'community.invite.refused': 'Du kannst in diese Community nicht mehr einladen.',
+  'community.conversations.add.short': 'Unterhaltung',
   'community.conversations.add': 'Unterhaltung hinzufügen',
   'community.conversations.add.empty': 'Keine Unterhaltung zum Hinzufügen.',
   'community.conversations.add.done': 'Unterhaltung hinzugefügt.',

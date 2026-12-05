@@ -63,6 +63,7 @@ const frCommunityMembership = {
   'community.invite.failed': 'L’invitation a échoué. Réessayez.',
   'community.invite.throttled': 'Trop d’ajouts pour l’instant. Réessayez plus tard.',
   'community.invite.refused': 'Vous ne pouvez plus inviter dans cette communauté.',
+  'community.conversations.add.short': 'Conversation',
   'community.conversations.add': 'Ajouter une conversation',
   'community.conversations.add.empty': 'Aucune conversation à ajouter.',
   'community.conversations.add.done': 'Conversation ajoutée.',

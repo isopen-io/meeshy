@@ -65,6 +65,7 @@ const enCommunityMembership = {
   'community.invite.failed': 'The invitation failed. Try again.',
   'community.invite.throttled': 'Too many additions for now. Try again later.',
   'community.invite.refused': 'You can no longer invite to this community.',
+  'community.conversations.add.short': 'Conversation',
   'community.conversations.add': 'Add a conversation',
   'community.conversations.add.empty': 'No conversation to add.',
   'community.conversations.add.done': 'Conversation added.',

@@ -43,7 +43,7 @@ function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: s
       <span aria-hidden="true" style={{ color: BRAND }}>
         {icon}
       </span>
-      <span className="line-clamp-2 text-caption font-semibold leading-tight">{label}</span>
+      <span className="line-clamp-2 break-words hyphens-auto text-caption font-semibold leading-tight">{label}</span>
     </>
   );
 }
@@ -75,8 +75,16 @@ export function CommunityActionTiles({
         </button>
       )}
       {onAddConversation === null ? null : (
-        <button type="button" onClick={onAddConversation} data-community-tile="add-conversation" data-community-add-conversation-open className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-          <TileFace icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.chatsCircle} size={20} />} label={translateMembership(language, 'community.conversations.add')} />
+        <button
+          type="button"
+          onClick={onAddConversation}
+          aria-label={translateMembership(language, 'community.conversations.add')}
+          data-community-tile="add-conversation"
+          data-community-add-conversation-open
+          className={`${PRESS_FEEDBACK} ${TILE_CLASS}`}
+          style={TILE_STYLE}
+        >
+          <TileFace icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.chatsCircle} size={20} />} label={translateMembership(language, 'community.conversations.add.short')} />
         </button>
       )}
       {canEditSettings ? (
