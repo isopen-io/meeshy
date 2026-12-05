@@ -1,7 +1,8 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { fillProfileNext, loadedProfileNextCatalog, loadProfileNextCatalog, type ProfileNextCatalog } from '@/lib/i18n-profile-next-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import type { CircleLadder, NextCircleStep, RelationActionId } from '@/lib/profile/relation-face';
@@ -26,18 +27,36 @@ const ACT_LABEL: Readonly<Record<RelationActionId, InterfaceCatalogKey>> = {
   unreachable: 'userProfile.relation.act.unreachable',
 };
 
+function useProfileNextCatalog(language: InterfaceLanguage): ProfileNextCatalog | null {
+  const [catalog, setCatalog] = useState(() => loadedProfileNextCatalog(language));
+  useEffect(() => {
+    let live = true;
+    loadProfileNextCatalog(language).then(
+      (ready) => {
+        if (live) setCatalog(ready);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [language]);
+  return catalog;
+}
+
 export function ProfileNextCircles({ language, steps, name }: { readonly language: InterfaceLanguage; readonly steps: readonly NextCircleStep[]; readonly name: string }) {
   const headingId = useId();
-  if (steps.length === 0) return null;
+  const catalog = useProfileNextCatalog(language);
+  if (steps.length === 0 || catalog === null) return null;
   const list = (step: NextCircleStep): string | null => {
-    if (step.level === 'BLOOD') return translate(language, 'userProfile.relation.next.BLOOD.opens');
+    if (step.level === 'BLOOD') return fillProfileNext(catalog, 'profileNext.BLOOD.opens');
     if (step.opens.length === 0) return null;
-    return translate(language, 'userProfile.relation.next.opens', { list: new Intl.ListFormat(language, { type: 'conjunction' }).format(step.opens.map((id) => translate(language, ACT_LABEL[id]))) });
+    return fillProfileNext(catalog, 'profileNext.opens', { list: new Intl.ListFormat(language, { type: 'conjunction' }).format(step.opens.map((id) => translate(language, ACT_LABEL[id]))) });
   };
   return (
     <section data-profile-next-circles="" aria-labelledby={headingId} className="grid gap-3">
       <h2 id={headingId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
-        {translate(language, 'userProfile.relation.next.title')}
+        {fillProfileNext(catalog, 'profileNext.title')}
       </h2>
       <MeeshyGlass tone="theme" className="grid gap-4 rounded-card p-4">
         {steps.map((step) => {
@@ -48,9 +67,9 @@ export function ProfileNextCircles({ language, steps, name }: { readonly languag
                 {relationLevelIcon(step.level)}
               </span>
               <span className="grid min-w-0 gap-1">
-                <span className="text-body font-bold">{translate(language, `userProfile.relation.next.${NEXT_KEY[step.level]}.title`)}</span>
+                <span className="text-body font-bold">{fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.title`)}</span>
                 <span className="text-caption" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
-                  {translate(language, `userProfile.relation.next.${NEXT_KEY[step.level]}.how`, { name })}
+                  {fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.how`, { name })}
                 </span>
                 {opens === null ? null : <span className="text-caption font-semibold">{opens}</span>}
               </span>

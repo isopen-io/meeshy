@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -23,6 +23,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
+import { loadProfileNextCatalog } from '@/lib/i18n-profile-next-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
@@ -279,6 +280,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
   const relationKinds = useMemo(() => actions.filter((kind) => kind !== 'write' && !isTuckedAction(kind)), [actions]);
   const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
   const showsFaces = person !== undefined && relation.kind !== 'blocked' && !isSelf;
+  useEffect(() => {
+    if (showsFaces) void loadProfileNextCatalog(language).catch(() => undefined);
+  }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
 
   const onSignIn = useCallback(() => navigate(visitorSignInHref(window.location)), []);

@@ -4,6 +4,7 @@ import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { resolveProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadProfileNextCatalog } from '@/lib/i18n-profile-next-catalog';
 import { circleLadderOf, nextCirclesOf, relationActionsOf } from '@/lib/profile/relation-face';
 import { rowOffered } from '@/routes/user-profile-relation-rows';
 import { kitMount } from '@/test-support/kit-mount';
@@ -14,6 +15,7 @@ const { mount } = kitMount();
 
 beforeAll(async () => {
   await loadInterfaceCatalog('fr');
+  await loadProfileNextCatalog('fr');
 });
 
 const viewOf = (viewer: RelationLevel, target: RelationLevel = viewer) =>
