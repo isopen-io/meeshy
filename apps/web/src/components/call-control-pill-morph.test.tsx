@@ -8,6 +8,7 @@ import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { CallScreen } from './call-screen';
 
@@ -79,24 +80,21 @@ type Played = { readonly on: HTMLElement; readonly frames: readonly Keyframe[]; 
 /** Un moteur sans mise en page : la pilule mesure 100 px de haut au repos, 300 quand elle a grandi ; `animate` est espionné. */
 async function withProbe(run: (played: Played[]) => Promise<void>, { reducedMotion = false }: { readonly reducedMotion?: boolean } = {}): Promise<void> {
   const played: Played[] = [];
-  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-  const saved = ['animate', 'offsetHeight', 'offsetWidth'].map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
   const savedMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-  proto.animate = function animate(this: HTMLElement, frames: readonly Keyframe[], options: KeyframeAnimationOptions) {
-    const animation = { cancel: () => undefined, onfinish: null as null | (() => void) };
-    played.push({ on: this, frames, options, finish: () => animation.onfinish?.() });
-    return animation;
-  };
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? (this.getAttribute('data-call-control-pill') === 'grown' ? 300 : 100) : 20; } });
-  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return 400; } });
+  const rendre = patchPrototypes([
+    [Element.prototype, 'animate', { value: function animate(this: HTMLElement, frames: readonly Keyframe[], options: KeyframeAnimationOptions) {
+      const animation = { cancel: () => undefined, onfinish: null as null | (() => void) };
+      played.push({ on: this, frames, options, finish: () => animation.onfinish?.() });
+      return animation;
+    } }],
+    [HTMLElement.prototype, 'offsetHeight', { get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? (this.getAttribute('data-call-control-pill') === 'grown' ? 300 : 100) : 20; } }],
+    [HTMLElement.prototype, 'offsetWidth', { get() { return 400; } }],
+  ]);
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reducedMotion, addEventListener: () => undefined, removeEventListener: () => undefined }) });
   try {
     await run(played);
   } finally {
-    for (const [name, descriptor] of saved) {
-      if (descriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, name);
-      else Object.defineProperty(HTMLElement.prototype, name, descriptor);
-    }
+    rendre();
     if (savedMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
     else Object.defineProperty(window, 'matchMedia', savedMedia);
   }
@@ -272,10 +270,10 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
 describe('un seul verre se resserre autour des sous-titres (G1.3)', () => {
   test('rangée, la pilule mesure son verre et ses sous-titres : le verre garde son bord du bas, les sous-titres descendent d’autant qu’il perd', async () => {
     await withProbe(async () => {
-      const heights = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
-      const tops = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop');
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? 200 : this.hasAttribute('data-call-captions-panel') ? 80 : 20; } });
-      Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-call-captions-panel') ? 12 : 0; } });
+      const rendre = patchPrototypes([
+        [HTMLElement.prototype, 'offsetHeight', { get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? 200 : this.hasAttribute('data-call-captions-panel') ? 80 : 20; } }],
+        [HTMLElement.prototype, 'offsetTop', { get(this: HTMLElement) { return this.hasAttribute('data-call-captions-panel') ? 12 : 0; } }],
+      ]);
       try {
         const view = mount({ isGroup: false, captionsMode: 'translated', captions: [said], members: { 'u-awa': member('u-awa', 'Awa') } });
         await view.settle();
@@ -286,9 +284,7 @@ describe('un seul verre se resserre autour des sous-titres (G1.3)', () => {
         expect(pill?.style.getPropertyValue('--stow-shift')).toBe(`${200 - 6 - 92}px`);
         view.done();
       } finally {
-        if (heights !== undefined) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', heights);
-        if (tops === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'offsetTop');
-        else Object.defineProperty(HTMLElement.prototype, 'offsetTop', tops);
+        rendre();
       }
     });
   });

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { useOutOfView } from './use-out-of-view';
 
 /**
@@ -206,18 +207,18 @@ describe('useOutOfView — un IntersectionObserver, la loi, rien d’autre', () 
     // continue, pas un seuil binaire — voir le doc-comment du module).
     const scrollCallsOnObservedNodes: string[] = [];
     const original = Element.prototype.addEventListener;
-    Element.prototype.addEventListener = function patched(this: Element, type: string, ...rest: unknown[]) {
+    const rendre = stubPrototype(Element.prototype, 'addEventListener', function patched(this: Element, type: string, ...rest: unknown[]) {
       const testid = (this as unknown as HTMLElement).dataset?.testid;
       if (type === 'scroll' && (testid === 'target' || testid === 'root')) {
         scrollCallsOnObservedNodes.push(type);
       }
       return (original as (...a: unknown[]) => void).call(this, type, ...rest);
-    } as typeof Element.prototype.addEventListener;
+    });
     try {
       mount();
       fireEntry(0);
     } finally {
-      Element.prototype.addEventListener = original;
+      rendre();
     }
     expect(scrollCallsOnObservedNodes).toEqual([]);
   });

@@ -41,6 +41,14 @@
           "status": "android-only"
         },
         {
+          "androidName": "motion_global_permission",
+          "status": "android-only"
+        },
+        {
+          "androidName": "motion_global_permission_action",
+          "status": "android-only"
+        },
+        {
           "androidName": "motion_global_source",
           "status": "android-only"
         },

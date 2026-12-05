@@ -494,14 +494,14 @@ struct ConversationMediaGalleryView: View {
     /// deux retraits sont ceux que le solveur a réservés — lui et le plateau
     /// lisent la MÊME table (`stageCorridors`, `+Geometry.swift`).
     private var galleryPager: some View {
-        // Par SÉLECTION : la page se suit par son identité quand le
-        // catalogue insère des pièces avant elle, et ouvrir la 900e ne
-        // construit pas les 899 qui la précèdent.
+        // Le média suit le doigt et ne passe qu'à 60 % ou sur un balayage franc ;
+        // le lien ne s'écrit qu'une fois la page posée (#21750). Identité et
+        // pages lointaines non construites : les garanties de #11162 tiennent.
         AdaptiveHorizontalPager(
             items: allAttachments,
             currentPageID: $currentPageID,
             fillVertical: true,
-            paging: .selection
+            paging: .fingerTracking
         ) { index, attachment in
             galleryPage(attachment, index: index)
         }

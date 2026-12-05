@@ -194,6 +194,80 @@ describe('MediaViewer — la page audio (#8333)', () => {
   });
 });
 
+describe('Le plein écran audio prend la forme du type de son (#21693)', () => {
+  test('un vocal garde ses barres, son temps à contour et sa durée', async () => {
+    await openViewer([voice({ audioKind: 'voice' })]);
+    expect(page()?.querySelector('[data-viewer-audio-wave] [data-viewer-audio-spectrum]')).toBeNull();
+    expect(page()?.querySelector('[data-audio-capsule]')).toBeNull();
+    expect(page()?.querySelectorAll('[data-viewer-audio-position]').length).toBe(1);
+  });
+
+  test('un talkie en lecture mais en tampon garde son spectre posé, puis l’anime quand le son arrive', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    const state = (): string | null | undefined => page()?.querySelector('[data-viewer-audio-spectrum]')?.getAttribute('data-spectrum');
+    const audio = page()?.querySelector('audio');
+    if (audio === null || audio === undefined) throw new Error('élément audio absent');
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true });
+    act(() => {
+      audio.dispatchEvent(new Event('play'));
+      audio.dispatchEvent(new Event('waiting'));
+    });
+    expect(state()).toBe('rest');
+    act(() => {
+      audio.dispatchEvent(new Event('playing'));
+    });
+    expect(state()).toBe('live');
+  });
+
+  test('un talkie se lit en spectre dans le curseur, avec le temps et la durée', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    const spectrum = page()?.querySelector('[data-viewer-audio-wave] canvas[data-viewer-audio-spectrum]');
+    expect(spectrum).not.toBeNull();
+    expect(spectrum?.getAttribute('aria-hidden')).toBe('true');
+    expect(page()?.querySelectorAll('[data-viewer-audio-position]').length).toBe(1);
+    expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
+  });
+
+  test('un talkie garde en plein écran le titre qu’il porte dans la bulle', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    expect(page()?.querySelector('[data-voice-kind="talkie"]')?.textContent).toContain('Talkie');
+  });
+
+  test('une messagerie garde en plein écran son titre', async () => {
+    await openViewer([voice({ audioKind: 'voicemail' })]);
+    expect(page()?.querySelector('[data-voice-kind="voicemail"]')?.textContent).toContain('Message après un appel manqué');
+  });
+
+  test('un vocal reste sans titre en plein écran', async () => {
+    await openViewer([voice({ audioKind: 'voice' })]);
+    expect(page()?.querySelector('[data-voice-kind]')).toBeNull();
+  });
+
+  test('un son envoyé montre son titre, une capsule dans le curseur et un seul temps, qui diminue', async () => {
+    await openViewer([voice({ audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' })]);
+    expect(page()?.querySelector('[data-voice-kind="file"]')?.textContent).toContain('concert-salle-pleyel.mp3');
+    expect(page()?.querySelector('[data-viewer-audio-wave] [data-audio-capsule]')).not.toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-position]')).toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-duration]')).toBeNull();
+    expect(page()?.querySelectorAll('[data-audio-remaining]').length).toBe(1);
+    act(() => {
+      page()?.querySelector('audio')?.dispatchEvent(new Event('play'));
+    });
+    expect(page()?.querySelector('[data-audio-remaining]')?.textContent).toBe('\u22120:12');
+    act(() => {
+      page()?.querySelector('audio')?.dispatchEvent(new Event('pause'));
+    });
+    expect(page()?.querySelector('[data-audio-remaining]')?.textContent).toBe('0:12');
+  });
+
+  test('le temps restant a la taille de la durée des autres formes, au même endroit', async () => {
+    await openViewer([voice({ audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' })]);
+    const remaining = page()?.querySelector('[data-audio-remaining]');
+    expect(remaining?.className).toContain('text-mini');
+    expect(remaining?.className).not.toContain('text-time');
+  });
+});
+
 describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', () => {
   test('une seule piste : l’onde est le curseur, nommé, au clavier ; plus de seconde barre', async () => {
     await openViewer([voice()]);

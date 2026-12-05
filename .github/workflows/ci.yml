@@ -374,6 +374,15 @@ jobs:
           # build : leur place est avant lui.
           node scripts/check-design-harmony.mjs
           node scripts/check-theme-engine.mjs
+          # #21718 — aucun fichier de témoins ne laisse une mutation de
+          # prototype derrière lui. `Tests · web` a rendu 200 rouges sur `dev`
+          # le 2026-12-04 parce que cinq fichiers polluaient un prototype sans
+          # le rendre, et les cinq ont été trouvés par BISSECTION de l'ordre du
+          # run — rien n'empêchait la sixième (#21658, 3e critère de fin).
+          # Lit les sources par l'AST, et MESURE l'appartenance des propriétés
+          # sur une fenêtre happy-dom : sa place est ici, avant le build.
+          node scripts/check-test-prototype-restoration.mjs --self-test
+          node scripts/check-test-prototype-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.

@@ -15,6 +15,7 @@ import { resolveThreadMode, toStickyPreference } from '@/lib/reading-mode/decisi
 import { createReadingModeStore } from '@/lib/reading-mode/store';
 import { readingModeScopeOf } from '@/lib/reading-mode/scope';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { ConversationPeekCard } from './conversation-peek-card';
 
@@ -333,19 +334,15 @@ describe('conversation-peek.css — le fondu du haut', () => {
   });
 
   test('la carte marque son corps débordant quand le contenu dépasse la hauteur offerte', async () => {
-    const proto = HTMLElement.prototype;
-    const scroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
-    const client = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
-    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get: () => 400 });
-    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 200 });
+    const rendre = patchPrototypes([
+      [Element.prototype, 'scrollHeight', { get: () => 400 }],
+      [Element.prototype, 'clientHeight', { get: () => 200 }],
+    ]);
     try {
       mount({ messages: THREE });
       expect(container.querySelector('[data-peek-overflowing]')).not.toBeNull();
     } finally {
-      if (scroll) Object.defineProperty(proto, 'scrollHeight', scroll);
-      else Reflect.deleteProperty(proto, 'scrollHeight');
-      if (client) Object.defineProperty(proto, 'clientHeight', client);
-      else Reflect.deleteProperty(proto, 'clientHeight');
+      rendre();
     }
   });
 });
