@@ -180,7 +180,7 @@ struct ThreadedCommentSection: View {
                         RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                             .fill(Color(hex: accentColor).opacity(highlightedCommentId == reply.id ? 0.12 : 0))
                     )
-                    .animation(.easeInOut(duration: 0.4), value: highlightedCommentId)
+                    .animation(MeeshyMotion.reducedFade, value: highlightedCommentId)
                     // Ancre de scroll par RÉPONSE (le ciblage notification peut
                     // viser une réponse, pas seulement la section parente).
                     .id("comment-\(reply.id)")
@@ -207,6 +207,6 @@ struct ThreadedCommentSection: View {
                 }
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isExpanded)
+        .meeshyMotion(.rise, value: isExpanded)
     }
 }

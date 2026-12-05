@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - Répondre à un commentaire le GARDE en vue (#8644)
 //
@@ -35,15 +36,16 @@ nonisolated enum CommentReplyFocus {
 private struct KeepsReplyTargetInView: ViewModifier {
     let replyingToId: String?
     let proxy: ScrollViewProxy
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var delays = DelayedActions()
 
     func body(content: Content) -> some View {
         content.adaptiveOnChange(of: replyingToId) { _, id in
             guard let target = CommentReplyFocus.scrollTarget(replyingToId: id) else { return }
-            let animation: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.3)
             delays.run(after: .seconds(CommentReplyFocus.keyboardSettleDelay)) {
-                withAnimation(animation) { proxy.scrollTo(target, anchor: CommentReplyFocus.anchor) }
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo(target, anchor: CommentReplyFocus.anchor) }
             }
         }
         .onDisappear { delays.cancelAll() }
@@ -51,7 +53,7 @@ private struct KeepsReplyTargetInView: ViewModifier {
         // La vitrine (#9810) : le commentaire envoyé est ramené dans la vue, comme le doigt le ferait.
         .onAppear {
             VitrineRendu.shared.commentairesAffiches {
-                withAnimation(.easeInOut(duration: 0.45)) { proxy.scrollTo("commentsSection", anchor: .top) }
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("commentsSection", anchor: .top) }
             }
         }
         #endif

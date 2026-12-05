@@ -146,7 +146,7 @@ enum CommentAttachmentIntake {
         if !outcome.refused.isEmpty { HapticFeedback.warning() }
         guard !outcome.accepted.isEmpty else { return [] }
         let zone = outcome.staged
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { staged = zone }
+        withAnimation(MeeshyMotion.animation(.morph, reduce: false)) { staged = zone }
         return outcome.accepted
     }
 
@@ -156,7 +156,7 @@ enum CommentAttachmentIntake {
         guard !gone.isEmpty else { return }
         discard(staged.filter { gone.contains($0.id) })
         let zone = staged.filter { !gone.contains($0.id) }
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { staged = zone }
+        withAnimation(MeeshyMotion.animation(.morph, reduce: false)) { staged = zone }
     }
 
     // MARK: - Photothèque

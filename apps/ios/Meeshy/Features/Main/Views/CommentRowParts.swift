@@ -84,11 +84,13 @@ struct CommentLikeButton: View {
     let isInFlight: Bool
     let look: Look
     let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6)) { action() }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { action() }
         } label: {
             HStack(spacing: look.spacing) {
                 EngagementGlyph(

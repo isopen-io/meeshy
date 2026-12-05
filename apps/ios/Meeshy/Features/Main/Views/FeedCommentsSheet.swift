@@ -24,6 +24,9 @@ struct CommentsSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var isDark: Bool { colorScheme == .dark }
     private var theme: ThemeManager { ThemeManager.shared }
     // Chrome social par EnvironmentValues, JAMAIS par @EnvironmentObject : cette
@@ -289,7 +292,7 @@ struct CommentsSheetView: View {
                                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                                         .fill(Color(hex: accentColor).opacity(highlightedCommentId == comment.id ? 0.12 : 0))
                                 )
-                                .animation(.easeInOut(duration: 0.4), value: highlightedCommentId)
+                                .animation(MeeshyMotion.reducedFade, value: highlightedCommentId)
                                 .id("comment-\(comment.id)")
                             }
                         }
@@ -324,7 +327,7 @@ struct CommentsSheetView: View {
                         commentComposer.foldableComment(isReplying: replyingTo != nil).replacedWhenCommentsClosed(closure.isClosed)
                     }
                     .keepsComposerBelowSheetHeader(detent: $sheetDetent)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: mentionController.activeQuery != nil)
+                    .meeshyMotion(.morph, value: mentionController.activeQuery != nil)
                 }
             }
             .commentSheetContent()
@@ -461,15 +464,15 @@ struct CommentsSheetView: View {
                 }
                 let found = await loadRepliesUntilPresent(target, in: parentId)
                 if found {
-                    withAnimation { proxy.scrollTo("comment-\(target)", anchor: .center) }
+                    meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(target)", anchor: .center) }
                     applyTargetHighlight(target)
                 } else {
-                    withAnimation { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
+                    meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
                     applyTargetHighlight(sectionId)
                 }
             }
         } else {
-            withAnimation { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
             applyTargetHighlight(sectionId)
         }
     }
@@ -495,9 +498,7 @@ struct CommentsSheetView: View {
 
     private func commentReplyBanner(_ reply: FeedComment) -> some View {
         CommentReplyBanner(reply: reply, accentColor: accentColor) {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                replyingTo = nil
-            }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { replyingTo = nil }
         }
     }
 

@@ -20,6 +20,9 @@ struct CommentAttachmentsTray: View {
     var place: SharedPlace? = nil
     var onRemovePlace: (() -> Void)? = nil
     var accentColor: String = MeeshyColors.brandPrimaryHex
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// « Éditer » une pièce dans la scène (#9127) — posé par l'hôte via
     /// `.commentSceneRetouch` ; absent, la zone ne promet aucune édition.
@@ -48,17 +51,13 @@ struct CommentAttachmentsTray: View {
 
     private func remove(_ attachment: ComposerAttachment) {
         HapticFeedback.light()
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-            onRemove(attachment.id)
-        }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { onRemove(attachment.id) }
         if let url = attachment.url { try? FileManager.default.removeItem(at: url) }
     }
 
     private func removePlace() {
         HapticFeedback.light()
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-            onRemovePlace?()
-        }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { onRemovePlace?() }
     }
 }
 

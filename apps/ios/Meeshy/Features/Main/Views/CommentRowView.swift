@@ -234,7 +234,7 @@ struct CommentRowView: View, Equatable {
                     )
                         .tint(Color(hex: accentColor))
                         .fixedSize(horizontal: false, vertical: true)
-                        .animation(.easeInOut(duration: 0.2), value: showOriginal)
+                        .meeshyMotion(.morph, value: showOriginal)
                         .accessibilityLabel(String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent))
 
                     // Média unique du commentaire (image/vidéo/audio) — inline + plein
