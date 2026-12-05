@@ -166,4 +166,18 @@ class TestTheGuardRefusesANonTextName:
         from utils.audio_file_guard import find_served_audio_file
 
         (tmp_path / "m_fr.mp3").write_bytes(b"x")
-        assert find_served_audio_file((tmp_path,), raw) is None
+        assert find_served_audio_file(tmp_path, (), raw) is None
+
+
+class TestASubdirIsASingleComponentOfTheBase:
+    @pytest.mark.parametrize("subdir", ["../outside", "..", ".", "a/b", ""], ids=["parent-path", "parent", "self", "nested", "empty"])
+    def test_a_subdir_that_is_not_a_single_name_is_skipped(self, subdir, tmp_path):
+        from utils.audio_file_guard import find_served_audio_file
+
+        base = tmp_path / "base"
+        (base / "a" / "b").mkdir(parents=True)
+        (tmp_path / "outside").mkdir()
+        (tmp_path / "outside" / "m_fr.mp3").write_bytes(b"secret")
+        (tmp_path / "m_fr.mp3").write_bytes(b"secret")
+        (base / "a" / "b" / "m_fr.mp3").write_bytes(b"secret")
+        assert find_served_audio_file(base, (subdir,), "m_fr.mp3") is None

@@ -55,6 +55,8 @@ import me.meeshy.ui.component.motion.MotionPersonSection
 import me.meeshy.ui.component.motion.MotionPersonSurface
 import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
 import me.meeshy.ui.component.unwell.UnwellPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSurface
 import me.meeshy.ui.component.unwell.UnwellPersonSurface
 import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSection
 import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSurface
@@ -201,6 +203,12 @@ internal fun CircleLinkSheet(
                 userId = link.userId,
                 name = name,
                 surface = UnwellPersonSurface.PERSON_FICHE,
+            )
+            // Dispo pour un appel (#18743) : son statut, et « Lui montrer quand je suis dispo pour un appel » dès Ami, coché par défaut.
+            CallAvailabilityPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = CallAvailabilityPersonSurface.PERSON_FICHE,
             )
             // Ses pas du jour (#18750) : son état, et « Partager mes pas du jour avec X » au Sang, coché sous l'accord global.
             DailyActivityPersonSection(

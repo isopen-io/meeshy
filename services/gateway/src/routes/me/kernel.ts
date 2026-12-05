@@ -30,6 +30,7 @@ import type { MediaObjectStore } from '../../services/storage/objects/MediaObjec
 import { verifyPassword } from '../../utils/password-hash.js';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { validatePagination } from '../../utils/pagination';
 
 const logger = enhancedLogger.child({ module: 'KernelRoutes' });
 
@@ -218,7 +219,8 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   fastify.get('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
     const q = (request.query ?? {}) as Record<string, unknown>;
     if (!isKernelCategory(q.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
-    const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 100);
+    // SSOT de la pagination (#21564) : une seule source décode une borne de page.
+    const { limit } = validatePagination(undefined, typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 50, maxLimit: 100 });
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
     const page = await service.listItems(userId, session, q.category, cursor, limit);
     return sendSuccess(reply, page.items, { pagination: { limit, hasMore: page.hasMore, nextCursor: page.nextCursor } });

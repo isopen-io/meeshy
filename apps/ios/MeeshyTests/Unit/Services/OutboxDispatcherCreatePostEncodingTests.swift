@@ -26,7 +26,8 @@ final class OutboxDispatcherCreatePostEncodingTests: XCTestCase {
         storyEffects: StoryEffects? = nil,
         mediaCaption: [String: String]? = nil,
         mediaAlt: [String: String]? = nil,
-        allowSoundExtraction: Bool? = nil
+        allowSoundExtraction: Bool? = nil,
+        communityId: String? = nil
     ) -> CreatePostBody {
         CreatePostBody(
             content: "Coucou",
@@ -47,8 +48,23 @@ final class OutboxDispatcherCreatePostEncodingTests: XCTestCase {
             mediaCaption: mediaCaption,
             mediaAlt: mediaAlt,
             allowSoundExtraction: allowSoundExtraction,
-            commentsDisabled: nil
+            commentsDisabled: nil,
+            communityId: communityId
         )
+    }
+
+    /// #21455 — la communauté de l'onglet Publications atteint `POST /posts`
+    /// par la voie durable, la seule que prenne un post du meuble.
+    func test_createPostBody_carriesTheCommunityWhereThePostIsPlaced() throws {
+        let json = try encodeToJSON(makeBody(communityId: "507f1f77bcf86cd799439011"))
+        XCTAssertEqual(json["communityId"] as? String, "507f1f77bcf86cd799439011")
+    }
+
+    /// Hors communauté, la clé n'existe pas : un ancien serveur ne la voit pas,
+    /// et la passerelle ne cherche aucune communauté.
+    func test_createPostBody_withoutCommunity_omitsTheKey() throws {
+        let json = try encodeToJSON(makeBody())
+        XCTAssertNil(json["communityId"])
     }
 
     func test_createPostBody_carriesDeclaredReferencesWithTheirMode() throws {

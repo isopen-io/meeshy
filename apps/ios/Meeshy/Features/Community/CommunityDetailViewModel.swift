@@ -199,6 +199,12 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         joinDeclinedUntil = isMember ? nil : apiCommunity.joinDeclinedUntil(now: now())
     }
 
+    /// Publier dans la communauté (#21455) : la règle de la passerelle
+    /// (`mayPublishInCommunity`), lue sur l'appartenance servie.
+    var mayPublish: Bool {
+        CommunityPublication.offersCreation(isMember: isMember, isCreator: isCreator)
+    }
+
     /// Le créateur vaut admin quand aucun rôle n'est tenu.
     private func adopt(role served: MemberRole?) {
         let role = served ?? (isCreator ? .admin : nil)
