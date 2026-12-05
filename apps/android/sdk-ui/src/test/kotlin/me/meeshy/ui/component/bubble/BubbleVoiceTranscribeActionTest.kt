@@ -54,12 +54,17 @@ class BubbleVoiceTranscribeActionTest {
         ),
     )
 
-    private fun show(audio: BubbleAudio, chrome: AudioPlayerChrome = AudioPlayerChrome.Card, fullscreen: Boolean = false) {
+    private fun show(
+        audio: BubbleAudio,
+        chrome: AudioPlayerChrome = AudioPlayerChrome.Card,
+        fullscreen: Boolean = false,
+        playback: BubbleAudioPlayback? = null,
+    ) {
         compose.setContent {
             MeeshyTheme {
                 BubbleVoicePlayer(
                     audio = audio,
-                    playback = null,
+                    playback = playback,
                     onColor = Color.Black,
                     accent = Color(0xFF6366F1),
                     chrome = chrome,
@@ -118,7 +123,7 @@ class BubbleVoiceTranscribeActionTest {
 
     @Test
     fun `le pourcentage sous l anneau ne creuse pas de vide avant la transcription`() {
-        show(transcribed)
+        show(transcribed, playback = BubbleAudioPlayback(attachmentId = transcribed.attachmentId, isPlaying = false, isLoading = false, progress = 0.5f, timeLabel = "0:01 / 0:02", currentSeconds = 1.0))
 
         val percent = compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG, useUnmergedTree = true).getBoundsInRoot()
         val transcript = compose.onNodeWithText("bonjour", substring = true, useUnmergedTree = true).getBoundsInRoot()

@@ -220,7 +220,12 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     }
 
     public enum MessageType: String, Codable, CaseIterable, Sendable {
-        case text, image, file, audio, video, location
+        case text, image, file, audio, video, location, poll
+
+        /// Le type SERVI (fil, colonne `messageType`) : casse pliée, un type absent ou inconnu vaut `.text`.
+        public static func served(_ raw: String?) -> MessageType {
+            raw.flatMap { MessageType(rawValue: $0.lowercased()) } ?? .text
+        }
     }
 
     public enum MessageSource: String, Codable, CaseIterable, Sendable {

@@ -46,7 +46,8 @@ export const TRACKING_LINKS_SUMMARY_QUERY_KEY = ['tracking-links', 'summary'] as
 export const trackingLinkStatsQueryKey = (token: string) => ['tracking-links', 'stats', token] as const;
 export const trackingLinkClicksQueryKey = (token: string) => ['tracking-links', 'clicks', token] as const;
 export const TRACKING_LINKS_PAGE_SIZE = 50;
-export const RECENT_CLICKS_LIMIT = 20;
+export const CLICKS_CHART_LIMIT = 50;
+export const RECENT_CLICKS_SHOWN = 20;
 export const TRACKING_LINKS_STALE_TIME = 5 * 60_000;
 
 export type MyTrackingLink = {
@@ -269,7 +270,7 @@ export async function loadTrackingLinkClicks(
     const { fixtureTrackingClicks } = await import('./fixtures-link-families');
     return { ok: true, data: fixtureTrackingClicks(params.token) };
   }
-  const query = new URLSearchParams({ offset: '0', limit: String(RECENT_CLICKS_LIMIT) });
+  const query = new URLSearchParams({ offset: '0', limit: String(CLICKS_CHART_LIMIT) });
   const result = await params.transport.request<unknown>({
     method: 'GET',
     path: `${trackingLinksEndpoints.byTokenClicks(params.token)}?${query.toString()}`,

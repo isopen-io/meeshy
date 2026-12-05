@@ -39,6 +39,7 @@ enum MessageSocketRoutes {
             callAvailability(manager),
             sharedLocation(manager),
             conversations(manager),
+            polls(manager),
             notifications(manager, presentedToken: presentedToken),
             media(manager),
             calls(manager),

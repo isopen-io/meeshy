@@ -42,6 +42,7 @@ import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.sdk.model.waveform.AudioWaveformCounter
 import me.meeshy.sdk.talkie.TalkieLevelReading
 import me.meeshy.ui.R
@@ -143,9 +144,9 @@ public fun AudioPlayerView(
                     end = if (framed) (if (compact) 10.dp else 14.dp) else 0.dp,
                     top = if (framed) (if (compact) 8.dp else 12.dp) else 6.dp,
                     bottom = when {
-                        framed -> if (compact) 8.dp else 12.dp
+                        framed -> AudioProgressRing.rowPaddingUnderPercentDp(if (compact) 8f else 12f).dp
                         bottomSlot != null -> 0.dp
-                        else -> 6.dp
+                        else -> AudioProgressRing.rowPaddingUnderPercentDp(6f).dp
                     },
                 ),
             verticalAlignment = Alignment.Top,

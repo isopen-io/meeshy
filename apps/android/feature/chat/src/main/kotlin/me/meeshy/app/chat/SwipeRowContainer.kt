@@ -3,12 +3,6 @@ package me.meeshy.app.chat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,12 +44,15 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.bubble.BubbleGestureArbiter
 import me.meeshy.ui.component.bubble.LocalBubbleGestureArbiter
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyIconSize
 import me.meeshy.ui.theme.MeeshyMotion
-import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -62,7 +60,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  * Wraps a message bubble with the two-way swipe of iOS `BubbleSwipeContainer`: the side that
  * points back at the sender REPLIES (received → right, mine → left), the opposite side FORWARDS.
  * While the row slides, the edge it frees shows the message's day + time; past the threshold the
- * stamp gives way to the reply / forward glyph in the brand colour, a light haptic marks the
+ * stamp gives way to the reply / forward glyph in the conversation's accent, a light haptic marks the
  * crossing and releasing there commits with a success haptic. The decisions live in the pure
  * [SwipeRowLaw]; this is the exempt Compose gesture glue.
  *
@@ -79,6 +77,7 @@ internal fun SwipeRowContainer(
     isOutgoing: Boolean,
     createdAtIso: String?,
     resistance: SwipeResistance,
+    accentColor: Color,
     onReply: (() -> Unit)?,
     onForward: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -104,13 +103,14 @@ internal fun SwipeRowContainer(
             offsetDp.snapTo(0f)
         }
     }
-    val returnSpring = remember {
-        spring<Float>(dampingRatio = 0.62f, stiffness = MeeshyMotion.stiffnessForResponse(0.42f))
+    val reduce = LocalReduceMotion.current
+    val returnSpring = remember(reduce) {
+        meeshySpec(reduce, MeeshyMotion.springFor<Float>(SWIPE_RETURN_RESPONSE, SWIPE_RETURN_DAMPING))
     }
     val shownOffset = offsetDp.value
     val cellAlpha by animateFloatAsState(
         targetValue = if (hiddenForOverlay) 0f else 1f,
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
         label = "swipe-cell-overlay-fade",
     )
 
@@ -121,6 +121,7 @@ internal fun SwipeRowContainer(
                 showsGlyph = SwipeRowLaw.showsActionGlyph(shownOffset, direction, sides),
                 action = SwipeRowLaw.sideOf(shownOffset, direction),
                 createdAtIso = createdAtIso,
+                accentColor = accentColor,
                 modifier = Modifier.align(
                     when (SwipeRowLaw.indicatorEdge(shownOffset)) {
                         SwipeIndicatorEdge.Start -> Alignment.CenterStart
@@ -217,7 +218,7 @@ internal fun SwipeRowContainer(
 
 /**
  * The 64 dp column revealed on the freed edge: the message's day + time under the threshold, the
- * reply / forward glyph past it (cross-faded in 150 ms), fading in from 8 dp to full at 24 dp.
+ * reply / forward glyph past it (popped in by the Meeshy bounce), fading in from 8 dp to full at 24 dp.
  */
 @Composable
 private fun SwipeIndicator(
@@ -225,8 +226,10 @@ private fun SwipeIndicator(
     showsGlyph: Boolean,
     action: SwipeRowAction?,
     createdAtIso: String?,
+    accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val reduce = LocalReduceMotion.current
     val alpha = SwipeRowLaw.indicatorAlpha(offset)
     if (alpha <= 0f) return
     val stamp = rememberSwipeStamp(createdAtIso)
@@ -240,8 +243,7 @@ private fun SwipeIndicator(
         AnimatedContent(
             targetState = if (showsGlyph) action else null,
             transitionSpec = {
-                (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.6f)) togetherWith
-                    (fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.6f))
+                meeshyPopIn(reduce, SWIPE_GLYPH_POP_SCALE) togetherWith meeshyPopOut(reduce, SWIPE_GLYPH_POP_SCALE)
             },
             contentAlignment = Alignment.Center,
             label = "swipe-indicator",
@@ -250,7 +252,7 @@ private fun SwipeIndicator(
                 SwipeRowAction.Reply, SwipeRowAction.Forward -> Icon(
                     imageVector = if (glyph == SwipeRowAction.Reply) MeeshyIcons.Reply else MeeshyIcons.ForwardMessage,
                     contentDescription = null,
-                    tint = MeeshyPalette.Indigo500,
+                    tint = accentColor,
                     modifier = Modifier.size(MeeshyIconSize.xxl),
                 )
                 null -> if (stamp != null) {
@@ -293,3 +295,7 @@ private fun rememberSwipeStamp(createdAtIso: String?): Pair<String, String>? {
         day to time
     }
 }
+
+private const val SWIPE_RETURN_RESPONSE = 0.42f
+private const val SWIPE_RETURN_DAMPING = 0.62f
+private const val SWIPE_GLYPH_POP_SCALE = 0.6f

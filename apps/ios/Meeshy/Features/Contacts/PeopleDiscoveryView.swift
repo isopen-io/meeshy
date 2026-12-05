@@ -5,13 +5,15 @@ import MeeshyUI
 /// **La vue Amis** (#21317) — UNE liste, sans onglets.
 ///
 /// Dans l'ordre, et chaque section absente quand elle est vide : « À répondre » (les demandes reçues),
-/// « Suggestions » (les personnes proposées aujourd'hui), « En attente » (les demandes envoyées). La
-/// recherche vit en tête : à deux caractères, ses résultats prennent la place des sections.
+/// « Amis » (mes amis, puis les demandes envoyées sous « En attente »), « Suggestions » (les personnes
+/// proposées aujourd'hui). La recherche vit en tête : à deux caractères, ses résultats prennent la place
+/// des sections.
 ///
 /// Sous la recherche, le rail de sections (planche `docs/product/vues-complexes-vue-finale.md`) : « Tout »,
-/// puis une puce par section non vide, à partir de trois. En tête de liste, sous « Tout » seulement, les
-/// tuiles « Mon réseau » (#21587) : Amis ouvre « Mes amis », Cercles « Mes cercles », Carnet le carnet.
-/// Le menu de la barre d'outils mène aux personnes bloquées.
+/// puis une puce par section non vide, à partir de trois. À chaque ouverture, la puce active est « Amis »
+/// dès que sa section se remplit (`FriendsSections.openingSelection`), « Tout » si elle reste vide.
+/// L'en-tête porte Cercles (« Mes cercles »), Carnet (le carnet, en feuille) et le menu qui mène aux
+/// personnes bloquées.
 ///
 /// Poussée par le bouton Amis des en-têtes Chats et Feed, et par les liens existants
 /// (`Route.peopleDiscovery(DiscoveryTab)`) : `.requests` et `.discover` mènent au haut de la liste,
@@ -23,15 +25,21 @@ struct PeopleDiscoveryView: View {
     @StateObject private var requestsVM = RequestsViewModel()
     @StateObject private var discoverVM = DiscoverViewModel()
     @StateObject private var suggestionsVM = FriendSuggestionsViewModel()
+    /// Mes amis : la source de « Mes amis », cache d'abord.
+    @StateObject private var friendsVM = ContactsListViewModel()
     @ObservedObject private var friendship: FriendshipCache
 
     /// Offset de défilement relayé au header SANS invalider ce body : seul le
     /// `ScrollOffsetReader` monté autour du header se re-rend à chaque tick (#6226).
     @State private var scrollRelay = ScrollOffsetRelay()
     @State private var panel: FriendsPanel?
-    /// La puce gardée : « Tout » à chaque ouverture, gardée au retour d'un profil, d'une conversation ou
-    /// d'un écran ouvert par une tuile.
+    /// La puce gardée : « Amis » à chaque ouverture (posée une fois, `openingSettled`), gardée au retour
+    /// d'un profil, d'une conversation ou de « Mes cercles ».
     @State private var railSelection: MeeshySectionRailItem<FriendsSection> = .all
+    /// La puce d'ouverture est posée, ou l'utilisateur en a choisi une : le rail ne fait plus que la garder.
+    @State private var openingSettled = false
+    /// Le premier chargement est fini : une section Amis encore vide le restera, la puce d'ouverture est « Tout ».
+    @State private var hasLoaded = false
 
     init(initialTab: DiscoveryTab = .discover, friendship: FriendshipCache = .shared) {
         _panel = State(initialValue: FriendsPanel(initialTab: initialTab))
@@ -41,6 +49,7 @@ struct PeopleDiscoveryView: View {
     private var sections: FriendsSections {
         FriendsSections.resolve(
             received: requestsVM.receivedRequests,
+            friends: friendsVM.friends,
             sent: requestsVM.sentRequests,
             suggestions: suggestionsVM.suggestions,
             isHydrated: friendship.isHydrated,
@@ -61,7 +70,7 @@ struct PeopleDiscoveryView: View {
                     titleColor: theme.textPrimary,
                     backArrowColor: MeeshyColors.indigo500,
                     backgroundColor: theme.backgroundPrimary,
-                    trailing: { FriendsToolbar(onOpen: { panel = $0 }) },
+                    trailing: { FriendsToolbar(onOpenCircles: { router.push(.contacts(.circles)) }, onOpen: { panel = $0 }) },
                     accessory: { AnyView(searchAndRail(sections, rail: rail)) }
                 )
             }
@@ -69,7 +78,11 @@ struct PeopleDiscoveryView: View {
         }
         .background(theme.backgroundPrimary.ignoresSafeArea())
         .navigationBarHidden(true)
-        .task { await load(forceNetwork: false) }
+        .task {
+            await load(forceNetwork: false)
+            hasLoaded = true
+            settleRail(RailInputs(filled: self.sections.filled, isSearching: discoverVM.isQueryActive))
+        }
         .adaptiveOnChange(of: discoverVM.searchQuery) { _, _ in
             Task { await discoverVM.performSearch() }
         }
@@ -78,7 +91,7 @@ struct PeopleDiscoveryView: View {
             Task { await requestsVM.loadReceived(forceNetwork: true) }
         }
         .adaptiveOnChange(of: RailInputs(filled: sections.filled, isSearching: isSearching)) { _, inputs in
-            railSelection = MeeshySectionRail<FriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
+            settleRail(inputs)
         }
         .sheet(item: $panel) { panel in
             FriendsPanelSheet(panel: panel, discoverViewModel: discoverVM)
@@ -89,6 +102,18 @@ struct PeopleDiscoveryView: View {
     private struct RailInputs: Equatable {
         let filled: [FriendsSection]
         let isSearching: Bool
+    }
+
+    /// Pose la puce d'ouverture une fois (« Amis », ou « Tout » quand la section reste vide), puis garde la
+    /// puce choisie : une section qui se vide rend « Tout » (`MeeshySectionRail.kept`). Tant que la puce
+    /// d'ouverture attend le chargement, `kept` ne peut pas la défaire : elle n'est pas encore posée.
+    private func settleRail(_ inputs: RailInputs) {
+        if !openingSettled, let opening = FriendsSections.openingSelection(filled: inputs.filled, isSearching: inputs.isSearching, isLoaded: hasLoaded) {
+            railSelection = opening
+            openingSettled = true
+            return
+        }
+        railSelection = MeeshySectionRail<FriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
     }
 
     /// La recherche, puis le rail : tous deux restent sous l'en-tête quand la liste défile (loi 1).
@@ -103,7 +128,7 @@ struct PeopleDiscoveryView: View {
                     title: { $0.title },
                     count: { sections.count(of: $0) },
                     key: { $0.rawValue },
-                    onSelect: { railSelection = $0 }
+                    onSelect: { railSelection = $0; openingSettled = true }
                 )
                 .padding(.bottom, MeeshySpacing.xs)
             }
@@ -137,12 +162,7 @@ struct PeopleDiscoveryView: View {
         if discoverVM.isQueryActive {
             DiscoverTab(viewModel: discoverVM)
         } else {
-            VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-                if rail.showsAllOnlyContent {
-                    FriendsNetworkTiles(onOpen: openNetwork)
-                }
-                sectionsOrState(sections, rail: rail)
-            }
+            sectionsOrState(sections, rail: rail)
         }
     }
 
@@ -156,9 +176,11 @@ struct PeopleDiscoveryView: View {
                 isDark: theme.mode.isDark,
                 onOpenProfile: openProfile,
                 onWrite: write(to:),
-                onDismiss: { suggestion in Task { await suggestionsVM.dismiss(userId: suggestion.id) } }
+                onDismiss: { suggestion in Task { await suggestionsVM.dismiss(userId: suggestion.id) } },
+                onOpenFriend: { router.openProfileSheet(ProfileSheetUser(username: $0.username)) },
+                onReachFriend: reach(_:opening:)
             )
-        } else if requestsVM.loadState == .loading || suggestionsVM.loadState == .loading {
+        } else if requestsVM.loadState == .loading || suggestionsVM.loadState == .loading || friendsVM.loadState == .loading {
             ContactsSkeletonList()
         } else {
             AdaptiveContentUnavailableView(
@@ -171,20 +193,12 @@ struct PeopleDiscoveryView: View {
 
     // MARK: - Actions
 
-    /// Une tuile « Mon réseau » : Amis et Cercles s'ouvrent dans la pile, le carnet en feuille.
-    private func openNetwork(_ door: FriendsNetworkDoor) {
-        switch door {
-        case .friends: router.push(.contacts(.contacts))
-        case .circles: router.push(.contacts(.circles))
-        case .phonebook: panel = .contacts
-        }
-    }
-
     private func load(forceNetwork: Bool) async {
         async let received: Void = requestsVM.loadReceived(forceNetwork: forceNetwork)
         async let sent: Void = requestsVM.loadSent(forceNetwork: forceNetwork)
         async let suggested: Void = suggestionsVM.load(forceNetwork: forceNetwork)
-        _ = await (received, sent, suggested)
+        async let friends: Void = friendsVM.loadFriends(forceNetwork: forceNetwork)
+        _ = await (received, sent, suggested, friends)
     }
 
     private func openProfile(_ suggestion: FriendSuggestion) {
@@ -194,6 +208,16 @@ struct PeopleDiscoveryView: View {
             displayName: suggestion.displayName,
             avatarURL: suggestion.avatarUrl
         ))
+    }
+
+    /// Écrire à un ami, ou lui envoyer une photo : la conversation directe s'ouvre (ou se crée), puis la
+    /// porte demandée de son composeur — la caméra au toucher, le plateau des pièces jointes à l'appui long.
+    private func reach(_ friend: FriendRequestUser, opening door: ConversationComposerDoor?) {
+        Task {
+            guard let conversation = await suggestionsVM.startConversation(with: friend.id) else { return }
+            HapticFeedback.success()
+            router.navigateToConversation(conversation, opening: door)
+        }
     }
 
     private func write(to suggestion: FriendSuggestion) {

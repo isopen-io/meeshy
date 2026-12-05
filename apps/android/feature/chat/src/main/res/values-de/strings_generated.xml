@@ -101,7 +101,6 @@
     <string name="chat_exit_blocked_source_unavailable">Die ursprüngliche Nachricht ist nicht mehr verfügbar.</string>
     <string name="chat_exit_blocked_title">Diese Nachricht bleibt in Meeshy</string>
     <string name="chat_exit_blocked_understood">Verstanden</string>
-    <string name="chat_explorer_close_translation">Übersetzung schließen</string>
     <string name="chat_explorer_original_banner">Original • %1$s</string>
     <string name="chat_explorer_retranslate">Erneut übersetzen</string>
     <string name="chat_explorer_retranslate_a11y">Erneut übersetzen</string>
@@ -562,7 +561,6 @@
     <string name="member_management_title">MITGLIEDER</string>
     <string name="message_action_copyAddress">Adresse kopieren</string>
     <string name="message_detail_edits_current">Aktuell</string>
-    <string name="message_detail_edits_history_title">Verlauf</string>
     <string name="message_detail_edits_none_title">Keine Bearbeitungen</string>
     <string name="message_detail_edits_previous_one">%1$d frühere Version</string>
     <string name="message_detail_edits_previous_other">%1$d frühere Versionen</string>
@@ -757,7 +755,6 @@
     <string name="transcription_fiche_a11y_cloned_voice">geklonte Stimme</string>
     <string name="transcription_fiche_a11y_confidence">%1$d%% Konfidenz</string>
     <string name="transcription_fiche_a11y_in_language">Transkription auf %1$s</string>
-    <string name="transcription_fiche_a11y_in_progress">Transkription läuft</string>
     <string name="transcription_fiche_cloned">Klon</string>
     <string name="transcription_fiche_empty">Keine Transkription</string>
     <string name="transcription_fiche_speakers">%1$d Sprecher erkannt</string>

@@ -138,6 +138,8 @@ public data class BubbleContent(
      * `ApiMessage.isSystemMessage` (`messageSource == "system"`).
      */
     val isSystem: Boolean = false,
+    /** Le message est un sondage (`messageType == "poll"`, #21277) : [text] porte sa question, la carte se pose dessous. */
+    val isPoll: Boolean = false,
     /**
      * Pour un avis d'arrivée (`metadata.kind == "member-joined"`) : la présentation décidée par
      * [JoinNoticePresentation] (nom, @handle, badge « sans compte », règles du lien). Null pour
