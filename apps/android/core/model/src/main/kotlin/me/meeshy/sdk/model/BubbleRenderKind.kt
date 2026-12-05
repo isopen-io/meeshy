@@ -59,6 +59,17 @@ object BubbleRenderKind {
 
         /** True only for [System] — the arm that shows the centered notice. */
         val isSystem: Boolean get() = this == System
+
+        /**
+         * The surface the bubble DRAWS for this kind, the key of its cross-fade: a change of surface (deleted, burned)
+         * animates, a change inside the standard layout does not. [EphemeralExpired] keeps [Standard] so the burn alone
+         * owns the exit; [ViewOnceSealed] is drawn by the standard layout (its chip).
+         */
+        val surface: Kind
+            get() = when (this) {
+                EphemeralExpired, ViewOnceSealed -> Standard
+                else -> this
+            }
     }
 
     /**

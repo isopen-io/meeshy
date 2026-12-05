@@ -1,5 +1,8 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -61,6 +64,11 @@ import me.meeshy.ui.component.focal.FocalIdentityChip
 import me.meeshy.sdk.model.reading.focal.LongMessageExcerpt
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.focal.FocalAttachmentBlock
 import me.meeshy.ui.component.focal.FocalIdentityHeader
 import me.meeshy.ui.component.focal.FocalLongMessage
@@ -129,19 +137,29 @@ public fun FocalFlatRow(
                 .alpha(if (content.isPending) 0.7f else 1f),
         ) {
             val special = remember(content.isDeleted, content.isSystem, content.callSummary, content.joinNotice, content.text) { content.focalSpecialRow() }
-            when {
-                special != FocalSpecialRow.None -> FocalSpecialRowView(special, content, accentColor, callbacks)
-                renderKind.isBurned -> FlatMutedLine(stringResource(R.string.bubble_burned), callbacks.onLongPress)
-                else -> FlatStandardBody(
-                    content = content,
-                    accentColor = accentColor,
-                    callbacks = callbacks,
-                    audioPlayback = audioPlayback,
-                    decor = BubbleTextDecor(mentionDisplayNames, highlightTerm, trackedLinks = null),
-                    metaAlpha = metaAlpha,
-                    bodyAccessory = bodyAccessory,
-                    focus = focus,
-                )
+            val reduce = LocalReduceMotion.current
+            AnimatedContent(
+                targetState = special to renderKind.surface,
+                transitionSpec = {
+                    meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce))
+                        .using(SizeTransform(clip = false) { _, _ -> MeeshyMotion.springDefault() })
+                },
+                label = "flat-row-kind",
+            ) { (shownSpecial, shownKind) ->
+                when {
+                    shownSpecial != FocalSpecialRow.None -> FocalSpecialRowView(shownSpecial, content, accentColor, callbacks)
+                    shownKind.isBurned -> FlatMutedLine(stringResource(R.string.bubble_burned), callbacks.onLongPress)
+                    else -> FlatStandardBody(
+                        content = content,
+                        accentColor = accentColor,
+                        callbacks = callbacks,
+                        audioPlayback = audioPlayback,
+                        decor = BubbleTextDecor(mentionDisplayNames, highlightTerm, trackedLinks = null),
+                        metaAlpha = metaAlpha,
+                        bodyAccessory = bodyAccessory,
+                        focus = focus,
+                    )
+                }
             }
         }
     }
