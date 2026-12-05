@@ -109,12 +109,24 @@ public enum PendingSessionClosureReplay {
     public static func start(manager: AuthManager = .shared, network: any NetworkMonitorProviding = NetworkMonitor.shared) {
         Task { await replayNow(manager: manager) }
         guard reconnection == nil else { return }
+        let returns = networkReturns(of: network.isOfflinePublisher)
         reconnection = Task { @MainActor [weak manager] in
-            for await _ in network.isOfflinePublisher.filter({ !$0 }).values {
+            for await _ in returns {
                 guard let manager else { return }
                 await replayNow(manager: manager)
             }
         }
+    }
+
+    /// Chaque retour du réseau, livré sur le fil principal. `isOfflinePublisher` débounce et
+    /// livre sur une file de fond : un filtre formé sous `@MainActor` y trappait au lancement.
+    nonisolated static func networkReturns(of isOffline: AnyPublisher<Bool, Never>) -> AsyncPublisher<AnyPublisher<Void, Never>> {
+        isOffline
+            .receive(on: DispatchQueue.main)
+            .filter { !$0 }
+            .map { _ in () }
+            .eraseToAnyPublisher()
+            .values
     }
 
     @MainActor
