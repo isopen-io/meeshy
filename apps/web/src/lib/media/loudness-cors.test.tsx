@@ -74,7 +74,6 @@ describe('le spectre écoute un son de la page même sans le mode CORS (#21693)'
     });
 
   test('un élément blob: sans crossOrigin est branché', () => {
-    ensureHappyDomRegistered();
     const element = document.createElement('audio');
     element.src = 'blob:https://meeshy.me/1f2e';
     expect(element.crossOrigin).toBeNull();
@@ -82,7 +81,6 @@ describe('le spectre écoute un son de la page même sans le mode CORS (#21693)'
   });
 
   test('un élément d’une autre origine, sans preuve CORS, ne l’est pas', () => {
-    ensureHappyDomRegistered();
     const element = document.createElement('audio');
     element.src = 'https://gate.meeshy.me/a.m4a';
     expect(taps('https://meeshy.me/c/1').tap(element)).toBeNull();
