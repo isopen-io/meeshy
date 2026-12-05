@@ -84,5 +84,25 @@ final class MeeshyCommandsWiringGuardTests: XCTestCase {
         XCTAssertTrue(plus.lowerBound < menu.lowerBound && menu.lowerBound < share.lowerBound,
                       "créer un lien de partage vit dans le menu du « + », plus au repos")
     }
+
+    /// #14646, #21692 — les trois feuilles de la liste se ferment par le MÊME ✕ de verre, en haut à gauche.
+    func test_listSheets_closeByTheSameGlassCross() throws {
+        let cross = "MeeshyGlassButton(systemImage: \"xmark\", label: String(localized: \"common.close\""
+        for path in ["Meeshy/Features/Main/Views/NewConversationView.swift",
+                     "Meeshy/Features/Main/Views/GlobalSearchView.swift",
+                     "Meeshy/Features/Main/Views/ConversationListView+ShareLinkPicker.swift"] {
+            let source = try code(path)
+            XCTAssertTrue(source.contains(cross), "\(path) : ✕ de verre du kit")
+            XCTAssertTrue(source.contains("size: .s32"), path)
+            XCTAssertFalse(source.contains("chevron.backward"), "\(path) : une feuille ne se ferme pas par « < »")
+            XCTAssertFalse(source.contains("ToolbarItem(placement: .cancellationAction)"), path)
+        }
+        let search = try code("Meeshy/Features/Main/Views/GlobalSearchView.swift")
+        XCTAssertFalse(search.contains("Text(String(localized: \"status.online\""), "la présence se dit par la pastille")
+        XCTAssertTrue(search.contains("MeeshyBadge(.count(count), surface: .solid, kind: .err, size: .s18)"))
+        let create = try code("Meeshy/Features/Main/Views/NewConversationView.swift")
+        XCTAssertTrue(create.contains("kind: .accent, size: .s36"), "« Créer » est un bouton du kit")
+        XCTAssertFalse(create.contains("hand.raised.fill"), "« Bloqué » se dit une fois")
+    }
 }
 

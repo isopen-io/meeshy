@@ -212,7 +212,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         //     posée par-dessus.
         "Features/Main/Views/FeedPostCardCarousel.swift",
         "Features/Main/Views/FeedView.swift",
-        "Features/Main/Views/GlobalSearchView.swift",
         "Features/Main/Views/ReelAudioBackdrop.swift",
         // #7625 — RELOCALISATION pure : la couche audio d'un réel (glyphe héros de
         // 220 pt et bouton de 84 pt, cadres fixes plein écran) quitte l'hôte hors
@@ -247,8 +246,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // 26 → 21 (#12568) : cinq initiales d'avatar figées (appel ×4, commentaire
     // de story) laissent la place à `CachedAvatarImage`.
     // 21 → 20 (#17907) : le compteur des onglets de la fiche conversation part avec eux.
-    // 20 → 19 (#21692) : la pastille de la cloche de l'en-tête de la liste monte `MeeshyBadge`.
-    private static let textCeiling = 19
+    // 20 → 18 (#21692) : la pastille de la cloche de l'en-tête de la liste et celle des onglets
+    // de la recherche globale montent `MeeshyBadge`.
+    private static let textCeiling = 18
 
     /// Tous receveurs confondus. **Ne doit que DESCENDRE.** 247 avant le
     /// correctif du 264i, 245 après (le glyphe et le chiffre de la tuile de
@@ -375,7 +375,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // l'ancienne barre d'onglets (elle ne rendait plus rien) ; le fichier sort de `bearingFiles`.
     // 91 → 86 (#21692) : les actions de l'en-tête de la liste montent `HeaderActionButton`
     // (verre du kit, `MeeshyBadge`) ; leurs cinq sites figés partent, le fichier sort de `bearingFiles`.
-    private static let totalCeiling = 86
+    // 86 → 85 (#21692) : la pastille des onglets de la recherche globale, son dernier site figé ;
+    // `GlobalSearchView.swift` sort de `bearingFiles`.
+    private static let totalCeiling = 85
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 
