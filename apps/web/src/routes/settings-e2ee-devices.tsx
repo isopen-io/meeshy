@@ -318,8 +318,8 @@ function DeviceCard({
         rest={E2EE_DEVICE_REST_FIELDS}
         moreLabel={t('sessions.more')}
         subjectId={titleId}
-        rowOf={(field) => (
-          <div key={field.key} data-e2ee-device-field={field.key} style={{ display: 'contents' }}>
+        rowOf={(field, { revealed }) => (
+          <div key={field.key} data-e2ee-device-field={field.key} data-more-revealed={revealed ? '' : undefined} style={{ display: 'contents' }}>
             <dt style={{ color: SECTION_INK_2 }}>{field.label}</dt>
             <dd className="min-w-0 break-words" style={{ color: SECTION_INK }} {...(field.ltr ? { dir: 'ltr' } : {})}>
               {field.value}

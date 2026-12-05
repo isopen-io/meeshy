@@ -25,7 +25,7 @@ export function MoreFields<F extends { readonly key: string }>({
   readonly moreLabel: string;
   /** L'identifiant du titre de la fiche : chaque « Plus » d'une liste dit au lecteur d'écran de QUOI il parle. */
   readonly subjectId: string;
-  readonly rowOf: (field: F) => ReactNode;
+  readonly rowOf: (field: F, options: { readonly revealed: boolean }) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -34,12 +34,8 @@ export function MoreFields<F extends { readonly key: string }>({
   return (
     <>
       <dl id={id} className="grid gap-1 text-caption" style={{ gridTemplateColumns: 'auto 1fr', columnGap: 12 }}>
-        {shown.map(rowOf)}
-        {open ? (
-          <div data-more-revealed style={{ display: 'contents' }}>
-            {hidden.map(rowOf)}
-          </div>
-        ) : null}
+        {shown.map((field) => rowOf(field, { revealed: false }))}
+        {open ? hidden.map((field) => rowOf(field, { revealed: true })) : null}
       </dl>
       {hidden.length === 0 ? null : (
         <button

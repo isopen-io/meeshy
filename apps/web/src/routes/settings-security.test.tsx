@@ -9,7 +9,7 @@ import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { act } from 'react';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { pressEffectOf } from '@/test-support/style-effects';
+import { entranceAnimationOf, pressEffectOf } from '@/test-support/style-effects';
 
 import { SettingsSecurityScreen, type SecurityScreenDeps } from './settings-security';
 import { avecHorsLigne, stubOnline } from '../test-support/navigator-online';
@@ -166,8 +166,13 @@ describe('la liste', () => {
     await click(more);
     expect(cues).toEqual(['light']);
     expect(more?.querySelector('.settings-caret')?.hasAttribute('data-open')).toBe(true);
-    expect(card?.querySelector('[data-session-field="ip"]')?.closest('[data-more-revealed]')).not.toBeNull();
-    expect(card?.querySelector('[data-session-field="place"]')?.closest('[data-more-revealed]')).toBeNull();
+    const revealed = card?.querySelector('[data-session-field="ip"]');
+    expect(revealed?.hasAttribute('data-more-revealed')).toBe(true);
+    expect(revealed?.parentElement?.tagName).toBe('DL');
+    expect(entranceAnimationOf(revealed?.querySelector('dt'))).toBe('settings-more-in');
+    expect(entranceAnimationOf(revealed?.querySelector('dd'))).toBe('settings-more-in');
+    expect(card?.querySelector('[data-session-field="place"]')?.hasAttribute('data-more-revealed')).toBe(false);
+    expect(entranceAnimationOf(card?.querySelector('[data-session-field="place"] dt'))).toBeNull();
   });
 
   test('le (i) du lieu dit d’où il vient, et la fiche reste une liste de termes et de définitions', async () => {

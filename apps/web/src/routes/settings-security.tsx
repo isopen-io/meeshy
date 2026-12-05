@@ -360,17 +360,17 @@ function SessionCard({
         rest={SESSION_REST_FIELDS}
         moreLabel={t('sessions.more')}
         subjectId={titleId}
-        rowOf={(field) => <FieldRow key={field.key} field={field} note={field.key === 'place' ? placeNote : undefined} />}
+        rowOf={(field, { revealed }) => <FieldRow key={field.key} field={field} revealed={revealed} note={field.key === 'place' ? placeNote : undefined} />}
       />
     </li>
   );
 }
 
 /** Une ligne de la fiche ; le lieu porte un (i) qui dit d'où il vient, et sa note se lit dans la définition — un `dl` ne porte que des termes et des définitions. */
-function FieldRow({ field, note }: { readonly field: SessionField; readonly note: InfoHint | undefined }) {
+function FieldRow({ field, revealed, note }: { readonly field: SessionField; readonly revealed: boolean; readonly note: InfoHint | undefined }) {
   const state = useInfoHint();
   return (
-    <div data-session-field={field.key} style={{ display: 'contents' }}>
+    <div data-session-field={field.key} data-more-revealed={revealed ? '' : undefined} style={{ display: 'contents' }}>
       <dt className="flex items-center gap-0.5" style={{ color: SECTION_INK_2 }}>
         {field.label}
         {note === undefined ? null : <InfoHintButton hint={note} state={state} />}

@@ -32,8 +32,13 @@ const topLevelBlocks = (css: string): readonly Block[] => {
   return found;
 };
 
+const PLAYS_UNLESS_REDUCED = /^@media\s*\(\s*prefers-reduced-motion:\s*no-preference\s*\)$/;
+
+const withMotionBlocks = (found: readonly Block[]): readonly Block[] =>
+  found.flatMap((block) => (PLAYS_UNLESS_REDUCED.test(block.prelude) ? [block, ...withMotionBlocks(topLevelBlocks(block.body))] : [block]));
+
 let cached: readonly Block[] | null = null;
-const blocks = (): readonly Block[] => (cached ??= sheets().flatMap(topLevelBlocks));
+const blocks = (): readonly Block[] => (cached ??= sheets().flatMap((css) => withMotionBlocks(topLevelBlocks(css))));
 
 const pressingUtilities = (): ReadonlySet<string> => {
   const utilities = new Map(
