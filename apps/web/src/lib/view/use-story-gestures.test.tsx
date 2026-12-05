@@ -103,6 +103,7 @@ describe('useStoryGestures — le double tap central', () => {
     installHapticsDriver({ cue: (name) => { played.push(name); return true; }, pattern: () => true });
     try {
       const { stage, journal } = await mount();
+      stage.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 700 });
       const tap = async () => {
         await act(async () => stage.dispatchEvent(pointer('pointerdown', 200, 300)));
         await act(async () => stage.dispatchEvent(pointer('pointerup', 200, 300)));
