@@ -97,6 +97,8 @@ const en = {
   'linkFamilies.affiliate.empty.title': 'No referral links',
   'linkFamilies.affiliate.empty.subtitle': 'Create a link to invite your friends to Meeshy',
   'linkFamilies.affiliate.referrals.empty': 'Nobody has signed up with your links yet.',
+  'linkFamilies.affiliate.referrals.all': 'See all',
+  'linkFamilies.affiliate.referrals.less': 'See less',
   'linkFamilies.affiliate.referral.completed': 'Signed up',
   'linkFamilies.affiliate.referral.pending': 'Pending',
   'linkFamilies.affiliate.referral.expired': 'Expired',

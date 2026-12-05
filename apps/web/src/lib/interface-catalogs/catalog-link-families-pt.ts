@@ -97,6 +97,8 @@ const pt = {
   'linkFamilies.affiliate.empty.title': 'Nenhum link de indicação',
   'linkFamilies.affiliate.empty.subtitle': 'Crie um link para convidar seus amigos para o Meeshy',
   'linkFamilies.affiliate.referrals.empty': 'Ninguém se cadastrou com seus links ainda.',
+  'linkFamilies.affiliate.referrals.all': 'Ver tudo',
+  'linkFamilies.affiliate.referrals.less': 'Ver menos',
   'linkFamilies.affiliate.referral.completed': 'Cadastrado',
   'linkFamilies.affiliate.referral.pending': 'Pendente',
   'linkFamilies.affiliate.referral.expired': 'Expirado',

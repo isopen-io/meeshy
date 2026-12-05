@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { AffiliateToken } from '@/lib/api/affiliate-tokens';
 import type { ShareLinkStats } from '@/lib/api/link-stats';
-import type { MyShareLink, ShareLinkPolicy } from '@/lib/api/links';
+import type { ShareLinkPolicy } from '@/lib/api/links';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import { loadLinkFamiliesCatalog, translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
@@ -213,22 +213,6 @@ const POLICY: ShareLinkPolicy = {
   allowedLanguages: [],
 };
 
-const link = (): MyShareLink => ({
-  id: 'l1',
-  linkId: 'mshy_l1',
-  identifier: null,
-  name: 'Nova Club',
-  isActive: true,
-  currentUses: 0,
-  maxUses: null,
-  expiresAt: null,
-  createdAt: '2026-09-02T09:00:00.000Z',
-  conversationTitle: 'Équipe',
-  conversationId: null,
-  inactiveReason: null,
-  description: null,
-  policy: POLICY,
-});
 
 const noArrival: ShareLinkStats = { visits: 0, arrivals: 0, anonymousArrivals: 0, arrivalsByLanguage: [], arrivalsByCountry: [], recentArrivals: [] };
 

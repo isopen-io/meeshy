@@ -105,6 +105,8 @@ const fr = {
   'linkFamilies.affiliate.empty.title': 'Aucun lien de parrainage',
   'linkFamilies.affiliate.empty.subtitle': 'Créez un lien pour inviter vos amis sur Meeshy',
   'linkFamilies.affiliate.referrals.empty': 'Personne ne s’est encore inscrit avec vos liens.',
+  'linkFamilies.affiliate.referrals.all': 'Tout voir',
+  'linkFamilies.affiliate.referrals.less': 'Voir moins',
   'linkFamilies.affiliate.referral.completed': 'Inscrit',
   'linkFamilies.affiliate.referral.pending': 'En attente',
   'linkFamilies.affiliate.referral.expired': 'Expiré',

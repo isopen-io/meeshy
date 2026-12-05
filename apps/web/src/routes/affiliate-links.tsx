@@ -7,6 +7,7 @@ import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { AFFILIATE_TOKENS_PAGE_SIZE, affiliateLinkUrl, affiliateStatsQueryOptions, affiliateTokensQueryOptions, type AffiliateToken, type Referral } from '@/lib/api/affiliate-tokens';
 import { apiDeps } from '@/lib/api/deps';
 import { performDeleteAffiliateToken, type AffiliateActionDeps } from '@/lib/api/link-family-actions';
@@ -18,11 +19,12 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { useOnline } from '@/lib/net/online';
+import { success, warning } from '@/lib/view/haptics';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { AffiliateInviteSheet } from '@/routes/affiliate-invite-sheet';
-import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySection, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
+import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
 
 /**
@@ -116,7 +118,10 @@ export function AffiliateTokenRow({
   );
 }
 
+const REFERRALS_SHOWN = 5;
+
 export function ReferralList({ language, referrals }: { readonly language: InterfaceLanguage; readonly referrals: readonly Referral[] }) {
+  const [expanded, setExpanded] = useState(false);
   if (referrals.length === 0) {
     return (
       <p
@@ -132,42 +137,56 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
     );
   }
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  const shown = expanded ? referrals : referrals.slice(0, REFERRALS_SHOWN);
   return (
-    <ul data-referrals className="grid divide-y overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-      {referrals.map((referral) => (
-        <li
-          key={referral.id}
-          data-referral={referral.status}
-          className="flex items-center gap-3 px-3.5 py-2.5"
-          style={{
-            minHeight: 56,
-            borderColor: 'color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)',
-          }}
-        >
-          <span
-            aria-hidden="true"
+    <div className="grid gap-1">
+      <ul data-referrals className="grid divide-y overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+        {shown.map((referral) => (
+          <li
+            key={referral.id}
+            data-referral={referral.status}
+            className="flex items-center gap-3 px-3.5 py-2.5"
             style={{
-              color: referral.status === 'completed' ? AFFILIATE_TINT : 'var(--color-ios-ink-3)',
+              minHeight: 56,
+              borderColor: 'color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)',
             }}
           >
-            <LinksGlyph name={referral.status === 'completed' ? 'userCheck' : 'hourglass'} size={18} />
-          </span>
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="truncate text-body font-medium" style={{ color: 'var(--color-ios-ink)' }}>
-              {referral.name}
+            <span
+              aria-hidden="true"
+              style={{
+                color: referral.status === 'completed' ? AFFILIATE_TINT : 'var(--color-ios-ink-3)',
+              }}
+            >
+              <LinksGlyph name={referral.status === 'completed' ? 'userCheck' : 'hourglass'} size={18} />
             </span>
-            {referral.createdAt === null ? null : (
-              <span className="text-chip" style={{ color: 'var(--color-ios-ink-2)' }}>
-                {date.format(new Date(referral.createdAt))}
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="truncate text-body font-medium" style={{ color: 'var(--color-ios-ink)' }}>
+                {referral.name}
               </span>
-            )}
-          </span>
-          <span className="shrink-0 text-chip font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
-            {translateLinkFamilies(language, REFERRAL_STATUS[referral.status])}
-          </span>
-        </li>
-      ))}
-    </ul>
+              {referral.createdAt === null ? null : (
+                <span className="text-chip" style={{ color: 'var(--color-ios-ink-2)' }}>
+                  {date.format(new Date(referral.createdAt))}
+                </span>
+              )}
+            </span>
+            <span className="shrink-0 text-chip font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
+              {translateLinkFamilies(language, REFERRAL_STATUS[referral.status])}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {referrals.length > REFERRALS_SHOWN ? (
+        <span data-referrals-more className="justify-self-end">
+          <MeeshyButton
+            kind="text"
+            size={36}
+            tint={AFFILIATE_TINT}
+            title={translateLinkFamilies(language, expanded ? 'linkFamilies.affiliate.referrals.less' : 'linkFamilies.affiliate.referrals.all')}
+            onPress={() => setExpanded((current) => !current)}
+          />
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -214,8 +233,13 @@ export default function AffiliateLinksScreen() {
     (token: AffiliateToken) => {
       setConfirming(null);
       void performDeleteAffiliateToken({ token, deps }).then((outcome) => {
-        if (outcome === 'done') announce(translateLinkFamilies(language, 'linkFamilies.announce.deleted'));
-        else announce(outcome === 'offline' ? translate(language, 'links.announce.offline') : translateLinkFamilies(language, 'linkFamilies.announce.deleteFailed'), 'error');
+        if (outcome === 'done') {
+          success();
+          announce(translateLinkFamilies(language, 'linkFamilies.announce.deleted'));
+          return;
+        }
+        warning();
+        announce(outcome === 'offline' ? translate(language, 'links.announce.offline') : translateLinkFamilies(language, 'linkFamilies.announce.deleteFailed'), 'error');
       });
     },
     [announce, deps, language],
@@ -310,13 +334,11 @@ export default function AffiliateLinksScreen() {
               ]}
             />
           )}
-          <ul data-affiliate-links aria-label={translate(language, 'root.menu.links')} className="grid gap-2">
-            {body}
-          </ul>
           {served === null ? null : (
-            <FamilySection id="affiliate-referrals-title" title={translateLinkFamilies(language, 'linkFamilies.affiliate.section.referrals')}>
+            <section aria-label={translateLinkFamilies(language, 'linkFamilies.affiliate.section.referrals')} className="grid gap-2">
+              <MeeshySectionHeader title={translateLinkFamilies(language, 'linkFamilies.affiliate.section.referrals')} count={served.referrals.length} level={2} />
               <ReferralList language={language} referrals={served.referrals} />
-            </FamilySection>
+            </section>
           )}
           <div data-affiliate-invite>
             <MeeshyButton
@@ -328,6 +350,14 @@ export default function AffiliateLinksScreen() {
               onPress={() => setInviting(true)}
             />
           </div>
+          <section aria-label={translate(language, 'root.menu.links')} className="grid gap-2">
+            <div data-affiliate-links-header="">
+              <MeeshySectionHeader title={translate(language, 'root.menu.links')} {...(tokens === null ? {} : { count: served?.totalTokens ?? tokens.length })} level={2} />
+            </div>
+            <ul data-affiliate-links aria-label={translate(language, 'root.menu.links')} className="grid gap-2">
+              {body}
+            </ul>
+          </section>
         </div>
       </div>
       {confirming === null ? null : (

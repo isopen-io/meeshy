@@ -97,6 +97,8 @@ const ar = {
   'linkFamilies.affiliate.empty.title': 'لا توجد روابط إحالة',
   'linkFamilies.affiliate.empty.subtitle': 'أنشئ رابطًا لدعوة أصدقائك إلى Meeshy',
   'linkFamilies.affiliate.referrals.empty': 'لم يسجّل أحد بعد عبر روابطك.',
+  'linkFamilies.affiliate.referrals.all': 'عرض الكل',
+  'linkFamilies.affiliate.referrals.less': 'عرض أقل',
   'linkFamilies.affiliate.referral.completed': 'مسجّل',
   'linkFamilies.affiliate.referral.pending': 'قيد الانتظار',
   'linkFamilies.affiliate.referral.expired': 'منتهي الصلاحية',
