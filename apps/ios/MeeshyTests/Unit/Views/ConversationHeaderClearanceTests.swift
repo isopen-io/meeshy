@@ -6,6 +6,7 @@ import XCTest
 /// (#7998 : elle grandit avec Dynamic Type), jamais sous une hauteur figée qui
 /// la laisserait chevaucher. Dépliée, la bande ne publie pas sa hauteur : le
 /// dégagement de l'en-tête déplié reste.
+@MainActor
 final class ConversationHeaderClearanceTests: XCTestCase {
 
     func test_top_collapsedHeader_unmeasured_keepsTheFloor() {

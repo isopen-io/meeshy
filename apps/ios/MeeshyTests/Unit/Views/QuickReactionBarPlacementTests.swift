@@ -5,6 +5,7 @@ import MeeshyUI
 /// #21691 — la barre de réaction rapide paraît PRÈS de la bulle qui l'ouvre :
 /// au début de la bulle pour un message reçu, à sa fin pour un message envoyé,
 /// bornée à l'écran par la marge `lg`, et son rebond part de ce côté-là.
+@MainActor
 final class QuickReactionBarPlacementTests: XCTestCase {
 
     func test_horizontal_receivedMessage_sitsAtTheBubbleStart() {

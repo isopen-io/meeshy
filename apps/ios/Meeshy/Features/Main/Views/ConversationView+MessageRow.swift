@@ -224,8 +224,7 @@ extension ConversationView {
         if count == 0 {
             return String(localized: "conversation.view.search.no_results", defaultValue: "Aucun résultat", bundle: .main)
         }
-        let fmt = String(localized: "conversation.view.search.results_count", defaultValue: "%lld résultat(s)", bundle: .main)
-        return String(format: fmt, count)
+        return String.localizedStringWithFormat(String(localized: "conversation.view.search.results_count", bundle: .main), count)
     }
 
     // MARK: - Search Actions

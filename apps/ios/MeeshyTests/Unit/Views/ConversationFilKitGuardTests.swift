@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// #21691 — le fil de conversation porte le verre et le mouvement du KIT : aucun
@@ -7,6 +8,7 @@ import XCTest
 /// courbe (`.spring(`, `.easeInOut`, `.easeOut(`) — ils passent par
 /// `meeshyGlass` / `MeeshyGlassButton` et par les jetons de `MeeshyMotion`, qui
 /// respectent « Réduire les animations » par les mêmes API.
+@MainActor
 final class ConversationFilKitGuardTests: XCTestCase {
 
     private static let views = "Meeshy/Features/Main/Views/"
@@ -148,5 +150,38 @@ final class ConversationFilKitGuardTests: XCTestCase {
                       "le retour au repos lit les deux interrupteurs de mouvement réduit")
         let rows = try source(Self.views + "MessageListViewController+Rows.swift")
         XCTAssertTrue(rows.contains("accentHex: self.accentColor"), "la rangée passe l'accent du fil au conteneur")
+    }
+
+    func test_reactionAddChip_isA28ptKitGlassDisc_onA40ptTarget() throws {
+        XCTAssertEqual(BubbleReactionsOverlay.chipDiameter, 28)
+        XCTAssertEqual(BubbleReactionsOverlay.hitDiameter, 40, "la cible ne s'élargit pas : elle chevauche déjà la dernière pastille")
+        let overlay = try source(Self.views + "Bubble/BubbleReactionsOverlay.swift")
+        XCTAssertTrue(overlay.contains(".frame(width: Self.chipDiameter, height: Self.chipDiameter)"),
+                      "le disque est dimensionné par la constante que la loi de pose lit")
+        XCTAssertTrue(overlay.contains(".meeshyGlass(in: Circle(), tint: accent"), "le disque est du verre du kit teinté à l'accent")
+        XCTAssertFalse(overlay.contains(".spring("), "la comète atterrit par la recette celebrate")
+        XCTAssertFalse(overlay.contains(".easeOut("), "le tremblement s'amortit par un jeton")
+    }
+
+    /// Le nom accessible d'une pastille de réaction vient du catalogue, au
+    /// pluriel de la langue courante — plus de « reaction(s), vous avez reagi »
+    /// écrit en dur, sans accents ni traduction.
+    func test_reactionPillLabel_comesFromTheCatalog() throws {
+        let overlay = try source(Self.views + "Bubble/BubbleReactionsOverlay.swift")
+        XCTAssertTrue(overlay.contains("\"bubble.reactions.pill.count\""))
+        XCTAssertTrue(overlay.contains("\"bubble.reactions.pill.includes_me\""))
+        XCTAssertFalse(overlay.contains("vous avez reagi"))
+        let row = try source(Self.views + "ConversationView+MessageRow.swift")
+        XCTAssertTrue(row.contains("String.localizedStringWithFormat(String(localized: \"conversation.view.search.results_count\""),
+                      "le compte de résultats suit le pluriel du catalogue, plus « 1 résultat(s) »")
+    }
+
+    func test_reactionPillLabel_namesTheEmojiAndTheCount() {
+        let label = BubbleReactionsOverlay.pillAccessibilityLabel(ReactionSummary(emoji: "👍", count: 3, includesMe: false))
+        XCTAssertTrue(label.hasPrefix("👍 "))
+        XCTAssertTrue(label.contains("3"))
+        let mine = BubbleReactionsOverlay.pillAccessibilityLabel(ReactionSummary(emoji: "👍", count: 3, includesMe: true))
+        XCTAssertTrue(mine.hasPrefix(label), "réagir soi-même s'ajoute au nom, sans le remplacer")
+        XCTAssertGreaterThan(mine.count, label.count)
     }
 }
