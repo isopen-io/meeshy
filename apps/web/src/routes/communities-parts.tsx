@@ -8,6 +8,7 @@ import { COMMUNITIES_GLYPHS, type CommunitiesGlyphName } from '@/components/glyp
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoNoted } from '@/components/info-hint';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { IosSwitch } from '@/components/ios-switch';
 import type { CommunityConversation, CommunityDraft, CommunitySummary } from '@/lib/api/communities';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -94,15 +95,10 @@ export function BackLink({
       aria-label={label}
       data-community-back
       className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ color: overMedia ? 'var(--color-on-media)' : BRAND, outlineColor: BRAND }}
+      style={overMedia ? { outlineColor: BRAND } : { color: BRAND, outlineColor: BRAND }}
     >
       {overMedia ? (
-        <span
-          className="grid place-items-center rounded-chip"
-          style={{ width: 'var(--size-header-circle)', height: 'var(--size-header-circle)', backgroundColor: 'var(--color-scrim)' }}
-        >
-          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
-        </span>
+        <MeeshyGlassButtonFace glyph={<Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />} size={44} tone="deep" />
       ) : (
         <ChromeActionDisc>
           <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
