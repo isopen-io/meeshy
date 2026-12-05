@@ -90,7 +90,7 @@ const bloque = (blocage: Blocage, qui: string, cible: string) => {
   return paire !== undefined && paire[0] === qui && paire[1] === cible;
 };
 
-async function monter(blocage: Blocage): Promise<FastifyInstance> {
+async function monter(blocage: Blocage, rienARetirer = false): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   const acl = { authorId: AUTEUR_POST, visibility: 'PUBLIC', visibilityUserIds: [] };
   const prisma = {
@@ -111,6 +111,18 @@ async function monter(blocage: Blocage): Promise<FastifyInstance> {
     },
     friendRequest: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     userRelation: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
+    /**
+     * LA RÉACTION PROPRE DU LECTEUR — ce que « retirer SON like » veut dire
+     * (#21495), et la colonne que le régime `interact-undo` d'
+     * `admitCommentThread` INTERROGE (`hasOwnReaction`).
+     *
+     * Elle suit `rienARetirer`, parce que « retirer un like JAMAIS POSÉ » EST
+     * « ce lecteur n'a pas de ligne de réaction ». Un double qui en rend une
+     * dans tous les cas décrit un monde où la porte doit admettre : les cinq
+     * témoins de refus répondaient alors 200, non parce que la garde avait
+     * disparu mais parce que le harnais ne modélisait pas ce qu'elle lit.
+     */
+    commentReaction: { findFirst: jest.fn(async () => (rienARetirer ? null : { id: 'reaction-du-lecteur' })) },
   } as any;
   app.decorate('prisma', prisma);
   /**
@@ -235,7 +247,7 @@ describe('#20216 — traduire ou liker le commentaire d’un auteur séparé ré
     'retirer un like JAMAIS POSÉ : %s ⇒ 404, aucun agrégat servi',
     async (blocage) => {
       mockUnlikeComment.mockResolvedValue({ likeCount: 7, reactionSummary: { '❤️': 5, '😂': 2 }, authorId: COMMENTATEUR, removedEmoji: null });
-      app = await monter(blocage);
+      app = await monter(blocage, true);
       const res = await retirerSonLike(app);
       expect(res.statusCode).toBe(404);
       expect(res.json()).toMatchObject({ success: false, code: 'COMMENT_NOT_FOUND' });
@@ -245,7 +257,7 @@ describe('#20216 — traduire ou liker le commentaire d’un auteur séparé ré
 
   it('sans blocage, retirer un like jamais posé reste un succès idempotent', async () => {
     mockUnlikeComment.mockResolvedValue({ likeCount: 7, reactionSummary: { '❤️': 5 }, authorId: COMMENTATEUR, removedEmoji: null });
-    app = await monter('aucun');
+    app = await monter('aucun', true);
     const res = await retirerSonLike(app);
     expect(res.statusCode).toBe(200);
   });

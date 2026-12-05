@@ -168,3 +168,36 @@ describe('buildCursorPaginationMeta', () => {
     });
   });
 });
+
+/**
+ * #21564 — LES DEUX ROUTES DE `/me` QUI DÉCODAIENT LEUR BORNE À LA MAIN.
+ *
+ * `GET /me/kernel/items` et `GET /me/media-library` portaient
+ * `Math.min(Math.max(Number(q.limit) || D, 1), M)` : sûr, et hors du SSOT, donc
+ * refusé par `routes/__tests__/pagination-parse-sweep.test.ts` dont
+ * l'inventaire est VIDE par construction.
+ *
+ * **Ce que ce témoin atteste, et ce qu'il n'atteste pas** : il atteste la LOI
+ * sous les paramètres de chaque route — y compris le seul bord que le passage
+ * au SSOT déplace, `?limit=0`, qui rendait la page PLEINE (`0 || 50`) et rend
+ * désormais 1, exactement la confusion que le doc-comment de
+ * `validatePagination` dit avoir corrigée. Le cliquet, lui, atteste la
+ * DÉLÉGATION — que les routes appellent bien cette loi. **Aucun des deux ne
+ * subsume l'autre**, et aucun ne remplace un harnais de route, que ces deux
+ * adresses n'ont pas encore.
+ */
+describe('#21564 — les bornes des deux routes de /me, sous le SSOT', () => {
+  const COFFRE = { defaultLimit: 50, maxLimit: 100 };
+  const BIBLIOTHEQUE = { defaultLimit: 30, maxLimit: 60 };
+
+  it.each([
+    ['coffre', COFFRE, 50, 100],
+    ['bibliothèque', BIBLIOTHEQUE, 30, 60],
+  ])('%s : absent ⇒ défaut, 0 ⇒ 1, au-delà du plafond ⇒ plafond', (_nom, options, defaut, plafond) => {
+    expect(validatePagination(undefined, undefined, options).limit).toBe(defaut);
+    expect(validatePagination(undefined, '0', options).limit).toBe(1);
+    expect(validatePagination(undefined, '-5', options).limit).toBe(1);
+    expect(validatePagination(undefined, '999', options).limit).toBe(plafond);
+    expect(validatePagination(undefined, 'abc', options).limit).toBe(defaut);
+  });
+});

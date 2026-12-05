@@ -16,9 +16,8 @@
  *   l'ORIGINAL (la résolution vérifie les deux), qu'aucun des deux n'ait fermé
  *   ses commentaires ;
  * - un blocage, dans un sens ou l'autre, entre l'auteur du commentaire et
- *   l'auteur du post — de l'original comme de la republication traversée — et,
- *   pour une RÉPONSE, l'auteur du commentaire PARENT (#21497) — refuse le
- *   commentaire PARTOUT, comme un post ou un parent introuvable, pour ne rien
+ *   l'auteur du post — de l'original comme de la republication traversée —
+ *   refuse le commentaire PARTOUT, comme un post introuvable, pour ne rien
  *   révéler du blocage ;
  * - tout ce qu'un commentaire rangé sous une republication fait partir vers des
  *   tiers — notifications, mentions, diffusions — a pour audience
@@ -37,13 +36,6 @@ export type CommentHome = { readonly id: string; readonly authorId: string; read
 
 export type CommentHomeAdmission =
   | { readonly home: CommentHome; readonly refusal?: undefined }
-  /**
-   * `PARENT_NOT_FOUND` depuis #21497, et c'est la FORME du refus qui compte : un
-   * parent dont un blocage sépare le répondeur doit répondre comme un parent
-   * INEXISTANT, sinon le refus distingue deux mondes et devient un oracle
-   * d'existence (la forme d'#21496). `NOT_FOUND` rend « post introuvable », ce
-   * qu'un `parentId` inexistant ne rend pas.
-   */
   | { readonly refusal: 'COMMENTS_DISABLED' | 'NOT_FOUND' | 'PARENT_NOT_FOUND'; readonly home?: undefined };
 
 /** LA règle : sous la republication traversée, sauf une réponse dont le parent vit sur l'original. */
@@ -56,30 +48,30 @@ export function commentHomeOf(target: PostRedirectRecord, parentPostId?: string 
 /** Le fil qu'un lecteur ouvre depuis ce post : celui de la republication simple traversée, sinon le sien. */
 export const commentThreadOf = (target: PostRedirectRecord): string => target.redirectedFrom?.id ?? target.id;
 
+type ParentComment = { readonly postId: string; readonly authorId: string };
+
 /**
- * Le commentaire PARENT d'une réponse : où il vit, et de QUI il est.
+ * Le commentaire PARENT d'une réponse — son post (qui décide où la réponse se
+ * range) et son AUTEUR (qui décide si la réponse est admise, #21497).
  *
- * `authorId` est lu depuis #21497. `admitCommentHome` ne gardait que les auteurs
- * du POST, donc répondre SOUS le commentaire d'un auteur qui vous a bloqué
- * restait permis : la ligne s'écrivait, le `replyCount` du parent montait, et la
- * réponse s'affichait sous un commentaire que la liste TAIT au répondeur depuis
- * #20205.
+ * Les deux colonnes viennent de la MÊME lecture : la garde est donc gratuite
+ * sur un chemin qui lisait déjà cette ligne (§ « avant de conclure qu'une garde
+ * coûterait une requête, regarder ce que le site lit déjà »).
  *
- * > #20721 a fermé les portes qui NOMMENT un commentaire — réagir, liker,
- * > traduire, lister ses réponses. Celle-ci le DÉSIGNE sans le nommer : son
- * > argument est un `parentId`, et elle n'appelle aucun des verdicts dont on
- * > avait énuméré les appelants. La question qui l'attrape est « quels sont tous
- * > les gestes dont ce commentaire est l'ARGUMENT ? ».
+ * `null` dit « cette ligne ne répond pas » — absente, supprimée, ou lecture qui
+ * a levé. Les trois se servent comme un parent ABSENT : sur un chemin d'AJOUT,
+ * c'est l'arbitrage fail-CLOSED, une écriture refusée se rejouant.
  */
-async function parentComment(
-  prisma: PrismaClient,
-  commentId: string,
-): Promise<{ readonly postId: string; readonly authorId: string } | null> {
-  const parent = await prisma.postComment.findFirst({
-    where: { id: commentId, deletedAt: NOT_DELETED },
-    select: { postId: true, authorId: true },
-  });
-  return parent ?? null;
+async function parentOf(prisma: PrismaClient, commentId: string): Promise<ParentComment | null> {
+  try {
+    const parent = await prisma.postComment.findFirst({
+      where: { id: commentId, deletedAt: NOT_DELETED },
+      select: { postId: true, authorId: true },
+    });
+    return parent ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -94,17 +86,23 @@ export async function admitCommentHome(
   const through = target.redirectedFrom;
   if (await isBlockedWithAny(prisma, request.commenterId, [target.authorId, through?.authorId])) return { refusal: 'NOT_FOUND' };
   if (target.commentsDisabled || through?.commentsDisabled) return { refusal: 'COMMENTS_DISABLED' };
-  // Le parent est lu dès qu'il est NOMMÉ, et non plus seulement sous une
-  // republication (#21497) : c'est de LUI qu'on doit connaître l'auteur, et
-  // l'ancienne forme ne le lisait pas du tout sur un post ordinaire. Un parent
-  // absent n'est pas refusé ici — `PostCommentService` lève déjà
-  // `PARENT_NOT_FOUND`, et le dire deux fois ferait diverger les deux verdicts.
-  const parent = request.parentId ? await parentComment(prisma, request.parentId) : null;
-  if (parent && await isBlockedWithAny(prisma, request.commenterId, [parent.authorId])) {
-    return { refusal: 'PARENT_NOT_FOUND' };
-  }
-  if (!through) return { home: commentHomeOf(target) };
-  return { home: commentHomeOf(target, parent?.postId ?? null) };
+  if (!request.parentId) return { home: commentHomeOf(target) };
+
+  /**
+   * RÉPONDRE EST UN AJOUT **SUR UN COMMENTAIRE** (#21497) — donc l'auteur du
+   * PARENT entre dans la porte, dans les deux sens du blocage. Sans cette
+   * lecture, la liste taisait le commentaire d'un auteur séparé (#20205) et la
+   * réponse s'y attachait quand même : ligne écrite, `replyCount` incrémenté,
+   * réponse affichée sous un commentaire que son auteur ne peut pas voir.
+   *
+   * Le refus prend la forme d'un parent ABSENT, indiscernable d'un `parentId`
+   * inexistant : échanger une fuite de contenu contre un oracle d'existence
+   * (#21496) ne serait pas une réparation.
+   */
+  const parent = await parentOf(prisma, request.parentId);
+  if (!parent) return { refusal: 'PARENT_NOT_FOUND' };
+  if (await isBlockedWithAny(prisma, request.commenterId, [parent.authorId])) return { refusal: 'PARENT_NOT_FOUND' };
+  return { home: commentHomeOf(target, through ? parent.postId : undefined) };
 }
 
 /** Un destinataire d'un commentaire peut-il lire son fil ? `null` : le verdict du post rangé suffit. */

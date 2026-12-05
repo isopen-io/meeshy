@@ -126,15 +126,25 @@ describe('#21497 — la porte d’un commentaire lit l’auteur de son PARENT', 
   });
 
   /**
-   * Un parent ABSENT n'est pas refusé ICI : `PostCommentService` lève déjà
-   * `PARENT_NOT_FOUND`, et le dire deux fois ferait diverger les deux verdicts.
-   * Le témoin gèle cette frontière — sans quoi un lot « d'uniformisation »
-   * dédoublerait la règle.
+   * UN PARENT ABSENT EST REFUSÉ ICI, SOUS LE MÊME VERDICT QU'UN PARENT BLOQUÉ.
+   *
+   * Ce témoin a d'abord été écrit à l'envers — « la loi laisse un parent absent
+   * au verdict du service, sans le refuser elle-même », au motif que le dire
+   * deux fois ferait diverger les deux verdicts. `dev` a tranché l'inverse dans
+   * le même cycle, et sa version est la bonne : refuser ICI rend les DEUX
+   * mondes indiscernables (`PARENT_NOT_FOUND` dans les deux cas), là où
+   * déléguer laissait la loi rendre `undefined` — donc ADMETTRE — pour un
+   * parent qui n'existe pas. C'est un oracle d'existence de moins, et la
+   * frontière que l'ancienne rédaction voulait geler était la mauvaise.
+   *
+   * Conservé en l'état par #18654 : la correction de `dev` se garde, le lot s'y
+   * adapte.
    */
-  it('laisse un parent ABSENT au verdict du service, sans le refuser lui-même', async () => {
-    const { prisma } = fauxPrisma('aucun', null);
-    const admission = await admitCommentHome(prisma, CIBLE, { commenterId: CAROL, parentId: PARENT_ID });
-    expect(admission.refusal).toBeUndefined();
+  it('refuse un parent ABSENT comme un parent BLOQUÉ — aucun oracle d\'existence', async () => {
+    const absent = await admitCommentHome(fauxPrisma('aucun', null).prisma, CIBLE, { commenterId: CAROL, parentId: PARENT_ID });
+    const bloque = await admitCommentHome(fauxPrisma('le-parent-a-bloque').prisma, CIBLE, { commenterId: CAROL, parentId: PARENT_ID });
+    expect(absent).toEqual({ refusal: 'PARENT_NOT_FOUND' });
+    expect(absent).toEqual(bloque);
   });
 
   /**

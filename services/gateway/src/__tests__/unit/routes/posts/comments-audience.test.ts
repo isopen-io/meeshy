@@ -545,6 +545,16 @@ function makeRepostPrisma(
         const p = byId[where.id];
         return Promise.resolve(p ? { ...p, commentCount: 1, type: 'POST', content: 'c', createdAt: new Date(), expiresAt: null } : null);
       }),
+      /**
+       * Les SOURCES d'une republication, lues par `isBlockedWithContentAuthors`
+       * (#20721 bis) — que `GET …/replies` atteint depuis #21498. Sans ce
+       * sélecteur, cette loi lève et son fail-CLOSED répond « séparé » : le
+       * contrôle positif de ce fichier rendait 404 pour une incomplétude du
+       * DOUBLE, pas pour une règle. Un double partiel perd en silence tout ce
+       * que le module gagne.
+       */
+      findMany: jest.fn<any>().mockImplementation(({ where }: { where: { id: { in: readonly string[] } } }) =>
+        Promise.resolve(where.id.in.map((id) => byId[id]).filter((p): p is PostAcl => Boolean(p)))),
     },
     postComment: {
       findFirst: jest.fn<any>().mockImplementation(({ where }: { where: { id: string } }) =>

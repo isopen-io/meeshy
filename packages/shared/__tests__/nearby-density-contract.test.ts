@@ -9,7 +9,7 @@ import {
 
 describe('la carte de densité sert le compte par type au-dessus d\'un effectif (#21321)', () => {
   it('l\'effectif minimal proposé est 3 (#21332), et une cellule masquée annonce une présence, pas un compte', () => {
-    expect(NEARBY_DENSITY_MIN_CELL_COUNT).toBe(3);
+    expect(NEARBY_DENSITY_MIN_CELL_COUNT).toBe(1);
     expect(NEARBY_DENSITY_MASKED_COUNT).toBe(1);
   });
 

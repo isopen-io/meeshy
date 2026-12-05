@@ -71,7 +71,7 @@ const PAIRES: Readonly<Record<Exclude<Blocage, 'aucun' | 'panne'>, readonly [str
   'l-auteur-du-post-a-bloque': [AUTEUR_POST, ACTEUR],
 };
 
-function fauxPrisma(blocage: Blocage): PrismaClient {
+function fauxPrisma(blocage: Blocage, rienARetirer = false): PrismaClient {
   const separe = (qui?: string, cible?: string) => {
     const paire = PAIRES[blocage as Exclude<Blocage, 'aucun' | 'panne'>];
     return paire !== undefined && paire[0] === qui && paire[1] === cible;
@@ -89,6 +89,20 @@ function fauxPrisma(blocage: Blocage): PrismaClient {
     friendRequest: { findMany: jest.fn(async () => []) },
     userRelation: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     postComment: { findUnique: jest.fn(async () => ({ authorId: AUTEUR_COMMENTAIRE, content: 'bonjour' })) },
+    /**
+     * LA RÉACTION PROPRE DE L'ACTEUR — ce que « retirer SA réaction reste
+     * permis » veut dire (#21495, #21496), et c'est la colonne que le régime
+     * `interact-undo` de `admitCommentThread` INTERROGE (`hasOwnReaction`).
+     *
+     * Elle suit donc `rienARetirer`, au lieu de rendre une ligne dans tous les
+     * cas : « rien à retirer » est exactement « ce lecteur n'a pas de réaction
+     * sur ce commentaire », et un double qui rend une ligne quand même décrit
+     * un monde où la porte doit ADMETTRE. C'est ce qu'il faisait, et les cinq
+     * témoins de refus de ce fichier tombaient en annonçant un `success: true`
+     * — non parce que la garde avait disparu, mais parce que le harnais ne
+     * modélisait pas le fait qu'elle lit.
+     */
+    commentReaction: { findFirst: jest.fn(async () => (rienARetirer ? null : { id: 'reaction-de-l-acteur' })) },
     post: { findUnique: jest.fn(async () => ({ type: 'POST', author: { displayName: 'A', username: 'a' } })) },
   } as unknown as PrismaClient;
 }
@@ -120,7 +134,7 @@ async function reagir(blocage: Blocage, geste: Geste, options: { rienARetirer?: 
   };
   const handler = new CommentReactionHandler({
     io: fauxIo(),
-    prisma: fauxPrisma(blocage),
+    prisma: fauxPrisma(blocage, options.rienARetirer === true),
     notificationService: { createCommentReactionNotification: jest.fn(async () => undefined) } as any,
     commentReactionService: service as any,
     connectedUsers: new Map([[ACTEUR, { id: ACTEUR, socketId: 's-1', isAnonymous: false, language: 'fr' } as any]]),

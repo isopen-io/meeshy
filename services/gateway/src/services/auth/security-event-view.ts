@@ -16,27 +16,24 @@
  * les producteurs du code et tombe sur un type non classé.
  *
  * L'administration (BIGBOSS, ADMIN, lectures journalisées) voit en plus la trace
- * d'une tentative NON PROUVÉE (`unproven`) — c'est l'enquête de sécurité — et
- * celle d'un type `system` (sans conséquence : aucun producteur `system` n'écrit
- * de trace, mais `forAdministration` la servirait, et cette énumération
- * l'omettait là où l'omission vaut autorisation) ; jamais celle d'un AUTRE
- * compte identifié (`third_party`) ni d'un type non classé. Les lignes stockées
- * ne sont pas réécrites : le masque se pose à la lecture.
+ * d'une tentative NON PROUVÉE (`unproven`) — c'est l'enquête de sécurité —, et
+ * jamais celle d'un AUTRE compte identifié (`third_party`) ni d'un type non
+ * classé — sauf `system`, que `forAdministration` sert aussi (l'énumération
+ * l'omettait là où l'omission vaut autorisation ; sans conséquence, aucun
+ * producteur `system` n'écrivant de trace). Les lignes stockées ne sont pas
+ * réécrites : le masque se pose à la lecture.
  *
- * **ET IL Y A UN QUATRIÈME LECTEUR QUI NE LE POSE PAS** (#21621). Cette phrase
- * disait « ici et nulle part ailleurs », et c'est MESURÉ FAUX : quatre sites
- * lisent `SecurityEvent`, trois passent par `forAdministration` /
- * `forAccountHolder` (`routes/admin/user-sessions.ts:505`,
- * `routes/me/security-events.ts:75`, `routes/me/export-security.ts:158`) et le
- * quatrième — `routes/me/kernel.ts:256`, le journal du coffre — sert ses lignes
- * SANS masque, dont `ipAddress` (tronqué par `partialIp`), `geoLocation`
- * ENTIER et `userAgent`. Conséquence à connaître avant de reclasser quoi que ce
- * soit : **le classement des types `KERNEL_*` ci-dessous n'a aucun effet sur ce
- * journal-là.** Reclasser `KERNEL_UNLOCK_FAILED` en `third_party` pour protéger
- * la trace d'un tiers ne changerait RIEN à ce qu'il sert — fail-open par
- * construction. La décision produit qu'il porte (« le titulaire voit la trace
- * partielle de qui a tenté d'ouvrir son coffre », qui est le sens même d'un
- * journal d'effraction) est défendable et n'est écrite nulle part : #21621.
+ * **ET UN QUATRIÈME LECTEUR NE LE POSE PAS** (#21621). Cette phrase disait
+ * « ici et nulle part ailleurs » : MESURÉ FAUX. Quatre sites lisent
+ * `SecurityEvent` ; trois passent par `forAdministration` / `forAccountHolder`
+ * (`routes/admin/user-sessions.ts:505`, `routes/me/security-events.ts:75`,
+ * `routes/me/export-security.ts:158`) et le quatrième — `routes/me/kernel.ts`,
+ * le journal du coffre — sert ses lignes SANS masque, dont `geoLocation`
+ * ENTIER. Conséquence à connaître avant de reclasser quoi que ce soit :
+ * **le classement des types `KERNEL_*` ci-dessous est inerte sur ce
+ * journal-là.** Reclasser `KERNEL_UNLOCK_FAILED` en `third_party` pour
+ * protéger la trace d'un tiers ne changerait RIEN à ce qu'il sert — fail-OPEN
+ * dans un registre fermé par défaut.
  */
 export type SecurityEventActor =
   /** Le titulaire, et lui seul, a pu accomplir l'acte. */
@@ -94,56 +91,58 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   PHONE_TRANSFERRED_OUT: 'third_party',
   // Revendication d'adresse e-mail (services/auth/email-claim.ts)
   EMAIL_RELEASED_BY_CLAIM: 'third_party',
-  // My Kernel (KernelVaultService) — #21619. Le discriminant n'est PAS « y
-  // avait-il une session de compte ? » : les SEPT producteurs vivent derrière
-  // `fastify.authenticate`, donc cette question ne sépare rien. C'est la paire
-  // `SESSION_TRUSTED` / `SESSION_TRUSTED_FAILED` ci-dessus qui donne la règle du
-  // registre : un acte MENÉ AU BOUT derrière un secret ⇒ `holder` ; une
-  // TENTATIVE ⇒ `unproven`, session ouverte ou non.
-  //
-  // TROIS de ces entrées sont INERTES aujourd'hui, et le dire est la moitié de
-  // leur valeur : `KERNEL_CREATED` (`KernelVaultService.ts:320`),
-  // `KERNEL_CODE_CHANGED` (`:625`) et `KERNEL_CATEGORY_CODE_CHANGED` (`:642`)
-  // passent `context: null`, donc les quatre colonnes de trace sont nulles et
-  // `forAccountHolder` n'a rien à démasquer. Le classement y est une
-  // DÉCLARATION SUR L'AVENIR — bénigne, l'acteur de ces trois chemins étant le
-  // titulaire authentifié —, mais ARMÉE : le jour où quelqu'un leur passe
-  // `kernelAttemptContextFrom(request)` (amélioration évidente, le journal du
-  // coffre affichant aujourd'hui des lignes vides pour deux d'entre elles,
-  // #21623), la trace partira au titulaire sans qu'aucune relecture soit
-  // demandée. C'est voulu : c'est bien la sienne.
+  /**
+   * Coffre My Kernel (`services/kernel/KernelVaultService.ts`, #21480, #21562).
+   *
+   * Le registre classe l'ACTEUR, jamais le SUJET : servir au titulaire
+   * l'adresse d'un essai raté lui livrerait celle d'un tiers. Les quatre
+   * gestes qui exigent une preuve — la création sous session, l'ouverture par
+   * la preuve OPAQUE, et les deux changements de code, qui exigent une session
+   * de coffre ouverte — portent le titulaire ; la pause et l'essai raté ne le
+   * portent pas.
+   *
+   * **MAIS « ILS PORTENT CELUI QUI A ESSAYÉ » EST MESURÉ FAUX** (#21622, trouvé
+   * par l'audit adversarial de ce classement). Un échec n'est pas compté par
+   * qui le COMMET mais par la requête qui RÈGLE l'essai :
+   * `settleExpiredAttempt` (`KernelVaultService.ts:464`) appelle
+   * `recordFailure` avec le `context` de SON appelant, `KernelAttemptLedger`
+   * ne porte AUCUNE colonne de contexte (`schema.prisma:7578`) et il n'existe
+   * aucun balayage de fond — donc le règlement vient de la requête SUIVANTE
+   * sur ce coffre, sur le chemin nominal celle du TITULAIRE. Un essai
+   * abandonné par un attaquant se compte sous l'IP de la victime, et le
+   * courriel d'alerte « on tente d'ouvrir votre coffre » lui nomme son propre
+   * appareil. Défaut PRÉ-EXISTANT, reproduit en témoin : #21622.
+   *
+   * `unproven` reste donc le bon côté, pour une raison PLUS forte que celle
+   * écrite ci-dessus : sur un abandon DÉCLARÉ la trace est bien celle de
+   * l'attaquant (`holder` fuirait), et sur un règlement par expiration elle
+   * est celle du titulaire mais n'en prouve rien.
+   *
+   * TROIS des quatre entrées `holder` sont par ailleurs INERTES aujourd'hui —
+   * `KERNEL_CREATED` (`:320`), `KERNEL_CODE_CHANGED` (`:625`) et
+   * `KERNEL_CATEGORY_CODE_CHANGED` (`:642`) passent `context: null`, donc il
+   * n'y a rien à démasquer. Le classement y est une déclaration sur l'avenir :
+   * bénigne (l'acteur de ces trois chemins est le titulaire authentifié) mais
+   * ARMÉE le jour où quelqu'un leur passe un contexte (#21623).
+   */
   KERNEL_CREATED: 'holder',
-  // La SEULE des sept à porter réellement une trace, et elle est écrite APRÈS
-  // la preuve OPAQUE (`:405` → `:413`), depuis la MÊME requête que `userId`.
   KERNEL_UNLOCKED: 'holder',
-  // Les deux changements de code exigent une session de COFFRE
-  // (`requireSession`), donc le code a déjà été prouvé.
   KERNEL_CODE_CHANGED: 'holder',
   KERNEL_CATEGORY_CODE_CHANGED: 'holder',
   KERNEL_UNLOCK_FAILED: 'unproven',
   KERNEL_LOCKED: 'unproven',
+  /**
+   * TROIS raisons, DEUX acteurs : `USER_REQUEST` et `EMAIL_LINK` portent le
+   * titulaire, `FAILURES` porte qui a déclenché le DERNIER comptage
+   * (`destroy(userId, 'FAILURES', context, failures)`) — l'attaquant sur un
+   * abandon déclaré, le TITULAIRE lui-même sur un règlement par expiration
+   * (#21622). **Un type dont l'acteur VARIE se classe au plus FAIBLE de ses
+   * acteurs** — sans quoi le classement du cas le plus fréquent
+   * sert la trace du cas le plus dangereux. S'il faut rendre au titulaire la
+   * trace d'une destruction qu'il a demandée, le type se SCINDE ; il ne
+   * devient pas `holder`.
+   */
   KERNEL_DESTROYED: 'unproven',
-  // CES TROIS-LÀ SONT `unproven` POUR UNE RAISON PLUS FORTE QUE « c'est un
-  // échec » (#21622, trouvé par l'audit adversarial de #21619, qui a mesuré
-  // FAUSSE la raison écrite ici d'abord — « elles portent le `context` de la
-  // tentative qui les a déclenchées »).
-  //
-  // Un échec n'est pas compté par qui le COMMET, mais par la requête qui
-  // RÈGLE l'essai : `settleExpiredAttempt` (`KernelVaultService.ts:464`) relit
-  // `pendingLoginId` et appelle `recordFailure` avec le `context` de SON
-  // appelant. `KernelAttemptLedger` ne porte AUCUNE colonne de contexte
-  // (`schema.prisma:7578`), donc celui de l'essai réservé n'existe nulle part,
-  // et il n'y a aucun balayage de fond : le règlement est toujours déclenché par
-  // la requête SUIVANTE sur ce coffre — sur le chemin nominal, celle du
-  // TITULAIRE. Un essai abandonné par un attaquant se compte donc sous l'IP de
-  // la victime, et `KERNEL_DESTROYED` par épuisement (`FAILURES`) hérite de la
-  // même trace.
-  //
-  // `unproven` est donc le bon côté dans les deux sens : sur un abandon
-  // DÉCLARÉ la trace est celle de l'attaquant (`holder` fuirait), et sur un
-  // règlement par expiration elle est celle du titulaire mais n'en prouve rien.
-  // Le coût retenu pour `KERNEL_DESTROYED` est dit par #21620 ; sa prémisse
-  // exacte est #21622.
   // Système et équipe
   ACCOUNT_UNLOCKED: 'system',
   SESSION_CLOSED_BY_TEAM: 'system',

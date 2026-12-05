@@ -32,8 +32,7 @@ import {
 } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
-import { loadCommentPostAcl, canUserInteractWithThread, canUserConsumeThread } from '../../services/posts/postVisibility.js';
-import { threadContentAuthorsSeparatedFrom } from '../../services/posts/separatedCommentAuthors.js';
+import { admitCommentThread } from '../../services/posts/commentThreadGate.js';
 import { blockedIdsAroundViewer } from '../../services/ContactDirectoryService.js';
 import { createSeparatedRoomsResolver, type SeparatedRoomsResolver } from '../separatedRooms.js';
 import { emitServerEvent, type ServerEventName, type ServerEventPayload } from '../serverEmit';
@@ -437,12 +436,8 @@ export class CommentReactionHandler {
       // fourni par le client et n'est JAMAIS cru — ni pour l'audience, ni pour
       // adresser la diffusion (voir `postId` ci-dessous).
       // Refus indistinct d'un commentaire inexistant — pas d'oracle.
-      const thread = await loadCommentPostAcl(this.prisma, validated.commentId);
-      if (
-        !thread ||
-        !(await canUserInteractWithThread(this.prisma, thread, userId)) ||
-        (await threadContentAuthorsSeparatedFrom(this.prisma, thread, userId))
-      ) {
+      const thread = await admitCommentThread(this.prisma, validated.commentId, userId, 'interact');
+      if (!thread) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-add denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });
         return;
@@ -599,8 +594,11 @@ export class CommentReactionHandler {
       }
 
       // Retirer reste une interaction avec le fil — même garde que la pose.
-      const thread = await loadCommentPostAcl(this.prisma, validated.commentId);
-      if (!thread || !(await canUserInteractWithThread(this.prisma, thread, userId))) {
+      // `interact-undo` : défaire SA réaction reste permis (#20721), donc ce
+      // régime n'interroge pas la loi des auteurs du fil — la divergence est
+      // NOMMÉE au site d'appel, là où c'était un appel manquant à remarquer.
+      const thread = await admitCommentThread(this.prisma, validated.commentId, userId, 'interact-undo');
+      if (!thread) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-remove denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });
         return;
@@ -643,16 +641,13 @@ export class CommentReactionHandler {
         // BIT par requête — ce commentaire existe-t-il encore, sur un post qui
         // m'est ouvert ?
         //
-        // La garde se pose donc ICI, sur la seule branche où il n'y a RIEN à
-        // enfermer ; la branche du dessous — une réaction réellement retirée —
-        // ne l'interroge pas, et la décision du porteur reste intacte. Le coût
-        // est une lecture sur un chemin qui ne mute rien, jamais sur le chemin
-        // chaud.
-        if (await threadContentAuthorsSeparatedFrom(this.prisma, thread, userId)) {
-          this.logger.warn('[CommentReactionHandler] comment:reaction-remove denied (séparation, rien à retirer)', { userId, commentId: validated.commentId });
-          if (callback) callback({ success: false, error: 'Comment not found' });
-          return;
-        }
+        // LA GARDE NE SE POSE PLUS ICI, ET C'EST MIEUX : `admitCommentThread`
+        // en mode `interact-undo` (`services/posts/commentThreadGate.ts`) la
+        // pose en PRÉCONDITION, plus haut — un lecteur séparé n'est admis que
+        // s'il a RÉELLEMENT une réaction à défaire (`hasOwnReaction`). Cette
+        // branche n'est donc atteignable que par un lecteur NON séparé, et une
+        // seconde lecture du blocage y serait morte autant que coûteuse. Le
+        // bit disparaît au même endroit que l'admission, pas après elle.
         if (callback) callback({ success: true });
         return;
       }
@@ -761,12 +756,8 @@ export class CommentReactionHandler {
       // du même fil n'impose pas.
       // La liste nominative des réactions d'un commentaire d'un auteur séparé
       // ne se sert pas plus que le commentaire lui-même (#20216).
-      const thread = await loadCommentPostAcl(this.prisma, validated.commentId);
-      if (
-        !thread ||
-        !(await canUserConsumeThread(this.prisma, thread, userId)) ||
-        (await threadContentAuthorsSeparatedFrom(this.prisma, thread, userId))
-      ) {
+      const thread = await admitCommentThread(this.prisma, validated.commentId, userId, 'read');
+      if (!thread) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-sync denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });
         return;

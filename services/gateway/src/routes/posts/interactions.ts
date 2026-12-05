@@ -18,7 +18,7 @@ import {
   hardenedRateLimitConfig,
 } from './socialRateLimit';
 import { resolveInteractionTarget } from '../../services/posts/postVisibility';
-import { idlePostRemovalSeparated } from './separationGates';
+import { idlePostRemovalSeparated } from '../../services/posts/idlePostRemovalGate';
 import { registerPinRoutes } from './interactions-pin';
 import { mayRepostSource } from '../../services/posts/moderationHold';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate';
@@ -359,7 +359,8 @@ export function registerInteractionRoutes(
       const { post, removedEmoji } = outcome;
 
       // L'exemption du retrait n'est pas une exemption d'oracle (#21501) :
-      // `separationGates.ts` § `idlePostRemovalSeparated`.
+      // `services/posts/idlePostRemovalGate.ts`, qui dit pourquoi cette règle ne
+      // vit pas dans le gate unifié des commentaires de `dev` (#21636).
       if (await idlePostRemovalSeparated(prisma, authContext.registeredUser.id, targetPostId, removedEmoji)) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }

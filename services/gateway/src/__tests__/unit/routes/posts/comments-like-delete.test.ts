@@ -353,10 +353,9 @@ describe('DELETE /posts/:postId/comments/:commentId/like (authenticated)', () =>
 
 describe('DELETE /posts/:postId/comments/:commentId/like — diffusion', () => {
   const REAL_POST_ID = '507f1f77bcf86cd7994390aa';
-  /* `removedEmoji` fait partie de ce que `unlikeComment` rend quand il a
-     RETIRÉ quelque chose (`PostCommentService`), et la diffusion le lit depuis
-     #21495 : un fixture qui l'omet décrit un retrait SANS EFFET, donc un geste
-     qui n'annonce rien — pas celui que ces témoins éprouvent. */
+  // `removedEmoji` : ce que le service rend sur un retrait RÉEL. Un double qui
+  // l'omettait décrivait un retrait qui ne retire rien — et la diffusion d'un
+  // `unliked` décrit une TRANSITION (#21495).
   const UNLIKE_RESULT = { likeCount: 0, reactionSummary: {}, authorId: 'other-user', removedEmoji: '❤️' };
   let app: FastifyInstance;
   let broadcastCommentUnliked: jest.Mock;
@@ -374,10 +373,10 @@ describe('DELETE /posts/:postId/comments/:commentId/like — diffusion', () => {
         findUnique: jest.fn().mockResolvedValue({ type: 'REEL' }),
         findFirst: jest.fn().mockResolvedValue(publicAcl),
       },
-      /* La porte du retrait SANS EFFET lit le blocage depuis #21495, et ferme sur
-         l'échec : sans délégué, un retrait qui ne retire rien répondrait 404 —
-         le verdict que ces témoins cherchent à ne PAS obtenir. */
-      user: noBlockUserDelegate(),
+      // Ce harnais ne portait AUCUN `user`, donc la loi des auteurs du fil
+      // LEVAIT et son fail-CLOSED répondait « séparé » (#21495). Aucun blocage
+      // ici : ce fichier porte sur la diffusion, pas sur l'audience.
+      user: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null) },
     } as any;
     broadcastCommentUnliked = jest.fn() as jest.Mock;
     app.decorate('prisma', prisma);
