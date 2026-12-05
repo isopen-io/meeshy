@@ -180,3 +180,11 @@ describe('Bloquer et Signaler ferment la face Actions, sans dépli', () => {
     expect(card !== null && block !== null && Boolean(card.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 });
+
+describe('l’ancienneté se lit sous le pseudo, une seule fois', () => {
+  test('le héros porte « Sur Meeshy depuis … », les statistiques ne la redisent pas', async () => {
+    const el = await mount('kwame-mensah');
+    expect(el.querySelector('[data-user-hero] [data-profile-membership]')?.textContent).toContain('Sur Meeshy depuis');
+    expect(el.querySelector('[data-profile-member-since]')).toBeNull();
+  });
+});

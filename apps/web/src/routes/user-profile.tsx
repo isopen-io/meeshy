@@ -334,7 +334,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                     {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                     {isSelf ? <ProfileSelfSection language={language} /> : null}
                     {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
-                    <ProfileStatsSection language={language} stats={stats} createdAt={person.createdAt} loading={statsLoading} />
+                    <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                     {isSelf || !signedIn ? null : (
                       <ProfileInCommonSection language={language} digest={inCommonDigest} />
                     )}
@@ -407,7 +407,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
             <ProfileBodySkeleton language={language} />
           </div>
         ) : view.isError ? (
-          <ProfileFailureNotice language={language} failure={profileFailureOf(view.error, online)} onRetry={() => void view.refetch()} />
+          <ProfileFailureNotice language={language} failure={profileFailureOf(view.error, online)} retrying={view.isFetching} onRetry={() => void view.refetch()} />
         ) : (
           <div className="mx-auto w-full max-w-xl pt-2">
             <ProfileSkeleton language={language} />

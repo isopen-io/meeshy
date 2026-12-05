@@ -55,7 +55,7 @@ const band = (stats: PublicProfileStats | null, filter: 'all' | 'posts' | 'reels
   parse(renderToStaticMarkup(<ProfileStatsBand language="fr" stats={stats} filter={filter} onFilter={noop} />));
 
 const statsSection = (stats: PublicProfileStats | null) =>
-  parse(renderToStaticMarkup(<ProfileStatsSection language="fr" stats={stats} createdAt="2024-03-08T09:00:00.000Z" loading={false} />));
+  parse(renderToStaticMarkup(<ProfileStatsSection language="fr" stats={stats} loading={false} />));
 
 describe('ProfileStatsBand — ce qui est servi, et rien de plus', () => {
   test('les trois tuiles portent les comptes SERVIS', () => {
@@ -125,8 +125,10 @@ describe('ProfileStatsSection — le défaut d’iOS qu’on ne copie pas', () =
     expect(el.querySelector('[data-profile-stat="totalTranslations"]')?.textContent).toContain('340');
   });
 
-  test('« Membre depuis » porte une date, formatée dans la langue du lecteur', () => {
-    expect(statsSection(THIRD_PARTY).querySelector('[data-profile-member-since]')?.textContent).toContain('2024');
+  test('l’ancienneté quitte les statistiques pour la ligne du pseudo ; la tuile « Jours » reste, comme iOS', () => {
+    const el = statsSection(THIRD_PARTY);
+    expect(el.querySelector('[data-profile-member-since]')).toBeNull();
+    expect(el.querySelector('[data-profile-stat="memberDays"]')).not.toBeNull();
   });
 });
 

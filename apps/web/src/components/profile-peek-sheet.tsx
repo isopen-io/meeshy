@@ -77,7 +77,7 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                 />
               )}
               {relation.kind === 'blocked' ? null : (
-                <ProfileStatsSection language={language} stats={profile.stats} createdAt={person.createdAt} loading={profile.statsLoading} />
+                <ProfileStatsSection language={language} stats={profile.stats} loading={profile.statsLoading} />
               )}
               <Link
                 to="userProfile"
@@ -102,7 +102,7 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
               <ProfileBodySkeleton language={language} />
             </div>
           ) : view.isError ? (
-            <ProfileFailureNotice language={language} failure={profileFailureOf(view.error, online)} onRetry={() => void view.refetch()} />
+            <ProfileFailureNotice language={language} failure={profileFailureOf(view.error, online)} retrying={view.isFetching} onRetry={() => void view.refetch()} />
           ) : (
             <div className="mx-auto w-full max-w-xl pt-2">
               <ProfileSkeleton language={language} />

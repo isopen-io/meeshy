@@ -255,24 +255,15 @@ const STAT_CHIPS = [
   { key: 'totalTranslations', label: 'profile.stats.translations', glyph: <Glyph name="translate" size={14} /> },
 ] as const satisfies ReadonlyArray<{ readonly key: keyof PublicProfileStats; readonly label: InterfaceCatalogKey; readonly glyph: ReactNode }>;
 
-const memberSince = (language: InterfaceLanguage, createdAt: string | null): string | null => {
-  if (createdAt === null) return null;
-  const date = new Date(createdAt);
-  return Number.isNaN(date.getTime()) ? null : new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
-};
-
 export const ProfileStatsSection = memo(function ProfileStatsSection({
   language,
   stats,
-  createdAt,
   loading,
 }: {
   readonly language: InterfaceLanguage;
   readonly stats: PublicProfileStats | null;
-  readonly createdAt: string | null;
   readonly loading: boolean;
 }) {
-  const since = memberSince(language, createdAt);
   const chips = stats === null ? [] : STAT_CHIPS.filter((chip) => stats[chip.key] !== null);
   return (
     <GroupedSection
@@ -282,11 +273,6 @@ export const ProfileStatsSection = memo(function ProfileStatsSection({
       card={false}
     >
       <div data-profile-stats className="grid gap-2">
-        {since === null ? null : (
-          <p data-profile-member-since className="rounded-card px-3.5 py-3 text-body font-medium" style={{ ...SECTION_CARD_STYLE, color: INK }}>
-            {`${translate(language, 'profile.section.member_since')} · ${since}`}
-          </p>
-        )}
         {loading && stats === null ? (
           <div aria-busy="true" aria-label={translate(language, 'userProfile.loading')} className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4">
             {[0, 1, 2, 3].map((slot) => (

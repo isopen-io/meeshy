@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { returnToOrigin } from '@/lib/view/header-back';
+export { MembershipLine } from './profile-membership-line';
 import { DEFAULT_AUTHOR_ACCENT } from '@meeshy/shared/utils/conversation-colors';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
@@ -734,25 +735,6 @@ export function SavedContentSection({ language }: { readonly language: Interface
         </Link>
       ))}
     </GroupedSection>
-  );
-}
-
-/** Une date au-delà de demain n'est pas une inscription mais une donnée corrompue : la ligne se tait (iso `ProfileMembershipLine`). */
-const FUTURE_TOLERANCE_MS = 86_400_000;
-
-/**
- * **L'ANCIENNETÉ SOUS MON NOM** (#18593, iso `ProfileMembershipLine`) — « Sur
- * Meeshy depuis mars 2026 », en UNE ligne : la section « Membre depuis » et la
- * carte « Jours » ont disparu. Rien quand la date n'est pas servie ou lisible.
- */
-export function MembershipLine({ language, createdAt, now }: { readonly language: InterfaceLanguage; readonly createdAt: string | null; readonly now: Date }) {
-  const at = createdAt === null ? Number.NaN : Date.parse(createdAt);
-  if (Number.isNaN(at) || at > now.getTime() + FUTURE_TOLERANCE_MS) return null;
-  const date = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(new Date(at));
-  return (
-    <p data-profile-membership className="-mt-3 text-center text-caption font-medium" style={{ color: INK_2 }}>
-      {translate(language, 'profile.membership', { date })}
-    </p>
   );
 }
 

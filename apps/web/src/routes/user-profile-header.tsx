@@ -1,5 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react';
 
+import { MembershipLine } from './profile-membership-line';
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
 import { AvatarRing, ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -146,6 +147,7 @@ export const ProfileHero = memo(function ProfileHero({
             </span>
           )}
         </p>
+        <MembershipLine language={currentInterfaceLanguage()} createdAt={profile.createdAt} now={new Date()} className="text-center" />
         {profile.bio === null ? null : (
           <p className="max-w-prose whitespace-pre-wrap pt-1.5 text-body" style={{ color: INK }}>
             {profile.bio}
