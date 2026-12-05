@@ -1,0 +1,68 @@
+import { Glyph, GlyphSvg } from '@/components/glyph';
+import type { GlyphName } from '@/components/glyphs';
+import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
+import { SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { InfoNoted, type InfoHint } from '@/components/info-hint';
+import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+
+export type IconSpec = { readonly set: 'socle'; readonly name: GlyphName } | { readonly set: 'ecran'; readonly name: SettingsGlyphName };
+
+export function IconOf({ icon, size }: { readonly icon: IconSpec; readonly size: number }) {
+  return icon.set === 'socle' ? <Glyph name={icon.name} size={size} /> : <GlyphSvg glyph={SETTINGS_GLYPHS[icon.name]} size={size} />;
+}
+
+export const SECTION_ICON = (icon: IconSpec) => <IconOf icon={icon} size={12} />;
+
+/** Les clés de l'écran — aucune ne prend de paramètre, ce qui rend `translate` appelable sur leur union. */
+export type SettingsKey = Extract<InterfaceCatalogKey, `settings.${string}`>;
+
+export const upper = (language: InterfaceLanguage, key: SettingsKey): string => translate(language, key).toLocaleUpperCase(language);
+
+export const ROW_CLASS = 'flex items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2';
+export const ROW_STYLE = { minHeight: 52, outlineColor: 'var(--color-ios-brand)' } as const;
+
+/** La note d'une rangée (#17587) : la QUESTION que le (i) nomme et la réponse, deux clés du catalogue. */
+export type RowNoteKeys = { readonly question: SettingsKey; readonly text: SettingsKey };
+
+export const rowNote = (language: InterfaceLanguage, keys: RowNoteKeys | undefined): InfoHint | undefined =>
+  keys === undefined ? undefined : { label: translate(language, keys.question), text: translate(language, keys.text), glyph: SETTINGS_GLYPHS.info };
+
+/** `note` ne se pose que sur une rangée qui n'est PAS un lien : le (i) est un bouton (#17587). */
+export function RowText({
+  label,
+  caption,
+  captionId,
+  note,
+  noteId,
+}: {
+  readonly label: string;
+  /** La phrase LUE AU REPOS (règle 7 de l'épure, #17594) : ce que fait un réglage propre à Meeshy. `note` ne porte alors que le détail secondaire. */
+  readonly caption?: string;
+  readonly captionId?: string;
+  readonly note?: InfoHint;
+  readonly noteId?: string;
+}) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <InfoNoted note={note} inline {...(noteId === undefined ? {} : { noteId })}>
+        <span className="block break-words text-body font-medium" style={{ color: SECTION_INK }}>
+          {label}
+        </span>
+      </InfoNoted>
+      {caption === undefined ? null : (
+        <span id={captionId} data-row-caption className="text-caption" style={{ color: SECTION_INK_2 }}>
+          {caption}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function Chevron() {
+  return (
+    <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
+      <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} className="rtl:-scale-x-100" />
+    </span>
+  );
+}
