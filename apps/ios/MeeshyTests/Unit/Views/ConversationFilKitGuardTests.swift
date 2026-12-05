@@ -335,4 +335,15 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(body.contains(".allowsHitTesting(false)"), "la pastille reste insensible au toucher")
         XCTAssertTrue(body.contains(".meeshyMotion(.rise, value: watch.shown)"))
     }
+
+    /// « Hors ligne » est dit une fois, par le bandeau de connexion : la
+    /// capsule de retour au bas ne porte plus un `isOffline` factice qui
+    /// prétendait suivre le réseau en rendant toujours `false`.
+    func test_scrollToBottomCapsule_doesNotRepeatTheOfflineBanner() throws {
+        let indicators = try source(Self.views + "ConversationView+ScrollIndicators.swift")
+        XCTAssertFalse(indicators.contains("var isOffline: Bool"), "plus de propriété factice")
+        XCTAssertTrue(indicators.contains("isOffline: false,"))
+        let view = try source(Self.views + "ConversationView.swift")
+        XCTAssertTrue(view.contains("ConnectionBanner("), "le fil garde le bandeau qui dit « Hors ligne »")
+    }
 }
