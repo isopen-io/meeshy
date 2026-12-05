@@ -94,12 +94,13 @@ const STATS: ShareLinkStats = {
 };
 
 describe('la carte du lien', () => {
-  test('le groupe, la date, « Actif », l’adresse lisible, le message, puis Copier · QR · Partager · Modifier', () => {
+  test('le groupe, la date, l’adresse lisible, le message, puis Copier · QR · Partager · Modifier — l’état n’est dit qu’une fois, par l’interrupteur', () => {
     const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
     const text = plain(html);
     expect(text).toContain('Nova Club');
     expect(text).toContain('Créé le 2 sept. 2026');
-    expect(text).toContain('Actif');
+    expect(text).not.toContain('Actif');
+    expect(html).not.toContain('data-share-link-status');
     expect(text).toContain('meeshy.me/chat/mshy_l1');
     expect(text).not.toContain('https://');
     expect(text).toContain('« Viens, on commente l’épisode. »');
@@ -107,18 +108,33 @@ describe('la carte du lien', () => {
     expect(html.match(/data-kit-action-hit/gu)?.length).toBe(4);
   });
 
-  test('un lien fermé : « Inactif » ÉCRIT, et la cause se lit', () => {
+  test('le nom accessible du billet porte le groupe, l’adresse et l’état', () => {
+    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link({ isActive: false })} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
+    const label = /data-share-link-hero[^>]*aria-label="([^"]+)"|aria-label="([^"]+)"[^>]*data-share-link-hero/u.exec(html);
+    const name = label?.[1] ?? label?.[2] ?? '';
+    expect(name).toContain('Nova Club');
+    expect(name).toContain('meeshy.me/chat/mshy_l1');
+    expect(name).toContain('Inactif');
+  });
+
+  test('un lien fermé : la cause se lit sur le billet', () => {
     const html = renderToStaticMarkup(
       <InviteLinkCard language="fr" link={link({ isActive: false, inactiveReason: 'CONVERSATION_CLOSED' })} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />,
     );
-    expect(plain(html)).toContain('Inactif');
     expect(html).toContain('data-share-link-reason');
   });
 
-  test('copié : le bouton le dit', () => {
+  test('copié : le bouton le dit par son mot et une coche, sans devenir un interrupteur', () => {
     const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
     expect(plain(html)).toContain('Copié');
-    expect(html).toMatch(/data-share-link-action="copy"[^>]*data-kind="active"|data-kind="active"[^>]*data-share-link-action="copy"/u);
+    expect(html).not.toContain('data-kind="active"');
+    expect(html).not.toContain('aria-pressed');
+    expect(html).toContain('link-check');
+  });
+
+  test('les quatre disques sont du verre de la page, pas celui d’un média', () => {
+    const html = renderToStaticMarkup(<InviteLinkCard language="fr" link={link()} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
+    expect(html.match(/data-glass-tone="theme"/gu)?.length).toBe(4);
   });
 
   test('une politique pas encore lue : Modifier attend, et le dit', () => {

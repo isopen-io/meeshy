@@ -1,3 +1,4 @@
+import '@/styles/link-page-motion.css';
 import type { ReactNode } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -57,6 +58,15 @@ export const linksHint = (question: string, text: string): InfoHint => ({ label:
 
 export function LinksGlyph({ name, size }: { readonly name: LinksGlyphName; readonly size: number }) {
   return <GlyphSvg glyph={LINKS_GLYPHS[name]} size={size} {...(name === 'caretRight' ? { className: 'rtl:-scale-x-100' } : {})} />;
+}
+
+export function CopyActionGlyph({ copied, size }: { readonly copied: boolean; readonly size: number }) {
+  if (!copied) return <LinksGlyph name="copy" size={size} />;
+  return (
+    <span className="link-check grid place-items-center" data-copy-check="" style={{ color: 'var(--color-success)' }}>
+      <Glyph name="check" size={size} />
+    </span>
+  );
 }
 
 export const tinted = (tint: string, percent: number) => `color-mix(in srgb, ${tint} ${percent}%, transparent)`;

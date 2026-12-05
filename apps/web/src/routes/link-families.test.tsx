@@ -11,7 +11,8 @@ import { compile, match } from '@/lib/router';
 import { AffiliateTokenRow, ReferralList } from './affiliate-links';
 import { communityInfoRows } from './community-link';
 import { CommunityLinkRow } from './community-links';
-import { BreakdownCard, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
+import { BreakdownCard, DetailActions, DetailHero, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
+import { CopyActionGlyph } from './links-parts';
 import { RecentClicks, utmRows } from './my-tracking-link';
 import { TrackingLinkRow } from './my-tracking-links';
 import { ROUTES } from './route-table';
@@ -190,5 +191,29 @@ describe('les liens communauté', () => {
   test('le détail ne répète ni l’adresse, ni le rôle, ni la visibilité déjà en en-tête, et pas de date qu’on n’a pas', () => {
     const rows = communityInfoRows('fr', community());
     expect(rows.map((row) => row.key)).toEqual(['members']);
+  });
+});
+
+describe('le billet d’une fiche de famille', () => {
+  test('l’état n’est pas écrit sur le billet — l’interrupteur le porte — mais il entre dans son nom accessible', () => {
+    const html = renderToStaticMarkup(<DetailHero tint="red" active={false} glyph={null} title="Rentrée" address="meeshy.me/l/rentree" chips={['rentree']} status="Inactif" />);
+    expect(html).not.toContain('data-detail-status');
+    expect(html.replace(/aria-label="[^"]*"/gu, '')).not.toContain('Inactif');
+    expect(html).toContain('aria-label="Rentrée, meeshy.me/l/rentree, Inactif"');
+  });
+
+  test('les actions sont du verre de la page, à la teinte de la famille ; copier dit « Copié » par une coche, jamais par un interrupteur', () => {
+    const html = renderToStaticMarkup(
+      <DetailActions
+        actions={[
+          { name: 'copy', label: 'Copié', glyph: <CopyActionGlyph copied size={22} />, tint: 'red', onClick: noop },
+          { name: 'qr', label: 'Code', glyph: null, tint: 'red', onClick: noop },
+        ]}
+      />,
+    );
+    expect(html.match(/data-glass-tone="theme"/gu)?.length).toBe(2);
+    expect(html).not.toContain('aria-pressed');
+    expect(html).not.toContain('data-kind="active"');
+    expect(html).toContain('link-check');
   });
 });

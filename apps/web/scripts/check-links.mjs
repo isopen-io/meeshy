@@ -70,6 +70,7 @@ const check = (ok, what) => {
 
 const TAP_FLOOR = 44;
 const WCAG_AA = 4.5;
+const WCAG_NON_TEXT = 3;
 const PUBLIC_ORIGIN = 'https://meeshy.me';
 const DEPLOIEMENT = 'mshy_equipe-deploiement_7f3a';
 const ANNONCES = 'mshy_annonces_2b91';
@@ -134,6 +135,13 @@ const assertInks = async (label, screen, page, selectors) => {
   const inks = Object.fromEntries(await Promise.all(Object.entries(selectors).map(async ([name, selector]) => [name, await contrastOf(page, selector)])));
   const weak = Object.entries(inks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
   check(weak.length === 0, `${label} : ${screen}, chaque texte tient AA — ${JSON.stringify(inks)}`);
+};
+
+const assertGlyphs = async (label, screen, page, marker) => {
+  const names = await page.$$eval(`[${marker}]`, (els, attribute) => els.map((el) => el.getAttribute(attribute)), marker);
+  const ratios = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await contrastOf(page, `[${marker}="${name}"] .kit-btn__glyph`)])));
+  const weak = Object.entries(ratios).filter(([, ratio]) => ratio === null || ratio < WCAG_NON_TEXT);
+  check(names.length > 0 && weak.length === 0, `${label} : ${screen}, chaque glyphe d'action tient 3:1 (WCAG 1.4.11) — ${JSON.stringify(ratios)}`);
 };
 
 /** Chaque ligne, amenée au milieu de l'écran : son lien ET son « copier » s'atteignent. */
@@ -276,13 +284,12 @@ try {
         'le détail',
         await reachAtRest(page, {
           controls: 'header a, header [data-links-more], [data-share-link-actions] [data-kit-action-hit]',
-          texts: 'header h1, [data-share-link-conversation], [data-share-link-status], [data-share-link-url]',
+          texts: 'header h1, [data-share-link-conversation], [data-links-active-toggle] .kit-row__title, [data-share-link-url]',
         }),
         { controls: 6, texts: 4 },
       );
       await assertInks(label, 'le détail', page, {
         conversation: '[data-share-link-hero] [data-share-link-conversation]',
-        etat: '[data-share-link-status]',
         adresse: '[data-share-link-url]',
         partager: '[data-share-link-action="share"] [data-kit-action-title]',
         copier: '[data-share-link-action="copy"] [data-kit-action-title]',
@@ -292,6 +299,7 @@ try {
         'configuration, libellé': '[data-share-link-config="uses"] dt',
         'configuration, valeur': '[data-share-link-config="uses"] dd',
       });
+      await assertGlyphs(label, 'le détail', page, 'data-share-link-action');
 
       /* TOUTES LES ARRIVÉES (#7813) : « Voir les 412 arrivées » mène à la liste
          complète ; la première page (30) remplace les trois récentes peintes
@@ -350,14 +358,14 @@ try {
       await page.waitForTimeout(120);
       await page.mouse.click(disable.x, disable.y);
       const optimistic = await page
-        .waitForFunction(() => document.querySelector('[data-share-link-status]')?.textContent === 'Inactif' && document.querySelector('[data-share-link-action="activate"]') !== null, null, {
+        .waitForFunction(() => document.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked') === 'false' && document.querySelector('[data-share-link-action="activate"]') !== null, null, {
           timeout: 500,
         })
         .then(() => true, () => false);
       check(optimistic, `${label} : désactiver se lit AU GESTE — « Inactif » et « Activer » en moins de 500 ms`);
       await page.waitForTimeout(400);
       check(
-        (await textOf(page, '[data-share-link-status]')) === 'Inactif' && (await page.$('[data-share-link-action="activate"]')) !== null,
+        (await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'false' && (await page.$('[data-share-link-action="activate"]')) !== null,
         `${label} : le second tap d'un double tap ne réactive pas le lien`,
       );
       check(await announced(page, 'Lien désactivé'), `${label} : la désactivation s'annonce`);
@@ -379,7 +387,7 @@ try {
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-link-edit-form]', { state: 'detached' });
       await page.waitForTimeout(300);
-      check((await textOf(page, '[data-share-link-status]')) === 'Actif', `${label} : et l'état redevient « Actif »`);
+      check((await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'true', `${label} : et l'état redevient « Actif »`);
 
       // ------------------------------------------------ 5. conversation fermée, lien inconnu
       await page.goto(`${BASE}/links/share/${SALON}`, { waitUntil: 'load' });
@@ -466,9 +474,18 @@ try {
       await page.waitForSelector('[data-share-link-action="disable"]');
       await page.click('[data-share-link-action="disable"]');
       check(await announced(page, 'Hors ligne : rien n’a été envoyé.'), `${label} : hors ligne, « Désactiver » le dit`);
-      check((await textOf(page, '[data-share-link-status]')) === 'Actif', `${label} : et ne change rien`);
+      check((await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'true', `${label} : et ne change rien`);
       await capture(page, `hors-ligne-${slug}`);
       await context.setOffline(false);
+
+      // ------------------------------------------------ 8. fiches de suivi et de communauté
+      for (const [name, path] of [['suivi', '/links/tracking/rentree'], ['communauté', '/links/communities/cm1']]) {
+        await page.goto(`${BASE}${path}`, { waitUntil: 'load' });
+        await page.waitForSelector('[data-detail-actions] [data-kit-action-hit]');
+        await assertGlyphs(label, `la fiche ${name}`, page, 'data-detail-action');
+        check((await page.$('[data-detail-hero] [data-detail-status]')) === null && (await page.$('[data-links-active-toggle]')) !== null, `${label} : la fiche ${name} dit son état par l'interrupteur, une seule fois`);
+        await capture(page, `fiche-${name === 'suivi' ? 'suivi' : 'communaute'}-${slug}`);
+      }
 
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
       await context.close();

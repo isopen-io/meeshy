@@ -46,7 +46,7 @@ import {
   TRACKING_TINT,
   type InfoRow,
 } from '@/routes/link-families-parts';
-import { LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { CopyActionGlyph, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { LinkActiveRow, LinkDeleteButton } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { TrackingLinkEditSheet } from '@/routes/my-tracking-link-edit';
@@ -247,9 +247,8 @@ export default function MyTrackingLinkScreen() {
                   {
                     name: 'copy',
                     label: translate(language, sharing.copiedId === link.token ? 'links.detail.copied' : 'links.detail.copy'),
-                    glyph: <LinksGlyph name="copy" size={22} />,
+                    glyph: <CopyActionGlyph copied={sharing.copiedId === link.token} size={22} />,
                     tint: TRACKING_TINT,
-                    active: sharing.copiedId === link.token,
                     onClick: () => sharing.copy(link.token, trackingLinkUrl(sharing.origin, link.token)),
                   },
                   { name: 'qr', label: translateLinkFamilies(language, 'links.face.profile.code'), glyph: <LinksGlyph name="qrCode" size={22} />, tint: TRACKING_TINT, onClick: () => setShowingCode(true) },

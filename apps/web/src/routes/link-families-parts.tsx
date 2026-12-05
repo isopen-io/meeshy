@@ -495,7 +495,7 @@ export function FamilyEmpty({
   );
 }
 
-/** Miroir des `headerCard` de détail : disque, nom, adresse, puces, état écrit. */
+/** Miroir des `headerCard` de détail : disque, nom, adresse, puces ; l'état n'entre que dans le nom accessible, l'interrupteur « Actif » l'écrit. */
 export function DetailHero({
   tint,
   active,
@@ -514,8 +514,9 @@ export function DetailHero({
   readonly status: string | null;
 }) {
   return (
-    <div
+    <section
       data-detail-hero
+      aria-label={[title, address, ...(status === null ? [] : [status])].join(', ')}
       className="grid justify-items-center gap-2 rounded-hero px-5 py-6 text-center"
       style={{
         ...CARD_STYLE,
@@ -529,20 +530,8 @@ export function DetailHero({
       <p data-detail-address dir="ltr" className="max-w-full truncate font-mono text-caption" style={{ color: INK_2 }}>
         {address}
       </p>
-      {chips.length === 0 && status === null ? null : (
+      {chips.length === 0 ? null : (
         <p className="flex flex-wrap justify-center gap-1.5">
-          {status === null ? null : (
-            <span
-              data-detail-status
-              className="rounded-chip px-2.5 py-0.5 text-chip font-semibold"
-              style={{
-                color: INK,
-                backgroundColor: tinted(active ? 'var(--color-success)' : NEUTRAL_TINT, 18),
-              }}
-            >
-              {status}
-            </span>
-          )}
           {chips.map((chip) => (
             <span key={chip} className={`rounded-chip px-2.5 py-0.5 text-chip font-medium ${SECTION_BRAND_INK}`} style={{ backgroundColor: tinted(tint, 14) }}>
               {chip}
@@ -550,7 +539,7 @@ export function DetailHero({
           ))}
         </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -561,7 +550,6 @@ export type DetailAction = {
   readonly tint: string;
   readonly onClick: () => void;
   readonly disabled?: boolean;
-  readonly active?: boolean;
   readonly hint?: string;
 };
 
@@ -576,7 +564,7 @@ export function DetailActions({ actions }: { readonly actions: readonly DetailAc
             title={action.label}
             glyph={action.glyph}
             tint={action.tint}
-            kind={action.active === true ? 'active' : undefined}
+            tone="theme"
             disabled={action.disabled === true}
             hint={action.hint}
             onPress={action.onClick}

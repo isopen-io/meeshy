@@ -232,6 +232,25 @@ describe('MeeshyLabeledAction — une cible, une action', () => {
   });
 });
 
+describe('MeeshyLabeledAction — sur une page, le disque prend le thème et la teinte de sa famille', () => {
+  test('tone theme : verre du thème, glyphe à la teinte passée', () => {
+    const host = mount(<MeeshyLabeledAction title="Copier" glyph={glyph} tone="theme" tint="var(--family-tint)" onPress={() => {}} />);
+    const face = host.querySelector<HTMLElement>('.kit-btn');
+    expect(face?.getAttribute('data-glass-tone')).toBe('theme');
+    expect(face?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--family-tint)');
+  });
+
+  test('tone theme sans teinte : encre du thème, jamais le blanc du média', () => {
+    const face = mount(<MeeshyLabeledAction title="Copier" glyph={glyph} tone="theme" onPress={() => {}} />).querySelector<HTMLElement>('.kit-btn');
+    expect(face?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--color-ios-ink)');
+  });
+
+  test('sans tone : le disque reste celui du média', () => {
+    const face = mount(<MeeshyLabeledAction title="Copier" glyph={glyph} tint="var(--family-tint)" onPress={() => {}} />).querySelector<HTMLElement>('.kit-btn');
+    expect(face?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--color-on-media)');
+  });
+});
+
 describe('MeeshyActionGrid', () => {
   const action = (n: number, extra: Record<string, unknown> = {}) => <MeeshyLabeledAction key={n} title={`A${n}`} glyph={glyph} onPress={() => {}} {...extra} />;
 

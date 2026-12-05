@@ -15,7 +15,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayUrlOf, flagOf, languageSharesOf } from '@/lib/links/invitation-view';
 import { classifyRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
-import { LinksGlyph, SHARE_TINT } from '@/routes/links-parts';
+import { CopyActionGlyph, LinksGlyph, SHARE_TINT, statusLabel } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -78,8 +78,9 @@ export function LinkBreadcrumb({ language, name }: { readonly language: Interfac
 /**
  * La carte du lien — le groupe, la date, l'état, l'adresse `meeshy.me/chat/…`,
  * le message d'invitation, puis Copier · QR · Partager · Modifier. En dégradé quand
- * le lien est actif, en gris quand il ne l'est plus : la couleur le dit, le
- * badge l'ÉCRIT (WCAG 1.4.1).
+ * le lien est actif, en gris quand il ne l'est plus : la couleur le dit,
+ * l'interrupteur « Actif » juste dessous l'ÉCRIT, et le nom du billet le dit
+ * au lecteur d'écran (WCAG 1.4.1).
  */
 export function InviteLinkCard({
   language,
@@ -105,7 +106,7 @@ export function InviteLinkCard({
     <div className="grid gap-3.5">
       <section
         data-share-link-hero
-        aria-label={translateInvite(language, 'linkDetail.title')}
+        aria-label={[translateInvite(language, 'linkDetail.title'), group, displayUrlOf(url), statusLabel(language, link.isActive)].join(', ')}
         className="grid gap-3.5 rounded-[28px] p-5 text-ios-on-brand"
         style={{
           /* Le dégradé est une IMAGE : la couleur pleine sous lui est la teinte la
@@ -131,13 +132,6 @@ export function InviteLinkCard({
             <span className="text-caption" style={{ opacity: 0.92 }}>
               {translateInvite(language, 'linkDetail.card.created', { date: dateOf(language, link.createdAt) })}
             </span>
-          </span>
-          <span
-            data-share-link-status
-            className="shrink-0 rounded-chip px-2.5 py-1 text-chip font-extrabold uppercase"
-            style={link.isActive ? { backgroundColor: 'var(--color-success)', color: 'var(--color-on-status)' } : { backgroundColor: 'var(--color-scrim-soft)' }}
-          >
-            {translate(language, link.isActive ? 'links.status.active' : 'links.status.inactive')}
           </span>
         </div>
         <p className="flex min-w-0 items-center gap-2.5 rounded-field px-3.5 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 32%, transparent)' }}>
@@ -168,9 +162,9 @@ export function InviteLinkCard({
         <MeeshyActionGrid columns={{ fixed: 4 }}>
           <MeeshyLabeledAction
             title={translateInvite(language, copied ? 'linkDetail.card.copied' : 'linkDetail.card.copy')}
-            glyph={<LinksGlyph name="copy" size={22} />}
+            glyph={<CopyActionGlyph copied={copied} size={22} />}
             tint={SHARE_TINT}
-            kind={copied ? 'active' : undefined}
+            tone="theme"
             onPress={onCopy}
             data={{ 'data-share-link-action': 'copy' }}
           />
@@ -178,6 +172,7 @@ export function InviteLinkCard({
             title={translateLinkFamilies(language, 'links.face.profile.code')}
             glyph={<LinksGlyph name="qrCode" size={22} />}
             tint={SHARE_TINT}
+            tone="theme"
             onPress={onCode}
             data={{ 'data-share-link-action': 'qr' }}
           />
@@ -185,6 +180,7 @@ export function InviteLinkCard({
             title={translateInvite(language, 'linkDetail.card.share')}
             glyph={<LinksGlyph name="export" size={22} />}
             tint={SHARE_TINT}
+            tone="theme"
             onPress={onShare}
             data={{ 'data-share-link-action': 'share' }}
           />
@@ -192,6 +188,7 @@ export function InviteLinkCard({
             title={translateInvite(language, 'linkDetail.config.edit')}
             glyph={<LinksGlyph name="pencilSimple" size={22} />}
             tint={SHARE_TINT}
+            tone="theme"
             disabled={link.policy === null}
             hint={translateInvite(language, 'linkDetail.config.pending')}
             onPress={onEdit}

@@ -16,7 +16,7 @@ import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type InfoRow } from '@/routes/link-families-parts';
-import { LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { CopyActionGlyph, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { roleLabel, visibilityLabel } from '@/routes/community-links';
 import { LinkActiveRow } from '@/routes/links-active-row';
@@ -102,9 +102,8 @@ export default function CommunityLinkScreen() {
               {
                 name: 'copy',
                 label: translate(language, sharing.copiedId === link.id ? 'links.detail.copied' : 'links.detail.copy'),
-                glyph: <LinksGlyph name="copy" size={22} />,
+                glyph: <CopyActionGlyph copied={sharing.copiedId === link.id} size={22} />,
                 tint: COMMUNITY_TINT,
-                active: sharing.copiedId === link.id,
                 onClick: () => sharing.copy(link.id, url),
               },
               { name: 'qr', label: translateLinkFamilies(language, 'links.face.profile.code'), glyph: <LinksGlyph name="qrCode" size={22} />, tint: COMMUNITY_TINT, onClick: () => setShowingCode(true) },
