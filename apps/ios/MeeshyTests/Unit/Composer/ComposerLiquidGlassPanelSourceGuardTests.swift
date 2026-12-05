@@ -51,8 +51,10 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
         XCTAssertEqual(block.components(separatedBy: "MeeshyGlassButton(").count - 1, 2, "Annuler et Arrêter")
         XCTAssertTrue(block.contains("kind: .destructive"), "Annuler est destructif")
         XCTAssertFalse(block.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
-        XCTAssertTrue(block.contains("composer.recording.send.hint.ready") && block.contains("composer.recording.send.hint.too_short"),
-                      "les indices VoiceOver d'envoi viennent du catalogue")
+        XCTAssertTrue(block.contains("composer.recording.send.hint.too_short"),
+                      "l'indice VoiceOver de la durée minimale vient du catalogue")
+        XCTAssertFalse(block.contains("composer.recording.send.hint.ready"),
+                       "prêt, l'envoi n'a pas d'indice : il redirait son libellé « Envoyer le message vocal »")
         XCTAssertFalse(block.contains(".easeInOut("))
     }
 

@@ -253,7 +253,7 @@ extension UniversalComposerBar {
             .meeshyMotion(.rise, value: canSend)
             .accessibilityLabel(String(localized: "composer.recording.send", defaultValue: "Envoyer le message vocal", bundle: .main))
             .accessibilityHint(canSend
-                ? String(localized: "composer.recording.send.hint.ready", defaultValue: "Termine et envoie l'enregistrement", bundle: .main)
+                ? String()
                 : String(localized: "composer.recording.send.hint.too_short", defaultValue: "Maintenez encore pour atteindre la durée minimum", bundle: .main))
         }
         .padding(.horizontal, MeeshySpacing.xsPlus)
