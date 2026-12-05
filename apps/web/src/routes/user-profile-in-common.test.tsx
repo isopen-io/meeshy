@@ -4,6 +4,9 @@ import type { InCommon } from '@/lib/api/in-common';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { inCommonDigestOf } from '@/lib/profile/in-common';
 import { kitMount } from '@/test-support/kit-mount';
+import type { ReactNode } from 'react';
+
+import { ProfileConversationsSection } from './user-profile-conversations';
 
 import { ProfileInCommonSection } from './user-profile-in-common';
 
@@ -23,8 +26,16 @@ const none: InCommon = { communities: null, friends: null, media: null };
 const club = (id: string, memberCount: number | null = 12) => ({ id, identifier: id, name: `Club ${id}`, avatar: null, isPrivate: false, memberCount });
 const friend = (id: string, displayName: string) => ({ id, username: id, displayName, avatar: null });
 
-const view = (served: InCommon | null, conversations: number | null = 0) =>
-  mount(<ProfileInCommonSection language="fr" digest={inCommonDigestOf({ conversations, served })} />);
+const view = (served: InCommon | null, conversations: number | null = 0, children: ReactNode = null) =>
+  mount(
+    <ProfileInCommonSection language="fr" digest={inCommonDigestOf({ conversations, served })}>
+      {children}
+    </ProfileInCommonSection>,
+  );
+
+const conversations = ({ loading, failed }: { readonly loading: boolean; readonly failed: boolean }) => (
+  <ProfileConversationsSection language="fr" conversations={[]} viewerId="me" loading={loading} failed={failed} onRetry={() => undefined} />
+);
 
 describe('ProfileInCommonSection', () => {
   test('les parties ouvertes se montrent : résumé, une carte par communauté, la pile des amis', () => {
@@ -66,6 +77,23 @@ describe('ProfileInCommonSection', () => {
     expect(container.querySelector('[data-in-common-empty]')).toBeNull();
     expect(container.querySelector('[data-in-common-summary]')).toBeNull();
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  test('conversations en échec et rien d’autre en commun : « Réessayer », jamais « rien en commun »', () => {
+    const container = view(none, null, conversations({ loading: false, failed: true }));
+    expect(container.querySelector('[data-profile-conversations-retry]')).not.toBeNull();
+    expect(container.textContent).not.toContain('Vous n’avez encore rien en commun');
+    expect(container.querySelector('[data-in-common-empty]')).toBeNull();
+  });
+
+  test('pendant le chargement des conversations, un seul état d’attente', () => {
+    const container = view(none, null, conversations({ loading: true, failed: false }));
+    expect(container.querySelectorAll('[data-in-common] [aria-busy="true"]').length).toBe(1);
+  });
+
+  test('un compte de 1 se dit au singulier', () => {
+    const container = view({ ...none, communities: { state: 'open', total: 1, items: [club('a')] }, friends: { state: 'open', total: 1, items: [friend('mina', 'Mina')] } }, 1);
+    expect(container.querySelector('[data-in-common-summary]')?.textContent).toBe('1 conversation · 1 communauté · 1 ami');
   });
 
   test('les photos partagées s’ouvrent sur leur conversation', () => {

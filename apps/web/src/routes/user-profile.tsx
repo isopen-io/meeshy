@@ -28,7 +28,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
 import { safeNextPath } from '@/lib/session-guard';
-import { inCommonDigestOf } from '@/lib/profile/in-common';
+import { inCommonDigestFrom } from '@/lib/profile/in-common';
 import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf, type RelationActionItem } from '@/lib/profile/relation-face';
 import type { ProfileActionKind } from '@/lib/profile/relation';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
@@ -253,7 +253,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
     appQueryClient,
   );
   const inCommonDigest = useMemo(
-    () => inCommonDigestOf({ conversations: shared.data?.length ?? (shared.isError ? 0 : null), served: inCommon.data ?? (inCommon.isError ? { communities: null, friends: null, media: null } : null) }),
+    () => inCommonDigestFrom({ shared: { data: shared.data, isError: shared.isError }, inCommon: { data: inCommon.data, isError: inCommon.isError } }),
     [shared.data, shared.isError, inCommon.data, inCommon.isError],
   );
 

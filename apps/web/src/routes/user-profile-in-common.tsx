@@ -26,10 +26,13 @@ import { href, Link, navigate } from '@/routes/route-table';
  */
 
 const SUMMARY_KEY = {
-  conversations: 'userProfile.inCommon.summary.conversations',
-  communities: 'userProfile.inCommon.summary.communities',
-  friends: 'userProfile.inCommon.summary.friends',
-} as const satisfies Readonly<Record<InCommonFigure['kind'], string>>;
+  conversations: { one: 'userProfile.inCommon.summary.conversationsOne', many: 'userProfile.inCommon.summary.conversations' },
+  communities: { one: 'userProfile.inCommon.summary.communitiesOne', many: 'userProfile.inCommon.summary.communities' },
+  friends: { one: 'userProfile.inCommon.summary.friendsOne', many: 'userProfile.inCommon.summary.friends' },
+} as const satisfies Readonly<Record<InCommonFigure['kind'], { readonly one: string; readonly many: string }>>;
+
+const summaryOf = (language: InterfaceLanguage, figure: InCommonFigure): string =>
+  translate(language, SUMMARY_KEY[figure.kind][figure.count === 1 ? 'one' : 'many'], { count: String(figure.count) });
 
 const FRIEND_ROWS = 3;
 const COMMUNITY_CARD_WIDTH = 148;
@@ -197,7 +200,7 @@ export type ProfileInCommonSectionProps = {
 };
 
 export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest, children = null }: ProfileInCommonSectionProps) {
-  const summary = digest === null || digest.figures.length === 0 ? null : digest.figures.map((figure) => translate(language, SUMMARY_KEY[figure.kind], { count: String(figure.count) })).join(' · ');
+  const summary = digest === null || digest.figures.length === 0 ? null : digest.figures.map((figure) => summaryOf(language, figure)).join(' · ');
   return (
     <section data-in-common="" className="grid gap-4">
       <div className="grid gap-1">
@@ -208,13 +211,13 @@ export const ProfileInCommonSection = memo(function ProfileInCommonSection({ lan
           </p>
         )}
       </div>
-      {digest?.isNothingInCommon === true ? null : children}
       {digest === null ? (
-        <Loading language={language} />
+        (children ?? <Loading language={language} />)
       ) : digest.isNothingInCommon ? (
         <NothingInCommon language={language} />
       ) : (
         <>
+          {children}
           {digest.communities.length === 0 ? null : <Communities language={language} communities={digest.communities} total={digest.communitiesTotal} />}
           {digest.friends.length === 0 ? null : <Friends language={language} friends={digest.friends} total={digest.friendsTotal} />}
           {digest.mediaTotal === 0 ? null : <Media language={language} media={digest.media} total={digest.mediaTotal} />}
