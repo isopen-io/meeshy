@@ -236,3 +236,37 @@ conversion de bout en bout, et pas seulement la présence d'une clé.
   Hors périmètre (autre contexte de `node_modules`) — à solder par son issue.
 - **#21661** (verdict planifié), **#21721**, **#21625 point 2**, **#21683** et
   les 79 fichiers au pas-de-deux manuel : hérités des cycles 232-235, intacts.
+
+## Clôture — les deux lots cédés ont été livrés par leurs porteurs
+
+Ce cycle a CÉDÉ les deux rouges vivants de `dev` par la règle d'asymétrie, sans
+négocier et sans les corriger. Quelques heures plus tard, les deux PR qui les
+possédaient sont fusionnées (#21902 à `033f4551c`, #21911), et le gate que ce
+cycle avait reproduit rouge est **vert sur la tête de `dev`** :
+
+```
+node scripts/check-settings.mjs   → 228 témoins ok, exit 0
+```
+
+Les deux invariants que ce cycle avait mesurés cassés — les libellés du
+sélecteur de thème à ~1,05:1 de contraste, ses segments à 36 px contre les 44
+de la loi — ne tombent plus.
+
+> **La règle d'asymétrie n'est pas une politesse entre sessions, c'est un
+> calcul qui se vérifie après coup.** Corriger ces deux gates aurait dédoublé
+> deux lots déjà écrits sur les deux fichiers les plus disputés de la journée,
+> pour un résultat que leurs porteurs ont atteint seuls. Ce qui restait à faire
+> n'était pas le correctif : c'était de le DIRE — à la PR, au journal, et au
+> porteur — pour qu'un rouge vu ne reste pas un rouge tu.
+
+## Ce que ce cycle n'a pas eu, et qu'il faut écrire
+
+**La PR a été fusionnée à la main (`30fd29277`, par le porteur) alors que le run
+de CI d'après-fusion était encore EN FILE.** Le lot n'a donc pas de verdict de
+CI à lui ; il a des gardes LOCALES rejouées sur l'arbre fusionné (171 suites et
+1 858 témoins côté passerelle, 800 côté scripts web, `tsc` 0 sur les deux
+projets, la garde de navigateur à 254 verts sans variable, et la mutation qui
+fait tomber 11 témoins). C'est beaucoup, et ce n'est pas la même chose. **Un
+faisceau de gardes locales n'est pas un verdict** — la distinction est celle
+que le § « UN ARTEFACT PÉRIMÉ » du `CLAUDE.md` racine enseigne dans l'autre
+sens, et elle vaut ici aussi.
