@@ -7,6 +7,13 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { QueryClient } from '@tanstack/react-query';
+
+import { communityQueryKey, type CommunitySummary } from '@/lib/api/communities';
+import { performLeaveCommunity } from '@/lib/api/community-actions';
+import { createHttpTransport } from '@/lib/api/http';
+import { membershipActionOf } from '@/lib/communities/view';
+
 import { CommunityMembershipAction } from './community-membership';
 
 /**
@@ -171,5 +178,53 @@ describe('CommunityMembershipAction — la confirmation de départ', () => {
     const text = await confirmationOf({ isPrivate: true });
     expect(text).toContain('Vous ne pourrez plus accéder aux conversations de cette communauté.');
     expect(text).not.toContain('restent dans votre liste');
+  });
+});
+
+describe('quitter pendant l’envoi', () => {
+  beforeAll(async () => {
+    await loadInterfaceCatalog('fr');
+    await loadCommunityMembershipCatalog('fr');
+  });
+
+  test('la bande « Quitter » reste là, occupée ; aucun « Rejoindre » ne paraît', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchImpl = async (): Promise<Response> => {
+      await gate;
+      return new Response(JSON.stringify({ success: true, data: {} }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const queryClient = new QueryClient();
+    const member: CommunitySummary = {
+      id: 'm-club',
+      identifier: 'mshy_club',
+      name: 'Club',
+      description: null,
+      avatar: null,
+      banner: null,
+      isPrivate: false,
+      createdBy: 'u-owner',
+      memberCount: 10,
+      conversationCount: 1,
+      viewerRole: 'member',
+    };
+    queryClient.setQueryData(communityQueryKey('m-club'), member);
+    const deps = {
+      source: 'gateway' as const,
+      transport: createHttpTransport({ base: 'https://gate.test', fetchImpl: fetchImpl as typeof fetch, timeoutMs: 0 }),
+      queryClient,
+      isOnline: () => true,
+    };
+    const leaving = performLeaveCommunity({ community: member, deps });
+    const shown = queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club')) ?? member;
+    const html = renderToStaticMarkup(
+      <CommunityMembershipAction language="fr" action={membershipActionOf(shown, 'u-me')} {...base} community={shown} pending="leave" />,
+    );
+    release();
+    await leaving;
+    expect(html).not.toContain('data-community-join');
+    expect(html).toMatch(/data-community-leave[^>]*aria-busy="true"|aria-busy="true"[^>]*data-community-leave/u);
   });
 });

@@ -80,8 +80,10 @@ export async function performCreateCommunity({
 
 /**
  * **REJOINDRE ET QUITTER** (#6378) — miroir `CommunityDetailViewModel.joinCommunity`
- * / `leaveCommunity`, mais OPTIMISTE, comme le veut le web : le détail bascule
- * au geste (rôle et compteur), quitter retire la carte de CHAQUE liste en cache
+ * / `leaveCommunity`, mais OPTIMISTE, comme le veut le web : rejoindre bascule
+ * le détail au geste (rôle et compteur) ; quitter garde au détail la bande
+ * « Quitter » occupée jusqu'à la réponse (jamais un « Rejoindre » pendant le
+ * départ) et ne le patche qu'au succès, mais retire la carte de CHAQUE liste en cache
  * (la complète et chaque recherche), rejoindre la met en tête de « mes
  * communautés ». Une réponse qui refuse rend EXACTEMENT ce qui était en cache.
  *
@@ -204,7 +206,6 @@ export async function performLeaveCommunity({
   if (!deps.isOnline()) return { status: 'offline' };
   const { queryClient } = deps;
   const snapshot = snapshotOf(queryClient);
-  patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: null, memberCount: Math.max(0, cached.memberCount - 1) }));
   removeFromLists(queryClient, community.id);
 
   const result = await changeMembership(deps, community.id, 'leave');
@@ -212,6 +213,7 @@ export async function performLeaveCommunity({
     restore(queryClient, snapshot);
     return { status: 'error' };
   }
+  patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: null, memberCount: Math.max(0, cached.memberCount - 1) }));
   queryClient.removeQueries({ queryKey: communityConversationsQueryKey(community.id) });
   queryClient.removeQueries({ queryKey: communityPostsQueryKey(community.id) });
   void queryClient.invalidateQueries({ queryKey: [...LIST_PREFIX], refetchType: 'none' });
