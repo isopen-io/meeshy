@@ -28,52 +28,18 @@ extension UniversalComposerBar {
     }
 
     func attachmentChip(_ attachment: ComposerAttachment) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: attachment.type.glyph)
-                .font(.caption)
-                .foregroundStyle(Color(hex: attachment.thumbnailColor))
-
-            Text(attachment.name)
-                .font(.caption.weight(.medium))
-                .lineLimit(1)
-                .frame(maxWidth: 120)
-
-            if let size = attachment.size {
-                Text(MediaFormat.bytes(Int64(size)))
-                    .font(.caption2)
-                    .opacity(0.6)
-            }
-
-            Button {
-                HapticFeedback.light()
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    attachments.removeAll { $0.id == attachment.id }
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(mutedColor)
-                    .frame(width: 18, height: 18)
-                    .background(
-                        Circle().fill(style == .dark ? Color.white.opacity(0.15) : theme.textMuted.opacity(0.15))
-                    )
-            }
-            .accessibilityLabel(String(localized: "composer.a11y.removeAttachment", defaultValue: "Retirer la pièce jointe", bundle: .main))
+        ComposerAttachmentChip(attachment: attachment, isDarkStyle: style == .dark) {
+            removeAttachment(id: attachment.id)
         }
-        .padding(.horizontal, MeeshySpacing.smPlus)
-        .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(
-            Capsule()
-                .fill(style == .dark ? Color.white.opacity(0.12) : theme.inputBackground)
-                .overlay(
-                    Capsule()
-                        .stroke(
-                            style == .dark ? Color.white.opacity(0.15) : theme.textMuted.opacity(0.2),
-                            lineWidth: 0.5
-                        )
-                )
-        )
-        .foregroundColor(style == .dark ? .white : theme.textPrimary)
+    }
+
+    /// Une pièce de la barre se retire chez elle ; celle d'un hôte se rend à l'hôte (#21921).
+    func removeAttachment(id: String) {
+        guard attachments.contains(where: { $0.id == id }) else {
+            onRemoveExternalAttachment?(id)
+            return
+        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { attachments.removeAll { $0.id == id } }
     }
 
     // MARK: - Attachment Carousel Panel

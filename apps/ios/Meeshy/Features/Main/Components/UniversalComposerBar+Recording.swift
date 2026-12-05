@@ -62,7 +62,7 @@ extension UniversalComposerBar {
                     .padding(.leading, (resolvedShowVoice && !isFocused) ? 2 : 16)
                     .padding(.trailing, MeeshySpacing.lg)
                     .padding(.vertical, MeeshySpacing.md)
-                    .lineLimit(1...5)
+                    .lineLimit(textLineRange)
                     .font(.callout)
                     // **La touche RETOUR ENVOIE, et elle porte l'accent**
                     //
