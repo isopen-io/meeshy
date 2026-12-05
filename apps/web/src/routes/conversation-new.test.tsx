@@ -468,3 +468,29 @@ describe('la feuille confirme ses gestes de groupe (#21704)', () => {
     }
   });
 });
+
+async function searchFor(el: HTMLElement, term: string) {
+  typeInto(el.querySelector<HTMLInputElement>('input[aria-label="Rechercher un contact"]'), term);
+  for (let tour = 0; tour < 20 && people(el).length < 2; tour += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+}
+
+describe('deux personnes choisies font déjà un groupe (#21704)', () => {
+  test('l’interrupteur devient inerte et un clic ne repasse pas en direct', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    await searchFor(el, 'in');
+    expect(people(el).length).toBeGreaterThan(1);
+    await click(people(el)[0]);
+    expect(groupToggle(el)?.disabled).toBe(false);
+    await click(people(el)[1]);
+
+    expect(groupToggle(el)?.disabled).toBe(true);
+    await click(groupToggle(el));
+    expect(composer(el)).not.toBeNull();
+    expect(groupToggle(el)?.getAttribute('aria-checked')).toBe('true');
+  });
+});

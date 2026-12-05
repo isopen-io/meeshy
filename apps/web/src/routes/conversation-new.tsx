@@ -328,7 +328,12 @@ export default function ConversationNewScreen() {
         </div>
       </div>
 
-      <GroupToggle on={mode === 'group'} solo={draft.participantIds.length === 0} onToggle={() => switchMode(mode === 'group' ? 'direct' : 'group')} />
+      <GroupToggle
+        on={mode === 'group'}
+        solo={draft.participantIds.length === 0}
+        locked={mode === 'group' && draft.participantIds.length > 1}
+        onToggle={() => switchMode(mode === 'group' ? 'direct' : 'group')}
+      />
 
       {creationFailure === null ? null : (
         <p role="alert" className="shrink-0 px-4 pb-2 text-caption" style={{ color: 'var(--color-error)' }}>
@@ -394,7 +399,17 @@ export default function ConversationNewScreen() {
  * `switch` plutôt que deux onglets : on ne change pas de panneau, on change ce
  * qu'un tap PRODUIT. Personne choisie, il dit qu'un groupe se crée seul.
  */
-function GroupToggle({ on, solo, onToggle }: { readonly on: boolean; readonly solo: boolean; readonly onToggle: () => void }) {
+function GroupToggle({
+  on,
+  solo,
+  locked,
+  onToggle,
+}: {
+  readonly on: boolean;
+  readonly solo: boolean;
+  readonly locked: boolean;
+  readonly onToggle: () => void;
+}) {
   const info = useInfoHint();
   const language = currentInterfaceLanguage();
   const hint = {
@@ -412,6 +427,7 @@ function GroupToggle({ on, solo, onToggle }: { readonly on: boolean; readonly so
           tone="theme"
           leading={<Glyph name="users" size={16} />}
           data={{ 'data-new-group-toggle': '' }}
+          disabled={locked}
           describedBy={noted ? info.id : undefined}
           onAction={onToggle}
           className="min-w-0 flex-1 rounded-[14px]"
