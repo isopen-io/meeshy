@@ -33,6 +33,7 @@ const link = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: '2026-10-01T21:59:00.000Z',
   createdAt: '2026-09-10T09:00:00.000Z',
   conversationTitle: 'Nova Club',
+  conversationId: null,
   inactiveReason: null,
   description: 'Viens !',
   policy: POLICY,

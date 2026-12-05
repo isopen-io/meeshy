@@ -34,13 +34,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
 import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import androidx.compose.ui.Modifier
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.sdk.model.selection.MessageSelection
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -267,7 +266,6 @@ internal fun ChatListHost(
     var pieceOverlay by remember { mutableStateOf<PieceOverlayModel?>(null) }
     val currentMessages by rememberUpdatedState(state.messages)
     val haptics = rememberMeeshyHaptics()
-    val selectionContext = LocalContext.current
     val capReachedMessage = stringResource(R.string.chat_selection_cap_reached)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -345,7 +343,7 @@ internal fun ChatListHost(
                     is MessageSelection.Toggle.Changed -> haptics.light()
                     MessageSelection.Toggle.CapReached -> {
                         haptics.error()
-                        Toast.makeText(selectionContext, capReachedMessage, Toast.LENGTH_SHORT).show()
+                        host.chrome.announceNearComposer(id = "selection-cap", message = capReachedMessage, kind = MeeshyStatusCapsuleKind.Warning)
                     }
                     MessageSelection.Toggle.Ignored -> Unit
                 }
@@ -423,7 +421,8 @@ internal fun ChatListHost(
     LaunchedEffect(actions.pieceFailures) {
         actions.pieceFailures.collect { failure ->
             when (failure) {
-                PieceFailure.REMOVE -> Toast.makeText(selectionContext, pieceRemoveFailed, Toast.LENGTH_SHORT).show()
+                PieceFailure.REMOVE ->
+                    host.chrome.announceNearComposer(id = "piece-remove-failed", message = pieceRemoveFailed, kind = MeeshyStatusCapsuleKind.Failure)
             }
         }
     }
@@ -485,7 +484,7 @@ internal fun ChatListHost(
 
             state.messages.isEmpty() -> Box(Modifier.padding(top = topInset, bottom = bottomInset)) {
                 val notice = state.emptyThreadNotice()
-                ChatNotice(stringResource(notice.text), onRetry = actions.refresh.takeIf { notice.offersRetry })
+                ChatNotice(stringResource(notice.text), accentColor = accentColor, onRetry = actions.refresh.takeIf { notice.offersRetry })
             }
 
             else -> Box(Modifier.fillMaxSize()) {

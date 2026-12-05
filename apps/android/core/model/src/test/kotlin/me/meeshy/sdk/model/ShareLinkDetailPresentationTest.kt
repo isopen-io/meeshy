@@ -168,4 +168,26 @@ class ShareLinkDetailPresentationTest {
     fun expiresAtMillis_isNullWhenAbsent() {
         assertThat(present(link(expiresAt = null)).expiresAtMillis).isNull()
     }
+
+    @Test
+    fun barTitle_isTheLinkNameWhenItDiffersFromTheGroup() {
+        assertThat(present(link(name = "Launch party", conversationTitle = "Team")).barTitle)
+            .isEqualTo("Launch party")
+    }
+
+    @Test
+    fun barTitle_isTheIdentifierWhenTheLinkHasNoName() {
+        assertThat(present(link(identifier = "party", linkId = "mshy_1", conversationTitle = "Team")).barTitle)
+            .isEqualTo("party")
+    }
+
+    @Test
+    fun barTitle_isNullWhenOnlyTheLinkIdIsLeftBecauseTheAddressAlreadyShowsIt() {
+        assertThat(present(link(linkId = "mshy_1", conversationTitle = "Team")).barTitle).isNull()
+    }
+
+    @Test
+    fun barTitle_isNullWhenTheConversationHasNoTitleBecauseTheHeroCardRepeatsIt() {
+        assertThat(present(link(name = "Launch party", conversationTitle = null)).barTitle).isNull()
+    }
 }

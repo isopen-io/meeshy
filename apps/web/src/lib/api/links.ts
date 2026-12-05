@@ -79,6 +79,7 @@ export type MyShareLink = {
   readonly expiresAt: string | null;
   readonly createdAt: string;
   readonly conversationTitle: string | null;
+  readonly conversationId: string | null;
   readonly inactiveReason: ShareLinkInactiveReason | null;
   /** Le message d'invitation (`description`), affiché aux invités. */
   readonly description: string | null;
@@ -124,6 +125,7 @@ const WireLink = z.object({
   expiresAt: optionalText,
   createdAt: z.string().check(z.refine((value) => !Number.isNaN(Date.parse(value)))),
   conversationTitle: optionalText,
+  conversation: z.optional(z.nullable(z.object({ id: z.string() }))),
   inactiveReason: optionalText,
   description: optionalText,
   maxConcurrentUsers: optionalNumber,
@@ -204,6 +206,7 @@ export function decodeMyShareLink(raw: unknown): MyShareLink | null {
     expiresAt: textOrNull(wire.expiresAt),
     createdAt: wire.createdAt,
     conversationTitle: textOrNull(wire.conversationTitle),
+    conversationId: textOrNull(wire.conversation?.id),
     inactiveReason: reasonOf(wire.isActive, wire.inactiveReason),
     description: textOrNull(wire.description),
     policy: policyOf(wire),
@@ -226,7 +229,7 @@ export async function loadMyShareLinks(
     const { fixtureShareLinksPage } = await import('./fixtures-links');
     return { ok: true, data: fixtureShareLinksPage(params.offset) };
   }
-  const query = new URLSearchParams({ offset: String(params.offset), limit: String(SHARE_LINKS_PAGE_SIZE), expand: 'policy' });
+  const query = new URLSearchParams({ offset: String(params.offset), limit: String(SHARE_LINKS_PAGE_SIZE), expand: 'policy,conversation' });
   if (params.offset === 0) query.set('include', 'summary');
   const result = await params.transport.request<unknown>({
     method: 'GET',
