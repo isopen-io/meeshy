@@ -338,6 +338,7 @@ export default function ProfileScreen() {
                     language={language}
                     authorId={profile?.id ?? sessionUser?.id ?? null}
                     stats={null}
+                    own
                     online={online}
                     gestures={gestures}
                     announce={announcePosts}

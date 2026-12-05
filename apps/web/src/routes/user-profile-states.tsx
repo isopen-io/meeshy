@@ -11,7 +11,9 @@ import { shortRelativeTime } from '@/lib/relative-time';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { failureMayRetry, type ProfileFailure } from '@/lib/profile/failure';
 import type { ProfilePostsFilter, ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
-import { BRAND, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-style';
+import { Link } from '@/routes/route-table';
+
+import { BRAND, BRAND_FILL, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **LES ÉTATS DU PROFIL PUBLIC** (#7152) — extrait de `user-profile-sections.tsx`, qui
@@ -104,7 +106,17 @@ const FILTERED_EMPTY = {
   reels: 'userProfile.posts.emptyReels',
 } as const satisfies Readonly<Record<ProfilePostsFilterTap, InterfaceCatalogKey>>;
 
-export function ProfilePostsEmpty({ language, filter, onClear }: { readonly language: InterfaceLanguage; readonly filter: ProfilePostsFilter; readonly onClear: () => void }) {
+export function ProfilePostsEmpty({
+  language,
+  filter,
+  onClear,
+  own = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly filter: ProfilePostsFilter;
+  readonly onClear: () => void;
+  readonly own?: boolean;
+}) {
   const filtered = filter !== 'all';
   return (
     <div
@@ -128,6 +140,19 @@ export function ProfilePostsEmpty({ language, filter, onClear }: { readonly lang
         >
           {translate(language, 'userProfile.stat.filterClear')}
         </button>
+      ) : null}
+      {own && !filtered ? (
+        <Link
+          to="postCompose"
+          data-profile-posts-publish=""
+          className={`btn-press flex items-center justify-center gap-2 rounded-chip px-5 text-body font-semibold ${FOCUS}`}
+          style={{ minHeight: 44, backgroundColor: BRAND_FILL, color: 'var(--color-ios-on-brand)', outlineColor: BRAND }}
+        >
+          <span aria-hidden="true">
+            <Glyph name="plus" size={16} />
+          </span>
+          {translate(language, 'userProfile.posts.publish')}
+        </Link>
       ) : null}
     </div>
   );
