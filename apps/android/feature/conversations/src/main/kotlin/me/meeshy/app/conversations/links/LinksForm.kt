@@ -62,6 +62,7 @@ internal fun LinkField(
     onOpenNoteIdChange: (String?) -> Unit = {},
 ) {
     val expanded = note != null && openNoteId == note.id
+    val reduce = LocalReduceMotion.current
     val close = { note?.let { onOpenNoteIdChange(MeeshyInfoNote.closed(openNoteId, it.id)) } }
     Column(
         modifier.onPreviewKeyEvent { event ->
@@ -93,13 +94,19 @@ internal fun LinkField(
                 }
             },
         )
-        if (expanded && note != null) {
-            Text(
-                text = note.text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MeeshyTheme.tokens.textSecondary,
-                modifier = Modifier.semantics { dismiss { close(); true } },
-            )
+        note?.let { infoNote ->
+            AnimatedVisibility(
+                visible = expanded,
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+            ) {
+                Text(
+                    text = infoNote.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MeeshyTheme.tokens.textSecondary,
+                    modifier = Modifier.semantics { dismiss { close(); true } },
+                )
+            }
         }
     }
 }
