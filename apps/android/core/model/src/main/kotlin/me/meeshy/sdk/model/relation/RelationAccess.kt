@@ -149,6 +149,17 @@ public enum class RelationFeature(
         hasLegalGuard = true,
         isMinorStoredOnly = true,
     ),
+
+    /**
+     * « Dispo pour un appel » (#18743, TEL-07) : dès Ami, une intention DÉCLARÉE dont le geste vaut accord — servie par
+     * défaut, excluable pour UNE personne (hors pacte, jamais verrouillée), sans accord global ni garde légale.
+     */
+    PRESENCE_CALL_AVAILABILITY(
+        "presence.callAvailability",
+        RelationLevel.FRIEND,
+        requiresConsent = true,
+        emitterConsentDefaultLevel = RelationLevel.FRIEND,
+    ),
     ACQUAINTANCE_AUTO("acquaintance.auto", RelationLevel.PUBLIC, isDirected = true, isClosedToTeam = true),
     ;
 

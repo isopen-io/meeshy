@@ -103,6 +103,35 @@ const mount = (deps: ConversationsDeps) => {
   };
 };
 
+describe('un vocal que le serveur ne lit pas n’offre aucune demande (#21529)', () => {
+  const probe = (transcribable: boolean): AudioOnDemand => {
+    const state: { current: AudioOnDemand | null } = { current: null };
+    function Probe() {
+      state.current = useAudioOnDemand({ attachment: bare(), fallbackLanguage: 'fr', readerLanguages: ['fr', 'en'], deps: queuingGateway().deps, transcribable });
+      return null;
+    }
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => root.render(<Probe />));
+    const read = state.current;
+    act(() => root.unmount());
+    if (read === null) throw new Error('sonde non montée');
+    return read;
+  };
+
+  test('lisible : « Transcrire » et les langues à demander sont offerts', () => {
+    const offered = probe(true);
+    expect(offered.canTranscribe).toBe(true);
+    expect(offered.offers).toContain('en');
+  });
+
+  test('illisible : ni « Transcrire » ni « Traduire », deux demandes vouées au refus', () => {
+    const refused = probe(false);
+    expect(refused.canTranscribe).toBe(false);
+    expect(refused.offers).toEqual([]);
+  });
+});
+
 describe('une demande mise en file ne fige pas le lecteur (#10629)', () => {
   test('« Transcription… » se lève après le plafond, et « Transcrire » redemande', async () => {
     const { calls, deps } = queuingGateway();

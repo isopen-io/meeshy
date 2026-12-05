@@ -76,6 +76,7 @@ struct ProfileActionsFace: View {
             PhoneReachabilitySharingSettingsSection(accentColor: accentColor)
             InactivityCheckSettingsSection(accentColor: accentColor)
             PhoneCallSharingSettingsSection(accentColor: accentColor)
+            CallAvailabilitySettingsSection(accentColor: accentColor)
             LocalTimeSharingSettingsSection(accentColor: accentColor)
             FallConsentSettingsSection(accentColor: accentColor)
             UnwellSettingsSection(accentColor: accentColor)

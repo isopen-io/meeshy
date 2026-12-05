@@ -86,8 +86,36 @@ describe('CommentRow — les médias joints (#9167)', () => {
     const el = await mount(comment({ content: '', media: [{ id: 'pm-son', mimeType: 'audio/webm', fileUrl: 'https://cdn.meeshy.me/c/voix.webm' }] }));
     const audio = el.querySelector('[data-comment-media] audio');
     expect(audio?.getAttribute('src')).toBe('https://cdn.meeshy.me/c/voix.webm');
-    expect(audio?.hasAttribute('controls')).toBe(true);
-    expect(audio?.getAttribute('aria-label')).toBe('Audio');
+    expect(audio?.hasAttribute('controls')).toBe(false);
+    const player = el.querySelector('[data-comment-media] [data-comment-audio="pm-son"]');
+    expect(player?.getAttribute('aria-label')).toBe('Audio');
+    expect(player?.querySelector('[data-kit-play-ring] button[data-kit-play-ring-toggle]')).not.toBeNull();
+    expect(player?.querySelector('[role="slider"] .kit-wave-counter')).not.toBeNull();
+  });
+
+  test('toucher le pourcentage d’un son met en pause et ouvre le plein écran, qui reprend la seconde confiée (#21529)', async () => {
+    const { takeVideoHandoff } = await import('@/lib/view/video-handoff');
+    const el = await mount(comment({ content: '', media: [{ id: 'pm-son', mimeType: 'audio/webm', fileUrl: 'https://cdn.meeshy.me/c/voix.webm', duration: 40_000 }] }));
+    const audio = el.querySelector('[data-comment-media] audio') as HTMLAudioElement;
+    let pauses = 0;
+    audio.pause = () => {
+      pauses += 1;
+    };
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true });
+    audio.currentTime = 12;
+    const percent = el.querySelector('[data-comment-audio="pm-son"] [data-kit-play-ring-percent]') as HTMLButtonElement;
+    expect(percent.tagName).toBe('BUTTON');
+    expect(percent.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
+    act(() => percent.click());
+    expect(pauses).toBe(1);
+    const page = (): Element | null => document.body.querySelector('[data-viewer-audio="pm-son"]');
+    for (let attempt = 0; attempt < 60 && page() === null; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    expect(page()).not.toBeNull();
+    expect(takeVideoHandoff('pm-son')).toBeNull();
   });
 
   test('un GIF reste une image : il s’anime tel quel (#9318)', async () => {

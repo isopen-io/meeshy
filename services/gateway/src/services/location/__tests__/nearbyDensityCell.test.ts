@@ -12,6 +12,12 @@ import { serveDensityCell, type RawDensityCell } from '../nearbyDensityCell';
 const brute = (over: Partial<RawDensityCell> = {}): RawDensityCell => ({ cellLat: 48.86, cellLng: 2.35, count: 0, ...over });
 
 describe('serveDensityCell', () => {
+  it('test_serveDensityCell_singleTypedPost_servesItsExactCountAndType_byDefault', () => {
+    expect(serveDensityCell(brute({ count: 1, reel: 1 }))).toEqual({
+      cellLat: 48.86, cellLng: 2.35, count: 1, byType: { POST: 0, REEL: 1, STORY: 0 },
+    });
+  });
+
   it('test_serveDensityCell_typedCountAtThreshold_servesExactCountAndByType', () => {
     expect(serveDensityCell(brute({ count: 3, post: 1, reel: 2, story: 0 }))).toEqual({
       cellLat: 48.86, cellLng: 2.35, count: 3, byType: { POST: 1, REEL: 2, STORY: 0 },
@@ -19,13 +25,13 @@ describe('serveDensityCell', () => {
   });
 
   it('test_serveDensityCell_typedCountBelowThreshold_servesPresenceOnly', () => {
-    const servie = serveDensityCell(brute({ count: 2, reel: 2 }));
+    const servie = serveDensityCell(brute({ count: 2, reel: 2 }), 3);
     expect(servie).toEqual({ cellLat: 48.86, cellLng: 2.35, count: 1 });
     expect(Object.keys(servie)).not.toContain('byType');
   });
 
   it('test_serveDensityCell_twoTypedPlusFiveStatus_staysMasked', () => {
-    expect(serveDensityCell(brute({ count: 7, post: 1, reel: 1, story: 0 }))).toEqual({ cellLat: 48.86, cellLng: 2.35, count: 1 });
+    expect(serveDensityCell(brute({ count: 7, post: 1, reel: 1, story: 0 }), 3)).toEqual({ cellLat: 48.86, cellLng: 2.35, count: 1 });
   });
 
   it('test_serveDensityCell_statusOnlyCell_staysMaskedInsteadOfAnAllZeroByType', () => {
@@ -46,6 +52,6 @@ describe('serveDensityCell', () => {
     expect(serveDensityCell(brute({ count: 1, story: 1 }), 1)).toEqual({
       cellLat: 48.86, cellLng: 2.35, count: 1, byType: { POST: 0, REEL: 0, STORY: 1 },
     });
-    expect(NEARBY_DENSITY_MIN_CELL_COUNT).toBe(3);
+    expect(NEARBY_DENSITY_MIN_CELL_COUNT).toBe(1);
   });
 });

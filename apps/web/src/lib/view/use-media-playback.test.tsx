@@ -1202,3 +1202,56 @@ describe('useMediaPlayback — les frontières et les bornes du rapport (#7225)'
     expect(mediaOf(el).currentTime).toBe(0);
   });
 });
+
+describe('useMediaPlayback — l’attente réseau (#21529, #21530)', () => {
+  test('waiting et stalled, en lecture, disent l’attente ; playing, canplay, pause et error la lèvent, sans toucher à status', async () => {
+    const coordinator = createMediaCoordinator();
+    let latest: MediaPlayback | undefined;
+    const el = mount({ onReady: (p) => (latest = p), attachmentId: 'wait-1', coordinator });
+    const media = mediaOf(el);
+    stubMedia(media);
+    Object.defineProperty(media, 'paused', { value: false, configurable: true });
+    Object.defineProperty(media, 'readyState', { value: 1, configurable: true });
+    expect(latest?.buffering).toBe(false);
+    await act(async () => {
+      latest?.toggle();
+    });
+    act(() => {
+      media.dispatchEvent(new Event('waiting'));
+    });
+    expect(latest?.buffering).toBe(true);
+    expect(statusOf(el)).toBe('playing');
+    act(() => {
+      media.dispatchEvent(new Event('playing'));
+    });
+    expect(latest?.buffering).toBe(false);
+    for (const lift of ['canplay', 'pause', 'error']) {
+      act(() => {
+        media.dispatchEvent(new Event('stalled'));
+      });
+      expect(latest?.buffering).toBe(true);
+      act(() => {
+        media.dispatchEvent(new Event(lift));
+      });
+      expect(latest?.buffering).toBe(false);
+    }
+  });
+
+  test('le démontage de l’élément lève l’attente', async () => {
+    const coordinator = createMediaCoordinator();
+    let latest: MediaPlayback | undefined;
+    const el = mount({ onReady: (p) => (latest = p), attachmentId: 'wait-2', coordinator });
+    const media = mediaOf(el);
+    stubMedia(media);
+    Object.defineProperty(media, 'paused', { value: false, configurable: true });
+    Object.defineProperty(media, 'readyState', { value: 1, configurable: true });
+    act(() => {
+      media.dispatchEvent(new Event('waiting'));
+    });
+    expect(latest?.buffering).toBe(true);
+    act(() => {
+      latest?.bind(null);
+    });
+    expect(latest?.buffering).toBe(false);
+  });
+});

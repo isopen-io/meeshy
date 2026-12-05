@@ -276,45 +276,43 @@ describe('GET /posts/nearby/density', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 
-  it('test_nearbyDensity_cellBelowThreshold_servesNoTypeAndMaskedCount', async () => {
+  /** #21598 : le seuil vaut 1, une zone de deux réels dit son nombre et son type. */
+  it('test_nearbyDensity_smallCell_servesItsExactCountAndByType', async () => {
     const res = await densite([{ cellLat: 48.86, cellLng: 2.35, count: 2, post: 0, reel: 2, story: 0 }]);
 
-    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.35, count: 1 }]);
-    expect(res.payload).not.toContain('byType');
+    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.35, count: 2, byType: { POST: 0, REEL: 2, STORY: 0 } }]);
   });
 
-  /** Un STATUS ne fait franchir le seuil à personne : le seuil se juge sur ce qui se peint. */
-  it('test_nearbyDensity_statusPadding_doesNotLiftACellOverTheThreshold', async () => {
+  /** Un STATUS ne se peint pas : une cellule de STATUS seuls reste une présence, sans type. */
+  it('test_nearbyDensity_statusOnlyCell_staysAPresenceWithoutType', async () => {
     const res = await densite([
       { cellLat: 48.86, cellLng: 2.35, count: 3, post: 0, reel: 1, story: 0 },
       { cellLat: 48.87, cellLng: 2.36, count: 3, post: 0, reel: 0, story: 0 },
     ]);
 
     expect(res.json().data).toEqual([
-      { cellLat: 48.86, cellLng: 2.35, count: 1 },
+      { cellLat: 48.86, cellLng: 2.35, count: 3, byType: { POST: 0, REEL: 1, STORY: 0 } },
       { cellLat: 48.87, cellLng: 2.36, count: 1 },
     ]);
   });
 
   /**
    * L'agrégation trie sur le compte BRUT. Servi tel quel, le rang d'une cellule masquée
-   * dirait son compte : une cellule de 2 réels et 50 STATUS se rangerait entre celles de
-   * 60 et de 40. Les cellules masquées partent après les autres, dans l'ordre de la grille.
+   * dirait son compte : les cellules masquées (STATUS seuls) partent après les autres,
+   * dans l'ordre de la grille.
    */
   it('test_nearbyDensity_maskedCells_areOrderedByGridNotByTheirHiddenCount', async () => {
     const res = await densite([
       { cellLat: 48.90, cellLng: 2.40, count: 60, post: 60, reel: 0, story: 0 },
-      { cellLat: 48.89, cellLng: 2.39, count: 52, post: 0, reel: 2, story: 0 },
+      { cellLat: 48.89, cellLng: 2.39, count: 52, post: 0, reel: 0, story: 0 },
       { cellLat: 48.88, cellLng: 2.38, count: 40, post: 0, reel: 40, story: 0 },
-      { cellLat: 48.87, cellLng: 2.37, count: 2, post: 2, reel: 0, story: 0 },
-      { cellLat: 48.86, cellLng: 2.36, count: 1, post: 0, reel: 0, story: 1 },
+      { cellLat: 48.86, cellLng: 2.36, count: 4, post: 0, reel: 0, story: 0 },
     ]);
 
     expect(res.json().data).toEqual([
       { cellLat: 48.90, cellLng: 2.40, count: 60, byType: { POST: 60, REEL: 0, STORY: 0 } },
       { cellLat: 48.88, cellLng: 2.38, count: 40, byType: { POST: 0, REEL: 40, STORY: 0 } },
       { cellLat: 48.86, cellLng: 2.36, count: 1 },
-      { cellLat: 48.87, cellLng: 2.37, count: 1 },
       { cellLat: 48.89, cellLng: 2.39, count: 1 },
     ]);
   });

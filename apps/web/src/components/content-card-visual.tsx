@@ -237,6 +237,7 @@ export function ContentCardSoundBlock({
             play: translate(language, 'media.audio.play'),
             pause: translate(language, 'media.audio.pause'),
             speed: translate(language, 'media.audio.speed'),
+            position: translate(language, 'media.audio.position'),
           }}
         />
       </span>

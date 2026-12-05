@@ -1,6 +1,6 @@
 import { SharedLocationsMap } from '@/components/shared-locations-map';
 import { Glyph } from '@/components/glyph';
-import { MAP_PERSON_PARAM } from '@/lib/shared-locations/map-person';
+import { MAP_PERSON_PARAM, MAP_SHARING_PARAM } from '@/lib/shared-locations/map-person';
 import { useOptionalRoute } from '@/lib/router';
 import { Link } from '@/routes/route-table';
 import { translate } from '@/lib/i18n-catalog';
@@ -19,7 +19,10 @@ export default function SharedLocationsScreen() {
   const language = currentInterfaceLanguage();
   const ready = useCirclesCatalog(language);
   /* `?person=<id>` : la carte ouverte depuis la fiche de cette personne (#18881) ; absent, la carte de tous mes proches. */
-  const person = useOptionalRoute()?.search.get(MAP_PERSON_PARAM) ?? '';
+  const search = useOptionalRoute()?.search;
+  const person = search?.get(MAP_PERSON_PARAM) ?? '';
+  /* `?share=1` : « Ma position » de mon profil (#21567) — centrée sur moi, la feuille de partage ouverte. */
+  const openSharing = search?.get(MAP_SHARING_PARAM) === '1';
   return (
     <main className="relative flex min-h-dvh flex-col gap-4 px-4 pb-8 pt-safe">
       <header className="flex shrink-0 items-center gap-2" style={{ height: 64 }}>
@@ -30,7 +33,7 @@ export default function SharedLocationsScreen() {
           {ready ? translateCircles(language, 'positions.title') : ''}
         </h1>
       </header>
-      <SharedLocationsMap key={person} language={language} {...(person === '' ? {} : { focusUserId: person })} />
+      <SharedLocationsMap key={person} language={language} openSharing={openSharing} {...(person === '' ? {} : { focusUserId: person })} />
     </main>
   );
 }

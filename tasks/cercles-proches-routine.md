@@ -2889,3 +2889,24 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   aussi (suivi #21513/#21555). `dev` (b9efb736cd) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : 96 suites
   CacheStore, batterie, Redis et verrous, 998/998 ; `tsc` passerelle 0. #21442 fermée par la fusion.
 - Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
+
+## 2026-12-04 — réveil de 23 h 13 UTC : une liste seule ne ressert rien d'inchangé et ne fait pas reculer le point (#19288)
+
+- Reprise : aucune PR de la routine ouverte (#21505 fusionnée). Lot réservé : #19288 (jalon 2, position temporaire).
+- Lot : une liste seule (`location:share-start` sans position) ne ressert plus rien à qui voit la même chose. Un
+  restant qui avait VU la session remplacée, en avait REÇU un point, et y voyait exactement la même projection
+  (heure, échéance, précision) est noté servi par la nouvelle session sans rien recevoir ; une échéance rapprochée ou
+  une précision baissée part, à lui seul. La prise de la liste seule range l'état DÉFINITIF puis prend le pointeur à
+  condition que la session lue ET son état scellé n'aient pas bougé (script `CLAIM`, quatrième clé) : plus aucune
+  réécriture après la prise, donc un point posé par un autre appareil ne recule plus.
+- Audit adversarial : un bloquant, corrigé dans le lot. « Servi » est noté avant la relecture du pointeur : un point
+  rangé mais pas encore émis rendait un lecteur « à jour ». D'où l'ensemble « reçu » (noté après la relecture), et un
+  éventail qui perd la course réconcilie ceux que le partage courant sert déjà. Une liste seule relit jusqu'à six fois.
+  Restent notés : un cercle changé sans rejeu n'est pas renvoyé par la liste seule (comme la mise à jour, antérieur),
+  et un client qui lit `NOT_SHARING` après une mise à jour rangée.
+- Le relais passait le plafond de 1 000 lignes : la prise au démarrage vit dans `sharedLocationStartClaim.ts`, les
+  échéances des destinataires dans `sharedLocationRecipients.ts`.
+- Gates (arbre fusionné avec `dev` 766ca0db7b) : 8 témoins rouges sur le code d'avant ; témoin Lua sur un vrai
+  `redis-server` ; 192 suites position, relations et cliquets, 3 511/3 511 ; `tsc` passerelle 0. Serveur seul : aucun
+  contrat ni client ne change.
+- Prochain lot : #21502 (disjoncteur Redis), sinon l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351).

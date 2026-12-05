@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 
 import { AdminGlyph, type AdminGlyphName } from '@/components/admin/admin-glyph';
+import { CompactAudioPlayer } from '@/components/compact-audio-player';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
@@ -308,15 +309,15 @@ export function PostStorySection({ language, story }: { readonly language: Admin
   );
 }
 
-/** La piste audio d'un statut, JOUABLE : le lecteur natif, avec sa durée dite en mots. */
+/** La piste audio d'un statut, JOUABLE : le lecteur partagé, dont l'onde porte la durée au repos (#21529). */
 export function PostAudioTrack({ language, audio }: { readonly language: AdminLanguage; readonly audio: NonNullable<AdminPostFiche['audio']> }) {
+  const title = translateAdmin(language, 'admin.posts.audio.title');
   return (
     <div data-admin-post-audio className="grid gap-1">
-      <span className="text-caption" style={{ color: INK2 }}>
-        {translateAdmin(language, 'admin.posts.audio.title')}
-        {audio.durationMs === null ? null : ` · ${formatDuration(audio.durationMs, 'ms', language)}`}
+      <span aria-hidden="true" className="text-caption" style={{ color: INK2 }}>
+        {title}
       </span>
-      <audio controls preload="none" src={attachmentSrc(audio.url)} className="w-full" style={{ minHeight: 44 }} />
+      <CompactAudioPlayer src={attachmentSrc(audio.url)} label={title} waveId={audio.url} language={language} durationSeconds={(audio.durationMs ?? 0) / 1000} />
     </div>
   );
 }
