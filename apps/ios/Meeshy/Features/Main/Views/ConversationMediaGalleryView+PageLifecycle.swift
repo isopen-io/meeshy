@@ -49,24 +49,16 @@ extension ConversationMediaGalleryView {
         dismiss()
     }
 
-    /// Stops the gallery's video audio when the gallery is dismissed via a path
-    /// that is NOT the swipe-down-to-PIP gesture (X button, image vertical
-    /// dismiss). `SharedAVPlayerManager` is process-wide, so without this the
-    /// AVPlayer keeps emitting audio with no visible player after the gallery is
-    /// gone. The PIP swipe path deliberately calls `startPip()` instead and must
-    /// never reach here — keeping the player alive for picture-in-picture.
+    /// **Le site unique de fermeture de la galerie** : la croix, le glissement
+    /// d'une image et toute sortie venue de l'hôte (`onDisappear`). Le moteur
+    /// est partagé par le processus : sans ce relâchement, le son continue
+    /// derrière une galerie partie, et la bulle garde `activeURL`.
+    /// `closeFullscreen` laisse vivre une fenêtre PiP ouverte ou qui s'ouvre.
     func stopActiveVideoAudio() {
         guard currentIndex < allAttachments.count else { return }
         let att = allAttachments[currentIndex]
         guard att.type == .video, videoManager.activeURL == att.fileUrl else { return }
-        // BUG B (round 4) — `release(urlString:)` (URL-gated, safe no-op if
-        // another bubble took over) clears `activeURL` so the conversation
-        // bubble's footer (timestamp/delivery) reappears after the gallery
-        // closes via X-close or image vertical-dismiss. Bare `pause()` left
-        // `activeURL` set, keeping `hasPlayingInlineVideo` true and the footer
-        // hidden until re-mount. The swipe-down PIP path is unaffected: it
-        // calls `startPip()` and never reaches here.
-        videoManager.release(urlString: att.fileUrl)
+        videoManager.closeFullscreen(urlString: att.fileUrl)
     }
 
     func cacheAttachment(_ attachment: MessageAttachment?) {
