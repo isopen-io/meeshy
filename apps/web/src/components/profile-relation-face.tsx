@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
+import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { fillProfileNext, loadedProfileNextCatalog, loadProfileNextCatalog, type ProfileNextCatalog } from '@/lib/i18n-profile-next-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -45,7 +46,6 @@ function useProfileNextCatalog(language: InterfaceLanguage): ProfileNextCatalog 
 }
 
 export function ProfileNextCircles({ language, steps, name }: { readonly language: InterfaceLanguage; readonly steps: readonly NextCircleStep[]; readonly name: string }) {
-  const headingId = useId();
   const catalog = useProfileNextCatalog(language);
   if (steps.length === 0 || catalog === null) return null;
   const list = (step: NextCircleStep): string | null => {
@@ -54,10 +54,8 @@ export function ProfileNextCircles({ language, steps, name }: { readonly languag
     return fillProfileNext(catalog, 'profileNext.opens', { list: new Intl.ListFormat(language, { type: 'conjunction' }).format(step.opens.map((id) => translate(language, ACT_LABEL[id]))) });
   };
   return (
-    <section data-profile-next-circles="" aria-labelledby={headingId} className="grid gap-3">
-      <h2 id={headingId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
-        {fillProfileNext(catalog, 'profileNext.title')}
-      </h2>
+    <section data-profile-next-circles="" aria-label={fillProfileNext(catalog, 'profileNext.title')} className="grid gap-3">
+      <MeeshySectionHeader title={fillProfileNext(catalog, 'profileNext.title')} level={2} />
       <MeeshyGlass tone="theme" className="grid gap-4 rounded-card p-4">
         {steps.map((step) => {
           const opens = list(step);
