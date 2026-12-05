@@ -2,11 +2,6 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +16,8 @@ import androidx.compose.ui.text.font.FontStyle
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import androidx.compose.foundation.background
@@ -162,8 +159,8 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
         transitionSpec = {
             meeshyContentTransform(
                 reduceMotion,
-                (fadeIn(tween(BADGE_FADE_MILLIS)) + scaleIn(MeeshyMotion.springFast(), initialScale = BADGE_FROM_SCALE)) togetherWith
-                    (fadeOut(tween(BADGE_FADE_MILLIS)) + scaleOut(targetScale = BADGE_FROM_SCALE)),
+                meeshyPopIn(reduceMotion, initialScale = BADGE_FROM_SCALE) togetherWith
+                    meeshyPopOut(reduceMotion, targetScale = BADGE_FROM_SCALE),
             )
         },
         label = "file-badge",
@@ -189,7 +186,6 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
 private fun Modifier.sizeFollowsContent(reduceMotion: Boolean): Modifier =
     if (reduceMotion) this else animateContentSize(MeeshyMotion.springDefault())
 
-private const val BADGE_FADE_MILLIS = 150
 private const val BADGE_FROM_SCALE = 0.8f
 
 @Composable
