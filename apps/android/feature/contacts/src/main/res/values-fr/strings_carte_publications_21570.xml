@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte montre les publications proches et règle le partage de ma position (#21570, #21572, #21573, #21574). -->
+<resources>
+    <string name="map_publications_mode_a11y">Publications : %1$s</string>
+    <string name="map_publications_mode_density">Densité</string>
+    <string name="map_publications_mode_pins">Épingles</string>
+    <string name="map_publications_mode_list">Liste</string>
+    <string name="map_publication_kind_post">Posts</string>
+    <string name="map_publication_kind_reel">Réels</string>
+    <string name="map_publication_kind_story">Stories</string>
+    <string name="map_publication_open_post">Ouvrir le post</string>
+    <string name="map_publication_open_reel">Ouvrir le réel</string>
+    <string name="map_publication_open_story">Ouvrir la story</string>
+    <string name="map_publications_list_title">Publications proches</string>
+    <string name="map_publications_stacked">Publications ici : %1$d</string>
+    <string name="map_self_pin">Ma position</string>
+    <string name="map_self_title">Ma position</string>
+    <string name="map_self_viewers_title">Qui me voit</string>
+    <string name="map_self_viewers_empty">Personne ne voit ta position</string>
+    <string name="map_self_share">Partager ma position</string>
+    <string name="map_self_settings">Ce qui part avec ma position</string>
+    <string name="map_self_viewer_until">%1$s · jusqu\'à %2$s</string>
+    <string name="map_share_title">Partager ma position</string>
+    <string name="map_share_people">Avec qui</string>
+    <string name="map_share_precision">Ce qu\'ils voient</string>
+    <string name="map_share_duration">Pour combien de temps</string>
+    <string name="map_share_one_hour">1 h</string>
+    <string name="map_share_eight_hours">8 h</string>
+    <string name="map_share_send">Partager</string>
+    <string name="map_share_stop">Arrêter avec %1$s</string>
+    <string name="map_share_empty">Personne dans tes cercles pour l\'instant</string>
+    <string name="map_share_denied">L\'accès à la position est coupé</string>
+    <string name="map_share_unavailable">Ta position est indisponible</string>
+    <string name="map_share_refused">Le partage a été refusé</string>
+    <string name="map_share_stop_pending">L\'arrêt partira au retour du réseau</string>
+    <string name="map_share_replace_title">Montrer ta position réelle ?</string>
+    <string name="map_share_replace_message">Un autre appareil montre un point choisi. La tienne le remplacera.</string>
+    <string name="map_share_replace_confirm">Montrer ma position réelle</string>
+    <string name="map_share_replace_keep">Garder le point choisi</string>
+    <string name="map_zone_title">Publications de cette zone</string>
+    <string name="map_zone_open">Ouvrir les publications de cette zone</string>
+</resources>
