@@ -112,6 +112,7 @@ const arUserProfile = {
   'userProfile.relation.links.send': 'أرسل ملفه',
   'userProfile.relation.links.card': 'ملفه',
   'userProfile.relation.links.shareOut': 'شارك خارج Meeshy',
+  'userProfile.relation.links.qr': 'رمز QR الخاص به',
   'userProfile.inCommon.title': 'مشترك بينكما',
   'userProfile.inCommon.summary.conversations': '{count} محادثات',
   'userProfile.inCommon.summary.communities': '{count} مجتمعات',

@@ -112,6 +112,7 @@ const enUserProfile = {
   'userProfile.relation.links.send': 'Send their profile',
   'userProfile.relation.links.card': 'Their profile',
   'userProfile.relation.links.shareOut': 'Share outside Meeshy',
+  'userProfile.relation.links.qr': 'Their QR',
   'userProfile.inCommon.title': 'In common',
   'userProfile.inCommon.summary.conversations': '{count} conversations',
   'userProfile.inCommon.summary.communities': '{count} communities',

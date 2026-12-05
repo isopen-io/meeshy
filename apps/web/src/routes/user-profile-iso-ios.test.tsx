@@ -162,6 +162,23 @@ describe('« Sa fiche » : le lien de la personne vit dans Actions, une seule fo
     expect(card?.querySelector('[data-profile-card-copy]')).not.toBeNull();
   });
 
+  test('« Sa fiche » est un seul verre de rangées : envoyer, copier (le lien dit), son QR', async () => {
+    const el = await mount('kwame-mensah');
+    await openFace(el, 'actions');
+    const card = el.querySelector('[data-profile-card]');
+    const rows = [...(card?.querySelectorAll('[data-profile-card-send], [data-profile-card-share-out], [data-profile-card-copy], [data-profile-card-qr]') ?? [])].map((row) =>
+      ['send', 'share-out', 'copy', 'qr'].find((key) => row.hasAttribute(`data-profile-card-${key}`)),
+    );
+    expect(rows).toEqual(['send', 'copy', 'qr']);
+    expect(card?.querySelector('[data-profile-card-copy]')?.textContent).toContain('meeshy.me/u/kwame-mensah');
+    expect(card?.querySelector('[data-profile-card-copy]')?.textContent).not.toContain('https://');
+    await act(async () => {
+      card?.querySelector<HTMLButtonElement>('[data-profile-card-qr]')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(el.querySelector('[data-links-code-sheet]')).not.toBeNull();
+  });
+
   test('« Envoyer son profil » n’apparaît qu’une fois sur la face', async () => {
     const el = await mount('kwame-mensah');
     await openFace(el, 'actions');

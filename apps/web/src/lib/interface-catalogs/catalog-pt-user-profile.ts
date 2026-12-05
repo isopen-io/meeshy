@@ -112,6 +112,7 @@ const ptUserProfile = {
   'userProfile.relation.links.send': 'Enviar o perfil',
   'userProfile.relation.links.card': 'O perfil dele',
   'userProfile.relation.links.shareOut': 'Compartilhar fora do Meeshy',
+  'userProfile.relation.links.qr': 'QR do perfil',
   'userProfile.inCommon.title': 'Em comum',
   'userProfile.inCommon.summary.conversations': '{count} conversas',
   'userProfile.inCommon.summary.communities': '{count} comunidades',

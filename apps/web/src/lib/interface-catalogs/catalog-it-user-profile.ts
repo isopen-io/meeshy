@@ -112,6 +112,7 @@ const itUserProfile = {
   'userProfile.relation.links.send': 'Invia il suo profilo',
   'userProfile.relation.links.card': 'Il suo profilo',
   'userProfile.relation.links.shareOut': 'Condividi fuori da Meeshy',
+  'userProfile.relation.links.qr': 'Il suo QR',
   'userProfile.inCommon.title': 'In comune',
   'userProfile.inCommon.summary.conversations': '{count} conversazioni',
   'userProfile.inCommon.summary.communities': '{count} community',
