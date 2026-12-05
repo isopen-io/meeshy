@@ -52,6 +52,7 @@ private const val THUMBNAIL_ZOOM = 15
 internal fun LocationPreview(
     location: BubbleLocation,
     onColor: Color,
+    accent: Color,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -82,7 +83,7 @@ internal fun LocationPreview(
                 center = point,
                 zoom = THUMBNAIL_ZOOM,
                 markers = listOf(point),
-                marker = { MapCenterPin(lifted = false, color = MaterialTheme.colorScheme.primary) },
+                marker = { MapCenterPin(lifted = false, color = accent) },
                 modifier = Modifier.fillMaxWidth().height(MAP_HEIGHT),
             )
         }
@@ -115,7 +116,7 @@ internal fun LocationPreview(
                     Icon(
                         MeeshyIcons.ArrowUpRight,
                         contentDescription = openLabel,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = accent,
                         modifier = Modifier.size(16.dp),
                     )
                 }

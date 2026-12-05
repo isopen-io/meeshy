@@ -7,7 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import me.meeshy.sdk.model.AudioTranscriptionReveal
-import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -24,7 +23,7 @@ internal fun BubbleAttachmentSections(
     onColor: Color,
     callbacks: BubbleCallbacks,
     audioPlayback: BubbleAudioPlayback?,
-    accent: Color = MeeshyPalette.Indigo500,
+    accent: Color,
 ) {
     if (content.isDeleted) return
     if (content.images.isNotEmpty()) {
@@ -69,7 +68,7 @@ internal fun BubbleNonVisualSections(
     audioPlayback: BubbleAudioPlayback?,
     videoIds: Set<String> = content.videos.mapTo(HashSet()) { it.attachmentId },
     includeAudios: Boolean = true,
-    accent: Color = MeeshyPalette.Indigo500,
+    accent: Color,
 ) {
     if (content.isDeleted) return
     val autoReveal = AudioTranscriptionReveal.autoReveals(content.isOutgoing, LocalAutoRevealTranscription.current)
@@ -86,6 +85,7 @@ internal fun BubbleNonVisualSections(
         LocationPreview(
             location = location,
             onColor = onColor,
+            accent = accent,
             onClick = callbacks.onLocationClick?.takeIf { location.hasCoordinates }
                 ?.let { { it(location) } },
             modifier = Modifier.padding(bottom = MeeshySpacing.xs),
