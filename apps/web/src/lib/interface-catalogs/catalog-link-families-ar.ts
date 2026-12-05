@@ -208,6 +208,7 @@ const ar = {
   'linkFamilies.community.identifierCopied': 'تم نسخ المعرّف',
   'linkFamilies.community.closeEntries': 'إغلاق الانضمام',
   'linkFamilies.community.reopenEntries': 'إعادة فتح الانضمام',
+  'linkFamilies.affiliate.invite': 'ادعُ شخصًا',
 } satisfies LinkFamiliesCatalog;
 
 export default ar;

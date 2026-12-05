@@ -216,6 +216,7 @@ const fr = {
   'linkFamilies.community.identifierCopied': 'Identifiant copié',
   'linkFamilies.community.closeEntries': 'Fermer les entrées',
   'linkFamilies.community.reopenEntries': 'Rouvrir les entrées',
+  'linkFamilies.affiliate.invite': 'Inviter quelqu’un',
 } as const;
 
 export default fr;

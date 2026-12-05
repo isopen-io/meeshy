@@ -29,6 +29,7 @@ export function Field({
   min,
   required = false,
   note,
+  autoComplete = 'off',
 }: {
   readonly id: string;
   readonly label: string;
@@ -37,7 +38,8 @@ export function Field({
   readonly onChange: (value: string) => void;
   readonly help?: string;
   readonly error?: string | null;
-  readonly type?: 'text' | 'url' | 'date';
+  readonly type?: 'text' | 'url' | 'date' | 'email';
+  readonly autoComplete?: 'off' | 'email';
   readonly inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
   readonly dir?: 'ltr';
   readonly maxLength?: number;
@@ -63,7 +65,7 @@ export function Field({
         type={type}
         value={value}
         placeholder={placeholder}
-        autoComplete="off"
+        autoComplete={autoComplete}
         autoCapitalize="off"
         spellCheck={false}
         required={required}

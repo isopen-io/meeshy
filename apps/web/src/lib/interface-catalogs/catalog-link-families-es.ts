@@ -208,6 +208,7 @@ const es = {
   'linkFamilies.community.identifierCopied': 'Identificador copiado',
   'linkFamilies.community.closeEntries': 'Cerrar las entradas',
   'linkFamilies.community.reopenEntries': 'Reabrir las entradas',
+  'linkFamilies.affiliate.invite': 'Invitar a alguien',
 } satisfies LinkFamiliesCatalog;
 
 export default es;
