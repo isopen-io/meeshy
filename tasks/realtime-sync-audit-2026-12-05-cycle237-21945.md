@@ -242,8 +242,82 @@ imprécision de budget, pas panne mesurée.** → **#22036**.
 > d'envoi n'avaient pas vus, parce qu'ils cherchaient des DOUBLONS, pas des
 > DÉBITS.
 
+## Les trois cliquets rouges de MON fait, et pourquoi la suite ENTIÈRE était nécessaire
+
+Les suites ciblées étaient toutes vertes. La suite complète, rejouée dans la
+forme de la CI (`--shard=n/3`, `--maxWorkers=2`, séquentiel — **3 336 suites,
+48 192 témoins**), a rendu neuf rouges : six de la famille documentée du
+conteneur (`heif-convert`, `avifenc`, `jpegtran` ABSENTS, discriminant rejoué) et
+**trois de ce lot** :
+
+| cliquet | ce que j'avais fait |
+|---|---|
+| `gateway-test-file-size-budget` règle 3 | +100 lignes dans `MessageHandler.test.ts` (3 082, **déjà hors budget**) et +11 dans `core.test.ts` |
+| `journal-one-file-per-entry-guard` | titre de la décision en `#` + neuf `##`, là où le cliquet exige un `## ` UNIQUE |
+| `tsc-never-loaded-tests-ratchet` | **84** erreurs hors codes muets contre un plafond de **76** |
+
+> **J'avais appliqué la règle « on extrait d'abord, on ajoute ensuite » au
+> fichier de PRODUCTION et pas à ses SUITES.** `MessageHandler.ts` DIMINUE
+> (2 116 → 2 110) — je l'avais vérifié, et j'en avais tiré la conclusion que le
+> lot respectait le budget. La règle vaut identiquement des fichiers de test
+> (#4531, 1 000 lignes), et rien dans ma vérification ne regardait de ce côté.
+> **Vérifier une règle sur l'exemplaire auquel on pense d'abord n'est pas la
+> vérifier.**
+
+Et la contrainte a rendu l'instrument MEILLEUR, ce qu'il faut dire plutôt que de
+la subir : extraits dans `MessageHandler.replayBudget-21945.test.ts`, les
+témoins du rendu sont **cinq** au lieu de quatre — « la fenêtre chargée voyage
+avec le rendu » y devient un témoin à elle, au lieu d'une assertion de plus dans
+un autre. Je ne l'aurais pas découpé de moi-même.
+
+Le troisième a UNE cause pour ses huit erreurs : **`jest.requireActual()` est
+typé `unknown`, donc l'étaler rend `TS2698`.** Les huit sites où j'ai remplacé un
+double partiel le castent désormais ; remesuré : **76 / 76, zéro dans mes
+fichiers**. La réparation d'un patron connu en a réveillé un autre, un étage de
+typage plus bas.
+
+### Et deux faux rouges, de deux espèces différentes
+
+- **Un premier passage en UNE passe a rendu deux rouges qui étaient des
+  travailleurs tués par l'OOM** (16 Go, quatre cœurs) — les deux suites passent
+  seules. Le découpage en tranches les fait disparaître. **Une sixième espèce de
+  faux rouge local à ranger près des cinq du `CLAUDE.md` racine** : non pas un
+  artefact périmé, un binaire absent, le runner ou l'outillage de garde — mais la
+  MACHINE, qui rend un rouge portant le nom d'une suite innocente.
+- **Et le premier journal de cette suite complète annonçait UN seul rouge**,
+  parce que le log avait été tronqué et que ses lignes de résumé manquaient.
+  **L'absence d'une ligne `Test Suites:` n'est pas un vert** : c'est une mesure
+  qui n'a pas eu lieu.
+
+## Ce qui BLOQUE la fusion, et qui n'est pas de ce lot
+
+`dev` est ROUGE (verdict `schedule`, 250 commits depuis), et les deux rouges de
+la PR sont les siens — cette PR ne touche AUCUN fichier de `apps/web` :
+
+| gate | cause, mesurée sur `dev` nu | propriétaire |
+|---|---|---|
+| `Tests · voie de parité` | `--color-ios-bg` référencé (`calls-parts.tsx`, #21935) et **déclaré nulle part** | `claude/web-ux-appels` — **a déjà la réparation** |
+| `Qualité TS` | `HTMLElement.prototype.animate = original` dans un `finally` (#21983) : deux OMBRES, le défaut des 200 rouges de #21658 | **personne** → **#22044** |
+
+Le second est le cas intéressant : **la branche qui écrit ce fichier ne le répare
+pas** (mesuré : elle conserve le motif à ses lignes 54 et 61). Sa fusion ne
+rendra donc pas `dev` verte. Un `finally` qui réassigne a l'air d'un rendu
+irréprochable — et c'est exactement la forme interdite, parce qu'`animate` vient
+de l'HÉRITAGE.
+
+> **La règle d'asymétrie dit qui CÈDE, elle ne dit pas que quelqu'un REPREND.**
+> Les deux terrains sont écrits par des branches vivantes, donc je cède les
+> deux ; mais seule la première porte sa réparation. Céder sans ouvrir l'issue
+> aurait laissé un rouge que personne ne tient — « ce qui restait à faire n'était
+> pas le correctif, c'était de le DIRE » (clôture du cycle 236), et le dire
+> inclut **vérifier que le propriétaire répare vraiment**, pas seulement qu'il
+> existe.
+
+**La PR n'est pas fusionnée, et aucun gate n'est contourné.**
+
 ## Suivis ouverts
 
+- **#22044** (neuf) — l'ombre de prototype qui tient `dev` rouge sur `Qualité TS`, sans propriétaire. **Bloque la fusion de ce lot.**
 - **#22036** (neuf) — ci-dessus : quatre handlers de réaction, huit branches
   idempotentes dont le jeton reste dépensé.
 - **#22029** (neuf) — 81 harnais au double partiel de `socket-rate-limiter`,
