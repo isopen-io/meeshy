@@ -2,6 +2,7 @@ import { PeerAvatar } from './peer-avatar';
 import type { FeedCardModel } from '@/lib/feed/card-model';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 export function FeedCommentsPreview({ model, onComment }: { readonly model: FeedCardModel; readonly onComment?: ((postId: string) => void) | undefined }) {
   const preview = model.commentsPreview;
@@ -15,6 +16,7 @@ export function FeedCommentsPreview({ model, onComment }: { readonly model: Feed
           <li key={line.id} data-feed-comment-preview-line="" className="flex min-w-0 items-start gap-2">
             <PeerAvatar
               presenceKey={undefined}
+              ringRef={line.author.ring}
               initials={line.author.initials}
               color={line.author.accentColor}
               size={22}
@@ -32,7 +34,7 @@ export function FeedCommentsPreview({ model, onComment }: { readonly model: Feed
           type="button"
           data-feed-comments-more=""
           onClick={() => onComment(model.id)}
-          className="self-start rounded-chip text-check font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={`${PRESS_FEEDBACK} self-start rounded-chip text-check font-medium focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ color: 'var(--color-ios-ink-2)', minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
         >
           {translate(language, count === 1 ? 'feed.post.comments.viewAll.one' : 'feed.post.comments.viewAll.other', { count: String(count) })}

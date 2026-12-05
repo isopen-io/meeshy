@@ -11,6 +11,7 @@ import { useElectedVideoSrc } from '@/lib/media/served-video';
 
 import { CompactAudioPlayer } from './compact-audio-player';
 import { ServedPicture } from './served-picture';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 const FeedAudioViewer = lazy(() => import('./comment-media-viewer'));
 
@@ -73,7 +74,7 @@ function MediaOpener({ label, onOpen, children }: { readonly label: string; read
       data-feed-media-open=""
       aria-label={label}
       onClick={onOpen}
-      className="absolute inset-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-2"
+      className={`${PRESS_FEEDBACK} absolute inset-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-2`}
       style={{ outlineColor: 'var(--color-on-media)' }}
     >
       {children}

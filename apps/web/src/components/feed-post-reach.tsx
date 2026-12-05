@@ -6,6 +6,7 @@ import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
 import { compactCount } from '@/lib/view/compact-count';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 type Reach = { readonly impressions: number; readonly views: number };
 
@@ -47,7 +48,7 @@ export function FeedPostReach({
         type="button"
         data-feed-post-reach=""
         onClick={() => setViewing(true)}
-        className={`${FIGURES_CLASS} rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
+        className={`${PRESS_FEEDBACK} ${FIGURES_CLASS} rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: 'var(--color-ios-ink-3)', minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
       >
         <ReachFigures reach={reach} language={language} />

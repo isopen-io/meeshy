@@ -58,9 +58,11 @@ const sourcesOfTree = () =>
  * l'appui : 851 sur l'arbre fusionné avec dev (de3e69cd7e) ; puis les puces du
  * plein écran audio passent au verre du kit, la bannière vocale à la pastille
  * de vitesse partagée et le corps du mini-lecteur répond à l'appui : 846 sur
- * l'arbre fusionné avec dev (0c05d8a863).
+ * l'arbre fusionné avec dev (0c05d8a863). Au #21765, les médias, la portée et
+ * l'aperçu des commentaires de la carte du fil répondent à l'appui : 843 sur
+ * l'arbre fusionné avec dev (4f4d75a81a).
  */
-const PLAFOND = { mute: 845, durations: 17 } as const;
+const PLAFOND = { mute: 843, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
