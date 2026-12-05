@@ -170,6 +170,7 @@ function CategoryPill({
   expanded,
   withGlyph = true,
   popped,
+  bump = 0,
   riseRank,
   onPress,
 }: {
@@ -181,6 +182,7 @@ function CategoryPill({
   readonly expanded?: boolean;
   readonly withGlyph?: boolean;
   readonly popped?: boolean;
+  readonly bump?: number;
   readonly riseRank?: number;
   readonly onPress: () => void;
 }) {
@@ -198,7 +200,9 @@ function CategoryPill({
       style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(rises ? ({ '--list-chip-rank': String(riseRank) } as CSSProperties) : {}) }}
     >
       <span
-        className="flex items-center gap-1.5 rounded-chip px-2.5 text-caption font-semibold"
+        key={bump}
+        {...(bump > 0 ? { 'data-popped': '' } : {})}
+        className={`flex items-center gap-1.5 rounded-chip px-2.5 text-caption font-semibold${bump > 0 ? ' chip-pop' : ''}`}
         style={{
           height: 30,
           color: 'var(--color-ios-ink)',
@@ -228,6 +232,7 @@ export function NotificationCategoryRail({
 }) {
   const [open, setOpen] = useState(false);
   const [popped, setPopped] = useState<NotificationCategory | null>(null);
+  const [moreBump, setMoreBump] = useState(0);
   const hiddenSelected = RAIL_SECONDARY.includes(selected);
   const moreLabel = translate(language, 'action.more');
   const pill = (category: NotificationCategory, riseRank?: number) => (
@@ -263,7 +268,12 @@ export function NotificationCategoryRail({
         withGlyph={hiddenSelected && !open}
         dataAttributes={{ 'data-category-more': true }}
         {...(hiddenSelected && !open ? { ariaLabel: translate(language, 'notifications.categories.moreActive', { category: categoryLabel(language, selected) }) } : {})}
-        onPress={() => setOpen(!open)}
+        bump={moreBump}
+        onPress={() => {
+          impact('light');
+          setMoreBump((count) => count + 1);
+          setOpen(!open);
+        }}
       />
       {open ? RAIL_SECONDARY.map((category, rank) => pill(category, rank)) : null}
     </div>

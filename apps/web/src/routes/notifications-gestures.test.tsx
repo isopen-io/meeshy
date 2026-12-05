@@ -48,6 +48,21 @@ describe('le rail des catégories confirme la bascule', () => {
     expect(cues).toContain('light');
   });
 
+  test('« Plus » se sent et rebondit à chaque appui', async () => {
+    const cues = recordCues();
+    const host = await mounter.mount(<NotificationCategoryRail language="fr" selected="all" onSelect={noop} />);
+    const more = () => host.querySelector<HTMLButtonElement>('[data-category-more]');
+    expect(more()?.querySelector('[data-popped]')).toBeNull();
+    await act(async () => more()?.click());
+    const first = more()?.querySelector('[data-popped]');
+    expect(first).not.toBeNull();
+    await act(async () => more()?.click());
+    const second = more()?.querySelector('[data-popped]');
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+    expect(cues).toEqual(['light', 'light']);
+  });
+
   test('« Plus » fait monter les puces révélées en décalé', async () => {
     const host = await mounter.mount(<NotificationCategoryRail language="fr" selected="all" onSelect={noop} />);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-category-more]')?.click());
