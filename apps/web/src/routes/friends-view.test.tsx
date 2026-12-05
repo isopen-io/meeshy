@@ -80,7 +80,8 @@ describe('la vue Amis est une liste, sans onglets', () => {
     expect(container.querySelector('[role="tab"]')).toBeNull();
     expect(container.querySelector('h1')?.textContent).toBe('Amis');
     expect(sections()).toEqual(['received', 'suggestions', 'sent']);
-    expect([...container.querySelectorAll('[data-friends-section] h2')].map((h) => h.textContent)).toEqual(['À répondre', 'Suggestions', 'En attente']);
+    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-title]')].map((h) => h.textContent)).toEqual(['À répondre', 'Suggestions', 'En attente']);
+    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-count]')].map((h) => h.textContent)).toEqual(['3', '1']);
     const search = container.querySelector('[data-discover-search]');
     expect(search).not.toBeNull();
     expect(search?.compareDocumentPosition(section('received') as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

@@ -244,7 +244,7 @@ try {
         'Amis',
         await reachAtRest(page, {
           controls: 'header a, [data-discover-search], [data-friends-network] button, #contenu [data-request] button, #contenu [data-suggestion] button',
-          texts: 'header h1, [data-friends-section] h2, [data-request] [data-person-name]',
+          texts: 'header h1, [data-friends-section] [role="heading"], [data-request] [data-person-name]',
         }),
         4,
       );
@@ -296,7 +296,7 @@ try {
       check(JSON.stringify(received) === JSON.stringify(['fx-fr-amina', 'fx-fr-kwame', 'fx-fr-fatou']), `${label} : les trois demandes reçues, dans l'ordre servi (${JSON.stringify(received)})`);
       await page.waitForTimeout(200);
       const inks = {
-        'titre de section': await contrastOf(page, '[data-friends-section="received"] h2'),
+        'titre de section': await contrastOf(page, '[data-friends-section="received"] [data-kit-section-title]'),
         nom: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-name]'),
         identifiant: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-handle]'),
         message: await contrastOf(page, '[data-request="fx-fr-amina"] [data-request-message]'),

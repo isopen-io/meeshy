@@ -166,22 +166,24 @@ export function FriendsNetworkTiles({
   );
 }
 
-/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions », « En attente ». */
+/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions », « En attente » — l'en-tête du kit, compté comme `FriendsSectionList` (iOS) ; les suggestions ne comptent pas. */
 export function FriendsSection({
   name,
   title,
+  count,
   children,
 }: {
   readonly name: 'received' | 'suggestions' | 'sent';
   readonly title: string;
+  readonly count?: number | undefined;
   readonly children: ReactNode;
 }) {
   const id = `friends-section-${name}`;
   return (
     <section data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
-      <h2 id={id} className="px-5 pt-4 pb-1 text-caption font-semibold uppercase" style={{ color: INK_2 }}>
-        {title}
-      </h2>
+      <div id={id} className="px-5 pt-4 pb-1">
+        <MeeshySectionHeader title={title} count={count} level={2} />
+      </div>
       {children}
     </section>
   );
@@ -511,8 +513,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           </span>
         </button>
       </span>
-      <span className="flex items-center gap-2 ps-14">
-        <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
+      <span className="flex items-center justify-end gap-2">
         <MeeshyGlassButton
           label={translate(language, 'friends.suggestions.messageLabel', { name })}
           glyph={<DiscoverGlyph name="chatCircle" size={20} />}
@@ -522,6 +523,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           data={{ 'data-suggestion-message': '' }}
           onPress={() => onMessage(person)}
         />
+        <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
       </span>
     </FriendGlass>
   );

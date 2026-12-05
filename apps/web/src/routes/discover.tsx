@@ -488,7 +488,7 @@ export default function DiscoverScreen() {
   const sections = (
     <>
       {receivedRows.length === 0 ? null : (
-        <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')}>
+        <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
           <ul data-request-list="received" data-discover-rise className="flex flex-col gap-2 pt-1">
             {receivedRows.map((request) => (
               <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
@@ -519,7 +519,7 @@ export default function DiscoverScreen() {
         </FriendsSection>
       )}
       {pendingRows.length === 0 ? null : (
-        <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')}>
+        <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')} count={pendingRows.length}>
           <ul data-request-list="sent" data-discover-rise className="flex flex-col gap-2 pt-1">
             {pendingRows.map((request) => (
               <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />

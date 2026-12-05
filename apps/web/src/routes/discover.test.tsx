@@ -151,7 +151,24 @@ describe('une section et une suggestion de la vue Amis (#21317)', () => {
       </FriendsSection>,
     );
     expect(html).toMatch(/<section[^>]*data-friends-section="received"[^>]*aria-labelledby="friends-section-received"/);
-    expect(html).toMatch(/<h2[^>]*id="friends-section-received"[^>]*>À répondre<\/h2>/);
+    expect(html).toMatch(/id="friends-section-received"[\s\S]*role="heading" aria-level="2"[\s\S]*À répondre/);
+  });
+
+  test('son titre est l’en-tête de section du kit, compté comme sur iOS ; « Suggestions » ne compte pas', () => {
+    const counted = renderToStaticMarkup(
+      <FriendsSection name="received" title="À répondre" count={3}>
+        <ul />
+      </FriendsSection>,
+    );
+    expect(counted).toContain('data-kit-section-title');
+    expect(counted).toMatch(/data-kit-section-count="">3</);
+    const uncounted = renderToStaticMarkup(
+      <FriendsSection name="suggestions" title="Suggestions">
+        <ul />
+      </FriendsSection>,
+    );
+    expect(uncounted).toContain('data-kit-section-title');
+    expect(uncounted).not.toContain('data-kit-section-count');
   });
 
   const suggestion = (relationship: Relationship) =>
@@ -166,6 +183,15 @@ describe('une section et une suggestion de la vue Amis (#21317)', () => {
     expect(html).toContain('aria-label="Écrire à Ada Lovelace"');
     expect(html).toContain('aria-label="Ne plus suggérer Ada Lovelace"');
     expect(html).not.toContain('data-presence');
+  });
+
+  test('« Écrire » précède « Ajouter », poussés au bord de fin comme sur iOS : le geste primaire tombe sous le pouce', () => {
+    const html = suggestion({ kind: 'none' });
+    expect(html.indexOf('data-suggestion-message')).toBeLessThan(html.indexOf('aria-label="Ajouter Ada Lovelace"'));
+    const button = html.lastIndexOf('<button', html.indexOf('data-suggestion-message'));
+    const gestures = html.slice(html.lastIndexOf('<span class="', button), button);
+    expect(gestures).toContain('justify-end');
+    expect(gestures).not.toContain('ps-14');
   });
 
   test('une fois ajoutée, elle reste à sa place et dit « En attente »', () => {
