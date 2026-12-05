@@ -398,7 +398,8 @@ internal struct _FullscreenOverlayControls: View {
                                        accentColor: accentColor,
                                        controls: controls,
                                        placement: .rail,
-                                       railTone: .onMedia)
+                                       railTone: .onMedia,
+                                       menuTitle: fileName)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.trailing, FullscreenTopBarLayout.horizontalPadding)
                     .padding(.bottom, MeeshySpacing.sm)
@@ -450,13 +451,6 @@ internal struct _FullscreenOverlayControls: View {
         HStack(spacing: FullscreenChromeMetrics.barSpacing) {
             if controls.contains(.close) {
                 FullscreenCloseButton { onClose?() }
-            }
-            if let fileName, !fileName.isEmpty {
-                Text(fileName)
-                    .meeshyScaledFont(MeeshyFont.labelSize, weight: .semibold)
-                    .foregroundStyle(MeeshyColors.mediaChromeSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
             }
             Spacer()
             if controls.contains(.share), onShare != nil, exitGate.mayLeave() {

@@ -181,17 +181,21 @@ nonisolated enum ComposerLookPainter {
     /// `overlay` : ce qui se pose AU-DESSUS du cadre, à l'étage `.overlays` — le texte de la
     /// retouche (#12591), la prise floutée sous ses vitres d'abord (#12602). Mis à l'échelle de la
     /// toile ; `nil` ⇒ le graphe d'avant, inchangé.
+    ///
+    /// `headroom` : la lumière d'une prise HDR (OPUS-17), rendue à la photo après l'effet du
+    /// visage et AVANT le cadre et le texte — eux restent au blanc de référence.
     static func paint(_ source: CIImage, look: ComposerPhotoLook, framing: ComposerFraming,
                       scene: CallLiveFrameScene?, canvas: CGSize, declared: CGColorSpace? = nil,
                       faces: ComposerFaceEffects = .live, still: Bool = false, overlay: ComposerTextOverlay? = nil,
-                      faceRotation: Int = 0) -> CIImage {
+                      faceRotation: Int = 0, headroom: ComposerPhotoHeadroom? = nil) -> CIImage {
         let couches = [
             LensPass(.lut) { image, _ in ComposerLiveLookRule.graded(image, filter: look.filter, tuning: look.tuning,
                                                                      declared: declared) },
             LensPass(.face) { tonifiee, _ in faces.apply(look.effect, to: tonifiee, probing: source, still: still,
                                                              rotation: faceRotation) },
             LensPass(.frame) { image, _ in framed(image, framing: framing, scene: scene, canvas: canvas) },
-        ] + overlayPasses(overlay, canvas: canvas)
+        ] + (headroom.map { lumiere in [LensPass(.face) { image, _ in lumiere.lifted(image) }] } ?? [])
+          + overlayPasses(overlay, canvas: canvas)
         return LensPainter.paint(source, passes: couches, input: LensFrameInput())
     }
 
@@ -256,11 +260,16 @@ nonisolated enum ComposerLookPainter {
     static func photo(_ image: CGImage, look: ComposerPhotoLook, framing: ComposerFraming,
                       scene: CallLiveFrameScene?, canvas: CGSize? = nil, overlay: ComposerTextOverlay? = nil) -> CGImage? {
         let toile = canvas ?? Self.canvas(for: CGSize(width: image.width, height: image.height))
-        let espace = ComposerPhotoLookRule.colorSpace(of: image)
-        let peinte = paint(CIImage(cgImage: image), look: look, framing: framing, scene: scene,
-                           canvas: toile, declared: espace, still: true, overlay: overlay)
+        let peinte = photoGraph(image, look: look, framing: framing, scene: scene, canvas: toile, overlay: overlay)
         return ComposerLookGPU.context.createCGImage(peinte, from: CGRect(origin: .zero, size: toile),
-                                                     format: .RGBA8, colorSpace: espace)
+                                                     format: .RGBA8, colorSpace: ComposerPhotoLookRule.colorSpace(of: image))
+    }
+
+    /// Le graphe de la photo, dans son espace ; avec `headroom`, éclairé de la lumière de la prise.
+    static func photoGraph(_ image: CGImage, look: ComposerPhotoLook, framing: ComposerFraming, scene: CallLiveFrameScene?,
+                           canvas: CGSize, overlay: ComposerTextOverlay?, headroom: ComposerPhotoHeadroom? = nil) -> CIImage {
+        paint(CIImage(cgImage: image), look: look, framing: framing, scene: scene, canvas: canvas,
+              declared: ComposerPhotoLookRule.colorSpace(of: image), still: true, overlay: overlay, headroom: headroom)
     }
 
     /// L'écran montre le canevas par UNE transformation. La toile a les
@@ -279,17 +288,22 @@ nonisolated enum ComposerLookPainter {
     /// La photo à sa résolution native, hors du fil principal. Sa scène est cuite à
     /// cette taille et relâchée aussitôt — jamais retenue par le cache, borné pour
     /// l'aperçu. Un cadre qui ne se peint pas rend `nil` plutôt qu'une photo sans le
-    /// cadre que l'auteur voyait.
+    /// cadre que l'auteur voyait. Avec `headroom` (OPUS-17), le même graphe éclairé
+    /// part à côté de la base SDR, pour la carte de gain.
     @concurrent
     static func renderPhoto(_ image: CGImage, look: ComposerPhotoLook, framing: ComposerFraming,
                             aspect: CGFloat = designAspect, person: CallFramePerson, date: Date,
-                            scenes: any ComposerLookSceneProviding, overlay: ComposerTextOverlay? = nil) async -> CGImage? {
+                            scenes: any ComposerLookSceneProviding, overlay: ComposerTextOverlay? = nil,
+                            headroom: ComposerPhotoHeadroom? = nil) async -> ComposerPaintedPhoto? {
         let toile = canvas(for: CGSize(width: image.width, height: image.height), aspect: aspect)
         let cle = ComposerLookSceneKey(look: look, canvas: toile, date: date, person: person)
         let scene = scenes.cached(cle) ?? Self.scene(for: cle)
         if look.frame != ComposerPhotoFrame.none, scene == nil { return nil }
-        guard !Task.isCancelled else { return nil }
-        return photo(image, look: look, framing: framing, scene: scene, canvas: toile, overlay: overlay)
+        guard !Task.isCancelled,
+              let sdr = photo(image, look: look, framing: framing, scene: scene, canvas: toile, overlay: overlay) else { return nil }
+        return ComposerPaintedPhoto(image: sdr, hdr: headroom.map {
+            photoGraph(image, look: look, framing: framing, scene: scene, canvas: toile, overlay: overlay, headroom: $0)
+        })
     }
 
     /// **L'aperçu d'une prise** : le même graphe, à la toile de l'écran

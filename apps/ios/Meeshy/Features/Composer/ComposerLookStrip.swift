@@ -181,7 +181,6 @@ struct ComposerLookStrip: View {
     /// Le minuteur de fin de défilement et le suivi du centre : une référence,
     /// que mettre à jour à chaque image n'invalide pas la vue.
     @State private var settle = ComposerLookStripScrollSettle()
-    @State private var blink: Double = 1
     /// Retombe d'elle-même quand le système annule l'appui long sans `onEnded`.
     @GestureState private var pressing = false
     /// La fin de la dernière tenue — sa levée ne compte pas pour un toucher.
@@ -308,7 +307,6 @@ struct ComposerLookStrip: View {
                                      person: session.lookPerson, date: session.lookDate, framing: session.framing,
                                      fps: budget.thumbnailFPS, frozen: false)
                 .modifier(ComposerCameraSwitchVeilStyle(switching: switchingCamera))
-            chosenOverlay
         }
         .frame(width: cellule.width, height: cellule.height)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous))
@@ -321,35 +319,6 @@ struct ComposerLookStrip: View {
         .accessibilityLabel(chosenLabel)
         .accessibilityAddTraits(.isButton)
         .composerCaptureAccessibilityActions(zone: .chosenThumbnail, context: context) { performAccessible($0) }
-    }
-
-    /// Le point rouge clignotant et le chronomètre, DÈS le premier segment —
-    /// posés sur la miniature choisie, seule ou dans la bande ouverte.
-    @ViewBuilder
-    private var chosenOverlay: some View {
-        if recording || !session.segments.isEmpty {
-            VStack {
-                HStack(spacing: MeeshySpacing.xxs) {
-                    Circle().fill(MeeshyColors.error).frame(width: 7, height: 7)
-                        .opacity(reduceMotion || !recording ? 1 : blink)
-                    Text(ComposerCaptureSegments.elapsed(segments: session.segments, live: recordingTime,
-                                                         recording: recording)
-                        .formatted(.number.precision(.fractionLength(0))) + "″")
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white)
-                }
-                .padding(.horizontal, MeeshySpacing.xs)
-                .background(Capsule().fill(.black.opacity(0.45)))
-                .padding(.top, MeeshySpacing.xxs)
-                Spacer()
-            }
-            .accessibilityHidden(true)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { blink = 0.25 }
-            }
-            .onDisappear { blink = 1 }
-        }
     }
 
     // MARK: - Ouverte : toute la famille
@@ -484,7 +453,6 @@ struct ComposerLookStrip: View {
             .gesture(chosen ? AnyGesture(chosenGestures.map { _ in () }) : AnyGesture(TapGesture().onEnded {
                 perform(.otherThumbnail, .tap, item: item)
             }))
-            .overlay { if chosen { chosenOverlay } }
             .accessibilityElement(children: .ignore)
         if chosen {
             corps

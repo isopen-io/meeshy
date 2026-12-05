@@ -126,7 +126,7 @@ struct BubbleCarouselView: View {
                 // QUITTÉE, par son URL : son ancien rang peut désigner une
                 // autre pièce si la liste a bougé.
                 if let leaving = shownVideoURL, leaving != shown.fileUrl {
-                    SharedAVPlayerManager.shared.release(urlString: leaving)
+                    SharedAVPlayerManager.shared.releaseInline(urlString: leaving)
                 }
                 HapticFeedback.light()
             }
@@ -168,7 +168,7 @@ struct BubbleCarouselView: View {
             // BUG E fix : libère le player de la slide active (URL-gated).
             if let current = Self.currentAttachment(at: carouselIndex, in: items),
                current.type == .video {
-                SharedAVPlayerManager.shared.release(urlString: current.fileUrl)
+                SharedAVPlayerManager.shared.releaseInline(urlString: current.fileUrl)
             }
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                 showCarousel = false

@@ -40,6 +40,17 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (web) | voir réveil du 2026-12-04 13:36 | #21454 | voir réveil du 2026-12-04 13:36 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (Android) | voir réveil du 2026-12-04 21:37 | #21456, #20751 | voir réveil du 2026-12-04 21:37 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (iOS) | voir réveil du 2026-12-04 19:37 | #21455 | voir réveil du 2026-12-04 19:37 |
+| 2026-12-05 | Les j'aime, commentaires et traductions d'une publication publique de communauté arrivent en direct à ses membres (passerelle) | voir réveil du 2026-12-05 01:37 | #21487 | voir réveil du 2026-12-05 01:37 |
+
+## 2026-12-05 — réveil 01:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#21508 et #21565 fusionnées le 2026-12-04 vers 23:55 UTC), aucune branche vivante sur les chemins visés.
+- Lot : #21487, passerelle seule. `withPublicCommunityReaders` (`socialEmissionCore.ts`) relit la communauté d'une publication PUBLIC quand la diffusion n'en tient que l'identifiant (`communityIdOfPost`, `services/posts/communityVisibility.ts`, une lecture par clé primaire, après la réponse HTTP). Les j'aime, retraits, commentaires (ajout, édition, suppression), traductions de texte et de commentaire, médias de commentaire et légendes atteignent donc les membres actifs et le créateur, comme `post:created` depuis #20683. Aucun appelant ne change ; un ancien client reçoit des événements qu'il savait déjà lire.
+- Fermé : communauté désactivée, post introuvable, identifiant malformé ou panne ⇒ les amis seuls ; ancien membre et compte bloqué exclus (filtre de blocage inchangé).
+- Témoins : `communityScopedEmissions.test.ts` (+15 ; 7 rouges prouvés avant le code). Double de `SocialEventsHandler.test.ts` : le module mocké garde ses vraies exportations (`jest.requireActual`).
+- Revue adversariale non lancée : aucune garde d'accès ne change, l'audience ne s'élargit que pour une publication PUBLIC, lisible par tous.
+- Gates locales (arbre à jour de `dev` `57e85e2b4`) : `tsc --noEmit` 0 ; jest `src/socketio`, `src/__tests__/unit/socketio`, `src/services/posts`, routes des publications, `src/__tests__/unit/services` : 1 379 suites vertes sur 1 380, le seul rouge est `UploadProcessor.heif-conversion` (binaire `heif-convert` absent du conteneur, rouge connu du CLAUDE.md racine) ; cliquet `tsc-never-loaded`, `security`, `route-manifest` : 52/52.
+- Prochain lot recommandé : #21510 (iOS, carte optimiste dans l'onglet) ou #20750 (Android, direct dans l'onglet).
 
 ## 2026-11-07 — lot 1
 
@@ -1386,3 +1397,9 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `PublishIntentTests` (+5), `FeedViewModelPendingPublicationTests` (+2), `ComposerHydrationTests` (+1), `CommunityDetailViewModelTests` (+2), `OutboxDispatcherCreatePostEncodingTests` (+2), SDK `CreatePostPayloadFidelityTests` (+2). iOS ne compile pas en conteneur : preuve par les `workflow_dispatch` iOS et SDK.
 - Gardes de texte iOS vertes sur l'arbre fusionné : house rules (42), cohésion (aucune hausse), inscription des tests, couleurs.
 
+## 2026-12-04 — réveil 23:37 UTC
+
+- Début du run : trois PR de la routine ouvertes. #21565 (Android, #21456) attend le feu vert du porteur (rouges étrangers) : non touchée. #21584 (journal seul, gardes du dépôt vertes) : fusionnée dans `dev` (`d040de626`). #21508 (iOS, #21455), inactive depuis 21:54 : menée ici.
+- #21508 : `dev` fusionnée dans la branche (apporte #21577, deinit non isolées du coffre Kernel, et le correctif du témoin SDK `AnyTransition`) sans conflit ; gardes iOS rejouées sur l'arbre fusionné (house rules 42 tenues, cohésion, inscription des tests, couleur d'accent : verts). Dispatches `ci.yml` 47448444903, `ios.yml` 47448447785, `sdk-tests.yml` 47448450820 sur `acea091ec`.
+- Le porteur a fusionné #21508 dans `dev` à 23:59 UTC (`c42de8f7c`) ; #21455 fermée. À 01:57 UTC, `ios.yml` et `sdk-tests.yml` étaient encore en file (runners macOS saturés) : les témoins iOS du lot restent à prouver par le prochain passage iOS sur `dev`. Seul rouge SDK constaté : `test_location_rendersExactlyAsCharacterized` (empreintes des pastilles de lieu), étranger au lot. `ci.yml` rouge sur Playwright t2/t4, tests web et passerelle t1/t3, PR sans fichier web ni passerelle.
+- Prochain lot recommandé : #21565 (Android) dès le feu vert du porteur ; puis #21510 (carte optimiste dans l'onglet iOS) ou #20750 (arrivée en direct dans l'onglet Android).

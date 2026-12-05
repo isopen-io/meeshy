@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Meeshy
 
 /// Source-guards du lifting Liquid Glass de la galerie média (spec
@@ -109,5 +110,21 @@ final class ConversationMediaGalleryVideoControlsTests: XCTestCase {
             "Le bouton poster doit être en Liquid Glass prominent teinté accent " +
             "(remplace le duo ultraThinMaterial + fill accent)."
         )
+    }
+
+    // MARK: - L'écran tourne pour une vidéo plein écran (#21527)
+
+    func test_mask_fullscreenVideoHeld_allowsLandscape() {
+        XCTAssertEqual(OrientationLockRule.mask(fullscreenVideoHeld: true), .allButUpsideDown)
+    }
+
+    func test_mask_noFullscreenVideo_staysPortrait() {
+        XCTAssertEqual(OrientationLockRule.mask(fullscreenVideoHeld: false), .portrait)
+    }
+
+    func test_galleryVideoPage_declaresItsHoldToTheEngine_onlyWhileActive() throws {
+        let source = try gallerySource()
+        XCTAssertTrue(source.contains(".holdsSharedVideoInFullscreen(attachment.fileUrl, isHolding: isActive)"),
+                      "la page vidéo courante déclare sa tenue : c'est elle qui lève le verrou d'orientation et protège la piste d'une bulle qui défile dessous")
     }
 }
