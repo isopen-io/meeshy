@@ -13,6 +13,7 @@ import errno
 import logging
 import os
 import sys
+import threading
 
 import pytest
 
@@ -122,4 +123,41 @@ async def test_a_healthy_read_sends_every_byte_and_logs_nothing(tmp_path, caplog
     await response(_scope("2.4"), _receive, send)
 
     assert b"".join(received) == body
+    assert _io_error_records(caplog) == []
+
+
+async def test_a_disconnect_cancelling_a_read_in_flight_is_not_logged_as_an_io_error(tmp_path, monkeypatch, caplog):
+    target = tmp_path / "cut_fr.mp3"
+    target.write_bytes(os.urandom(3 * CHUNK_SIZE))
+    served = _served(target)
+    real_pread = os.pread
+    entered, release = threading.Event(), threading.Event()
+
+    def pread(fd, length, offset):
+        if fd == served.fd and not entered.is_set():
+            entered.set()
+            release.wait(5)
+        return real_pread(fd, length, offset)
+
+    monkeypatch.setattr(os, "pread", pread)
+    response = ServedAudioResponse(served, filename="cut_fr.mp3", media_type="audio/mpeg")
+
+    async def receive():
+        while not entered.is_set():
+            await asyncio.sleep(0.001)
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        return None
+
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    task = asyncio.create_task(response(_scope("2.0"), receive, send))
+    try:
+        while not entered.is_set():
+            await asyncio.sleep(0.001)
+        await asyncio.sleep(0.05)
+    finally:
+        release.set()
+    await asyncio.wait_for(task, 5)
+
     assert _io_error_records(caplog) == []
