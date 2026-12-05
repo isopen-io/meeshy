@@ -9,8 +9,9 @@ import me.meeshy.sdk.model.composer.ComposerConfiguration
  * fixed order iOS lists them (`UniversalComposerBar+Attachments.carouselTiles`).
  * Le Sticker ferme la rangée (#21998), à la place que lui donne le web
  * (`composer-attachment-panel.tsx`) : l'ordre est commun aux trois clients.
+ * Le Sondage (#21277) se range entre le Contact et le Lieu.
  */
-enum class AttachmentTileKind { Photo, Camera, File, Contact, Location, Voice, Emoji, Sticker }
+enum class AttachmentTileKind { Photo, Camera, File, Contact, Poll, Location, Voice, Emoji, Sticker }
 
 /**
  * One ladder entry — its [kind] and the deterministic gradient [colorHex] iOS
@@ -53,6 +54,10 @@ data class AttachmentTile(
  * La tuile Sticker (#21998) suit le droit d'envoyer une image — un sticker part en
  * image — et [showSticker], fermé par défaut : seul un hôte qui sait ouvrir la
  * feuille de stickers l'ouvre, donc la tuile ne mène jamais nulle part.
+ *
+ * La tuile Sondage (#21277) suit le droit d'écrire — la question part en texte — et [showPoll], fermé par défaut : l'hôte
+ * ne l'ouvre que s'il sait composer un sondage ET que la conversation n'est pas chiffrée de bout en bout
+ * (`PollComposition.offeredIn`), la passerelle refusant un sondage qu'elle ne peut pas lire.
  */
 object ComposerAttachmentLadder {
     fun tiles(
@@ -64,6 +69,7 @@ object ComposerAttachmentLadder {
         showVoice: Boolean = true,
         showEmoji: Boolean = true,
         showSticker: Boolean = false,
+        showPoll: Boolean = false,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
     ): List<AttachmentTile> {
         val canCapture = affordances.canSendImages || affordances.canSendVideos
@@ -77,6 +83,8 @@ object ComposerAttachmentLadder {
                 .takeIf { affordances.canSendFiles },
             AttachmentTile(AttachmentTileKind.Contact, COLOR_CONTACT)
                 .takeIf { affordances.canSendFiles && showContact },
+            AttachmentTile(AttachmentTileKind.Poll, COLOR_POLL)
+                .takeIf { affordances.canSendText && showPoll },
             AttachmentTile(AttachmentTileKind.Location, COLOR_LOCATION)
                 .takeIf { affordances.canSendLocations && showLocation },
             AttachmentTile(AttachmentTileKind.Voice, COLOR_VOICE)
@@ -94,6 +102,7 @@ object ComposerAttachmentLadder {
         AttachmentTileKind.Camera to ComposerCapability.CAMERA,
         AttachmentTileKind.File to ComposerCapability.FILE,
         AttachmentTileKind.Contact to ComposerCapability.CONTACT,
+        AttachmentTileKind.Poll to ComposerCapability.POLL,
         AttachmentTileKind.Location to ComposerCapability.LOCATION,
         AttachmentTileKind.Voice to ComposerCapability.VOICE,
         AttachmentTileKind.Emoji to ComposerCapability.EMOJI,
@@ -104,6 +113,7 @@ object ComposerAttachmentLadder {
     private const val COLOR_CAMERA = "F8B500"
     private const val COLOR_FILE = "45B7D1"
     private const val COLOR_CONTACT = "5B8DEF"
+    private const val COLOR_POLL = "6366F1"
     private const val COLOR_LOCATION = "2ECC71"
     private const val COLOR_VOICE = "E74C3C"
     private const val COLOR_EMOJI = "FF9F43"

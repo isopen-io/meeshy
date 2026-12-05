@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poll_tile">استطلاع</string>
+    <string name="poll_compose_title">استطلاع جديد</string>
+    <string name="poll_compose_question">السؤال</string>
+    <string name="poll_compose_question_placeholder">اطرح سؤالك</string>
+    <string name="poll_compose_options">الخيارات</string>
+    <string name="poll_compose_option">الخيار %1$d</string>
+    <string name="poll_compose_add_option">إضافة خيار</string>
+    <string name="poll_compose_remove_option">إزالة الخيار %1$d</string>
+    <string name="poll_compose_multiple">إجابات متعددة</string>
+    <string name="poll_compose_anonymous">تصويت مجهول</string>
+    <string name="poll_compose_sending">جارٍ الإرسال…</string>
+    <string name="poll_compose_duplicate">لا يمكن أن يتطابق خياران</string>
+    <string name="poll_compose_refused">تعذّر إرسال الاستطلاع في هذه المحادثة</string>
+    <string name="poll_compose_offline">غير متصل: لم يُرسل الاستطلاع</string>
+</resources>

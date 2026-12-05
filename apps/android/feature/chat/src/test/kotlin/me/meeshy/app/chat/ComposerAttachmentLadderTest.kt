@@ -173,6 +173,7 @@ class ComposerAttachmentLadderTest {
             showLocation = false,
             showEmoji = true,
             showSticker = true,
+            showPoll = true,
         )
 
         assertThat(kinds(tiles)).containsExactly(
@@ -180,6 +181,7 @@ class ComposerAttachmentLadderTest {
             AttachmentTileKind.Camera,
             AttachmentTileKind.File,
             AttachmentTileKind.Contact,
+            AttachmentTileKind.Poll,
             AttachmentTileKind.Voice,
             AttachmentTileKind.Emoji,
             AttachmentTileKind.Sticker,
@@ -301,5 +303,63 @@ class ComposerAttachmentLadderTest {
         val avec = ComposerAttachmentLadder.tiles(affordances(), hasRecentMediaStrip = true, configuration = ComposerConfiguration.CONVERSATION)
 
         assertThat(avec).isEqualTo(sans)
+    }
+
+    @Test
+    fun `un hôte qui sait composer un sondage reçoit la tuile Sondage, entre Contact et Lieu (#21277)`() {
+        val tiles = ComposerAttachmentLadder.tiles(ComposerAttachmentPolicy.affordances(null), showPoll = true)
+
+        assertThat(kinds(tiles)).containsExactly(
+            AttachmentTileKind.Photo,
+            AttachmentTileKind.Camera,
+            AttachmentTileKind.File,
+            AttachmentTileKind.Contact,
+            AttachmentTileKind.Poll,
+            AttachmentTileKind.Location,
+            AttachmentTileKind.Voice,
+            AttachmentTileKind.Emoji,
+        ).inOrder()
+        assertThat(tiles.first { it.kind == AttachmentTileKind.Poll }.colorHex).isEqualTo("6366F1")
+    }
+
+    @Test
+    fun `sans hôte qui compose un sondage, aucune tuile Sondage ne s'affiche`() {
+        val tiles = ComposerAttachmentLadder.tiles(ComposerAttachmentPolicy.affordances(null))
+
+        assertThat(kinds(tiles)).doesNotContain(AttachmentTileKind.Poll)
+    }
+
+    @Test
+    fun `un invité sans droit d'écrire n'a pas la tuile Sondage, la question partant en texte`() {
+        val tiles = ComposerAttachmentLadder.tiles(affordances(text = false), showPoll = true)
+
+        assertThat(kinds(tiles)).doesNotContain(AttachmentTileKind.Poll)
+        assertThat(kinds(tiles)).contains(AttachmentTileKind.File)
+    }
+
+    @Test
+    fun `une conversation de bout en bout fermée n'offre pas la tuile Sondage`() {
+        val tiles = ComposerAttachmentLadder.tiles(ComposerAffordances.CLOSED, showPoll = true)
+
+        assertThat(kinds(tiles)).doesNotContain(AttachmentTileKind.Poll)
+    }
+
+    @Test
+    fun `un tête-à-tête de bout en bout ouvert au texte n'a pas la tuile, l'hôte ne l'y offrant pas`() {
+        val offered = me.meeshy.sdk.model.poll.PollComposition.offeredIn(isEndToEnd = true)
+        val tiles = ComposerAttachmentLadder.tiles(ComposerAffordances.TEXT_ONLY, showPoll = offered)
+
+        assertThat(kinds(tiles)).doesNotContain(AttachmentTileKind.Poll)
+    }
+
+    @Test
+    fun `un commentaire n'offre jamais la tuile Sondage`() {
+        val tiles = ComposerAttachmentLadder.tiles(
+            ComposerAttachmentPolicy.affordances(null),
+            showPoll = true,
+            configuration = ComposerConfiguration.COMMENT,
+        )
+
+        assertThat(kinds(tiles)).doesNotContain(AttachmentTileKind.Poll)
     }
 }

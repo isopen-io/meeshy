@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poll_tile">Encuesta</string>
+    <string name="poll_compose_title">Nueva encuesta</string>
+    <string name="poll_compose_question">Pregunta</string>
+    <string name="poll_compose_question_placeholder">Haz tu pregunta</string>
+    <string name="poll_compose_options">Opciones</string>
+    <string name="poll_compose_option">Opción %1$d</string>
+    <string name="poll_compose_add_option">Añadir una opción</string>
+    <string name="poll_compose_remove_option">Quitar la opción %1$d</string>
+    <string name="poll_compose_multiple">Varias respuestas</string>
+    <string name="poll_compose_anonymous">Voto anónimo</string>
+    <string name="poll_compose_sending">Enviando…</string>
+    <string name="poll_compose_duplicate">Dos opciones no pueden ser iguales</string>
+    <string name="poll_compose_refused">La encuesta no se pudo enviar en esta conversación</string>
+    <string name="poll_compose_offline">Sin conexión: la encuesta no se envió</string>
+</resources>

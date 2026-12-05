@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poll_tile">Umfrage</string>
+    <string name="poll_compose_title">Neue Umfrage</string>
+    <string name="poll_compose_question">Frage</string>
+    <string name="poll_compose_question_placeholder">Stell deine Frage</string>
+    <string name="poll_compose_options">Antworten</string>
+    <string name="poll_compose_option">Antwort %1$d</string>
+    <string name="poll_compose_add_option">Antwort hinzufügen</string>
+    <string name="poll_compose_remove_option">Antwort %1$d entfernen</string>
+    <string name="poll_compose_multiple">Mehrere Antworten</string>
+    <string name="poll_compose_anonymous">Anonyme Abstimmung</string>
+    <string name="poll_compose_sending">Wird gesendet…</string>
+    <string name="poll_compose_duplicate">Zwei Antworten dürfen nicht gleich sein</string>
+    <string name="poll_compose_refused">Die Umfrage konnte in dieser Unterhaltung nicht gesendet werden</string>
+    <string name="poll_compose_offline">Offline: Die Umfrage wurde nicht gesendet</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poll_tile">Sondaggio</string>
+    <string name="poll_compose_title">Nuovo sondaggio</string>
+    <string name="poll_compose_question">Domanda</string>
+    <string name="poll_compose_question_placeholder">Fai la tua domanda</string>
+    <string name="poll_compose_options">Opzioni</string>
+    <string name="poll_compose_option">Opzione %1$d</string>
+    <string name="poll_compose_add_option">Aggiungi un’opzione</string>
+    <string name="poll_compose_remove_option">Rimuovi l’opzione %1$d</string>
+    <string name="poll_compose_multiple">Più risposte</string>
+    <string name="poll_compose_anonymous">Voto anonimo</string>
+    <string name="poll_compose_sending">Invio…</string>
+    <string name="poll_compose_duplicate">Due opzioni non possono essere uguali</string>
+    <string name="poll_compose_refused">Il sondaggio non è potuto partire in questa conversazione</string>
+    <string name="poll_compose_offline">Offline: il sondaggio non è partito</string>
+</resources>

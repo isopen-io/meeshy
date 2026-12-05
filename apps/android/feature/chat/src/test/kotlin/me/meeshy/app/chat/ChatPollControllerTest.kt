@@ -1,0 +1,229 @@
+package me.meeshy.app.chat
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.model.poll.PollCreateOutcome
+import me.meeshy.sdk.model.poll.PollCreateRequest
+import me.meeshy.sdk.model.poll.PollResults
+import me.meeshy.sdk.model.poll.PollVoteOutcome
+import me.meeshy.sdk.poll.PollGateway
+import org.junit.Test
+
+/**
+ * #21277 — la tuile « Sondage » du « + » et sa feuille de création : offerte hors bout en bout, un brouillon prêt part
+ * une fois avec l'identifiant tiré à l'ouverture, un refus ou une coupure garde le brouillon et le dit.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatPollControllerTest {
+
+    private class FakeHost(override val scope: CoroutineScope, val ui: MutableStateFlow<ChatUiState>) : ChatControllerHost {
+        override val conversationId = "conv"
+        override val uiState: StateFlow<ChatUiState> = ui
+        override val messages: StateFlow<List<LocalMessage>> = MutableStateFlow(emptyList())
+        override fun reportError(message: String?) = Unit
+    }
+
+    private class FakeGateway(var createOutcome: PollCreateOutcome = PollCreateOutcome.SENT) : PollGateway {
+        val created = mutableListOf<Pair<String, PollCreateRequest>>()
+        var gate: CompletableDeferred<Unit>? = null
+        override val polls: StateFlow<Map<String, PollResults>> = MutableStateFlow(emptyMap())
+
+        override suspend fun refresh(conversationId: String, messageId: String): Boolean = false
+
+        override suspend fun vote(conversationId: String, messageId: String, optionIds: List<String>): PollVoteOutcome =
+            PollVoteOutcome.FAILED
+
+        override suspend fun create(conversationId: String, request: PollCreateRequest): PollCreateOutcome {
+            created += conversationId to request
+            gate?.await()
+            return createOutcome
+        }
+    }
+
+    private fun readable() = ChatUiState(conversationId = "conv", encryptionMode = "server")
+
+    private fun sealed() = ChatUiState(conversationId = "conv", encryptionMode = "e2ee")
+
+    private class Rig(scope: CoroutineScope, state: ChatUiState, val gateway: FakeGateway = FakeGateway()) {
+        val ui = MutableStateFlow(state)
+        private var drawn = 0
+        val controller = ChatPollController(gateway).also {
+            it.newClientMessageId = { "cid_${++drawn}" }
+            it.attach(FakeHost(scope, ui))
+        }
+
+        fun fillReady() {
+            controller.edit { it.withQuestion("Où ?").withOption(0, "Ici").withOption(1, "Là") }
+        }
+    }
+
+    @Test
+    fun `la tuile est offerte dans une conversation lisible, jamais en bout en bout`() = runTest {
+        val readable = Rig(backgroundScope, readable())
+        val sealed = Rig(backgroundScope, sealed())
+        runCurrent()
+
+        assertThat(readable.controller.offered.value).isTrue()
+        assertThat(sealed.controller.offered.value).isFalse()
+    }
+
+    @Test
+    fun `en bout en bout la tuile n'ouvre rien`() = runTest {
+        val rig = Rig(backgroundScope, sealed())
+        runCurrent()
+
+        rig.controller.open()
+
+        assertThat(rig.controller.composition.value).isNull()
+    }
+
+    @Test
+    fun `la tuile ouvre la feuille sur un brouillon vide, et la rouvrir garde le brouillon et son identifiant`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+
+        rig.controller.open()
+        rig.fillReady()
+        rig.controller.open()
+
+        val composition = rig.controller.composition.value
+        assertThat(composition?.clientMessageId).isEqualTo("cid_1")
+        assertThat(composition?.draft?.question).isEqualTo("Où ?")
+    }
+
+    @Test
+    fun `un brouillon incomplet ne part pas`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.controller.open()
+        rig.controller.edit { it.withQuestion("Où ?").withOption(0, "Ici") }
+
+        rig.controller.send()
+        runCurrent()
+
+        assertThat(rig.gateway.created).isEmpty()
+        assertThat(rig.controller.composition.value?.sending).isFalse()
+    }
+
+    @Test
+    fun `un brouillon prêt part une fois, vers la conversation ouverte, et la feuille se ferme`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.controller.open()
+        rig.fillReady()
+        rig.controller.edit { it.copy(multipleChoice = true, anonymous = true) }
+
+        rig.controller.send()
+        runCurrent()
+
+        val (conversationId, request) = rig.gateway.created.single()
+        assertThat(conversationId).isEqualTo("conv")
+        assertThat(request.question).isEqualTo("Où ?")
+        assertThat(request.options).containsExactly("Ici", "Là").inOrder()
+        assertThat(request.multipleChoice).isTrue()
+        assertThat(request.anonymous).isTrue()
+        assertThat(request.clientMessageId).isEqualTo("cid_1")
+        assertThat(rig.controller.composition.value).isNull()
+    }
+
+    @Test
+    fun `pendant l'envoi un second appui n'envoie rien`() = runTest {
+        val gateway = FakeGateway().apply { gate = CompletableDeferred() }
+        val rig = Rig(backgroundScope, readable(), gateway)
+        runCurrent()
+        rig.controller.open()
+        rig.fillReady()
+
+        rig.controller.send()
+        runCurrent()
+        rig.controller.send()
+        runCurrent()
+
+        assertThat(gateway.created).hasSize(1)
+        assertThat(rig.controller.composition.value?.sending).isTrue()
+
+        gateway.gate?.complete(Unit)
+        runCurrent()
+        assertThat(rig.controller.composition.value).isNull()
+    }
+
+    @Test
+    fun `un refus garde le brouillon et le dit, et le renvoi rejoue le même identifiant`() = runTest {
+        val gateway = FakeGateway(PollCreateOutcome.REFUSED)
+        val rig = Rig(backgroundScope, readable(), gateway)
+        runCurrent()
+        rig.controller.open()
+        rig.fillReady()
+
+        rig.controller.send()
+        runCurrent()
+
+        val refused = rig.controller.composition.value
+        assertThat(refused?.failure).isEqualTo(PollCreateOutcome.REFUSED)
+        assertThat(refused?.draft?.question).isEqualTo("Où ?")
+
+        gateway.createOutcome = PollCreateOutcome.SENT
+        rig.controller.send()
+        runCurrent()
+
+        assertThat(gateway.created.map { it.second.clientMessageId }).containsExactly("cid_1", "cid_1")
+        assertThat(rig.controller.composition.value).isNull()
+    }
+
+    @Test
+    fun `une coupure garde le brouillon et dit hors ligne`() = runTest {
+        val rig = Rig(backgroundScope, readable(), FakeGateway(PollCreateOutcome.OFFLINE))
+        runCurrent()
+        rig.controller.open()
+        rig.fillReady()
+
+        rig.controller.send()
+        runCurrent()
+
+        assertThat(rig.controller.composition.value?.failure).isEqualTo(PollCreateOutcome.OFFLINE)
+    }
+
+    @Test
+    fun `une conversation qui passe en bout en bout ferme la feuille et retire la tuile`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.controller.open()
+        rig.fillReady()
+
+        rig.ui.value = sealed()
+        runCurrent()
+
+        assertThat(rig.controller.offered.value).isFalse()
+        assertThat(rig.controller.composition.value).isNull()
+        rig.controller.send()
+        runCurrent()
+        assertThat(rig.gateway.created).isEmpty()
+    }
+
+    @Test
+    fun `fermer la feuille pendant l'envoi puis la rouvrir tire un nouvel identifiant que l'ancien envoi ne ferme pas`() = runTest {
+        val gateway = FakeGateway(PollCreateOutcome.REFUSED).apply { gate = CompletableDeferred() }
+        val rig = Rig(backgroundScope, readable(), gateway)
+        runCurrent()
+        rig.controller.open()
+        rig.fillReady()
+        rig.controller.send()
+        runCurrent()
+
+        rig.controller.dismiss()
+        rig.controller.open()
+        gateway.gate?.complete(Unit)
+        runCurrent()
+
+        val reopened = rig.controller.composition.value
+        assertThat(reopened?.clientMessageId).isEqualTo("cid_2")
+        assertThat(reopened?.failure).isNull()
+    }
+}
