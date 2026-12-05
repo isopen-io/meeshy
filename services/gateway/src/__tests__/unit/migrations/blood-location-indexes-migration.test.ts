@@ -52,6 +52,7 @@ type Report = {
   readonly dryRun: boolean;
   readonly created: readonly string[];
   readonly present: readonly string[];
+  readonly mismatched: readonly string[];
   readonly collectionsCreated: readonly string[];
 };
 
@@ -91,6 +92,7 @@ describe('2026-11-09-blood-location-indexes.mongodb.js', () => {
       dryRun: true,
       created: [POINT_TTL.name, POINT_OWNER.name, CONSULT_TTL.name, CONSULT_OBSERVED.name],
       present: [],
+      mismatched: [],
       collectionsCreated: ['BloodLocationPoint', 'BloodLocationConsultation'],
     });
   });
@@ -107,6 +109,18 @@ describe('2026-11-09-blood-location-indexes.mongodb.js', () => {
     ]);
     expect(report.present).toEqual([POINT_TTL.name]);
     expect(report.collectionsCreated).toEqual(['BloodLocationConsultation']);
+  });
+
+  it('un index expiresAt SANS durée de vie n’est jamais compté présent : il est nommé, ni remplacé ni doublé', () => {
+    const sansTtl = { name: 'expiresAt_1', key: { expiresAt: 1 } };
+    const database = fakeDatabase({ BloodLocationPoint: [ID, sansTtl, POINT_OWNER] });
+
+    const report = run(database);
+
+    expect(report.present).not.toContain(POINT_TTL.name);
+    expect(report.mismatched).toEqual(['BloodLocationPoint.expiresAt_1']);
+    expect(database.indexes.get('BloodLocationPoint')).toContainEqual(sansTtl);
+    expect(database.journal).not.toContain(`create BloodLocationPoint.${POINT_TTL.name}`);
   });
 
   it('se rejoue sans rien changer', () => {
