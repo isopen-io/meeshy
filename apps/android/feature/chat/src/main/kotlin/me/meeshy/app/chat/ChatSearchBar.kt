@@ -2,13 +2,9 @@ package me.meeshy.app.chat
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -18,8 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -35,9 +33,13 @@ internal fun ChatSearchBar(
 ) {
     TopAppBar(
         navigationIcon = {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.chat_search_close))
-            }
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Close,
+                label = stringResource(R.string.chat_search_close),
+                onClick = onClose,
+                size = MeeshyGlassButtonSize.S36,
+                tint = accentColor,
+            )
         },
         title = {
             TextField(
@@ -68,11 +70,23 @@ internal fun ChatSearchBar(
                     color = MeeshyTheme.tokens.textSecondary,
                     modifier = Modifier.padding(horizontal = MeeshySpacing.xs),
                 )
-                IconButton(onClick = onPrevious, enabled = search.hasMatches) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.chat_search_previous))
-                }
-                IconButton(onClick = onNext, enabled = search.hasMatches) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.chat_search_next))
+                Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
+                    MeeshyGlassButton(
+                        icon = MeeshyIcons.ChevronUp,
+                        label = stringResource(R.string.chat_search_previous),
+                        onClick = onPrevious,
+                        size = MeeshyGlassButtonSize.S36,
+                        tint = accentColor,
+                        enabled = search.hasMatches,
+                    )
+                    MeeshyGlassButton(
+                        icon = MeeshyIcons.ChevronDown,
+                        label = stringResource(R.string.chat_search_next),
+                        onClick = onNext,
+                        size = MeeshyGlassButtonSize.S36,
+                        tint = accentColor,
+                        enabled = search.hasMatches,
+                    )
                 }
             }
         },

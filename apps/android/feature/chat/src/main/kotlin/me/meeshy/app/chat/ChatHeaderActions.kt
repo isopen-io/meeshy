@@ -1,35 +1,29 @@
 package me.meeshy.app.chat
 
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -100,22 +94,12 @@ internal fun ChatGuestHeaderBar(
                     imageUrl = avatarUrl,
                 )
             }
-            val closeLabel = stringResource(R.string.chat_guest_bar_close)
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onClose)
-                    .clearAndSetSemantics {
-                        contentDescription = closeLabel
-                        role = Role.Button
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(28.dp).background(tokens.textSecondary.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(MeeshyIcons.Close, contentDescription = null, tint = tokens.textSecondary, modifier = Modifier.size(12.dp))
-                }
-            }
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Close,
+                label = stringResource(R.string.chat_guest_bar_close),
+                onClick = onClose,
+                size = MeeshyGlassButtonSize.S36,
+            )
         }
     }
 }

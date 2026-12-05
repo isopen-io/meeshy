@@ -42,7 +42,6 @@
     <string name="global_search_hint">Buscar en todas partes…</string>
     <string name="new_conversation_error_blocked">No puedes iniciar una conversación con este usuario.</string>
     <string name="links_community_detail_created_at">Creado el</string>
-    <string name="links_community_detail_full_link">Enlace completo</string>
     <string name="links_community_detail_identifier">Identificador</string>
     <string name="links_community_detail_informations">INFORMACIÓN</string>
     <string name="links_community_detail_members">Miembros</string>

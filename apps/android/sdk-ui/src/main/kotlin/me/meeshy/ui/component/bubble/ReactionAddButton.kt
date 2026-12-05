@@ -26,6 +26,7 @@ import me.meeshy.sdk.model.ReactionStripLayout
 import me.meeshy.ui.R
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
@@ -49,6 +50,7 @@ internal fun ReactionAddButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .bounceOnTap()
             .requiredSize(hitDp.dp)
             .clip(CircleShape)
             .combinedClickable(
