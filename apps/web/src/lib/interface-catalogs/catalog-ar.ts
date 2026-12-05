@@ -191,6 +191,8 @@ const ar = {
   'starred.messages.notStarrable': 'لا يمكن إضافة هذه الرسالة إلى المفضلة',
   'settings.tools.starred': 'الرسائل المفضّلة',
   'starred.messages.title': 'الرسائل المفضلة',
+  'starred.messages.more_options': 'المزيد من الخيارات',
+  'starred.messages.remove_all': 'إزالة الكل',
   'starred.messages.loading': 'جارٍ تحميل رسائلك المفضلة',
   'starred.messages.empty.title': 'لا توجد رسائل مفضّلة',
   'starred.messages.empty.subtitle': 'اضغط مطوّلًا على رسالة واختر «إضافة إلى المفضّلة» لتجدها هنا.',

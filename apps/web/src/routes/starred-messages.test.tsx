@@ -242,3 +242,33 @@ describe('retirer DEPUIS l’écran', () => {
     expect(el.querySelector('[data-starred-empty]')).not.toBeNull();
   });
 });
+
+describe('« Tout retirer » derrière le ⋯ de l’en-tête, comme iOS', () => {
+  const more = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header button[aria-label="Plus d’options"]');
+
+  test('le ⋯ n’existe pas sur une liste vide', () => {
+    appQueryClient.setQueryData(STARRED_LIST_QUERY_KEY, listOf([]));
+    const el = mountNow();
+    expect(more(el)).toBeNull();
+  });
+
+  test('le ⋯ ouvre un menu à une ligne destructive, qui vide la liste sur-le-champ', async () => {
+    const el = mountNow();
+    await settle();
+    const button = more(el);
+    expect(button?.getAttribute('aria-haspopup')).toBe('menu');
+    await act(async () => {
+      button?.click();
+    });
+    const item = document.body.querySelector<HTMLButtonElement>('[role="menu"] [role="menuitem"]');
+    expect(item?.textContent).toBe('Tout retirer');
+    await act(async () => {
+      item?.click();
+    });
+    expect(rowIds(el)).toEqual([]);
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    await settle();
+    expect(el.querySelector('[data-starred-empty]')).not.toBeNull();
+    expect(fixtureStarredRows()).toEqual([]);
+  });
+});

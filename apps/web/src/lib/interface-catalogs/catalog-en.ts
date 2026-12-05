@@ -191,6 +191,8 @@ const en = {
   'starred.messages.notStarrable': 'This message can’t be added to favorites',
   'settings.tools.starred': 'Starred messages',
   'starred.messages.title': 'Starred messages',
+  'starred.messages.more_options': 'More options',
+  'starred.messages.remove_all': 'Remove all',
   'starred.messages.loading': 'Loading your starred messages',
   'starred.messages.empty.title': 'No starred messages',
   'starred.messages.empty.subtitle': 'Press and hold a message and choose “Add to favourites” to find it here.',

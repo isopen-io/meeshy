@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { STARRED_GLYPHS } from '@/components/glyphs-starred';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { NoticePill } from '@/components/thread-chrome';
+import { StarredMoreMenu } from '@/components/starred-more-menu';
 import { apiDeps } from '@/lib/api/deps';
 import type { StarredPage } from '@/lib/api/starred-messages-cache';
 import { STARRED_LIST_PAGE_SIZE, starredListInfiniteOptions } from '@/lib/api/starred-messages-list';
@@ -50,10 +51,6 @@ import { PushedScreenHeader } from '@/routes/pushed-screen-header';
  * rend la ligne À SA PLACE. iOS retire par un menu contextuel (appui long) ;
  * le web montre l'étoile PLEINE en bouton — toucher une étoile pleine la
  * retire, sans geste caché, au clavier comme à la souris.
- *
- * **CE QUI N'EST PAS REPRIS D'iOS, ASSUMÉ** : « Tout retirer » — le contrat
- * n'a pas de retrait en bloc, et le rejouer message par message ferait N
- * appels pour un geste que personne n'a encore demandé sur le web.
  */
 
 const STARRED_ROW_HEIGHT_ESTIMATE = 128;
@@ -237,6 +234,8 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
   );
 }
 
+const NOTHING_CLEARING: ReadonlySet<string> = new Set();
+
 const itemsOf = (data: { readonly pages: readonly StarredPage[] } | undefined) => (data?.pages ?? []).flatMap((page) => page.items);
 
 export default function StarredMessagesScreen() {
@@ -249,7 +248,8 @@ export default function StarredMessagesScreen() {
   const preferencesOf = useConversationPreferences();
 
   const corpus = useInfiniteQuery(starredListInfiniteOptions(apiDeps));
-  const items = itemsOf(corpus.data);
+  const [clearing, setClearing] = useState<ReadonlySet<string>>(NOTHING_CLEARING);
+  const items = itemsOf(corpus.data).filter((item) => !clearing.has(item.message.id));
   /** CACHE D'ABORD : le squelette n'existe que pour un cache VIDE ; un corpus servi, même périmé, se peint sur-le-champ. */
   const loading = corpus.data === undefined && !corpus.isError;
   const paginationState = paginationStateOf(corpus);
@@ -268,6 +268,16 @@ export default function StarredMessagesScreen() {
     [announce],
   );
 
+  const onRemoveAll = useCallback(() => {
+    setClearing(new Set(models.map((model) => model.messageId)));
+    const removals = models.map((model) => starMessageAction({ id: model.messageId, conversationId: model.conversationId }, false));
+    void Promise.all(removals).then((results) => {
+      setClearing(NOTHING_CLEARING);
+      const refused = results.find((result) => !result.ok);
+      if (refused !== undefined) announce(translate(currentInterfaceLanguage(), refused.message));
+    });
+  }, [models, announce]);
+
   const { observe: observeTail } = useLoadMoreSentinel({
     root: frame,
     rootMargin: loadMoreRootMargin(STARRED_ROW_HEIGHT_ESTIMATE),
@@ -277,7 +287,7 @@ export default function StarredMessagesScreen() {
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
-      <StarredMessagesHeader />
+      <StarredMessagesHeader {...(items.length === 0 ? {} : { trailing: <StarredMoreMenu language={language} onRemoveAll={onRemoveAll} /> })} />
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
