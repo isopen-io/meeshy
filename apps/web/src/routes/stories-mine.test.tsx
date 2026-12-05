@@ -56,23 +56,6 @@ describe('MyStoryCard — la carte rend ce qu’iOS rend', () => {
     expect(html).toMatch(/data-my-story-menu[\s\S]*?aria-haspopup="menu"/);
   });
 
-  test('la bande porte les compteurs servis — réactions et commentaires — et ne dessine pas un compteur absent', () => {
-    const html = renderToStaticMarkup(
-      <ul>
-        <MyStoryCard story={story({ id: 's1', reactionCount: 5, commentCount: 2 })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
-      </ul>,
-    );
-    expect(html).toMatch(/data-my-story-reactions[^>]*>[\s\S]*?>5</);
-    expect(html).toMatch(/data-my-story-comments[^>]*>[\s\S]*?>2</);
-    const bare = renderToStaticMarkup(
-      <ul>
-        <MyStoryCard story={story({ id: 's1' })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
-      </ul>,
-    );
-    expect(bare).not.toContain('data-my-story-reactions');
-    expect(bare).not.toContain('data-my-story-comments');
-  });
-
   test('« Vues » porte le compte quand il est positif', () => {
     const html = renderToStaticMarkup(
       <ul>

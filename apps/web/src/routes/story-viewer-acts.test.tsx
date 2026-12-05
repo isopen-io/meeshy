@@ -5,34 +5,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
-import { baseCall } from '@/lib/calls/engine-session';
 import { navigate } from '@/lib/router';
-import { mediaCoordinator } from '@/lib/view/media-coordinator';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Router } from './route-table';
 
 /**
- * **LE LECTEUR DE STORIES OFFRE LES TRADUCTIONS** (#7114) — la route ENTIÈRE
- * montée sur fixtures, motif `card-translation-live.test.tsx` /
- * `publication-opening.test.tsx`. Le lecteur des fixtures est `['fr', 'en']`
- * (`READER_LANGUAGES`, `lib/reader.ts` — `en` au rang 2, `navigator.language`
- * sous happy-dom).
- *
- * **UN ÉCART DOCUMENTÉ AVEC LA SPÉCIFICATION** — § 5.5.5 en fait la règle
- * explicite : la pastille du Prisme (D-99) lit ce que l'AUTO servirait
- * (`reader.languages`, JAMAIS `language.choice`), « sinon la pastille
- * disparaîtrait dès qu'on montre l'original et ne pourrait plus revenir ».
- * Un témoin isolé de la même spécification (§ 4.7) attend pourtant qu'elle
- * DISPARAISSE après le choix explicite du chip « en » — les deux passages ne
- * peuvent pas être vrais en même temps pour la MÊME implémentation : faire
- * disparaître la pastille dès que le texte AFFICHÉ égale l'original romprait
- * exactement le cas que § 5.5.5 décrit en détail (choisir « Original » depuis
- * LA PASTILLE elle-même la ferait disparaître, et un second clic — que
- * `describe('… la pastille bascule original ↔ auto')` ci-dessous exige —
- * n'aurait plus rien à cliquer). Ce fichier suit § 5.5.5 : la pastille reste
- * montée tant que l'AUTO traduit, et son `active` (pas sa présence) reflète
- * le choix courant.
+ * La route ENTIÈRE montée sur fixtures (patron `story-languages.test.tsx`) :
+ * Republier au rail de la story d'autrui, Signaler et Supprimer au menu « … »
+ * — les gestes de la section « acte » du menu d'iOS (`StoryViewerView+Header.swift`).
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -70,14 +51,6 @@ async function waitFor(container: HTMLDivElement, selector: string): Promise<Ele
     await tick();
   }
   throw new Error(`élément jamais monté : ${selector}`);
-}
-
-async function waitUntil(condition: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (condition()) return;
-    await tick();
-  }
-  throw new Error('condition jamais atteinte');
 }
 
 async function mountAt(url: string): Promise<HTMLDivElement> {

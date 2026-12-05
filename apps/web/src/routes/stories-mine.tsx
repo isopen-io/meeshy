@@ -91,8 +91,9 @@ function ThumbnailImage({ thumbnail }: { readonly thumbnail: MyStoryThumbnail })
 /**
  * **LA CARTE D'iOS** (`MyStoryCard.swift`, `MyStoryCardPresentation.swift`) —
  * la vignette est la seule porte vers la story ; Modifier et Supprimer vivent
- * derrière le « … » posé sur elle ; la bande ne porte que des compteurs
- * (vues, réactions, commentaires), un compteur nul n'étant jamais dessiné.
+ * derrière le « … » posé sur elle ; la bande ne porte que des compteurs, un
+ * compteur nul ou non servi n'étant jamais dessiné (le plateau ne sert que
+ * les vues).
  */
 export function MyStoryCard({
   story,
@@ -121,9 +122,6 @@ export function MyStoryCard({
      `VStack { vignette, bande, date }` sous UN rectangle arrondi rempli qui
      rogne la vignette — jamais une vignette arrondie seule, avec une bande et
      une date posées à côté, sur le fond de la page. */
-  const reactionCount = story.reactionCount ?? 0;
-  const commentCount = story.commentCount ?? 0;
-
   return (
     <li data-my-story={story.id} className="flex flex-col rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
       <div className="relative">
@@ -172,18 +170,6 @@ export function MyStoryCard({
           <Glyph name="eye" size={GLYPH_SIZE.lg} />
           {viewCount > 0 ? <span className="text-check">{viewCount}</span> : null}
         </button>
-        {reactionCount > 0 ? (
-          <span data-my-story-reactions className="flex items-center gap-1 px-1 text-check" style={{ color: 'var(--color-ios-ink-2)' }}>
-            <GlyphSvg glyph={STORIES_MINE_GLYPHS.heart} size={GLYPH_SIZE.md} />
-            <span>{reactionCount}</span>
-          </span>
-        ) : null}
-        {commentCount > 0 ? (
-          <span data-my-story-comments className="flex items-center gap-1 px-1 text-check" style={{ color: 'var(--color-ios-ink-2)' }}>
-            <GlyphSvg glyph={STORIES_MINE_GLYPHS.chatCircle} size={GLYPH_SIZE.md} />
-            <span>{commentCount}</span>
-          </span>
-        ) : null}
       </div>
 
       <span data-my-story-date className="truncate px-2 pb-2 text-check" style={{ color: 'var(--color-ios-ink-2)' }}>

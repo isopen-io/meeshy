@@ -1104,10 +1104,10 @@ emit({
  * porte deja, l'ecran ne paie pas ce chunk pour un seul tracé.
  */
 emit({
-  ids: ['trash', 'pencil-simple', 'heart', 'chat-circle'],
+  ids: ['trash', 'pencil-simple'],
   output: join(HERE, '../src/components/glyphs-stories-mine.ts'),
   constant: 'STORIES_MINE_GLYPHS',
-  role: 'LE JEU DE « MES STORIES » (#6149) : Supprimer et Modifier (#9317) du menu de la vignette, les compteurs de reactions et de commentaires de la bande, charges avec /stories/mine.',
+  role: 'LE JEU DE « MES STORIES » (#6149) : Supprimer et Modifier (#9317) du menu de la vignette, charges avec /stories/mine.',
 });
 
 /**
