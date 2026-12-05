@@ -136,7 +136,7 @@ export const MapSelfCard = memo(function MapSelfCard({
           data-map-self-settings=""
           onClick={onSettings}
           aria-label={translateCircles(language, 'map.self.settings')}
-          className="grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="grid place-items-center rounded-chip transition-transform active:scale-[0.94] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
         >
           <GlyphSvg glyph={FLOATING_GLYPHS.gear} size={20} />
@@ -145,7 +145,7 @@ export const MapSelfCard = memo(function MapSelfCard({
           type="button"
           onClick={onClose}
           aria-label={translate(language, 'common.close')}
-          className="grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="grid place-items-center rounded-chip transition-transform active:scale-[0.94] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
         >
           <Glyph name="x" size={20} />

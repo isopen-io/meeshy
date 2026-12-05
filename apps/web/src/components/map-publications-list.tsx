@@ -36,7 +36,7 @@ export const MapPublicationModeSwitch = memo(function MapPublicationModeSwitch({
           aria-checked={option === mode}
           data-map-publication-mode-option={option}
           onClick={() => onChange(option)}
-          className="min-h-[44px] flex-1 rounded-chip px-3 text-caption font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="min-h-[44px] flex-1 rounded-chip px-3 text-caption font-semibold transition-[color,background-color,transform] active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
           style={option === mode ? { backgroundColor: 'var(--color-brand)', color: 'var(--color-ios-on-brand)' } : { color: 'var(--color-ink)' }}
         >
           {translateCircles(language, MODE_KEY[option])}

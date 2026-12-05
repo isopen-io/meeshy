@@ -110,10 +110,10 @@ function ZonePins({ language, cells, view, onZone }: { readonly language: Interf
             aria-label={zonePinLabel(language, count)}
             onPointerDown={keepsItsTouch}
             onClick={() => onZone(cell)}
-            className="map-publication-pin focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="map-publication-pin group focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ left: at.x, top: at.y }}
           >
-            <span aria-hidden="true" className="map-zone-pin__dot" style={paint === null ? undefined : { backgroundColor: densityTint(paint) }}>
+            <span aria-hidden="true" className="map-zone-pin__dot transition-transform group-active:scale-90 motion-reduce:transition-none" style={paint === null ? undefined : { backgroundColor: densityTint(paint) }}>
               {count === null ? '' : String(count)}
             </span>
           </button>
@@ -168,10 +168,10 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
             aria-label={name === '' ? kind : translateCircles(language, 'map.publications.pin.a11y', { kind, name })}
             onPointerDown={keepsItsTouch}
             onClick={() => onOpen(publication)}
-            className="map-publication-pin focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="map-publication-pin group focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ left: at.x, top: at.y }}
           >
-            <span aria-hidden="true" className="map-publication-pin__dot" style={{ backgroundColor: KIND_TOKEN[publication.kind] }}>
+            <span aria-hidden="true" className="map-publication-pin__dot transition-transform group-active:scale-90 motion-reduce:transition-none" style={{ backgroundColor: KIND_TOKEN[publication.kind] }}>
               <Glyph name={KIND_GLYPH[publication.kind]} size={14} />
             </span>
           </button>
