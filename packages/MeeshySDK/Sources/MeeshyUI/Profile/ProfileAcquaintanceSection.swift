@@ -1,3 +1,6 @@
+import SwiftUI
+import MeeshySDK
+
 // MARK: - « Faire connaissance » (#19456, planche `Autre-Inconnu`)
 //
 // Sur la Vitrine d'un inconnu, à la place de « Avec … », après les publications. On lui écrit SUR PLACE dans la zone

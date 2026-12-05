@@ -51,6 +51,8 @@ nonisolated enum PollComposeNotice: Equatable {
 /// tiré UNE fois : un second essai après une coupure ne crée pas deux sondages.
 @MainActor
 final class PollComposeViewModel: ObservableObject {
+    nonisolated deinit {}
+
     @Published var question = ""
     @Published private(set) var options = [PollDraftOption(), PollDraftOption()]
     @Published var multipleChoice = false

@@ -3700,3 +3700,34 @@ socket jusqu'au client.
 0. Si la PR du cycle 110 n'est pas fusionnée, lire son run `ci.yml` : les jobs « Traducteur · » doivent être verts et non sautés.
 1. #16615 attend toujours la validation du porteur (brouillon de spec, PR #21830 fusionnée). Ne pas ouvrir les issues de livraison avant.
 2. Sinon : #21677, #21536, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 111 — 2026-12-05
+
+- **Base** : `origin/dev` @ `68487b8e4`. `dev` @ `2d73b695e` est fusionnée dans la branche (`382bb0aa1`) avant la PR. La PR #22040 du cycle 110 (#21715, #21714) a été fusionnée le 2026-12-05 à 19:49 UTC.
+- **Branche** : `claude/determined-volta-c111`.
+- **Objectif** : **#21469**. La garde de chemin du traducteur refuse une boucle de liens quelle que soit la version de Python.
+- **Livré** (traducteur seulement, `services/translator/src/utils/path_guard.py`) :
+  - La racine et le candidat sont résolus avec `strict=True`.
+  - Un candidat qui existe doit se résoudre entièrement. Un lien pendant ou une boucle lève, donc refus.
+  - Un candidat absent (`os.lstat` lève `FileNotFoundError`), c'est-à-dire le dossier de cache à créer, se juge sur son parent résolu strictement.
+  - Toute autre `OSError`, `RuntimeError` ou `ValueError` (octet nul) refuse.
+- **Tests** :
+  - Rouge `b008e1440` : 3 échecs sous 3.13, 0 sous 3.11, ce qui prouve la dépendance à la version.
+  - Vert `7f3b9bf2e`.
+  - Témoins de l'audit `c6941f601`.
+  - Octet nul : rouge `b7bec55d1` (1 échec sous 3.10, 3.11 et 3.13), vert `c7e6d64d8`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné : `145 passed` sous 3.10 et 3.13, sur `test_path_guard_link_loops`, `test_voice_cache_guard*` et `test_audio_file_path_guard`. Le spécialiste a aussi mesuré `145 passed` sous 3.11.
+- **Audit** (`auditeur-adversarial`, indépendant) : **favorable avec réserves**.
+  - Rien d'exploitable depuis un canal non fiable : la forme `[A-Za-z0-9_-]{1,64}` exclut `/`, `.` et l'octet nul.
+  - Les TOCTOU et le lien `user_a` → `user_b` restent possibles, mais exigent un accès en écriture au cache. Ils précèdent le lot.
+  - Avant l'ajout de ses témoins, 4 mutants sur 7 survivaient, dont le retour au code de `dev` sous 3.10 et 3.11. Ses témoins les tuent tous.
+  - Réserve « octet nul accepté » : corrigée dans ce cycle.
+- **Limites** :
+  - Une racine de cache absente est maintenant refusée (fail-closed), alors que `dev` l'acceptait. Les deux services la créent à l'initialisation.
+  - La CI tourne en 3.10 et l'image en 3.11 : écart antérieur au lot, ouvert en **#22078**.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 111 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
+1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.

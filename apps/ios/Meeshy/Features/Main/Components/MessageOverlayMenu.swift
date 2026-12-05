@@ -275,7 +275,7 @@ struct MessageOverlayMenu: View {
             onReply?()
         case .retry:
             onRetry?()
-        case .openLink, .copyLink, .openInMaps, .copyAddress:
+        case .openLink, .copyLink, .openInMaps, .copyAddress, .viewResults:
             performKindAction(action)
         case .edit:
             onEdit?()
@@ -326,6 +326,8 @@ struct MessageOverlayMenu: View {
             if let url = place.flatMap({ MessageKindTarget.mapsURL(for: $0) }) { openURL(url) }
         case .copyAddress:
             if let place, MessageExitTransport.copy(MessageKindTarget.address(of: place), of: message) { HapticFeedback.success() }
+        case .viewResults:
+            ConversationPollStores.shared.store(for: message.conversationId).openResults(message.id)
         default:
             return
         }

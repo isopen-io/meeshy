@@ -167,8 +167,8 @@ private struct SceneTile: View {
                 image.resizable().scaledToFill()
             } placeholder: { Color(.secondarySystemBackground) }
             Text(media.origin.createdAt.formatted(.dateTime.day().month(.abbreviated)))
-                .font(.caption2.weight(.semibold)).padding(4)
-                .background(.ultraThinMaterial, in: Capsule()).padding(4)
+                .font(.caption2.weight(.semibold)).padding(MeeshySpacing.xs)
+                .background(.ultraThinMaterial, in: Capsule()).padding(MeeshySpacing.xs)
         }
         .frame(minWidth: 104, minHeight: 140)
         .clipped()
@@ -183,7 +183,8 @@ struct CameraRollSourceView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            PhotosPicker(selection: $selection, maxSelectionCount: 10, matching: .any(of: [.images, .videos])) {
+            PhotosPicker(selection: $selection, maxSelectionCount: 10, matching: .any(of: [.images, .videos]),
+                         preferredItemEncoding: .current) {
                 Label(String(localized: "sources.cameraRoll.open", defaultValue: "Choisir dans la pellicule"), systemImage: "photo.on.rectangle")
             }
             .buttonStyle(.borderedProminent)
@@ -195,9 +196,9 @@ struct CameraRollSourceView: View {
     private func load(_ items: [PhotosPickerItem]) async {
         var urls: [URL] = []
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "bin"
-            if let url = SourceFiles.write(data, name: "pellicule.\(ext)") { urls.append(url) }
+            let declared = item.supportedContentTypes.first
+            guard let staged = await ComposerPhotoLibraryStaging.file(for: item, declaredType: declared) else { continue }
+            if let url = SourceFiles.move(staged, name: "pellicule.\(staged.pathExtension)") { urls.append(url) }
         }
         selection = []
         onPick(urls)

@@ -32,23 +32,22 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.community.R
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.report.ReportReasonPresentation
-import me.meeshy.sdk.model.report.ReportRequestBuilder
-import me.meeshy.ui.component.report.ReportDetailsField
 import me.meeshy.ui.component.report.ReportReasonList
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * Feuille « Signaler la communauté » (#21976) : les motifs du signalement d'un compte, des détails
- * facultatifs, « Envoyer » teinté de l'accent de la communauté. L'envoi remonte motif + détails nettoyés ;
+ * Feuille « Signaler la communauté » (#21976) : les motifs du signalement d'un compte, « Envoyer » teinté de
+ * l'accent de la communauté — sans champ de détails, comme le signalement rapide d'un profil (épure #17584,
+ * cliquet du bavardage). L'envoi remonte le motif ;
  * le dépôt, la session et l'accusé appartiennent au [CommunityDetailViewModel].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CommunityReportSheet(
     accent: Color,
-    onSubmit: (ReportReason, String?) -> Unit,
+    onSubmit: (ReportReason) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -64,14 +63,13 @@ internal fun CommunityReportSheet(
 @Composable
 internal fun CommunityReportForm(
     accent: Color,
-    onSubmit: (ReportReason, String?) -> Unit,
+    onSubmit: (ReportReason) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MeeshyTheme.tokens
     val haptics = rememberMeeshyHaptics()
     var reason by rememberSaveable { mutableStateOf(ReportReason.ordered.first()) }
-    var details by rememberSaveable { mutableStateOf("") }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -93,7 +91,7 @@ internal fun CommunityReportForm(
                 color = tokens.textPrimary,
             )
             TextButton(
-                onClick = { onSubmit(reason, ReportRequestBuilder.sanitizeDetails(details)) },
+                onClick = { onSubmit(reason) },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.community_report_send), color = accent, fontWeight = FontWeight.SemiBold)
@@ -113,18 +111,6 @@ internal fun CommunityReportForm(
                 reason = it
             },
             label = { stringResource(it.reason.communityLabelRes()) },
-        )
-        Text(
-            text = stringResource(R.string.community_report_details_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = tokens.textSecondary,
-        )
-        ReportDetailsField(
-            value = details,
-            onValueChange = { details = it },
-            placeholder = stringResource(R.string.community_report_details_placeholder),
-            accessibilityLabel = stringResource(R.string.community_report_details_label),
-            limit = ReportRequestBuilder.MAX_DETAILS_LENGTH,
         )
     }
 }

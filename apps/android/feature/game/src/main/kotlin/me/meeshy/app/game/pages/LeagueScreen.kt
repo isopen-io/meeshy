@@ -83,6 +83,7 @@ private enum class LeagueTab { Mine, Friends }
 @Composable
 fun LeagueScreen(
     onBack: () -> Unit,
+    onOpenRules: (() -> Unit)? = null,
     progressionViewModel: ProgressionViewModel = hiltViewModel(),
     viewModel: LeagueViewModel = hiltViewModel(),
     arrangement: GameArrangementViewModel = hiltViewModel(),
@@ -126,6 +127,7 @@ fun LeagueScreen(
         }
         if (league == null) {
             item(key = "unavailable") { GameCard { GameNote(stringResource(R.string.game2_unavailable)) } }
+            rulesDoor(onOpenRules)
             return@GameListPageScaffold
         }
         item(key = "tabs") { LeagueTabs(tab) { tab = it } }
@@ -136,7 +138,13 @@ fun LeagueScreen(
         game.duo?.let { duo ->
             item(key = "duo") { DuoCard(duo, levelRecord = game.level.shown.record, writes = writes, arrangement = arrangement, modifier = animateRow()) }
         }
+        rulesDoor(onOpenRules)
     }
+}
+
+/** « Comment ça marche » après le contenu (#22070, comme `GamePageHost`) : jamais sous un squelette. */
+private fun LazyListScope.rulesDoor(onOpenRules: (() -> Unit)?) {
+    onOpenRules?.let { open -> item(key = "rules") { GameRulesDoor(onOpen = open) } }
 }
 
 @Composable

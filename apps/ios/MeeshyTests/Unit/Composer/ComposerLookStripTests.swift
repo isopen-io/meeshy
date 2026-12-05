@@ -253,8 +253,8 @@ final class ComposerLookStripTests: XCTestCase {
     }
 
     func test_hint_isSilentWhileAFamilyIsOpen_theChosenNameTakesItsPlace() throws {
-        let bas = try Self.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
-        XCTAssertTrue(bas.contains("session.openFamily == nil"))
+        let etat = try Self.code("Meeshy/Features/Composer/ComposerCaptureStatusLine.swift")
+        XCTAssertTrue(etat.contains("session.openFamily == nil"))
     }
 
     func test_chosenLookName_saysBothHalvesOfTheLook() {
