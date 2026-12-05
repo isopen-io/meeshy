@@ -215,6 +215,7 @@ export function RowActions({
   peek,
   actionsOf,
   peekOpener,
+  categoryOpener,
   doors,
   readingModeOf,
   tabStop = true,
@@ -241,6 +242,7 @@ export function RowActions({
   readonly actionsOf?: () => RowConversationActions;
   /** Le relais que `LensRow` remet à son `useLongPress`. */
   readonly peekOpener?: RowPeekOpener;
+  readonly categoryOpener?: MutableRefObject<(() => void) | null>;
   /** « Rechercher » et « Mode de lecture › » (#11226) — absentes, le menu ne les porte pas. */
   readonly doors?: RowMenuDoors;
   /**
@@ -507,6 +509,11 @@ export function RowActions({
   const gesture = useRef<(origin: PeekOrigin) => boolean>(openPeek);
   gesture.current = openPeek;
   if (peekOpener !== undefined) peekOpener.current = () => gesture.current('press');
+  if (categoryOpener !== undefined)
+    categoryOpener.current = () => {
+      openPanel();
+      show('moveTo', readingMenu);
+    };
   useEffect(() => {
     const row = buttonRef.current?.closest('li');
     if (row === null || row === undefined) return;

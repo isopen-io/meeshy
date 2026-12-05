@@ -52,6 +52,7 @@ import { Link, href } from '@/routes/route-table';
 import { Avatar } from './avatar';
 import { Glyph } from './glyph';
 import { LensJoinCallButton, LensPreviewLine } from './lens-preview-line';
+import { LensCategoryPill } from './lens-category-pill';
 import { LensTime } from './lens-time';
 import { UnreadBadge } from './unread-badge';
 import { ConversationStreakMark } from './conversation-streak-mark';
@@ -406,6 +407,8 @@ function LensRowImpl({
      sont posés ici ; le clic droit et la touche menu sont écoutés par
      `RowActions`, qui ouvre la même grappe. */
   const peekOpener = useRef<(() => boolean) | null>(null);
+  const categoryOpener = useRef<(() => void) | null>(null);
+  const categoryName = categories?.find((category) => category.id === categoryIdOf(conversation))?.name;
   const press = useLongPress({ onOpen: () => peekOpener.current?.() ?? false });
   const rowGestures = useRowGestures(swipe.rowProps, press);
   /* LE PARCOURS AU CLAVIER (#11227) — un arrêt de tabulation par rangée, son
@@ -614,14 +617,7 @@ function LensRowImpl({
           />
         )}
 
-        <Link
-          to="thread"
-          params={{ conversation: conversation.id }}
-          className="flex min-w-0 flex-1 flex-col justify-center"
-          data-row-primary=""
-          tabIndex={roving.tabIndex}
-          {...(active ? { 'aria-current': 'page' as const } : {})}
-        >
+        <div className="flex min-w-0 flex-1 flex-col justify-center">
           {/*
             LE SUPPLÉMENT, premier volet : la catégorie et les étiquettes. Il est
             RENDU en permanence et masqué par l'opacité — le monter et le
@@ -631,7 +627,7 @@ function LensRowImpl({
             invisible ne doit être ni lu ni cliquable.
           */}
           <span
-            className="lens-extra flex items-center gap-1.5 overflow-hidden"
+            className="lens-extra flex items-center gap-1.5"
             aria-hidden={!status.magnified}
             style={{
               height: status.magnified ? 16 : 0,
@@ -639,16 +635,25 @@ function LensRowImpl({
               pointerEvents: status.magnified ? undefined : 'none',
             }}
           >
-            <span
-              className="rounded-chip px-1.5 text-check font-semibold whitespace-nowrap"
-              style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)', color: 'var(--accent)' }}
-            >
-              {translate(currentInterfaceLanguage(), group ? 'list.row.group' : 'list.row.direct')}
-            </span>
+            {status.magnified && menuMore?.organize === true ? (
+              <LensCategoryPill
+                name={categoryName ?? translate(currentInterfaceLanguage(), 'list.row.category.none')}
+                label={translate(currentInterfaceLanguage(), 'rowMenu.moveTo')}
+                onOpen={() => categoryOpener.current?.()}
+              />
+            ) : null}
             {flags.isArchived ? (
               <Glyph name="archive" size={12} title={translate(currentInterfaceLanguage(), 'list.row.archived')} style={{ color: 'var(--color-ios-ink-3)' }} />
             ) : null}
           </span>
+        <Link
+          to="thread"
+          params={{ conversation: conversation.id }}
+          className="flex min-w-0 flex-col"
+          data-row-primary=""
+          tabIndex={roving.tabIndex}
+          {...(active ? { 'aria-current': 'page' as const } : {})}
+        >
 
           {/* `items-center`, PLUS `items-baseline` (#6080) : la ligne porte
               maintenant une capsule de 24 px de haut à côté d'un texte de 15 —
@@ -862,6 +867,7 @@ function LensRowImpl({
             </span>
           </span>
         </Link>
+        </div>
         {/* « REJOINDRE » (H4) — frère du lien, jamais dedans : voir `LensJoinCallButton`. */}
         {liveCall === null || !callsAvailable() ? null : (
           <LensJoinCallButton
@@ -897,6 +903,7 @@ function LensRowImpl({
         actionsOf={actionsOf}
         peek={{ conversation, viewerId, languages, isAnonymous: guest }}
         peekOpener={peekOpener}
+        categoryOpener={categoryOpener}
         doors={{ readingMode: apiConfig.readingModesEnabled }}
         readingModeOf={readingModeOf}
         tabStop={false}
