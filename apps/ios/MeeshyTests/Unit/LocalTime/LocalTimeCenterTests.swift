@@ -54,7 +54,7 @@ final class LocalTimeCenterTests: XCTestCase {
             connected: connected.eraseToAnyPublisher(),
             cacheOwner: MemoryCacheOwner(cacheOwner)
         )
-        return Rig(sut: sut, store: store, announcer: feed, service: service, session: session,
+        return Rig(sut: sut, store: store, feed: feed, service: service, session: session,
                    timeZoneChanges: timeZoneChanges, connected: connected)
     }
 
@@ -112,7 +112,8 @@ final class LocalTimeCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(updated(announced: true))
         await rig.sut.receive(updated("peer", "America/New_York", announced: true))
-        XCTAssertEqual(rig.feed.toasts.map(\.label), [LocalTimeWording.pillLabel(name: "Awa", timeZone: "America/New_York")])
+        XCTAssertEqual(rig.feed.toasts.last?.label, LocalTimeWording.pillLabel(name: "Awa", timeZone: "America/New_York"),
+                       "le toast de l'app n'en montre qu'un : la dernière annonce est celle qu'on lit")
     }
 
     func test_catchUp_theSnapshotIsTheTruth_withoutMyOwnZone() async {

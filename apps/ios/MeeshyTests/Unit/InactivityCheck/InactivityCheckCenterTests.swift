@@ -31,7 +31,7 @@ final class InactivityCheckCenterTests: XCTestCase {
             clearedEvents: Empty().eraseToAnyPublisher(),
             connected: Empty().eraseToAnyPublisher()
         )
-        return Rig(sut: sut, store: store, announcer: feed, service: service)
+        return Rig(sut: sut, store: store, feed: feed, service: service)
     }
 
     private func state(_ userId: String = "peer", battery: Int? = 9) -> InactivityAlertState {

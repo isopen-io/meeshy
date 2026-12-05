@@ -36,6 +36,6 @@ class CommunityFrenchLabelsTest {
         assertThat(french.getString(R.string.community_report_not_found)).isEqualTo("Cette communauté est introuvable.")
         assertThat(french.getString(R.string.community_report_success)).isEqualTo("Signalement envoyé")
         assertThat(french.getString(R.string.community_report_reason_impersonation)).isEqualTo("Usurpation d'identité")
-        assertThat(french.getString(R.string.community_detail_menu_more)).isEqualTo("Plus")
+        assertThat(french.getString(R.string.community_menu_more)).isEqualTo("Plus")
     }
 }

@@ -52,10 +52,9 @@ struct ConversationMessageSheets: ViewModifier {
                     translatedAudios: UnencryptedMessageGate.translatedAudios(of: msg, in: viewModel),
                     editRevisions: viewModel.editRevisions(for: msg.id),
                     onReply: { actions.reply(msg) },
-                    // #4021 — transférer ARME la sélection multiple au lieu
-                    // d'ouvrir directement le picker pour ce seul message :
-                    // l'utilisateur peut revenir cocher d'autres messages, ou
-                    // transférer juste celui-ci via le bouton de la barre de
+                    // #4021 — transférer ARME la sélection multiple au lieu d'ouvrir directement
+                    // le picker pour ce seul message : l'utilisateur peut revenir cocher d'autres
+                    // messages, ou transférer juste celui-ci via le bouton de la barre de
                     // sélection (qui, lui, ouvre réellement le picker).
                     onForward: { actions.beginSelection(msg.id) },
                     onThread: {
@@ -142,6 +141,7 @@ struct ConversationMessageSheets: ViewModifier {
                         .environmentObject(statusViewModel)
                 }
             }
+            .modifier(ConversationPollResultsHost(viewModel: viewModel, accentColor: accentColor, isDark: isDark))
     }
 
     /// Le picker CATÉGORISÉ du « + » de la barre de réactions, et non le

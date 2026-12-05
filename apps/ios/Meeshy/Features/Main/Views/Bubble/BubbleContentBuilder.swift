@@ -282,7 +282,7 @@ extension BubbleContent {
         // de pièce jointe `.location`. Celles-ci ne subsistent que dans
         // d'anciennes lignes du cache local — la branche par pièce jointe
         // reste donc en place pour elles (filtre `nonMedia` ci-dessous).
-        self.location = message.location
+        (self.location, self.poll) = (message.location, PollReference(message: message))
 
         // --- Sticker (#4823) ---
         // Un message-sticker arrive avec `content == ""`, UNE pièce jointe
@@ -635,7 +635,7 @@ extension BubbleContent {
     static func emojiOnlyResult(of message: MeeshyMessage) -> EmojiDetector.EmojiOnlyResult {
         guard !message.content.isEmpty,
               message.attachments.isEmpty,
-              message.location == nil else {
+              message.location == nil, message.messageType != .poll else {
             return .notEmojiOnly
         }
         return EmojiDetector.analyze(message.content)
