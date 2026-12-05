@@ -4,7 +4,7 @@ import type { MyShareLink } from '@/lib/api/links';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { Announcer } from '@/lib/view/use-live-announcer';
 
-import { useUrlSharing } from './use-url-sharing';
+import { useUrlSharing, type CopyConfirmation } from './use-url-sharing';
 import { displayNameOf, joinUrlOf } from './view';
 
 /**
@@ -23,8 +23,8 @@ export type LinkSharing = {
   readonly share: (link: MyShareLink) => void;
 };
 
-export function useLinkSharing(language: InterfaceLanguage): LinkSharing {
-  const sharing = useUrlSharing(language);
+export function useLinkSharing(language: InterfaceLanguage, options: { readonly confirmation?: CopyConfirmation } = {}): LinkSharing {
+  const sharing = useUrlSharing(language, options);
   const { origin, copy: copyUrl, share: shareUrl } = sharing;
   const copy = useCallback((link: MyShareLink) => copyUrl(link.linkId, joinUrlOf(link, origin)), [copyUrl, origin]);
   const share = useCallback((link: MyShareLink) => shareUrl(displayNameOf(link), joinUrlOf(link, origin)), [shareUrl, origin]);

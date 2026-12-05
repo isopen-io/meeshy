@@ -5,6 +5,7 @@
  */
 const ptFriends = {
   'friends.title': 'Amigos',
+  'friends.toolbar.blocked': 'Pessoas bloqueadas',
   'friends.door.requests.one': 'Amigos, {count} pedido recebido',
   'friends.door.requests.other': 'Amigos, {count} pedidos recebidos',
   'friends.door.duo.invited': ', um convite para duo',
@@ -15,7 +16,6 @@ const ptFriends = {
   'friends.section.suggestions': 'Sugestões',
   'friends.suggestions.seeAll': 'Ver tudo',
   'friends.suggestions.dismissLabel': 'Não sugerir mais {name}',
-  'friends.suggestions.message': 'Escrever',
   'friends.suggestions.messageLabel': 'Escrever para {name}',
   'friends.reason.inYourContacts': 'Nos seus contatos',
   'friends.reason.hasYouInContacts': 'Tem você nos contatos',
