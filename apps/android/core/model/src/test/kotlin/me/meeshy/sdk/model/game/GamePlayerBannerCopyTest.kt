@@ -184,6 +184,13 @@ class GamePlayerBannerCopyTest {
     }
 
     @Test
+    fun `le gain pose a la place de l Offrande se lit plus son chiffre, comme iOS`() {
+        assertThat(GamePlayerBannerCopy.offeringReward(1721)).isEqualTo(
+            GameText.of(GameTextKey.ChestRewardPoints, GameTextArg.Count(1721)),
+        )
+    }
+
+    @Test
     fun `l ordinal suit les regles de chaque langue`() {
         assertThat(GameOrdinal.category(1, "en")).isEqualTo(GameOrdinal.One)
         assertThat(GameOrdinal.category(2, "en")).isEqualTo(GameOrdinal.Two)
