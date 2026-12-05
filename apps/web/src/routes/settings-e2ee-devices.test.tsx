@@ -5,6 +5,8 @@ import { E2EE_DEVICES_QUERY_KEY, type E2eeDevice } from '@/lib/api/e2ee-devices'
 import type { ApiResult } from '@/lib/api/http';
 import { loadSessionsCatalog } from '@/lib/i18n-sessions-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { act } from 'react';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -30,7 +32,18 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-afterEach(unmountAll);
+afterEach(() => {
+  unmountAll();
+  installHapticsDriver(null);
+});
+
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40)));
+
+const recordCues = () => {
+  const cues: HapticCue[] = [];
+  installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+  return cues;
+};
 
 const whileOffline = async (run: () => Promise<void>) => {
   Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
@@ -88,7 +101,7 @@ describe('la liste', () => {
     expect(cards.map((card) => card.getAttribute('data-e2ee-device'))).toEqual(['1', '2']);
     expect(cards[0]?.textContent).toContain('iPhone de Awa');
     expect(cards[1]?.textContent).toContain('Mac');
-    expect(cards[0]?.querySelector('[data-e2ee-device-retire]')?.getAttribute('aria-label')).toBe('Retirer l’appareil iPhone de Awa');
+    expect(cards[0]?.querySelector('[data-e2ee-device-heading] [data-e2ee-device-retire]')?.getAttribute('aria-label')).toBe('Retirer l’appareil iPhone de Awa');
   });
 
   test('chaque appareil dit sa plateforme, son numéro, quand le chiffrement a été activé et sa dernière activité', async () => {
@@ -197,7 +210,8 @@ describe('les états dessinés', () => {
 });
 
 describe('retirer', () => {
-  test('confirmation qui nomme l’appareil, retrait immédiat, appel, annonce', async () => {
+  test('confirmation qui nomme l’appareil, sortie en fondu, appel, annonce, haptique de réussite', async () => {
+    const cues = recordCues();
     const { element, calls } = harness();
     const host = await mount(element);
     await settle();
@@ -207,13 +221,16 @@ describe('retirer', () => {
     expect(document.querySelector('[data-confirm-dialog="retire-e2ee-device"]')?.textContent).toContain('iPhone de Awa sera déconnecté');
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
-    await settle();
+    expect(host.querySelector('[data-e2ee-device="1"]')?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
     expect(calls).toEqual(['retire:1:4242']);
     expect(host.querySelector('[data-e2ee-device="1"]')).toBeNull();
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('Appareil retiré');
+    expect(cues).toContain('success');
   });
 
-  test('un refus remet la ligne et le dit', async () => {
+  test('un refus remet la ligne, le dit, et vibre l’avertissement', async () => {
+    const cues = recordCues();
     const { element } = harness({ retire: async () => ({ ok: false, status: 500, error: 'panne' }) });
     const host = await mount(element);
     await settle();
@@ -221,9 +238,11 @@ describe('retirer', () => {
     if (retire !== null) await click(retire);
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
-    await settle();
+    await afterExit();
     expect(host.querySelector('[data-e2ee-device="2"]')).not.toBeNull();
+    expect(host.querySelector('[data-e2ee-device="2"]')?.hasAttribute('data-leaving')).toBe(false);
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('L’appareil n’a pas pu être retiré. Réessayez.');
+    expect(cues).toContain('warning');
   });
 
   test('un appareil déjà retiré ailleurs (404) est un succès', async () => {
@@ -234,7 +253,7 @@ describe('retirer', () => {
     if (retire !== null) await click(retire);
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
-    await settle();
+    await afterExit();
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('Appareil retiré');
   });
 });
@@ -280,6 +299,7 @@ describe('une liste confirmée, une génération nommée', () => {
     if (retire !== null) await click(retire);
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
+    await afterExit();
     await settle();
     expect(loads.count).toBe(2);
     expect(host.querySelector('[data-e2ee-device="1"]')?.textContent).toContain('iPhone neuf');
