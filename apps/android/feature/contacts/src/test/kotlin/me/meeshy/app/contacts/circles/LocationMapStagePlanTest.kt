@@ -23,7 +23,7 @@ class LocationMapStagePlanTest {
     )
 
     @Test
-    fun `sans personne localisee ni personne attendue, ni rail ni feuille : la carte seule`() {
+    fun `sans personne localisee ni personne attendue, ni rail ni feuille, la carte seule`() {
         val plan = LocationMapStagePlan.of(pins = emptyList(), focusUserId = null, selectedId = null)
 
         assertThat(plan.rail).isEmpty()
@@ -44,6 +44,13 @@ class LocationMapStagePlanTest {
         assertThat(LocationMapStagePlan.of(listOf(pin("ana")), focusUserId = null, selectedId = null).showsPersonSheet).isFalse()
         assertThat(LocationMapStagePlan.of(listOf(pin("ana")), focusUserId = null, selectedId = "ana").showsPersonSheet).isTrue()
         assertThat(LocationMapStagePlan.of(emptyList(), focusUserId = "lina", selectedId = "lina").showsPersonSheet).isTrue()
+    }
+
+    @Test
+    fun `une personne attendue et localisee qu'on relache rend la carte, sans pretendre qu'elle ne partage pas`() {
+        val plan = LocationMapStagePlan.of(listOf(pin("lina")), focusUserId = "lina", selectedId = null)
+
+        assertThat(plan.showsPersonSheet).isFalse()
     }
 
     @Test

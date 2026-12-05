@@ -168,30 +168,6 @@ internal fun PublicationPin(publication: MapPublication, onOpen: () -> Unit) {
     }
 }
 
-/** Le mode de la couche (densité → épingles → liste) et les types allumés, dans la colonne de la carte. */
-@Composable
-internal fun MapPublicationsControls(
-    state: MapPublicationsState,
-    onCycleMode: () -> Unit,
-    onToggle: (PublicationKind) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val modeTitle = stringResource(modeRes(state.mode))
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MeeshyGlassButton(
-            label = stringResource(R.string.map_publications_mode_a11y, modeTitle),
-            onClick = onCycleMode,
-        ) { size -> Icon(modeIcon(state.mode), null, Modifier.size(size)) }
-        PublicationKind.entries.forEach { kind ->
-            MeeshyGlassButton(
-                label = stringResource(kindRes(kind)),
-                onClick = { onToggle(kind) },
-                kind = if (kind in state.enabled) MeeshyGlassButtonKind.Active else null,
-            ) { size -> Icon(kindIcon(kind), null, Modifier.size(size), tint = if (kind in state.enabled) kindColor(kind) else Color.Unspecified) }
-        }
-    }
-}
-
 /** Le mode liste : la feuille basse lit les publications du cadre, de la plus proche à la plus lointaine. */
 @Composable
 internal fun MapPublicationsSheet(state: MapPublicationsState, onOpen: (MapPublication) -> Unit) {
@@ -264,7 +240,7 @@ private fun kindIcon(kind: PublicationKind): ImageVector = when (kind) {
     PublicationKind.STORY -> MeeshyIcons.Slideshow
 }
 
-private fun kindRes(kind: PublicationKind): Int = when (kind) {
+internal fun kindRes(kind: PublicationKind): Int = when (kind) {
     PublicationKind.POST -> R.string.map_publication_kind_post
     PublicationKind.REEL -> R.string.map_publication_kind_reel
     PublicationKind.STORY -> R.string.map_publication_kind_story
@@ -276,13 +252,13 @@ private fun openRes(kind: PublicationKind): Int = when (kind) {
     PublicationKind.STORY -> R.string.map_publication_open_story
 }
 
-private fun modeRes(mode: MapPublicationMode): Int = when (mode) {
+internal fun modeRes(mode: MapPublicationMode): Int = when (mode) {
     MapPublicationMode.DENSITY -> R.string.map_publications_mode_density
     MapPublicationMode.PINS -> R.string.map_publications_mode_pins
     MapPublicationMode.LIST -> R.string.map_publications_mode_list
 }
 
-private fun modeIcon(mode: MapPublicationMode): ImageVector = when (mode) {
+internal fun modeIcon(mode: MapPublicationMode): ImageVector = when (mode) {
     MapPublicationMode.DENSITY -> MeeshyIcons.Grain
     MapPublicationMode.PINS -> MeeshyIcons.Location
     MapPublicationMode.LIST -> MeeshyIcons.ListChecklist
