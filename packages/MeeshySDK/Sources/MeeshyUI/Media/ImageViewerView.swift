@@ -218,8 +218,13 @@ public struct ImageFullscreen: View {
     @Environment(\.dismiss) private var dismiss
     /// Le portillon de sortie posé par l'hôte (#9573) : fermé, l'enregistrement ne fait rien.
     @Environment(\.contentExitGate) private var exitGate
-    @State private var scale: CGFloat = 1.0
-    @State private var offset: CGSize = .zero
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// La loi de zoom de toutes les images plein écran (`MediaZoomState`, #21858).
+    @State private var zoom = MediaZoomState()
+    /// La traîne de fermeture, vers le BAS seulement — la loi de
+    /// `FullscreenImageView` (`FullscreenDismissDrag`).
+    @State private var dismissDrag: CGFloat = 0
     // #10930 : on entre sans chrome ; tout toucher le pose par-dessus l'image.
     @State private var showControls = false
     @State private var saveState: SaveState = .idle
@@ -240,8 +245,12 @@ public struct ImageFullscreen: View {
         self.onSaveRequested = onSaveRequested
     }
 
+    private var motionReduced: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
+
     private func toggleControls() {
-        withAnimation(.easeInOut(duration: 0.2)) { showControls.toggle() }
+        meeshyWithMotion(.rise, reduceMotion: motionReduced) { showControls.toggle() }
     }
 
     public var body: some View {
@@ -258,43 +267,19 @@ public struct ImageFullscreen: View {
                     ProgressView().tint(.white)
                 }
                 .aspectRatio(contentMode: .fit)
-                .scaleEffect(scale)
-                .offset(offset)
+                .scaleEffect(zoom.scale)
+                .offset(x: zoom.offset.width, y: zoom.offset.height + dismissDrag)
                 .simultaneousGesture(
                     // MagnificationGesture (iOS 13+) au lieu de MagnifyGesture (iOS 17+).
                     MagnificationGesture()
-                        .onChanged { value in scale = value }
+                        .onChanged { value in zoom = zoom.pinching(value) }
                         .onEnded { _ in
-                            withAnimation(.spring()) {
-                                scale = max(1, min(5, scale))
-                            }
+                            meeshyWithMotion(.rise, reduceMotion: motionReduced) { zoom = zoom.pinchEnded() }
                         }
                 )
-                .simultaneousGesture(
-                    DragGesture()
-                        .onChanged { value in
-                            if scale <= 1.05 {
-                                offset = value.translation
-                            } else {
-                                offset = CGSize(
-                                    width: value.translation.width / scale,
-                                    height: value.translation.height / scale
-                                )
-                            }
-                        }
-                        .onEnded { value in
-                            if scale <= 1.05 && abs(value.translation.height) > 200 {
-                                dismiss()
-                            } else {
-                                withAnimation(.spring()) { offset = .zero }
-                            }
-                        }
-                )
+                .simultaneousGesture(dragGesture)
                 .meeshyNamedTapAction(String(localized: "media.image.zoom.toggle.a11y", bundle: .module), count: 2) {
-                    withAnimation(.spring()) {
-                        scale = scale > 1 ? 1 : 2.5
-                        offset = .zero
-                    }
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) { zoom = zoom.doubleTapped() }
                 }
                 .meeshyNamedTapAction(String(localized: "media.controls.toggle.a11y", bundle: .module)) { toggleControls() }
             }
@@ -321,11 +306,11 @@ public struct ImageFullscreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, MeeshySpacing.lg)
                         .padding(.vertical, MeeshySpacing.md)
-                        .background(.ultraThinMaterial)
+                        .meeshyGlass(in: Rectangle())
                         .tint(Color(hex: accentColor))
                     }
                 }
-                .transition(.opacity)
+                .meeshyTransition(.opacity)
             }
         }
         .statusBarHidden(true)
@@ -334,13 +319,37 @@ public struct ImageFullscreen: View {
         .settling($saveState, to: .idle, after: .seconds(2), animation: .default, when: { $0 == .saved || $0 == .failed })
     }
 
+    /// Agrandie, l'image se déplace sous le doigt ; à sa taille, le doigt la
+    /// tire vers le BAS pour la fermer, et la relâcher la repose.
+    private var dragGesture: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                if zoom.isTransformed {
+                    zoom = zoom.panning(value.translation)
+                } else {
+                    dismissDrag = max(0, value.translation.height)
+                }
+            }
+            .onEnded { value in
+                if zoom.isTransformed {
+                    zoom = zoom.panEnded()
+                } else if FullscreenDismissDrag.shouldDismiss(
+                    translation: value.translation.height, predictedEnd: value.predictedEndTranslation.height
+                ) {
+                    dismiss()
+                } else {
+                    meeshyWithMotion(.rise, reduceMotion: motionReduced) { dismissDrag = 0 }
+                }
+            }
+    }
+
+    /// Pendant l'enregistrement, le disque GARDE sa forme (anneau dedans).
     @ViewBuilder
     private var saveButton: some View {
         if saveState == .saving {
-            ProgressView()
-                .tint(MeeshyColors.mediaChromeForeground)
-                .frame(width: FullscreenChromeMetrics.tapTarget,
-                       height: FullscreenChromeMetrics.tapTarget)
+            FullscreenChromeDisc(systemImage: saveGlyph, isBusy: true)
+                .accessibilityElement()
+                .accessibilityLabel(String(localized: "common.save", defaultValue: "Enregistrer", bundle: .module))
         } else {
             FullscreenChromeButton(
                 systemImage: saveGlyph,
@@ -381,7 +390,7 @@ public struct ImageFullscreen: View {
         var body = AttachmentStatusBody(
             action: "viewed", playPositionMs: 0, durationMs: viewedMs, complete: true
         )
-        body.wasZoomed = scale > 1.05
+        body.wasZoomed = zoom.isTransformed
         AttachmentStatusReporter.report(attachmentId: attId, body: body)
     }
 
@@ -398,7 +407,8 @@ public struct ImageFullscreen: View {
                 AttachmentStatusReporter.report(attachmentId: attId, body: body)
             }
             await MainActor.run {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                // Le rebond FRANC : l'enregistrement se confirme.
+                meeshyWithMotion(.morph, reduceMotion: motionReduced) {
                     saveState = saved ? .saved : .failed
                 }
                 if saved { HapticFeedback.success() } else { HapticFeedback.error() }

@@ -68,4 +68,35 @@ final class MediaZoomRuleTests: XCTestCase {
     func test_maxScale_isFive_forEveryViewer() {
         XCTAssertEqual(MediaZoomRule.maxScale, 5)
     }
+
+    // MARK: - Garde de source : les deux visionneuses du SDK jouent la loi
+
+    private func sdkSource(_ relativePath: String) throws -> String {
+        ComposerSourceGuard.stripComments(try String(
+            contentsOf: ComposerSourceGuard.packageRoot.appendingPathComponent(relativePath), encoding: .utf8))
+    }
+
+    /// L'image du profil et `ImageFullscreen` (bulle, Focal, River, aperçu du
+    /// composer) zoomaient chacune à sa façon : trois lois pour un geste (M1).
+    func test_sdkFullscreenImageViewers_playTheSharedZoomLaw_andNoHandWrittenSpring() throws {
+        for path in ["Sources/MeeshyUI/Profile/FullscreenImageView.swift",
+                     "Sources/MeeshyUI/Media/ImageViewerView.swift"] {
+            let code = try sdkSource(path)
+            XCTAssertTrue(code.contains("MediaZoomState()"), "\(path) : la loi de zoom partagée")
+            XCTAssertTrue(code.contains("zoom.doubleTapped()"), "\(path) : le double tap 1 ↔ 2,5")
+            XCTAssertTrue(code.contains("FullscreenDismissDrag.shouldDismiss("), "\(path) : la fermeture vers le bas")
+            XCTAssertFalse(code.contains(".spring("), "\(path) : jetons de MeeshyMotion seulement")
+            XCTAssertFalse(code.contains(".easeInOut(duration"), "\(path) : jetons de MeeshyMotion seulement")
+        }
+    }
+
+    /// L'image plein écran se nomme et se déclare image ; sa croix s'efface sans
+    /// rester touchable pendant le glissement (galerie-25, 27).
+    func test_fullscreenImageView_namesItsImage_andHidesItsChromeWhileDragged() throws {
+        let code = try sdkSource("Sources/MeeshyUI/Profile/FullscreenImageView.swift")
+        XCTAssertTrue(code.contains(".accessibilityLabel(fallbackText)"))
+        XCTAssertTrue(code.contains(".accessibilityAddTraits(.isImage)"))
+        XCTAssertTrue(code.contains(".fullscreenChromeVisibility(dismissDrag == 0)"))
+        XCTAssertTrue(code.contains(".accessibilityAction(.escape)"))
+    }
 }
