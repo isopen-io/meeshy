@@ -90,7 +90,7 @@ extension APIMessage {
                 viewOnceCount: apiAtt.viewOnceCount ?? 0, isBlurred: apiAtt.isBlurred == true,
                 effectFlags: apiAtt.effectFlags,
                 width: apiAtt.width, height: apiAtt.height,
-                thumbnailUrl: apiAtt.thumbnailUrl, thumbHash: apiAtt.thumbHash, duration: apiAtt.duration, uploadedBy: senderId,
+                thumbnailUrl: apiAtt.thumbnailUrl, thumbHash: apiAtt.thumbHash, duration: apiAtt.duration, uploadedBy: senderId, createdAt: apiAtt.createdAt ?? createdAt,
                 isEncrypted: apiAtt.isEncrypted == true, encryptionMode: apiAtt.encryptionMode,
                 latitude: apiAtt.latitude, longitude: apiAtt.longitude,
                 thumbnailColor: thumbnailColor,
