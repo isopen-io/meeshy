@@ -91,10 +91,35 @@ class AudioPlayerShapeSemanticsTest {
         assertThat(recorded.seeks).isNotEmpty()
     }
 
+    private fun talkie(playing: Boolean = false) = AudioPlayerState(
+        durationSeconds = 12.0,
+        presentation = AudioPresentation.TALKIE,
+        samples = List(50) { 0.6f },
+        isPlaying = playing,
+        liveFraction = if (playing) 5.0 / 12.0 else 0.0,
+        liveElapsedSeconds = if (playing) 5.0 else 0.0,
+    )
+
     @Test
-    fun `le spectre du talkie porte le meme compteur unique, sans temps lu`() {
-        show(AudioPlayerState(durationSeconds = 12.0, presentation = AudioPresentation.TALKIE, samples = List(50) { 0.6f }))
+    fun `la note talkie porte le decompte et la duree totale au repos`() {
+        show(talkie())
+        compose.onAllNodesWithText("-0:12").assertCountEquals(1)
         compose.onAllNodesWithText("0:12").assertCountEquals(1)
-        compose.onAllNodesWithText("0:00").assertCountEquals(0)
+    }
+
+    @Test
+    fun `en lecture le decompte du talkie descend, sa duree totale reste`() {
+        show(talkie(playing = true))
+        compose.onAllNodesWithText("-0:07").assertCountEquals(1)
+        compose.onAllNodesWithText("0:12").assertCountEquals(1)
+        compose.onAllNodesWithText("0:05").assertCountEquals(0)
+    }
+
+    @Test
+    fun `la note talkie ne porte aucune puce de vitesse`() {
+        show(talkie())
+        compose.onAllNodesWithText("1×", substring = true).assertCountEquals(0)
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(str(R.string.media_audio_speed_cycle).substringBefore('%').trim(), substring = true))
+            .assertCountEquals(0)
     }
 }

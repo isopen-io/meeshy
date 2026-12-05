@@ -17,7 +17,8 @@ enum class AudioTrackShape {
 
     /**
      * Seule l'onde porte son compteur (la durée, qui décompte en lecture) en son centre. Le spectre garde son centre
-     * libre (sa barre centrale est l'instant) et pose ce compteur à son bout ; la capsule porte son propre horodateur.
+     * libre (sa barre centrale est l'instant) et porte ses deux horloges à ses bords ([AudioTalkieClocks]) ; la capsule
+     * porte son propre horodateur.
      */
     val showsCenteredCounter: Boolean get() = this == WAVE
 

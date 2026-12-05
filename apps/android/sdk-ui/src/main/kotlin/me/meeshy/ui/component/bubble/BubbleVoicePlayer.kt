@@ -90,7 +90,7 @@ public fun BubbleVoicePlayer(
 ) {
     val reservesTranscript = rememberTranscriptReservation(audio, receivedAtEpochMs)
     val request by rememberTranscriptionRequest(audio, callbacks)
-    val block = AudioTranscriptionBlock.of(
+    val block = if (!audio.presentation.showsTranscription) AudioTranscriptionBlock.Kind.NONE else AudioTranscriptionBlock.of(
         hasTranscription = audio.hasTranscription,
         reservedPassively = reservesTranscript,
         request = request,

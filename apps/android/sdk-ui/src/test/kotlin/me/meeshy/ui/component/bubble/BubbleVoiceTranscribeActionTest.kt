@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -21,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.AudioPlayerChrome
 import me.meeshy.sdk.model.MessageTranscriptionSegment
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.ui.R
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -31,8 +31,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * #21749 — sous le lecteur vocal, « Transcrire » / « Retranscrire » se pose en bas à DROITE, en gras, sans icône devant ;
- * l'attente d'une retranscription garde son indicateur ; et la bande enrichie n'a plus de « Voir plus » : le plein écran
+ * #21749 — sous le lecteur vocal, « Transcrire » se pose en bas à DROITE, en gras, sans icône devant ;
+ * une transcription existante n'offre plus « Retranscrire » et la note talkie ne porte aucune transcription (directive
+ * porteur du 2026-12-05, #21856) ; et la bande enrichie n'a plus de « Voir plus » : le plein écran
  * s'ouvre déjà par la pastille de pourcentage.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -97,23 +98,38 @@ class BubbleVoiceTranscribeActionTest {
         assertBottomRightBoldWithoutIcon(context.getString(R.string.media_audio_transcribe))
     }
 
-    @Test
-    fun `Retranscrire se pose en bas a droite en gras sans icone`() {
-        show(transcribed)
+    private fun assertNoTranscribeActionUnder(chrome: AudioPlayerChrome) {
+        show(transcribed, chrome)
 
-        assertBottomRightBoldWithoutIcon(context.getString(R.string.media_audio_retranscribe))
+        compose.onNodeWithText(context.getString(R.string.media_audio_retranscribe), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
+        assertThat(retranscribed).isEmpty()
     }
 
     @Test
-    fun `Retranscrire redemande puis garde son attente`() {
-        show(transcribed)
-        val label = context.getString(R.string.media_audio_retranscribe)
+    fun `une transcription existante n'offre plus Retranscrire en mode bulle`() = assertNoTranscribeActionUnder(AudioPlayerChrome.Card)
 
-        button(label).performClick()
+    @Test
+    fun `une transcription existante n'offre plus Retranscrire sur la ligne focale du mode script`() =
+        assertNoTranscribeActionUnder(AudioPlayerChrome.FlatFocused)
 
-        assertThat(retranscribed).containsExactly("t")
-        compose.onNodeWithText(label, useUnmergedTree = true).assertExists()
-        compose.onNode(hasText(label)).assertIsNotEnabled()
+    @Test
+    fun `une transcription existante n'offre plus Retranscrire sur une ligne ordinaire du mode script`() =
+        assertNoTranscribeActionUnder(AudioPlayerChrome.FlatMinimal)
+
+    @Test
+    fun `la note talkie ne montre ni transcription ni Transcrire`() {
+        show(transcribed.copy(presentation = AudioPresentation.TALKIE))
+
+        compose.onNodeWithText("tout le monde", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.media_audio_retranscribe), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `la note talkie sans transcription n'offre pas Transcrire`() {
+        show(voiceNote("k").copy(presentation = AudioPresentation.TALKIE))
+
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

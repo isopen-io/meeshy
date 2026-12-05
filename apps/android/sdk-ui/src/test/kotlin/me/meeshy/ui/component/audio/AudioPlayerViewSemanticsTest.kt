@@ -84,6 +84,14 @@ class AudioPlayerViewSemanticsTest {
     }
 
     @Test
+    fun `le disque reste centre sur l onde quand le pourcentage allonge la rangee`() {
+        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5))
+        val button = compose.onNodeWithContentDescription(str(R.string.media_audio_play)).fetchSemanticsNode().boundsInRoot
+        val track = compose.onNodeWithContentDescription(str(R.string.audio_player_waveform)).fetchSemanticsNode().boundsInRoot
+        assertThat(track.center.y).isWithin(2f).of(button.center.y)
+    }
+
+    @Test
     fun `sans plein ecran le pourcentage reste lisible mais ne se touche pas`() {
         compose.setContent {
             AudioPlayerView(
