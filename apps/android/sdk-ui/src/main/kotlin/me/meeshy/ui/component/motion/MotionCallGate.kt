@@ -24,20 +24,7 @@ import me.meeshy.ui.R
 fun rememberMotionCallGate(userId: String?, name: String): (proceed: () -> Unit) -> Unit {
     val state by rememberUpdatedState(rememberMotion(userId))
     var pending by remember(userId) { mutableStateOf<(() -> Unit)?>(null) }
-    pending?.let { proceed ->
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text(stringResource(R.string.motion_call_warning_title, name)) },
-            text = { Text(stringResource(R.string.motion_call_warning_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pending = null
-                    proceed()
-                }) { Text(stringResource(R.string.motion_call_anyway), fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.motion_call_cancel)) } },
-        )
-    }
+    pending?.let { proceed -> MotionCallWarningDialog(name = name, proceed = proceed, dismiss = { pending = null }) }
     return remember(userId) {
         { proceed: () -> Unit ->
             if (MotionCallWarning.shouldWarn(state, System.currentTimeMillis())) {
@@ -47,4 +34,42 @@ fun rememberMotionCallGate(userId: String?, name: String): (proceed: () -> Unit)
             }
         }
     }
+}
+
+/**
+ * La même porte, pour un hôte qui appelle des pairs DIFFÉRENTS (la liste des conversations, #21148) : le pair n'est connu
+ * qu'au geste, son état servi se lit donc à cet instant dans le magasin. Sans magasin, l'appel part tout de suite.
+ */
+@Composable
+fun rememberPeerMotionCallGate(): (userId: String?, name: String, proceed: () -> Unit) -> Unit {
+    val store = LocalMotionStore.current
+    var pending by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    pending?.let { (name, proceed) -> MotionCallWarningDialog(name = name, proceed = proceed, dismiss = { pending = null }) }
+    return remember(store) {
+        { userId: String?, name: String, proceed: () -> Unit ->
+            val warns = store != null && MotionCallWarning.shouldWarnBeforeCalling(
+                roster = store.roster.value,
+                viewerId = store.viewerId,
+                userId = userId,
+                nowMillis = System.currentTimeMillis(),
+            )
+            if (warns) pending = name to proceed else proceed()
+        }
+    }
+}
+
+@Composable
+private fun MotionCallWarningDialog(name: String, proceed: () -> Unit, dismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.motion_call_warning_title, name)) },
+        text = { Text(stringResource(R.string.motion_call_warning_body)) },
+        confirmButton = {
+            TextButton(onClick = {
+                dismiss()
+                proceed()
+            }) { Text(stringResource(R.string.motion_call_anyway), fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.motion_call_cancel)) } },
+    )
 }
