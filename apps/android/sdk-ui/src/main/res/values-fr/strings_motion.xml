@@ -19,7 +19,9 @@
     <string name="motion_global_source">Lu par le téléphone. Jamais où vous êtes.</string>
     <string name="motion_global_who">Aux seuls Sangs à qui vous l\'ouvrez, un par un.</string>
     <string name="motion_global_withdraw">Coupez ici : le partage s\'arrête aussitôt, pour tout le monde.</string>
-    <string name="motion_global_unavailable">Ce téléphone ne sait pas encore lire le mode de déplacement : rien n\'en part.</string>
+    <string name="motion_global_unavailable">Sans services Google Play, ce téléphone ne lit pas votre mode : rien ne part.</string>
+    <string name="motion_global_permission">Autorisez Meeshy à lire votre activité physique : sans elle, rien ne part.</string>
+    <string name="motion_global_permission_action">Autoriser</string>
     <string name="motion_call_warning_title">%1$s est peut-être au volant</string>
     <string name="motion_call_warning_body">Son téléphone indique un trajet en voiture, sans savoir qui tient le volant.</string>
     <string name="motion_call_anyway">Appeler quand même</string>

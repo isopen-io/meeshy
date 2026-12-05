@@ -19,7 +19,9 @@
     <string name="motion_global_source">Vom Telefon erkannt. Nie, wo du bist.</string>
     <string name="motion_global_who">Nur den Personen deines Bluts, für die du es öffnest, einzeln.</string>
     <string name="motion_global_withdraw">Hier ausschalten: Das Teilen endet sofort, für alle.</string>
-    <string name="motion_global_unavailable">Dieses Telefon kann deine Fortbewegung noch nicht erkennen: Es wird nichts geteilt.</string>
+    <string name="motion_global_unavailable">Ohne Google Play-Dienste erkennt dieses Telefon deine Fortbewegung nicht: Nichts wird geteilt.</string>
+    <string name="motion_global_permission">Erlaube Meeshy, deine körperliche Aktivität zu lesen: Sonst wird nichts geteilt.</string>
+    <string name="motion_global_permission_action">Erlauben</string>
     <string name="motion_call_warning_title">%1$s fährt vielleicht gerade Auto</string>
     <string name="motion_call_warning_body">Das Telefon meldet eine Autofahrt, ohne zu wissen, wer am Steuer sitzt.</string>
     <string name="motion_call_anyway">Trotzdem anrufen</string>
