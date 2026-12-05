@@ -52,7 +52,7 @@ export const LIST_HEADER_DOORS = 4;
 
 const BRAND = 'var(--color-ios-brand)';
 const DOOR_DISC = 40;
-const DOOR_CLASS = 'btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2';
+const DOOR_PRESS_CLASS = 'btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2';
 const DOOR_STYLE = { outlineColor: BRAND } as const;
 
 function announceShareLink(text: string | null, tone: AnnouncementTone): void {
@@ -91,7 +91,7 @@ export function ListHeader({
         to="sharedLocations"
         data-list-map
         aria-label={translate(language, 'list.header.map')}
-        className={DOOR_CLASS}
+        className={DOOR_PRESS_CLASS}
         style={DOOR_STYLE}
       >
         <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<GlyphSvg glyph={LENS_PREVIEW_GLYPHS.mapPin} size={16} />} glyphTint={BRAND} tone="theme" />
@@ -108,7 +108,7 @@ export function ListHeader({
         className="mx-0.5 shrink-0"
         data={{ 'data-list-share': '' }}
       />
-      <Link to="conversationsNew" aria-label={translate(language, 'list.header.new')} className={DOOR_CLASS} style={DOOR_STYLE}>
+      <Link to="conversationsNew" aria-label={translate(language, 'list.header.new')} className={DOOR_PRESS_CLASS} style={DOOR_STYLE}>
         <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<Glyph name="plus" size={16} />} glyphTint={BRAND} tone="theme" />
       </Link>
 

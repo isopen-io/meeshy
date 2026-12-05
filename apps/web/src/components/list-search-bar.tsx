@@ -107,7 +107,7 @@ export function ListSearchBar({ language, query, onQuery, focused, onFocusChange
           data-search-global
           aria-label={translate(language, 'list.search.global')}
           className="btn-press grid size-11 shrink-0 place-items-center rounded-full"
-          style={{ color: 'var(--color-ios-brand)' }}
+          style={{ color: 'var(--color-ios-ink)' }}
         >
           <GlyphSvg glyph={LIST_CHROME_GLYPHS.listMagnifyingGlass} size={20} />
         </Link>

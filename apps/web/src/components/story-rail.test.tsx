@@ -284,6 +284,8 @@ describe('StoryRail — ce que le corpus des stories apporte', () => {
     expect(all.className).toContain('size-11');
     const cells = [...grande.querySelectorAll('ul[data-rail="grande"] > li')];
     expect(cells[cells.length - 1]?.contains(all)).toBe(true);
+    expect(cells[cells.length - 1]?.hasAttribute('data-rail-see-all')).toBe(true);
+    expect(cells[cells.length - 1]?.hasAttribute('data-rail-tile')).toBe(false);
     expect(grande.querySelector('[data-rail="grande"]')?.getAttribute('style')).not.toContain('padding-inline-end: 104px');
     act(() => {
       root!.unmount();

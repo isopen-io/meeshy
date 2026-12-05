@@ -738,7 +738,7 @@ await shortContext.close();
 /**
  * « 0 CONTRÔLE SANS GESTIONNAIRE » SUR L'ÉCRAN (#5652, critère de fin).
  *
- * L'en-tête de la Lentille porte TROIS boutons ronds (lien de partage,
+ * L'en-tête de la Lentille porte DEUX boutons ronds (lien de partage,
  * nouvelle conversation) et le rail de stories porte des
  * pastilles. La question est la même pour les quatre — « cliquer change-t-il
  * quelque chose ? » — et elle ne se répond pas dans le code : un `onClick`
@@ -787,10 +787,10 @@ const railControles = await enTetePage.evaluate((focusable) => {
        pastille, jamais par un total. */
     muettes: pastilles.filter((p) => p.querySelector(focusable) === null).length,
     /* Et AUCUN contrôle ne vit hors d'une pastille : un bouton orphelin dans
-       le rail serait invisible à la mesure ci-dessus. Les DEUX boutons
-       flottants (`RailActions`) vivent hors du `<ul>`, donc hors de ce
-       décompte — la requête part de `[data-rail="grande"]`, qui EST le `<ul>`. */
-    orphelins: focalisables.filter((f) => f.closest('[data-rail-tile]') === null).length,
+       le rail serait invisible à la mesure ci-dessus. « Voir toutes les
+       stories » est la DERNIÈRE cellule du `<ul>` (#21704), nommée
+       `[data-rail-see-all]` : une cellule, pas une pastille d'auteur. */
+    orphelins: focalisables.filter((f) => f.closest('[data-rail-tile], [data-rail-see-all]') === null).length,
   };
 }, FOCUSABLE);
 check(railControles !== null, 'le rail de stories est PRÉSENT dans la Lentille — ses contrôles sont mesurables');
@@ -1012,17 +1012,25 @@ const bottomOverlap = await bottomPage.evaluate(() => {
   const rows = [...document.querySelectorAll('[data-row]')];
   const last = rows[rows.length - 1];
   const btn = last?.querySelector('button[aria-label="Actions de conversation"]');
+  /* Les disques flottants passent au-dessus d'un contenu qui DÉFILE, par construction (`check-floating-clearance.mjs`
+     ne les juge qu'au repos) : selon la hauteur du pied de liste, la dernière rangée peut s'arrêter sous l'un d'eux.
+     Ce relevé juge la BARRE DE RECHERCHE ; les disques sont rendus transparents au doigt le temps de la mesure. */
+  const transparence = document.createElement('style');
+  transparence.textContent = '.floating-menus, .floating-menus * { pointer-events: none !important; }';
+  document.head.append(transparence);
   const centerHitsSelf = (el) => {
     if (el === null || el === undefined) return null;
     const r = el.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return hit === el || el.contains(hit);
   };
-  return {
+  const mesure = {
     atMax: ul.scrollTop >= ul.scrollHeight - ul.clientHeight - 1,
     rowOk: centerHitsSelf(last),
     buttonOk: centerHitsSelf(btn),
   };
+  transparence.remove();
+  return mesure;
 });
 check(bottomOverlap.atMax, 'le défilement RÉEL (wheel) atteint le bas MAXIMAL de la liste');
 check(

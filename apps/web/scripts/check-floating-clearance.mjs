@@ -161,12 +161,13 @@ const releve = (page, chrome) =>
         })
         .filter((c) => c !== null);
 
-      const zoneLibre = innerWidth;
+      /* Une tuile que le BORD de l'écran coupe est l'amorce du défilement : un glissé la ramène hors du couloir des
+         disques, elle n'est pas mesurée au repos. Toute tuile entière l'est, sous le disque ou non (#21704). */
       const tuiles = [...document.querySelectorAll('[data-rail="grande"] a[data-story-author]')]
         .map((el) => {
           const r = el.getBoundingClientRect();
-          const droite = Math.min(r.right, zoneLibre, innerWidth);
-          if (droite - Math.max(r.left, 0) < cible) return null;
+          if (r.left < 0 || r.right > innerWidth) return null;
+          const droite = r.right;
           let trouve = null;
           for (let y = Math.max(r.top, clipTop); y + cible <= Math.min(r.bottom, clipBottom) && trouve === null; y += 4) {
             for (let x = Math.max(r.left, 0); x + cible <= droite && trouve === null; x += 4) {

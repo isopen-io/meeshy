@@ -293,7 +293,7 @@ function StoryTile({
  */
 function RailSeeAll({ size, language }: { readonly size: number; readonly language: InterfaceLanguage }) {
   return (
-    <li className="grid shrink-0 place-items-center" style={{ height: railRingBox(size) }}>
+    <li data-rail-see-all className="grid shrink-0 place-items-center" style={{ height: railRingBox(size) }}>
       <Link
         to="stories"
         aria-label={translate(language, 'stories.rail.all')}

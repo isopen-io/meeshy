@@ -58,9 +58,10 @@ const sourcesOfTree = () =>
  * l'appui : 851 sur l'arbre fusionné avec dev (de3e69cd7e) ; puis les puces du
  * plein écran audio passent au verre du kit, la bannière vocale à la pastille
  * de vitesse partagée et le corps du mini-lecteur répond à l'appui : 846 sur
- * l'arbre fusionné avec dev (0c05d8a863).
+ * l'arbre fusionné avec dev (0c05d8a863). Au #21704, les portes de l'en-tête de la liste
+ * nomment leur réponse d'appui (`DOOR_PRESS_CLASS`) et la porte « Ma Légende » part : 844.
  */
-const PLAFOND = { mute: 845, durations: 17 } as const;
+const PLAFOND = { mute: 844, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
