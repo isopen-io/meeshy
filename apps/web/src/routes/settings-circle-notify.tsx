@@ -30,8 +30,11 @@ import {
 } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { relationLevelLabel } from '@/lib/relations/level-labels';
-import { LAYER_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { impact } from '@/lib/view/haptics';
+
+import '@/styles/kit-motion.css';
+import '@/styles/settings-caret.css';
 
 /**
  * **« QUI EST PRÉVENU »** (#14063) — Réglages › Notifications. Trois
@@ -184,13 +187,8 @@ function FamilyRow({
         <span className="shrink-0 text-caption" style={{ color: SECTION_INK_2 }}>
           {familySummary(language, family, preferences)}
         </span>
-        <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
-          <GlyphSvg
-            glyph={SETTINGS_GLYPHS.caretRight}
-            size={12}
-            className={open ? '' : 'rtl:-scale-x-100'}
-            style={{ transform: open ? 'rotate(90deg)' : 'none', transition: `transform ${LAYER_MOTION_MS}ms` }}
-          />
+        <span aria-hidden="true" className={`settings-caret shrink-0 ${open ? '' : 'rtl:-scale-x-100'}`} {...(open ? { 'data-open': '' } : {})} style={{ color: SECTION_INK_2 }}>
+          <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} />
         </span>
       </button>
       <div id={panelId} hidden={panel.value === null}>
