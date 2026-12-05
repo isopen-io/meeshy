@@ -35,6 +35,8 @@ const SPACING = 8;
 const CHIP = 44;
 const GAP = 12;
 const TOP = 'calc(env(safe-area-inset-top) + 0.75rem)';
+/** Le ressort d'iOS au changement de coin (0,35 / 0,75) : le jeton `morph`, posé sur `transform` seul (#11314). */
+const CORNER_MOTION = 'transform var(--motion-morph-duration) var(--motion-morph)';
 
 type Room = { readonly width: number; readonly height: number };
 
@@ -136,8 +138,14 @@ export function CallEffectsCompanions({ language, companions, captions, floor }:
         onPointerMove={follow}
         onPointerUp={release}
         onPointerCancel={release}
-        className={`pointer-events-auto absolute top-0 flex cursor-grab touch-none select-none items-center ${single ? 'shadow-lg' : 'glass-call rounded-field-ios'} ${drag === null ? 'transition-[left,transform] duration-300 ease-out motion-reduce:transition-none' : 'cursor-grabbing'}`}
-        style={{ left, gap: SPACING, padding: single ? 0 : INSET, transform: drag === null ? undefined : `translate(${drag.dx}px, ${drag.dy}px)` }}
+        className={`pointer-events-auto absolute top-0 flex cursor-grab touch-none select-none items-center ${single ? 'shadow-lg' : 'glass-call rounded-field-ios'} ${drag === null ? 'motion-reduce:transition-none' : 'cursor-grabbing'}`}
+        style={{
+          left: 0,
+          gap: SPACING,
+          padding: single ? 0 : INSET,
+          transform: `translate(${left + (drag?.dx ?? 0)}px, ${drag?.dy ?? 0}px)`,
+          ...(drag === null ? { transition: CORNER_MOTION } : {}),
+        }}
         data-call-effects-companions=""
         data-call-effects-companions-corner={corner}
       >

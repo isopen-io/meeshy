@@ -1,3 +1,5 @@
+import '@/styles/call-button-press.css';
+import '@/styles/kit-motion.css';
 import { useEffect, useId, useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, type WheelEvent } from 'react';
 
 import { CAPTURE_HOLD_MS, captureIntent, keyIntent, PRESS_SLOP_PX, tapGesture, type LastTap, type PressGesture } from '@/lib/calls/call-capture-gesture';
@@ -93,6 +95,8 @@ const DISC: ItemSize = { width: 64, height: 64 };
 
 /** Le disque est rond ; un portrait prend le rayon des tuiles du design system. */
 const shapeOf = ({ width, height }: ItemSize): string => (width === height ? 'rounded-full' : 'rounded-tile');
+/** L'élément choisi (`CallModeCarousel` d'iOS, ressort 0,25 / 0,8) : il grandit sur `morph` et s'éclaire sur `rise`. */
+const CHOSEN_MOTION = 'scale var(--motion-morph-duration) var(--motion-morph), opacity var(--motion-rise-duration) var(--motion-rise)';
 
 /** La piste s'efface à ses deux bords (#17409) : la même largeur des deux côtés, rien à inverser en arabe. */
 const EDGE_FADE_PX = 34;
@@ -387,8 +391,8 @@ export function ModeCarousel({ label, items, selected, onSelect, onWheel, captur
               data-carousel-item={item.id}
             >
               <span
-                className={`relative grid size-full place-items-center overflow-hidden ${shape} transition-[scale,opacity] duration-200 motion-reduce:transition-none ${checked ? 'scale-110 opacity-100' : 'scale-[0.82] opacity-60'}`}
-                style={{ boxShadow: checked ? '0 0 0 3px var(--color-on-media), var(--shadow-lg)' : 'inset 0 0 0 1px var(--color-media-hairline)', background: 'var(--color-scrim-soft)' }}
+                className={`relative grid size-full place-items-center overflow-hidden ${shape} motion-reduce:transition-none ${checked ? 'scale-110 opacity-100' : 'scale-[0.82] opacity-60'}`}
+                style={{ transition: CHOSEN_MOTION, boxShadow: checked ? '0 0 0 3px var(--color-on-media), var(--shadow-lg)' : 'inset 0 0 0 1px var(--color-media-hairline)', background: 'var(--color-scrim-soft)' }}
                 data-carousel-face=""
               >
                 {checked && item.declinations !== undefined && item.declinations.pages.length > 1 ? <DeclinationPages declinations={item.declinations} height={itemSize.height} /> : item.visual}
@@ -430,7 +434,7 @@ type BarProps = {
   readonly rider?: RefObject<HTMLElement | null>;
 };
 
-const SIDE_SHAPE = 'grid size-12 place-items-center rounded-full transition-transform active:scale-95 motion-reduce:transition-none';
+const SIDE_SHAPE = 'grid size-12 place-items-center rounded-full call-button-press';
 
 const SIDE = `${SIDE_SHAPE} text-on-media`;
 

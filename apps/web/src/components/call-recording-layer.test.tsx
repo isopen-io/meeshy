@@ -9,6 +9,7 @@ import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callStore, type ActiveCall, type CallMember } from '@/lib/calls/call-store';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { loadCallRecordingCatalog } from '@/lib/i18n-call-recording-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { patchPrototype } from '@/test-support/prototype-patch';
 
@@ -430,5 +431,47 @@ describe('la carte d’accord nomme le demandeur, en groupe', () => {
   test('Bintou demande : la carte dit « Bintou veut enregistrer l’appel » ; un inconnu de l’appel reste « Un participant »', () => {
     expect(asks('u-b')).toBe('Bintou veut enregistrer l’appel');
     expect(asks('u-gone')).toBe('Un participant veut enregistrer l’appel');
+  });
+});
+
+describe('les boutons de l’enregistrement répondent au doigt (#21935)', () => {
+  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+  beforeAll(() => {
+    ensureHappyDomRegistered();
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(async () => {
+    await act(async () => {});
+    delete globals.IS_REACT_ACT_ENVIRONMENT;
+    await releaseHappyDomIfRegistered();
+  });
+
+  test('Refuser, Accepter et Arrêter s’enfoncent sur le ressort de la pilule et vibrent franchement avant d’agir', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const said: string[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const show = (state: CallRecordingState) =>
+      act(() => root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={(yes) => void said.push(yes ? 'oui' : 'non')} onStop={() => void said.push('stop')} onDismiss={noop} />));
+    show(pending(false, true));
+    for (const selector of ['[data-call-recording-answer="refuse"]', '[data-call-recording-answer="accept"]']) {
+      const button = host.querySelector<HTMLElement>(selector);
+      expect(button?.className.split(' ')).toContain('call-button-press');
+      expect(button?.className).not.toContain('active:opacity');
+      act(() => button?.click());
+    }
+    show(pending(true, false));
+    const stop = host.querySelector<HTMLElement>('[data-call-recording-stop]');
+    expect(stop?.className.split(' ')).toContain('call-button-press');
+    act(() => stop?.click());
+    expect(said).toEqual(['non', 'oui', 'stop']);
+    expect(cues).toEqual(['medium', 'medium', 'medium']);
+    installHapticsDriver(null);
+    act(() => root.unmount());
+    host.remove();
   });
 });
