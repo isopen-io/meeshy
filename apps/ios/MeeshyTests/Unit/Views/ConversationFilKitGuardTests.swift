@@ -215,4 +215,22 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(carousel.contains("SharedAVPlayerManager.shared.releaseInline("), "fermer libère le lecteur vidéo de la page")
         XCTAssertTrue(carousel.contains(".accessibilityAdjustableAction"), "les points gardent leur action réglable")
     }
+
+    func test_bubbleMedia_andReveal_declareNoLocalSpring() throws {
+        for file in ["Bubble/BubbleStandardLayout+Media.swift", "Bubble/BubbleStandardLayout+Reveal.swift",
+                     "Bubble/BubbleStandardLayout+Attachments.swift", "Bubble/BubbleBlurRevealLifecycle.swift"] {
+            XCTAssertFalse(try source(Self.views + file).contains(".spring("), "\(file) redéclare un ressort local")
+        }
+        let lifecycle = try source(Self.views + "Bubble/BubbleBlurRevealLifecycle.swift")
+        XCTAssertEqual(lifecycle.components(separatedBy: "MeeshyMotion.animation(named: .reveal").count - 1, 2,
+                       "la révélation suit la recette reveal, sur ses deux chemins")
+    }
+
+    /// Le flottement du sticker lit les DEUX interrupteurs de mouvement réduit :
+    /// l'interrupteur de l'app coupait déjà le reste du fil, pas lui.
+    func test_stickerFloat_readsBothReduceMotionSwitches() throws {
+        let float = try source(Self.views + "Bubble/BubbleStickerFloat.swift")
+        XCTAssertTrue(float.contains("meeshyForceReduceMotion"))
+        XCTAssertTrue(float.contains("MeeshyMotion.shouldReduce("))
+    }
 }
