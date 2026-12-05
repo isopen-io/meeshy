@@ -1,5 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { useState } from 'react';
+import { act, useState } from 'react';
+
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { pressEffectOf } from '@/test-support/style-effects';
 
 import { CIRCLE_NOTIFY_DEFAULTS, type CircleNotifyKey, type RelationAudienceChoice } from '@meeshy/shared/utils/relation-levels';
 
@@ -166,6 +170,38 @@ describe('« Qui est prévenu » — se déplier par action, choisir', () => {
     expect(explanation(share)).toContain('membres des communautés');
     expect(explanation(quote)).toContain('aucun inconnu');
     expect(host.querySelector<HTMLSelectElement>('select[data-circle-key="circleOnMyContentComment"]')?.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  test('la phrase de Communauté entre en fondu, et sort en fondu quand on revient à un cercle', async () => {
+    const host = await mount(section().element);
+    const button = familyButton(host, 'onMyContent');
+    if (button !== null) await click(button);
+    const share = () => host.querySelector<HTMLSelectElement>('select[data-circle-key="circleOnMyContentShare"]');
+    typeInto(share(), 'COMMUNITY');
+    const shown = host.querySelector(`#${share()?.getAttribute('aria-describedby') ?? 'absent'}`);
+    expect(shown?.closest('[data-layer-motion]')).not.toBeNull();
+    expect(shown?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(false);
+    typeInto(share(), 'CLOSE');
+    expect(share()?.hasAttribute('aria-describedby')).toBe(false);
+    expect(shown?.isConnected).toBe(true);
+    expect(shown?.textContent).toContain('membres des communautés');
+    expect(shown?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40)));
+    expect(shown?.isConnected).toBe(false);
+  });
+
+  test('déplier une famille enfonce et vibre léger', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const host = await mount(section().element);
+      const button = familyButton(host, 'publication');
+      expect(pressEffectOf(button)).toBe('scale');
+      if (button !== null) await click(button);
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 
   test('hors ligne, les sélecteurs ne s’offrent pas', async () => {

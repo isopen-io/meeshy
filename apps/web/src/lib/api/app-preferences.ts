@@ -42,6 +42,10 @@ import { APP_PREFERENCES_QUERY_KEY } from './me-keys';
  *    `blood_proximity` (`notifications/type-preference.ts`) ; absente côté serveur : reçue ;
  *  - `notification.voicemailEnabled` — « Messagerie » (#21180), la porte de la notification `voicemail`
  *    (message laissé après un appel manqué, `notifications/type-preference.ts`) ; absente côté serveur : reçue ;
+ *  - les dix-neuf réceptions par type d'iOS (`newMessageEnabled`,
+ *    `mentionEnabled`, `reactionEnabled`, le fil social…, #21807), que
+ *    `isNotificationTypeEnabledByPreference` lit ; absentes côté serveur :
+ *    reçues ;
  *  - `privacy.showOnlineStatus` / `showLastSeen` — `PresenceVisibilityService`
  *    et l'audience de `user:status` (`socketio/presence-audience.ts`) ;
  *  - `privacy.showReadReceipts` — `MessageReadStatusService`,
@@ -59,15 +63,15 @@ import { APP_PREFERENCES_QUERY_KEY } from './me-keys';
  *    coque Android (`gallery/auto-save-runtime.ts`), synchronisée avec iOS ;
  *    ABSENTE à la lecture (ancien serveur) : coupée — un média ne rejoint la
  *    galerie que si on le veut ;
- *  - `privacy.allowAnalytics` — LUE seulement (#10502) : la bascule
- *    « Analytique » d'iOS, qui gouverne le consentement que la télémétrie
+ *  - `privacy.allowAnalytics` — la bascule « Analytique » (#10502), section
+ *    « Données » de la Confidentialité comme sur iOS (#21807), qui gouverne le consentement que la télémétrie
  *    déclare (`lib/telemetry/analytics-consent.ts`) ; coupée ⇒ `denied`, et
  *    la passerelle ne range alors aucune ligne de comportement. OPTIONNELLE à
  *    la lecture : absente, elle reste INCONNUE, jamais un refus ni un accord.
  * Les vibrations (aucun lecteur serveur, aucun effet web) et le téléchargement
  * automatique des médias (#5563, issue dédiée) n'y sont PAS.
  *
- * **La lecture est une PROJECTION** : `?fields=` ne demande que ces vingt
+ * **La lecture est une PROJECTION** : `?fields=` ne demande que ces
  * valeurs, et le décodeur n'en laisse entrer aucune autre — le cache de
  * requêtes est persisté dans le `localStorage` (`query-client.ts`). Une valeur
  * de mauvais type rend la lecture ILLISIBLE plutôt qu'une valeur devinée : une
@@ -82,7 +86,45 @@ export type AppPreferencesDeps = { readonly source: DataSource; readonly transpo
 const ThemeMode = z.enum(['light', 'dark', 'auto']);
 
 const Application = z.object({ theme: ThemeMode });
-/** `gameEnabled`, `gamePhotoEnabled`, `bringEnabled`, `togetherEnabled`, `talkieEnabled`, `bloodProximityEnabled` et `voicemailEnabled` sont OPTIONNELS à la lecture : un serveur qui ne les sert pas (avant #9490, #10175, #14407, #17023, #20540, #21180) veut dire « reçu ». */
+/**
+ * Les réceptions OPTIONNELLES à la lecture : un serveur qui ne les sert pas
+ * (avant #9490, #10175, #14407, #17023, #20540, #21180, ou un document écrit
+ * avant leur naissance) veut dire « reçu », comme `isNotificationTypeEnabledByPreference`
+ * (`services/gateway/src/services/notifications/type-preference.ts`) les lit.
+ * Les dix-neuf dernières sont les réceptions par type qu'iOS expose dans
+ * `NotificationSettingsView` (#21807).
+ */
+export const RECEIVED_BY_DEFAULT = [
+  'bringEnabled',
+  'togetherEnabled',
+  'talkieEnabled',
+  'bloodProximityEnabled',
+  'voicemailEnabled',
+  'gameEnabled',
+  'gamePhotoEnabled',
+  'newMessageEnabled',
+  'missedCallEnabled',
+  'conversationEnabled',
+  'replyEnabled',
+  'mentionEnabled',
+  'reactionEnabled',
+  'contactRequestEnabled',
+  'groupInviteEnabled',
+  'memberJoinedEnabled',
+  'memberLeftEnabled',
+  'deviceBatteryEnabled',
+  'deviceUnreachableEnabled',
+  'postLikeEnabled',
+  'postCommentEnabled',
+  'postRepostEnabled',
+  'storyReactionEnabled',
+  'commentReplyEnabled',
+  'commentLikeEnabled',
+  'friendContentEnabled',
+] as const;
+
+export type ReceivedByDefault = (typeof RECEIVED_BY_DEFAULT)[number];
+
 const Notification = z.object({
   pushEnabled: z.boolean(),
   soundEnabled: z.boolean(),
@@ -94,6 +136,25 @@ const Notification = z.object({
   voicemailEnabled: z.optional(z.boolean()),
   gameEnabled: z.optional(z.boolean()),
   gamePhotoEnabled: z.optional(z.boolean()),
+  newMessageEnabled: z.optional(z.boolean()),
+  missedCallEnabled: z.optional(z.boolean()),
+  conversationEnabled: z.optional(z.boolean()),
+  replyEnabled: z.optional(z.boolean()),
+  mentionEnabled: z.optional(z.boolean()),
+  reactionEnabled: z.optional(z.boolean()),
+  contactRequestEnabled: z.optional(z.boolean()),
+  groupInviteEnabled: z.optional(z.boolean()),
+  memberJoinedEnabled: z.optional(z.boolean()),
+  memberLeftEnabled: z.optional(z.boolean()),
+  deviceBatteryEnabled: z.optional(z.boolean()),
+  deviceUnreachableEnabled: z.optional(z.boolean()),
+  postLikeEnabled: z.optional(z.boolean()),
+  postCommentEnabled: z.optional(z.boolean()),
+  postRepostEnabled: z.optional(z.boolean()),
+  storyReactionEnabled: z.optional(z.boolean()),
+  commentReplyEnabled: z.optional(z.boolean()),
+  commentLikeEnabled: z.optional(z.boolean()),
+  friendContentEnabled: z.optional(z.boolean()),
 });
 const Privacy = z.object({
   showOnlineStatus: z.boolean(),
@@ -118,17 +179,9 @@ export type ThemeMode = z.infer<typeof ThemeMode>;
 
 export type AppPreferences = Readonly<
   z.infer<typeof Application> &
-    Omit<z.infer<typeof Notification>, 'gameEnabled' | 'gamePhotoEnabled' | 'bringEnabled' | 'togetherEnabled' | 'talkieEnabled' | 'bloodProximityEnabled' | 'voicemailEnabled'> &
-    Omit<z.infer<typeof Privacy>, 'saveMediaToGallery'> & {
-      readonly gameEnabled: boolean;
-      readonly gamePhotoEnabled: boolean;
-      readonly bringEnabled: boolean;
-      readonly togetherEnabled: boolean;
-      readonly talkieEnabled: boolean;
-      readonly bloodProximityEnabled: boolean;
-      readonly voicemailEnabled: boolean;
-      readonly saveMediaToGallery: boolean;
-    }
+    Omit<z.infer<typeof Notification>, ReceivedByDefault> &
+    Omit<z.infer<typeof Privacy>, 'saveMediaToGallery'> &
+    Record<ReceivedByDefault, boolean> & { readonly saveMediaToGallery: boolean }
 >;
 
 export type PreferencesPatch = Partial<AppPreferences>;
@@ -148,6 +201,25 @@ export const APP_PREFERENCE_FIELDS = {
   voicemailEnabled: 'notification',
   gameEnabled: 'notification',
   gamePhotoEnabled: 'notification',
+  newMessageEnabled: 'notification',
+  missedCallEnabled: 'notification',
+  conversationEnabled: 'notification',
+  replyEnabled: 'notification',
+  mentionEnabled: 'notification',
+  reactionEnabled: 'notification',
+  contactRequestEnabled: 'notification',
+  groupInviteEnabled: 'notification',
+  memberJoinedEnabled: 'notification',
+  memberLeftEnabled: 'notification',
+  deviceBatteryEnabled: 'notification',
+  deviceUnreachableEnabled: 'notification',
+  postLikeEnabled: 'notification',
+  postCommentEnabled: 'notification',
+  postRepostEnabled: 'notification',
+  storyReactionEnabled: 'notification',
+  commentReplyEnabled: 'notification',
+  commentLikeEnabled: 'notification',
+  friendContentEnabled: 'notification',
   showOnlineStatus: 'privacy',
   showLastSeen: 'privacy',
   showReadReceipts: 'privacy',
@@ -165,22 +237,32 @@ const PREFERENCE_KEYS = Object.keys(APP_PREFERENCE_FIELDS) as readonly Preferenc
 
 const FIELDS_QUERY = PREFERENCE_KEYS.map((key) => `${APP_PREFERENCE_FIELDS[key]}.${key}`).join(',');
 
+type Receptions = { readonly [Key in ReceivedByDefault]?: boolean | undefined };
+
+/** `fromEntries` sur la liste EXHAUSTIVE des clés : chaque clé de `ReceivedByDefault` y reçoit sa valeur. */
+const receivedOrDefault = (served: Receptions): Record<ReceivedByDefault, boolean> =>
+  Object.fromEntries(RECEIVED_BY_DEFAULT.map((key) => [key, served[key] ?? true])) as Record<ReceivedByDefault, boolean>;
+
+const servedOnly = (served: Receptions): Partial<Record<ReceivedByDefault, boolean>> =>
+  Object.fromEntries(
+    RECEIVED_BY_DEFAULT.flatMap((key) => {
+      const value = served[key];
+      return value === undefined ? [] : [[key, value] as const];
+    }),
+  );
+
+const alwaysServed = ({ pushEnabled, soundEnabled, contactActivityEnabled }: z.infer<typeof Notification>) => ({ pushEnabled, soundEnabled, contactActivityEnabled });
+
 export function decodeAppPreferences(raw: unknown): AppPreferences | null {
   const parsed = Complete.safeParse(raw);
   if (!parsed.success) return null;
   const { allowAnalytics, ...privacy } = parsed.data.privacy;
   return {
     ...parsed.data.application,
-    ...parsed.data.notification,
+    ...alwaysServed(parsed.data.notification),
+    ...receivedOrDefault(parsed.data.notification),
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
-    gameEnabled: parsed.data.notification.gameEnabled ?? true,
-    gamePhotoEnabled: parsed.data.notification.gamePhotoEnabled ?? true,
-    bringEnabled: parsed.data.notification.bringEnabled ?? true,
-    togetherEnabled: parsed.data.notification.togetherEnabled ?? true,
-    talkieEnabled: parsed.data.notification.talkieEnabled ?? true,
-    bloodProximityEnabled: parsed.data.notification.bloodProximityEnabled ?? true,
-    voicemailEnabled: parsed.data.notification.voicemailEnabled ?? true,
     saveMediaToGallery: parsed.data.privacy.saveMediaToGallery ?? false,
   };
 }
@@ -188,18 +270,11 @@ export function decodeAppPreferences(raw: unknown): AppPreferences | null {
 export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
   const parsed = Served.safeParse(raw);
   if (!parsed.success) return null;
-  const { gameEnabled, gamePhotoEnabled, bringEnabled, togetherEnabled, talkieEnabled, bloodProximityEnabled, voicemailEnabled, ...notification } = parsed.data.notification ?? {};
+  const notification = parsed.data.notification;
   const { allowAnalytics, saveMediaToGallery, ...privacy } = parsed.data.privacy ?? {};
   return {
     ...parsed.data.application,
-    ...notification,
-    ...(gameEnabled === undefined ? {} : { gameEnabled }),
-    ...(gamePhotoEnabled === undefined ? {} : { gamePhotoEnabled }),
-    ...(bringEnabled === undefined ? {} : { bringEnabled }),
-    ...(togetherEnabled === undefined ? {} : { togetherEnabled }),
-    ...(talkieEnabled === undefined ? {} : { talkieEnabled }),
-    ...(bloodProximityEnabled === undefined ? {} : { bloodProximityEnabled }),
-    ...(voicemailEnabled === undefined ? {} : { voicemailEnabled }),
+    ...(notification === undefined ? {} : { ...alwaysServed(notification), ...servedOnly(notification) }),
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     ...(saveMediaToGallery === undefined ? {} : { saveMediaToGallery }),
