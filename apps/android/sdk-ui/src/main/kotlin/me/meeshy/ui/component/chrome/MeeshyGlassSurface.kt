@@ -69,7 +69,7 @@ fun MeeshyGlassSurface(
     }
     val wash = tint ?: if (rendering == GlassRendering.Opaque) MeeshyPalette.Indigo500 else null
     var position by remember { mutableStateOf<Offset?>(null) }
-    val blurLayer = rememberGraphicsLayer()
+    val blurLayer = if (rendering == GlassRendering.Blurred) rememberGraphicsLayer() else null
 
     Box(
         modifier
@@ -85,7 +85,7 @@ fun MeeshyGlassSurface(
             .drawWithContent {
                 val origin = backdrop?.origin
                 val at = position
-                if (rendering == GlassRendering.Blurred && backdrop != null && origin != null && at != null &&
+                if (blurLayer != null && backdrop != null && origin != null && at != null &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 ) {
                     val radius = GlassSurfaceValues.BLUR_RADIUS_DP.dp.toPx()
