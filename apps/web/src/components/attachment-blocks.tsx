@@ -470,7 +470,7 @@ function VoiceAttachment({
 
       {isError ? (
         <div data-audio-status="error" className="flex items-center">
-          <button type="button" onClick={toggle} className="active:opacity-80 text-mini underline" style={{ minHeight: 44 }}>
+          <button type="button" onClick={toggle} tabIndex={-1} aria-hidden="true" className="active:opacity-80 text-mini underline" style={{ minHeight: 44 }}>
             {translate(currentInterfaceLanguage(), 'media.playback.failed')}
           </button>
         </div>

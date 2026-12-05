@@ -685,6 +685,24 @@ describe('Attachments — le vocal RAPPORTE sa consommation (#7225)', () => {
     expect(container.querySelector('[data-audio-status="error"]')?.textContent).toContain('Lecture impossible');
   });
 
+  test('#21529 — un vocal qui ne se lit pas n’offre qu’UN bouton « Réessayer » au clavier et au lecteur d’écran : la ligne écrite reste touchable et relance', async () => {
+    const audio = mountVoice();
+    await act(async () => {
+      audio.dispatchEvent(new Event('error'));
+    });
+    const named = [...container.querySelectorAll('button')].filter((button) => button.getAttribute('aria-hidden') !== 'true' && button.tabIndex !== -1 && (button.getAttribute('aria-label') ?? button.textContent ?? '').includes('Lecture impossible'));
+    expect(named.length).toBe(1);
+    expect(named[0]?.hasAttribute('data-voice-play')).toBe(true);
+    const loads: number[] = [];
+    audio.load = () => {
+      loads.push(1);
+    };
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-audio-status="error"] button')?.click();
+    });
+    expect(loads.length).toBe(1);
+  });
+
   test('#7911 — en lecture, le mot prononcé passe en GRAS à l’encre primaire ; à la pause, le texte redevient uniforme', async () => {
     const voice = attachmentOf(MEDIA_VOICE_EN_WITNESS_ID);
     container = document.createElement('div');
