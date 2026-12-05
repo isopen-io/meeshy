@@ -297,6 +297,46 @@ final class GameBadgeGuideTests: XCTestCase {
                         "l'entrée de la Flamme manque au carnet. Vus : \(rendu.identifiers)")
     }
 
+    // MARK: - Le lecteur d'écran se pose où l'ouverture mène (#22021)
+
+    func test_anOpening_landsTheScreenReaderWhereItScrolls_conceptThenSectionThenRule() {
+        XCTAssertEqual(GameRulesLanding.onOpening(rule: 3, section: .badges, concept: .concept(.flame), landed: false),
+                       .concept(.concept(.flame)), "un concept visé l'emporte, comme au défilement")
+        XCTAssertEqual(GameRulesLanding.onOpening(rule: 3, section: .badges, concept: nil, landed: false), .section(.badges))
+        XCTAssertEqual(GameRulesLanding.onOpening(rule: 3, section: nil, concept: nil, landed: false), .rule(3))
+        XCTAssertNil(GameRulesLanding.onOpening(rule: nil, section: nil, concept: nil, landed: false),
+                     "une ouverture sans cible laisse le lecteur d'écran en haut de la page")
+    }
+
+    func test_aRereading_neverTakesTheScreenReaderBack() {
+        XCTAssertNil(GameRulesLanding.onOpening(rule: 3, section: .badges, concept: .concept(.flame), landed: true),
+                     "revenir sur le carnet ne reprend pas le lecteur d'écran à l'endroit où l'on était déjà")
+    }
+
+    func test_everyLanding_isBoundToTheHeadingThatNamesIt() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sources = try ["GameRulesView.swift", "GameRulesAtlasView.swift"].map {
+            try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Game/\($0)"), encoding: .utf8)
+        }.joined()
+        for section in GameRulesSection.allCases {
+            XCTAssertTrue(sources.contains("accessibilityFocused(landing, equals: .section(.\(section.rawValue)))"),
+                          "le titre de « \(section.rawValue) » ne reçoit pas le lecteur d'écran")
+        }
+        XCTAssertTrue(sources.contains("accessibilityFocused(landing, equals: .concept(entry.key))"), "une entrée du glossaire ne le reçoit pas")
+        XCTAssertTrue(sources.contains("accessibilityFocused(landing, equals: .rule(rule.index))"), "une règle visée ne le reçoit pas")
+        XCTAssertTrue(sources.contains("@AccessibilityFocusState private var landing: GameRulesLanding?"))
+    }
+
+    func test_theRulesPageOpenedAtEachLanding_stillRendersItsTarget() {
+        let rendu = RenderedScreen(GameRulesPage(focusedRule: 1, focusedSection: .atlas, focusedConcept: .chest),
+                                   size: CGSize(width: 402, height: 12000))
+        ecran = rendu
+
+        XCTAssertNotNil(rendu.frame(of: GameRulesPage.conceptID(.chest), borne: 5), "Vus : \(rendu.identifiers)")
+        XCTAssertNotNil(rendu.frame(of: "game.rules.atlas", borne: 5), "Vus : \(rendu.identifiers)")
+    }
+
     func test_theConceptSheet_showsTheMomentFirst_thenItsExplanation_thenLeadsToTheRules() throws {
         let fiche = try String(contentsOf: URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
