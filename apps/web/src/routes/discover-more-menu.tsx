@@ -92,6 +92,7 @@ export function DiscoverMoreMenu({ language }: { readonly language: InterfaceLan
                 search={{ [DISCOVER_TAB_PARAM]: 'blocked' }}
                 role="menuitem"
                 data-friends-list="blocked"
+                data-menu-item
                 tabIndex={activeIndex === 0 ? 0 : -1}
                 onClick={() => setOpen(false)}
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-title font-medium"
