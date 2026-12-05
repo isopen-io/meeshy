@@ -442,6 +442,10 @@ export default function StoryScreen() {
     storyTelemetry.noteExit();
     closeViewer();
   }, [storyTelemetry, closeViewer]);
+  const leaveFullscreen = useCallback(() => {
+    setFullscreen(false);
+    setChromeHidden(false);
+  }, []);
 
   const pause = useCallback(() => {
     setPaused((was) => {
@@ -566,7 +570,7 @@ export default function StoryScreen() {
     observeScene(element);
     cube.faceRef(element);
   }, [observeScene, cube.faceRef]);
-  const swipe = useViewerSwipe({ onDismiss: dismissByUser, horizontal: cube.horizontal, enabled: !(sheetOpen || profilePeekOpen), rtl });
+  const swipe = useViewerSwipe({ onDismiss: fullscreen ? leaveFullscreen : dismissByUser, horizontal: cube.horizontal, enabled: !(sheetOpen || profilePeekOpen), rtl });
   /* LES GESTES (§ 1.3) — EXTRAITS dans `use-story-gestures.ts` (§ budget,
      #7114 ; rationale complète là-bas) : trois bandes, appui posé = pause, le
      relâchement ne reprend pas, le tap suivant reprend sans naviguer ; le
@@ -616,7 +620,7 @@ export default function StoryScreen() {
     paused,
     pause,
     resume,
-    closeViewer: dismissByUser,
+    closeViewer: fullscreen ? leaveFullscreen : dismissByUser,
     showsSound,
     onToggleMute: toggleSound,
     layerOpen,

@@ -286,3 +286,41 @@ describe('/story/:id — fermer rend l’écran qui a ouvert le lecteur', () => 
     expect(window.location.pathname).toBe('/chats');
   });
 });
+
+describe('/story/:id — on sort du plein écran avant de sortir du lecteur', () => {
+  const enterFullscreen = async (host: HTMLDivElement) => {
+    await openMenu(host);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="fullscreen"]')?.click());
+    await tick();
+  };
+  const header = (host: HTMLDivElement) => host.querySelector('[data-story-header]')?.getAttribute('data-chrome-yields');
+
+  test('Échap rend la barre haute sans démonter le lecteur ; le suivant ferme', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    await enterFullscreen(host);
+    expect(header(host)).toBe('hidden');
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await tick();
+    expect(host.querySelector('[data-story-scene]')).not.toBeNull();
+    expect(header(host)).not.toBe('hidden');
+    expect(window.location.pathname).toBe('/story/st-amie-1');
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await tick();
+    expect(window.location.pathname).not.toBe('/story/st-amie-1');
+  });
+
+  test('le glissé vers le bas rend la barre haute sans fermer', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    await enterFullscreen(host);
+    const scene = host.querySelector('[data-story-scene]');
+    const pointer = (type: string, y: number) => new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, isPrimary: true, clientX: 195, clientY: y });
+    await act(async () => {
+      scene?.dispatchEvent(pointer('pointerdown', 200));
+      scene?.dispatchEvent(pointer('pointermove', 420));
+      scene?.dispatchEvent(pointer('pointerup', 420));
+    });
+    await tick();
+    expect(window.location.pathname).toBe('/story/st-amie-1');
+    expect(header(host)).not.toBe('hidden');
+  });
+});
