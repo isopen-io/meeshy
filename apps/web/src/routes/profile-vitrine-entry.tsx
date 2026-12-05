@@ -9,11 +9,12 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 /** L'entrée « Voir comme… » du profil (#18878) — légère : la feuille et ses requêtes sont dans un autre chunk. */
 const ENTRY_STYLE = { ...SECTION_CARD_STYLE, minHeight: 56, outlineColor: 'var(--color-ios-brand)' } as const;
 
-export const VitrineEntry = memo(function VitrineEntry({ language, onOpen }: { readonly language: InterfaceLanguage; readonly onOpen: () => void }) {
+export const VitrineEntry = memo(function VitrineEntry({ language, onOpen, onPrepare }: { readonly language: InterfaceLanguage; readonly onOpen: () => void; readonly onPrepare?: () => void }) {
   return (
     <button
       type="button"
       data-profile-vitrine-entry=""
+      onPointerDown={onPrepare}
       onClick={onOpen}
       aria-description={translate(language, 'userProfile.vitrine.entry.hint')}
       className="flex w-full items-center gap-3 rounded-card px-3.5 py-2.5 text-start btn-press focus-visible:outline-2"

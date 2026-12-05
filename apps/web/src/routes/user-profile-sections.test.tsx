@@ -234,10 +234,10 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect(card.textContent).not.toContain('demandent un compte');
   });
 
-  test('sans relation : ajouter et écrire au repos ; bloquer et signaler derrière ⋯', () => {
+  test('sans relation : ajouter et écrire au repos ; bloquer et signaler vivent dans la sécurité, pas derrière ⋯', () => {
     const el = relationSection({ relation: { kind: 'none' } });
     expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['add', 'write']);
-    expect(el.querySelector('[data-profile-more]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[data-profile-more]')).toBeNull();
   });
 
   /* AMENDÉ PAR #7122 — la ligne de la demande arrive AVEC l'identité, et ce
@@ -266,7 +266,20 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect([...el.querySelectorAll('[data-profile-action]')].every((n) => n.hasAttribute('disabled'))).toBe(true);
   });
 
-  test('un CONTACT ne se redemande pas : écrire au repos, bloquer et signaler derrière ⋯', () => {
+  test('un ami : la section n’a ni titre ni icône — les outils ne se rangent sous aucun « Connexion »', () => {
+    const el = relationSection({ relation: { kind: 'friend' } });
+    expect(el.querySelector('h2, [role="heading"]')).toBeNull();
+    expect(el.textContent).not.toContain('Connexion');
+  });
+
+  test('sans lien servi, la section se titre « Notre cercle », sans icône', () => {
+    const el = relationSection({ relation: { kind: 'none' } });
+    const heading = el.querySelector('h2, [role="heading"]');
+    expect(heading?.textContent).toBe('Notre cercle');
+    expect(heading?.querySelector('svg')).toBeNull();
+  });
+
+  test('un CONTACT ne se redemande pas : écrire au repos, bloquer et signaler hors de la section', () => {
     const el = relationSection({ relation: { kind: 'friend' } });
     expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['write']);
     expect(el.querySelector('[data-profile-context]')).toBeNull();

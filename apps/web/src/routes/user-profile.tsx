@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { VisitorVitrine } from '@/components/vitrine-preview';
-import { Glyph, GlyphSvg } from '@/components/glyph';
-import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
+import { Glyph } from '@/components/glyph';
 import { MeeshyBadge } from '@/components/kit/meeshy-badge';
-import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { GameBannerOwnSlot, GameBannerVisitorSlot } from '@/components/game-profile-slots';
@@ -25,21 +24,20 @@ import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
 import { loadProfileNextCatalog } from '@/lib/i18n-profile-next-catalog';
-import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
-import { safeNextPath } from '@/lib/session-guard';
 import { inCommonDigestFrom } from '@/lib/profile/in-common';
-import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf, type RelationActionItem } from '@/lib/profile/relation-face';
-import type { ProfileActionKind } from '@/lib/profile/relation';
+import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf } from '@/lib/profile/relation-face';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
-import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
-import { Link, href, navigate } from '@/routes/route-table';
+import { Link, navigate } from '@/routes/route-table';
+import { openWriteOf, ProfileTalkButton } from '@/routes/user-profile-talk';
+import { visitorSignInHref } from '@/lib/view/visitor-sign-in';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { ProfileCall } from '@/routes/user-profile-call';
 import { ProfileConversationsSection } from '@/routes/user-profile-conversations';
@@ -47,7 +45,7 @@ import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { ProfileInCommonSection } from '@/routes/user-profile-in-common';
 import { ProfileCardSection } from '@/routes/user-profile-card';
-import { ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
+import { preloadRelationRows, ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
 import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 import {
@@ -96,58 +94,27 @@ import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, Profil
  * absence.
  */
 
-/**
- * **« SE CONNECTER » RAMÈNE À LA VITRINE** (#18878) — la fiche est publique : le visiteur qui se
- * connecte depuis elle revient à l'adresse qu'il lisait (`/u/…` ou `/@…`), jamais à la liste. Le
- * chemin passe par la même garde que tout `next` (`safeNextPath`) : rien ne sort du domaine.
- */
-export const visitorSignInHref = (location: { readonly pathname: string; readonly search: string }): string =>
-  href('login', undefined, { next: safeNextPath(`${location.pathname}${location.search}`) ?? undefined });
+export { visitorSignInHref } from '@/lib/view/visitor-sign-in';
 
 export function ProfileTopBar({ title }: { readonly title: string }) {
   return (
-    <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
+    <header className="flex shrink-0 items-center gap-1 px-2 pt-3 pb-2">
       <Link
         to="list"
         replace
         onClick={returnToOrigin}
-        aria-label={translate(currentInterfaceLanguage(), 'thread.state.backToList')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        aria-label={translate(currentInterfaceLanguage(), 'common.back')}
+        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+        <ChromeActionDisc>
+          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
+        </ChromeActionDisc>
       </Link>
-      <h1 className="min-w-0 flex-1 truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+      <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {title}
       </h1>
     </header>
-  );
-}
-
-const TALK_MOTION = { '--layer-scale': '0.6', '--layer-shift': '0 0' } as CSSProperties;
-
-const openWriteOf = (items: readonly RelationActionItem[] | null, actions: readonly ProfileActionKind[]): RelationActionItem | 'legacy' | null => {
-  if (items === null) return actions.includes('write') ? 'legacy' : null;
-  return items.find((item) => item.id === 'write' && item.state === 'open') ?? null;
-};
-
-function ProfileTalkButton({ language, write, disabled, onWrite }: { readonly language: InterfaceLanguage; readonly write: RelationActionItem | 'legacy' | null; readonly disabled: boolean; readonly onWrite: () => void }) {
-  const shown = useLayerPresence(write);
-  if (shown.value === null) return null;
-  const request = shown.value !== 'legacy' && shown.value.request === true;
-  return (
-    <span className="shrink-0" {...layerMotion(shown.leaving, TALK_MOTION)}>
-      <MeeshyGlassButton
-        kind="active"
-        size={48}
-        tone="theme"
-        glyph={<GlyphSvg glyph={PROFILE_GLYPHS.chatCircle} size={22} />}
-        label={translate(language, request ? 'userProfile.relation.act.writeRequest' : 'userProfile.relation.act.write')}
-        disabled={disabled}
-        onPress={onWrite}
-        data={{ 'data-profile-talk': '' }}
-      />
-    </span>
   );
 }
 
@@ -283,7 +250,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
   const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
   const showsFaces = person !== undefined && relation.kind !== 'blocked' && !isSelf;
   useEffect(() => {
-    if (showsFaces) void loadProfileNextCatalog(language).catch(() => undefined);
+    if (!showsFaces) return;
+    void loadProfileNextCatalog(language).catch(() => undefined);
+    void preloadRelationRows().catch(() => undefined);
   }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
 
@@ -363,6 +332,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                               viewerId={rowViewerId}
                               loading={shared.isPending}
                               failed={shared.isError}
+                              retrying={shared.isFetching}
                               onRetry={() => void shared.refetch()}
                             />
                           ) : null}
@@ -388,16 +358,14 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             pending={pending}
                             onAction={onAction}
                             onSignIn={onSignIn}
-                            circle={
-                              signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
-                                <>
-                                <ProfileRelationRows language={language} person={person} relation={relation} viewerId={viewerId} items={rowItems} announce={announce} />
-                                {ladder !== null && relation.kind === 'friend' ? <CircleLadderCard language={language} ladder={ladder} name={name} compact /> : null}
-                              </>
-                              ) : null
-                            }
+                            circle={ladder === null || relation.kind === 'friend' ? null : <CircleLadderCard language={language} ladder={ladder} name={name} compact />}
                           />
-                          {ladder === null || (signedIn && relation.kind === 'friend') ? null : <CircleLadderCard language={language} ladder={ladder} name={name} />}
+                          {signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
+                            <div data-profile-relation-rows="" className="grid gap-2">
+                              <ProfileRelationRows language={language} person={person} relation={relation} viewerId={viewerId} items={rowItems} announce={announce} />
+                              {ladder !== null && relation.kind === 'friend' ? <CircleLadderCard language={language} ladder={ladder} name={name} compact /> : null}
+                            </div>
+                          ) : null}
                           {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
                       </>
                       {/* APPELER suit le verdict du cercle commun : un appel qu'il ferme a sa rangée verrouillée, jamais un bouton à côté. */}
@@ -437,7 +405,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
           language={language}
           active={face}
           onChange={selectFace}
-          accessory={<ProfileTalkButton language={language} write={write} disabled={busy || !online} onWrite={() => onAction('write')} />}
+          accessory={<ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />}
         />
       ) : null}
       {/* L'ISSUE D'UN GESTE SE VOIT (revue #7083) — même composant, même loi

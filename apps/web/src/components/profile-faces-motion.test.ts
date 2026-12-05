@@ -21,3 +21,22 @@ describe('les sections d’une face montent en cascade, comme .meeshyCascade(ran
     expect(reduced).toContain('animation-delay: 0ms;');
   });
 });
+
+describe('la même montée gagne ce qui se peignait d’un bloc', () => {
+  const rising = css.slice(0, css.indexOf('{'));
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  const vitrine = readFileSync(fileURLToPath(new URL('./vitrine-preview.tsx', import.meta.url)), 'utf8');
+  const tabs = readFileSync(fileURLToPath(new URL('./profile-tabs.tsx', import.meta.url)), 'utf8');
+
+  for (const selector of ['[data-profile-relation-rows] > *', '[data-profile-panel] > *', '[data-vitrine-capability]', '[data-vitrine-locked-row]']) {
+    test(`${selector} monte comme une section, et se contente d’un fondu sous « Réduire les animations »`, () => {
+      expect(rising).toContain(selector);
+      expect(reduced).toContain(selector);
+    });
+  }
+
+  test('l’aperçu « Voir comme… » et les onglets de /me chargent la feuille', () => {
+    expect(vitrine).toContain("import '@/styles/profile-faces.css';");
+    expect(tabs).toContain("import '@/styles/profile-faces.css';");
+  });
+});

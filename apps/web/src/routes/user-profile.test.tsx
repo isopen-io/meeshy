@@ -240,6 +240,17 @@ describe('le filtre et la pagination', () => {
   });
 });
 
+describe('« Parler » montre qu’il ouvre la conversation', () => {
+  test('pendant la création de la directe, le bouton rond porte un anneau et aria-busy', async () => {
+    const el = await mount('kwame-mensah');
+    act(() => el.querySelector<HTMLButtonElement>('[data-profile-talk]')?.click());
+    expect(el.querySelector('[data-profile-talk]')?.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('[data-profile-talk] [data-kit-progress-ring]')).not.toBeNull();
+    await settle();
+    await settle();
+  });
+});
+
 describe('sa PROPRE fiche', () => {
   test('n’offre AUCUNE action relationnelle — on ne se demande pas en ami', async () => {
     const el = await mount('vous');

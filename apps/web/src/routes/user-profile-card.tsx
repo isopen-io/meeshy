@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
