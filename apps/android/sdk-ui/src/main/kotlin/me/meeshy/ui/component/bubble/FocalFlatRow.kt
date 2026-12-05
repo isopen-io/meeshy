@@ -2,6 +2,8 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -65,6 +67,7 @@ import me.meeshy.sdk.model.reading.focal.LongMessageExcerpt
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
@@ -321,19 +324,32 @@ private fun FlatStandardBody(
 /** Épinglé, transféré, compte à rebours éphémère — au-dessus de l'identité (propriétés du message). */
 @Composable
 private fun FlatBadges(content: BubbleContent) {
-    val showsPin = content.pinnedAtIso != null
-    val showsForward = content.isForwarded
-    val showsEphemeral = content.expiresAtIso != null && !content.isAfterRead
-    if (!showsPin && !showsForward && !showsEphemeral) return
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        modifier = Modifier.padding(start = FlatRowMetrics.indent),
-    ) {
-        if (showsPin) BubblePinBadge()
-        if (showsForward) BubbleForwardBadge(content.forwardAttribution)
-        if (showsEphemeral) EphemeralCountdownBadge(expiresAtIso = content.expiresAtIso)
+    val badges = FlatBadgeSet(
+        pinned = content.pinnedAtIso != null,
+        forwarded = content.isForwarded,
+        ephemeral = content.expiresAtIso != null && !content.isAfterRead,
+    )
+    val reduce = LocalReduceMotion.current
+    MeeshyAnimatedVisibility(
+        value = badges.takeIf { it.any },
+        enter = meeshyPopIn(reduce) + expandVertically(MeeshyMotion.springDefault()),
+        exit = meeshyPopOut(reduce) + shrinkVertically(MeeshyMotion.springDefault()),
+        label = "flat-badges",
+    ) { shown ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            modifier = Modifier.padding(start = FlatRowMetrics.indent),
+        ) {
+            AnimatedPinBadge(pinned = shown.pinned)
+            if (shown.forwarded) BubbleForwardBadge(content.forwardAttribution)
+            if (shown.ephemeral) EphemeralCountdownBadge(expiresAtIso = content.expiresAtIso)
+        }
     }
+}
+
+private data class FlatBadgeSet(val pinned: Boolean, val forwarded: Boolean, val ephemeral: Boolean) {
+    val any: Boolean get() = pinned || forwarded || ephemeral
 }
 
 /** Citation, story, médias, fichiers, audio, texte (ou emoji seul), aperçu de lien. */
