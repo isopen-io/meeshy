@@ -340,8 +340,40 @@ ce n'est pas une cause racine.
 > `tasks/lessons/un-rouge-local-qui-tombe-AILLEURS-n-est-pas-une-confirmation.md`,
 > qui ajoute `apps/web/dist` aux trois artefacts du `CLAUDE.md` racine.
 
+## Bilan des QUATRE rouges rencontrés, et la discipline qui les a triés
+
+| job | reproduit ? | verdict | suite |
+|---|---|---|---|
+| `Qualité TS` | oui, sur `dev` nu | **base**, SANS propriétaire — et il SAUTE toute la matrice de tests | **#22044** |
+| `Tests · voie de parité` | oui, sur `dev` nu | **base**, propriétaire **a** la réparation | — |
+| `gardes navigateur · tranche 1` | **oui**, `dist` frais | **base**, propriétaire ne la répare PAS | **#22060** |
+| `gardes navigateur · tranche 3` | **non** — vert en local sur `dist` frais | **non attribué** | aucune issue, délibérément |
+
+Aucun des quatre ne touche un fichier de ce lot (`git diff --name-only
+origin/dev...HEAD -- apps/web` → VIDE).
+
+**Deux leçons se sont confirmées l'une par l'autre, dans le même quart d'heure :**
+
+1. *Avoir un propriétaire n'est pas avoir une réparation.* Vrai de #22044 (la
+   branche vivante garde le motif fautif) ET de #22060 (la branche vivante ne
+   touche pas le bloc). Sur la `voie de parité`, en revanche, le propriétaire
+   AVAIT la réparation. Les trois cas se ressemblent de l'extérieur — « quelqu'un
+   écrit ce fichier » — et se tranchent en lisant ce que la branche fait du bloc
+   EN CAUSE, jamais du fichier.
+2. *Un rouge local qui tombe AILLEURS n'est pas une confirmation.* La tranche 3
+   avait tout pour être attribuée — hypothèse mécaniste plausible, aucun
+   propriétaire, rouge local au bon gate — et la mesure l'a réfutée. Le
+   discriminant était de comparer les MESSAGES d'échec, puis de construire
+   `apps/web/dist`.
+
+> **Le coût de l'honnêteté s'est payé dans les deux sens le même jour** : elle a
+> fait OUVRIR une issue (#22060, reproduite) et RENONCER à une autre (tranche 3,
+> non reproduite). Une routine qui n'ouvre que des issues, ou n'en ouvre aucune,
+> n'a pas mesuré — elle a choisi un biais.
+
 ## Suivis ouverts
 
+- **#22060** (neuf) — la transcription d'une fiche d'appel qui ne rend jamais son titre : tranche 1 rouge, reproduite, sans réparation en vue.
 - **#22044** (neuf) — l'ombre de prototype qui tient `dev` rouge sur `Qualité TS`, sans propriétaire. **Bloque la fusion de ce lot.**
 - **#22036** (neuf) — ci-dessus : quatre handlers de réaction, huit branches
   idempotentes dont le jeton reste dépensé.
