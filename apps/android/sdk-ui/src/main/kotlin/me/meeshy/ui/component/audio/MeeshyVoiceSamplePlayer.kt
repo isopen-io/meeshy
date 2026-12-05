@@ -41,6 +41,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.DurationFormat
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
@@ -221,6 +223,7 @@ internal fun VoiceSampleControls(
             accent = accent,
             ink = tokens.textPrimary,
             isLive = true,
+            percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.VOICE_SAMPLE),
         ) {
             MeeshyGlassButton(
                 label = label,

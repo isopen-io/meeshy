@@ -10,7 +10,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -124,5 +126,17 @@ class AudioFullscreenTransportTest {
         show(Recorder(), isPlaying = true)
 
         compose.onNodeWithContentDescription(context.getString(R.string.media_pauseAudio)).assertExists()
+    }
+
+    @Test
+    fun `le bouton du plein ecran n ecrit aucun pourcentage, comme iOS`() {
+        compose.setContent {
+            AudioFullscreenTransport(
+                speed = PlaybackSpeed.X1_0, isPlaying = true, isLoading = false, accent = Color.Magenta,
+                onSpeedChange = {}, onSkip = {}, onPlayPause = {}, progress = 0.5,
+            )
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 }

@@ -2995,3 +2995,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   passerelle 0 ; dette `any` 481/481. Hors cryptographie, authentification et migration : pas d'audit adversarial.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #18034 (rejugement du talkie sous
   charge) ou #18462 (script d'index sur base vide).
+
+## 2026-12-05 — réveil de 13 h 13 UTC : les index de la position du Sang se posent sur une base vide (#18462)
+
+- Reprise : aucune PR de la routine ouverte (#21828 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18462, qu'aucune branche n'écrivait.
+- Lot : `2026-11-09-blood-location-indexes.mongodb.js` ne lit plus les index d'une collection absente de
+  `getCollectionNames()` (`NamespaceNotFound` à la bascule du 2026-11-14) ; `createIndex` crée la collection avec son
+  premier index. Le rapport nomme `collectionsCreated`, à blanc comme pour de bon. Sur le constat de l'audit
+  adversarial : un index `expiresAt` de même clé SANS durée de vie n'est plus compté présent (le point ne
+  s'effacerait jamais à 30 jours) ; il est nommé dans `mismatched`, ni remplacé ni doublé.
+- Témoins (`blood-location-indexes-migration.test.ts`, le fichier mongosh exécuté dans `vm`, base simulée où
+  `getIndexes()` lève sur une collection absente) : 4 rouges sur le script d'avant, 5/5 verts.
+- Gates (arbre fusionné avec `dev` 2754bb77f) : 27 suites de migrations, 183/183. Audit adversarial : aucun bloquant.
+- Reste (porteur) : le rejeu sur le staging puis en production, avec sauvegarde vérifiée et feu vert ; l'issue reste
+  ouverte jusque-là.
+- Prochain lot : #18034 (rejugement du talkie sous charge), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.

@@ -3,6 +3,7 @@ import { memo, type ReactNode } from 'react';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyFigure, MeeshyFigureBand, type MeeshyFigureProps } from '@/components/kit/meeshy-figures';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { Link } from '@/routes/route-table';
 import { SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -12,8 +13,9 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ProfileActionKind, ProfileRelation } from '@/lib/profile/relation';
 import type { ProfilePostsFilter, ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
-import { BRAND, BRAND_FILL, FOCUS, INK, INK_2 } from './user-profile-style';
-import { ActionButton, ContextBanner } from './user-profile-header';
+import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
+import { ActionButton, actionText, ContextBanner } from './user-profile-header';
+import { ProfileCopyLinkRow } from './user-profile-card';
 
 /**
  * **LES PIÈCES DU PROFIL PUBLIC** (#7083) — l'écran ORCHESTRE (requêtes, états,
@@ -86,7 +88,6 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   online,
   busy,
   onAction,
-  onSignIn,
   circle = null,
   pending = null,
 }: {
@@ -98,41 +99,22 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   readonly online: boolean;
   readonly busy: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
-  readonly onSignIn: () => void;
   /** La ligne du CERCLE (#13940) — un emplacement opaque, iso `profileRelationSection` d'iOS : le niveau commun
    * et sa montée, posés au-dessus des gestes. `null` : rien à dire, la section est celle d'avant. */
   readonly circle?: ReactNode;
   readonly pending?: ProfileActionKind | null;
 }) {
   const resting = actions.filter((kind) => !TUCKED_ACTIONS.includes(kind));
+  if (!signedIn) return null;
   return (
     <section className="grid gap-2">
       {relation.kind === 'friend' ? null : <MeeshySectionHeader title={translate(language, 'userProfile.relation.circle.title')} level={2} />}
       <div data-profile-relation={relation.kind} className="grid gap-2">
-        {signedIn ? (
-          <>
-            <ContextBanner language={language} relation={relation} name={name} />
-            {circle}
-            {resting.map((kind) => (
-              <ActionButton key={kind} language={language} kind={kind} name={name} disabled={busy || !online} isPending={pending === kind} onAction={onAction} />
-            ))}
-          </>
-        ) : (
-          <div data-profile-signin className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
-            <p className="text-body font-semibold" style={{ color: INK }}>
-              {translate(language, 'userProfile.signin.title')}
-            </p>
-            <button
-              type="button"
-              data-profile-signin-cta
-              onClick={onSignIn}
-              className={`mt-1 grid w-full place-items-center rounded-card px-4 text-body font-semibold ${FOCUS}`}
-              style={{ minHeight: 48, color: 'var(--color-ios-on-brand)', backgroundColor: BRAND_FILL, outlineColor: BRAND }}
-            >
-              {translate(language, 'userProfile.signin.cta')}
-            </button>
-          </div>
-        )}
+        <ContextBanner language={language} relation={relation} name={name} />
+        {circle}
+        {resting.map((kind) => (
+          <ActionButton key={kind} language={language} kind={kind} name={name} disabled={busy || !online} isPending={pending === kind} onAction={onAction} />
+        ))}
       </div>
     </section>
   );
@@ -144,27 +126,51 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
 export function ProfileBlockedCard({
   language,
   name,
+  username,
   online,
   busy,
   onAction,
+  onCopied,
   pending = null,
+  children = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly name: string;
+  readonly username: string;
   readonly online: boolean;
   readonly busy: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
+  readonly onCopied: (message: string, tone: 'neutral' | 'error') => void;
   readonly pending?: ProfileActionKind | null;
+  readonly children?: ReactNode;
 }) {
   return (
-    <div data-profile-blocked className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
-      <p className="text-body font-semibold" style={{ color: INK }}>
-        {translate(language, 'userProfile.blocked.title')}
-      </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {translate(language, 'userProfile.blocked.body')}
-      </p>
-      <ActionButton language={language} kind="unblock" name={name} disabled={busy || !online} isPending={pending === 'unblock'} onAction={onAction} />
+    <div data-profile-blocked="" className="grid gap-6">
+      <MeeshyStateBlock
+        kind="denied"
+        art="glyph"
+        title={translate(language, 'userProfile.blocked.title')}
+        message={translate(language, 'userProfile.blocked.body')}
+        primary={{
+          title: actionText(language, 'unblock', name),
+          isPending: pending === 'unblock',
+          disabled: busy || !online,
+          data: { 'data-profile-action': 'unblock' },
+          perform: () => onAction('unblock'),
+        }}
+        secondary={{
+          title: actionText(language, 'report', name),
+          disabled: busy || !online,
+          data: { 'data-profile-action': 'report' },
+          perform: () => onAction('report'),
+        }}
+        announces={false}
+      />
+      <section data-profile-blocked-remains="" className="grid gap-2" aria-label={translate(language, 'userProfile.blocked.remains')}>
+        <MeeshySectionHeader title={translate(language, 'userProfile.blocked.remains')} level={2} />
+        <ProfileCopyLinkRow language={language} username={username} onCopied={onCopied} />
+        {children}
+      </section>
     </div>
   );
 }
@@ -186,7 +192,7 @@ export function ProfileSelfSection({ language }: { readonly language: InterfaceL
     <div data-profile-self className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
       <Link
         to="profile"
-        className="grid place-items-center rounded-chip text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid place-items-center rounded-chip text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
         {translate(language, 'userProfile.self.edit')}
@@ -234,29 +240,28 @@ export const ProfileStatsSection = memo(function ProfileStatsSection({
 }) {
   const waits = loading && stats === null;
   const figures = stats === null ? (waits ? STAT_FIGURES : []) : STAT_FIGURES.filter((figure) => stats[figure.key] !== null);
+  if (figures.length === 0) return null;
   const format = new Intl.NumberFormat(language);
   return (
     <section data-profile-stats="" className="grid min-w-0 gap-3">
       <MeeshySectionHeader title={translate(language, 'userProfile.section.figures')} level={2} />
-      {figures.length === 0 ? null : (
-        <div {...(waits ? { 'aria-busy': 'true', role: 'status', 'aria-label': translate(language, 'userProfile.loading') } : {})}>
-          <MeeshyFigureBand size="compact">
-            {figures.map((figure) => {
-              const value = stats?.[figure.key];
-              return (
-                <StatFigure
-                  key={figure.key}
-                  stat={figure.key}
-                  unit={translate(language, figure.label)}
-                  isLoading={waits}
-                  rolls={false}
-                  {...(value === null || value === undefined ? {} : { value: format.format(value) })}
-                />
-              );
-            })}
-          </MeeshyFigureBand>
-        </div>
-      )}
+      <div {...(waits ? { 'aria-busy': 'true', role: 'status', 'aria-label': translate(language, 'userProfile.loading') } : {})}>
+        <MeeshyFigureBand size="compact">
+          {figures.map((figure) => {
+            const value = stats?.[figure.key];
+            return (
+              <StatFigure
+                key={figure.key}
+                stat={figure.key}
+                unit={translate(language, figure.label)}
+                isLoading={waits}
+                rolls={false}
+                {...(value === null || value === undefined ? {} : { value: format.format(value) })}
+              />
+            );
+          })}
+        </MeeshyFigureBand>
+      </div>
     </section>
   );
 });
@@ -332,7 +337,7 @@ export const ProfileStatsBand = memo(function ProfileStatsBand({
                 aria-pressed={active}
                 aria-label={translate(language, active ? 'userProfile.stat.filterClear' : 'userProfile.stat.filterLabel', { name: label })}
                 onClick={() => onFilter(tap)}
-                className={`${TILE_CLASS} w-full ${FOCUS}`}
+                className={`btn-press ${TILE_CLASS} w-full ${FOCUS}`}
                 style={{
                   ...SECTION_CARD_STYLE,
                   minHeight: 64,
