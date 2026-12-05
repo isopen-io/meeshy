@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -55,9 +54,12 @@ import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonSize
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyToggleRow
+import me.meeshy.ui.component.kit.MeeshyToggleRowAccessory
 import me.meeshy.ui.motion.meeshyEnter
 import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.component.chrome.MeeshyCard
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -242,21 +244,12 @@ private fun FormGroup(content: @Composable () -> Unit) {
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MeeshyTheme.tokens.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
+    MeeshyToggleRow(
+        title = label,
+        accessory = MeeshyToggleRowAccessory.Toggle(isOn = checked),
+        tint = MeeshyPalette.Indigo400,
+        onClick = { onCheckedChange(!checked) },
+    )
 }
 
 /** Un champ numérique où VIDE veut dire « illimité » — la valeur que la passerelle reçoit en `null` explicite. */
