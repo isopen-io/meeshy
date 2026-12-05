@@ -1,4 +1,4 @@
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK } from '@/components/grouped-section';
@@ -13,7 +13,8 @@ import type { EmailToggle } from '@/routes/settings-email-toggle';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
-import { impact } from '@/lib/view/haptics';
+import { impact, success } from '@/lib/view/haptics';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 export type PreferencesView =
   | { readonly kind: 'ready'; readonly preferences: AppPreferences }
@@ -240,11 +241,26 @@ export function PrivacySection({ language, view, disabled, onToggle, onRetry }: 
   );
 }
 
-function DevicePushRowView({ language, device }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow }) {
+function DevicePushPresence({ language, device }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow | null }) {
+  const pending = device !== null && device.permission !== 'granted' ? device : null;
+  const presence = useLayerPresence(pending);
+  const asked = useRef(pending !== null);
+  useEffect(() => {
+    if (pending !== null) asked.current = true;
+    else if (asked.current && device?.permission === 'granted') {
+      asked.current = false;
+      success();
+    }
+  }, [pending, device?.permission]);
+  if (presence.value === null) return null;
+  return <DevicePushRowView language={language} device={presence.value} leaving={presence.leaving} />;
+}
+
+function DevicePushRowView({ language, device, leaving }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow; readonly leaving: boolean }) {
   const denied = device.permission === 'denied';
   const label = translate(language, denied ? 'settings.notif.device.blocked' : 'settings.notif.device.prompt');
   return (
-    <div data-device-push={device.permission} className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
+    <div data-device-push={device.permission} className="flex items-center gap-3 px-3.5 py-2.5" {...layerMotion(leaving, { minHeight: 52 })}>
       <RowIcon tint={denied ? 'var(--color-error)' : 'var(--color-ios-brand)'}>
         <IconOf icon={{ set: 'ecran', name: 'bellRinging' }} size={15} />
       </RowIcon>
@@ -252,8 +268,11 @@ function DevicePushRowView({ language, device }: { readonly language: InterfaceL
       <button
         type="button"
         data-device-push-action
-        onClick={denied ? device.openSettings : device.enable}
-        className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+        onClick={() => {
+          impact('light');
+          (denied ? device.openSettings : device.enable)();
+        }}
+        className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
         style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
       >
         {translate(language, denied ? 'settings.notif.device.open_settings' : 'settings.notif.device.enable')}
@@ -292,7 +311,7 @@ export function NotificationsSection({
         title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.general'))}
         icon={SECTION_ICON({ set: 'socle', name: 'bell' })}
       >
-        {device !== null && device.permission !== 'granted' ? <DevicePushRowView language={language} device={device} /> : null}
+        <DevicePushPresence language={language} device={device} />
         <Toggles
           {...toggles}
           specs={NOTIFICATION_GENERAL_TOGGLES}
