@@ -1173,7 +1173,7 @@ final class ComposerDocumentSurfaceTests: XCTestCase {
             transcription: arme.mobileTranscription,
             storyEffects: arme.storyEffects,
             mediaCaptions: arme.mediaCaptions, mediaAlts: arme.mediaAlts, mediaObjectIds: arme.mediaObjectIds,
-            allowSoundExtraction: arme.allowSoundExtraction, commentsDisabled: false
+            allowSoundExtraction: arme.allowSoundExtraction, commentsDisabled: false, communityId: nil
         )
         XCTAssertEqual(
             intentArme.type, "POST",
@@ -1198,7 +1198,7 @@ final class ComposerDocumentSurfaceTests: XCTestCase {
             transcription: nonArme.mobileTranscription,
             storyEffects: nonArme.storyEffects,
             mediaCaptions: nonArme.mediaCaptions, mediaAlts: nonArme.mediaAlts, mediaObjectIds: nonArme.mediaObjectIds,
-            allowSoundExtraction: nonArme.allowSoundExtraction, commentsDisabled: false
+            allowSoundExtraction: nonArme.allowSoundExtraction, commentsDisabled: false, communityId: nil
         )
         XCTAssertEqual(
             intentNonArme.type, "REEL",
