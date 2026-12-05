@@ -12,7 +12,7 @@ import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 
 import { SwitchAccountButton } from './settings-accounts';
 import { CircleNotifySectionView } from './settings-circle-notify';
-import { DeleteAccountButton, LogoutButton, PrivacySection, type BooleanPreference, type PreferencesView } from './settings-sections';
+import { DeleteAccountButton, LogoutButton, PrivacySection, ProfileCard, type BooleanPreference, type PreferencesView } from './settings-sections';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const { mount, unmountAll, click } = createActMounter();
@@ -129,6 +129,23 @@ describe('les gestes de session des réglages enfoncent et vibrent', () => {
     await click(button);
     expect(pressed).toEqual(['switch']);
     expect(cues).toEqual(['light']);
+  });
+
+  test('une rangée qui pousse un écran, et la carte Profil, enfoncent et vibrent léger dès le toucher', async () => {
+    const cues = recordCues();
+    const host = await mount(
+      <>
+        <ProfileCard language="fr" user={{ username: 'ana', displayName: 'Ana', avatar: null }} />
+        <PrivacySection language="fr" view={{ kind: 'loading' }} disabled={false} onToggle={() => undefined} onRetry={() => undefined} />
+      </>,
+    );
+    for (const selector of ['[data-settings-profile]', '[data-settings-privacy-e2ee-devices]']) {
+      const link = host.querySelector<HTMLAnchorElement>(selector);
+      expect(pressEffectOf(link)).toBe('scale');
+      link?.addEventListener('click', (event) => event.preventDefault(), { once: true });
+      await click(link);
+    }
+    expect(cues).toEqual(['light', 'light']);
   });
 
   test('« Réessayer » des réglages et de « Qui est prévenu » enfonce et vibre léger', async () => {

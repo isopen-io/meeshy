@@ -24,7 +24,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
 import { MediaDownloadRows, type GalleryToggle } from '@/routes/settings-media-download';
 import { loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
-import { Chevron, IconOf, OfflineFade, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
+import { Chevron, IconOf, OfflineFade, ROW_LINK, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
 import { impact } from '@/lib/view/haptics';
@@ -76,7 +76,8 @@ export function ProfileCard({ language, user }: { readonly language: InterfaceLa
       to="profile"
       data-settings-profile
       aria-label={title}
-      className="flex items-center gap-3.5 rounded-card p-4 focus-visible:outline-2"
+      onClick={() => impact('light')}
+      className="btn-press-fade flex items-center gap-3.5 rounded-card p-4 focus-visible:outline-2"
       style={{ ...SECTION_CARD_STYLE, minHeight: 72, outlineColor: 'var(--color-ios-brand)' }}
     >
       <Avatar initials={initialsOf(name)} color="var(--color-ios-brand)" size={48} {...(user?.avatar ? { src: user.avatar } : {})} {...(myRing === null ? {} : { ring: myRing })} />
@@ -105,21 +106,21 @@ export function ProfileCard({ language, user }: { readonly language: InterfaceLa
 export function AccountSection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-account" title={upper(language, 'settings.section.account')} icon={SECTION_ICON({ set: 'ecran', name: 'userCircle' })}>
-      <Link to="settings" search={{ [PANEL_PARAM]: PRIVACY_PANEL }} data-settings-privacy onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="settings" search={{ [PANEL_PARAM]: PRIVACY_PANEL }} data-settings-privacy onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-500)">
           <IconOf icon={{ set: 'socle', name: 'lock' }} size={15} />
         </RowIcon>
         <RowText label={translate(language, 'settings.privacy.title')} />
         <Chevron />
       </Link>
-      <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: SECURITY_PANEL }} data-settings-security onPointerDown={() => void loadSecurityPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: SECURITY_PANEL }} data-settings-security onPointerDown={() => void loadSecurityPanel()} {...ROW_LINK}>
         <RowIcon>
           <IconOf icon={{ set: 'ecran', name: 'shieldCheck' }} size={15} />
         </RowIcon>
         <RowText label={translate(language, 'settings.security.title')} />
         <Chevron />
       </Link>
-      <Link to="discover" search={{ onglet: 'blocked' }} data-settings-blocked className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="discover" search={{ onglet: 'blocked' }} data-settings-blocked {...ROW_LINK}>
         <RowIcon tint="var(--color-error)">
           <IconOf icon={{ set: 'socle', name: 'prohibit' }} size={15} />
         </RowIcon>
@@ -163,7 +164,7 @@ export function DeleteAccountButton({ language }: { readonly language: Interface
 export function DataSection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-data" title={upper(language, 'settings.section.data_storage')} icon={SECTION_ICON({ set: 'ecran', name: 'export' })}>
-      <Link to="dataExport" data-settings-export className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="dataExport" data-settings-export {...ROW_LINK}>
         <RowIcon tint="var(--color-warning)">
           <IconOf icon={{ set: 'ecran', name: 'export' }} size={15} />
         </RowIcon>
@@ -227,7 +228,7 @@ function LocalToggleRow({
    Profil. */
 function ShopRow({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL, [PACKS_SEGMENT_PARAM]: PACKS_SHOP_SEGMENT }} data-settings-packs onPointerDown={() => void loadPacksPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL, [PACKS_SEGMENT_PARAM]: PACKS_SHOP_SEGMENT }} data-settings-packs onPointerDown={() => void loadPacksPanel()} {...ROW_LINK}>
       <RowIcon tint="var(--ios-indigo-400)">
         <IconOf icon={{ set: 'ecran', name: 'sparkle' }} size={15} />
       </RowIcon>
@@ -280,7 +281,7 @@ export { NotificationsSection, PrivacySection, type BooleanPreference, type Pref
 export function NotificationsEntrySection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-notifications-entry" title={upper(language, 'settings.section.notifications')} icon={SECTION_ICON({ set: 'socle', name: 'bell' })}>
-      <Link to="settings" search={{ [PANEL_PARAM]: NOTIFICATIONS_PANEL }} data-settings-notifications onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="settings" search={{ [PANEL_PARAM]: NOTIFICATIONS_PANEL }} data-settings-notifications onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
         <RowIcon tint="var(--color-error)">
           <IconOf icon={{ set: 'ecran', name: 'bellRinging' }} size={15} />
         </RowIcon>
@@ -369,7 +370,7 @@ export function AppearanceSection({
           ))}
         </select>
       </div>
-      <Link to="profile" data-settings-content-languages className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="profile" data-settings-content-languages {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-400)">
           <Glyph name="translate" size={15} />
         </RowIcon>
@@ -418,7 +419,7 @@ export function InterfaceFeaturesSection({
       {/* LES RÉGLAGES DU JEU (#9481) — célébrations, « Jeu masqué », qui voit
           quoi, ligue publique : un réglage qu'on ouvre rarement. Ma Légende
           elle-même renseigne, elle vit au Profil (#18593). */}
-      <Link to="progressionReglages" data-settings-game className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="progressionReglages" data-settings-game {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-400)">
           <Glyph name="trophy" size={15} />
         </RowIcon>
@@ -426,7 +427,7 @@ export function InterfaceFeaturesSection({
         <Chevron />
       </Link>
       {showAdmin ? (
-        <Link to="admin" data-settings-admin className={ROW_CLASS} style={ROW_STYLE}>
+        <Link to="admin" data-settings-admin {...ROW_LINK}>
           <RowIcon tint="var(--color-ios-brand)">
             <Glyph name="key" size={15} />
           </RowIcon>
@@ -440,7 +441,7 @@ export function InterfaceFeaturesSection({
 
 function DocumentRow({ href, label, glyph }: { readonly href: string; readonly label: string; readonly glyph: SettingsGlyphName }) {
   return (
-    <a href={href} className={ROW_CLASS} style={ROW_STYLE}>
+    <a href={href} {...ROW_LINK}>
       <RowIcon tint="var(--ios-indigo-400)">
         <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={15} />
       </RowIcon>
@@ -471,7 +472,7 @@ function LicencesRow({ language }: { readonly language: InterfaceLanguage }) {
   }, [language]);
   if (!isLicencesCatalogLoaded(language)) return null;
   return (
-    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: LICENCES_PANEL }} data-settings-licences onPointerDown={() => void loadLicencesPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: LICENCES_PANEL }} data-settings-licences onPointerDown={() => void loadLicencesPanel()} {...ROW_LINK}>
       <RowIcon tint="var(--ios-indigo-400)">
         <GlyphSvg glyph={SETTINGS_GLYPHS.fileText} size={15} />
       </RowIcon>

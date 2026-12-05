@@ -12,7 +12,7 @@ import { E2EE_DEVICES_PANEL, PANEL_PARAM } from '@/lib/settings/panels';
 import { Link } from '@/routes/route-table';
 import type { EmailToggle } from '@/routes/settings-email-toggle';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
-import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
+import { Chevron, IconOf, ROW_LINK, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { impact, success } from '@/lib/view/haptics';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
@@ -219,8 +219,7 @@ function E2eeDevicesLink({ language }: { readonly language: InterfaceLanguage })
       search={{ [PANEL_PARAM]: E2EE_DEVICES_PANEL }}
       data-settings-privacy-e2ee-devices
       onPointerDown={() => void loadE2eeDevicesPanel()}
-      className={ROW_CLASS}
-      style={ROW_STYLE}
+      {...ROW_LINK}
     >
       <RowIcon>
         <Glyph name="lock" size={15} />

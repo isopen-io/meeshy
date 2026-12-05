@@ -350,6 +350,18 @@ describe('le chiffrement de bout en bout', () => {
     expect(row?.textContent).toContain('Mes appareils chiffrés');
     expect(row?.getAttribute('href')).toContain('volet=appareils-chiffres');
   });
+
+  test('« Mes appareils chiffrés » enfonce et vibre léger comme toute rangée qui pousse un écran', async () => {
+    const cues = recordCues();
+    const { element } = harness();
+    const host = await mount(element);
+    await settle();
+    const row = host.querySelector<HTMLAnchorElement>('[data-settings-e2ee-devices-row]');
+    expect(pressEffectOf(row)).toBe('scale');
+    row?.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    await click(row);
+    expect(cues).toEqual(['light']);
+  });
 });
 
 describe('les gestes enfoncent', () => {

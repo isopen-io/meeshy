@@ -8,6 +8,7 @@ import { InfoNoted, type InfoHint } from '@/components/info-hint';
 import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 export type IconSpec = { readonly set: 'socle'; readonly name: GlyphName } | { readonly set: 'ecran'; readonly name: SettingsGlyphName };
@@ -23,8 +24,11 @@ export type SettingsKey = Extract<InterfaceCatalogKey, `settings.${string}`>;
 
 export const upper = (language: InterfaceLanguage, key: SettingsKey): string => translate(language, key).toLocaleUpperCase(language);
 
-export const ROW_CLASS = 'flex items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2';
+export const ROW_CLASS = 'btn-press-fade flex items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2';
 export const ROW_STYLE = { minHeight: 52, outlineColor: 'var(--color-ios-brand)' } as const;
+
+/** Une rangée qui pousse un écran répond au toucher avant que l'écran arrive (iso `SettingsBlockView`). */
+export const ROW_LINK = { className: ROW_CLASS, style: ROW_STYLE, onClick: () => impact('light') } as const;
 
 /** La note d'une rangée (#17587) : la QUESTION que le (i) nomme et la réponse, deux clés du catalogue. */
 export type RowNoteKeys = { readonly question: SettingsKey; readonly text: SettingsKey };

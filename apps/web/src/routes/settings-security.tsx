@@ -32,7 +32,7 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { orderedSessions, sessionFields, sessionTitle, withoutSessions, type SessionField } from '@/lib/view/sessions';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
-import { OfflineFade, SettingsCardsSkeleton } from '@/routes/settings-row-parts';
+import { Chevron, OfflineFade, ROW_LINK, RowText, SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { sessionsHint } from '@/routes/settings-sessions-hint';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { E2EE_DEVICES_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
@@ -256,18 +256,13 @@ export function SettingsSecurityScreen({
               search={{ [SECURITY_PANEL_PARAM]: E2EE_DEVICES_PANEL }}
               data-settings-e2ee-devices-row
               onPointerDown={() => void loadE2eeDevicesPanel()}
-              className="flex items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
-              style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}
+              {...ROW_LINK}
             >
               <RowIcon>
                 <Glyph name="lock" size={15} />
               </RowIcon>
-              <span className="min-w-0 flex-1 break-words text-body font-medium" style={{ color: SECTION_INK }}>
-                {t('e2eeDevices.row')}
-              </span>
-              <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
-                <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} className="rtl:-scale-x-100" />
-              </span>
+              <RowText label={t('e2eeDevices.row')} />
+              <Chevron />
             </Link>
           </GroupedSection>
         </div>

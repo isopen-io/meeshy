@@ -16,7 +16,7 @@ import { PANEL_PARAM, VOICE_PANEL } from '@/lib/settings/panels';
 import { Link } from '@/routes/route-table';
 import { loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { impact } from '@/lib/view/haptics';
-import { Chevron, ROW_CLASS, ROW_STYLE, RowText, SettingsRowsSkeleton } from '@/routes/settings-row-parts';
+import { Chevron, ROW_LINK, RowText, SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 
 /**
  * **RÉGLAGES › VOIX** (#16419) — miroir des sections Transcription et Profil
@@ -168,7 +168,7 @@ export function VoiceEntrySection({ language }: { readonly language: InterfaceLa
       <p className="px-3.5 pt-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
         {t(language, 'voiceRights.orientation')}
       </p>
-      <Link to="settings" search={{ [PANEL_PARAM]: VOICE_PANEL }} data-settings-voice onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="settings" search={{ [PANEL_PARAM]: VOICE_PANEL }} data-settings-voice onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-300)">
           <Glyph name="microphone" size={15} />
         </RowIcon>
