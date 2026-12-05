@@ -51,10 +51,11 @@ import { href, navigate } from '@/routes/route-table';
  * création, le geste a déjà écrit son détail. Le squelette n'est dessiné que
  * par un lien direct sur un cache vide.
  *
- * **Rejoindre / Quitter** (#6378) se posent sous les compteurs, selon le rôle
- * que le détail SERT au lecteur (`membershipActionOf`), optimistes avec retour
- * arrière (`community-actions.ts`). Quitter, confirmé, ramène à la liste —
- * comme iOS ferme l'écran — où la carte a déjà disparu.
+ * **Rejoindre** (#6378) est une tuile de la rangée, à droite de « Membres »,
+ * et **Quitter** une bande sous elle, selon le rôle que le détail SERT au
+ * lecteur (`membershipActionOf`), avec retour arrière (`community-actions.ts`).
+ * Quitter, confirmé, ramène à la liste — comme iOS ferme l'écran — où la carte
+ * a déjà disparu.
  *
  * **« Membres »** (#6375) mène à la liste servie (`community-members.tsx`).
  *
@@ -219,6 +220,7 @@ export default function CommunityScreen() {
                 onInvite={canInviteOf(community) ? () => setInviting(true) : null}
                 onAddConversation={addConversation}
                 canEditSettings={canEditSettingsOf(community, viewerId)}
+                membership={{ action: membershipAction, pending: membershipPending, online, onJoin: () => void changeMembership('join') }}
               />
               <CommunityMembershipAction
                 language={language}
@@ -228,7 +230,6 @@ export default function CommunityScreen() {
                 failure={membershipNoticeOf({ action: membershipAction, throughLink, community, failure: membershipFailure })}
                 retryAt={community.viewerJoinRetryAt ?? null}
                 community={community}
-                onJoin={() => void changeMembership('join')}
                 onLeave={() => void changeMembership('leave')}
               />
               <CommunityDetailTabs language={language} selected={tab} onSelect={setTab} />
