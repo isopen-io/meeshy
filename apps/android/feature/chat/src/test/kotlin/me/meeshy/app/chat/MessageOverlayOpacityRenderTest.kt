@@ -71,6 +71,9 @@ class MessageOverlayOpacityRenderTest {
     private fun shot(): Bitmap = compose.runOnIdle {
         val view = checkNotNull(host)
         Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+    }.also { bitmap ->
+        val dir = java.io.File("build/message-overlay").apply { mkdirs() }
+        java.io.File(dir, "opaque-sur-fil-rouge.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun assertNoRedAt(bitmap: Bitmap, xPx: Int, yPx: Int) {
