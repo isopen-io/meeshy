@@ -6,6 +6,8 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, setInterfaceLanguage } from '@/lib/interface-language';
+import { isLicencesCatalogLoaded } from '@/lib/i18n-licences-catalog';
+import { isDeviceTranslationCatalogLoaded } from '@/lib/i18n-device-translation-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -128,5 +130,14 @@ describe('changer la langue de l’interface', () => {
     } finally {
       await setInterfaceLanguage('fr');
     }
+  });
+});
+
+describe('le pli des réglages', () => {
+  test('ses libellés se préparent avant qu’on le déplie : la rangée des licences n’arrive pas en retard', async () => {
+    at('/settings');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('[data-settings-notifications]') !== null);
+    await until(() => isDeviceTranslationCatalogLoaded('fr') && isLicencesCatalogLoaded('fr'));
   });
 });

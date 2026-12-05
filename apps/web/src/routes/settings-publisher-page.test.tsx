@@ -59,6 +59,11 @@ describe('Réglages › Page éditeur', () => {
     expect(caption?.textContent).toContain('« Studio Lumière »');
   });
 
+  test('la section arrive en fondu une fois la page lue, au lieu d’apparaître d’un coup', async () => {
+    const host = await mount(section(ready(false)).element);
+    expect(host.querySelector('#settings-publisher-page')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(false);
+  });
+
   test('toucher l’interrupteur demande l’état inverse', async () => {
     const off = section(ready(false));
     const hostOff = await mount(off.element);

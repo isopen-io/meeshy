@@ -10,6 +10,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useDeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
+import { loadLicencesCatalog } from '@/lib/i18n-licences-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import {
   currentInterfaceLanguage,
@@ -157,6 +158,8 @@ const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto
  */
 const panelOf = (): string | null => (typeof location === 'object' ? settingsPanelIn(location.search) : null);
 
+const prepareSettingsAnnex = (language: InterfaceLanguage) => Promise.all([loadDeviceTranslationCatalog(language), loadLicencesCatalog(language)]);
+
 export default function SettingsScreen() {
   const panel = panelOf();
   const Panel = panel === null ? undefined : PANELS[panel];
@@ -234,7 +237,7 @@ function SettingsHome() {
           <SettingsStrata
             language={language}
             initiallyUnfolded={annexRequested}
-            prepareAnnex={loadDeviceTranslationCatalog}
+            prepareAnnex={prepareSettingsAnnex}
             blocks={{
               account: <AccountSection language={language} />,
               notifications: <NotificationsEntrySection language={language} />,
