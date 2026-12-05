@@ -96,10 +96,11 @@ describe('MyStoryCard — la bande porte vues, réactions et commentaires, comme
       </ul>,
     );
 
-  test('le cœur et la bulle portent leur compte quand il est positif', () => {
+  test('le cœur et la bulle se nomment comme au rail du lecteur et portent leur compte quand il est positif', () => {
     const html = card({ reactionCount: 4, commentCount: 1 });
-    expect(html).toMatch(/data-my-story-reactions[^>]*aria-label="4 réactions"|aria-label="4 réactions"[^>]*data-my-story-reactions/);
-    expect(html).toMatch(/data-my-story-comments[^>]*aria-label="1 commentaire"|aria-label="1 commentaire"[^>]*data-my-story-comments/);
+    expect(html).toMatch(/data-my-story-reactions[^>]*aria-label="Réactions"|aria-label="Réactions"[^>]*data-my-story-reactions/);
+    expect(html).toMatch(/data-my-story-comments[^>]*aria-label="Commentaires"|aria-label="Commentaires"[^>]*data-my-story-comments/);
+    expect(html).toMatch(/data-my-story-comments[^>]*>[\s\S]*?>1</);
     expect(html).toMatch(/data-my-story-reactions[^>]*>[\s\S]*?>4</);
   });
 

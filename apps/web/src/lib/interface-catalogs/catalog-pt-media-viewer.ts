@@ -42,8 +42,6 @@ const ptMediaViewer = {
   'media.sound.mute': 'Silenciar som de fundo',
   'media.sound.unmute': 'Ativar som de fundo',
   'media.audio.track_of': 'Mensagem de voz {index} de {total}',
-  'media.viewer.fullscreen.enter': 'Ecrã inteiro',
-  'media.viewer.fullscreen.exit': 'Sair do ecrã inteiro',
 };
 
 export default ptMediaViewer;

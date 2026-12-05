@@ -9,7 +9,6 @@ const deContentRemoval = {
   'moderation.remove.notification.reason': 'Grund: {reason}',
   'moderation.remove.reason.count': '{count} von {max}',
   'moderation.makePrivate.action': 'Privat machen',
-  'moderation.makePrivate.title': 'Diesen Inhalt privat machen',
   'moderation.makePrivate.reason.label': 'Grund',
   'moderation.makePrivate.done': 'Story privat gemacht',
   'moderation.makePrivate.failed': 'Die Story konnte nicht privat gemacht werden.',

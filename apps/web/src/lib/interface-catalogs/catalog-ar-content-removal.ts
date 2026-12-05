@@ -9,7 +9,6 @@ const arContentRemoval = {
   'moderation.remove.notification.reason': 'السبب: {reason}',
   'moderation.remove.reason.count': '{count} من {max}',
   'moderation.makePrivate.action': 'جعلها خاصة',
-  'moderation.makePrivate.title': 'جعل هذا المحتوى خاصًا',
   'moderation.makePrivate.reason.label': 'السبب',
   'moderation.makePrivate.done': 'أصبحت القصة خاصة',
   'moderation.makePrivate.failed': 'تعذّر جعل القصة خاصة.',

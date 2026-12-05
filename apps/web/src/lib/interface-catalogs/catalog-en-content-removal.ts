@@ -9,7 +9,6 @@ const enContentRemoval = {
   'moderation.remove.notification.reason': 'Reason: {reason}',
   'moderation.remove.reason.count': '{count} of {max}',
   'moderation.makePrivate.action': 'Make private',
-  'moderation.makePrivate.title': 'Make this content private',
   'moderation.makePrivate.reason.label': 'Reason',
   'moderation.makePrivate.done': 'Story made private',
   'moderation.makePrivate.failed': 'The story couldn’t be made private.',

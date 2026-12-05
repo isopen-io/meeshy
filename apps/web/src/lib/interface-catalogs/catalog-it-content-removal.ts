@@ -9,7 +9,6 @@ const itContentRemoval = {
   'moderation.remove.notification.reason': 'Motivo: {reason}',
   'moderation.remove.reason.count': '{count} di {max}',
   'moderation.makePrivate.action': 'Rendi privata',
-  'moderation.makePrivate.title': 'Rendi privato questo contenuto',
   'moderation.makePrivate.reason.label': 'Motivo',
   'moderation.makePrivate.done': 'Storia resa privata',
   'moderation.makePrivate.failed': 'Impossibile rendere privata la storia.',

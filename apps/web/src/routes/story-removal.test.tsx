@@ -165,7 +165,7 @@ describe('useStoryRemoval — « Rendre privée », comme le menu d’iOS', () =
     const journal: string[] = [];
     const host = await mounter.mount(<PrivateProbe role="ADMIN" isMine={false} ok journal={journal} />);
     await mounter.click(host.querySelector('[data-probe-private]'));
-    expect(host.ownerDocument.querySelector('[data-content-removal-sheet]')?.textContent).toContain('Rendre ce contenu privé');
+    expect(host.ownerDocument.querySelector('[data-content-removal-sheet]')?.textContent).toContain('Rendre privée');
     await fill(host, 'Hors charte');
     await mounter.settle();
     expect(journal).toEqual(['private:u-autre:s-1:Hors charte', 'announce:Story rendue privée']);

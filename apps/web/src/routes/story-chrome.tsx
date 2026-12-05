@@ -187,7 +187,7 @@ export function StoryTopBar({
             items={[
               {
                 key: 'fullscreen',
-                label: translate(language, fullscreen ? 'media.viewer.fullscreen.exit' : 'media.viewer.fullscreen.enter'),
+                label: translate(language, fullscreen ? 'call.fullscreen.exit' : 'call.fullscreen.enter'),
                 glyph: <GlyphSvg glyph={fullscreen ? STORY_READER_GLYPHS.cornersIn : STORY_READER_GLYPHS.cornersOut} size={18} />,
                 onSelect: onToggleFullscreen,
               },

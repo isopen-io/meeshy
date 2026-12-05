@@ -13,11 +13,6 @@ const arStoriesMine = {
   'storiesMine.delete.failure': 'فشل الحذف',
   'storiesMine.offline': 'غير متصل — سيصبح الحذف ممكنًا عند عودة الشبكة.',
   'storiesMine.action.openDated': 'فتح، {date}',
-  'storiesMine.reactions': 'التفاعلات',
-  'storiesMine.reactions.count.one': '{count} تفاعل',
-  'storiesMine.reactions.count.other': '{count} تفاعلات',
-  'storiesMine.comments.count.one': '{count} تعليق',
-  'storiesMine.comments.count.other': '{count} تعليقات',
 };
 
 export default arStoriesMine;

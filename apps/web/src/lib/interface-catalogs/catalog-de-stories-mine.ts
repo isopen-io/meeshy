@@ -13,11 +13,6 @@ const deStoriesMine = {
   'storiesMine.delete.failure': 'Löschen fehlgeschlagen',
   'storiesMine.offline': 'Offline — Löschen ist wieder möglich, sobald das Netzwerk zurück ist.',
   'storiesMine.action.openDated': 'Öffnen, {date}',
-  'storiesMine.reactions': 'Reaktionen',
-  'storiesMine.reactions.count.one': '{count} Reaktion',
-  'storiesMine.reactions.count.other': '{count} Reaktionen',
-  'storiesMine.comments.count.one': '{count} Kommentar',
-  'storiesMine.comments.count.other': '{count} Kommentare',
 };
 
 export default deStoriesMine;

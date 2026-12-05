@@ -14,7 +14,6 @@ const frContentRemoval = {
   'moderation.remove.notification.reason': 'Motif : {reason}',
   'moderation.remove.reason.count': '{count} sur {max}',
   'moderation.makePrivate.action': 'Rendre privée',
-  'moderation.makePrivate.title': 'Rendre ce contenu privé',
   'moderation.makePrivate.reason.label': 'Motif',
   'moderation.makePrivate.done': 'Story rendue privée',
   'moderation.makePrivate.failed': 'La story n’a pas pu être rendue privée.',

@@ -9,7 +9,6 @@ const ptContentRemoval = {
   'moderation.remove.notification.reason': 'Motivo: {reason}',
   'moderation.remove.reason.count': '{count} de {max}',
   'moderation.makePrivate.action': 'Tornar privada',
-  'moderation.makePrivate.title': 'Tornar este conteúdo privado',
   'moderation.makePrivate.reason.label': 'Motivo',
   'moderation.makePrivate.done': 'Story tornada privada',
   'moderation.makePrivate.failed': 'Não foi possível tornar a story privada.',

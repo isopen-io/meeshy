@@ -42,8 +42,6 @@ const esMediaViewer = {
   'media.sound.mute': 'Silenciar sonido de fondo',
   'media.sound.unmute': 'Activar sonido de fondo',
   'media.audio.track_of': 'Mensaje de voz {index} de {total}',
-  'media.viewer.fullscreen.enter': 'Pantalla completa',
-  'media.viewer.fullscreen.exit': 'Salir de pantalla completa',
 };
 
 export default esMediaViewer;

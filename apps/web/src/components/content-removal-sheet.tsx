@@ -21,7 +21,7 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
  */
 const COPY = {
   remove: { title: 'moderation.remove.title', label: 'moderation.remove.reason.label', action: 'moderation.remove.action' },
-  'make-private': { title: 'moderation.makePrivate.title', label: 'moderation.makePrivate.reason.label', action: 'moderation.makePrivate.action' },
+  'make-private': { title: 'moderation.makePrivate.action', label: 'moderation.makePrivate.reason.label', action: 'moderation.makePrivate.action' },
 } as const;
 
 export type ContentModerationGesture = keyof typeof COPY;

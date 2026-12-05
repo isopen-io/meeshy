@@ -13,11 +13,6 @@ const esStoriesMine = {
   'storiesMine.delete.failure': 'Error al eliminar',
   'storiesMine.offline': 'Sin conexión — podrás eliminar cuando vuelva la red.',
   'storiesMine.action.openDated': 'Abrir, {date}',
-  'storiesMine.reactions': 'Reacciones',
-  'storiesMine.reactions.count.one': '{count} reacción',
-  'storiesMine.reactions.count.other': '{count} reacciones',
-  'storiesMine.comments.count.one': '{count} comentario',
-  'storiesMine.comments.count.other': '{count} comentarios',
 };
 
 export default esStoriesMine;

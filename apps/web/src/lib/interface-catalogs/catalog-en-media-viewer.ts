@@ -42,8 +42,6 @@ const enMediaViewer = {
   'media.sound.mute': 'Mute background sound',
   'media.sound.unmute': 'Unmute background sound',
   'media.audio.track_of': 'Voice message {index} of {total}',
-  'media.viewer.fullscreen.enter': 'Full screen',
-  'media.viewer.fullscreen.exit': 'Exit full screen',
 };
 
 export default enMediaViewer;

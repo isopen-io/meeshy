@@ -42,8 +42,6 @@ const deMediaViewer = {
   'media.sound.mute': 'Hintergrundton aus',
   'media.sound.unmute': 'Hintergrundton ein',
   'media.audio.track_of': 'Sprachnachricht {index} von {total}',
-  'media.viewer.fullscreen.enter': 'Vollbild',
-  'media.viewer.fullscreen.exit': 'Vollbild beenden',
 };
 
 export default deMediaViewer;

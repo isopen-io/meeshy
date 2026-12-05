@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -6,7 +6,6 @@ import { Glyph, GlyphSvg, type GlyphShape } from '@/components/glyph';
 import { STORIES_MINE_GLYPHS } from '@/components/glyphs-stories-mine';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
-import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
 import { BUTTON, GLYPH_SIZE } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
@@ -25,6 +24,10 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { Link, href, navigate } from '@/routes/route-table';
 
 import { StoriesCreateAction, StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
+
+const CommentsSheetPortal = lazy(() =>
+  import('@/components/publication-comments-sheet-lazy').then((m) => ({ default: m.CommentsSheetPortal })),
+);
 
 /**
  * **« MES STORIES »** (#6149) — le listing que la pastille « moi » du rail
@@ -98,23 +101,6 @@ export function withServedCounts(stories: readonly StoryTrayPost[], feed: readon
     const served = byId.get(story.id);
     return served === undefined ? story : { ...story, reactionCount: served.reactionCount ?? null, commentCount: served.commentCount ?? null };
   });
-}
-
-type CountKey =
-  | 'storiesMine.reactions.count.one'
-  | 'storiesMine.reactions.count.other'
-  | 'storiesMine.comments.count.one'
-  | 'storiesMine.comments.count.other';
-
-function countLabel(
-  language: InterfaceLanguage,
-  count: number,
-  zero: 'storiesMine.reactions' | 'story.action.comments',
-  one: CountKey,
-  other: CountKey,
-): string {
-  if (count <= 0) return translate(language, zero);
-  return translate(language, count === 1 ? one : other, { count: String(count) });
 }
 
 function BandCounter({
@@ -241,7 +227,7 @@ export function MyStoryCard({
           probe={{ 'data-my-story-reactions': '' }}
           glyph={STORIES_MINE_GLYPHS.heart}
           count={story.reactionCount ?? 0}
-          label={countLabel(language, story.reactionCount ?? 0, 'storiesMine.reactions', 'storiesMine.reactions.count.one', 'storiesMine.reactions.count.other')}
+          label={translate(language, 'media.reactions.badge.a11y')}
           onPress={() => onOpenViews(story.id)}
         />
         {onOpenComments === undefined ? null : (
@@ -249,7 +235,7 @@ export function MyStoryCard({
             probe={{ 'data-my-story-comments': '' }}
             glyph={STORIES_MINE_GLYPHS.chatCircle}
             count={story.commentCount ?? 0}
-            label={countLabel(language, story.commentCount ?? 0, 'story.action.comments', 'storiesMine.comments.count.one', 'storiesMine.comments.count.other')}
+            label={translate(language, 'story.action.comments')}
             onPress={() => onOpenComments(story.id)}
           />
         )}
@@ -425,7 +411,11 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
       <LiveAnnouncement text={announcement} tone={tone} marker="myStories" />
 
       <PublicationViewersSheetPortal host={viewsHost} viewCount={openViewCount} />
-      <CommentsSheetPortal host={commentsHost} />
+      {commentsHost.postId === null ? null : (
+        <Suspense fallback={null}>
+          <CommentsSheetPortal host={commentsHost} />
+        </Suspense>
+      )}
     </main>
   );
 }
