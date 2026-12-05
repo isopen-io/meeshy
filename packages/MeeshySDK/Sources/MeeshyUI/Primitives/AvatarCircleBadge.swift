@@ -137,6 +137,17 @@ public extension AvatarCircleBadge {
         String(localized: "avatar.circle.open", defaultValue: "Voir notre cercle", bundle: .module)
     }
 
+    /// La part de l'avatar que la zone touchable de la pastille peut couvrir, en côté.
+    static let touchRatio: CGFloat = 0.4
+
+    /// Le côté de la zone touchable de la pastille : jamais sous son dessin, jamais au-delà de 44 pt, et jamais plus
+    /// de `touchRatio` de l'avatar — toucher l'avatar ouvre la fiche, la pastille n'en prend que son coin. Sur un
+    /// petit avatar la cible reste donc sous 44 pt : l'action « Voir notre cercle » de VoiceOver et la fiche de la
+    /// personne ouvrent le même lien.
+    static func touchSide(avatarSize: CGFloat, diameter: CGFloat) -> CGFloat {
+        min(MeeshyControlSize.tapTarget, max(diameter, avatarSize * touchRatio))
+    }
+
     /// La pastille reçoit le doigt quand l'app sait ouvrir le lien ET que l'avatar dit de qui il s'agit.
     static func isTappable(hasAction: Bool, userId: String?) -> Bool {
         guard hasAction, let userId, !userId.isEmpty else { return false }
