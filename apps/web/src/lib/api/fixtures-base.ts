@@ -1,3 +1,4 @@
+import { VIEWER_ID } from './fixtures-viewer-id';
 import type { Message, MessageTranslation, Participant } from './types';
 
 /**
@@ -168,7 +169,7 @@ export const threadMoment = (minutesAgoAtWriting: number): Date =>
     minutesAgo: minutesAgoAtWriting,
   });
 
-export const VIEWER_ID = 'u-viewer';
+export { VIEWER_ID };
 /** Le `username` du lecteur de fixture — `Participant` ne le porte pas à la racine (`participant.ts:125-150`). */
 export const VIEWER_HANDLE = 'vous';
 
