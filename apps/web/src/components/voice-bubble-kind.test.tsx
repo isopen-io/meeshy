@@ -94,6 +94,11 @@ describe('un audio dit ce qu’il est avant qu’on l’écoute (#21179)', () =>
     expect(markup).toMatch(/data-voice-filename[^>]*>[\s\S]*class="min-w-0 truncate"[\s\S]*data-voice-filename-tail=""[^>]*class="shrink-0"[^>]*>[^<]*\.mp3</);
   });
 
+  test('en RTL, un nom de fichier latin garde sa tête avant son extension : son sens se lit sur son texte, pas sur la page', () => {
+    const markup = html(audio({ audioKind: 'file', originalName: 'enregistrement-conference-annuelle-2026.mp3' }));
+    expect(markup).toMatch(/<span[^>]*data-voice-filename(?:="")?[^>]*dir="auto"|<span[^>]*dir="auto"[^>]*data-voice-filename/);
+  });
+
   test('un fichier de deux heures dit sa durée en heures', () => {
     expect(html(audio({ audioKind: 'file', originalName: 'reunion.m4a', duration: 6_728_000 }))).toContain('1:52:08');
   });

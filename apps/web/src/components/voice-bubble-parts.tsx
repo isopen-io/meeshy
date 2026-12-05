@@ -41,7 +41,7 @@ const TAIL_LENGTH = 8;
 function MiddleCutName({ name, originalName }: { readonly name: string; readonly originalName: string }) {
   const head = name.slice(0, Math.max(name.length - TAIL_LENGTH, 0));
   return (
-    <span data-voice-filename title={originalName.trim()} className="flex min-w-0">
+    <span data-voice-filename dir="auto" title={originalName.trim()} className="flex min-w-0">
       {head === '' ? null : <span className="min-w-0 truncate">{head}</span>}
       <span data-voice-filename-tail="" className="shrink-0">
         {name.slice(head.length)}
