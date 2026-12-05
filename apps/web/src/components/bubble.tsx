@@ -1,3 +1,4 @@
+import { useFreshReactions } from '@/lib/view/fresh-reactions';
 import { quotedPieceIdOf } from '@/lib/view/quoted-preview';
 import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
 
@@ -199,6 +200,7 @@ export function Bubble({
   const nowMs = now();
   /* LA PRÉSENCE VIVANTE DE L'EXPÉDITEUR (#10571) — avant tout retour anticipé. */
   const senderPresence = usePresence(message.sender, { now });
+  const freshReactions = useFreshReactions(message.id, Object.keys(message.reactionSummary ?? {}));
   const kind = expired ? 'expired' : protectionOf(message, nowMs);
   const isMine = isMineOf(message, viewerId);
   /** L'accusé QUE CETTE PEAU A LE DROIT DE PEINDRE — `null` ⇒ rien
@@ -785,6 +787,7 @@ export function Bubble({
                   glyph={glyph}
                   count={count}
                   mine={mine}
+                  fresh={freshReactions.has(glyph)}
                   {...(onReact === undefined ? {} : { onToggle: () => onReact(glyph), reactorsFor: message.id })}
                 />
               );

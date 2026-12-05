@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type R
 import type { Message } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
 import { statusLabel } from '@/lib/view/message-status-label';
+import { impact } from '@/lib/view/haptics';
 import { useLongPress } from '@/lib/view/long-press';
 import { forwardLabelOf, type MessageBadge } from '@/lib/view/message-badges';
 import { EXTERNAL_ORIGIN_GLYPH } from '@/lib/view/content-origin';
@@ -214,10 +215,12 @@ export function ReactionChip({
   mine = false,
   onToggle,
   reactorsFor,
+  fresh = false,
 }: {
   glyph: string;
   count: number;
   mine?: boolean;
+  fresh?: boolean;
   /** Bascule MA réaction en tapant la capsule : retirer la mienne (#5865),
    * poser la mienne sur celle d'autrui (#8536 pour l'élu, #10583 partout). */
   onToggle?: () => void;
@@ -225,6 +228,11 @@ export function ReactionChip({
    * (#10583). Absent : la capsule laisse ce geste à la rangée qui la porte. */
   reactorsFor?: string;
 }) {
+  const landing = fresh ? { 'data-reaction-new': '' } : {};
+  const toggle = onToggle === undefined ? undefined : () => {
+    impact('light');
+    onToggle();
+  };
   const style = {
     backgroundColor: mine ? 'color-mix(in srgb, var(--accent) 16%, var(--color-ios-card))' : 'var(--color-ios-card)',
     border: mine ? '1px solid var(--accent)' : '1px solid var(--color-edge)',
@@ -244,9 +252,9 @@ export function ReactionChip({
       </span>
     </>
   );
-  if (onToggle === undefined) {
+  if (toggle === undefined) {
     return (
-      <span className="flex items-center gap-0.5 rounded-chip px-1.5 py-0.5 text-check" style={style}>
+      <span className="flex items-center gap-0.5 rounded-chip px-1.5 py-0.5 text-check" style={style} {...landing}>
         {content}
       </span>
     );
@@ -254,13 +262,13 @@ export function ReactionChip({
   const label = translate(currentInterfaceLanguage(), mine ? 'message.reaction.remove' : 'message.reaction.add', { emoji: glyph });
   if (reactorsFor !== undefined) {
     return (
-      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={onToggle}>
+      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={toggle} landing={fresh}>
         {content}
       </ReactorsChipButton>
     );
   }
   return (
-    <button type="button" onClick={onToggle} aria-label={label} className={REACTION_CHIP_BUTTON_CLASS} style={style}>
+    <button type="button" onClick={toggle} aria-label={label} className={REACTION_CHIP_BUTTON_CLASS} style={style} {...landing}>
       {content}
     </button>
   );
@@ -293,12 +301,14 @@ function ReactorsChipButton({
   style,
   reactorsFor,
   onToggle,
+  landing,
   children,
 }: {
   readonly label: string;
   readonly style: CSSProperties;
   readonly reactorsFor: string;
   readonly onToggle: () => void;
+  readonly landing: boolean;
   readonly children: ReactNode;
 }) {
   const holding = useRef(false);
@@ -334,6 +344,7 @@ function ReactorsChipButton({
       aria-haspopup="dialog"
       className={REACTION_CHIP_BUTTON_CLASS}
       style={style}
+      {...(landing ? { 'data-reaction-new': '' } : {})}
     >
       {children}
     </button>
