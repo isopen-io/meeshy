@@ -278,12 +278,8 @@ export class MessageHandler {
       const { participantId, userId, isAnonymous } = userContext;
       handlerLogger.debug('message:send received', { conversationId: validated.conversationId, userId: userId ?? participantId, isAnonymous });
 
-      // LES DEUX BUDGETS D'ENVOI, dépensés par leur unité unique (#21945) —
-      // compte puis conversation, les deux clés et les deux phrases chez elle.
-      // Le handle rendu sert à les RENDRE si `handleMessage` répond avec la
-      // ligne d'un REJEU : le débit est posé deux crans au-dessus de la garde
-      // d'idempotence, donc un rejeu payait un jeton pour une écriture qui
-      // n'avait pas lieu.
+      // Les deux budgets d'envoi, dépensés par leur unité unique — qui les REND
+      // si la réponse est celle d'un rejeu (`message-send-budget.ts`, #21945).
       const sendBudget = await spendMessageSendBudget({
         limiter: this.rateLimiter,
         actorKey: userId || participantId,
@@ -415,9 +411,7 @@ export class MessageHandler {
       // ligne relue nomme un AUTRE message sur un hit de dédup (#17058).
       this._sendResponse(callback, response, socket, validated.clientMessageId);
 
-      // LE REJEU REND SON JETON (#21945) : la ligne existait déjà, donc le
-      // débit posé plus haut a payé une écriture qui n'a pas eu lieu. Le rendu
-      // est borné par l'allocation de rejeu, chez l'unité qui la tient.
+      // Le rejeu rend son jeton : la ligne existait déjà (#21945).
       await giveBackMessageSendBudgetOnReplay(sendBudget, response);
 
       // Broadcaster le message si succès — SAUF sur un dedup idempotent
@@ -483,10 +477,8 @@ export class MessageHandler {
 
       const { participantId, userId, isAnonymous } = userContext;
 
-      // Les deux budgets, par la MÊME unité que `handleMessageSend` (#21945).
-      // Les deux transports portaient la même paire de gardes copiée, sous deux
-      // noms de variable : c'est cette duplication qui a laissé le rendu
-      // manquer aux deux à la fois.
+      // Les deux budgets, par la MÊME unité que `handleMessageSend` (#21945) :
+      // les deux transports en portaient la paire de gardes COPIÉE.
       const sendBudget = await spendMessageSendBudget({
         limiter: this.rateLimiter,
         actorKey: userId || participantId,
