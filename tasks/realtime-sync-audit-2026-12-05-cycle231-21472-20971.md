@@ -218,3 +218,106 @@ suites, dont celui du lecteur actif-et-banni que #20969 venait de poser.
 - **#20971 est fermée par ce lot**, mais son énoncé reste à corriger pour la
   postérité : la population n'était pas « sans droit de lire », et un futur lot
   qui reprendrait sa phrase écrirait une garde du mauvais registre.
+
+---
+
+## CHAPITRE FINAL — les 199 rouges sont trouvés, et `Tests · web` est VERTE
+
+Ce journal s'est clos, plus haut, sur « #21658 : irreproductible localement ; la
+piste est `--coverage` + la lenteur de l'hôte ». **Les deux pistes étaient
+fausses, et le cycle a continué.** Résultat : PR #21657 fusionnée dans `dev` le
+2026-12-05 à 05:12 UTC, CI entièrement verte sur `6ec04769` (run 47480251847),
+`Tests · web` à **37 837 témoins / 0 rouge**, contre 200 au départ.
+
+### La méthode, qui vaut plus que les cinq correctifs
+
+Ni le fichier seul, ni la suite entière. **La FENÊTRE** — les fichiers du run,
+dans son ordre, par tranche de 200 :
+
+| expérience | sensibilité | verdict |
+|---|---|---|
+| un fichier seul | trop FAIBLE : processus propre, toutes les préconditions vraies | vert |
+| la suite ENTIÈRE | trop FORTE : elle contient aussi les fichiers qui réparent l'état par hasard | vert |
+| **la fenêtre** | garde l'ORDRE, retire le bruit | **rouge, en 140 s** |
+
+Puis dix sondes de bissection par préfixe, ~6 min chacune, pour passer de
+« quelque part dans 2 881 fichiers » à un nom.
+
+### Les cinq coupables, et la forme qui se lit comme du code correct
+
+| # | fichier (rang) | ce qui restait derrière | rouges |
+|---|---|---|---|
+| 1 | `lib/view/use-pull-to-refresh.test.tsx` (1166) | `HTMLDivElement.prototype.scrollTop` en accesseur SANS mutateur, jamais rendu | **195** |
+| 2 | `lib/view/exit-presence.test.tsx` (1242) | `animate` « rendu » par AFFECTATION d'une valeur HÉRITÉE | 3 |
+| 3 | `lib/view/list-reorder-flip.test.ts` (1192) | idem, + `getBoundingClientRect` | 3 |
+| 4 | `lib/view/list-reorder-flip-sections.test.ts` (1218) | idem | 3 |
+| 5 | `lib/view/use-setting-focus.test.tsx` | `scrollIntoView` redéfini dans un témoin, jamais rendu | 3 |
+
+La n°1 casse le RENDU, pas les assertions de défilement : les modules étant en
+mode strict, `el.scrollTop = x` **LÈVE** sur un accesseur sans mutateur.
+
+La n°2 est la leçon du cycle :
+
+```ts
+const original = HTMLElement.prototype.animate;  // animate vit sur Element.prototype → LECTURE PAR HÉRITAGE
+HTMLElement.prototype.animate = original;        // → crée une propriété PROPRE : une OMBRE définitive
+```
+
+> **Un `x.p = original` ne rend un état que si `original` venait d'une propriété
+> PROPRE de `x`.** Sinon il en fabrique une, qui masque le parent pour tout le
+> processus — et l'espion de chaque fichier suivant n'est plus jamais appelé.
+
+### Trois choses que ce chapitre a appris sur la MÉTHODE
+
+**1. Un canari ne voit que la propriété qu'il espionne.** Les quatre premières
+fuites ont été trouvées avec `meeshy-segmented.test.tsx`, canari d'ANIMATION ; le
+même balayage a déclaré `use-setting-focus` propre. C'est le NOM des rouges
+restants (`MeeshyColorDots`, `AdminTabs`) qui a désigné le bon canari — pas
+l'intuition du motif. **Lire ce que la CI NOMME avant de chercher ce qu'on
+reconnaît.**
+
+**2. Les neuf autres candidats du même motif ont été MESURÉS, pas corrigés.**
+Chacun joué devant le canari : zéro rouge pour les neuf. Un correctif en aveugle
+en aurait touché neuf pour rien, et chaque ligne touchée est une occasion de
+casser un témoin qui marche.
+
+**3. Le correctif qui précharge peut détruire la PRÉMISSE du témoin.** Le premier
+jet importait `mini-audio-player` dans `beforeAll` — exactement le remède
+appliqué à la bannière. La pastille passait alors de `shown` à `leaving` au
+moment où le témoin l'affirme : la lenteur du mini-lecteur n'était pas un
+obstacle à contourner, c'était le SUJET. **Avant de préchauffer ce qu'un témoin
+attend, demander lequel de ses attentes est une précondition et lequel est
+l'objet de la mesure.**
+
+### Et ce que le cycle a fait de ses propres erreurs
+
+Trois affirmations de ce journal ont été écrites puis mesurées fausses dans le
+même cycle : « `--coverage` déplace le verdict » (artefact d'arbre, corrigé),
+« la piste restante est l'hôte » (faux), et le préchargement du mini-lecteur
+(net-négatif). Les trois sont corrigées là où elles ont été écrites — commentaire
+d'issue, `budgets.json`, doc-comment du témoin — **et non effacées** : c'est
+l'écart entre les deux qui dit à un cycle futur que la mesure a eu lieu.
+
+> **Le diagnostic hérité le plus cher n'est pas celui qui manque : c'est celui
+> qui est précis, écrit avec assurance, et jamais confronté.** #21472 décrivait
+> un mécanisme en quatre points dont trois étaient faux, et il a envoyé deux lots
+> élargir un budget d'horloge (#21432 puis celui-ci) pendant que le défaut était
+> un descripteur non rendu à 400 fichiers de là.
+
+### Ce que ce chapitre laisse ouvert
+
+- **Le cliquet des fuites de prototype n'existe pas.** Les cinq coupables ont été
+  trouvés par bissection, les neuf innocents par une mesure qui ne se rejoue pas.
+  Ce qu'il faudrait refuser statiquement est écrit dans le commentaire de
+  clôture de #21658 (trois formes, dont une qui demande de savoir où vit la
+  propriété).
+- **#21666** (`décision-produit`) : trois relèvements du plafond de première
+  peinture en trois jours. Le lot a relevé 103 → 104 **en attribuant les octets
+  au module près** — ce que les deux relèvements précédents n'avaient pas fait —
+  mais la question « faut-il un plafond arbitré une fois, ou une règle ? » est au
+  porteur.
+- **#21661**, fermée par le cycle 232 pendant celui-ci : `dev` n'obtenait plus de
+  verdict CI (35 runs annulés sur 40 en 5 h, zéro vert). Les deux rouges que ce
+  lot a réparés (`Qualité TS`, `Gardes du dépôt`) **empêchaient `Tests · web` de
+  tourner du tout sur `dev`** — c'est pour cela que personne ne voyait les 200
+  bouger.
