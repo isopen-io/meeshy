@@ -51,18 +51,17 @@ const mutateurParDefaut = (cle: PropertyKey) =>
 const descripteurPose = (cible: Cible, cle: PropertyKey, demande: PropertyDescriptor): PropertyDescriptor => {
   const remplace = descripteurHerite(cible, cle);
   const enumerable = demande.enumerable ?? remplace?.enumerable ?? false;
-  const accesseur = demande.get !== undefined || demande.set !== undefined;
+  const lecteur = demande.get;
+  const ecrivain = demande.set;
 
-  if (!accesseur) {
+  if (lecteur === undefined && ecrivain === undefined) {
     return { value: demande.value, writable: demande.writable ?? true, enumerable, configurable: true };
   }
 
-  return {
-    get: demande.get,
-    set: demande.set ?? (demande.get === undefined ? undefined : mutateurParDefaut(cle)),
-    enumerable,
-    configurable: true,
-  };
+  const accesseur: PropertyDescriptor = { enumerable, configurable: true };
+  if (lecteur !== undefined) accesseur.get = lecteur;
+  accesseur.set = ecrivain ?? mutateurParDefaut(cle);
+  return accesseur;
 };
 
 /**
@@ -84,8 +83,7 @@ export const patchPrototype = (cible: Cible, cle: PropertyKey, descripteur: Prop
     if (rendu) return;
     const courant = Object.getOwnPropertyDescriptor(cible, cle);
     if (courant === undefined) return;
-    const estNotre =
-      courant.value === pose.value && courant.get === pose.get && courant.set === pose.set;
+    const estNotre = courant.value === pose.value && courant.get === pose.get && courant.set === pose.set;
     if (!estNotre) return;
     rendu = true;
     if (avant === undefined) Reflect.deleteProperty(cible, cle);

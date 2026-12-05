@@ -78,6 +78,31 @@ const requireFromWeb = createRequire(join(WEB_ROOT, 'package.json'));
 
 const loadTypeScript = () => requireFromWeb('typescript');
 
+/**
+ * Déplie ce que TypeScript pose AUTOUR d'une expression sans la changer :
+ * parenthèses, `as T`, `satisfies T`, `!`, `<T>`.
+ *
+ * `delete (HTMLElement.prototype as { showPopover?: unknown }).showPopover` est
+ * un RETRAIT correct, et la première version du cliquet le lisait comme une
+ * absence de retrait : elle accusait `confirm-dialog.test.tsx` d'une fuite
+ * qu'il ne commet pas. Un faux positif sur un fichier juste coûte la créance du
+ * cliquet entier.
+ */
+const deplier = (ts, node) => {
+  let courant = node;
+  while (
+    courant &&
+    (ts.isParenthesizedExpression(courant) ||
+      ts.isAsExpression(courant) ||
+      ts.isTypeAssertionExpression?.(courant) ||
+      ts.isNonNullExpression(courant) ||
+      ts.isSatisfiesExpression?.(courant))
+  ) {
+    courant = courant.expression;
+  }
+  return courant;
+};
+
 /** Déplie `window.X` / `globalThis.X` → `X`, et rend `null` pour tout le reste. */
 const constructorName = (ts, node) => {
   if (ts.isIdentifier(node)) return node.text;
@@ -89,7 +114,8 @@ const constructorName = (ts, node) => {
 };
 
 /** Rend `'HTMLElement'` pour une expression `HTMLElement.prototype` (ou `window.HTMLElement.prototype`). */
-export const prototypeTarget = (ts, node, alias = new Map()) => {
+export const prototypeTarget = (ts, nodeBrut, alias = new Map()) => {
+  const node = deplier(ts, nodeBrut);
   if (!node) return null;
   // `const proto = HTMLElement.prototype; proto.animate = …` — la forme EXACTE
   // de la leçon d'#21658. Sans la résoudre, le cliquet laisserait passer le
@@ -167,7 +193,7 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
   const visit = (node) => {
     // X.prototype.p = v
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      const left = node.left;
+      const left = deplier(ts, node.left);
       if (ts.isPropertyAccessExpression(left)) {
         const target = prototypeTarget(ts, left.expression, alias);
         if (target) sites.push({ kind: 'assign', target, property: left.name.text, line: lineOf(node) });
@@ -179,9 +205,16 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
     }
 
     // delete X.prototype.p
-    if (ts.isDeleteExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      const target = prototypeTarget(ts, node.expression.expression, alias);
-      if (target) sites.push({ kind: 'remove', target, property: node.expression.name.text, line: lineOf(node) });
+    if (ts.isDeleteExpression(node)) {
+      const operande = deplier(ts, node.expression);
+      if (ts.isPropertyAccessExpression(operande)) {
+        const target = prototypeTarget(ts, operande.expression, alias);
+        if (target) sites.push({ kind: 'remove', target, property: operande.name.text, line: lineOf(node) });
+      } else if (ts.isElementAccessExpression(operande)) {
+        const target = prototypeTarget(ts, operande.expression, alias);
+        const property = literalKey(ts, operande.argumentExpression);
+        if (target && property) sites.push({ kind: 'remove', target, property, line: lineOf(node) });
+      }
     }
 
     if (ts.isCallExpression(node)) {
@@ -434,6 +467,14 @@ const selfTest = (ts) => {
   const aliasDeAlias = "const a = HTMLElement.prototype;\nconst b = a;\nb.animate = spy;";
   verifier(regles(aliasDeAlias) === 'ombre', `un alias d'alias doit être suivi, obtenu « ${regles(aliasDeAlias)} ».`);
 
+  // 8 ter. Ce que TypeScript pose AUTOUR de l'expression ne change pas le verdict.
+  const retraitAsserte = "Object.defineProperty(HTMLElement.prototype, 'animate', { value: spy, configurable: true });\ndelete (HTMLElement.prototype as { animate?: unknown }).animate;";
+  verifier(regles(retraitAsserte) === '', `un retrait écrit derrière un \`as\` doit compter, obtenu « ${regles(retraitAsserte)} ».`);
+  const poseAssertee = "(HTMLElement.prototype as { animate?: unknown }).animate = original;";
+  verifier(regles(poseAssertee) === 'ombre', `une ombre écrite derrière un \`as\` doit rougir, obtenu « ${regles(poseAssertee)} ».`);
+  const retraitIndexe = "Object.defineProperty(HTMLElement.prototype, 'animate', { value: spy, configurable: true });\ndelete HTMLElement.prototype['animate'];";
+  verifier(regles(retraitIndexe) === '', `un retrait en accès indexé doit compter, obtenu « ${regles(retraitIndexe)} ».`);
+
   // 9. Ce qui n'est PAS un prototype ne se lit pas.
   verifier(regles("const s = 'HTMLElement.prototype.animate = x';") === '', 'une chaîne qui contient la forme ne doit pas rougir.');
   verifier(regles('objet.prototypeFantaisie.animate = x;') === '', 'une propriété qui n’est pas `prototype` ne doit pas rougir.');
@@ -452,7 +493,7 @@ const selfTest = (ts) => {
     for (const echec of echecs) console.error(`AVEUGLE : ${echec}`);
     return 1;
   }
-  console.log('self-test : 27/27 vérifications passées (ombre, alias local, accesseur nu, non-rendu, `rendre` jeté, classe introuvable, lecture AST).');
+  console.log('self-test : 30/30 vérifications passées (ombre, alias local, accesseur nu, non-rendu, `rendre` jeté, classe introuvable, lecture AST).');
   return 0;
 };
 
