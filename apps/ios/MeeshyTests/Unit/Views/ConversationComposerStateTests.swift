@@ -22,6 +22,24 @@ final class ConversationComposerStateTests: XCTestCase {
         return state
     }
 
+    func test_openDoor_camera_presentsTheCamera() {
+        var state = ConversationComposerState()
+
+        state.open(.camera)
+
+        XCTAssertTrue(state.showCamera)
+        XCTAssertFalse(state.attachmentsRequested)
+    }
+
+    func test_openDoor_attachments_raisesTheTrayTrigger() {
+        var state = ConversationComposerState()
+
+        state.open(.attachments)
+
+        XCTAssertTrue(state.attachmentsRequested)
+        XCTAssertFalse(state.showCamera)
+    }
+
     func test_applyEditedAudio_replacesChipInPlace_doesNotAppend() {
         var state = makeStateWithAudio(attachmentId: "audio-1")
 

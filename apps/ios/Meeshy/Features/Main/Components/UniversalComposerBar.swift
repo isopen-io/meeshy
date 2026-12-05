@@ -318,6 +318,8 @@ struct UniversalComposerBar: View {
     /// When set to true externally, immediately focuses the text field.
     /// Caller must reset to false after triggering.
     var focusTrigger: Binding<Bool> = .constant(false)
+    /// Levée de l'extérieur, ouvre le plateau des pièces jointes ; remise à `false` par la barre.
+    var attachmentsTrigger: Binding<Bool> = .constant(false)
 
     /// Called when composer content changes (text, attachments, or recording).
     /// True = has pending content that should block story timer.
