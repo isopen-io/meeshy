@@ -209,8 +209,7 @@ struct AudioBubbleRouter: View {
 
     private func expireReservation() async {
         guard let remaining = reserveTranscriptionRemaining else { return }
-        try? await Task.sleep(for: .seconds(remaining))
-        guard !Task.isCancelled else { return }
+        do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
         reservationExpired = true
     }
 }
