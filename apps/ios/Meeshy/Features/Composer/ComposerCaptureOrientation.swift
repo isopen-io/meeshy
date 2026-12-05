@@ -53,7 +53,9 @@ nonisolated enum ComposerCaptureOrientation {
 /// La règle tient en une phrase : **on ne reconstruit pas ce qu'on a reçu.**
 /// `AVCapturePhoto.fileDataRepresentation()` rend un fichier complet — EXIF,
 /// TIFF, marque et modèle, date de prise, temps de pose, focale, orientation,
-/// et la position quand l'app y a droit. Ré-encoder depuis l'`UIImage` jette
+/// et la position que l'app pose elle-même dans les réglages de la prise
+/// (`AVCapturePhotoOutput` n'en écrit jamais : OPUS-13, `CameraCaptureLocation`),
+/// quand l'accès au lieu est déjà accordé. Ré-encoder depuis l'`UIImage` jette
 /// tout cela, et c'est ce qui faisait aussi arriver la photo COUCHÉE : une
 /// seule correction ferme les deux défauts.
 ///

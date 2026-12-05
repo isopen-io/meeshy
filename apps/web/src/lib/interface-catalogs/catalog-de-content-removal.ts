@@ -8,6 +8,10 @@ const deContentRemoval = {
   'moderation.remove.failed': 'Die Entfernung wurde abgelehnt: Der Inhalt ist zurück.',
   'moderation.remove.notification.reason': 'Grund: {reason}',
   'moderation.remove.reason.count': '{count} von {max}',
+  'moderation.makePrivate.action': 'Privat machen',
+  'moderation.makePrivate.reason.label': 'Grund',
+  'moderation.makePrivate.done': 'Story privat gemacht',
+  'moderation.makePrivate.failed': 'Die Story konnte nicht privat gemacht werden.',
 };
 
 export default deContentRemoval;

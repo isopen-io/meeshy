@@ -7,6 +7,7 @@ import type { AccountSwitcher, AccountVault, DeviceAccount } from '@/lib/api/acc
 import type { SessionUser } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * « CHANGER DE COMPTE » (#8286) — miroir de `switchAccountSection` et
@@ -22,8 +23,11 @@ export function SwitchAccountButton({ language, onPress }: { readonly language: 
     <button
       type="button"
       data-settings-switch-account
-      onClick={onPress}
-      className="flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      onClick={() => {
+        impact('light');
+        onPress();
+      }}
+      className="btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
       style={{
         minHeight: 52,
         color: 'var(--color-ios-ink)',
@@ -69,6 +73,7 @@ export function AccountSwitcherSheet({
   }, [accounts.vault, accounts.switcher, activeUser.id]);
 
   const choose = (account: DeviceAccount) => {
+    impact('light');
     if (accounts.switcher.switchTo(account.user.id) === 'switched') {
       onSwitched();
       return;
@@ -78,6 +83,7 @@ export function AccountSwitcherSheet({
   };
 
   const add = () => {
+    impact('light');
     accounts.switcher.suspend();
     onSignInRequired(null);
   };
@@ -96,7 +102,7 @@ export function AccountSwitcherSheet({
           type="button"
           data-accounts-add
           onClick={add}
-          className="flex items-center justify-center gap-2 rounded-[14px] px-4 text-body font-semibold focus-visible:outline-2"
+          className="btn-press flex items-center justify-center gap-2 rounded-[14px] px-4 text-body font-semibold focus-visible:outline-2"
           style={{ minHeight: 52, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
         >
           <span aria-hidden="true">

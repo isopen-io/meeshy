@@ -380,6 +380,7 @@ public struct MeeshyAvatar: View {
                         circleTap.open(userId, level)
                     }
                     .offset(offset)
+                    .accessibilityHidden(true)
                     .accessibilityIdentifier("avatar.circleBadge")
             } else {
                 badge

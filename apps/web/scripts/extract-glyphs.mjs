@@ -186,6 +186,9 @@ const USED = [
   // socle — les quatorze autres vivent dans le jeu d'écran ci-dessous.
   'trophy',
   'download-simple',
+  // L'accès rapide « Inviter » (#21704, `person.badge.plus` d'iOS) : `QuickAction.glyph` est un nom du socle, et
+  // `link-simple` y désigne déjà « Créer un lien de partage ».
+  'user-plus',
 ];
 
 /**
@@ -565,8 +568,12 @@ emit({
  * publication, d'un reel et d'une story (directive porteur du 2026-12-02) --
  * il ouvre la vue d'envoi de Meeshy, qui porte ensuite « Partager » hors
  * Meeshy. `share-network` reste pour le COMPTE des partages.
+ *
+ * `chart-bar` et `eye` (#21765) : les impressions et les vues qu'une carte
+ * montre a son AUTEUR seul, sur sa ligne de metadonnees, miroir
+ * `FeedPostCard+Header.swift` (`chart.bar` et `eye`).
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye'];
 
 emit({
   ids: FEED,
@@ -718,6 +725,20 @@ const SETTINGS = [
   /* LES MESSAGES FAVORIS (#7286) — la PREMIERE rangee « Outils », miroir du
      `star.fill` d'iOS (`SettingsView.swift`, teinte `warning`). */
   'star-fill',
+  /* L'ANALYTIQUE (#21807) — la section « Données » de la Confidentialite,
+     miroir du `chart.bar.fill` d'iOS (`PrivacySettingsView.swift`). */
+  'chart-bar',
+  /* LES RECEPTIONS PAR TYPE (#21807) — Conversations, Contacts et groupes,
+     Fil social, miroirs des symboles de `NotificationSettingsView.swift`. */
+  'chats',
+  'arrow-bend-up-left',
+  'at',
+  'battery-low',
+  'device-mobile-slash',
+  'sign-in',
+  'heart',
+  'arrows-clockwise',
+  'thumbs-up',
 ];
 
 emit({
@@ -773,7 +794,7 @@ emit({
  * `caretLeft` (retour du sous-menu), `check` (l'entrée courante) et `users`
  * (Gérer les membres, `person.3.fill`) restent au SOCLE. Chargé avec la liste, jamais dans le socle.
  */
-const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out'];
+const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out', 'envelope-simple', 'dots-three'];
 
 emit({
   ids: ROW_MENU,
@@ -811,7 +832,7 @@ emit({
  *
  * `lock`, `users`, `magnifyingGlass`, `caretLeft` et `warningCircle` restent au SOCLE.
  */
-const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right', 'clock'];
+const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right', 'clock', 'arrows-left-right', 'shield'];
 
 emit({
   ids: COMMUNITIES,
@@ -841,8 +862,10 @@ emit({
  * (Bloqués), `envelope.fill` (inviter par e-mail), `paperplane` (état vide des
  * envoyées), `person.2.slash` (état vide des reçues, rendu `user-check` barré
  * par le sens plutôt que par un trait). Chargé avec la route /discover.
+ * Les tuiles « Mon réseau » et « Mes amis » (#21589) : `circle.circle.fill`
+ * (Cercles, rendu `circles-three`) et `message` (Écrire, `chat-circle`).
  */
-const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check'];
+const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check', 'circles-three', 'chat-circle'];
 
 emit({
   ids: DISCOVER,
@@ -896,6 +919,7 @@ emit({
  * | iOS | phosphor |
  * |---|---|
  * | `pip.enter` (image dans l'image) | `picture-in-picture` |
+ * | `pip.exit` (quitter l'image dans l'image) | `arrow-square-in` |
  * | `slider.horizontal.3` (peripheriques) | `sliders-horizontal` |
  * | `arrow.down.right` (replier la pastille en bulle) | `arrow-down-right` |
  *
@@ -903,7 +927,7 @@ emit({
  * couche d'appel, comme lui, sans reecrire un fichier que d'autres lots touchent.
  */
 emit({
-  ids: ['picture-in-picture', 'sliders-horizontal', 'arrow-down-right'],
+  ids: ['picture-in-picture', 'arrow-square-in', 'sliders-horizontal', 'arrow-down-right'],
   output: join(HERE, '../src/components/glyphs-call-devices.ts'),
   constant: 'CALL_DEVICES_GLYPHS',
   role: "LE JEU DE LA BULLE, DE L'IMAGE DANS L'IMAGE ET DES PERIPHERIQUES (#8046), charge avec la couche d'appel, jamais dans le socle.",
@@ -1004,6 +1028,10 @@ const LINKS = [
   'film-reel',
   'storefront',
   'heart',
+  // « Sa fiche » de la fiche d'un autre : « Son QR » (`qrcode`, `ProfileActionsParts.swift`).
+  'qr-code',
+  'pencil-simple',
+  'dots-three',
 ];
 
 emit({
@@ -1056,6 +1084,29 @@ emit({
 });
 
 /**
+ * LE JEU DU CHROME DE LA LISTE (#21704) — chargé avec la liste, jamais dans le socle : la « Recherche globale » de
+ * la barre (`text.magnifyingglass` d'iOS → `list-magnifying-glass`) et la dernière cellule « Voir toutes les
+ * stories » du rail (`squares-four`), et les accès rapides que le socle n'a pas. `magnifying-glass` reste au SOCLE.
+ */
+const LIST_CHROME = [
+  'list-magnifying-glass',
+  'squares-four',
+  // Les accès rapides d'iOS que le socle ne porte pas (#21704) : filleuls (`person.2.wave.2`), nouveau message
+  // (`square.and.pencil`), post (`megaphone`), lien raccourci (`link.badge.plus`).
+  'users-three',
+  'note-pencil',
+  'megaphone',
+  'link-simple-horizontal',
+];
+
+emit({
+  ids: LIST_CHROME,
+  output: join(HERE, '../src/components/glyphs-list-chrome.ts'),
+  constant: 'LIST_CHROME_GLYPHS',
+  role: 'LE JEU du chrome de la liste (#21704) : recherche globale et « Voir toutes les stories ».',
+});
+
+/**
  * LES DEUX JEUX DE L'AUDIENCE DU STUDIO (#7683) — miroir des six
  * `PostVisibility.icon` (`packages/MeeshySDK/Sources/MeeshyUI/Story/PostVisibility.swift:22-31`,
  * SF Symbols `globe`, `person.3.fill`, `person.2.fill`, `person.fill.xmark`,
@@ -1086,6 +1137,18 @@ emit({
   role: "LE JEU DE LA PASTILLE D'AUDIENCE DU STUDIO (#7683) : les deux audiences choisissables que le socle ne porte pas, charge avec /stories/new et /posts/new.",
 });
 
+/**
+ * LE JEU DU LECTEUR DE STORIES (#21764) : « Plein écran » et « Quitter le plein
+ * écran » du menu « … », comme `StoryViewerView+Header.swift`. Un jeu propre
+ * plutôt qu'un import de celui des appels, que le lecteur ne charge pas.
+ */
+emit({
+  ids: ['corners-out', 'corners-in'],
+  output: join(HERE, '../src/components/glyphs-story-reader.ts'),
+  constant: 'STORY_READER_GLYPHS',
+  role: 'LE JEU DU LECTEUR DE STORIES (#21764) : entrer et quitter le plein ecran du menu, charges avec /story/:id.',
+});
+
 emit({
   ids: ['user-minus', 'user-check'],
   output: join(HERE, '../src/components/glyphs-story-audience-people.ts'),
@@ -1104,10 +1167,10 @@ emit({
  * porte deja, l'ecran ne paie pas ce chunk pour un seul tracé.
  */
 emit({
-  ids: ['trash', 'pencil-simple'],
+  ids: ['trash', 'pencil-simple', 'heart', 'chat-circle', 'paper-plane-tilt'],
   output: join(HERE, '../src/components/glyphs-stories-mine.ts'),
   constant: 'STORIES_MINE_GLYPHS',
-  role: 'LE JEU DE « MES STORIES » (#6149) : les boutons Supprimer et Modifier (#9317) du listing, charges avec /stories/mine.',
+  role: 'LE JEU DE « MES STORIES » (#6149) : Supprimer et Modifier (#9317) du menu de la vignette, Réactions et Commentaires de la bande, Envoyer du menu (#21764), charges avec /stories/mine.',
 });
 
 /**

@@ -17,8 +17,9 @@ extension MessageListViewController {
             }
             let label = self.relativeDayLabel(for: dayStart)
             let dark = self.isDark
+            let accent = self.accentColor
             cell.contentConfiguration = UIHostingConfiguration {
-                MessageDaySeparator(label: label, isDark: dark)
+                MessageDaySeparator(label: label, isDark: dark, accentHex: accent)
                     .scaleEffect(x: 1, y: -1)
             }
             .margins(.all, 0)

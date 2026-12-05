@@ -1,5 +1,6 @@
 import { FLAG_LIMIT_PLAIN } from '@/lib/reading-mode/metrics';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { useFreshReactions } from '@/lib/view/fresh-reactions';
 
 import { Flags, PrismPastille, ReactionChip } from './message-blocks';
 
@@ -43,6 +44,7 @@ import { Flags, PrismPastille, ReactionChip } from './message-blocks';
 export function FocalBottomLine({
   mounts,
   elected,
+  messageId,
   originalLanguage,
   naturalServedLanguage,
   activeLanguage,
@@ -55,6 +57,7 @@ export function FocalBottomLine({
 }: {
   readonly mounts: boolean;
   readonly elected: boolean;
+  readonly messageId: string;
   readonly originalLanguage: string;
   /** La résolution NATURELLE, sans `displayLanguage` — garde de montage de la pastille (revue #5814). */
   readonly naturalServedLanguage: string;
@@ -67,6 +70,7 @@ export function FocalBottomLine({
   /** Le message dont une capsule maintenue ouvre « qui a réagi » (#10583). */
   readonly reactorsFor?: string;
 }) {
+  const fresh = useFreshReactions(messageId, reactions.map(([glyph]) => glyph));
   if (!mounts) {
     return elected ? (
       <div data-loupe-follow className="flex items-center gap-1 pt-1" aria-hidden>
@@ -107,6 +111,7 @@ export function FocalBottomLine({
             glyph={glyph}
             count={count}
             mine={mine}
+            fresh={fresh.has(glyph)}
             {...(onReact === undefined ? {} : { onToggle: () => onReact(glyph), ...(reactorsFor === undefined ? {} : { reactorsFor }) })}
           />
         );

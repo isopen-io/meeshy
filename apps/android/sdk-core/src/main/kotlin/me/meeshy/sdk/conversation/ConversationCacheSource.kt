@@ -92,6 +92,8 @@ internal class ConversationCacheSource(
     private val journal: ConversationLiveJournal? = null,
     /** #19425, #19424 — the gestures still owed to the gateway (preferences, read frontier): replayed on every served row until acknowledged. */
     private val pendingGestures: PendingConversationGestures = PendingConversationGestures.None,
+    /** #21923 — every decoded list, handed to the thread-opening memory (on [decodeOn], never the screen's thread). */
+    private val decoded: (List<ApiConversation>) -> Unit = {},
 ) : SwrCacheSource<List<ApiConversation>> {
 
     /**
@@ -115,7 +117,7 @@ internal class ConversationCacheSource(
             if (rows.isEmpty() && syncedAt == null) {
                 null
             } else {
-                rows.map { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }
+                rows.map { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }.also(decoded)
             }
         }.flowOn(decodeOn)
 

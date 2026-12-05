@@ -1,3 +1,5 @@
+import '@/styles/discover-rows.css';
+import '@/styles/kit-motion.css';
 import { rememberSearchId, useSearchTelemetry } from '@/lib/telemetry/search-telemetry';
 import { keepPreviousData, useInfiniteQuery, useQuery, type UseInfiniteQueryResult } from '@tanstack/react-query';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -54,12 +56,16 @@ import { href, navigate } from '@/routes/route-table';
 import { coldStateOf } from '@/lib/view/cold-state';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useTapGate } from '@/lib/view/tap-gate';
+import { ExitPresence } from '@/lib/view/exit-presence';
+import { useFocusSuccessor } from '@/lib/view/focus-successor';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
+import { impact, success, warning } from '@/lib/view/haptics';
+import { peekProfile } from '@/lib/view/profile-peek';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useSettled } from '@/lib/view/use-settled';
 import {
@@ -72,6 +78,7 @@ import {
   DiscoverOfflineNotice,
   DiscoverSearchField,
   DiscoverSkeleton,
+  FriendsNetworkTiles,
   FriendsSection,
   InviteCard,
   PERSON_ROW_HEIGHT,
@@ -80,8 +87,11 @@ import {
   SentRequestRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
+  type FriendsNetworkDoor,
   type InviteStatus,
 } from '@/routes/discover-parts';
+import { translateMyFriends } from '@/lib/i18n-my-friends-catalog';
+import { useMyFriendsCatalog } from '@/lib/use-my-friends-catalog';
 import { PhoneAddPrompt } from '@/components/phone-add-prompt';
 import { usePhoneAddPrompt } from '@/lib/view/use-phone-add-prompt';
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
@@ -127,9 +137,16 @@ function useRaiseCaption(rows: readonly FriendRequestRecord[], language: Interfa
  *    Écrire, écarter ;
  * 3. « En attente » — les demandes envoyées, Annuler.
  *
- * « Cercles » et « Bloqués » restent deux listes à part, ouvertes par les liens
- * de l'en-tête, à leur adresse d'avant ; les anciennes adresses d'onglet
- * atterrissent au bon endroit (`friendsDestinationFromSearch`).
+ * **En tête, les tuiles « Mon réseau »** (#21589) : Amis ouvre « Mes amis »
+ * (`/discover/friends`), Cercles la liste des cercles, à son adresse d'avant.
+ * Elles ne paraissent pas pendant une recherche, qui remplace les sections.
+ * « Bloqués » reste une liste à part, ouverte par le lien de l'en-tête ; les
+ * anciennes adresses d'onglet atterrissent au bon endroit
+ * (`friendsDestinationFromSearch`).
+ *
+ * **Pas de rail de sections** (planche `docs/product/vues-complexes-vue-finale.md`,
+ * V1) : le web n'en a pas encore, et ses sections ne sont que trois quand
+ * elles sont toutes pleines (« Jouer » et « Du nouveau » n'y existent pas).
  *
  * **Une source par fait.** Les demandes reçues, la pastille de la porte
  * « Amis » (#6321) et le compte du profil lisent le MÊME panier
@@ -155,7 +172,7 @@ const SEARCH_DEBOUNCE_MS = 350;
 const MIN_QUERY_LENGTH = 2;
 const ANNOUNCE_MS = 4000;
 
-type ListQuery = Pick<UseInfiniteQueryResult, 'data' | 'isError' | 'isPaused' | 'refetch' | 'fetchNextPage'>;
+type ListQuery = Pick<UseInfiniteQueryResult, 'data' | 'isError' | 'isPaused' | 'isFetching' | 'refetch' | 'fetchNextPage'>;
 
 type AnnounceKey = Extract<InterfaceCatalogKey, `discover.announce.${string}`>;
 
@@ -174,6 +191,10 @@ export default function DiscoverScreen() {
   /* « AJOUTEZ VOTRE NUMÉRO » (#8843) — là où l'on cherche des gens, si le
      profil n'en a pas ; miroir de la vue iOS d'avant la recherche par contacts. */
   const phonePrompt = usePhoneAddPrompt(enabled);
+  const networkReady = useMyFriendsCatalog(language);
+  const openNetwork = useCallback((door: FriendsNetworkDoor) => {
+    navigate(door === 'friends' ? href('myFriends') : href('discover', undefined, { [DISCOVER_TAB_PARAM]: 'circles' }));
+  }, []);
 
   const received = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'received'), enabled }, appQueryClient);
   const sent = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'sent'), enabled }, appQueryClient);
@@ -205,11 +226,13 @@ export default function DiscoverScreen() {
      lisent pas comme une réussite. Le ton voyage avec le texte, dans le même
      état — voir `use-live-announcer.ts`. */
   const report = useCallback(
-    (outcome: FriendActionOutcome, done: AnnounceKey, failed: AnnounceKey) =>
+    (outcome: FriendActionOutcome, done: AnnounceKey, failed: AnnounceKey) => {
+      if (outcome !== 'done') warning();
       announce(
         translate(language, outcome === 'done' ? done : outcome === 'offline' ? 'discover.announce.offline' : failed),
         announcementToneOf(outcome),
-      ),
+      );
+    },
     [announce, language],
   );
 
@@ -235,6 +258,7 @@ export default function DiscoverScreen() {
         return;
       }
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'accept', deps }).then((o) => report(o, 'discover.announce.accepted', 'discover.announce.acceptFailed'));
     },
     [admitTap, deps, report, openRitual],
@@ -242,6 +266,7 @@ export default function DiscoverScreen() {
   const onReject = useCallback(
     (request: FriendRequestRecord) => {
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'reject', deps }).then((o) => report(o, 'discover.announce.rejected', 'discover.announce.rejectFailed'));
     },
     [admitTap, deps, report],
@@ -249,6 +274,7 @@ export default function DiscoverScreen() {
   const onCancel = useCallback(
     (request: FriendRequestRecord) => {
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'cancel', deps }).then((o) => report(o, 'discover.announce.cancelled', 'discover.announce.cancelFailed'));
     },
     [admitTap, deps, report],
@@ -256,6 +282,7 @@ export default function DiscoverScreen() {
   const onAdd = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
+      success();
       void performSendRequest({ person, deps }).then((o) => report(o, 'discover.announce.sent', 'discover.announce.sendFailed'));
     },
     [admitTap, deps, report],
@@ -265,6 +292,7 @@ export default function DiscoverScreen() {
   const onRaise = useCallback(
     (person: PersonSummary, targetLevel: RelationRequestLevel) => {
       if (!admitTap()) return;
+      success();
       void performSendRequest({ person, targetLevel, deps }).then((o) => report(o, 'discover.announce.sent', 'discover.announce.sendFailed'));
     },
     [admitTap, deps, report],
@@ -355,6 +383,7 @@ export default function DiscoverScreen() {
     },
     [admitTap, deps, report],
   );
+  const [writingId, setWritingId] = useState<string | null>(null);
   const onMessage = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
@@ -362,13 +391,18 @@ export default function DiscoverScreen() {
         report('offline', 'discover.announce.sent', 'discover.announce.messageFailed');
         return;
       }
+      setWritingId(person.id);
       void createDirectConversation(apiDeps, person.id).then((result) => {
+        setWritingId(null);
         if (result.ok) navigate(href('thread', { conversation: result.data.id }));
         else report('failed', 'discover.announce.sent', 'discover.announce.messageFailed');
       });
     },
     [admitTap, report],
   );
+  const onOpenProfile = useCallback((username: string) => {
+    if (!peekProfile(username)) navigate(href('userProfile', { username }));
+  }, []);
 
   const refreshTargets: readonly ListQuery[] = view === 'blocked' ? [blocked] : view === 'circles' ? [received, sent, accepted] : [received, sent, accepted, blocked];
   const onRefresh = useCallback(
@@ -398,7 +432,7 @@ export default function DiscoverScreen() {
   const listBody = (list: ListQuery, count: number, empty: ReactNode, rows: ReactNode) =>
     list.data === undefined ? (
       coldStateOf(list) === 'error' ? (
-        <DiscoverError language={language} online={online} onRetry={() => void list.refetch()} />
+        <DiscoverError language={language} online={online} retrying={list.isFetching} onRetry={() => void list.refetch()} />
       ) : coldStateOf(list) === 'offline' ? (
         <DiscoverOfflineNotice language={language} cold />
       ) : (
@@ -423,9 +457,9 @@ export default function DiscoverScreen() {
       {translate(language, 'discover.search.empty', { query })}
     </p>
   ) : (
-    <ul data-discover-results aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
+    <ul data-discover-results data-discover-rise aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
       {results.data.map((person) => (
-        <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} />
+        <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
       ))}
     </ul>
   );
@@ -452,22 +486,31 @@ export default function DiscoverScreen() {
     frame.current?.querySelector(`[data-friends-section="${focus}"]`)?.scrollIntoView({ block: 'start' });
   }, [focus, focusReady, receivedRows.length, suggestionRows.length, pendingRows.length, searching]);
 
+  const nextLanding = () => frame.current?.querySelector<HTMLElement>('[data-friends-section-heading]') ?? frame.current?.querySelector<HTMLElement>('[data-discover-search]') ?? null;
+  const receivedFocus = useFocusSuccessor(nextLanding);
+  const suggestionFocus = useFocusSuccessor(nextLanding);
+  const sentFocus = useFocusSuccessor(nextLanding);
+  const blockedFocus = useFocusSuccessor(nextLanding);
+
   const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length;
   const sections = (
     <>
       {receivedRows.length === 0 ? null : (
-        <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')}>
-          <ul data-request-list="received" className="flex flex-col gap-2 pt-1">
-            {receivedRows.map((request) => (
-              <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
-            ))}
+        <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
+          <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col gap-2 pt-1">
+            <ExitPresence scope="received">
+              {receivedRows.map((request) => (
+                <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
+              ))}
+            </ExitPresence>
             {listFooter(receivedTail, receivedRows.length)}
           </ul>
         </FriendsSection>
       )}
       {suggestionRows.length === 0 ? null : (
         <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
-          <ul data-suggestion-list className="flex flex-col gap-2 pt-1">
+          <ul ref={suggestionFocus} data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
+            <ExitPresence scope="suggestions">
             {suggestionRows.map((row) => (
               <SuggestionPersonRow
                 key={row.person.id}
@@ -479,17 +522,22 @@ export default function DiscoverScreen() {
                 handlers={handlers}
                 onMessage={onMessage}
                 onDismiss={onDismiss}
+                onOpenProfile={onOpenProfile}
+                writingId={writingId}
               />
             ))}
+            </ExitPresence>
           </ul>
         </FriendsSection>
       )}
       {pendingRows.length === 0 ? null : (
-        <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')}>
-          <ul data-request-list="sent" className="flex flex-col gap-2 pt-1">
-            {pendingRows.map((request) => (
-              <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
-            ))}
+        <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')} count={pendingRows.length}>
+          <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col gap-2 pt-1">
+            <ExitPresence scope="sent">
+              {pendingRows.map((request) => (
+                <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
+              ))}
+            </ExitPresence>
             {listFooter(sentTail, sentRows.length)}
           </ul>
         </FriendsSection>
@@ -500,10 +548,10 @@ export default function DiscoverScreen() {
   const panels: Readonly<Record<FriendsView, () => ReactNode>> = {
     friends: () => (
       <section data-friends-list className="flex flex-1 flex-col gap-2 pb-8">
-        <div className="grid gap-2 px-4">
-          <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
-          {searchBody}
-        </div>
+        {searchBody === null ? null : <div className="grid gap-2 px-4">{searchBody}</div>}
+        {searching || !networkReady ? null : (
+          <FriendsNetworkTiles language={language} heading={translateMyFriends(language, 'myFriends.network.title')} onOpen={openNetwork} />
+        )}
         {phonePrompt.visible && !searching ? (
           <div className="px-4">
             <PhoneAddPrompt language={language} deps={phonePrompt.deps} onDismiss={phonePrompt.dismiss} onVerified={phonePrompt.verified} />
@@ -551,10 +599,12 @@ export default function DiscoverScreen() {
             glyph={<DiscoverGlyph name="handPalm" size={44} />}
             title={translate(language, 'discover.blocked.empty.title')}
           />,
-          <ul data-blocked-list className="flex flex-col">
-            {blockedRows.map((person) => (
-              <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
-            ))}
+          <ul ref={blockedFocus} data-blocked-list data-discover-rise className="flex flex-col">
+            <ExitPresence scope="blocked">
+              {blockedRows.map((person) => (
+                <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
+              ))}
+            </ExitPresence>
             {listFooter(blockedTail, blockedRows.length)}
           </ul>,
         )}
@@ -578,6 +628,11 @@ export default function DiscoverScreen() {
         {...(loading ? { 'aria-busy': true } : {})}
       >
         <div aria-hidden="true" className="shrink-0" style={{ height: DISCOVER_TOP_RESERVE }} />
+        {view === 'friends' ? (
+          <div data-discover-search-sticky className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: 0, backgroundColor: 'var(--color-ios-surface)' }}>
+            <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
+          </div>
+        ) : null}
         {panels[view]()}
       </div>
       {/* LA PASTILLE D'ANNONCE VIT DANS `components/live-announcement.tsx`

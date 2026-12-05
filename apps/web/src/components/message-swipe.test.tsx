@@ -223,3 +223,19 @@ describe('l’icône « Répondre » du pointeur fin (#8899)', () => {
     }
   });
 });
+
+describe('MessageSwipe — le mouvement Meeshy du glissé', () => {
+  test('au franchissement du seuil, le glyphe armé entre (marque d’armement), pas avant', async () => {
+    const host = await monte({ actions: actionsOf([]) });
+    await glisser(texte(host), [[100, 100], [130, 100], [160, 100]], { release: false });
+    expect(host.querySelector('[data-message-swipe-armed]')).toBeNull();
+    await act(async () => texte(host).dispatchEvent(pointer('pointermove', 175, 100)));
+    expect(host.querySelector('[data-message-swipe-armed]')).not.toBeNull();
+  });
+
+  test('le retour de la rangée suit le ressort des jetons Meeshy', async () => {
+    const host = await monte({ actions: actionsOf([]) });
+    await glisser(texte(host), [[100, 100], [130, 100], [150, 100]]);
+    expect(contenu(host).style.transition).toContain('var(--motion-morph)');
+  });
+});

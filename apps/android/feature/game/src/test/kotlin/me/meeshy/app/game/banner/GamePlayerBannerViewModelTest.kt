@@ -52,7 +52,12 @@ class GamePlayerBannerViewModelTest {
         GameWriteOutcome.Done(ChestClaimResponse(status = "claimed", reward = DailyChest(40, fragment = false, freeze = false), score = 80_040))
     }
 
+    private val profileBanner = MutableStateFlow<String?>(null)
+
+    private fun atLevel(level: Int) = game.copy(level = game.level.copy(ladder = checkNotNull(game.level.ladder).copy(level = level)))
+
     private fun viewModel(prefs: InMemoryGameDevicePrefsStore = InMemoryGameDevicePrefsStore()) = GamePlayerBannerViewModel(
+        profileBanner = profileBanner,
         cachedGame = cached,
         servedGame = served,
         revalidate = { revalidations += 1 },
@@ -257,6 +262,66 @@ class GamePlayerBannerViewModelTest {
         cached.value = null
 
         assertThat(vm.state.value.banner).isNull()
+    }
+
+    @Test
+    fun `un niveau franchi fait passer le reflet une fois, le meme niveau aucun`() = runTest {
+        cached.value = atLevel(142)
+        val vm = viewModel()
+        val before = vm.state.value.sheen
+
+        cached.value = atLevel(143)
+        assertThat(vm.state.value.sheen).isEqualTo(before + 1)
+
+        cached.value = atLevel(143).copy(guideSeen = listOf("welcome", "flame"))
+        assertThat(vm.state.value.sheen).isEqualTo(before + 1)
+    }
+
+    @Test
+    fun `la premiere lecture ne fait passer aucun reflet`() = runTest {
+        val vm = viewModel()
+        val before = vm.state.value.sheen
+
+        cached.value = atLevel(143)
+
+        assertThat(vm.state.value.sheen).isEqualTo(before)
+    }
+
+    @Test
+    fun `sous Jeu masque, un niveau franchi ne fait passer aucun reflet`() = runTest {
+        cached.value = atLevel(142)
+        val prefs = InMemoryGameDevicePrefsStore()
+        val vm = viewModel(prefs)
+        val before = vm.state.value.sheen
+        prefs.set(hidden = true)
+
+        cached.value = atLevel(143)
+
+        assertThat(vm.state.value.sheen).isEqualTo(before)
+    }
+
+    @Test
+    fun `la banniere de profil du joueur passe sous le bandeau, et la retirer la retire`() = runTest {
+        cached.value = game
+        profileBanner.value = "/u/banniere.jpg"
+        val vm = viewModel()
+
+        assertThat(vm.state.value.backdrop).isEqualTo("/u/banniere.jpg")
+
+        profileBanner.value = " "
+        assertThat(vm.state.value.backdrop).isNull()
+    }
+
+    @Test
+    fun `sous Jeu masque, la banniere de profil ne se pose pas`() = runTest {
+        cached.value = game
+        profileBanner.value = "/u/banniere.jpg"
+        val prefs = InMemoryGameDevicePrefsStore()
+        val vm = viewModel(prefs)
+
+        prefs.set(hidden = true)
+
+        assertThat(vm.state.value.backdrop).isNull()
     }
 
     private companion object {

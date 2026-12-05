@@ -100,3 +100,42 @@ describe('LiveAnnouncement — la même loi sur les deux surfaces', () => {
     expect(el.querySelector('[data-profile-announce] button')).toBeNull();
   });
 });
+
+describe('LiveAnnouncement — la pastille confirme le geste par un rebond et part en fondu (#21704)', () => {
+  test('elle entre par la classe de rebond et reste montée le temps de sa sortie, sans retomber sèche', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mounted = { container, root };
+    act(() => root.render(<LiveAnnouncement text="Épinglée" tone="neutral" marker="conversationRows" />));
+    const region = () => container.querySelector('[data-conversation-rows-announce]');
+    expect(region()?.getAttribute('class') ?? '').toContain('live-announce');
+    expect(region()?.hasAttribute('data-leaving')).toBe(false);
+    act(() => root.render(<LiveAnnouncement text="" tone="neutral" marker="conversationRows" />));
+    expect(region()?.hasAttribute('data-leaving')).toBe(true);
+    expect(region()?.textContent).toBe('Épinglée');
+    expect(region()?.getAttribute('class')).not.toBe('sr-only');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(region()?.getAttribute('class')).toBe('sr-only');
+    expect(region()?.textContent).toBe('');
+  });
+});
+
+describe('LiveAnnouncement — posée au-dessus d’une barre flottante (#21806)', () => {
+  test('`bottomOffset` élève la pastille au-dessus de la barre et la passe devant elle', () => {
+    const el = render(<LiveAnnouncement text="Lien copié" tone="neutral" marker="profile" bottomOffset="calc(env(safe-area-inset-bottom, 0px) + 96px)" />);
+    const region = el.querySelector('[data-profile-announce]') as HTMLElement;
+    expect(region.style.bottom).toContain('96px');
+    expect(region.getAttribute('class') ?? '').toContain('z-20');
+  });
+
+  test('sans `bottomOffset`, elle reste à 20 px du bord sûr, devant le contenu', () => {
+    const el = render(<LiveAnnouncement text="Lien copié" tone="neutral" marker="profile" />);
+    const region = el.querySelector('[data-profile-announce]') as HTMLElement;
+    expect(region.style.bottom).toContain('20px');
+    expect(region.getAttribute('class') ?? '').toContain('z-20');
+  });
+});
+

@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// #8230 — les faces du média cité sont MONTÉES par les deux peaux, et le
@@ -122,5 +123,23 @@ final class QuotedMediaFaceMountGuardTests: XCTestCase {
                       "le vocal cité s'ouvre dans le MÊME plein écran que celui de la bulle audio")
         XCTAssertTrue(audio.contains("viewModel.allAudioItems"),
                       "les vocaux voisins restent balayables depuis le plein écran ouvert par une citation")
+    }
+
+    // MARK: - L'avancement d'un vocal cité est un anneau autour du glyphe (#21526)
+
+    func test_apercuAudioCite_arme_entoureSonGlypheDeLAnneauDuKit() throws {
+        let code = try source("Meeshy/Features/Main/Views/Bubble/QuotedAudioPreview.swift")
+        XCTAssertTrue(code.contains("MeeshyProgressRing("), "l'anneau est celui du kit (K09)")
+        XCTAssertFalse(code.contains(".trim(from:"), "aucun arc redessiné à la main")
+        XCTAssertFalse(code.contains("play.circle.fill"), "un glyphe cerclé doublerait le cercle de l'anneau")
+        XCTAssertTrue(code.contains("\"waveform\""), "non armée, la zone garde le glyphe du genre, sans anneau")
+        XCTAssertTrue(code.contains(".accessibilityHidden(true)"), "la zone reste décorative : la peau la nomme")
+    }
+
+    @MainActor
+    func test_apercuAudioCite_anneau_tientDansLaCapsule() {
+        let ring = AudioProgressRingRecipe.resolve(discDiameter: QuotedAudioPreview.glyphDiscDiameter)
+        XCTAssertLessThanOrEqual(CGFloat(ring.ringDiameter), QuotedReplyPresentation.quotedAudioHeight)
+        XCTAssertGreaterThanOrEqual(ring.innerDiameter, QuotedAudioPreview.glyphDiscDiameter)
     }
 }

@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test';
 // `conversations-quick-actions.test.ts` : `tsconfig.json` ne déclare pas ses
 // types, et `bun test` passerait au vert pendant que `tsc --noEmit` rougirait.
 const here = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(join(here, 'conversations.tsx'), 'utf8');
+const source = readFileSync(join(here, 'conversations-start-actions.ts'), 'utf8');
 
 /**
  * **DEUX DES NEUF PORTES D'iOS EXISTENT MAINTENANT** (#6150).
@@ -37,8 +37,10 @@ describe('les portes story et humeur du démarrage', () => {
    * mène nulle part serait exactement le « contrôle qui ment » que le
    * doc-comment de cette constante existe pour empêcher. */
   test('chacune mène à une adresse RÉELLE de la table de routes', () => {
-    expect(source).toContain("navigate('/stories/new')");
-    expect(source).toContain("navigate('/status/new')");
+    expect(source).toContain("story: '/stories/new'");
+    expect(source).toContain("humeur: '/status/new'");
+    expect(source).toContain("run: go('story')");
+    expect(source).toContain("run: go('humeur')");
     const table = readFileSync(join(here, 'route-table.tsx'), 'utf8');
     expect(table).toContain("pattern: '/stories/new'");
     expect(table).toContain("pattern: '/status/new'");
@@ -46,22 +48,20 @@ describe('les portes story et humeur du démarrage', () => {
 
   /**
    * NI L'UNE NI L'AUTRE N'EST HÉROS. iOS range story et mood en TUILES — ses
-   * trois héros sont chercher des membres, ses contacts, ses affiliations. Le
-   * seul héros de la v2 est « inviter », et son commentaire dit que ce rang est
-   * TEMPORAIRE, tenu faute des trois vrais. Promouvoir story ou humeur
-   * remplirait le rang avec les mauvais candidats et rendrait cet écart
-   * impossible à solder.
+   * trois héros sont chercher des membres, ses contacts, ses affiliations, et le
+   * web porte les siens depuis #21704.
    */
   test('aucune des deux ne prend le rang de héros', () => {
-    const bloc = source.slice(source.indexOf('ACTIONS_DE_DEMARRAGE'), source.indexOf('export default function ConversationsScreen'));
+    const bloc = source.slice(source.indexOf('export const actionsDeDemarrage'));
     const story = bloc.slice(bloc.indexOf("key: 'story'"));
     const humeur = bloc.slice(bloc.indexOf("key: 'humeur'"));
     expect(story.slice(0, story.indexOf('},')).includes('hero: true')).toBe(false);
     expect(humeur.slice(0, humeur.indexOf('},')).includes('hero: true')).toBe(false);
   });
 
-  test('inviter reste, et reste le héros', () => {
+  test('inviter reste, rangé en tuile comme iOS depuis que les vrais héros existent (#21704)', () => {
     expect(source).toContain("key: 'inviter'");
-    expect(source).toContain('hero: true');
+    const inviter = source.slice(source.indexOf("key: 'inviter'"));
+    expect(inviter.slice(0, inviter.indexOf('},')).includes('hero: true')).toBe(false);
   });
 });

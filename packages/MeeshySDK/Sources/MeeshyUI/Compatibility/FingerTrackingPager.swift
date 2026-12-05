@@ -35,6 +35,8 @@ final class PagerDragModel {
     @ObservationIgnored var axisIsHorizontal: Bool?
     @ObservationIgnored var settleToken = 0
     @ObservationIgnored var landingID: String?
+
+    nonisolated deinit {}
 }
 
 @available(iOS 17.0, *)

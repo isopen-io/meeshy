@@ -54,6 +54,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "notification:read", "notification:read-bulk", "now-playing:changed", "now-playing:cleared",
         "participant:rights-updated", "participant:role-updated",
         "phone-call:ended", "phone-call:started", "phone:reachable", "phone:unreachable",
+        "poll:closed", "poll:voted",
         "presence:snapshot", "profile:decor-updated", "profile:updated", "reaction:added", "reaction:removed", "read-status:updated",
         "relation:level-raised", "relation:ritual-completed", "relation:ritual-progress", "relation:ritual-started",
         "sleep:cleared", "sleep:updated",
@@ -182,6 +183,43 @@ final class SocketInboundRouteTableTests: XCTestCase {
         await expectOneValue(from: ConversationEncryptionChannel.shared.changed, where: { $0.conversationId == id && $0.epoch == 3 }) {
             registrar.deliver("conversation:encryption-changed", payload)
         }
+    }
+
+    func test_pollVotedRoute_deliversTheCountsToItsChannel() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+        let id = "poll-\(UUID().uuidString)"
+
+        await expectOneValue(from: PollChannel.shared.voted, where: { $0.pollId == id && $0.totalVoters == 1 && $0.options.first?.voterParticipantIds == nil }) {
+            registrar.deliver("poll:voted", Self.pollPayload(pollId: id, closedAt: nil))
+        }
+    }
+
+    func test_pollClosedRoute_deliversTheFinalCountsToItsChannel() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+        let id = "poll-\(UUID().uuidString)"
+
+        await expectOneValue(from: PollChannel.shared.closed, where: { $0.pollId == id && $0.closedAt != nil }) {
+            registrar.deliver("poll:closed", Self.pollPayload(pollId: id, closedAt: "2026-12-04T09:30:00.000Z"))
+        }
+    }
+
+    func test_pollRoutes_keepVotedAndClosedApart_andDropAnIncompletePayload() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+
+        await expectNoValue(from: PollChannel.shared.voted) {
+            registrar.deliver("poll:voted", ["pollId": "p1", "messageId": "m1"])
+        }
+        await expectNoValue(from: PollChannel.shared.closed) {
+            registrar.deliver("poll:voted", Self.pollPayload(pollId: "p1", closedAt: nil))
+        }
+    }
+
+    private static func pollPayload(pollId: String, closedAt: String?) -> [String: Any] {
+        [
+            "pollId": pollId, "messageId": "m1", "conversationId": "c1", "question": "On valide ?",
+            "multipleChoice": false, "anonymous": true, "closesAt": NSNull(), "closedAt": closedAt.map { $0 as Any } ?? NSNull(), "totalVoters": 1,
+            "options": [["id": "o1", "text": "Oui", "votes": 1], ["id": "o2", "text": "Non", "votes": 0]],
+        ]
     }
 
     func test_userPreferencesUpdated_routesByScope() async {

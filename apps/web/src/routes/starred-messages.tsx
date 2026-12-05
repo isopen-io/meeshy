@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -6,6 +6,10 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { STARRED_GLYPHS } from '@/components/glyphs-starred';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { NoticePill } from '@/components/thread-chrome';
+import { MessageExcerpt } from '@/components/message-excerpt';
+import { StarredMoreMenu } from '@/components/starred-more-menu';
 import { apiDeps } from '@/lib/api/deps';
 import type { StarredPage } from '@/lib/api/starred-messages-cache';
 import { STARRED_LIST_PAGE_SIZE, starredListInfiniteOptions } from '@/lib/api/starred-messages-list';
@@ -13,7 +17,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useOnline } from '@/lib/net/online';
-import { starredRowModel, type StarredExcerpt, type StarredRowModel } from '@/lib/view/starred-row';
+import { starredRowModel, type StarredRowModel } from '@/lib/view/starred-row';
 import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { starMessageAction } from '@/lib/view/use-message-star';
@@ -22,13 +26,14 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useConversationPreferences } from '@/lib/view/use-conversation-preferences';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { Link } from '@/routes/route-table';
+import { PushedScreenHeader } from '@/routes/pushed-screen-header';
 
 /**
  * **LES MESSAGES FAVORIS** (#7286, second lot) — `/me/starred-messages`,
  * miroir de `StarredMessagesView.swift`, lu sur le contrat de #7377.
  *
- * **LA PORTE EST CELLE D'iOS** : Réglages › Outils, en PREMIÈRE rangée — d'où
- * le retour vers `/settings`. Le favori se POSE depuis « Plus… » dans le fil
+ * **LA PORTE EST LA SECTION « CONTENU ENREGISTRÉ » DU PROFIL** : le chevron
+ * revient à l'origine, `/me` en repli. Le favori se POSE depuis « Plus… » dans le fil
  * (#7378) ; cet écran le RELIT.
  *
  * **UNE LIGNE** : l'auteur, la date du message, l'extrait (quatre lignes au
@@ -47,32 +52,12 @@ import { Link } from '@/routes/route-table';
  * rend la ligne À SA PLACE. iOS retire par un menu contextuel (appui long) ;
  * le web montre l'étoile PLEINE en bouton — toucher une étoile pleine la
  * retire, sans geste caché, au clavier comme à la souris.
- *
- * **CE QUI N'EST PAS REPRIS D'iOS, ASSUMÉ** : « Tout retirer » — le contrat
- * n'a pas de retrait en bloc, et le rejouer message par message ferait N
- * appels pour un geste que personne n'a encore demandé sur le web.
  */
 
-const HEADER_HEIGHT = 64;
 const STARRED_ROW_HEIGHT_ESTIMATE = 128;
 
-export function StarredMessagesHeader() {
-  const language = currentInterfaceLanguage();
-  return (
-    <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: HEADER_HEIGHT }}>
-      <Link
-        to="settings"
-        aria-label={translate(language, 'starred.messages.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
-      </Link>
-      <h1 className="min-w-0 flex-1 truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, 'starred.messages.title')}
-      </h1>
-    </header>
-  );
+export function StarredMessagesHeader({ trailing }: { readonly trailing?: ReactNode } = {}) {
+  return <PushedScreenHeader to="profile" title={translate(currentInterfaceLanguage(), 'starred.messages.title')} {...(trailing === undefined ? {} : { trailing })} />;
 }
 
 /**
@@ -135,56 +120,9 @@ export function StarredSkeleton({ count }: { readonly count: number }) {
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className="block animate-pulse rounded-[12px]"
-          style={{ height: 96, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)' }}
-        />
+        <MeeshySkeleton key={i} shape={{ kind: 'card', aspect: 3.6, radius: 12 }} />
       ))}
     </>
-  );
-}
-
-const MEDIA_LABEL = {
-  image: 'starred.messages.media.image',
-  video: 'starred.messages.media.video',
-  audio: 'starred.messages.media.audio',
-  file: 'starred.messages.media.file',
-} as const;
-
-const MEDIA_GLYPH = { image: 'image', video: 'image', audio: 'microphone', file: 'file' } as const;
-
-function Excerpt({ excerpt }: { readonly excerpt: StarredExcerpt }) {
-  const language = currentInterfaceLanguage();
-  if (excerpt.kind === 'text') {
-    return (
-      <span data-starred-excerpt="text" lang={excerpt.language} className="line-clamp-4 whitespace-pre-line break-words text-body">
-        {excerpt.text}
-      </span>
-    );
-  }
-  if (excerpt.kind === 'protected') {
-    return (
-      <span data-starred-excerpt="protected" className="flex items-center gap-1.5 text-body italic" style={{ color: 'var(--color-ios-ink-2)' }}>
-        <Glyph name="lock" size={14} />
-        {translate(language, 'starred.messages.protected')}
-      </span>
-    );
-  }
-  if (excerpt.kind === 'media') {
-    return (
-      <span data-starred-excerpt="media" className="flex items-center gap-1.5 text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
-        <Glyph name={MEDIA_GLYPH[excerpt.media]} size={14} />
-        {translate(language, MEDIA_LABEL[excerpt.media])}
-        {excerpt.extra > 0 ? <span className="font-semibold">{`+${excerpt.extra}`}</span> : null}
-      </span>
-    );
-  }
-  return (
-    <span data-starred-excerpt="empty" className="text-body italic" style={{ color: 'var(--color-ios-ink-2)' }}>
-      {translate(language, 'starred.messages.noText')}
-    </span>
   );
 }
 
@@ -220,14 +158,16 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
         <span aria-hidden="true" data-starred-accent className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: model.accent }} />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate text-caption font-semibold">{author}</span>
+            <span data-starred-author className="min-w-0 flex-1 truncate text-caption font-semibold" style={{ color: model.accent }}>
+              {author}
+            </span>
             <time dateTime={model.sentAt} className="shrink-0 text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
               {model.dateLabel}
             </time>
           </span>
-          <Excerpt excerpt={model.excerpt} />
-          <span className="flex min-w-0 items-center gap-1 text-mini font-medium" style={{ color: 'var(--color-ios-ink-2)' }}>
-            <span aria-hidden="true" style={{ color: model.accent }}>
+          <MessageExcerpt excerpt={model.excerpt} marker="data-starred-excerpt" lines={4} />
+          <span data-starred-conversation-line className="flex min-w-0 items-center gap-1 text-mini font-medium" style={{ color: model.accent, opacity: 0.8 }}>
+            <span aria-hidden="true">
               <GlyphSvg glyph={STARRED_GLYPHS.chatsCircle} size={12} />
             </span>
             <span data-starred-conversation className="truncate">
@@ -253,6 +193,8 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
   );
 }
 
+const NOTHING_CLEARING: ReadonlySet<string> = new Set();
+
 const itemsOf = (data: { readonly pages: readonly StarredPage[] } | undefined) => (data?.pages ?? []).flatMap((page) => page.items);
 
 export default function StarredMessagesScreen() {
@@ -265,7 +207,8 @@ export default function StarredMessagesScreen() {
   const preferencesOf = useConversationPreferences();
 
   const corpus = useInfiniteQuery(starredListInfiniteOptions(apiDeps));
-  const items = itemsOf(corpus.data);
+  const [clearing, setClearing] = useState<ReadonlySet<string>>(NOTHING_CLEARING);
+  const items = itemsOf(corpus.data).filter((item) => !clearing.has(item.message.id));
   /** CACHE D'ABORD : le squelette n'existe que pour un cache VIDE ; un corpus servi, même périmé, se peint sur-le-champ. */
   const loading = corpus.data === undefined && !corpus.isError;
   const paginationState = paginationStateOf(corpus);
@@ -284,6 +227,16 @@ export default function StarredMessagesScreen() {
     [announce],
   );
 
+  const onRemoveAll = useCallback(() => {
+    setClearing(new Set(models.map((model) => model.messageId)));
+    const removals = models.map((model) => starMessageAction({ id: model.messageId, conversationId: model.conversationId }, false));
+    void Promise.all(removals).then((results) => {
+      setClearing(NOTHING_CLEARING);
+      const refused = results.find((result) => !result.ok);
+      if (refused !== undefined) announce(translate(currentInterfaceLanguage(), refused.message));
+    });
+  }, [models, announce]);
+
   const { observe: observeTail } = useLoadMoreSentinel({
     root: frame,
     rootMargin: loadMoreRootMargin(STARRED_ROW_HEIGHT_ESTIMATE),
@@ -292,11 +245,12 @@ export default function StarredMessagesScreen() {
   });
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
-      <StarredMessagesHeader />
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
+      <StarredMessagesHeader {...(items.length === 0 ? {} : { trailing: <StarredMoreMenu language={language} onRemoveAll={onRemoveAll} /> })} />
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
+      <NoticePill text={announcement} bottom="calc(env(safe-area-inset-bottom) + 16px)" />
       <ul
         ref={frame}
         id="contenu"

@@ -7,6 +7,7 @@ import {
 import { memo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { Sheet } from '@/components/sheet';
 import { appQueryClient } from '@/lib/api/query-client';
 import { flattenFriendRequests, friendRequestsQueryKey, type FriendRequestsData, type PersonSummary } from '@/lib/api/friend-requests';
@@ -18,8 +19,9 @@ import { pointReplacementOps, type SharedLocationPointReplacement } from '@/lib/
 import type { SharedLocationShareProblem, SharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
+import { layerMotion } from '@/lib/view/dialog-exit';
 
-import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
+import { BRAND, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **PARTAGER MA POSITION DEPUIS LA FICHE D'UN AMI** (#18345, iso
@@ -36,7 +38,7 @@ import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
  */
 
 const PRECISIONS_SHOWN: readonly SharedLocationPrecision[] = ['city', 'neighborhood', 'exact'];
-const SURFACE = `color-mix(in srgb, ${BRAND} 8%, transparent)`;
+const SURFACE = BRAND_SOFT;
 const DANGER = 'var(--color-error)';
 
 const PRECISION_KEY = {
@@ -88,7 +90,7 @@ export const ProfileShareLocationRowView = memo(function ProfileShareLocationRow
         aria-busy={busy}
         aria-label={translateCircles(language, 'shareLocation.action.a11y', { name })}
         onClick={onShare}
-        className={`flex w-full items-center justify-center gap-2 rounded-card px-3.5 text-body font-semibold ${FOCUS}`}
+        className={`btn-press flex w-full items-center justify-center gap-2 rounded-card px-3.5 text-body font-semibold ${FOCUS}`}
         style={{ minHeight: 48, color: BRAND, backgroundColor: SURFACE, outlineColor: BRAND, opacity: busy ? 0.6 : 1 }}
       >
         <span aria-hidden="true">📍</span>
@@ -98,7 +100,7 @@ export const ProfileShareLocationRowView = memo(function ProfileShareLocationRow
   }
   const precision = translateCircles(language, PRECISION_KEY[entry.precision]).toLocaleLowerCase(language);
   return (
-    <div data-share-location-active="" className="flex items-center gap-3 rounded-card px-3.5 py-3" style={{ backgroundColor: SURFACE }}>
+    <div data-share-location-active="" className="flex items-center gap-3 rounded-card px-3.5 py-3" {...layerMotion(false, { backgroundColor: SURFACE })}>
       <span role="status" className="min-w-0 flex-1 text-body font-semibold" style={{ color: INK }}>
         <span aria-hidden="true">📍 </span>
         {translateCircles(language, 'shareLocation.active', { name, precision, time: timeOf(language, entry.until) })}
@@ -110,7 +112,7 @@ export const ProfileShareLocationRowView = memo(function ProfileShareLocationRow
         aria-busy={busy}
         aria-label={translateCircles(language, 'shareLocation.stop.a11y', { name })}
         onClick={onStop}
-        className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
+        className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
         style={{ minHeight: 44, color: DANGER, border: `1.5px solid color-mix(in srgb, ${DANGER} 45%, transparent)`, outlineColor: DANGER }}
       >
         {translateCircles(language, 'shareLocation.stop')}
@@ -180,7 +182,7 @@ export function ShareLocationChoiceSheet({
           type="button"
           data-share-location-confirm=""
           onClick={() => onShare({ precision, durationMinutes })}
-          className={`grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
+          className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
           style={{ minHeight: 48, color: 'var(--color-on-state)', backgroundColor: 'var(--ios-indigo-600)', outlineColor: BRAND }}
         >
           {translateCircles(language, 'shareLocation.confirm')}
@@ -212,24 +214,20 @@ export function ReplaceChosenPointSheet({
         <p className="text-body" style={{ color: INK }}>
           {message}
         </p>
-        <button
-          type="button"
-          data-share-location-keep-point=""
-          onClick={onKeep}
-          className={`grid place-items-center rounded-chip px-4 text-body active:scale-[0.98] font-bold ${FOCUS}`}
-          style={{ minHeight: 48, color: 'var(--color-on-state)', backgroundColor: 'var(--ios-indigo-600)', outlineColor: BRAND }}
-        >
-          {translateCircles(language, 'shareLocation.replacePoint.keep')}
-        </button>
-        <button
-          type="button"
-          data-share-location-show-real=""
-          onClick={onConfirm}
-          className={`grid place-items-center rounded-chip px-4 text-body active:scale-[0.98] font-semibold ${FOCUS}`}
-          style={{ minHeight: 48, color: BRAND, backgroundColor: SURFACE, outlineColor: BRAND }}
-        >
-          {translateCircles(language, 'shareLocation.replacePoint.confirm')}
-        </button>
+        <MeeshyButton
+          title={translateCircles(language, 'shareLocation.replacePoint.keep')}
+          kind="primary"
+          width="fill"
+          onPress={onKeep}
+          data={{ 'data-share-location-keep-point': '' }}
+        />
+        <MeeshyButton
+          title={translateCircles(language, 'shareLocation.replacePoint.confirm')}
+          kind="tinted"
+          width="fill"
+          onPress={onConfirm}
+          data={{ 'data-share-location-show-real': '' }}
+        />
       </div>
     </Sheet>
   );

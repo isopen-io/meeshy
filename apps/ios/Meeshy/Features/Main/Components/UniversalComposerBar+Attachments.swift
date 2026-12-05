@@ -28,52 +28,18 @@ extension UniversalComposerBar {
     }
 
     func attachmentChip(_ attachment: ComposerAttachment) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: attachment.type.glyph)
-                .font(.caption)
-                .foregroundStyle(Color(hex: attachment.thumbnailColor))
-
-            Text(attachment.name)
-                .font(.caption.weight(.medium))
-                .lineLimit(1)
-                .frame(maxWidth: 120)
-
-            if let size = attachment.size {
-                Text(MediaFormat.bytes(Int64(size)))
-                    .font(.caption2)
-                    .opacity(0.6)
-            }
-
-            Button {
-                HapticFeedback.light()
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-                    attachments.removeAll { $0.id == attachment.id }
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(mutedColor)
-                    .frame(width: 18, height: 18)
-                    .background(
-                        Circle().fill(style == .dark ? Color.white.opacity(0.15) : theme.textMuted.opacity(0.15))
-                    )
-            }
-            .accessibilityLabel(String(localized: "composer.a11y.removeAttachment", defaultValue: "Retirer la pièce jointe", bundle: .main))
+        ComposerAttachmentChip(attachment: attachment, isDarkStyle: style == .dark) {
+            removeAttachment(id: attachment.id)
         }
-        .padding(.horizontal, MeeshySpacing.smPlus)
-        .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(
-            Capsule()
-                .fill(style == .dark ? Color.white.opacity(0.12) : theme.inputBackground)
-                .overlay(
-                    Capsule()
-                        .stroke(
-                            style == .dark ? Color.white.opacity(0.15) : theme.textMuted.opacity(0.2),
-                            lineWidth: 0.5
-                        )
-                )
-        )
-        .foregroundColor(style == .dark ? .white : theme.textPrimary)
+    }
+
+    /// Une pièce de la barre se retire chez elle ; celle d'un hôte se rend à l'hôte (#21921).
+    func removeAttachment(id: String) {
+        guard attachments.contains(where: { $0.id == id }) else {
+            onRemoveExternalAttachment?(id)
+            return
+        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { attachments.removeAll { $0.id == id } }
     }
 
     // MARK: - Attachment Carousel Panel
@@ -228,7 +194,7 @@ extension UniversalComposerBar {
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
         // deux présentations sur un seul étirement.
         guard !isExpandingToLibrary else { return }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             isExpandingToLibrary = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + ComposerLibraryHandoff.expandDelay) {
@@ -238,59 +204,45 @@ extension UniversalComposerBar {
         }
     }
 
-    /// The attachment types offered by the carousel. Each tile is included only
-    /// when the host actually wired its callback (or, for voice, when the mode
-    /// allows it) — so a context like comments that only wires photo/file/voice
-    /// never shows a dead camera or emoji tile. Camera and sticker are not
-    /// listed: the glass doors of the toolbar already serve them (#9173).
+    /// WHICH tiles, in WHAT order, is `ComposerAttachmentLadder` (pure, tested) :
+    /// this view only wires the action, and an unwired door shows no tile.
     private var carouselTiles: [CarouselTile] {
-        var tiles: [CarouselTile] = []
-        // The dedicated "Photos" tile is only listed when there is NO recent-media
-        // strip below (the strip already exposes photo/video picking + a tile to
-        // open the full library). Hosts without the strip keep this tile so photo
-        // access never disappears.
-        if onPhotoLibrary != nil && onRecentMediaSelected == nil {
-            tiles.append(CarouselTile(
-                id: "photo", icon: "photo.fill", color: MeeshyColors.tileAmethystHex,
-                label: String(localized: "composer.attach.photo", defaultValue: "Photos", bundle: .main)
-            ) { fire { onPhotoLibrary?() } })
+        let offer = ComposerAttachmentOffer(
+            photoLibrary: onPhotoLibrary != nil,
+            recentMediaStrip: onRecentMediaSelected != nil,
+            camera: resolvedOnCamera != nil,
+            file: onFilePicker != nil,
+            contact: onContactPicker != nil,
+            poll: onPollRequest != nil,
+            location: showLocation && onLocationRequest != nil,
+            voice: resolvedShowVoice,
+            emoji: showEmoji && onRequestTextEmoji != nil,
+            sticker: resolvedOnStickerPicker != nil
+        )
+        return ComposerAttachmentLadder.tiles(offer).map { kind in
+            CarouselTile(id: kind.rawValue, icon: kind.symbol, color: kind.colorHex,
+                         label: kind.label, action: carouselAction(for: kind))
         }
-        if onFilePicker != nil {
-            tiles.append(CarouselTile(
-                id: "file", icon: "doc.fill", color: MeeshyColors.tileSkyHex,
-                label: String(localized: "composer.attach.file", defaultValue: "Fichier", bundle: .main)
-            ) { fire { onFilePicker?() } })
-        }
-        if onContactPicker != nil {
-            tiles.append(CarouselTile(
-                id: "contact", icon: "person.crop.circle.fill", color: "5B8DEF",
-                label: String(localized: "composer.attach.contact", defaultValue: "Contact", bundle: .main)
-            ) { fire { onContactPicker?() } })
-        }
-        if showLocation && onLocationRequest != nil {
-            tiles.append(CarouselTile(
-                id: "location", icon: "location.fill", color: MeeshyColors.tileEmeraldHex,
-                label: String(localized: "composer.attach.location", defaultValue: "Position", bundle: .main)
-            ) { fire { onLocationRequest?() } })
-        }
-        if resolvedShowVoice {
-            tiles.append(CarouselTile(
-                id: "voice", icon: "mic.fill", color: "E74C3C",
-                label: String(localized: "composer.attach.voice", defaultValue: "Vocal", bundle: .main)
-            ) {
-                // Voice records inline (the recording bar takes over the row),
-                // so the carousel must step aside immediately.
+    }
+
+    private func carouselAction(for kind: ComposerAttachmentTileKind) -> () -> Void {
+        switch kind {
+        case .photo: return { fire { onPhotoLibrary?() } }
+        case .camera: return { fire { resolvedOnCamera?() } }
+        case .file: return { fire { onFilePicker?() } }
+        case .contact: return { fire { onContactPicker?() } }
+        case .poll: return { fire { onPollRequest?() } }
+        case .location: return { fire { onLocationRequest?() } }
+        case .voice:
+            // Voice records inline (the recording bar takes over the row),
+            // so the carousel must step aside immediately.
+            return {
                 closeAttachMenu()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { startRecording() }
-            })
+            }
+        case .emoji: return { fire { onRequestTextEmoji?() } }
+        case .sticker: return { fire { resolvedOnStickerPicker?() } }
         }
-        if showEmoji && onRequestTextEmoji != nil {
-            tiles.append(CarouselTile(
-                id: "emoji", icon: "face.smiling.fill", color: "FF9F43",
-                label: String(localized: "composer.attach.emoji", defaultValue: "Emoji", bundle: .main)
-            ) { fire { onRequestTextEmoji?() } })
-        }
-        return tiles
     }
 
     /// Closes the carousel then runs `action` on the next runloop tick so the
@@ -374,7 +326,7 @@ extension UniversalComposerBar {
                 .rotationEffect(.degrees(showAttachOptions ? 0 : attachRotation))
                 .frame(width: 44, height: 44)
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: showAttachOptions)
+                .meeshyMotion(.rise, value: showAttachOptions)
         }
         .accessibilityLabel(showAttachOptions
             ? String(localized: "composer.a11y.showKeyboard", defaultValue: "Afficher le clavier", bundle: .main)
@@ -393,7 +345,7 @@ extension UniversalComposerBar {
             // panel) so the carousel never stacks on top of it.
             onShowAttachments?()
         }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = show
         }
     }
@@ -401,7 +353,7 @@ extension UniversalComposerBar {
     // MARK: - Close Attach Menu
 
     func closeAttachMenu() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = false
         }
     }

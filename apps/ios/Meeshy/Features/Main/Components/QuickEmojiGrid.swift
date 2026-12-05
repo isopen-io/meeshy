@@ -121,12 +121,11 @@ nonisolated enum ComposerSlotMotion {
     static let startScale: CGFloat = 0.6
     static let response: Double = 0.3
     static let damping: Double = 0.86
-    static let sendBounceScale: CGFloat = 1.08
 }
 
 /// **La rangée qui ARRIVE ignore les appuis pendant une demi-seconde** (#7985).
 ///
-/// Elle revient à l'emplacement même du bouton d'envoi, 0,2 s après son appui :
+/// Elle revient à l'emplacement même du bouton d'envoi, dès son appui (#21691) :
 /// le second appui d'un double appui sur « Envoyer » tombait sur l'emoji revenu
 /// sous le doigt et l'envoyait. Même fenêtre que le web (`composer.tsx`). Ce
 /// n'est pas un dédoublonnage : des appuis en série sur une rangée déjà là

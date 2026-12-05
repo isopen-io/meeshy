@@ -266,6 +266,27 @@ public nonisolated enum MeeshyTapTarget {
     public static func overlaps(visualA: CGFloat, visualB: CGFloat, gap: CGFloat) -> Bool {
         gap < inset(forVisualSide: visualA) + inset(forVisualSide: visualB)
     }
+
+    /// La marge invisible qui porte un côté dessiné vers 44 pt, bornée par la
+    /// place libre (`room`, en général la moitié de l'écart au voisin) : la zone
+    /// de toucher s'étend sans jamais mordre sur un autre contrôle (#21692).
+    public static func margin(forVisualSide side: CGFloat, room: CGFloat = .infinity) -> CGFloat {
+        min(inset(forVisualSide: side), max(0, room))
+    }
+}
+
+public extension View {
+    /// Étend la zone de toucher de `horizontal` et `vertical` de chaque côté,
+    /// sans déplacer un point : le retrait est annulé par un retrait négatif de
+    /// même valeur (leçon 428). Les marges se calculent par
+    /// `MeeshyTapTarget.margin(forVisualSide:room:)`.
+    func meeshyTouchMargin(horizontal: CGFloat = 0, vertical: CGFloat = 0) -> some View {
+        padding(.horizontal, horizontal)
+            .padding(.vertical, vertical)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -horizontal)
+            .padding(.vertical, -vertical)
+    }
 }
 
 // MARK: - Dynamic Type typography

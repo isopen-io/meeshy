@@ -145,6 +145,15 @@ final class RootMenuLadderEntryTests: XCTestCase {
 
     // MARK: - Présentation
 
+    /// #21692 — `link.badge.plus` est réservé à la CRÉATION d'un lien de partage (menu du « + », menu
+    /// d'avatar) : la gestion porte « link », le lien raccourci de la queue de liste un glyphe à lui.
+    func test_linkGlyphs_saySeparateActions() {
+        XCTAssertEqual(RootMenuLadderEntry.links.icon, "link")
+        let shortcut = ConversationListQuickActions.Action.shortcutLink.icon
+        XCTAssertNotEqual(shortcut, "link.badge.plus")
+        XCTAssertNotEqual(shortcut, RootMenuLadderEntry.links.icon)
+    }
+
     func test_icons_areAllDistinct() {
         let icons = RootMenuLadderEntry.allCases.map(\.icon)
         XCTAssertEqual(Set(icons).count, icons.count)

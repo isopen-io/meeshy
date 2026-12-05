@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">Passeur</string>
     <string name="game_rank_polyglotte">Polyglotte</string>
     <string name="game_rank_voix">Voix</string>
+    <string name="game_referral_flame_days">%1$s j</string>
+    <string name="game_referral_flame_toggle">Ma Flamme sur la carte</string>
     <string name="game_referral_link_toggle">Mon lien d\'invitation sur la carte</string>
     <string name="game_referral_share_text">Rejoins-moi sur Meeshy : %1$s</string>
     <string name="game_referral_title">Rejoins-moi sur Meeshy</string>
@@ -1042,6 +1044,12 @@
     <string name="game_rules_concept_treasury_name">L’Héritage</string>
     <string name="game_rules_page_title">Comment ça marche</string>
     <string name="game_rules_section_steps">Les sept étapes</string>
+    <string name="game_rules_toc_atlas">En images</string>
+    <string name="game_rules_toc_badges">Médailles</string>
+    <string name="game_rules_toc_concepts">Concepts</string>
+    <string name="game_rules_toc_etapes">Sept cartes</string>
+    <string name="game_rules_toc_label">Sommaire</string>
+    <string name="game_rules_toc_regles">Règles</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d étincelle de ta lumière</item>
         <item quantity="many">%1$d étincelles de ta lumière</item>

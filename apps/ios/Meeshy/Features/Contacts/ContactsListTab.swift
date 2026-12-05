@@ -5,9 +5,9 @@ import MeeshyUI
 
 // MARK: - L'écran « Mes amis »
 
-/// « Mes amis » (V2 de la planche `docs/product/vues-complexes-vue-finale.md`), ouvert par la tuile
-/// Amis de la vue Amis et par `Route.contacts(.contacts)` (#21587). Les filleuls passent par le menu
-/// « Plus d'options ».
+/// « Mes amis » (V2 de la planche `docs/product/vues-complexes-vue-finale.md`), servi par
+/// `Route.contacts(.contacts)` pour les liens existants (#21587) — la vue Amis porte désormais ses amis
+/// dans sa section « Amis ». Les filleuls passent par le menu « Plus d'options ».
 struct MyFriendsScreen: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.routerCommands) private var router
@@ -87,7 +87,8 @@ private struct MyAffiliatesSheet: View {
 /// - Une section vide ne se dessine pas, et n'a pas de puce.
 /// - À partir de deux caractères, la recherche porte sur toute la vue : le rail sort, chaque section ne
 ///   garde que ce qui répond. Effacer la recherche rend la puce qui était active.
-/// - Le carnet se synchronise depuis la tuile Carnet de la vue Amis ; ici, il se lit.
+/// - Le carnet se synchronise depuis le bouton Carnet de la vue Amis ; ici, il se lit.
+/// - Chaque ami porte ses deux gestes (`FriendReachButtons`) : écrire, et la caméra.
 struct ContactsListTab: View {
     @ObservedObject var viewModel: ContactsListViewModel
     /// Le carnet synchronisé : ses contacts sur Meeshy et ceux à inviter.
@@ -215,14 +216,15 @@ struct ContactsListTab: View {
 
     private func friendRows(_ friends: [FriendRequestUser]) -> some View {
         ForEach(friends, id: \.id) { friend in
-            LivePresence { ContactRow(
+            LivePresence { FriendRow(
                 user: friend,
                 moodEmoji: statusViewModel.statusForUser(userId: friend.id)?.moodEmoji,
                 presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
                 isDark: colorScheme == .dark,
                 onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
                 onRename: { beginRename(friend) },
-                onMoodTap: statusViewModel.moodTapHandler(for: friend.id)
+                onMoodTap: statusViewModel.moodTapHandler(for: friend.id),
+                onReach: { reach(friend, opening: $0) }
             )
             .equatable() }
             .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
@@ -259,8 +261,23 @@ struct ContactsListTab: View {
         }
     }
 
+    /// Écrire à un ami, ou lui envoyer une photo : la conversation directe s'ouvre (ou se crée), puis la
+    /// porte demandée de son composeur.
+    private func reach(_ friend: FriendRequestUser, opening door: ConversationComposerDoor?) {
+        Task {
+            guard let conversation = await phonebookViewModel.startConversation(withUserId: friend.id) else { return }
+            HapticFeedback.success()
+            router.navigateToConversation(conversation, opening: door)
+        }
+    }
+
     private func invite(_ contact: DirectoryContact) {
-        invitationTarget = PhonebookInvitation.prepare(for: contact)
+        // Les mêmes gardes et le même texte que le carnet : le SMS porte le lien de parrainage.
+        guard let draft = PhonebookInvitation.prepare(for: contact) else { return }
+        Task {
+            let message = await phonebookViewModel.invitationMessage(for: contact)
+            invitationTarget = PhonebookInvitation(phoneNumber: draft.phoneNumber, message: message)
+        }
     }
 
     // MARK: - Empty State
@@ -276,28 +293,44 @@ struct ContactsListTab: View {
     }
 }
 
-// MARK: - Contact Row
+// MARK: - La ligne d'un ami
 
-/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) —
-/// une ligne ne se réévalue que si la personne, son humeur, sa présence ou le
-/// thème change, plus à chaque publication de `StatusViewModel`.
-private struct ContactRow: View, Equatable {
+/// La ligne d'un ami — dans « Mes amis » et dans la section Amis de la vue Amis. Toucher l'identité ouvre
+/// le profil ; à droite, les deux gestes de `FriendReachButtons`. « Renommer » (menu contextuel) n'est
+/// offert que si l'hôte le sait faire.
+///
+/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) — une ligne ne se réévalue
+/// que si la personne, son humeur, sa présence ou le thème change, plus à chaque publication de
+/// `StatusViewModel`.
+struct FriendRow: View, Equatable {
     let user: FriendRequestUser
     let moodEmoji: String?
     let presence: PresenceState
     let isDark: Bool
     let onOpen: () -> Void
-    let onRename: () -> Void
+    var onRename: (() -> Void)?
     let onMoodTap: ((CGPoint) -> Void)?
+    /// Écrire (`nil`), ou ouvrir la caméra ou le plateau des pièces jointes de la conversation.
+    let onReach: (ConversationComposerDoor?) -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
 
-    static func == (lhs: ContactRow, rhs: ContactRow) -> Bool {
+    static func == (lhs: FriendRow, rhs: FriendRow) -> Bool {
         lhs.user == rhs.user && lhs.moodEmoji == rhs.moodEmoji
             && lhs.presence == rhs.presence && lhs.isDark == rhs.isDark
     }
 
     var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            identity
+            FriendReachButtons(userId: user.id, name: user.shownName, onReach: onReach)
+        }
+        .padding(.horizontal, MeeshySpacing.xl)
+        .padding(.vertical, MeeshySpacing.md)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var identity: some View {
         let name = user.shownName
         let color = DynamicColorGenerator.colorForName(name)
         return Button(action: onOpen) {
@@ -335,21 +368,12 @@ private struct ContactRow: View, Equatable {
                     }
                 }
 
-                Spacer()
-
-                Image(systemName: "chevron.forward")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(theme.textMuted.opacity(MeeshyOpacity.strong))
+                Spacer(minLength: MeeshySpacing.xs)
             }
-            .padding(.horizontal, MeeshySpacing.xl)
-            .padding(.vertical, MeeshySpacing.md)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button(action: onRename) {
-                Label(String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main), systemImage: "pencil")
-            }
-        }
+        .modifier(FriendRenameMenu(onRename: onRename))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(contactRowAccessibilityLabel(user, presence: presence))
     }
@@ -364,6 +388,74 @@ private struct ContactRow: View, Equatable {
             parts.append(String(localized: "contacts.list.offline.lower", defaultValue: "hors ligne", bundle: .main))
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// « Renommer », au menu contextuel de la ligne, quand l'hôte le sait faire.
+private struct FriendRenameMenu: ViewModifier {
+    let onRename: (() -> Void)?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onRename {
+            content.contextMenu {
+                Button(action: onRename) {
+                    Label(String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main), systemImage: "pencil")
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Écrire à un ami, lui envoyer une photo
+
+/// Les deux gestes d'une ligne d'ami, sans texte visible. Chacun ouvre (ou crée) la conversation directe :
+/// - le message, pour écrire ;
+/// - la caméra : un toucher la lance pour prendre et envoyer une photo, un appui long ouvre le plateau des
+///   pièces jointes du composeur. VoiceOver offre l'appui long comme action « Joindre un fichier ».
+struct FriendReachButtons: View {
+    private static let attachPress: Double = 0.4
+
+    let userId: String
+    let name: String
+    let onReach: (ConversationComposerDoor?) -> Void
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Button { onReach(nil) } label: { glyph("bubble.left.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "friends.row.write.a11y", defaultValue: "Écrire à \(name)", bundle: .main))
+                .accessibilityIdentifier("friends.row.write.\(userId)")
+            camera
+        }
+    }
+
+    private var camera: some View {
+        glyph("camera.fill")
+            .onTapGesture { onReach(.camera) }
+            .onLongPressGesture(minimumDuration: Self.attachPress) {
+                HapticFeedback.light()
+                onReach(.attachments)
+            }
+            .accessibilityElement()
+            .accessibilityLabel(Text(String(localized: "friends.row.photo.a11y", defaultValue: "Envoyer une photo à \(name)", bundle: .main)))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onReach(.camera) }
+            .accessibilityAction(named: Text(String(localized: "friends.row.attach.a11y", defaultValue: "Joindre un fichier", bundle: .main))) {
+                onReach(.attachments)
+            }
+            .accessibilityIdentifier("friends.row.camera.\(userId)")
+    }
+
+    private func glyph(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(MeeshyColors.indigo500)
+            .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
+            .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
+            .meeshyTapTarget()
     }
 }
 

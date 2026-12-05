@@ -1,52 +1,51 @@
 package me.meeshy.ui.component.audio
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.media.AudioAvailability
 import me.meeshy.sdk.model.waveform.AudioByteLabels
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.accessibility.decorative
-import me.meeshy.ui.accessibility.meeshyTapTarget
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.boundedScale
 
-private const val ACCENT_TAIL_ALPHA = 0.7f
-private const val SHADOW_ALPHA = 0.3f
-
 /**
- * Bouton rond du lecteur vocal (40 dp, 34 en compact) : dégradé accent -> accent 70 %, ombre 6 dp,
- * pause/play (le triangle décalé de 1 dp), spinner pendant le chargement, flèche si le fichier est
- * à télécharger, anneau de 50 % pendant le téléchargement. L'accent vient de la conversation.
+ * Bouton rond du lecteur vocal (40 dp, 36 en compact) : verre du kit teinté par l'accent de la conversation, pause/play
+ * échangés par le rebond Meeshy, spinner pendant le chargement, flèche si le fichier est à télécharger. L'avancement
+ * l'entoure en anneau ([AudioProgressRing]) : il part de midi, et son pourcentage, écrit en petit SOUS l'anneau (iOS
+ * `AudioPlayerPlayControl`, #21749), ouvre le plein écran quand [onFullscreen] est fourni. Prêt ou à télécharger, l'anneau
+ * dit la lecture ; pendant un téléchargement, seul l'arc de téléchargement occupe le bouton.
  */
 @Composable
 public fun AudioPlayerButton(
@@ -60,64 +59,97 @@ public fun AudioPlayerButton(
     onPlayPause: () -> Unit,
     onDownload: () -> Unit,
     modifier: Modifier = Modifier,
+    progressFraction: Double = 0.0,
+    isLive: Boolean = false,
+    onFullscreen: (() -> Unit)? = null,
 ) {
-    val haptics = rememberMeeshyHaptics()
-    val size = if (isCompact) 34.dp else 40.dp
-    val iconSize = if (isCompact) 13.dp else 15.dp
-    val label = stringResource(R.string.media_audio_play)
+    val size = if (isCompact) MeeshyGlassButtonSize.S36 else MeeshyGlassButtonSize.S40
+    val reduceMotion = LocalReduceMotion.current
+    val label = stringResource(if (isPlaying) R.string.media_pauseAudio else R.string.media_audio_play)
+    val glyph = AudioButtonGlyph.of(availability, isPlaying, isLoading)
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .semantics {
-                    contentDescription = label
-                    role = Role.Button
-                }
-                .clickable(enabled = availability !is AudioAvailability.Downloading) {
-                    haptics.light()
-                    if (availability is AudioAvailability.NeedsDownload) onDownload() else onPlayPause()
-                }
-                .meeshyTapTarget()
-                .size(size)
-                .shadow(6.dp, CircleShape, ambientColor = accent.copy(SHADOW_ALPHA), spotColor = accent.copy(SHADOW_ALPHA))
-                .background(Brush.linearGradient(listOf(accent, accent.copy(ACCENT_TAIL_ALPHA))), CircleShape),
-            contentAlignment = Alignment.Center,
+        AudioProgressRingFrame(
+            fraction = { progressFraction },
+            discDiameter = size.diameterDp.dp,
+            accent = accent,
+            ink = if (isDark) Color.White else Color.Black,
+            isLive = isLive,
+            showsProgress = AudioProgressRing.showsPlaybackRing(availability),
+            onFullscreen = onFullscreen,
+            percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.PLAYER),
+            labelFraction = { AudioProgressRing.shownFraction(availability, isLive, progressFraction) },
         ) {
-            ButtonGlyph(availability, isPlaying, isLoading, size, iconSize)
+            MeeshyGlassButton(
+                label = label,
+                onClick = { if (availability is AudioAvailability.NeedsDownload) onDownload() else onPlayPause() },
+                size = size,
+                tint = accent,
+                glyphTint = Color.White,
+                enabled = availability !is AudioAvailability.Downloading,
+            ) { glyphSize ->
+                AnimatedContent(
+                    targetState = glyph,
+                    transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
+                    contentAlignment = Alignment.Center,
+                    label = "audioPlayerButtonGlyph",
+                ) { shown ->
+                    ButtonGlyph(shown, availability, size.diameterDp.dp, glyphSize)
+                }
+            }
         }
         AudioAvailabilityCaption(availability, fileSizeBytes, isDark)
     }
 }
 
+/**
+ * La géométrie du bouton cerclé dans la rangée du lecteur : le centre du disque, mesuré depuis le haut de la commande.
+ * Le pourcentage écrit dessous allonge la rangée vers le bas seulement ; le disque reste centré sur l'onde (iOS
+ * `AudioPlayerPlayControl.alignmentGuide`).
+ */
+internal object AudioPlayerButtonGeometry {
+    fun discCenterDp(isCompact: Boolean): Float {
+        val size = if (isCompact) MeeshyGlassButtonSize.S36 else MeeshyGlassButtonSize.S40
+        return AudioProgressRing.diameterDp(size.diameterDp) / 2f
+    }
+}
+
+private enum class AudioButtonGlyph {
+    Play,
+    Pause,
+    Loading,
+    Download,
+    Downloading,
+    ;
+
+    companion object {
+        fun of(availability: AudioAvailability, isPlaying: Boolean, isLoading: Boolean): AudioButtonGlyph = when (availability) {
+            AudioAvailability.Ready -> if (isLoading) Loading else if (isPlaying) Pause else Play
+            AudioAvailability.NeedsDownload -> Download
+            is AudioAvailability.Downloading -> Downloading
+        }
+    }
+}
+
 @Composable
-private fun ButtonGlyph(
-    availability: AudioAvailability,
-    isPlaying: Boolean,
-    isLoading: Boolean,
-    size: androidx.compose.ui.unit.Dp,
-    iconSize: androidx.compose.ui.unit.Dp,
-) {
-    when (availability) {
-        AudioAvailability.Ready ->
-            if (isLoading) Spinner()
-            else Icon(
-                imageVector = if (isPlaying) MeeshyIcons.Pause else MeeshyIcons.Play,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(iconSize).offset(x = if (isPlaying) 0.dp else 1.dp).decorative(),
-            )
-        AudioAvailability.NeedsDownload ->
-            Icon(MeeshyIcons.Download, null, tint = Color.White, modifier = Modifier.size(iconSize).decorative())
-        is AudioAvailability.Downloading ->
-            if (availability.progress > 0) {
+private fun ButtonGlyph(glyph: AudioButtonGlyph, availability: AudioAvailability, size: Dp, iconSize: Dp) {
+    when (glyph) {
+        AudioButtonGlyph.Loading -> Spinner()
+        AudioButtonGlyph.Play ->
+            Icon(MeeshyIcons.Play, null, modifier = Modifier.size(iconSize).offset(x = 1.dp).decorative())
+        AudioButtonGlyph.Pause -> Icon(MeeshyIcons.Pause, null, modifier = Modifier.size(iconSize).decorative())
+        AudioButtonGlyph.Download -> Icon(MeeshyIcons.Download, null, modifier = Modifier.size(iconSize).decorative())
+        AudioButtonGlyph.Downloading -> {
+            val progress = (availability as? AudioAvailability.Downloading)?.progress ?: 0.0
+            if (progress > 0) {
                 Canvas(Modifier.size(size * 0.5f).decorative()) {
                     drawArc(
                         color = Color.White,
-                        startAngle = -90f,
-                        sweepAngle = (availability.progress.coerceIn(0.0, 1.0) * 360).toFloat(),
+                        startAngle = AudioProgressRing.START_DEGREES,
+                        sweepAngle = AudioProgressRing.sweepDegrees(progress),
                         useCenter = false,
                         topLeft = Offset.Zero,
                         size = Size(this.size.width, this.size.height),
@@ -125,6 +157,7 @@ private fun ButtonGlyph(
                     )
                 }
             } else Spinner()
+        }
     }
 }
 

@@ -23,6 +23,7 @@ const ar = {
   'rowMenu.peek.failed': 'تعذّر تحميل الرسائل',
   'rowMenu.peek.expand': 'كل الإجراءات',
   'rowMenu.back': 'رجوع',
+  'rowMenu.moreOptions': 'خيارات إضافية',
   'rowMenu.block.title': 'حظر هذا المستخدم؟',
   'rowMenu.block.message': 'لن يتمكّن هذا الشخص من إرسال رسائل إليك. تنتقل المحادثة إلى أرشيفك.',
   'rowMenu.rename.title': 'إعادة تسمية المحادثة',

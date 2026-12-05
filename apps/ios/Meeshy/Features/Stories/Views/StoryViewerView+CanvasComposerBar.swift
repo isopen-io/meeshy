@@ -79,6 +79,9 @@ struct StoryComposerBarView: View {
     /// le cache, puis `/mentions/suggestions` sur la story (un post) dès la
     /// deuxième lettre. Le texte est tenu ici pour que le choix puisse
     /// remplacer le `@fragment` en cours dans la barre.
+    /// La réponse PRIVÉE à la story (#21950) : prêtée par le lecteur, elle prime sur la réponse à un commentaire.
+    @Environment(\.storyPrivateReply) private var privateReplyLink
+
     @StateObject private var mentionController = MentionComposerController(context: .composerDraft)
     @State private var commentText = ""
 
@@ -118,6 +121,17 @@ struct StoryComposerBarView: View {
             }
             composerBar
         }
+        .adaptiveOnChange(of: privateReplyLink.reply.wrappedValue) { _, reply in raiseForPrivateReply(reply) }
+        .adaptiveOnChange(of: storyId) { _, _ in privateReplyLink.reply.wrappedValue = nil }
+    }
+
+    /// « Répondre » du rail : la barre remonte sur la story citée, et la réponse à un commentaire cède.
+    private func raiseForPrivateReply(_ reply: StoryPrivateReply?) {
+        guard reply != nil else { return }
+        replyingToStoryComment = nil
+        isComposerEngaged = true
+        composerFocusTrigger = false
+        Task { @MainActor in composerFocusTrigger = true }
     }
 
     private var cancelReplyButton: some View {
@@ -136,6 +150,56 @@ struct StoryComposerBarView: View {
                 .padding(-MeeshyTapTarget.inset(forVisualSide: 22))
         }
         .accessibilityLabel(String(localized: "story.viewer.reply.cancel", defaultValue: "Annuler la réponse", bundle: .main))
+    }
+
+    private var hasReplyBanner: Bool {
+        privateReplyLink.reply.wrappedValue != nil || replyingToStoryComment != nil
+    }
+
+    /// La citation au-dessus de la saisie : la story à laquelle on répond en privé, sinon le commentaire.
+    @ViewBuilder
+    private var replyBannerContent: some View {
+        if let reply = privateReplyLink.reply.wrappedValue {
+            StoryPrivateReplyBanner(reply: reply, accentColor: composerAccent) { privateReplyLink.reply.wrappedValue = nil }
+        } else if let reply = replyingToStoryComment {
+            commentReplyBanner(reply)
+        }
+    }
+
+    private func commentReplyBanner(_ reply: FeedComment) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Color(hex: reply.authorColor))
+                .frame(width: 3, height: 30)
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
+                        .foregroundStyle(Color(hex: reply.authorColor))
+                    Text(String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main))
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                        .foregroundStyle(Color(hex: reply.authorColor))
+                }
+                Text(reply.displayContent)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                    .foregroundStyle(MeeshyColors.mediaChromeTertiary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            cancelReplyButton
+        }
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.sm)
+        .background(Color(hex: reply.authorColor).opacity(0.18))
+        .overlay(
+            Rectangle()
+                .fill(Color(hex: reply.authorColor).opacity(0.35))
+                .frame(height: MeeshyBorder.hairline),
+            alignment: .bottom
+        )
     }
 
     private var composerBar: some View {
@@ -172,43 +236,7 @@ struct StoryComposerBarView: View {
             onSendMessage: { text, _, _ in submitStoryComment(text: text) },
             onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $commentText,
-            replyBanner: replyingToStoryComment.map { reply in
-                AnyView(
-                    HStack(spacing: MeeshySpacing.sm) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(hex: reply.authorColor))
-                            .frame(width: 3, height: 30)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: MeeshySpacing.xs) {
-                                Image(systemName: "arrowshape.turn.up.left.fill")
-                                    .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
-                                    .foregroundStyle(Color(hex: reply.authorColor))
-                                Text(String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main))
-                                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                                    .foregroundStyle(Color(hex: reply.authorColor))
-                            }
-                            Text(reply.displayContent)
-                                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        cancelReplyButton
-                    }
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.sm)
-                    .background(Color(hex: reply.authorColor).opacity(0.18))
-                    .overlay(
-                        Rectangle()
-                            .fill(Color(hex: reply.authorColor).opacity(0.35))
-                            .frame(height: MeeshyBorder.hairline),
-                        alignment: .bottom
-                    )
-                )
-            },
+            replyBanner: hasReplyBanner ? AnyView(replyBannerContent) : nil,
             customAttachmentsPreview: (commentAttachments.isEmpty && pendingPlace == nil)
                 ? nil
                 : AnyView(CommentAttachmentsTray(attachments: commentAttachments, onRemove: { id in
@@ -358,6 +386,12 @@ struct StoryComposerBarView: View {
     /// modèle de la feuille du fil : une pièce qui se prépare garde tout.
     private func submitStoryComment(text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let reply = privateReplyLink.reply.wrappedValue {
+            // Un message privé est un TEXTE : sans lui, rien ne part, et rien ne devient un commentaire public.
+            guard !trimmed.isEmpty else { return HapticFeedback.warning() }
+            submitPrivateReply(trimmed, to: reply)
+            return
+        }
         let staged = commentAttachments
         switch CommentSendGate.decide(text: trimmed, zone: staged, hasPlace: pendingPlace != nil) {
         case .keepWhilePreparing(let loading):
@@ -388,6 +422,15 @@ struct StoryComposerBarView: View {
         let parentId = replyingToStoryComment?.parentId ?? replyingToStoryComment?.id
         replyingToStoryComment = nil
         sendComment(trimmed, effectFlags, parentId, media, place)
+    }
+
+    /// Le message part vers l'auteur ; le lecteur reste, la citation tombe. Un échec rend le texte et la citation.
+    private func submitPrivateReply(_ text: String, to reply: StoryPrivateReply) {
+        privateReplyLink.reply.wrappedValue = nil
+        privateReplyLink.send(text, reply) {
+            privateReplyLink.reply.wrappedValue = reply
+            keepRefusedText(text)
+        }
     }
 
     /// La barre a vidé son champ : le texte d'un envoi refusé y revient.

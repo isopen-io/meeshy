@@ -4,12 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -65,9 +62,14 @@ import me.meeshy.sdk.model.format.CompactCountFormat
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.format.rememberReaderLocale
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 
 private val FLAME_GAP = 4.dp
+private const val FLAME_POP_SCALE = 0.4f
 private val FLAME_TIP = lerp(MeeshyPalette.Warning, Color.White, 0.4f)
 private val FLAME_GRADIENT = listOf(FLAME_TIP, MeeshyPalette.Warning, MeeshyPalette.Error)
 
@@ -161,8 +163,8 @@ internal fun HeaderFlameDecoration(
         content()
         AnimatedVisibility(
             visible = shown != null,
-            enter = scaleIn(spring(dampingRatio = 0.75f, stiffness = 380f), initialScale = 0.4f) + fadeIn(),
-            exit = scaleOut(targetScale = 0.4f) + fadeOut(),
+            enter = meeshyPopIn(reduceMotion, initialScale = FLAME_POP_SCALE),
+            exit = meeshyPopOut(reduceMotion, targetScale = FLAME_POP_SCALE),
             // Une ancre de hauteur nulle au BAS de l'avatar : la flamme y pend par le haut, sous le
             // cercle, sans le toucher ni changer la mise en page de la bande.
             modifier = Modifier
@@ -200,6 +202,7 @@ private fun FlameButton(
     val hint = stringResource(R.string.chat_header_flame_card_hint)
     val points = heldPoints ?: snapshot.todayPoints
     var cardOpen by remember { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
     Box {
         Row(
             modifier = Modifier
@@ -214,8 +217,11 @@ private fun FlameButton(
             AnimatedContent(
                 targetState = CompactCountFormat.text(points, locale),
                 transitionSpec = {
-                    (slideInVertically(spring(dampingRatio = 0.7f, stiffness = 380f)) { it / 2 } + fadeIn()) togetherWith
-                        (slideOutVertically { -it / 2 } + fadeOut())
+                    meeshyContentTransform(
+                        reduce,
+                        (slideInVertically(MeeshyMotion.springDefault()) { it / 2 } + fadeIn(MeeshyMotion.springDefault())) togetherWith
+                            (slideOutVertically(MeeshyMotion.springDefault()) { -it / 2 } + fadeOut(MeeshyMotion.springDefault())),
+                    )
                 },
                 label = "flame-points",
             ) { text -> FlameCount(text = text) }

@@ -101,4 +101,9 @@ describe('mes cercles sur ma fiche', () => {
     const offline = render({ phase: 'offline', summary: profileCirclesSummary({ links: [], pending: null }) });
     expect(offline.textContent).toContain('Hors ligne — Mes cercles reviendront avec le réseau');
   });
+
+  test('pendant la relecture des cercles, « Réessayer » attend et le dit', () => {
+    const host = render({ phase: 'error', retrying: true, summary: profileCirclesSummary({ links: [], pending: null }) });
+    expect(host.querySelector('[data-profile-circles-retry]')?.getAttribute('aria-busy')).toBe('true');
+  });
 });

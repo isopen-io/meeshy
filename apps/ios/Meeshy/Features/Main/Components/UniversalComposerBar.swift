@@ -59,6 +59,9 @@ struct UniversalComposerBar: View {
     var accentColor: String = MeeshyColors.indigo400Hex
     var secondaryColor: String = MeeshyColors.indigo600Hex
     var maxLength: Int? = nil
+    /// Les lignes que le champ montre, de vide à plein (#21921) : la fiche d'un membre l'ouvre plus haut, la
+    /// conversation garde 1 à 5.
+    var textLineRange: ClosedRange<Int> = 1...5
     var showVoice: Bool = true
     var showLocation: Bool = true
     var showAttachment: Bool = true
@@ -95,6 +98,7 @@ struct UniversalComposerBar: View {
 
     var onSendMessage: ((String, [ComposerAttachment], String) -> Void)? = nil
     var onLocationRequest: (() -> Void)? = nil
+    var onPollRequest: (() -> Void)? = nil
 
     // MARK: - External text binding (edit mode)
 
@@ -300,6 +304,8 @@ struct UniversalComposerBar: View {
 
     /// Parent can set this to add attachments from outside (e.g. photo picker result)
     var externalAttachments: [ComposerAttachment] = []
+    /// Le retrait d'une pièce de `externalAttachments` : l'hôte la tient, l'hôte la retire (#21921).
+    var onRemoveExternalAttachment: ((String) -> Void)? = nil
 
     // MARK: - Story-aware draft management
 
@@ -318,6 +324,8 @@ struct UniversalComposerBar: View {
     /// When set to true externally, immediately focuses the text field.
     /// Caller must reset to false after triggering.
     var focusTrigger: Binding<Bool> = .constant(false)
+    /// Levée de l'extérieur, ouvre le plateau des pièces jointes ; remise à `false` par la barre.
+    var attachmentsTrigger: Binding<Bool> = .constant(false)
 
     /// Called when composer content changes (text, attachments, or recording).
     /// True = has pending content that should block story timer.
@@ -353,7 +361,6 @@ struct UniversalComposerBar: View {
     @State var quickEmojiFieldWidth: CGFloat = 0
 
     @FocusState var isFocused: Bool
-    @State var sendBounce = false
     @State var focusBounce = false
     @State var showAttachOptions = false
     /// Dernière sélection multiple reportée par `RecentMediaStrip`, pour que le
@@ -389,7 +396,10 @@ struct UniversalComposerBar: View {
     var isDark: Bool { colorScheme == .dark }
     var theme: ThemeManager { ThemeManager.shared }
 
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// « Réduire les animations », système OU réglage de l'app (#21691).
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Le repli confié par l'ENVIRONNEMENT (#9122) — `foldableComment` le pose
     /// sur un espace commentaire sans toucher à l'appel de la barre.
     @Environment(\.composerFoldControl) var environmentFoldControl

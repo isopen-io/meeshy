@@ -56,7 +56,6 @@ struct ConversationOverlayState {
     /// add-reaction button opened the quick-reaction bar. Anchors the bar's
     /// placement; `nil` falls back to the legacy bottom-pinned position.
     var quickReactionAnchorFrame: CGRect? = nil
-    var emojiOnlyMode = false
     var deleteConfirmMessageId: String? = nil
     /// #4024 — confirmation de suppression GROUPÉE (mode sélection multiple),
     /// distincte de `deleteConfirmMessageId` (suppression d'UN message).

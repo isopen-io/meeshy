@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type R
 import type { Message } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
 import { statusLabel } from '@/lib/view/message-status-label';
+import { impact } from '@/lib/view/haptics';
 import { useLongPress } from '@/lib/view/long-press';
 import { forwardLabelOf, type MessageBadge } from '@/lib/view/message-badges';
 import { EXTERNAL_ORIGIN_GLYPH } from '@/lib/view/content-origin';
@@ -118,6 +119,10 @@ const HIDE_KEY = {
   post: 'prism.original.hide.post',
 } as const satisfies Record<PrismSubject, string>;
 
+export function prismToggleLabel(language: InterfaceLanguage, subject: PrismSubject, originalShown: boolean): string {
+  return translate(language, (originalShown ? HIDE_KEY : SHOW_KEY)[subject]);
+}
+
 export function PrismPastille({
   servedLanguage,
   originalLanguage,
@@ -155,9 +160,12 @@ export function PrismPastille({
     <button
       type="button"
       data-prism-toggle
-      onClick={onToggle}
+      onClick={() => {
+        impact('light');
+        onToggle();
+      }}
       aria-pressed={isOpen}
-      aria-label={translate(language, (isOpen ? HIDE_KEY : SHOW_KEY)[subject])}
+      aria-label={prismToggleLabel(language, subject, isOpen)}
       /* `tap-target-22` étend la zone TACTILE par un `::after` en débord
          (`app.css`) sans grandir le DESSIN — élargir visuellement ce bouton
          grandirait chaque message traduit. Défaut #5566 (revue, défaut 11
@@ -214,10 +222,12 @@ export function ReactionChip({
   mine = false,
   onToggle,
   reactorsFor,
+  fresh = false,
 }: {
   glyph: string;
   count: number;
   mine?: boolean;
+  fresh?: boolean;
   /** Bascule MA réaction en tapant la capsule : retirer la mienne (#5865),
    * poser la mienne sur celle d'autrui (#8536 pour l'élu, #10583 partout). */
   onToggle?: () => void;
@@ -225,6 +235,11 @@ export function ReactionChip({
    * (#10583). Absent : la capsule laisse ce geste à la rangée qui la porte. */
   reactorsFor?: string;
 }) {
+  const landing = fresh ? { 'data-reaction-new': '' } : {};
+  const toggle = onToggle === undefined ? undefined : () => {
+    impact('light');
+    onToggle();
+  };
   const style = {
     backgroundColor: mine ? 'color-mix(in srgb, var(--accent) 16%, var(--color-ios-card))' : 'var(--color-ios-card)',
     border: mine ? '1px solid var(--accent)' : '1px solid var(--color-edge)',
@@ -244,9 +259,9 @@ export function ReactionChip({
       </span>
     </>
   );
-  if (onToggle === undefined) {
+  if (toggle === undefined) {
     return (
-      <span className="flex items-center gap-0.5 rounded-chip px-1.5 py-0.5 text-check" style={style}>
+      <span className="flex items-center gap-0.5 rounded-chip px-1.5 py-0.5 text-check" style={style} {...landing}>
         {content}
       </span>
     );
@@ -254,13 +269,13 @@ export function ReactionChip({
   const label = translate(currentInterfaceLanguage(), mine ? 'message.reaction.remove' : 'message.reaction.add', { emoji: glyph });
   if (reactorsFor !== undefined) {
     return (
-      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={onToggle}>
+      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={toggle} landing={fresh}>
         {content}
       </ReactorsChipButton>
     );
   }
   return (
-    <button type="button" onClick={onToggle} aria-label={label} className={REACTION_CHIP_BUTTON_CLASS} style={style}>
+    <button type="button" onClick={toggle} aria-label={label} className={REACTION_CHIP_BUTTON_CLASS} style={style} {...landing}>
       {content}
     </button>
   );
@@ -293,12 +308,14 @@ function ReactorsChipButton({
   style,
   reactorsFor,
   onToggle,
+  landing,
   children,
 }: {
   readonly label: string;
   readonly style: CSSProperties;
   readonly reactorsFor: string;
   readonly onToggle: () => void;
+  readonly landing: boolean;
   readonly children: ReactNode;
 }) {
   const holding = useRef(false);
@@ -334,6 +351,7 @@ function ReactorsChipButton({
       aria-haspopup="dialog"
       className={REACTION_CHIP_BUTTON_CLASS}
       style={style}
+      {...(landing ? { 'data-reaction-new': '' } : {})}
     >
       {children}
     </button>
@@ -411,6 +429,7 @@ export function Check({
         type="button"
         onClick={(event) => {
           event.stopPropagation();
+          impact('light');
           onOpen();
         }}
         aria-label={translate(currentInterfaceLanguage(), 'message-detail.open')}
@@ -468,7 +487,10 @@ export function Flags({
             key={code}
             type="button"
             data-prism-flag={code}
-            onClick={() => onPick(code)}
+            onClick={() => {
+              impact('light');
+              onPick(code);
+            }}
             aria-pressed={isActive}
             /* 22 px de DESSIN et non 44 : elargir cette cible grandirait
                CHAQUE bulle traduite. `tap-target-22` (`app.css`) etend la
@@ -481,17 +503,25 @@ export function Flags({
                N'EXISTE PAS dans ce depot (mesure, revue #5566 defaut 11) :
                cette classe est desormais la SEULE compensation, et elle est
                reelle — sans jamais deborder sur autrui. */
-            className="tap-target-22 grid size-[22px] place-items-center rounded-menu leading-none transition-colors"
+            className="tap-target-22 grid size-[22px] place-items-center rounded-menu leading-none"
             title={languageName(code)}
           >
             <span className="flex flex-col items-center gap-px">
-              <span style={{ fontSize: isActive ? 12 : 11 }}>{flag(code)}</span>
               <span
-                className="block rounded-full"
+                data-flag-glyph
+                className="transition-transform duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
+                style={{ fontSize: 11, transform: isActive ? 'scale(1.1)' : 'none' }}
+              >
+                {flag(code)}
+              </span>
+              <span
+                data-flag-mark
+                className="block rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
                 style={{
                   width: 10,
                   height: 1.5,
-                  backgroundColor: isActive ? languageColor(code) : 'transparent',
+                  backgroundColor: languageColor(code),
+                  opacity: isActive ? 1 : 0,
                 }}
               />
             </span>

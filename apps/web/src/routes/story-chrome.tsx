@@ -1,19 +1,25 @@
-import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
-import { GlyphSvg } from '@/components/glyph';
+import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
+import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
+import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
-import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
+import { prismToggleLabel } from '@/components/message-blocks';
+import { VIEWER_GLASS, ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
 import { ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
+import { usePopsOn } from '@/lib/view/use-pops';
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { languageColor } from '@/lib/languages';
+import { impact } from '@/lib/view/haptics';
 
 import type { StoryCaption } from './story-parts';
 
@@ -44,6 +50,144 @@ const CLAMPED_CAPTION: CSSProperties = {
   overflow: 'hidden',
 };
 
+const UNFOLDED_CAPTION: CSSProperties = { color: 'var(--color-on-media)' };
+
+const UNFOLDED_SCROLL: CSSProperties = { maxHeight: '50dvh', overflowY: 'auto', overscrollBehavior: 'contain', touchAction: 'pan-y' };
+
+const keepFromScene = (event: SyntheticEvent): void => event.stopPropagation();
+
+function CaptionFold({
+  expanded,
+  onExpandedChange,
+  label,
+  children,
+}: {
+  readonly expanded: boolean;
+  readonly label: string;
+  readonly onExpandedChange: ((expanded: boolean) => void) | undefined;
+  readonly children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (root === null || expanded) return;
+    setTruncated(Array.from(root.children).some((child) => child.scrollHeight > child.clientHeight + 1));
+  }, [children, expanded]);
+  if (onExpandedChange === undefined || (!truncated && !expanded)) {
+    return (
+      <div ref={ref} data-story-caption-fold="" className="flex min-w-0 flex-col gap-1">
+        {children}
+      </div>
+    );
+  }
+  const toggle = (): void => {
+    impact('light');
+    onExpandedChange(!expanded);
+  };
+  return (
+    <>
+      <div
+        ref={ref}
+        data-story-caption-fold=""
+        data-claims-gesture=""
+        className="pointer-events-auto flex min-w-0 cursor-pointer flex-col gap-1"
+        {...(expanded ? { style: UNFOLDED_SCROLL } : {})}
+        onPointerDown={keepFromScene}
+        onPointerUp={keepFromScene}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (event.target instanceof Element && event.target.closest('a, button') !== null) return;
+          toggle();
+        }}
+      >
+        {children}
+      </div>
+      <button
+        type="button"
+        data-story-caption-toggle=""
+        aria-expanded={expanded}
+        className="btn-press-fade sr-only pointer-events-auto self-start rounded-chip px-2 text-caption font-semibold focus-visible:not-sr-only focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-on-media)', outlineColor: 'var(--color-on-media)' }}
+        onPointerDown={keepFromScene}
+        onPointerUp={keepFromScene}
+        onClick={(event) => {
+          event.stopPropagation();
+          toggle();
+        }}
+      >
+        {label}
+      </button>
+    </>
+  );
+}
+
+/**
+ * **SORTIR DU PLEIN ÉCRAN SANS LE GESTE** (#21966 — miroir de
+ * `StoryFullscreenExitAction`, `StoryViewerView+PlaybackHold.swift`). Le chrome
+ * y est masqué et rien ne le révèle : le menu « … » n'est plus atteignable, et
+ * le glisser vers le bas n'existe ni au clavier ni au lecteur d'écran. Monté
+ * SEULEMENT pendant la session ; visible quand il a le focus.
+ */
+export function StoryFullscreenExit({ language, onExit }: { readonly language: InterfaceLanguage; readonly onExit: () => void }) {
+  return (
+    <div className="pointer-events-none absolute start-3" style={{ top: 'calc(var(--safe-top, 0px) + 12px)', zIndex: 2 }}>
+      <button
+        type="button"
+        data-story-fullscreen-exit=""
+        data-claims-gesture=""
+        className="btn-press-fade sr-only pointer-events-auto rounded-chip px-2 text-caption font-semibold focus-visible:not-sr-only focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-on-media)', outlineColor: 'var(--color-on-media)' }}
+        onPointerDown={keepFromScene}
+        onPointerUp={keepFromScene}
+        onClick={(event) => {
+          event.stopPropagation();
+          onExit();
+        }}
+      >
+        {translate(language, 'story.viewer.fullscreen.exit')}
+      </button>
+    </div>
+  );
+}
+
+export function StoryPrismToggle({
+  servedLanguage,
+  originalLanguage,
+  originalShown,
+  language,
+  onToggle,
+}: {
+  readonly servedLanguage: string;
+  readonly originalLanguage: string;
+  readonly originalShown: boolean;
+  readonly language: InterfaceLanguage;
+  readonly onToggle: () => void;
+}) {
+  const pops = usePopsOn(originalShown);
+  if (servedLanguage === originalLanguage) return null;
+  return (
+    <button
+      type="button"
+      data-prism-toggle=""
+      aria-pressed={originalShown}
+      aria-label={prismToggleLabel(language, 'post', originalShown)}
+      onClick={onToggle}
+      className={`${CHROME_ACTION_HIT_CLASS} pointer-events-auto`}
+    >
+      <span
+        key={pops}
+        data-viewer-disc=""
+        {...(pops === 0 ? {} : { 'data-viewer-pop': '' })}
+        className={`${VIEWER_GLASS} viewer-disc grid place-items-center rounded-full${pops === 0 ? '' : ' viewer-disc-pop'}`}
+        style={{ color: originalShown ? languageColor(originalLanguage) : 'var(--color-on-media)' }}
+      >
+        <Glyph name="translate" size={16} />
+      </span>
+    </button>
+  );
+}
+
 export function StoryTopBar({
   authorId,
   identity,
@@ -57,6 +201,12 @@ export function StoryTopBar({
   onToggleComments,
   commentsDisabled = false,
   onRemove,
+  onMakePrivate,
+  fullscreen = false,
+  onToggleFullscreen,
+  ownStory = false,
+  onReport,
+  onDelete,
   onOptionsOpenChange,
   prism,
   soundDocument,
@@ -82,6 +232,17 @@ export function StoryTopBar({
   readonly commentsDisabled?: boolean;
   /** « Retirer » (#11150) — la modération, sur la story d'un autre ; absent ⇒ aucune entrée. */
   readonly onRemove?: (() => void) | undefined;
+  /** « Rendre privée » — la modération, sur la story d'un autre ; absent ⇒ aucune entrée. */
+  readonly onMakePrivate?: (() => void) | undefined;
+  /** La session plein écran, dont le menu dit l'entrée ou la sortie. */
+  readonly fullscreen?: boolean;
+  readonly onToggleFullscreen?: (() => void) | undefined;
+  /** La story regardée est celle du lecteur : « Enregistrer » reste au rail auteur, jamais répété au menu. */
+  readonly ownStory?: boolean;
+  /** « Signaler » — la story d'autrui ; absent ⇒ aucune entrée. */
+  readonly onReport?: (() => void) | undefined;
+  /** « Supprimer » — la sienne ; absent ⇒ aucune entrée. */
+  readonly onDelete?: (() => void) | undefined;
   readonly onOptionsOpenChange?: ((open: boolean) => void) | undefined;
   /** La pastille du Prisme (D-99, #7114) — entre l'heure et le menu, comme le fil et les commentaires ; absente quand rien n'est traduit. */
   readonly prism?: ReactNode;
@@ -108,7 +269,13 @@ export function StoryTopBar({
             probe={{ 'data-story-options': '' }}
             onOpenChange={onOptionsOpenChange}
             items={[
-              { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: onSave },
+              {
+                key: 'fullscreen',
+                label: translate(language, fullscreen ? 'story.viewer.fullscreen.exit' : 'story.viewer.fullscreen.enter'),
+                glyph: <GlyphSvg glyph={fullscreen ? STORY_READER_GLYPHS.cornersIn : STORY_READER_GLYPHS.cornersOut} size={18} />,
+                onSelect: onToggleFullscreen,
+              },
+              { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: ownStory ? undefined : onSave },
               { key: 'share', label: translate(language, 'story.action.share'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
               { key: 'imager', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
               {
@@ -117,7 +284,10 @@ export function StoryTopBar({
                 glyph: <GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={18} />,
                 onSelect: onToggleComments,
               },
+              { key: 'report', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport, destructive: true },
+              { key: 'makePrivate', label: translate(language, 'moderation.makePrivate.action'), glyph: <GlyphSvg glyph={GLYPHS.lock} size={18} />, onSelect: ownStory ? undefined : onMakePrivate },
               { key: 'remove', label: translate(language, 'moderation.remove.action'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: onRemove, destructive: true },
+              { key: 'delete', label: translate(language, 'storiesMine.action.delete'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: ownStory ? onDelete : undefined, destructive: true },
             ]}
           />
         </>
@@ -137,6 +307,8 @@ export function StoryBottomBar({
   onReply,
   trackingLinks,
   storyId,
+  captionExpanded = false,
+  onCaptionExpandedChange,
 }: {
   readonly hidden: boolean;
   /** Appui long (#9072) : les contrôles cèdent, la légende reste et redescend — comme iOS. */
@@ -155,7 +327,11 @@ export function StoryBottomBar({
   readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
   /** La story lue : elle ne se cite pas elle-même par sa carte. */
   readonly storyId?: string;
+  /** La légende dépliée (iOS `toggleCaptionExpansion`) ; l'hôte met la lecture en pause et efface la scène. */
+  readonly captionExpanded?: boolean;
+  readonly onCaptionExpandedChange?: ((expanded: boolean) => void) | undefined;
 }) {
+  const captionStyle = captionExpanded ? UNFOLDED_CAPTION : CLAMPED_CAPTION;
   const hasCaption = showsCaption && (content !== null || mediaCaption !== null);
   return (
     <ViewerBottomBar
@@ -168,9 +344,9 @@ export function StoryBottomBar({
       {...(hasCaption
         ? {
             caption: (
-              <>
+              <CaptionFold expanded={captionExpanded} onExpandedChange={onCaptionExpandedChange} label={translate(language, 'action.more')}>
                 {content === null ? null : (
-                  <StoryContentCaption caption={content} trackingLinks={trackingLinks} {...(storyId === undefined ? {} : { storyId })} />
+                  <StoryContentCaption caption={content} trackingLinks={trackingLinks} style={captionStyle} {...(storyId === undefined ? {} : { storyId })} />
                 )}
                 {/* Deux contenus, deux `lang=` : un lecteur d'écran qui prononcerait la seconde avec la voix de la première est le défaut du cycle 122 rendu audible. */}
                 {mediaCaption === null ? null : (
@@ -179,11 +355,11 @@ export function StoryBottomBar({
                     text={mediaCaption.text}
                     trackingLinks={trackingLinks}
                     className="text-body"
-                    style={CLAMPED_CAPTION}
+                    style={captionStyle}
                     lang={mediaCaption.language}
                   />
                 )}
-              </>
+              </CaptionFold>
             ),
           }
         : {})}
@@ -205,16 +381,18 @@ function StoryContentCaption({
   caption,
   trackingLinks,
   storyId,
+  style,
 }: {
   readonly caption: StoryCaption;
   readonly trackingLinks: readonly ContentTrackingLink[] | undefined;
   readonly storyId?: string;
+  readonly style: CSSProperties;
 }) {
-  const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={CLAMPED_CAPTION} lang={caption.language} />;
+  const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={style} lang={caption.language} />;
   if (!MAY_CARRY_LINK.test(caption.text)) return plain;
   return (
     <Suspense fallback={plain}>
-      <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={CLAMPED_CAPTION} {...(storyId === undefined ? {} : { storyId })} />
+      <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={style} {...(storyId === undefined ? {} : { storyId })} />
     </Suspense>
   );
 }

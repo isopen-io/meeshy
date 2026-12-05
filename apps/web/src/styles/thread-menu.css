@@ -70,7 +70,12 @@
      `message-menu-metrics.ts`) — jamais un second `10px` écrit ici. */
   padding: 9px 8px;
   color: var(--color-on-media);
-  animation: messageMenuRailIn 260ms cubic-bezier(0.32, 1.4, 0.55, 1);
+  animation: messageMenuRailIn var(--motion-morph-duration) var(--motion-morph);
+}
+
+.message-menu-rail-tile {
+  animation: messageMenuRailIn var(--motion-morph-duration) var(--motion-morph) both;
+  animation-delay: calc(var(--i, 0) * var(--motion-rise-step));
 }
 
 @keyframes messageMenuRailIn {
@@ -98,10 +103,28 @@
   border: 1px solid var(--color-edge);
   box-shadow: var(--shadow-cast, 0 8px 24px rgba(0, 0, 0, 0.24));
   transform-origin: top;
-  animation: messageMenuListIn 260ms cubic-bezier(0.32, 1.4, 0.55, 1);
+  animation: messageMenuListIn var(--motion-morph-duration) var(--motion-morph);
 }
 .message-menu-list > button + button {
   border-top: 1px solid var(--color-edge);
+}
+
+.message-menu-list > button,
+.menu-row-press {
+  transition: background-color 200ms ease;
+}
+
+.message-menu-list > button:active:not(:disabled),
+.menu-row-press:active:not(:disabled) {
+  background-color: color-mix(in srgb, transparent, currentColor 8%);
+  transition: none;
+}
+
+@media (hover: hover) {
+  .message-menu-list > button:hover:not(:disabled),
+  .menu-row-press:hover:not(:disabled) {
+    background-color: color-mix(in srgb, transparent, currentColor 8%);
+  }
 }
 
 /* LES GROUPES DU MENU (#11210) — principal, organiser, plus, modération,
@@ -181,7 +204,8 @@
 @media (prefers-reduced-motion: reduce) {
   .message-menu-backdrop,
   .message-menu-rail,
-  .message-menu-list {
+  .message-menu-list,
+  .message-menu-rail-tile {
     animation: none;
   }
 }
@@ -279,13 +303,35 @@
   }
   .message-swipe-reply:hover .message-swipe-reply-disc,
   .message-swipe-reply:focus-visible .message-swipe-reply-disc {
-    color: var(--color-ios-brand);
+    color: var(--accent, var(--color-ios-brand));
   }
   .message-swipe-reply:focus-visible {
     outline: none;
   }
   .message-swipe-reply:focus-visible .message-swipe-reply-disc {
-    outline: 2px solid var(--color-ios-brand);
+    outline: 2px solid var(--accent, var(--color-ios-brand));
     outline-offset: 2px;
+  }
+}
+
+.message-swipe-armed {
+  display: grid;
+  animation: message-swipe-armed-in var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+@keyframes message-swipe-armed-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-swipe-armed {
+    animation: none;
   }
 }

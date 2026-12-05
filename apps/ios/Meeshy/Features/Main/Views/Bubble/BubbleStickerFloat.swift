@@ -1,4 +1,5 @@
 import SwiftUI
+import MeeshyUI
 
 /// **Le sticker FLOTTE** (#10630) — ni bulle ni cadre : une ombre douce sous la
 /// silhouette (l'ombre suit le canal alpha) et un flottement LENT du conteneur,
@@ -25,8 +26,11 @@ nonisolated enum StickerFloatLaw {
 }
 
 struct StickerFloat: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var isLifted = false
+
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     func body(content: Content) -> some View {
         content

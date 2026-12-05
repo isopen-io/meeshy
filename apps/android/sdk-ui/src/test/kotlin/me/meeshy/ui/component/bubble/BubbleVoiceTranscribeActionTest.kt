@@ -4,13 +4,16 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import me.meeshy.ui.component.audio.AUDIO_PROGRESS_RING_LABEL_TAG
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -19,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.AudioPlayerChrome
 import me.meeshy.sdk.model.MessageTranscriptionSegment
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.ui.R
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -29,8 +33,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * #21749 — sous le lecteur vocal, « Transcrire » / « Retranscrire » se pose en bas à DROITE, en gras, sans icône devant ;
- * l'attente d'une retranscription garde son indicateur ; et la bande enrichie n'a plus de « Voir plus » : le plein écran
+ * #21749 — sous le lecteur vocal, « Transcrire » se pose en bas à DROITE, en gras, sans icône devant ;
+ * une transcription existante n'offre plus « Retranscrire » et la note talkie ne porte aucune transcription (directive
+ * porteur du 2026-12-05, #21856) ; et la bande enrichie n'a plus de « Voir plus » : le plein écran
  * s'ouvre déjà par la pastille de pourcentage.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -40,7 +45,6 @@ class BubbleVoiceTranscribeActionTest {
 
     @get:Rule val compose = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val retranscribed = mutableListOf<String>()
 
     private val transcribed = voiceNote("t").copy(
         transcriptionText = "bonjour tout le monde",
@@ -50,18 +54,22 @@ class BubbleVoiceTranscribeActionTest {
         ),
     )
 
-    private fun show(audio: BubbleAudio, chrome: AudioPlayerChrome = AudioPlayerChrome.Card, fullscreen: Boolean = false) {
+    private fun show(
+        audio: BubbleAudio,
+        chrome: AudioPlayerChrome = AudioPlayerChrome.Card,
+        fullscreen: Boolean = false,
+        playback: BubbleAudioPlayback? = null,
+    ) {
         compose.setContent {
             MeeshyTheme {
                 BubbleVoicePlayer(
                     audio = audio,
-                    playback = null,
+                    playback = playback,
                     onColor = Color.Black,
                     accent = Color(0xFF6366F1),
                     chrome = chrome,
                     callbacks = BubbleCallbacks(
                         onRequestTranscription = { _: BubbleAudio -> },
-                        onRetranscribe = { a: BubbleAudio -> retranscribed += a.attachmentId },
                         onAudioFullscreen = if (fullscreen) ({ _: BubbleAudio -> }) else null,
                     ),
                 )
@@ -95,34 +103,46 @@ class BubbleVoiceTranscribeActionTest {
         assertBottomRightBoldWithoutIcon(context.getString(R.string.media_audio_transcribe))
     }
 
-    @Test
-    fun `Retranscrire se pose en bas a droite en gras sans icone`() {
-        show(transcribed)
+    private fun assertNoTranscribeActionUnder(chrome: AudioPlayerChrome) {
+        show(transcribed, chrome)
 
-        assertBottomRightBoldWithoutIcon(context.getString(R.string.media_audio_retranscribe))
+        compose.onNodeWithText(context.getString(R.string.media_audio_retranscribe), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
-    fun `Retranscrire redemande puis garde son attente`() {
-        show(transcribed)
-        val label = context.getString(R.string.media_audio_retranscribe)
+    fun `une transcription existante n'offre plus Retranscrire en mode bulle`() = assertNoTranscribeActionUnder(AudioPlayerChrome.Card)
 
-        button(label).performClick()
+    @Test
+    fun `une transcription existante n'offre plus Retranscrire sur la ligne focale du mode script`() =
+        assertNoTranscribeActionUnder(AudioPlayerChrome.FlatFocused)
 
-        assertThat(retranscribed).containsExactly("t")
-        compose.onNodeWithText(label, useUnmergedTree = true).assertExists()
-        compose.onNode(hasText(label)).assertIsNotEnabled()
+    @Test
+    fun `une transcription existante n'offre plus Retranscrire sur une ligne ordinaire du mode script`() =
+        assertNoTranscribeActionUnder(AudioPlayerChrome.FlatMinimal)
+
+    @Test
+    fun `le pourcentage sous l anneau ne creuse pas de vide avant la transcription`() {
+        show(transcribed, playback = BubbleAudioPlayback(attachmentId = transcribed.attachmentId, isPlaying = false, isLoading = false, progress = 0.5f, timeLabel = "0:01 / 0:02", currentSeconds = 1.0))
+
+        val percent = compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG, useUnmergedTree = true).getBoundsInRoot()
+        val transcript = compose.onNodeWithText("bonjour", substring = true, useUnmergedTree = true).getBoundsInRoot()
+        assertThat(transcript.top - percent.bottom).isAtMost(6.dp)
     }
 
     @Test
-    fun `le libelle anglais est Retranscribe`() {
-        assertThat(context.getString(R.string.media_audio_retranscribe)).isEqualTo("Retranscribe")
+    fun `la note talkie ne montre ni transcription ni Transcrire`() {
+        show(transcribed.copy(presentation = AudioPresentation.TALKIE))
+
+        compose.onNodeWithText("tout le monde", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.media_audio_retranscribe), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
-    @Config(qualifiers = "fr")
-    fun `le libelle francais est Retranscrire`() {
-        assertThat(context.getString(R.string.media_audio_retranscribe)).isEqualTo("Retranscrire")
+    fun `la note talkie sans transcription n'offre pas Transcrire`() {
+        show(voiceNote("k").copy(presentation = AudioPresentation.TALKIE))
+
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -135,5 +155,20 @@ class BubbleVoiceTranscribeActionTest {
         show(long, chrome = AudioPlayerChrome.FlatFocused, fullscreen = true)
 
         compose.onNodeWithText(context.getString(R.string.media_audio_transcription_see_more), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `la carte deplie une longue transcription par un chevron seul, sans Voir plus ecrit`() {
+        val words = (1..80).map { "parole$it" }
+        val long = voiceNote("c").copy(
+            transcriptionText = words.joinToString(" "),
+            transcriptionSegments = words.mapIndexed { i, w -> MessageTranscriptionSegment(text = w, startTime = i.toDouble(), endTime = i + 1.0) },
+        )
+        show(long, chrome = AudioPlayerChrome.Card)
+
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcription_see_more), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.audio_transcription_expand_a11y)).assertHasClickAction().performClick()
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcription_see_less), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.audio_transcription_collapse_a11y)).assertExists()
     }
 }

@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.viewer
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -45,6 +45,8 @@ import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.ui.R
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 
 /**
@@ -202,24 +204,28 @@ public fun MeeshyImageViewer(
                         .align(Alignment.TopCenter)
                         .statusBarsPadding(),
                 )
-                Column(
+                AnimatedVisibility(
+                    visible = !currentPageZoomed,
+                    enter = meeshyReducedFadeIn(),
+                    exit = meeshyReducedFadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .graphicsLayer { alpha = if (currentPageZoomed) 0f else 1f },
+                        .navigationBarsPadding(),
                 ) {
-                    ImageViewerMetadataBlock(
-                        author = authors.getOrNull(page)?.takeIf { it.isNotBlank() },
-                        timestamp = timestamps.getOrNull(page)?.takeIf { it.isNotBlank() },
-                        caption = captions.getOrNull(page)?.takeIf { it.isNotBlank() },
-                        captionKey = page,
-                        identity = authorIdentities.getOrNull(page),
-                    )
-                    ImageViewerFilmstrip(
-                        thumbnails = imageUrls.indices.map { thumbnailUrls.getOrNull(it) ?: imageUrls[it] },
-                        current = page,
-                        onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
-                    )
+                    Column {
+                        ImageViewerMetadataBlock(
+                            author = authors.getOrNull(page)?.takeIf { it.isNotBlank() },
+                            timestamp = timestamps.getOrNull(page)?.takeIf { it.isNotBlank() },
+                            caption = captions.getOrNull(page)?.takeIf { it.isNotBlank() },
+                            captionKey = page,
+                            identity = authorIdentities.getOrNull(page),
+                        )
+                        ImageViewerFilmstrip(
+                            thumbnails = imageUrls.indices.map { thumbnailUrls.getOrNull(it) ?: imageUrls[it] },
+                            current = page,
+                            onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
+                        )
+                    }
                 }
             }
         }

@@ -332,4 +332,20 @@ final class ConversationScrollControlsViewTests: XCTestCase {
             "typingDotTimer must not be a `let` — see @State requirement above."
         )
     }
+
+    // MARK: - Verre et mouvement du kit (#21691)
+
+    /// La capsule de retour au bas est du verre du KIT qui répond à l'appui,
+    /// ses points sont ceux du kit, et aucune courbe locale ne survit : tout
+    /// mouvement lit les deux interrupteurs de mouvement réduit.
+    func test_capsule_usesKitGlassAndMotion_readingBothReduceMotionSwitches() throws {
+        let source = try sdkSource("Sources/MeeshyUI/Conversation/ConversationScrollControlsView.swift")
+        let code = source.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        for token in [".adaptiveGlass(", ".spring(", ".easeInOut(", ".repeatForever("] {
+            XCTAssertFalse(code.contains(token), "la capsule garde une surface ou une courbe locale (\(token))")
+        }
+        XCTAssertTrue(code.contains(".buttonStyle(MeeshyGlassPressStyle())"), "le verre répond à l'appui")
+        XCTAssertTrue(code.contains("MeeshyTypingDots(color: contentColor)"), "les trois points sont ceux du kit")
+        XCTAssertTrue(code.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+    }
 }

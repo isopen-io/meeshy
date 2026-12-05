@@ -6,7 +6,11 @@ import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/gro
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { settingsBlocksIn, type SettingsBlock, type SettingsBlockId } from '@/lib/settings/strata';
-import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { impact } from '@/lib/view/haptics';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
+
+import '@/styles/kit-motion.css';
+import '@/styles/settings-caret.css';
 
 /**
  * **LES RÉGLAGES EN DEUX STRATES** (#18593) — miroir de `SettingsView` +
@@ -67,8 +71,11 @@ function AnnexFold({
       data-settings-annex
       aria-expanded={unfolded}
       aria-controls={controls}
-      onClick={onToggle}
-      className="flex w-full items-center gap-3 rounded-card px-3.5 py-2.5 text-start focus-visible:outline-2 active:opacity-80"
+      onClick={() => {
+        impact('light');
+        onToggle();
+      }}
+      className="btn-press flex w-full items-center gap-3 rounded-card px-3.5 py-2.5 text-start focus-visible:outline-2"
       style={{ ...SECTION_CARD_STYLE, minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -79,11 +86,7 @@ function AnnexFold({
           {annexSummary(language)}
         </span>
       </span>
-      <span
-        aria-hidden="true"
-        className="shrink-0 motion-safe:transition-transform rtl:-scale-x-100"
-        style={{ color: SECTION_INK_2, transform: unfolded ? 'rotate(90deg)' : undefined, transitionDuration: `${LAYER_MOTION_MS}ms` }}
-      >
+      <span aria-hidden="true" className="settings-caret shrink-0 rtl:-scale-x-100" {...(unfolded ? { 'data-open': '' } : {})} style={{ color: SECTION_INK_2 }}>
         <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} />
       </span>
     </button>
@@ -103,6 +106,7 @@ export function SettingsStrata({
 }) {
   const [unfolded, setUnfolded] = useState(initiallyUnfolded);
   const regionId = useId();
+  const annex = useLayerPresence(unfolded ? true : null);
   useEffect(() => {
     prepareAnnex?.(language).catch(() => undefined);
   }, [language, prepareAnnex]);
@@ -111,7 +115,11 @@ export function SettingsStrata({
       <Stratum blocks={blocks} of={settingsBlocksIn('life')} />
       <AnnexFold language={language} unfolded={unfolded} controls={regionId} onToggle={() => setUnfolded((current) => !current)} />
       <div id={regionId} data-settings-annex-region className="grid gap-6 empty:hidden">
-        {unfolded ? <Stratum blocks={blocks} of={settingsBlocksIn('annex')} /> : null}
+        {annex.value === null ? null : (
+          <div {...layerMotion(annex.leaving)} className="grid gap-6">
+            <Stratum blocks={blocks} of={settingsBlocksIn('annex')} />
+          </div>
+        )}
       </div>
       <Stratum blocks={blocks} of={settingsBlocksIn('footer')} />
     </>

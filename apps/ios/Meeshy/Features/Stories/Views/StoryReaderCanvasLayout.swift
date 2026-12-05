@@ -55,18 +55,17 @@ struct StoryReaderCanvasLayout {
 
     /// Cadrage « carte → plein écran » du canvas reader, MUTUALISÉ avec le composer
     /// via `StoryCanvasFraming` (même solveur, même rendu). Au repos (mode normal) le
-    /// canvas est une carte arrondie (coins 22) SOUS le chrome auteur (progress + ligne
-    /// auteur) et AU-DESSUS du footer (actions + champ répondre), avec marges latérales
-    /// nettes (distinguée du viewport). En plein écran (`isFullscreenStorySession`) →
-    /// `.free` = identité (canvas 9:16 plein bord, coins 0 ; le chrome se masque par
-    /// ailleurs via `chromeVisible`). Un seul ressort anime taille/coins/position au
-    /// toggle — design user. (it.33: insets relevés pour une carte nette —
-    /// la tentative it.32 cadrait déjà mais à 0.94 ≈ plein bord, donc invisible.)
-    /// Présentation du canvas : `.free` (plein bord) quand le chrome est masqué
-    /// (long-press immersif) OU en session plein écran ; `.carded` (carte arrondie
-    /// marginée) au repos. Source de vérité : `StoryCanvasFraming.readerPresentation`
-    /// (truth-table SDK pure, testée). Le long-press qui cache les contrôleurs
-    /// agrandit ainsi le canvas pour épouser le viewport.
+    /// canvas est une carte arrondie SOUS le chrome auteur (progress + ligne auteur)
+    /// et AU-DESSUS du footer (actions + champ répondre), avec marges latérales
+    /// nettes (distinguée du viewport). Un seul ressort anime taille/coins/position.
+    ///
+    /// Présentation du canvas : `.carded` au repos ; `.free` quand l'appui long a
+    /// masqué le chrome ; `.immersive` en session plein écran. **Les deux derniers
+    /// rendent le MÊME cadre** (#21966) : la scène
+    /// 9:16 AJUSTÉE au viewport, entière, coins droits — jamais une couverture qui
+    /// la rognerait. Ce qui reste au-dessus et au-dessous est habillé par le sol
+    /// (`SceneFloorView`), le même dans les deux états. Source de vérité :
+    /// `StoryCanvasFraming.readerPresentation` (truth-table SDK pure, testée).
     func presentation(lifted: Bool) -> StoryCanvasFraming.Presentation {
         StorySceneFocus.presentation(
             resting: StoryCanvasFraming.readerPresentation(isFullscreenSession: isFullscreenSession,
@@ -76,10 +75,10 @@ struct StoryReaderCanvasLayout {
 
     /// `true` quand le canvas est étendu plein bord (`.free`) — pilote le voile,
     /// l'ombre et l'animation de la carte en phase avec le cadrage.
-    /// **#6806 — `!= .carded`, et non `== .free`.** La session plein écran rend
-    /// désormais `.immersive` (le canvas couvre le viewport) ; un test sur
-    /// `.free` seul aurait laissé le voile, l'ombre et l'animation de carte
-    /// croire qu'on est encore cardé au moment le plus plein écran de tous.
+    /// **`!= .carded`, et non `== .free`** (#6806, gardé par #21966) : la session
+    /// plein écran rend `.immersive` ; un test sur `.free` seul laisserait le
+    /// voile, l'ombre et l'animation de carte croire qu'on est encore cardé au
+    /// moment le plus plein écran de tous.
     func isExpanded(lifted: Bool) -> Bool { presentation(lifted: lifted) != .carded }
 
     func framing(reserve: CGFloat?) -> StoryCanvasFraming.Result {

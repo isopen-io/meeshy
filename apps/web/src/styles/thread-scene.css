@@ -200,9 +200,17 @@ ol > li:has([data-elected='true']) ~ li {
     transform: none;
   }
 }
+@keyframes thread-row-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .thread-row-arrival {
-    animation: none;
+    animation-name: thread-row-fade;
   }
 }
 
@@ -264,7 +272,7 @@ ol > li:has([data-elected='true']) ~ li {
     opacity: 0;
   }
   .thread-row-returning {
-    animation: none;
+    animation-name: thread-row-fade;
   }
 }
 
@@ -413,10 +421,14 @@ button.focus-stamp::after {
 .thread-day-pill {
   top: var(--day-pill-top);
   opacity: 0;
-  transition: opacity var(--day-pill-fade-ms, 180ms) ease-in-out;
+  transition: opacity var(--day-pill-fade-ms, 360ms) ease-in-out;
 }
 [data-day-pill='revealed'] .thread-day-pill {
   opacity: 1;
+}
+[data-day-pill='revealed'] .thread-day-pill[data-hidden],
+.thread-day-pill[data-hidden] {
+  opacity: 0;
 }
 
 /* L'ACTE QUI AVANCE (#17367) — sous la pilule de jour, jamais sur elle ni sur le
@@ -450,6 +462,33 @@ button.focus-stamp::after {
   transition:
     transform var(--chrome-ease-out-ms, 250ms) ease-out,
     opacity var(--chrome-ease-out-ms, 250ms) ease-out;
+  animation: thread-scroll-to-bottom-in var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+@keyframes thread-scroll-to-bottom-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-scroll-to-bottom-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-scroll-to-bottom {
+    animation: thread-scroll-to-bottom-fade var(--motion-reduced-duration) var(--motion-reduced) backwards;
+  }
 }
 .thread-scroll-to-bottom:active {
   transform: scale(0.96);
@@ -556,5 +595,91 @@ button.focus-stamp::after {
 @media (prefers-reduced-motion: reduce) {
   :where(.thread-header > .thread-column > *) {
     transition: none;
+  }
+}
+
+[data-effects-surface]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2.5px var(--accent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+[data-effects-surface][data-highlighted]::after {
+  opacity: 1;
+}
+
+[data-thread-bring] {
+  animation: thread-chrome-pop var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+[data-thread-header-returning] {
+  animation: thread-chrome-fade var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
+[data-thread-expanded] {
+  animation: thread-header-drop var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
+@keyframes thread-header-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-chrome-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-chrome-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-thread-bring],
+  [data-thread-expanded] {
+    animation-name: thread-chrome-fade;
+  }
+}
+
+[data-reaction-new] {
+  animation: reaction-land var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+@keyframes reaction-land {
+  from {
+    opacity: 0;
+    transform: scale(2.6) translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reaction-new] {
+    animation: none;
   }
 }

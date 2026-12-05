@@ -154,13 +154,18 @@ export function communityMembersQueryOptions(deps: CommunitiesDeps, communityId:
   };
 }
 
-export type CommunityMemberSection = { readonly role: CommunityMemberRole; readonly members: readonly CommunityMember[] };
+export type CommunityMemberSectionRole = CommunityMemberRole | 'creator';
 
-/** Miroir `CommunityMemberSection.sections(from:)` : par rôle, du plus haut au plus bas, sections vides tues. */
-export function memberSectionsOf(members: readonly CommunityMember[]): readonly CommunityMemberSection[] {
-  return MEMBER_ROLES.map((role) => ({ role, members: members.filter((member) => member.role === role) })).filter(
-    (section) => section.members.length > 0,
-  );
+export type CommunityMemberSection = { readonly role: CommunityMemberSectionRole; readonly members: readonly CommunityMember[] };
+
+/** Miroir `CommunityMemberSection.sections(from:)` : le créateur d'abord, dans sa section, puis par rôle du plus haut au plus bas, sections vides tues. */
+export function memberSectionsOf(members: readonly CommunityMember[], createdBy: string | null): readonly CommunityMemberSection[] {
+  const isCreator = (member: CommunityMember) => createdBy !== null && member.userId === createdBy;
+  const others = members.filter((member) => !isCreator(member));
+  return [
+    { role: 'creator' as const, members: members.filter(isCreator) },
+    ...MEMBER_ROLES.map((role) => ({ role, members: others.filter((member) => member.role === role) })),
+  ].filter((section) => section.members.length > 0);
 }
 
 export type MemberGestures = { readonly roles: readonly CommunityMemberRole[]; readonly canRemove: boolean };

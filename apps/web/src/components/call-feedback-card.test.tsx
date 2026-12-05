@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { CallFeedbackIssue, CallFeedbackRating } from '@/lib/calls/call-feedback';
 
@@ -95,5 +96,32 @@ describe('CallFeedbackCard', () => {
     act(() => button('Plus tard').click());
     expect(rated).toEqual([]);
     expect(skipped()).toBe(1);
+  });
+});
+
+describe('la note répond au doigt (#21935)', () => {
+  test('choisir une étoile vibre légèrement, l’étoile allumée rebondit, et les gênes arrivent en fondu', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const played: Keyframe[][] = [];
+    const saved = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: (frames: Keyframe[]) => (played.push(frames), { finished: new Promise(() => undefined), cancel: () => undefined }) });
+    mount();
+    act(() => container.querySelector<HTMLButtonElement>('[data-call-feedback-star="2"]')?.click());
+    expect(cues).toEqual(['light']);
+    expect(container.querySelectorAll('[data-call-feedback-star] .kit-toggle-pop')).toHaveLength(2);
+    expect(played.some((frames) => frames[0]?.opacity === 0)).toBe(true);
+    if (saved === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    else Object.defineProperty(HTMLElement.prototype, 'animate', saved);
+    installHapticsDriver(null);
+  });
+
+  test('les puces de gêne et Envoyer s’enfoncent', () => {
+    mount();
+    act(() => container.querySelector<HTMLButtonElement>('[data-call-feedback-star="1"]')?.click());
+    const chips = [...container.querySelectorAll<HTMLButtonElement>('[data-call-feedback-issue]')];
+    expect(chips.length).toBeGreaterThan(0);
+    expect(chips.every((chip) => chip.className.split(' ').includes('call-press'))).toBe(true);
+    expect(button('Envoyer').className.split(' ')).toContain('call-press');
   });
 });

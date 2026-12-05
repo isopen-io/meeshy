@@ -127,8 +127,7 @@ nonisolated enum ComposerPhotoRender {
 /// Le coût du rendu HDR, en millisecondes, pour la recette sur iPhone (critère d'OPUS-17).
 nonisolated enum ComposerPhotoHDRCost {
     static func milliseconds(since start: ContinuousClock.Instant) -> Int {
-        let duree = ContinuousClock.now - start
-        return Int(duree.components.seconds * 1000 + duree.components.attoseconds / 1_000_000_000_000_000)
+        Int((ContinuousClock.now - start).timeInterval * 1000)
     }
 }
 

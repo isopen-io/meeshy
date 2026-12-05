@@ -5,9 +5,9 @@ import MeeshyUI
 // MARK: - Tab Definitions
 
 /// Ce que `Route.contacts` désigne. Le hub People (`ContactsHubView`) ne porte plus que
-/// les appels et le clavier (`hubTabs`). « Mes amis » (`.contacts`) et « Mes cercles »
-/// (`.circles`) s'ouvrent depuis les tuiles « Mon réseau » de la vue Amis (#21587) ; leurs
-/// routes restent servies pour les liens existants et mènent à leurs écrans
+/// les appels et le clavier (`hubTabs`). « Mes cercles » (`.circles`) s'ouvre par le bouton
+/// Cercles de l'en-tête de la vue Amis ; « Mes amis » (`.contacts`) vit dans sa section « Amis ».
+/// Leurs routes restent servies pour les liens existants et mènent à leurs écrans
 /// (`PeopleRouteDestination`).
 enum PeopleTab: String, CaseIterable, Hashable {
     case calls = "Appels"

@@ -39,3 +39,13 @@ describe('LensSkeletonRows — F5/§5 étape 9 (#5650)', () => {
     expect(html).toMatch(/<h2 aria-hidden="true"[^>]*padding:0 /);
   });
 });
+
+describe('LensSkeletonRows — les rangées sont faites du squelette du kit (#21704)', () => {
+  const kit = renderToStaticMarkup(<LensSkeletonRows />);
+
+  test('chaque rangée porte un cercle de 44 et trois lignes du kit, sans fondu fait main', () => {
+    expect((kit.match(/data-kit-skeleton="" data-shape="circle"/g) ?? []).length).toBe(6);
+    expect((kit.match(/data-kit-skeleton="" data-shape="line"/g) ?? []).length).toBe(18);
+    expect(kit).not.toContain('transition-duration:300ms');
+  });
+});

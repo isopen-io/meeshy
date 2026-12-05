@@ -106,6 +106,7 @@ export function MessageDetailSheet({
   /** CE QUE LE LECTEUR PEUT FAIRE DU MESSAGE (#10581) — `null` ou absent : le geste ne s'offre pas. */
   readonly act?: {
     readonly onEdit?: (() => void) | null;
+    readonly onCopy?: (() => void) | null;
     readonly onDelete?: (() => void) | null;
     readonly pin?: MessagePinEntry | null;
     readonly onReport?: (() => void) | null;
@@ -138,6 +139,23 @@ export function MessageDetailSheet({
           >
             <GlyphSvg glyph={THREAD_MENU_GLYPHS.pencilSimple} size={18} style={{ color: 'var(--accent)' }} />
             <span className="flex-1">{translateMessagePieces(language, 'message.edit.action')}</span>
+          </button>
+        </li>
+      )}
+      {act.onCopy == null ? null : (
+        <li>
+          <button
+            type="button"
+            data-message-act="copy"
+            onClick={() => {
+              act.onCopy?.();
+              onClose();
+            }}
+            className="flex w-full items-center gap-2.5 px-4 text-start text-body active:opacity-70"
+            style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
+          >
+            <GlyphSvg glyph={THREAD_MENU_GLYPHS.copy} size={18} style={{ color: 'var(--accent)' }} />
+            <span className="flex-1">{translate(language, 'message.menu.copy')}</span>
           </button>
         </li>
       )}

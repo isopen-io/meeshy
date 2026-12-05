@@ -10,6 +10,7 @@ import {
   conversationRowSwipeSides,
   rowSwipeEngages,
   rowSwipePaint,
+  rowSwipeProgress,
   rowSwipeOffset,
   rowSwipeSettle,
   rowSwipeWidths,
@@ -218,5 +219,20 @@ describe('conversationRowSwipeSides — #17243 : « Rendre obsolète » et « Su
       actions: rowConversationActions({ conversation: { type: 'group', currentUserRole: 'admin' }, viewer: { ...viewer, platformRole: 'ADMIN' } }),
     });
     expect(idsOf([...sides.leading, ...sides.trailing]).sort()).toEqual(['archive', 'pin', 'read']);
+  });
+});
+
+describe('rowSwipeProgress — la cellule grandit et s’opacifie au fil de la révélation, comme iOS (#21704)', () => {
+  const widths = { leading: 80, trailing: 160 };
+
+  test('la part découverte de la zone du côté tiré, bornée à [0, 1]', () => {
+    expect(rowSwipeProgress({ offset: 40, widths })).toBe(0.5);
+    expect(rowSwipeProgress({ offset: -40, widths })).toBe(0.25);
+    expect(rowSwipeProgress({ offset: 200, widths })).toBe(1);
+    expect(rowSwipeProgress({ offset: 0, widths })).toBe(0);
+  });
+
+  test('un côté sans action ne grandit rien', () => {
+    expect(rowSwipeProgress({ offset: 40, widths: { leading: 0, trailing: 160 } })).toBe(0);
   });
 });

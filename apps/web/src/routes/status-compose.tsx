@@ -13,6 +13,8 @@ import { moodComposeText } from '@/lib/i18n-mood-compose-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { navigate } from '@/lib/router';
+import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { useMentionSource } from '@/lib/view/mention-source';
 import { moodPublishStep } from '@/lib/view/mood-bare-publish';
 import { useMentionField } from '@/lib/view/use-mention-field';
@@ -21,6 +23,9 @@ import { Glyph } from '@/components/glyph';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
 import { selfRailEntry } from '@/lib/view/story-rail-self';
 import { Link, href } from '@/routes/route-table';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { PopOn } from '@/components/toggle-pop';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **MON HUMEUR** (#6150) — la seconde porte de ma cellule du rail, à son
@@ -78,16 +83,13 @@ export function StatusComposeHeader({ language }: { readonly language: Interface
     <header className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-2">
       <Link
         to="list"
-        /* `pending.back` — PAS une clé à moi : « Revenir aux conversations »
-           dit exactement ce que ce lien fait (`to="list"`), et c'est déjà celle
-           que `StoriesHeader` emploie pour le même retour. Une clé de plus
-           n'aurait ajouté que du poids au catalogue et une seconde vérité à
-           traduire dans sept langues. */
-        aria-label={translate(language, 'pending.back')}
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(language, 'reels.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ outlineColor: 'var(--color-ios-brand)' }}
+        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <span aria-hidden="true" className="text-lg leading-none">‹</span>
+        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
       </Link>
       <h1 className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(language, 'status.compose.title')}
@@ -129,6 +131,7 @@ export function MoodGrid({
             aria-label={emoji}
             data-mood-choice={emoji}
             onClick={() => {
+              if (!actif) impact('medium');
               onSelect(emoji);
             }}
             className="grid place-items-center rounded-card focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -140,6 +143,8 @@ export function MoodGrid({
               outlineColor: 'var(--color-ios-brand)',
               background: actif ? 'var(--color-ios-brand)' : 'var(--color-ios-card)',
               boxShadow: actif ? '0 0 0 2px var(--color-ios-brand)' : 'none',
+              transform: actif ? 'scale(1.1)' : 'scale(1)',
+              transition: 'transform var(--motion-morph-duration) var(--motion-morph)',
             }}
           >
             <span aria-hidden="true">{emoji}</span>
@@ -287,11 +292,11 @@ export default function StatusComposeScreen() {
    * fait porter l'explication par un texte que personne ne lit avant d'avoir
    * cliqué.
    */
-  const publiable = selection !== undefined && viewerId !== undefined && !enVol && online;
+  const publiable = selection !== undefined && viewerId !== undefined && online;
 
   /* LA QUESTION NE VIT QUE TANT QU'ELLE A UN SENS : un mot écrit, le réseau
      perdu ou un envoi en vol la retirent sans qu'on ait à la refermer. */
-  const question = demande && publiable && moodPublishStep({ note }) === 'ask';
+  const question = demande && publiable && !enVol && moodPublishStep({ note }) === 'ask';
 
   const valider = () => {
     if (moodPublishStep({ note }) === 'ask') {
@@ -302,7 +307,7 @@ export default function StatusComposeScreen() {
   };
 
   const publier = async () => {
-    if (selection === undefined || viewerId === undefined) return;
+    if (selection === undefined || viewerId === undefined || enVol) return;
     setDemande(false);
     setEnVol(true);
     setRefus(false);
@@ -319,7 +324,8 @@ export default function StatusComposeScreen() {
     });
     setEnVol(false);
     if (out.status === 'saved') {
-      navigate(href('list'), true);
+      if (reelsExitOf(currentHistory()) === 'back') window.history.back();
+      else navigate(href('list'), true);
       return;
     }
     if (out.status === 'refused') setRefus(true);
@@ -333,7 +339,9 @@ export default function StatusComposeScreen() {
         {/* L'APERÇU — ce qui sera posé, gros, avant de publier. Sans lui, le
             seul retour d'un choix est un cadre coloré de 44 px. */}
         <p data-mood-preview className="py-4 text-center" style={{ fontSize: 56, lineHeight: 1 }}>
-          <span aria-hidden="true">{selection ?? '\u{1F4AD}'}</span>
+          <PopOn value={selection} className="inline-block">
+            <span aria-hidden="true">{selection ?? '\u{1F4AD}'}</span>
+          </PopOn>
         </p>
 
         <MoodGrid language={language} selected={selection} onSelect={setChoisi} />
@@ -355,7 +363,6 @@ export default function StatusComposeScreen() {
               type="text"
               value={note}
               maxLength={MOOD_NOTE_MAX_LENGTH}
-              placeholder={translate(language, 'status.compose.note')}
               onInput={(e) => {
                 setNote(e.currentTarget.value);
                 mention.syncCaret(e.currentTarget);
@@ -404,22 +411,17 @@ export default function StatusComposeScreen() {
             }}
           />
         ) : (
-          <button
-            type="button"
-            data-mood-publish
+          <MeeshyButton
+            title={translate(language, 'status.compose.publish')}
+            kind="primary"
+            width="fill"
+            isPending={enVol}
+            pendingLabel={translate(language, 'status.compose.publishing')}
             disabled={!publiable}
-            onClick={() => {
-              valider();
-            }}
-            className="mb-3 grid w-full place-items-center rounded-chip px-5 py-3 text-body font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{
-              minHeight: 44,
-              background: publiable ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink-3) 40%, transparent)',
-              outlineColor: 'var(--color-ios-brand)',
-            }}
-          >
-            {translate(language, enVol ? 'status.compose.publishing' : 'status.compose.publish')}
-          </button>
+            onPress={valider}
+            className="mb-3"
+            data={{ 'data-mood-publish': '' }}
+          />
         )}
       </div>
 

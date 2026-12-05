@@ -1,6 +1,8 @@
 package me.meeshy.ui.component.bubble
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -8,18 +10,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +27,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -39,8 +38,17 @@ import me.meeshy.sdk.model.media.VideoDisplayAspectCache
 import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassButtonFace
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.component.viewer.VideoFirstFrameExtractor
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -100,13 +108,13 @@ internal fun BubbleVideoRow(
         formatMediaDuration(video.durationSeconds?.toDouble())?.let { label ->
             Text(
                 text = label,
-                color = Color.White,
+                color = MeeshyMediaChromeColors.OnMedia,
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(MeeshySpacing.xs)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.5f))
+                    .background(MeeshyMediaChromeColors.Scrim)
                     .padding(horizontal = MeeshySpacing.xsPlus, vertical = MeeshySpacing.xxs),
             )
         }
@@ -127,29 +135,63 @@ internal fun VideoPoster(video: BubbleVideo) {
     }
 }
 
+private enum class VideoBadgeFace { Play, Downloading, Failed, Idle }
+
+/**
+ * L'état de la vidéo, au centre du poster : le disque lecture de verre du kit, l'anneau de téléchargement du kit, ou la
+ * pastille « à télécharger » / « indisponible ». Un état remplace l'autre par le rebond Meeshy. Décoratif : la bulle
+ * entière est le bouton nommé. La case d'une grille le monte aussi, en [size] réduite sur une demi-hauteur.
+ */
 @Composable
-private fun BoxScope.VideoStateBadge(video: BubbleVideo, badge: PieceBadge) {
-    val veil = remember { Color.Black.copy(alpha = 0.55f) }
-    val center = Modifier.align(Alignment.Center)
-    when {
-        video.isOnDevice || badge is PieceBadge.None || badge is PieceBadge.Ready || badge is PieceBadge.Sealed ->
-            Icon(MeeshyIcons.Play, contentDescription = null, tint = Color.White, modifier = center.size(44.dp).clip(CircleShape).background(veil).padding(MeeshySpacing.sm))
-        badge is PieceBadge.Downloading -> CircularProgressIndicator(
-            progress = { (badge.percent ?: 0) / 100f },
-            color = Color.White,
-            modifier = center.size(44.dp).background(veil, CircleShape).padding(MeeshySpacing.xsPlus),
-        )
-        badge is PieceBadge.Failed -> Text(
-            text = stringResource(R.string.media_video_unavailable_retry),
-            color = Color.White,
-            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-            modifier = center.clip(CircleShape).background(veil).padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
-        )
-        badge is PieceBadge.Idle -> Text(
-            text = "↓ " + (badge.sizeBytes?.let { formatFileSize(it) } ?: ""),
-            color = Color.White,
-            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-            modifier = center.clip(CircleShape).background(veil).padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
-        )
+internal fun BoxScope.VideoStateBadge(
+    video: BubbleVideo,
+    badge: PieceBadge,
+    size: MeeshyGlassButtonSize = MeeshyGlassButtonSize.S44,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val face = when {
+        video.isOnDevice || badge is PieceBadge.None || badge is PieceBadge.Ready || badge is PieceBadge.Sealed -> VideoBadgeFace.Play
+        badge is PieceBadge.Downloading -> VideoBadgeFace.Downloading
+        badge is PieceBadge.Failed -> VideoBadgeFace.Failed
+        else -> VideoBadgeFace.Idle
     }
+    AnimatedContent(
+        targetState = face,
+        modifier = Modifier.align(Alignment.Center),
+        transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
+        contentAlignment = Alignment.Center,
+        label = "bubbleVideoStateBadge",
+    ) { shown ->
+        when (shown) {
+            VideoBadgeFace.Play -> MeeshyGlassButtonFace(
+                icon = MeeshyIcons.Play,
+                size = size,
+                tone = MeeshyGlassTone.Deep,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+            VideoBadgeFace.Downloading -> {
+                val percent = (badge as? PieceBadge.Downloading)?.percent
+                MeeshyProgressRing(
+                    progress = percent?.let { it / 100f },
+                    label = null,
+                    diameter = size.diameterDp.dp,
+                    sweeps = percent == null,
+                    scrim = true,
+                    tone = MeeshyGlassTone.Deep,
+                )
+            }
+            VideoBadgeFace.Failed -> VideoBadgePill(stringResource(R.string.media_video_unavailable_retry))
+            VideoBadgeFace.Idle -> VideoBadgePill("↓ " + ((badge as? PieceBadge.Idle)?.sizeBytes?.let { formatFileSize(it) } ?: ""))
+        }
+    }
+}
+
+@Composable
+private fun VideoBadgePill(text: String) {
+    Text(
+        text = text,
+        color = MeeshyMediaChromeColors.OnMedia,
+        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+        modifier = Modifier.clip(CircleShape).background(MeeshyMediaChromeColors.Scrim).padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+    )
 }

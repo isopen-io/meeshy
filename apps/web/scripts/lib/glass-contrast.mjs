@@ -286,9 +286,18 @@ export const GLASS_CONTRAST_INVENTORY = [
     kind: 'text',
   },
   {
-    site: 'src/routes/conversations.tsx — la loupe de la barre de recherche flottante',
+    site: 'src/components/list-search-bar.tsx — la loupe de la barre de recherche flottante (#21704)',
     tone: '--ios-surface-card',
     ink: '--ios-ink-2',
+    density: 'glass-prominent',
+    kind: 'non-text',
+  },
+  {
+    /* La marque nue mesure 2,78:1 sur ce verre et sa variante profonde 2,05:1 en sombre : le glyphe se distingue
+       de la loupe par sa FORME (`list-magnifying-glass`), son encre est celle du texte. */
+    site: 'src/components/list-search-bar.tsx — le glyphe « Recherche globale » au bout de la barre (#21704)',
+    tone: '--ios-surface-card',
+    ink: '--ios-ink',
     density: 'glass-prominent',
     kind: 'non-text',
   },

@@ -29,12 +29,14 @@ import me.meeshy.app.profile.ReportUserViewModel
 internal fun NavGraphBuilder.socialNavGraph(
     navController: NavHostController,
 ) {
-    // « Mes amis » (#21588) : la route d'hier du carnet, toujours servie (menu, tableau de bord, tuiles Amis et Carnet).
+    // « Mes amis » (#21588) : la route d'hier du carnet, toujours servie (menu, tableau de bord, bouton Carnet de la vue Amis).
     composable(Routes.CONTACTS) { entry ->
+        val openConversation = rememberConversationOpener(navController, entry)
         MyFriendsScreen(
             onBack = { navController.popFrom(entry) },
             onOpenProfile = rememberProfileOpenerOverSheet(navController),
             onOpenAffiliates = { navController.pushFrom(entry, LinksRoutes.affiliate()) },
+            onOpenConversation = { openConversation(it, null) },
         )
     }
     composable(Routes.CONTACTS_DISCOVER) { entry -> FriendsDestination(navController, entry) }

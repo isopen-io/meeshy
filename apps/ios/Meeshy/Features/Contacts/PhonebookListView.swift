@@ -246,7 +246,12 @@ struct PhonebookListView: View {
     }
 
     private func invite(_ contact: DirectoryContact) {
-        invitationTarget = PhonebookInvitation.prepare(for: contact)
+        // Les gardes (SMS, numéro) sont celles de « Mes amis » ; le texte porte le lien de parrainage.
+        guard let draft = PhonebookInvitation.prepare(for: contact) else { return }
+        Task {
+            let message = await viewModel.invitationMessage(for: contact)
+            invitationTarget = PhonebookInvitation(phoneNumber: draft.phoneNumber, message: message)
+        }
     }
 }
 

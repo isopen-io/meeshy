@@ -7,6 +7,10 @@ Ce que le traducteur fait de ses traductions texte (#3649).
   file est pleine, une par tâche pour un lot refusé.
 - `translator_queue_depth{pool}` : la profondeur vivante de chaque file, lue à
   l'instant où un collecteur vient lire `GET /metrics`.
+- `translator_caption_fast_lane_overflow_total` : chaque sous-titre d'appel qui
+  trouve la voie rapide pleine et déborde vers la file régulière (#16933). Il
+  compte aussi dans `translator_pool_rejections_total` si cette file le refuse.
+  Série sans étiquette.
 
 Les séries vivent dans le registre que `GET /metrics` sert déjà (celui de
 `audio_pipeline_seconds`). Les étiquettes sont fermées : aucun texte, aucun
@@ -38,6 +42,7 @@ class TranslatorMetrics:
     cache_requests: Counter
     pool_rejections: Counter
     queue_depth: Gauge
+    caption_fast_lane_overflow: Counter
 
     def count_cache(self, result: str) -> None:
         self.cache_requests.labels(result=_closed(result, CACHE_RESULTS, "cache result")).inc()
@@ -47,6 +52,9 @@ class TranslatorMetrics:
 
     def watch_queue_depth(self, pool: str, size: Callable[[], int]) -> None:
         self.queue_depth.labels(pool=_closed(pool, QUEUE_POOLS, "pool")).set_function(size)
+
+    def count_caption_overflow(self) -> None:
+        self.caption_fast_lane_overflow.inc()
 
 
 def translator_metrics(registry: CollectorRegistry) -> TranslatorMetrics:
@@ -68,6 +76,11 @@ def translator_metrics(registry: CollectorRegistry) -> TranslatorMetrics:
         labelnames=("pool",),
         registry=registry,
     )
+    caption_fast_lane_overflow = Counter(
+        "translator_caption_fast_lane_overflow",
+        "Sous-titres d'appel débordés d'une voie rapide pleine vers la file régulière (#16933).",
+        registry=registry,
+    )
     for result in CACHE_RESULTS:
         cache_requests.labels(result=result)
     for pool in QUEUE_POOLS:
@@ -78,6 +91,7 @@ def translator_metrics(registry: CollectorRegistry) -> TranslatorMetrics:
         cache_requests=cache_requests,
         pool_rejections=pool_rejections,
         queue_depth=queue_depth,
+        caption_fast_lane_overflow=caption_fast_lane_overflow,
     )
 
 

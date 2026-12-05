@@ -32,6 +32,10 @@ struct PersonMapCover: ViewModifier {
                                  onCall: PersonMapReach.live.onCall(userId: target.userId,
                                                                     displayName: target.displayName))
         }
+        // La carte qu'un toast d'annonce demande (#22045) : le routeur la pose, comme celle d'une notification.
+        .onReceive(CloseOneMapRequests.shared.$pending) { _ in
+            if let target = CloseOneMapRequests.shared.consume() { router.presentPersonMap(target) }
+        }
     }
 }
 

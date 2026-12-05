@@ -83,6 +83,8 @@ export function postMenuEntries(params: {
   readonly canImage?: boolean;
   /** L'hôte sait fermer et rouvrir les commentaires (#16541). Absent ⇒ non. */
   readonly canToggleComments?: boolean;
+  /** Le signet est déjà sur le rail de l'hôte (réels) : le ⋯ ne le répète pas. */
+  readonly bookmarkInRail?: boolean;
 }): readonly PostMenuEntry[] {
   const { viewerId, authorId, isDetail, hasText, canShare, canSave, viewerIsAdministrator } = params;
   const signedIn = viewerId !== null && viewerId !== '';
@@ -94,7 +96,7 @@ export function postMenuEntries(params: {
     ...(canShare ? (['share'] as const) : []),
     ...(params.canSaveScene === true ? (['saveMedia'] as const) : []),
     ...(params.canImage === true ? (['imager'] as const) : []),
-    ...(canSave && signedIn ? (['save'] as const) : []),
+    ...(canSave && signedIn && params.canSaveScene !== true && params.bookmarkInRail !== true ? (['save'] as const) : []),
     ...(signedIn && viewerIsAdministrator ? (['views'] as const) : []),
     ...(isOwn ? (['pin', 'edit'] as const) : []),
     ...(signedIn && params.canToggleComments === true && (isOwn || params.viewerModerates === true) ? (['comments'] as const) : []),

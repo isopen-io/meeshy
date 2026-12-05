@@ -148,6 +148,32 @@ describe('SelectionToolbar — la corbeille (#10582)', () => {
   });
 });
 
+describe('SelectionToolbar — la capsule de verre d’iOS', () => {
+  const parse = (html: string) => {
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    return host;
+  };
+
+  test('ordre : Annuler, corbeille, compte, Copier, Transférer à l’extrémité', () => {
+    const host = parse(renderToStaticMarkup(<SelectionToolbar count={2} onEnd={() => {}} onCopy={() => {}} onForward={() => {}} onDelete={() => {}} />));
+    const order = Array.from(host.querySelectorAll('[role="toolbar"] > *')).map((node) =>
+      ['data-selection-cancel', 'data-selection-delete', 'data-selection-count', 'data-selection-copy', 'data-selection-forward'].find((mark) => node.hasAttribute(mark)) ?? node.tagName,
+    );
+    expect(order).toEqual(['data-selection-cancel', 'data-selection-delete', 'data-selection-count', 'data-selection-copy', 'data-selection-forward']);
+  });
+
+  test('une capsule du verre du kit, bornée et centrée, posée au-dessus de la zone sûre', () => {
+    const host = parse(renderToStaticMarkup(<SelectionToolbar count={2} onEnd={() => {}} onCopy={() => {}} onForward={() => {}} />));
+    const bar = host.querySelector<HTMLElement>('[data-selection-toolbar]');
+    expect(bar?.getAttribute('data-glass-tone')).toBe('theme');
+    expect(bar?.className).toContain('rounded-full');
+    expect(bar?.className).toContain('max-w-[560px]');
+    expect(bar?.className).not.toContain('border-t');
+    expect(bar?.parentElement?.className).toContain('pb-safe');
+  });
+});
+
 describe('SelectionToolbar — effets (T13)', () => {
   beforeAll(() => {
     globals.IS_REACT_ACT_ENVIRONMENT = true;
@@ -186,9 +212,8 @@ describe('SelectionToolbar — effets (T13)', () => {
   test('Copier ⇒ onCopy', () => {
     let copied = false;
     const el = mount({ onEnd: () => {}, onCopy: () => (copied = true) });
-    const buttons = el.querySelectorAll('button');
     act(() => {
-      (buttons[buttons.length - 1] as HTMLButtonElement).click();
+      el.querySelector<HTMLButtonElement>('[data-selection-copy]')?.click();
     });
     expect(copied).toBe(true);
   });

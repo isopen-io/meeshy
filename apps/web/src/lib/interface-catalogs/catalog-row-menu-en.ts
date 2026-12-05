@@ -23,6 +23,7 @@ const en = {
   'rowMenu.peek.failed': 'Couldn’t load the messages',
   'rowMenu.peek.expand': 'All actions',
   'rowMenu.back': 'Back',
+  'rowMenu.moreOptions': 'More options',
   'rowMenu.block.title': 'Block this user?',
   'rowMenu.block.message': 'This person will no longer be able to send you messages. The conversation moves to your archives.',
   'rowMenu.rename.title': 'Rename the conversation',

@@ -12,6 +12,7 @@ const enStoriesMine = {
   'storiesMine.delete.success': 'Story deleted',
   'storiesMine.delete.failure': 'Deletion failed',
   'storiesMine.offline': 'Offline — deletion will be possible once you’re back online.',
+  'storiesMine.action.openDated': 'Open, {date}',
 };
 
 export default enStoriesMine;

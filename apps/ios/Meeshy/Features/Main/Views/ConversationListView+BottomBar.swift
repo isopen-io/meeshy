@@ -14,6 +14,8 @@ struct ConversationListBottomBar: View {
     let userCommunities: [MeeshyCommunity]
 
     @EnvironmentObject var conversationViewModel: ConversationListViewModel
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     @State private var searchBounce = false
     /// La VACUITÉ du texte de recherche, remontée par l'hôte du champ — la
@@ -24,40 +26,44 @@ struct ConversationListBottomBar: View {
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var isActive: Bool { isSearching.wrappedValue || showSearchOverlay }
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+    private var focusRing: AnyShapeStyle {
+        AnyShapeStyle(LinearGradient(colors: [MeeshyColors.error, MeeshyColors.indigo300], startPoint: .leading, endPoint: .trailing))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
 
-            // Communities carousel — inside a glass panel while the search
-            // field has focus. Its communities or nothing (#10924): no empty
-            // title, and no filter chips — they live at the head of the list.
-            if showSearchOverlay && ConversationSearchCommunitiesBandLaw.drawsBand(for: userCommunities, queryIsEmpty: searchTextIsEmpty) {
-                VStack(spacing: 0) {
-                    ConversationSearchCommunitiesBand(communities: userCommunities) { isSearching.wrappedValue = false }
-                        .padding(.vertical, MeeshySpacing.smPlus)
-                }
-                .padding(.top, MeeshySpacing.xsPlus)
-                .padding(.bottom, MeeshySpacing.xs)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xxl)
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: MeeshyRadius.xxl)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                        .shadow(color: Color.black.opacity(MeeshyOpacity.light), radius: 14, y: 6)
-                )
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.bottom, MeeshySpacing.sm)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            // Le panneau du focus : ses communautés (#10924, jamais de filtres —
+            // ils vivent en tête de liste) et « Chercher partout » (#21692).
+            if showSearchOverlay {
+                searchPanel
+                    .padding(.horizontal, MeeshySpacing.md)
+                    .padding(.bottom, MeeshySpacing.sm)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
             // Search bar — always visible (unless scrolled away); floor of the sync pill (#10840)
             themedSearchBar.docksSyncPill(liftAboveEdge: MeeshySpacing.sm)
         }
         // #11036 — la bande se replie dès le premier caractère, et revient au champ vidé.
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: searchTextIsEmpty)
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: searchTextIsEmpty)
+    }
+
+    private var searchPanel: some View {
+        VStack(spacing: 0) {
+            if ConversationSearchCommunitiesBandLaw.drawsBand(for: userCommunities, queryIsEmpty: searchTextIsEmpty) {
+                ConversationSearchCommunitiesBand(communities: userCommunities) { isSearching.wrappedValue = false }
+                    .padding(.vertical, MeeshySpacing.smPlus)
+            }
+            ConversationSearchEverywhereRow(searchTextModel: conversationViewModel.searchTextModel) {
+                showGlobalSearch = true
+            }
+        }
+        .padding(.top, MeeshySpacing.xsPlus)
+        .padding(.bottom, MeeshySpacing.xs)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous))
     }
 
     // MARK: - Themed Search Bar
@@ -71,13 +77,10 @@ struct ConversationListBottomBar: View {
             } label: {
                 Image(systemName: "magnifyingglass")
                     .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .medium))
-                    .foregroundStyle(
-                        isActive ?
-                        AnyShapeStyle(LinearGradient(colors: [MeeshyColors.error, MeeshyColors.indigo300], startPoint: .leading, endPoint: .trailing)) :
-                        AnyShapeStyle(theme.textMuted)
-                    )
+                    .foregroundStyle(isActive ? focusRing : AnyShapeStyle(theme.textMuted))
                     .scaleEffect(isActive ? 1.15 : 1.0)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isActive)
+                    .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: isActive)
+                    .meeshyTouchMargin(horizontal: ConversationSearchBarGlyphs.horizontalMargin, vertical: ConversationSearchBarGlyphs.verticalMargin)
             }
             .accessibilityLabel(String(localized: "accessibility.search", defaultValue: "Rechercher"))
             .accessibilityHint(String(localized: "accessibility.search.list.hint", defaultValue: "Ouvre la recherche de conversations et vos communautés"))
@@ -93,7 +96,8 @@ struct ConversationListBottomBar: View {
                 isEmpty: $searchTextIsEmpty
             )
 
-            // Dashboard / widget button
+            // Dashboard / widget button. La recherche globale a quitté le repos :
+            // la rangée « Chercher partout » du panneau et ⌘F l'ouvrent (#21692).
             Button {
                 HapticFeedback.medium()
                 showWidgetPreview = true
@@ -101,65 +105,52 @@ struct ConversationListBottomBar: View {
                 Image(systemName: "square.grid.2x2")
                     .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .medium))
                     .foregroundStyle(
-                        LinearGradient(
-                            colors: [MeeshyColors.warning, MeeshyColors.indigo500],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
+                        LinearGradient(colors: [MeeshyColors.warning, MeeshyColors.indigo500], startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
+                    .meeshyTouchMargin(horizontal: ConversationSearchBarGlyphs.horizontalMargin, vertical: ConversationSearchBarGlyphs.verticalMargin)
             }
             .accessibilityLabel(String(localized: "accessibility.dashboard", defaultValue: "Tableau de bord"))
             .accessibilityHint(String(localized: "accessibility.dashboard.hint", defaultValue: "Ouvre le tableau de bord avec les widgets"))
-
-            // Global search button
-            Button {
-                HapticFeedback.medium()
-                showGlobalSearch = true
-            } label: {
-                Image(systemName: "text.magnifyingglass")
-                    .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .medium))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [MeeshyColors.indigo600, MeeshyColors.indigo300],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-            .accessibilityLabel(String(localized: "accessibility.global_search", defaultValue: "Recherche globale"))
-            .accessibilityHint(String(localized: "accessibility.global_search.hint", defaultValue: "Rechercher dans tous les messages, conversations et utilisateurs"))
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.md)
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus)
-                        .stroke(
-                            isActive ?
-                            AnyShapeStyle(LinearGradient(colors: [MeeshyColors.error, MeeshyColors.indigo300], startPoint: .leading, endPoint: .trailing)) :
-                            AnyShapeStyle(theme.inputBorder),
-                            lineWidth: isActive ? 2 : 1
-                        )
-                )
-                .shadow(color: isActive ? MeeshyColors.indigo300.opacity(0.25) : .clear, radius: 12, y: 5)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous))
+        // Le contour porte l'état « recherche ouverte » : il reste par-dessus le verre.
+        .overlay(
+            RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous)
+                .stroke(focusRing, lineWidth: MeeshyBorder.strong)
+                .opacity(isActive ? 1 : 0)
         )
         .scaleEffect(searchBounce ? 1.02 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: searchTextIsEmpty)
         .adaptiveOnChange(of: isSearching.wrappedValue) { _, newValue in
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) {
-                searchBounce = newValue
-            }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { searchBounce = newValue }
             let shown = ConversationSearchCommunitiesBandLaw.isShown(afterFocusChangeTo: newValue)
             guard shown != showSearchOverlay else { return }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showSearchOverlay = shown }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showSearchOverlay = shown }
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.bottom, MeeshySpacing.lg)
     }
 }
 
+/// Les glyphes de la barre de recherche sont dessinés à ~20 pt (#21692) : leur
+/// zone de toucher s'étend en hauteur jusqu'à 44 pt, et en largeur de la moitié
+/// de l'écart de l'`HStack` (`md`), pour ne jamais mordre sur le voisin.
+nonisolated enum ConversationSearchBarGlyphs {
+    static let drawnSide = MeeshyIconSize.md
+    static let horizontalMargin = MeeshyTapTarget.margin(forVisualSide: drawnSide, room: MeeshySpacing.md / 2)
+    static let verticalMargin = MeeshyTapTarget.margin(forVisualSide: drawnSide)
+}
+
+/// **La recherche globale quitte le repos, pas la liste** (#21692) : une rangée
+/// « Chercher partout » paraît dès le focus — requête vide comprise, pour garder
+/// l'accès aux recherches récentes — et cite la requête quand il y en a une.
+nonisolated enum ConversationSearchEverywhereLaw {
+    static func quotedQuery(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
 
 // MARK: - Hôte du champ de recherche (#7158)
 
@@ -176,7 +167,11 @@ struct ConversationSearchFieldHost: View {
     var isSearching: FocusState<Bool>.Binding
     @Binding var isEmpty: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
     private var theme: ThemeManager { ThemeManager.shared }
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         TextField(
@@ -193,14 +188,60 @@ struct ConversationSearchFieldHost: View {
 
         if !searchTextModel.text.isEmpty {
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { searchTextModel.text = "" }
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { searchTextModel.text = "" }
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(MeeshyColors.error)
-                    .scaleEffect(1.0)
+                    .meeshyTouchMargin(horizontal: ConversationSearchBarGlyphs.horizontalMargin, vertical: ConversationSearchBarGlyphs.verticalMargin)
             }
             .accessibilityLabel(String(localized: "accessibility.clear_search", defaultValue: "Effacer la recherche"))
             .meeshyPopTransition()
         }
+    }
+}
+
+// MARK: - « Chercher partout » (#21692)
+
+/// La rangée du panneau qui ouvre la recherche globale (messages, posts,
+/// utilisateurs). Elle cite la requête : comme l'hôte du champ, elle observe
+/// le modèle de texte, et elle seule se re-rend à la frappe (#7158).
+struct ConversationSearchEverywhereRow: View {
+    @ObservedObject var searchTextModel: ConversationSearchTextModel
+    let onOpen: () -> Void
+
+    private var theme: ThemeManager { ThemeManager.shared }
+
+    private var title: String {
+        guard let query = ConversationSearchEverywhereLaw.quotedQuery(searchTextModel.text) else {
+            return String(localized: "search.everywhere", defaultValue: "Chercher partout")
+        }
+        return String(format: String(localized: "search.everywhere.query", defaultValue: "Chercher partout « %@ »"), query)
+    }
+
+    var body: some View {
+        Button {
+            HapticFeedback.light()
+            onOpen()
+        } label: {
+            HStack(spacing: MeeshySpacing.smPlus) {
+                Image(systemName: "text.magnifyingglass")
+                    .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .medium))
+                    .foregroundStyle(MeeshyColors.indigo400)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .modifier(ListChromeZoomSource(.searchEverywhere))
+        .accessibilityHint(String(localized: "accessibility.global_search.hint", defaultValue: "Rechercher dans tous les messages, conversations et utilisateurs"))
+        .accessibilityIdentifier("conversation-list-search-everywhere")
     }
 }

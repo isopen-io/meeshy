@@ -105,6 +105,8 @@ export const TALKIE_WAKING_PROCESS_MAX_BYTES = 32 * 1024 * 1024;
 export const TALKIE_WAKING_PER_SENDER = 2;
 
 type Waiting = {
+  /** Le canal par lequel le réveil est parti : le rejugement le redonne à la porte au lieu de relire les jetons (#18034). */
+  readonly channel: TalkieWakeChannel;
   readonly buffer: TalkieChunkEventData[];
   readonly listeners: Set<string>;
   joined: boolean;
@@ -139,7 +141,8 @@ type Session = {
 export type TalkieRelayDeps = {
   readonly io: ServerEmitIO | undefined;
   /** `sealed` : la voix est scellée sur l'appareil (#13949) — seule elle passe dans une paire chiffrée. */
-  readonly judge: (fromUserId: string, toUserId: string, sealed: boolean) => Promise<TalkieVerdict>;
+  /** `held` : le canal d'une voix DÉJÀ réveillée (#18034) — la porte ne relit pas les jetons du destinataire. */
+  readonly judge: (fromUserId: string, toUserId: string, sealed: boolean, held?: TalkieWakeChannel) => Promise<TalkieVerdict>;
   /**
    * La passerelle accepte-t-elle une voix scellée (#13949) ? Absent ⇒ NON (fail-closed) : tant qu'aucun client
    * déployé ne refuse une voix de paire chiffrée qui n'est pas scellée ET déchiffrable, aucune n'ouvre.
@@ -161,7 +164,7 @@ export type TalkieRelayDeps = {
   readonly trace?: (event: TalkieTraceEvent, fields: Readonly<Record<string, unknown>>) => void;
 };
 
-export type TalkieTraceEvent = '[TALKIE_STARTED]' | '[TALKIE_RELAYED]' | '[TALKIE_ENDED]' | '[TALKIE_WAKING]' | '[TALKIE_JOINED]';
+export type TalkieTraceEvent = '[TALKIE_STARTED]' | '[TALKIE_RELAYED]' | '[TALKIE_ENDED]' | '[TALKIE_WAKING]' | '[TALKIE_JOINED]' | '[TALKIE_REJUDGED]';
 
 export type TalkieFollowUp = {
   readonly talkieId: string;
@@ -254,7 +257,7 @@ export class TalkieRelay {
       sealed: parsed.data.sealed,
       startedAt,
       delivery: waking ? 'waking' : 'live',
-      waiting: waking ? { buffer: [], listeners: new Set(), joined: false, ended: null, expiry: null } : null,
+      waiting: waking ? { channel: waking.channel, buffer: [], listeners: new Set(), joined: false, ended: null, expiry: null } : null,
       cutFrom,
       bytes: 0,
       chunks: 0,
@@ -451,7 +454,7 @@ export class TalkieRelay {
     try {
       const [cut, verdict] = await Promise.all([
         this.deps.cutAt(session.fromUserId, session.toUserId),
-        this.deps.judge(session.fromUserId, session.toUserId, session.sealed !== undefined),
+        this.judgeAgain(session),
       ]);
       if ((cut !== null && cut >= session.cutFrom) || verdict.ok === false) return 'refused';
     } catch (error) {
@@ -459,6 +462,14 @@ export class TalkieRelay {
       return 'refused';
     }
     return this.waitingSession(talkieId) === session ? session : 'unknown';
+  }
+
+  /** La porte, rejugée pour une session ouverte : une voix réveillée redonne son canal au lieu de relire les jetons (#18034). */
+  private judgeAgain(session: Session): Promise<TalkieVerdict> {
+    const sealed = session.sealed !== undefined;
+    return session.waiting
+      ? this.deps.judge(session.fromUserId, session.toUserId, sealed, session.waiting.channel)
+      : this.deps.judge(session.fromUserId, session.toUserId, sealed);
   }
 
   /** Hors du chemin critique : le fragment repart sans l'attendre ; un refus (ou une panne) coupe la suite. */
@@ -477,13 +488,16 @@ export class TalkieRelay {
       logger: { error: (message, error) => this.deps.report(message, error) },
     });
     timeout.unref?.();
-    this.deps
-      .judge(session.fromUserId, session.toUserId, session.sealed !== undefined)
+    const judged = (ok: boolean) =>
+      this.deps.trace?.('[TALKIE_REJUDGED]', { ...pairOf(session), delivery: session.delivery, tookMs: Math.max(0, this.deps.now() - now), ok });
+    this.judgeAgain(session)
       .then(
         (verdict) => {
+          judged(verdict.ok);
           if (verdict.ok === false) this.close(session.talkieId, 'cut', 'recipient');
         },
         (error: unknown) => {
+          judged(false);
           this.deps.report('Talkie rejudge failed', error);
           this.close(session.talkieId, 'cut', 'recipient');
         },

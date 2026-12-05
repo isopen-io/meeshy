@@ -146,3 +146,10 @@ export function rowSwipePaint({ offset, sign }: { readonly offset: number; reado
     hide: physical === 0 ? null : physical > 0 ? '-100%' : '100%',
   };
 }
+
+/** La part découverte de la zone du côté tiré, bornée à [0, 1] : la cellule grandit de 0,4 à 1 et s'opacifie avec elle (`SwipeableRow.swift:199-216`). */
+export function rowSwipeProgress({ offset, widths }: { readonly offset: number; readonly widths: RowSwipeWidths }): number {
+  const zone = offset > 0 ? widths.leading : widths.trailing;
+  if (offset === 0 || zone === 0) return 0;
+  return Math.min(Math.abs(offset) / zone, 1);
+}

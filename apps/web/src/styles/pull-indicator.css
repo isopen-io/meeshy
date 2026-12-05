@@ -1,0 +1,46 @@
+/*
+ * LE TIRER-POUR-RAFRAÎCHIR SE VOIT TRAVAILLER (#21704) — miroir de `MeeshyPullIndicator.swift`.
+ *
+ * Un anneau tourne autour de la marque tant que la liste se rafraîchit ; l'échec entre
+ * par une seconde marque teintée qui paraît en fondu par-dessus la première. Seuls
+ * `transform` et `opacity` s'animent ; sous mouvement réduit, l'anneau s'arrête.
+ */
+.pull-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, var(--color-ios-brand) 22%, transparent);
+  border-block-start-color: var(--color-ios-brand);
+  animation:
+    pull-ring-in var(--motion-reduced-duration) var(--motion-reduced) both,
+    pull-ring-spin 1.2s linear infinite;
+}
+
+.pull-mark-failed {
+  animation: pull-ring-in var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pull-ring {
+    animation: pull-ring-in var(--motion-reduced-duration) var(--motion-reduced) both;
+  }
+
+  .pull-mark-failed {
+    animation: pull-ring-in var(--motion-reduced-duration) var(--motion-reduced) both;
+  }
+}
+
+@keyframes pull-ring-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pull-ring-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

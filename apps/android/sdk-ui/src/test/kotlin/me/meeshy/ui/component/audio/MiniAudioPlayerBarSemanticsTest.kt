@@ -9,11 +9,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -100,19 +103,25 @@ class MiniAudioPlayerBarSemanticsTest {
     }
 
     @Test
-    fun `lecture pause suivant et fermer mesurent au moins 48 dp et appellent leur action`() {
+    fun `lecture pause garde 48 dp, suivant et fermer une cible etroite de 48 dp de haut, et chacun appelle son action`() {
         show()
         compose.onNodeWithContentDescription(str(R.string.mini_player_pause))
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithContentDescription(str(R.string.mini_player_next))
-            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+            .assertWidthIsAtLeast(36.dp).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithContentDescription(str(R.string.mini_player_close))
-            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+            .assertWidthIsAtLeast(36.dp).assertHeightIsAtLeast(48.dp).performClick()
 
         assertThat(taps.toggles).isEqualTo(1)
         assertThat(taps.nexts).isEqualTo(1)
         assertThat(taps.closes).isEqualTo(1)
         assertThat(taps.opens).isEqualTo(0)
+    }
+
+    @Test
+    fun `l anneau du mini lecteur n ecrit aucun pourcentage, comme iOS`() {
+        show()
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

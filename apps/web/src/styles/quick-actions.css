@@ -1,0 +1,35 @@
+/*
+ * « PLUS » DÉPLIE SA GRILLE EN MONTÉE (#21704) — les tuiles rangées montent en décalé
+ * (`--motion-rise`, `--motion-rise-step`) au lieu de surgir d'un coup. Seuls `transform`
+ * et `opacity` s'animent ; sous mouvement réduit, il ne reste que le fondu.
+ */
+[data-quick-more='open'] > .quick-action-rise {
+  animation: quick-action-rise var(--motion-rise-duration) var(--motion-rise) both;
+  animation-delay: calc(var(--quick-action-rank, 0) * var(--motion-rise-step));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-quick-more='open'] > .quick-action-rise {
+    animation-name: quick-action-fade;
+  }
+}
+
+@keyframes quick-action-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes quick-action-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

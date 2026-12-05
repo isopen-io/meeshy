@@ -159,6 +159,52 @@ describeWithRedisServer('RedisCacheStore — recopie au retour de Redis des clé
     expect(await store.setnx('lock:sweep', 'again', 60)).toBe(false);
   }, 45000);
 
+  it('une VALEUR de la coupure refusée par Redis au retour est oubliée : elle ne ressuscite pas quand l’autre la retire (#21504)', async () => {
+    const port = 30000 + Math.floor(Math.random() * 10000);
+    const url = `redis://127.0.0.1:${port}`;
+    startRedis(port);
+    await writeDirectly(url, 'probe', 'up');
+    const { store, client } = await storeOn(url);
+
+    const cut = await outage(url, port);
+    await until(() => client.status !== 'ready', 8000, 'coupure vue par le client');
+    await store.set('flag', 'memval');
+
+    await cut.restart();
+    await writeDirectly(url, 'flag', 'theirs');
+    await until(() => client.status === 'ready', 10000, 'reconnexion du store');
+    await sleep(500);
+
+    expect(await store.getStrict('flag')).toBe('theirs');
+    const other = await storeOn(url);
+    await other.store.del('flag');
+
+    expect(await store.get('flag')).toBeNull();
+    expect(await store.getStrict('flag')).toBeNull();
+  }, 45000);
+
+  it('un VERROU de la coupure refusé par Redis au retour reste pris quand l’autre libère le sien (#21504)', async () => {
+    const port = 30000 + Math.floor(Math.random() * 10000);
+    const url = `redis://127.0.0.1:${port}`;
+    startRedis(port);
+    await writeDirectly(url, 'probe', 'up');
+    const { store, client } = await storeOn(url);
+
+    const cut = await outage(url, port);
+    await until(() => client.status !== 'ready', 8000, 'coupure vue par le client');
+    expect(await store.setnx('battery:lock:x', 'mine', 60)).toBe(true);
+
+    await cut.restart();
+    await writeDirectly(url, 'battery:lock:x', 'theirs');
+    await until(() => client.status === 'ready', 10000, 'reconnexion du store');
+    await sleep(500);
+
+    const other = await storeOn(url);
+    await other.store.del('battery:lock:x');
+
+    expect(await store.getStrict('battery:lock:x')).toBe('mine');
+  }, 45000);
+
   it('ne recopie pas une clé expirée pendant la coupure', async () => {
     const port = 30000 + Math.floor(Math.random() * 10000);
     const url = `redis://127.0.0.1:${port}`;

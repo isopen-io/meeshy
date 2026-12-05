@@ -34,6 +34,10 @@ struct BubbleSwipeContainer<Content: View>: View {
     /// Used by the swipe indicator to display a "day month / hh:mm" stamp
     /// before the user has dragged past the reply threshold.
     let messageCreatedAt: Date
+    /// L'accent de la conversation, en valeur primitive (#21691) : le cercle de
+    /// sélection et la flèche du glissé le portent — jamais l'accent système ni
+    /// la marque. La cellule n'observe aucun singleton.
+    let accentHex: String
     /// `true` while the long-press overlay is presenting this exact cell —
     /// the live row fades to `opacity: 0` so only the elevated copy in the
     /// overlay is visible. Frame publication continues so the overlay can
@@ -92,6 +96,8 @@ struct BubbleSwipeContainer<Content: View>: View {
     /// une `GestureState` retombe quand le défilement reprend le doigt, là où
     /// `onEnded` ne vient jamais. C'est elle qui libère `MessageSwipeClaim`.
     @GestureState private var isDragTracked: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var offer: MessageRowOffer {
         MessageRowOffer(canReply: onSwipeReply != nil, canForward: onSwipeForward != nil)
@@ -243,7 +249,7 @@ struct BubbleSwipeContainer<Content: View>: View {
             if isSelectionModeActive {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: MeeshyIconSize.xl))
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.6))
+                    .foregroundStyle(isSelected ? Color(hex: accentHex) : Color.secondary.opacity(0.6))
                     .background(Circle().fill(.background).frame(width: 18, height: 18))
                     .padding(.top, MeeshySpacing.xsPlus)
                     .padding(.leading, selectionLeadingCircleInset)
@@ -285,7 +291,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                     // opposite. Crossfade transition keeps the swap subtle.
                     Image(systemName: isReplyDir ? "arrowshape.turn.up.left.fill" : "arrowshape.turn.up.right.fill")
                         .font(MeeshyFont.relative(MeeshyIconSize.xxl, weight: .semibold))
-                        .foregroundStyle(MeeshyColors.brandPrimary)
+                        .foregroundStyle(Color(hex: accentHex))
                         .meeshyPopTransition()
                 } else {
                     // Under the threshold — day + hour stamp gives the user
@@ -303,7 +309,7 @@ struct BubbleSwipeContainer<Content: View>: View {
             }
             .frame(width: 64)
             .opacity(visibility)
-            .animation(.easeInOut(duration: 0.15), value: isOverThreshold)
+            .meeshyMotion(.rise, value: isOverThreshold)
         }
     }
 
@@ -362,7 +368,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                     HapticFeedback.success()
                 }
                 didCrossThreshold = false
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.62, blendDuration: 0.04)) {
+                meeshyWithMotion(.morph, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
                     offset = 0
                 }
             }

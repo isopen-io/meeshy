@@ -13,7 +13,7 @@ import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 
-import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SignedOutPage } from './link-page-parts';
+import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SETTINGS_EXIT, SignedOutPage } from './link-page-parts';
 
 /**
  * **`/settings/notifications` — SE DÉSABONNER DES E-MAILS** (#6715). Le lien
@@ -116,7 +116,7 @@ function EmailPreference({ language, deps }: { readonly language: InterfaceLangu
     return state.failure === 'signed-out' ? (
       <SignedOutPage language={language} fromEmail />
     ) : (
-      <ReachFailurePage language={language} failure={state.failure} onRetry={retry} />
+      <ReachFailurePage language={language} failure={state.failure} onRetry={retry} exit={SETTINGS_EXIT} />
     );
   }
 

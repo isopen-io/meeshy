@@ -101,6 +101,17 @@ async function highlightWasRecorded(page) {
  * compteurs de défauts rendraient un gate vert avec des échecs dedans, et deux
  * poses de schéma divergeraient à la première correction de l'une.
  */
+/**
+ * La puce du mode de lecture vit dans l'en-tête DÉPLIÉ. Une sortie du Résumé
+ * qui pré-adresse une citation met le composeur au focus, et pendant la saisie
+ * l'en-tête se réduit au retour et à l'avatar, comme iOS (#21705) : la puce se
+ * relit une fois le composeur quitté.
+ */
+async function readingChip(page) {
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  return page.getByRole('button', { name: /Mode de lecture/ });
+}
+
 export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, expect, AA_THRESHOLD }) {
   /**
    * --- 14 : LE RÉSUMÉ VIVANT (#5695) — `/c/c-rattrapage`, le SEUL corpus du
@@ -193,7 +204,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     expect(highlightedAfterFace, 'sortie « visage » : une rangée est mise en évidence (même mesure que le défaut 10)');
     await page.waitForTimeout(300);
     expect((await page.locator('main li [data-reading-mode="script"]').count()) > 0, 'sortie « visage » : le fil rend la rangée plate SCRIPT');
-    const chipAfterFace = await page.getByRole('button', { name: /Mode de lecture/ }).textContent();
+    const chipAfterFace = await (await readingChip(page)).textContent();
     expect(chipAfterFace?.includes('AUTO') === false, 'sortie « visage » : la puce ne porte plus AUTO (choix collant)');
     expect(chipAfterFace?.includes('Script') === true, 'sortie « visage » : la puce dit Script');
     expect((await page.locator('[data-composer-reply]').count()) === 1, 'sortie « visage » : le composeur affiche la citation pré-adressée');
@@ -213,7 +224,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     );
 
     // --- 14.7 : retour au Résumé par le menu, puis SORTIE 2 (épisode) et SORTIE 3 (reprendre le fil).
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
+    await (await readingChip(page)).click();
     await page.waitForTimeout(150);
     const summaryRowActive = page.getByRole('menuitemradio', { name: /Résumé/ });
     expect((await summaryRowActive.count()) === 1, 'la ligne « Résumé » du menu existe');
@@ -233,7 +244,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     await page.waitForTimeout(300);
     expect((await page.locator('main li [data-reading-mode="script"]').count()) > 0, 'sortie « épisode » : le fil rend la rangée plate SCRIPT');
 
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
+    await (await readingChip(page)).click();
     await page.waitForTimeout(150);
     await page.getByRole('menuitemradio', { name: /Résumé/ }).click();
     await page.waitForTimeout(300);
@@ -261,11 +272,11 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
        lecture, il les écartait assez pour que `fixed-delay-ratchet.test.ts`
        ne voie plus la paire — la dette aurait baissé sans qu'aucun délai ne
        soit remplacé par un fait. */
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
+    await (await readingChip(page)).click();
     await page.waitForTimeout(150);
     await page.getByRole('menuitem', { name: 'Automatique' }).click();
     await page.waitForTimeout(300);
-    const chipAfterAuto = await page.getByRole('button', { name: /Mode de lecture/ }).evaluate((el) => ({
+    const chipAfterAuto = await (await readingChip(page)).evaluate((el) => ({
       mode: el.getAttribute('data-chip-mode'),
       source: el.getAttribute('data-chip-source'),
       text: (el.textContent ?? '').trim(),
@@ -291,7 +302,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
     expect((await page.locator('main li [data-reading-mode="script"]').count()) > 0, 'Entrée sur le visage focalisé a le MÊME effet que le clic (script rendu)');
 
     // --- 14.11 : cibles ≥ 44 px — visages, épisodes, « Reprendre le fil ».
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
+    await (await readingChip(page)).click();
     await page.waitForTimeout(150);
     await page.getByRole('menuitemradio', { name: /Résumé/ }).click();
     await page.waitForTimeout(300);

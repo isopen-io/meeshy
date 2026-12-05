@@ -13,6 +13,21 @@ public struct AudioPlayerView: View {
     /// aucun site d'appel existant ne change.
     public var chrome: AudioPlayerChrome = .card
 
+    /// #21889 — la note ne dit que son avancement (décompte, pourcentage,
+    /// durée totale) : voir `AudioPlayerChromePlan.progressOnly()`. Paramètre
+    /// OPAQUE : c'est l'app qui sait qu'un talkie le demande (SDK Purity).
+    public var progressOnly: Bool = false
+
+    /// #21889 — `false` : le lecteur ne dessine pas de cadre à lui (fond et
+    /// bord de la carte) ; ses marges restent. L'app le décide (une bulle a
+    /// déjà son cadre).
+    public var framed: Bool = true
+
+    /// #21889 — l'onde suit en direct le niveau du son joué, lu sur le moteur
+    /// de lecture (`AudioPlaybackManager.outputLevel`), sans second lecteur.
+    /// L'app le décide (un talkie le demande).
+    public var animatesWaveWithLevel: Bool = false
+
     public var accentColor: String = MeeshyColors.brandPrimaryHex
     public var transcription: MessageTranscription? = nil
     public var translatedAudios: [MessageTranslatedAudio] = []
@@ -55,7 +70,6 @@ public struct AudioPlayerView: View {
 
     public var onFullscreen: (() -> Void)? = nil
     public var onRequestTranscription: (() -> Void)? = nil
-    public var onRetranscribe: (() -> Void)? = nil
     public var onDelete: (() -> Void)? = nil
     public var onEdit: (() -> Void)? = nil
     public var onPlayingChange: ((Bool) -> Void)? = nil
@@ -119,6 +133,11 @@ public struct AudioPlayerView: View {
     // simple dark/light read; ThemeManager.mode itself is kept in sync with
     // it (see `ThemeManager.syncWithSystem`).
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// « Réduire les animations », système ou forcé par l'app : lu par les
+    /// bascules de ce fichier et de AudioPlayerView+Transcription.swift.
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Seeded from `initialTranscriptionLanguage` in `init` (Prisme default),
     /// then owned by user interaction (language pill taps, `externalLanguage`)
     /// exactly like before. Internal (not `private`) so `@testable import`
@@ -139,10 +158,7 @@ public struct AudioPlayerView: View {
     /// Prisme nor the user resolved a translated language. Internal for the
     /// same testability reason as `selectedAudioLanguage`.
     @State internal var hasExplicitAudioLanguage: Bool
-    /// Internal (not `private`) — `retranscribeButton`, moved to
-    /// AudioPlayerView+Transcription.swift, reads/writes it.
-    @State internal var isRetranscribing = false
-    /// `true` between the moment the user taps "Transcrire" / "Retranscrire"
+    /// `true` between the moment the user taps "Transcrire"
     /// and the moment the server-pushed transcription lands in `transcription`.
     /// Drives the shimmer skeleton in `transcriptionBlock` — internal (not
     /// `private`) because that computed property now lives in the sibling
@@ -175,7 +191,11 @@ public struct AudioPlayerView: View {
     // AudioPlayerView+Transcription.swift, a sibling extension file.
     var isDark: Bool { colorScheme == .dark || context.isImmersive }
     var accent: Color { Color(hex: accentColor) }
-    var chromePlan: AudioPlayerChromePlan { .plan(for: chrome) }
+    var chromePlan: AudioPlayerChromePlan {
+        let plan = AudioPlayerChromePlan.plan(for: chrome)
+        let essential = progressOnly ? plan.progressOnly() : plan
+        return framed ? essential : essential.unframed()
+    }
 
     /// Transmet au moteur la version linguistique que l'utilisateur a sous les
     /// yeux, pour qu'elle accompagne le rapport d'écoute.
@@ -211,6 +231,9 @@ public struct AudioPlayerView: View {
     public init<TopContent: View, BottomContent: View>(
         attachment: MeeshyMessageAttachment, context: MediaPlayerContext,
         chrome: AudioPlayerChrome = .card,
+        progressOnly: Bool = false,
+        framed: Bool = true,
+        animatesWaveWithLevel: Bool = false,
         accentColor: String = MeeshyColors.brandPrimaryHex, transcription: MessageTranscription? = nil,
         translatedAudios: [MessageTranslatedAudio] = [],
         initialTranscriptionLanguage: String? = nil,
@@ -218,7 +241,6 @@ public struct AudioPlayerView: View {
         autoRevealTranscription: Bool = true,
         onFullscreen: (() -> Void)? = nil,
         onRequestTranscription: (() -> Void)? = nil,
-        onRetranscribe: (() -> Void)? = nil,
         onDelete: (() -> Void)? = nil, onEdit: (() -> Void)? = nil,
         onPlayingChange: ((Bool) -> Void)? = nil,
         externalLanguage: Binding<String?>? = nil,
@@ -230,6 +252,9 @@ public struct AudioPlayerView: View {
         @ViewBuilder bottomContent: () -> BottomContent = { EmptyView() }
     ) {
         self.attachment = attachment; self.context = context; self.chrome = chrome
+        self.progressOnly = progressOnly
+        self.framed = framed
+        self.animatesWaveWithLevel = animatesWaveWithLevel
         self.accentColor = accentColor
         self.transcription = transcription; self.translatedAudios = translatedAudios
         self.initialTranscriptionLanguage = initialTranscriptionLanguage
@@ -242,7 +267,6 @@ public struct AudioPlayerView: View {
             initialValue: AudioPlayerView.resolveInitialTranscriptionLanguage(initialTranscriptionLanguage) != "orig"
         )
         self.onFullscreen = onFullscreen; self.onRequestTranscription = onRequestTranscription
-        self.onRetranscribe = onRetranscribe
         self.onDelete = onDelete; self.onEdit = onEdit
         self.onPlayingChange = onPlayingChange
         self.onPlayRequest = onPlayRequest
@@ -281,8 +305,9 @@ public struct AudioPlayerView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isTranscriptionExpanded)
+        .meeshyMotion(.rise, value: isTranscriptionExpanded)
         .onAppear {
+            if player.isPlaying { player.meteringEnabled = animatesWaveWithLevel }
             // CRITICAL: when an external engine is injected, the parent owns
             // `attachmentId` (it tracks which audio the shared engine is
             // currently loaded with). Overwriting it here would clobber that
@@ -351,10 +376,7 @@ public struct AudioPlayerView: View {
         .adaptiveOnChange(of: selectedAudioLanguage) { _, _ in
             publishConsumedLanguage()
         }
-        .adaptiveOnChange(of: player.isPlaying) { _, playing in
-            onPlayingChange?(playing)
-            if playing { loadWaveformSamples() }
-        }
+        .adaptiveOnChange(of: player.isPlaying) { _, playing in followPlayback(playing) }
         .adaptiveOnChange(of: externalLanguage?.wrappedValue) { _, newLang in
             let code = newLang ?? "orig"
             guard code != selectedAudioLanguage else { return }
@@ -368,12 +390,20 @@ public struct AudioPlayerView: View {
         // shim so the iOS 17 two-param closure shape works back to iOS 16.
         .adaptiveOnChange(of: transcription) { _, newValue in
             if newValue != nil {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTranscribing = false
-                    isRetranscribing = false
                 }
             }
         }
+    }
+
+    /// La lecture part ou s'arrête : l'hôte l'apprend, l'onde se décode, et le
+    /// moteur ne mesure son niveau de sortie que pour une onde vive (#21889).
+    private func followPlayback(_ playing: Bool) {
+        onPlayingChange?(playing)
+        guard playing else { return }
+        loadWaveformSamples()
+        player.meteringEnabled = animatesWaveWithLevel
     }
 
     private func switchToLanguage(_ code: String) {
@@ -398,7 +428,7 @@ public struct AudioPlayerView: View {
         // marks the language explicit — idempotent if Prisme had already
         // seeded it true in `init`.
         hasExplicitAudioLanguage = true
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             selectedAudioLanguage = code
         }
     }
@@ -412,8 +442,7 @@ public struct AudioPlayerView: View {
     ///    `Divider` quand quelque chose précède
     ///
     /// Cette structure garantit que `BubbleFooter` (timestamp + read receipts)
-    /// reste toujours sous le player, jamais incrusté entre la transcription
-    /// et le bouton "Retranscrire" comme c'était le cas avant ce refactor.
+    /// reste toujours sous le player, jamais incrusté dans la transcription.
     private var mainPlayer: some View {
         VStack(spacing: 0) {
             if let slot = topSlot {
@@ -430,15 +459,21 @@ public struct AudioPlayerView: View {
             HStack(alignment: .center, spacing: context.isCompact ? 8 : 10) {
                 playButton
                 waveformProgress
-                if chromePlan.showsRightChips || kindPresentation.forcesSpeed {
+                if chromePlan.showsSpeedChip(forcesSpeed: kindPresentation.forcesSpeed) {
                     speedChip
+                }
+                if chromePlan.showsOnlyProgress {
+                    AudioWaveformTotalDuration(total: estimatedDuration, isCompact: context.isCompact, isDark: isDark)
+                        .equatable()
                 }
                 contextActions
             }
             .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
-            .padding(.vertical, chromePlan.showsCardBackground ? (context.isCompact ? 8 : 12) : 6)
+            .padding(.vertical, chromePlan.showsCardBackground ? (context.isCompact ? 8 : 12) : AudioWaveformStripLayout.flatRowPadding)
 
-            if chromePlan.rendersFlatTranscription {
+            if !chromePlan.rendersTranscription {
+                EmptyView()
+            } else if chromePlan.rendersFlatTranscription {
                 flatTranscriptionBlock
             } else {
                 transcriptionBlock
@@ -452,18 +487,16 @@ public struct AudioPlayerView: View {
             }
         }
         .background {
-            if chromePlan.showsCardBackground {
+            if chromePlan.drawsFrame {
                 playerBackground
             }
         }
     }
 
-    /// Trait subtil utilisé entre les sections du player. Un seul style,
-    /// instancié là où il sépare effectivement deux contenus, jamais en
-    /// cascade. Internal (not `private`) — used both here (`mainPlayer`) and
-    /// from `transcriptionBlock`/`flatTranscriptionBlock`, moved to the
-    /// sibling extension file AudioPlayerView+Transcription.swift.
-    var slotDivider: some View {
+    /// Trait subtil qui sépare la réponse citée et le pied du lecteur. Jamais
+    /// entre l'onde et la transcription (#21749) : le bloc de transcription
+    /// suit l'onde sans trait.
+    private var slotDivider: some View {
         Divider()
             .background(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
     }
@@ -478,8 +511,10 @@ public struct AudioPlayerView: View {
     }
 
     // MARK: - Play Button
-    /// La commande du kit (K02 + K09, `AudioPlayerPlayControl`, #18421) ; l'ancre
-    /// de l'aperçu d'appui long reste sur elle seule (#11339).
+    /// La commande du kit (K02 + K09, `AudioPlayerPlayControl`, #18421) : le
+    /// bouton, l'anneau d'avancement autour de lui et son pourcentage à midi
+    /// (#21526). L'ancre de l'aperçu d'appui long reste le cadre du disque seul
+    /// (#11339) : l'anneau et le pourcentage en débordent sans l'agrandir.
     private var playButton: some View {
         AudioPlayerPlayControl(
             availability: availability,
@@ -489,12 +524,30 @@ public struct AudioPlayerView: View {
             isPlaying: player.isPlaying,
             isLoading: player.isLoading,
             fileSize: attachment.fileSize,
+            playbackFraction: displayedProgress.fraction,
+            isLive: displayedProgress.isLive,
+            percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration),
+            anchorAttachmentId: attachment.id,
             onPlay: { handlePlayTap() },
             onDownload: onDownload.map { download in
                 { download(); HapticFeedback.light() }
-            }
+            },
+            onOpenFullscreen: onFullscreen.map { open in
+                { HapticFeedback.light(); open() }
+            },
+            belowClearance: belowClearance
         )
-        .mediaPlayControlAnchor(attachmentId: attachment.id)
+    }
+
+    /// La marge déjà laissée sous le disque avant le bloc suivant : celle de la
+    /// rangée, puis le haut du bloc de transcription qui suit (#21889, rangée
+    /// compacte). Sans transcription, le trait du pied suit la rangée : seule
+    /// la marge de la rangée compte.
+    private var belowClearance: CGFloat {
+        let row = chromePlan.showsCardBackground ? (context.isCompact ? 8 : 12) : AudioWaveformStripLayout.flatRowPadding
+        guard chromePlan.rendersTranscription else { return row }
+        let next = chromePlan.showsCardBackground ? MeeshySpacing.xsPlus : MeeshySpacing.xxs
+        return row + next
     }
 
     private func handlePlayTap() {
@@ -588,23 +641,20 @@ public struct AudioPlayerView: View {
             totalDuration: estimatedDuration)
     }
 
+    /// Le ruban de l'onde : les barres (une feuille qui ne se redessine qu'au
+    /// franchissement d'une barre), la nappe de frottement, et le compteur
+    /// contouré en son centre (#21526). Un seul élément pour le lecteur d'écran :
+    /// la position « 0:05 sur 0:09 », réglable par pas comme l'onde du kit.
     private var waveformProgress: some View {
-        GeometryReader { geo in
-            // Live playback (incl. a resumed position) drives the bars with the
-            // full accent. At rest we fall back to the persisted consumption
-            // fraction with an attenuated accent — discreet, per the Prisme.
-            let shownProgress = displayedProgress.fraction
-            let playedColor = displayedProgress.isLive ? accent : accent.opacity(0.4)
-
-            // Les barres vivent dans la BANDE HAUTE du ruban ; la bande basse
-            // est à la puce (#18526) : rien ne se recouvre pendant la lecture.
-            if kindPresentation.track == .progressBar {
-                AudioFileProgressBar(width: geo.size.width, fraction: shownProgress, playedColor: playedColor, isDark: isDark)
-            } else {
-                waveformBars(width: geo.size.width, shownProgress: shownProgress, playedColor: playedColor)
-            }
-        }
-        .frame(height: AudioWaveformStripLayout.stripHeight)
+        let shown = displayedProgress
+        return AudioWaveformTrack(
+            heights: waveformHeights,
+            fraction: shown.fraction,
+            playedColor: accent.opacity(AudioProgressRingRecipe.tintOpacity(isLive: shown.isLive)),
+            isDark: isDark,
+            drawsProgressBar: kindPresentation.track == .progressBar
+        )
+        .equatable()
         .overlay(
             GeometryReader { geo in
                 Color.clear
@@ -639,47 +689,24 @@ public struct AudioPlayerView: View {
         // le conteneur de swipe de la bulle désengage reply/forward tant que le
         // doigt manipule la waveform.
         .preference(key: MediaScrubbingPreferenceKey.self, value: isUserScrubbing)
-        // La puce de l'onde (#18421), au-dessus de la nappe de scrub, dans la
-        // BANDE BASSE du ruban (#18526) : elle lit la MÊME progression que les
-        // barres et n'en couvre aucune.
-        .overlay(alignment: .bottomLeading) { waveformChips }
+        .overlay(alignment: .center) { waveformCounter }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "media.audio.position", defaultValue: "Position de lecture", bundle: .module))
+        .accessibilityValue(MeeshyWavePlayerWords.position(duration: estimatedDuration, progress: shown.fraction))
+        .modifier(MeeshyWaveAdjustable(isActive: availability == .ready, progress: shown.fraction, onScrub: { player.seek(to: $0) }))
     }
 
-    private func waveformBars(width: CGFloat, shownProgress: Double, playedColor: Color) -> some View {
-        let barCount = waveformBarCount
-        // Thin bars with a tight gap. The bar width is derived from the
-        // available width so the strip always fills edge-to-edge; the gap
-        // is a fraction of the slot so dense layouts don't collapse.
-        let slot = width / CGFloat(barCount)
-        let barWidth = max(1.5, slot * 0.62)
-        return HStack(spacing: 0) {
-            ForEach(0..<barCount, id: \.self) { i in
-                let fraction = (Double(i) + 0.5) / Double(barCount)
-                let isPlayed = fraction <= shownProgress
-                let h = waveformHeight(index: i, total: barCount)
-
-                Capsule(style: .continuous)
-                    .fill(isPlayed ? playedColor : (isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.12)))
-                    .frame(width: barWidth, height: h)
-                    .frame(width: slot, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
-            }
-        }
-        .frame(width: width, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
-    }
-
-    // MARK: - Waveform Chips
-    private var waveformChips: some View {
-        AudioWaveformChipsOverlay(
+    // MARK: - Waveform Counter
+    private var waveformCounter: some View {
+        AudioWaveformCounter(
             total: estimatedDuration,
             elapsed: displayedProgress.elapsed,
             fraction: displayedProgress.fraction,
-            isLive: displayedProgress.isLive,
             isCompact: context.isCompact,
-            accent: accent,
-            onProgressTap: onFullscreen.map { open in
-                { HapticFeedback.light(); open() }
-            }
+            isDark: isDark,
+            countsDownOnly: chromePlan.showsOnlyProgress
         )
+        .equatable()
     }
 
     // MARK: - Speed Chip
@@ -744,23 +771,20 @@ public struct AudioPlayerView: View {
             )
     }
 
-    /// Bar height in points, by `AudioWaveformStripLayout` (#18526) : the
+    /// Bar heights in points, by `AudioWaveformStripLayout` (#18526) : the
     /// normalized amplitude climbs a pronounced perceptual curve so quiet
     /// passages stay visible next to a few loud peaks. Falls back to the law's
     /// procedural shape until the real samples finish decoding.
-    private func waveformHeight(index: Int, total: Int) -> CGFloat {
-        let samples = waveformAnalyzer.samples
-        guard !samples.isEmpty else { return AudioWaveformStripLayout.placeholderHeight(index: index) }
-        // Map the bar index onto the sample array so the render density and
-        // the sample count can differ without dropping or duplicating data.
-        let sampleIndex = min(samples.count - 1, index * samples.count / max(1, total))
-        return AudioWaveformStripLayout.barHeight(normalized: Double(samples[sampleIndex]))
+    private var waveformHeights: [CGFloat] {
+        let base = AudioWaveformStripLayout.barHeights(samples: waveformAnalyzer.samples, count: waveformBarCount)
+        guard animatesWaveWithLevel, player.isPlaying, !reduceMotion else { return base }
+        return AudioLiveWaveLaw.heights(base: base, level: player.outputLevel)
     }
 
     private func loadWaveformSamples() {
         guard waveformAnalyzer.samples.isEmpty, kindPresentation.track == .waveform else { return }
         // Decode at a higher resolution than we render so the perceived detail
-        // stays crisp; `waveformHeight` down-maps bar index → sample index.
+        // stays crisp; `AudioWaveformStripLayout.barHeights` down-maps bar index → sample index.
         let barCount = max(96, waveformBarCount)
         let resolved = MeeshyConfig.resolveMediaURL(attachment.fileUrl)?.absoluteString ?? attachment.fileUrl
         Task {

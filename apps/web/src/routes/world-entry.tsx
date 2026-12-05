@@ -133,7 +133,7 @@ const PAGE_BACKGROUND =
   'radial-gradient(60% 40% at 50% 20%, color-mix(in srgb, var(--ios-indigo-500) 18%, transparent), transparent), var(--color-ios-surface)';
 
 const PRIMARY_CLASS =
-  'grid w-full place-items-center rounded-field text-body font-bold text-ios-on-brand transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2';
+  'grid w-full place-items-center rounded-field text-body font-bold text-ios-on-brand btn-press-fade focus-visible:outline-2 focus-visible:outline-offset-2';
 
 export function WorldGuestEntry({
   initialName,
@@ -291,7 +291,7 @@ export function WorldGuestEntry({
           data-world-back
           aria-label={translateInvite(language, 'world.back')}
           onClick={() => leave(deps)}
-          className="grid size-11 place-items-center rounded-full focus-visible:outline-2"
+          className="btn-press grid size-11 place-items-center rounded-full focus-visible:outline-2"
           style={{ color: 'var(--color-ios-brand)' }}
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100">

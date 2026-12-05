@@ -73,6 +73,9 @@ struct iPadRootView: View {
     /// imposait ici (cf. watchdog 0x8BADF00D juste au-dessus).
     @ObservedObject var reelsPresenter: ReelsPresenter
     @EnvironmentObject var deepLinkRouter: DeepLinkRouter
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @State var activeConversation: Conversation?
     @State var rightPanelRoute: Route?
@@ -210,7 +213,7 @@ struct iPadRootView: View {
         // détail se referme, comme l'iPhone revient à la liste — jamais un fil mort où l'on écrit encore.
         .onReceive(conversationViewModel.conversationLeavesDetail) { removedId in
             guard iPadSelectionRule.closesDetail(activeConversationId: activeConversation?.id, removedId: removedId) else { return }
-            withAnimation(iPadPanelMotion.spring) { activeConversation = nil }
+            meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) { activeConversation = nil }
         }
         // `initial: true` covers the cold-launch race where a Universal Link
         // sets `pendingDeepLink` from AppDelegate.continue:userActivity: BEFORE
@@ -226,7 +229,7 @@ struct iPadRootView: View {
             conversationViewModel: conversationViewModel,
             storyViewerCoordinator: storyViewerCoordinator,
             showSharePicker: $showSharePicker,
-            showNewConversation: $showNewConversation,
+            showNewConversation: $showNewConversation, storyZoomNamespace: storyZoomNamespace,
             notificationPreviewConversation: $sheetTargets.notificationPreview,
             onOpenFullConversation: openConversation
         ))
@@ -277,7 +280,7 @@ struct iPadRootView: View {
                 gameTrail.trail.push(route, over: root)
                 return true
             }
-            withAnimation(iPadPanelMotion.spring) {
+            meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
                 gameTrail.trail = GamePanelTrail()
                 rightPanelRoute = route
             }
@@ -289,7 +292,7 @@ struct iPadRootView: View {
                 gameTrail.trail.pop()
                 return
             }
-            withAnimation(iPadPanelMotion.spring) {
+            meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
                 if let route = rightPanelRoute {
                     rightPanelRoute = iPadPanelBack.route(poppedFrom: route)
                 } else if activeConversation != nil {
@@ -477,7 +480,11 @@ struct iPadRootView: View {
 
 /// Le ressort UNIQUE de la colonne droite de l'iPad (#18443) : une route du panneau, une conversation posée,
 /// un retour ou une fermeture avancent au même rythme.
+/// Jeton `travel` de MeeshyMotion, et sa variante réduite sous « Réduire les animations » (#21692).
 enum iPadPanelMotion {
-    static let spring = Animation.spring(response: MeeshyGlassPillRecipe.springResponse,
-                                         dampingFraction: MeeshyGlassPillRecipe.springDamping)
+    static let token: MeeshyMotionToken = .travel
+
+    static func animation(reduce: Bool) -> Animation? {
+        MeeshyMotion.animation(token, reduce: reduce)
+    }
 }

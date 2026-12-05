@@ -281,7 +281,6 @@
    "reason": "Route servie pour laquelle aucune interface Retrofit n'existe encore : à porter par le lot de son écran iOS, puis à retirer de cette liste.",
    "routes": [
     "DELETE /api/v1/conversations/:id/messages/:messageId",
-    "DELETE /api/v1/conversations/:id/messages/:messageId/poll/vote",
     "DELETE /api/v1/guest-sessions/me",
     "DELETE /api/v1/me/categories/:categoryId",
     "DELETE /api/v1/me/delete-account",
@@ -309,15 +308,12 @@
     "GET /api/v1/auth/revoke-all-sessions",
     "GET /api/v1/conversations/:conversationId/attachments",
     "GET /api/v1/conversations/:conversationId/links",
-    "GET /api/v1/conversations/:id/messages/:messageId/poll",
     "GET /api/v1/conversations/:id/reactions",
     "GET /api/v1/conversations/check-identifier/:identifier",
     "GET /api/v1/directory/availability",
     "GET /api/v1/directory/people",
     "GET /api/v1/e2ee/devices/self/prekey-count",
     "GET /api/v1/e2ee/devices/self/verifications",
-    "POST /api/v1/conversations/:id/messages/:messageId/poll/close",
-    "POST /api/v1/conversations/:id/polls",
     "POST /api/v1/e2ee/devices/self/verifications",
     "POST /api/v1/e2ee/devices/self/verifications/ack",
     "GET /api/v1/e2ee/envelopes",
@@ -360,7 +356,6 @@
     "POST /api/v1/users/me/addresses",
     "PATCH /api/v1/users/me/addresses/:id",
     "DELETE /api/v1/users/me/addresses/:id",
-    "PUT /api/v1/conversations/:id/messages/:messageId/poll/vote",
     "PUT /api/v1/users/me/addresses/order",
     "GET /api/v1/users/me/blocked-users",
     "GET /api/v1/users/me/contact-changes",
@@ -459,7 +454,14 @@
     "POST /api/v1/me/kernel/unlock/abort",
     "POST /api/v1/me/kernel/unlock/finish",
     "POST /api/v1/me/kernel/unlock/start",
-    "PUT /api/v1/me/kernel/items/:id/parts/:n"
+    "PUT /api/v1/me/kernel/items/:id/parts/:n",
+    "GET /api/v1/me/sos",
+    "GET /api/v1/me/sos/settings",
+    "POST /api/v1/me/sos",
+    "POST /api/v1/me/sos/end",
+    "POST /api/v1/me/sos/position",
+    "POST /api/v1/relations/:userId/sos/ack",
+    "PUT /api/v1/me/sos/settings"
    ]
   },
   {

@@ -8,6 +8,8 @@ import type { VoiceRightsCatalog } from '../i18n-voice-rights-catalog';
 const en = {
   'voiceRights.title': 'Voice',
   'voiceRights.intro': 'Choose what Meeshy may do with your voice messages.',
+  'voiceRights.orientation': 'Keep your own voice in your translated messages.',
+  'voiceRights.manage': 'Manage',
   'voiceRights.right.voice-transcription': 'Transcribe my voice messages',
   'voiceRights.caption.voice-transcription': 'The text of your voice messages appears, translated, for each recipient.',
   'voiceRights.right.voice-translation': 'Translate my voice messages into audio',

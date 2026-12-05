@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">Bridge-builder</string>
     <string name="game_rank_polyglotte">Polyglot</string>
     <string name="game_rank_voix">Voice</string>
+    <string name="game_referral_flame_days">%1$s d</string>
+    <string name="game_referral_flame_toggle">My Flame on the card</string>
     <string name="game_referral_link_toggle">My invitation link on the card</string>
     <string name="game_referral_share_text">Join me on Meeshy: %1$s</string>
     <string name="game_referral_title">Join me on Meeshy</string>
@@ -1042,6 +1044,12 @@
     <string name="game_rules_concept_treasury_name">The Legacy</string>
     <string name="game_rules_page_title">How it works</string>
     <string name="game_rules_section_steps">The seven steps</string>
+    <string name="game_rules_toc_atlas">In pictures</string>
+    <string name="game_rules_toc_badges">Medals</string>
+    <string name="game_rules_toc_concepts">Concepts</string>
+    <string name="game_rules_toc_etapes">Seven cards</string>
+    <string name="game_rules_toc_label">Contents</string>
+    <string name="game_rules_toc_regles">Rules</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d spark of your light</item>
         <item quantity="other">%1$d sparks of your light</item>

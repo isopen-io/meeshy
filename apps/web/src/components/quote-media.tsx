@@ -53,11 +53,15 @@ export function QuoteOpenZone({
   languages,
   className,
   style,
+  label,
+  marks,
   children,
 }: {
   readonly media: QuotedMedia;
   readonly quote: Message;
   readonly languages: readonly string[];
+  readonly label?: string;
+  readonly marks?: Readonly<Record<`data-${string}`, string>>;
   readonly className: string;
   readonly style?: Readonly<Record<string, string | number>>;
   readonly children: ReactNode;
@@ -75,8 +79,9 @@ export function QuoteOpenZone({
     <>
       <button
         type="button"
+        {...marks}
         data-quote-open={media.kind}
-        aria-label={translate(currentInterfaceLanguage(), 'media.viewer.open_fullscreen')}
+        aria-label={label ?? translate(currentInterfaceLanguage(), 'media.viewer.open_fullscreen')}
         onClick={() => setOpen(true)}
         className={className}
         style={style}

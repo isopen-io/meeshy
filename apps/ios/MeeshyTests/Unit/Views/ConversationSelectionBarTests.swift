@@ -76,8 +76,9 @@ final class ConversationSelectionBarTests: XCTestCase {
 
     func test_bar_isALiquidGlassCapsule() throws {
         let code = try source("Features/Main/Views/ConversationSelectionBar.swift")
-        XCTAssertTrue(code.contains(".adaptiveLiquidGlass(in: Capsule()"),
-                      "La barre est une capsule Liquid Glass : verre réel sur iOS 26, recette faite main en dessous.")
+        XCTAssertTrue(code.contains(".meeshyGlass(in: Capsule())"),
+                      "La barre est une capsule de verre du kit (#21691) : verre réel sur iOS 26, verre dessiné en dessous.")
+        XCTAssertFalse(code.contains(".adaptiveLiquidGlass("), "plus de verre redessiné hors du kit")
         XCTAssertFalse(code.contains(".regularMaterial"),
                        "Plus de bandeau en matériau plat plein bord.")
     }

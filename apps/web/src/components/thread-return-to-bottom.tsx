@@ -1,5 +1,6 @@
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { TypingEntry } from '@/lib/api/typing-store';
 import type { ListPaginationState } from '@/lib/lens/pagination';
 import {
   THREAD_LOAD_SIGNAL_DELAY_MS,
@@ -39,13 +40,17 @@ export function ThreadReturnToBottom({
   chrome,
   windowLoading,
   newerState,
+  typists,
+  typistAvatarOf,
 }: {
   readonly chrome: Pick<
     ThreadChromeSignals,
-    'scrollButtonVisible' | 'scrollButtonUnreadCount' | 'scrollButtonSenderName' | 'scrollButtonPreviewText' | 'onScrollToBottom'
+    'scrollButtonVisible' | 'scrollButtonUnreadCount' | 'scrollButtonSenderName' | 'scrollButtonPreviewText' | 'scrollButtonUnreadAttachment' | 'onScrollToBottom'
   >;
   readonly windowLoading: boolean;
   readonly newerState: ListPaginationState;
+  readonly typists: readonly TypingEntry[];
+  readonly typistAvatarOf: (userId: string) => string | undefined;
 }) {
   const signal = useDelayedSignal(threadLoadSignalOf({ windowLoading, newerState }), THREAD_LOAD_SIGNAL_DELAY_MS);
   const text = signal === null ? '' : translate(currentInterfaceLanguage(), LOAD_SIGNAL_TEXT[signal]);
@@ -56,6 +61,9 @@ export function ThreadReturnToBottom({
         unreadCount={chrome.scrollButtonUnreadCount}
         senderName={chrome.scrollButtonSenderName}
         previewText={chrome.scrollButtonPreviewText}
+        attachment={chrome.scrollButtonUnreadAttachment}
+        typists={typists}
+        typistAvatarOf={typistAvatarOf}
         onClick={chrome.onScrollToBottom}
         loading={signal === null ? null : { kind: signal, text }}
       />

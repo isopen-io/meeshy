@@ -53,11 +53,6 @@ extension ConversationView {
         scrollState.unreadBadgeCount > 0 || hasTypingIndicator(typing)
     }
 
-    var isOffline: Bool {
-        // You can link this to the actual offline state (e.g. from viewModel or presenceManager)
-        return false // Defaults to false if not connected to a reachability manager here
-    }
-
     func scrollToBottomButton(typing: [TypingParticipant]) -> some View {
         let preview = unreadPreview
         let piece = preview.attachment
@@ -76,7 +71,9 @@ extension ConversationView {
             unreadAttachmentDetail: UnreadPillAttachment.detail(piece),
             unreadAttachmentSymbol: UnreadPillAttachment.symbol(piece),
             isAudioPlaying: scrollButtonAudioIsPlaying,
-            isOffline: isOffline,
+            // « Hors ligne » est dit UNE fois, par le `ConnectionBanner` du fil :
+            // la capsule de retour au bas ne le répète pas.
+            isOffline: false,
             isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
             isLoadingNewer: viewModel.isLoadingNewer,
             accentColor: accentColor,

@@ -42,6 +42,24 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (iOS) | voir réveil du 2026-12-04 19:37 | #21455 | voir réveil du 2026-12-04 19:37 |
 | 2026-12-05 | Les j'aime, commentaires et traductions d'une publication publique de communauté arrivent en direct à ses membres (passerelle) | voir réveil du 2026-12-05 01:37 | #21487 | voir réveil du 2026-12-05 01:37 |
 | 2026-12-05 | Une publication posée dans une communauté entre en direct dans son onglet (Android) | voir réveil du 2026-12-05 05:37 | #20750 | voir réveil du 2026-12-05 05:37 |
+| 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
+| 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
+
+## 2026-12-05 — réveil 13:38 UTC
+
+- Début du run : aucune PR de la routine ouverte (#21755 fusionnée à 11:55 UTC, #21510 fermée), aucune branche vivante sur les chemins visés.
+- Lot : #21891, Android seul — le miroir de #21510. `UnsentPublication.communityId` (sdk-core) lit `CreatePostRequest.communityId` de la ligne de file ; la carte en attente le porte. `CommunityPendingCards.of` (fonction pure) garde les envois de CETTE communauté, moins ceux dont l'écho est arrivé (`CommunityPostsUiState.settledSends`, rempli par `CommunityPostArrival.settledSend`) ; l'onglet les peint en tête avec la carte du fil (état d'envoi, ⋯ « Réessayer / Annuler l'envoi » ; « Rouvrir » reste au fil). `alongsidePending` : avec une carte en attente, l'onglet ne dit ni vide, ni échec, ni squelette, et « Créer une publication » reste offert. Le cache de l'onglet n'écrit jamais une carte en attente (la file en est la source).
+- Témoins : `CommunityPendingCardsTest` (+5), `CommunityPostsViewModelTest` (+2), `UnsentPublicationsTest` (+1). Pas de compilateur Android en conteneur : preuve par `android.yml`.
+- Prochain lot recommandé : #21108 sur staging, ou le backlog 3 (demandes d'adhésion notifiées, modération communautaire).
+
+## 2026-12-05 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#21711 fusionnée à 07:06 UTC, #20750 fermée), aucune branche sur #21510.
+- Lot : #21510, iOS seul. `CommunityPostsViewModel.followPending(_:)` suit les cartes EN ATTENTE (identifiant `cmid_…`) du publieur de l'onglet (`CommunityPostsTab.publisher`, `.onReceive(publisher.$posts)`) : une carte nouvelle entre en tête dès l'envoi accepté par la file, même hors ligne et sur un onglet vide ; une carte que le publieur retire (échec terminal de la file, `observeOutcome`) quitte l'onglet ; une carte déjà réconciliée par l'écho (`admitArrival`) ne rentre plus ; une carte publiée (identifiant serveur) n'entre que par la socket.
+- La première page revalidée garde en tête les cartes en attente qu'elle ne contient pas ; le cache de l'onglet n'écrit jamais une carte en attente (la file durable en est la source, et une carte relue d'un ancien lancement ne se réconcilierait plus).
+- Témoins : `CommunityPostsViewModelTests` (+6). iOS ne compile pas en conteneur : preuve par la CI iOS de la PR. Gardes de texte iOS vertes (house rules 42/42, cohésion, inscription des tests, couleur d'accent).
+- Android : le miroir est l'onglet de #20750 ; son publieur n'existe pas encore côté onglet (#21456 publie par le composer du fil) — suivi à ouvrir si la carte optimiste y manque.
+- Prochain lot recommandé : le miroir Android de #21510, ou #21108 sur staging.
 
 ## 2026-12-05 — réveil 05:37 UTC
 
@@ -1412,3 +1430,20 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - #21508 : `dev` fusionnée dans la branche (apporte #21577, deinit non isolées du coffre Kernel, et le correctif du témoin SDK `AnyTransition`) sans conflit ; gardes iOS rejouées sur l'arbre fusionné (house rules 42 tenues, cohésion, inscription des tests, couleur d'accent : verts). Dispatches `ci.yml` 47448444903, `ios.yml` 47448447785, `sdk-tests.yml` 47448450820 sur `acea091ec`.
 - Le porteur a fusionné #21508 dans `dev` à 23:59 UTC (`c42de8f7c`) ; #21455 fermée. À 01:57 UTC, `ios.yml` et `sdk-tests.yml` étaient encore en file (runners macOS saturés) : les témoins iOS du lot restent à prouver par le prochain passage iOS sur `dev`. Seul rouge SDK constaté : `test_location_rendersExactlyAsCharacterized` (empreintes des pastilles de lieu), étranger au lot. `ci.yml` rouge sur Playwright t2/t4, tests web et passerelle t1/t3, PR sans fichier web ni passerelle.
 - Prochain lot recommandé : #21565 (Android) dès le feu vert du porteur ; puis #21510 (carte optimiste dans l'onglet iOS) ou #20750 (arrivée en direct dans l'onglet Android).
+
+## 2026-12-05 — réveil 15:37 UTC
+
+- Début du run : aucune PR de la routine ouverte. #21899 et #21900 (iOS, `CommunityDetailScreen.swift`) cédées : la branche vivante `claude/ios-ui-feed` réécrit ce fichier ; le web des communautés est pris par `claude/web-ux-communautes` (#21932).
+- Lot : #21973, passerelle seule, première marche de la modération communautaire (milestone neuf « Une communauté se signale depuis son détail, et seulement par qui a pu l'atteindre », échéance 2026-12-19). Constat : `verifierCible` rendait atteignable toute communauté existante sauf pour son créateur ; un identifiant de communauté PRIVÉE se signalait par n'importe qui, et le 201 disait qu'elle existait.
+- Règle : publique ⇒ quiconque (inscrit ou anonyme), sauf le créateur ; privée (ou confidentialité non lue) ⇒ un inscrit avec une ligne d'appartenance (active ou quittée) ou une demande d'entrée ; sinon le même 404 qu'un identifiant inventé. `aAtteintLaCommunaute` (`routes/reports/target.ts`), deux lectures indexées en parallèle ; aucune pour un anonyme.
+- Témoins : `report-community-reach-21973.test.ts` (13) ; 4 rouges prouvés avant le code, 1 sous mutation de la garde anonyme. `report-self-target-14110.test.ts` : le double sert `isPrivate: false`. Revue adversariale : non bloquante ; suites ouvertes : #21978 (le 403 de `GET /communities/:id` et de `join` reste un oracle d'existence), clients #21974 iOS · #21975 web · #21976 Android (aucun client n'offre encore « Signaler la communauté »).
+- Limite écrite : un inscrit qui lit une privée sans ligne de membre (salon partagé par `ConversationShare`, publication relayée) est refusé ; les salons créés dans la communauté écrivent, eux, la ligne de membre.
+
+## 2026-12-05 — réveil 19:37 UTC
+
+- Début du run : PR #21979 (#21973) déjà fusionnée. Aucune PR de la routine ouverte. Web des communautés tenu par `claude/web-ux-communautes` (#22050), iOS par `claude/ios-ui-feed` (poussée à 17:47) : #21975 et #21974 cédées. #21978 (403 oracle) attend un relevé des clients, dont le web en cours d'écriture : non pris.
+- Lot : #21976, Android seul. « Signaler la communauté » dans le menu « … » du détail pour tout lecteur sauf le créateur (`CommunityAccess.canReport`, `headerMenu` : Réglages · Quitter · Signaler). Le menu s'ouvre donc aussi à un simple membre ; son bouton se libelle « Plus » (`common.more`), plus « Réglages ».
+- `ReportRequestBuilder.forCommunity` / `ReportRepository.reportCommunity` (type `community`, aucun signal social). `CommunityDetailViewModel.report` : en ligne, garde du double toucher, effets `Reported` · `ReportUnreachable` (404 ⇒ « introuvable », sans dire pourquoi) · `ReportFailed`. Feuille `CommunityReportSheet` sur le kit (`ReportReasonList`, `ReportDetailsField`), motifs du signalement d'un compte.
+- Chaînes : 12 clés iOS adoptées, 3 android-only (`community_report_menu`, `_title`, `_not_found`), sept langues ; `xcstrings_to_android.py --check` vert. Le jour où iOS (#21974) crée ses clés, ces trois-là passent en `adopted`.
+- Témoins : `CommunityAccessTest` (+2, 1 réécrit), `ReportRepositoryTest` (+2), `CommunityDetailViewModelTest` (+5), `CommunityFrenchLabelsTest` (+1). Preuve par `android.yml` seulement (`jvm-check` bloqué en conteneur par le proxy sur `build-artifacts.signal.org`).
+- PR #22063.

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { patchPrototypes } from '@/test-support/prototype-patch';
+import { installHapticsDriver, type HapticCue } from './haptics';
 import { usePullToRefresh, type PullToRefresh } from './use-pull-to-refresh';
 
 /**
@@ -393,5 +394,61 @@ describe('usePullToRefresh', () => {
       root.unmount();
     });
     expect(new Set(removed)).toEqual(new Set(['touchstart', 'touchmove', 'touchend', 'touchcancel']));
+  });
+
+  test('le seuil franchi vibre UNE fois, la réussite confirme, l’échec ne confirme rien (#21704)', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    onRefreshImpl = () => Promise.resolve();
+    try {
+      mount({ threshold: 90 });
+      act(() => {
+        handlers.touchstart?.(touch(0));
+      });
+      act(() => {
+        handlers.touchmove?.(touch(45));
+      });
+      expect(cues).toEqual([]);
+      act(() => {
+        handlers.touchmove?.(touch(90));
+      });
+      act(() => {
+        handlers.touchmove?.(touch(120));
+      });
+      expect(cues).toEqual(['medium']);
+      act(() => {
+        handlers.touchend?.({});
+      });
+      for (let i = 0; i < 10 && captured.phase.kind !== 'completing'; i += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
+      expect(captured.phase.kind).toBe('completing');
+      expect(cues).toEqual(['medium', 'success']);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      });
+      onRefreshImpl = () => Promise.reject(new Error('offline'));
+      act(() => {
+        handlers.touchstart?.(touch(0));
+      });
+      act(() => {
+        handlers.touchmove?.(touch(90));
+      });
+      act(() => {
+        handlers.touchend?.({});
+      });
+      for (let i = 0; i < 10 && captured.phase.kind !== 'completing'; i += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
+      expect(captured.phase).toEqual({ kind: 'completing', outcome: 'failed' });
+      expect(cues).toEqual(['medium', 'success', 'medium']);
+    } finally {
+      installHapticsDriver(null);
+      onRefreshImpl = () => Promise.resolve();
+    }
   });
 });

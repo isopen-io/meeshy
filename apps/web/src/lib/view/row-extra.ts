@@ -12,8 +12,8 @@ export function memberCountLabel(count: number, language: InterfaceLanguage): st
   return `${new Intl.NumberFormat(language).format(count)} ${word}`;
 }
 
-export function rowDateLabel(at: Date | string | number | undefined, language: InterfaceLanguage): string {
+export function rowTimestampLabel(at: Date | string | number | undefined, language: InterfaceLanguage): string {
   if (at === undefined) return '';
   const date = new Date(at);
-  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(date);
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }

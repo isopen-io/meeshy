@@ -13,8 +13,9 @@ import MeeshyUI
 /// **On y publie** (#21455) : un membre ou le créateur ouvre le composer du fil,
 /// posé dans la communauté — l'action vit dans l'état vide et au-dessus de la
 /// liste, comme sur le web. La publication part par
-/// la file durable avec `communityId`, et revient dans l'onglet par la socket
-/// (`admitArrival`, #20683).
+/// la file durable avec `communityId` ; sa carte optimiste paraît dans l'onglet
+/// dès l'envoi, même hors ligne (`followPending`, #21510), et l'écho de la
+/// socket la remplace par son `cmid` (`admitArrival`, #20683).
 struct CommunityPostsTab: View {
     @StateObject private var viewModel: CommunityPostsViewModel
     let canPublish: Bool
@@ -55,6 +56,7 @@ struct CommunityPostsTab: View {
         content
             .padding(.top, MeeshySpacing.sm)
             .task { await viewModel.load() }
+            .onReceive(publisher.$posts) { viewModel.followPending($0) }
             .onDisappear { Task { await viewModel.flushImpressions() } }
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
             .modifier(MeeshySendSheet(sent: $sentPost))
@@ -192,8 +194,8 @@ struct CommunityPostsTab: View {
 }
 
 /// Le cache du publieur d'une communauté : il ne lit ni n'écrit rien. La carte
-/// optimiste vit dans le publieur le temps de l'envoi ; l'onglet la reçoit de
-/// la socket, et le fil principal ne la voit jamais remplacer ses pages.
+/// optimiste vit dans le publieur le temps de l'envoi et l'onglet la suit ; le
+/// fil principal ne la voit jamais remplacer ses pages.
 private struct CommunityComposerFeedCache: FeedCacheStoring {
     func load(for key: String) async -> CacheResult<[FeedPost]> { .empty }
     func save(_ items: [FeedPost], for key: String) async throws {}

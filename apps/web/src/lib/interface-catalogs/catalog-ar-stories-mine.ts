@@ -12,6 +12,7 @@ const arStoriesMine = {
   'storiesMine.delete.success': 'تم حذف القصة',
   'storiesMine.delete.failure': 'فشل الحذف',
   'storiesMine.offline': 'غير متصل — سيصبح الحذف ممكنًا عند عودة الشبكة.',
+  'storiesMine.action.openDated': 'فتح، {date}',
 };
 
 export default arStoriesMine;
