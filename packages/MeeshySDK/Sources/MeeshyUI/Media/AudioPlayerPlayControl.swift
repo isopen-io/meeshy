@@ -61,7 +61,7 @@ struct AudioPlayerPlayControl: View {
             .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
             .overlay { if voice == .playback { playbackRing } }
             .overlay(alignment: .top) { underRing }
-            .padding(.bottom, CGFloat(recipe.rowBottomReserve(lines: underRingLines, clearance: Double(belowClearance))))
+            .padding(.bottom, CGFloat(recipe.rowBottomReserve(lines: reservedUnderRingLines, clearance: Double(belowClearance))))
             .alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }
     }
 
@@ -76,10 +76,13 @@ struct AudioPlayerPlayControl: View {
         .offset(y: CGFloat(recipe.discDiameter))
     }
 
-    private var underRingLines: Int {
+    /// La place réservée sous l'anneau : celle du pourcentage dès que la durée est
+    /// connue, même quand il se tait au repos, pour que la rangée ne saute pas
+    /// quand la lecture démarre.
+    private var reservedUnderRingLines: Int {
         let sizeLine: Int
         if case .ready = availability { sizeLine = 0 } else { sizeLine = 1 }
-        return (percentIsShown ? 1 : 0) + sizeLine
+        return (percent != nil ? 1 : 0) + sizeLine
     }
 
     /// L'anneau de la lecture, frère du bouton : décoratif (le bouton parle),
@@ -101,7 +104,11 @@ struct AudioPlayerPlayControl: View {
 
     private var shownPercent: Int? {
         guard let percent else { return nil }
-        return AudioProgressRingRecipe.shownPercent(voice: voice, playbackPercent: percent, transferFraction: transferFraction)
+        return AudioProgressRingRecipe.shownPercent(
+            voice: voice,
+            isLive: isLive,
+            playbackPercent: percent,
+            transferFraction: transferFraction)
     }
 
     private var percentIsShown: Bool { shownPercent != nil }

@@ -48,6 +48,8 @@ export function ProfileFacePanel({ language, face, idBase, children }: { readonl
   );
 }
 
+export const PROFILE_FACES_BAR_HEIGHT = 64;
+
 export function ProfileFacesBar({
   language,
   active,

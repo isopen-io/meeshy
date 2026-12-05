@@ -351,7 +351,6 @@ describe('/me et /u : les repères restent, le reste se range', () => {
       online
       busy={false}
       onAction={() => undefined}
-      onSignIn={() => undefined}
     />
   );
 
