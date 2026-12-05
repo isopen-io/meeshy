@@ -24,6 +24,12 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationHelperViews.swift",
     ]
 
+    /// Verre du kit, et aucun ressort local ; une courbe nommée par un jeton de
+    /// l'app (`FocalMetrics`) peut y rester.
+    private static let kitGlassNoSpring = [
+        views + "ConversationExpandedHeaderBand.swift",
+    ]
+
     private func source(_ relativeToApp: String) throws -> String {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -48,6 +54,15 @@ final class ConversationFilKitGuardTests: XCTestCase {
             let text = try source(file)
             for token in Self.localCurves {
                 XCTAssertFalse(text.contains(token), "\(file) redéclare une courbe locale (\(token)) au lieu d'un jeton de MeeshyMotion")
+            }
+        }
+    }
+
+    func test_partlyConvertedFiles_drawNoGlassOutsideTheKit_andDeclareNoSpring() throws {
+        for file in Self.kitGlassNoSpring {
+            let text = try source(file)
+            for token in Self.handDrawnGlass + [".spring("] {
+                XCTAssertFalse(text.contains(token), "\(file) : \(token) hors du kit")
             }
         }
     }
