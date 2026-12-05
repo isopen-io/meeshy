@@ -203,14 +203,13 @@ describe('/story/st-amie-2 — « Composer » au rail de la story d’autrui à 
 });
 
 describe('/story/:id — la légende tronquée se déplie', () => {
-  /* Le pas-de-deux du descripteur est écrit UNE fois (#21658) : il pose aussi le
-     MUTATEUR par défaut, sans quoi `scrollHeight` reste un accesseur nu et toute
-     affectation LÈVE dans les fichiers suivants du même processus `bun test`. */
-  const overflow = (): (() => void) =>
-    patchPrototypes([
-      [HTMLElement.prototype, 'scrollHeight', { get: () => 240 }],
-      [HTMLElement.prototype, 'clientHeight', { get: () => 40 }],
+  const overflow = (): (() => void) => {
+    const proto = HTMLElement.prototype;
+    return patchPrototypes([
+      [proto, 'scrollHeight', { get: () => 240 }],
+      [proto, 'clientHeight', { get: () => 40 }],
     ]);
+  };
 
   test('le tap tient la lecture et efface la scène ; le second la rend', async () => {
     const restore = overflow();
