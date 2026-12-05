@@ -566,6 +566,7 @@ async function runScheme({ browser, base, scheme, check }) {
      mesuré au RECTANGLE, jamais au texte. */
   await page.click(plusDe(MINE));
   await page.waitForSelector('[data-comment-menu]');
+  await page.waitForFunction(() => { const menu = document.querySelector('[data-comment-menu]:not([data-leaving])'); return menu !== null && menu.getAnimations().every((a) => a.playState === 'finished'); }, null, { timeout: 3000 });
   const section = await page.evaluate(() => {
     const cible = (geste) => document.querySelector(`[data-comment-menu] [data-comment-gesture="${geste}"]`);
     const supprimer = cible('delete');

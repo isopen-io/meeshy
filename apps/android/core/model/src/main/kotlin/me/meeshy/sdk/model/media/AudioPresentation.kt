@@ -16,8 +16,20 @@ enum class AudioPresentation {
     VOICEMAIL,
     ;
 
-    /** Le talkie et la messagerie disent ce qu'ils sont en tête ; le fichier porte son titre dans sa capsule (#21701). */
-    val hasHeader: Boolean get() = this == TALKIE || this == VOICEMAIL
+    /**
+     * Le talkie, la messagerie et le fichier disent ce qu'ils sont en tête ; le fichier y ajoute son nom (iOS
+     * `AudioKindPresentation.Heading.file`, #21856). Le vocal reste nu.
+     */
+    val hasHeader: Boolean get() = this != VOICE
+
+    /**
+     * La note talkie n'affiche que son décompte, son pourcentage et sa durée totale (directive porteur du 2026-12-05,
+     * #21856) : ni transcription ni « Transcrire ».
+     */
+    val showsTranscription: Boolean get() = this != TALKIE
+
+    /** Même directive : la note talkie ne porte aucune puce, pas même la vitesse. */
+    val showsSpeed: Boolean get() = this != TALKIE
 
     companion object {
         fun of(audioKind: String?): AudioPresentation = when (AudioKind.fromWire(audioKind)) {
@@ -56,3 +68,19 @@ fun formatLongMediaDuration(seconds: Double?): String? {
 }
 
 private const val SECONDS_PER_HOUR = 3600L
+
+/**
+ * Les deux horloges de la note talkie (#21856) : le DÉCOMPTE du temps de lecture restant, signé « - », et la durée
+ * totale de la note. Une durée inconnue n'en affiche aucune.
+ */
+data class AudioTalkieClocks(val remaining: String, val total: String) {
+    companion object {
+        fun of(durationSeconds: Double, elapsedSeconds: Double): AudioTalkieClocks? {
+            if (durationSeconds.isNaN() || durationSeconds.isInfinite() || durationSeconds <= 0.0) return null
+            val elapsed = if (elapsedSeconds.isNaN() || elapsedSeconds < 0.0) 0.0 else elapsedSeconds
+            val remaining = (durationSeconds - elapsed).coerceAtLeast(0.0)
+            val total = formatLongMediaDuration(durationSeconds) ?: return null
+            return AudioTalkieClocks(remaining = "-" + (formatLongMediaDuration(remaining) ?: return null), total = total)
+        }
+    }
+}

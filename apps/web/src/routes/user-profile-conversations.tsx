@@ -68,7 +68,7 @@ function ConversationRow({ conversation, viewerId }: { readonly conversation: Co
       <Link
         to="thread"
         params={{ conversation: conversation.id }}
-        className={`flex items-center gap-3 rounded-card px-3 py-2 ${FOCUS}`}
+        className={`btn-press-fade flex items-center gap-3 rounded-card px-3 py-2 ${FOCUS}`}
         style={{ ...SECTION_CARD_STYLE, minHeight: ROW_MIN_HEIGHT, outlineColor: BRAND }}
       >
         <Avatar

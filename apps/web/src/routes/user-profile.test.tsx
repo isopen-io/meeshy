@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { authorPostsQueryKey } from '@/lib/api/author-posts';
 import { BLOCKED_USERS_QUERY_KEY } from '@/lib/api/blocks';
-import { VIEWER_ID } from '@/lib/api/fixtures';
+import { sharedConversationsWith, VIEWER_ID } from '@/lib/api/fixtures';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { friendRequestsQueryKey } from '@/lib/api/friend-requests';
 import { fixtureAuthorPosts } from '@/lib/api/fixtures-rich-text';
@@ -310,12 +310,13 @@ describe('les conversations en commun', () => {
     expect(etat?.fetchStatus ?? 'idle').toBe('idle');
   });
 
-  test('sur un compte BLOQUÉ, aucune conversation n’est servie', async () => {
+  test('sur un compte BLOQUÉ, nos conversations restent, en lecture seule, sous « Ce qui reste » (planche Etat-Bloque, #21806)', async () => {
+    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), sharedConversationsWith('u-kwame'));
     const el = await mount('yann.legoff');
-    expect(el.querySelector('[data-profile-conversations]')).toBeNull();
-    const etat = appQueryClient.getQueryState(sharedConversationsQueryKey('u-yann'));
-    expect(etat?.dataUpdateCount ?? 0).toBe(0);
-    expect(etat?.fetchStatus ?? 'idle').toBe('idle');
+    const rows = el.querySelectorAll('[data-profile-conversations]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect([...rows].every((node) => node.closest('[data-profile-blocked-remains]') !== null)).toBe(true);
+    expect(el.querySelector('[data-profile-conversations-retry]')).toBeNull();
   });
 });
 
@@ -349,6 +350,28 @@ describe('la ligne de la demande, lue sur le FIL', () => {
 });
 
 describe('bloqué par le lecteur', () => {
+  test('la fiche bloquée est le bloc d’état du kit : « Débloquer », puis « Signaler », puis « Ce qui reste » et « Copier son lien » (#21806)', async () => {
+    const el = await mount('yann.legoff');
+    const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('denied');
+    expect(block?.querySelector('[data-kit-state-ghost]')).toBeNull();
+    const unblock = block?.querySelector('[data-profile-action="unblock"]');
+    const report = block?.querySelector('[data-profile-action="report"]');
+    expect(text(unblock)).toBe('Débloquer');
+    expect(text(report)).toBe('Signaler');
+    expect(unblock !== null && unblock !== undefined && report !== null && report !== undefined && Boolean(unblock.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    const remains = el.querySelector('[data-profile-blocked-remains]');
+    expect(text(remains?.querySelector('[data-kit-section-title]'))).toBe('Ce qui reste');
+    expect(text(remains?.querySelector('[data-profile-card-copy]'))).toContain('Copier son lien');
+  });
+
+  test('« Signaler » ouvre la feuille de signalement depuis la fiche bloquée', async () => {
+    const el = await mount('yann.legoff');
+    act(() => (el.querySelector('[data-profile-blocked] [data-profile-action="report"]') as HTMLButtonElement).click());
+    await settle();
+    expect(document.querySelector('[data-report-sheet], dialog[open]')).not.toBeNull();
+  });
+
   test('ni publications ni statistiques — l’identité et « Débloquer », rien d’autre', async () => {
     /* `yann` est dans le panier des bloqués du corpus. */
     const el = await mount('yann.legoff');
@@ -540,6 +563,15 @@ describe('l’annonce d’un geste relationnel', () => {
     expect(text(region)).toBe('Demande envoyée');
     expect(region?.getAttribute('class')).not.toBe('sr-only');
   });
+
+  test('elle se pose AU-DESSUS de la barre des faces, jamais sous son verre (#21806)', async () => {
+    const el = await mount('kwame-mensah', 'actions');
+    act(() => (el.querySelector('[data-profile-action="add"]') as HTMLButtonElement).click());
+    await settle();
+    const region = el.querySelector('[data-profile-announce]') as HTMLElement;
+    expect(region.style.bottom).toContain('96px');
+    expect(region.getAttribute('class') ?? '').toContain('z-20');
+  });
 });
 
 /**
@@ -621,6 +653,12 @@ describe('la fiche rend les gestes qui lui manquaient (#7188)', () => {
     const el = await mount('vous');
 
     expect(el.querySelector('[data-profile-face="vitrine"] [data-profile-self] a')?.getAttribute('href')).toBe('/me');
+  });
+
+  test('sur sa propre fiche, « Ma fiche » parle à la première personne (#21806)', async () => {
+    const el = await mount('vous');
+    expect(text(el.querySelector('[data-profile-card] [data-kit-section-title]'))).toBe('Ma fiche');
+    expect(text(el.querySelector('[data-profile-card-copy]'))).toContain('Copier mon lien');
   });
 
   /**

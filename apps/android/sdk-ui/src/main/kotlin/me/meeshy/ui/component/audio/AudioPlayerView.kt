@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,13 +35,15 @@ import me.meeshy.sdk.model.AudioPlayerChromePlan
 import me.meeshy.sdk.model.media.AudioAvailability
 import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.model.media.AudioFileCapsule
+import me.meeshy.sdk.model.media.AudioTalkieClocks
 import me.meeshy.sdk.model.media.AudioTrackShape
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.media.PlaybackSpeed
-import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
+import me.meeshy.sdk.model.waveform.AudioWaveformCounter
+import me.meeshy.sdk.talkie.TalkieLevelReading
 import me.meeshy.ui.R
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
@@ -93,8 +96,8 @@ public class AudioPlayerActions(
 )
 
 /**
- * Lecteur vocal : bouton rond cerclé de son avancement (pourcentage à midi, qui ouvre le plein écran), onde scrubbable
- * portant le temps écoulé en son centre et la durée à son bout, puce vitesse, états de disponibilité. [chrome] suit [AudioPlayerChromePlan] ; [context] fixe l'échelle et le rayon.
+ * Lecteur vocal : bouton rond cerclé de son avancement (pourcentage écrit sous l'anneau, qui ouvre le plein écran), onde
+ * scrubbable portant en son centre un compteur unique — la durée au repos, qui décompte en lecture —, puce vitesse, états de disponibilité. [chrome] suit [AudioPlayerChromePlan] ; [context] fixe l'échelle et le rayon.
  * L'accent est celui de la conversation, passé en paramètre.
  */
 @Composable
@@ -112,27 +115,40 @@ public fun AudioPlayerView(
      * compact (la bulle, dont le pied porte déjà les drapeaux) et avec au moins une piste traduite ([AudioLanguageStripLaw]).
      */
     languageStrip: AudioLanguageStripSpec? = null,
+    /**
+     * Le niveau du son que le lecteur émet, lu à chaque image : non nul pendant qu'un message talkie joue, son spectre le
+     * suit en direct (#21856).
+     */
+    liveLevel: TalkieLevelReading? = null,
 ) {
     val plan = remember(chrome) { AudioPlayerChromePlan.plan(chrome) }
+    val framed = plan.showsCardBackground && context.drawsOwnFrame
     val isDark = MeeshyTheme.isDark || context.isImmersive
     val compact = context.isCompact
     val shape = RoundedCornerShape(context.cornerRadiusDp.dp)
-    val card = if (plan.showsCardBackground) {
+    val card = if (framed) {
         Modifier
             .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f), shape)
             .border(BorderStroke(0.5.dp, if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)), shape)
     } else Modifier
     Column(modifier.then(card)) {
         topSlot?.invoke()
-        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, compact, isDark, accent, plan.showsCardBackground)
+        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, state.title, compact, isDark, accent, framed)
+        val discRowHeight = (AudioPlayerButtonGeometry.discCenterDp(compact) * 2f).dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = if (plan.showsCardBackground) (if (compact) 10.dp else 14.dp) else 0.dp,
-                    vertical = if (plan.showsCardBackground) (if (compact) 8.dp else 12.dp) else 6.dp,
+                    start = if (framed) (if (compact) 10.dp else 14.dp) else 0.dp,
+                    end = if (framed) (if (compact) 10.dp else 14.dp) else 0.dp,
+                    top = if (framed) (if (compact) 8.dp else 12.dp) else 6.dp,
+                    bottom = when {
+                        framed -> if (compact) 8.dp else 12.dp
+                        bottomSlot != null -> 0.dp
+                        else -> 6.dp
+                    },
                 ),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         ) {
             AudioPlayerButton(
@@ -149,17 +165,21 @@ public fun AudioPlayerView(
                 isLive = state.display.isLive,
                 onFullscreen = actions.onFullscreen,
             )
-            PlayerBody(state, compact, isDark, accent, actions, Modifier.weight(1f))
-            if (plan.showsRightChips) {
-                AudioPlayerChipsColumn(
-                    speed = state.speed,
-                    isCompact = compact,
-                    isDark = isDark,
-                    accent = accent,
-                    onCycleSpeed = actions.onCycleSpeed,
-                )
+            DiscCentered(discRowHeight, Modifier.weight(1f)) {
+                PlayerBody(state, compact, isDark, accent, actions, Modifier.fillMaxWidth(), liveLevel)
             }
-            if (context.isEditable) ComposerActions(actions)
+            if (plan.showsRightChips && state.presentation.showsSpeed) {
+                DiscCentered(discRowHeight) {
+                    AudioPlayerChipsColumn(
+                        speed = state.speed,
+                        isCompact = compact,
+                        isDark = isDark,
+                        accent = accent,
+                        onCycleSpeed = actions.onCycleSpeed,
+                    )
+                }
+            }
+            if (context.isEditable) DiscCentered(discRowHeight) { ComposerActions(actions) }
         }
         bottomSlot?.invoke()
         if (languageStrip != null && AudioLanguageStripLaw.isShown(chrome, context, translatedCount = languageStrip.pills.size - 1)) {
@@ -182,6 +202,7 @@ private fun PlayerBody(
     accent: Color,
     actions: AudioPlayerActions,
     modifier: Modifier,
+    liveLevel: TalkieLevelReading?,
 ) {
     val display = state.display
     val shape = AudioTrackShape.of(state.presentation)
@@ -197,70 +218,76 @@ private fun PlayerBody(
                 onSeek = actions.onSeek,
                 onScrubbingChange = actions.onScrubbingChange,
                 shape = shape,
+                liveLevel = liveLevel?.takeIf { shape == AudioTrackShape.SPECTRUM && state.isPlaying },
             )
             when (shape) {
-                AudioTrackShape.CAPSULE -> CapsuleOverlay(state, compact, isDark, accent)
-                AudioTrackShape.WAVE, AudioTrackShape.SPECTRUM -> TrackClocks(state, compact, isDark, centered = shape.showsCenteredElapsed)
+                AudioTrackShape.CAPSULE -> CapsuleOverlay(state, compact, isDark)
+                AudioTrackShape.WAVE -> TrackCounter(state, compact, isDark)
+                AudioTrackShape.SPECTRUM -> TalkieClocks(state, compact, isDark)
             }
         }
         if (state.hasError) AudioPlayerErrorRow(actions.onRetry)
     }
 }
 
-/** L'onde porte le temps écoulé en son centre ; le spectre le pose à son bord de départ, sa barre centrale restant l'instant. */
+/**
+ * Les horloges de la note talkie (#21856) : le décompte du temps restant au bord de départ, la durée totale au bout ;
+ * le centre reste au spectre, dont la barre centrale est l'instant.
+ */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.TrackClocks(
-    state: AudioPlayerState,
-    compact: Boolean,
-    isDark: Boolean,
-    centered: Boolean,
-) {
+private fun androidx.compose.foundation.layout.BoxScope.TalkieClocks(state: AudioPlayerState, compact: Boolean, isDark: Boolean) {
+    val clocks = AudioTalkieClocks.of(state.durationSeconds, state.display.elapsedSeconds) ?: return
     val ink = if (isDark) Color.White else Color.Black
     val outline = if (isDark) Color.Black else Color.White
     val fontSize = AudioCounterPlacement.fontSp(compact).sp.boundedScale()
+    AudioOutlinedText(clocks.remaining, ink, outline, fontSize, Modifier.align(Alignment.CenterStart))
+    AudioOutlinedText(clocks.total, ink, outline, fontSize, Modifier.align(Alignment.CenterEnd))
+}
+
+/**
+ * Une colonne de la rangée centrée sur le DISQUE du bouton (iOS `AudioPlayerPlayControl.alignmentGuide`) : le pourcentage
+ * écrit sous l'anneau allonge la rangée vers le bas seulement, l'onde et les puces restent face au disque.
+ */
+@Composable
+private fun DiscCentered(discHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier.heightIn(min = discHeight), contentAlignment = Alignment.CenterStart) { content() }
+}
+
+/**
+ * Le compteur UNIQUE de la piste (iOS `AudioWaveformCounter`, [AudioWaveformCounter]) : la durée au repos, qui décompte
+ * en lecture ; jamais le temps lu. L'onde le porte en son centre ; le spectre du talkie a ses deux horloges ([TalkieClocks]).
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.TrackCounter(
+    state: AudioPlayerState,
+    compact: Boolean,
+    isDark: Boolean,
+) {
+    val display = state.display
+    val text = AudioWaveformCounter.label(state.durationSeconds, display.elapsedSeconds, display.fraction) ?: return
     AudioOutlinedText(
-        text = formatMediaDuration(state.display.elapsedSeconds).orEmpty(),
-        ink = ink,
-        outline = outline,
-        fontSize = fontSize,
-        modifier = if (centered) Modifier else Modifier.align(Alignment.CenterStart),
-    )
-    AudioOutlinedText(
-        text = formatMediaDuration(state.durationSeconds).orEmpty(),
-        ink = ink.copy(alpha = DURATION_INK_ALPHA),
-        outline = outline,
-        fontSize = fontSize,
-        modifier = Modifier.align(Alignment.CenterEnd),
+        text = text,
+        ink = if (isDark) Color.White else Color.Black,
+        outline = if (isDark) Color.Black else Color.White,
+        fontSize = AudioCounterPlacement.fontSp(compact).sp.boundedScale(),
     )
 }
 
-/** Dans la capsule d'un fichier : son titre au départ, et l'horodateur qui décompte le temps restant au bout. */
+/** Dans la capsule d'un fichier : l'horodateur qui décompte le temps restant, au bout ; le nom vit dans l'en-tête (#21856). */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.CapsuleOverlay(
     state: AudioPlayerState,
     compact: Boolean,
     isDark: Boolean,
-    accent: Color,
 ) {
     val ink = if (isDark) Color.White else Color.Black
-    val title = state.title ?: stringResource(R.string.audio_player_kind_file)
     Row(
         modifier = Modifier
             .matchParentSize()
             .padding(horizontal = (AudioFileCapsule.cornerRadiusDp(compact) / 2f).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.End,
     ) {
-        Icon(imageVector = MeeshyIcons.MusicNote, contentDescription = null, tint = accent, modifier = Modifier.size(if (compact) 12.dp else 14.dp))
-        Text(
-            text = title,
-            fontWeight = FontWeight.Medium,
-            fontSize = AudioFileCapsule.TITLE_FONT_SP.sp.boundedScale(),
-            color = ink.copy(alpha = 0.9f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).testTag(AUDIO_FILE_CAPSULE_TITLE_TAG),
-        )
         Text(
             text = AudioFileCapsule.clockLabel(state.durationSeconds, state.display.elapsedSeconds).orEmpty(),
             fontFamily = FontFamily.Monospace,
@@ -273,12 +300,14 @@ private fun androidx.compose.foundation.layout.BoxScope.CapsuleOverlay(
     }
 }
 
-internal const val AUDIO_FILE_CAPSULE_TITLE_TAG = "audio_file_capsule_title"
+internal const val AUDIO_KIND_HEADER_TITLE_TAG = "audio_kind_header_title"
+internal const val AUDIO_KIND_HEADER_DETAIL_TAG = "audio_kind_header_detail"
 internal const val AUDIO_FILE_CAPSULE_CLOCK_TAG = "audio_file_capsule_clock"
 
 @Composable
 private fun AudioKindHeader(
     presentation: AudioPresentation,
+    fileName: String?,
     compact: Boolean,
     isDark: Boolean,
     accent: Color,
@@ -293,8 +322,8 @@ private fun AudioKindHeader(
     )
     val icon = when (presentation) {
         AudioPresentation.FILE -> MeeshyIcons.MusicNote
-        AudioPresentation.TALKIE -> MeeshyIcons.Sensors
-        AudioPresentation.VOICEMAIL, AudioPresentation.VOICE -> MeeshyIcons.Call
+        AudioPresentation.TALKIE -> MeeshyIcons.AntennaCell
+        AudioPresentation.VOICEMAIL, AudioPresentation.VOICE -> MeeshyIcons.Voicemail
     }
     val ink = if (isDark) Color.White else Color.Black
     val side = if (!inCard) 0.dp else if (compact) 10.dp else 14.dp
@@ -314,12 +343,21 @@ private fun AudioKindHeader(
                 color = ink.copy(alpha = if (isDark) 0.7f else 0.6f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(AUDIO_KIND_HEADER_TITLE_TAG),
             )
+            fileName?.takeIf { presentation == AudioPresentation.FILE && it.isNotBlank() }?.let { name ->
+                Text(
+                    text = name,
+                    fontSize = (if (compact) 11 else 12).sp.boundedScale(),
+                    color = ink.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).testTag(AUDIO_KIND_HEADER_DETAIL_TAG),
+                )
+            }
         }
     }
 }
-
-private const val DURATION_INK_ALPHA = 0.6f
 
 @Composable
 private fun ComposerActions(actions: AudioPlayerActions) {

@@ -1,5 +1,6 @@
 package me.meeshy.app.game.progression
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,9 +50,15 @@ import me.meeshy.sdk.model.game.engagement.BadgeGuideResolver
 import me.meeshy.sdk.model.game.engagement.GameBadgeTiers
 import me.meeshy.sdk.model.game.rules.GameRulesFocus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.component.MeeshyInfoNoted
+import me.meeshy.ui.component.kit.MeeshyChip
+import me.meeshy.ui.component.kit.MeeshyChipRow
+import me.meeshy.ui.component.kit.MeeshyChipRowLayout
+import me.meeshy.ui.component.kit.MeeshyChipRowMode
+import me.meeshy.ui.component.kit.MeeshyChipRowSurface
 import me.meeshy.ui.component.game.GameMedalFamily
 import me.meeshy.ui.component.game.GameMedalGlyph
 import me.meeshy.ui.component.game.GameMedalView
@@ -59,9 +67,16 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** Les sections du carnet des règles qu'une entrée peut viser (iOS `GameRulesSection`) ; sans section, il s'ouvre en haut. */
-enum class GameRulesSection(val wire: String) {
-    Badges("badges"),
+/**
+ * Les sections du carnet des règles, dans l'ordre de la page : celles que le sommaire nomme et qu'une entrée peut viser
+ * (iOS `GameRulesSection`, web `RULES_SECTIONS` — mêmes valeurs) ; sans section, il s'ouvre en haut.
+ */
+enum class GameRulesSection(val wire: String, @StringRes val tocTitle: Int) {
+    Regles("regles", R.string.game_rules_toc_regles),
+    Concepts("concepts", R.string.game_rules_toc_concepts),
+    Badges("badges", R.string.game_rules_toc_badges),
+    Atlas("atlas", R.string.game_rules_toc_atlas),
+    Etapes("etapes", R.string.game_rules_toc_etapes),
     ;
 
     companion object {
@@ -83,17 +98,26 @@ fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focus
     val density = LocalDensity.current
     val viewportPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     var topY by remember { mutableStateOf<Float?>(null) }
-    var badgesY by remember { mutableStateOf<Float?>(null) }
-    var rulesY by remember { mutableStateOf<Float?>(null) }
+    val sectionYs = remember { mutableStateMapOf<GameRulesSection, Float>() }
+    val rulesY = sectionYs[GameRulesSection.Regles]
     val ruleYs = remember { mutableStateMapOf<Int, Float>() }
     var highlighted by remember { mutableStateOf<Int?>(null) }
     var focusDone by remember { mutableStateOf(false) }
     val anchorPx = viewportPx * GameRulesFocus.ANCHOR
-    LaunchedEffect(focused, focusedRule, topY, badgesY, rulesY, ruleYs.size) {
+    val scope = rememberCoroutineScope()
+    val jump: (GameRulesSection) -> Unit = { section ->
+        val top = topY
+        val target = sectionYs[section]
+        if (top != null && target != null) {
+            val offset = (target - top - anchorPx).toInt().coerceAtLeast(0)
+            scope.launch { if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS)) }
+        }
+    }
+    LaunchedEffect(focused, focusedRule, topY, sectionYs.size, ruleYs.size) {
         if (focusDone) return@LaunchedEffect
         val top = topY ?: return@LaunchedEffect
         val target = when {
-            focused == GameRulesSection.Badges -> badgesY
+            focused != null -> sectionYs[focused]
             focusedRule != null -> rulesY?.let { list -> ruleYs[focusedRule]?.let { list + it } }
             else -> null
         } ?: return@LaunchedEffect
@@ -113,20 +137,42 @@ fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focus
         onRefresh = null,
         scroll = scroll,
     ) {
+        val placed: (GameRulesSection) -> Modifier = { section ->
+            Modifier.padding(top = MeeshySpacing.md).onGloballyPositioned { sectionYs[section] = it.positionInParent().y }
+        }
         RulesIntro(Modifier.onGloballyPositioned { topY = it.positionInParent().y })
+        RulesTableOfContents(onSelect = jump, modifier = Modifier.padding(top = MeeshySpacing.md))
         RulesList(
-            Modifier.padding(top = MeeshySpacing.md).onGloballyPositioned { rulesY = it.positionInParent().y },
+            placed(GameRulesSection.Regles),
             highlighted = highlighted,
             reduceMotion = reduceMotion,
             onRulePositioned = { index, y -> ruleYs[index] = y },
         )
-        RulesGlossary(Modifier.padding(top = MeeshySpacing.md))
-        Box(Modifier.padding(top = MeeshySpacing.md).onGloballyPositioned { badgesY = it.positionInParent().y }) {
-            RulesBadgesSection()
-        }
-        RulesAtlas(Modifier.padding(top = MeeshySpacing.md))
-        RulesSteps(Modifier.padding(top = MeeshySpacing.md))
+        RulesGlossary(placed(GameRulesSection.Concepts))
+        Box(placed(GameRulesSection.Badges)) { RulesBadgesSection() }
+        RulesAtlas(placed(GameRulesSection.Atlas))
+        RulesSteps(placed(GameRulesSection.Etapes))
     }
+}
+
+/**
+ * LE SOMMAIRE DU CARNET (iOS `GameRulesTableOfContents`, web `nav data-rules-toc`, #18425) — une entrée par section, dans
+ * l'ordre de la page, nommée d'un mot court. Toucher une entrée la pose à l'écran : la rangée ne garde aucune sélection, ce
+ * sont des actions.
+ */
+@Composable
+internal fun RulesTableOfContents(onSelect: (GameRulesSection) -> Unit, modifier: Modifier = Modifier) {
+    MeeshyChipRow(
+        chips = GameRulesSection.entries.map { MeeshyChip(id = it, title = stringResource(it.tocTitle)) },
+        selection = emptySet(),
+        label = stringResource(R.string.game_rules_toc_label),
+        onChange = { _, _ -> },
+        modifier = modifier.fillMaxWidth().testTag(RULES_TOC_TAG),
+        mode = MeeshyChipRowMode.Actions,
+        layout = MeeshyChipRowLayout.Wrap,
+        surface = MeeshyChipRowSurface.Theme,
+        onAction = onSelect,
+    )
 }
 
 /**
@@ -244,3 +290,4 @@ private fun RulesFamily(group: BadgeGuideFamilyGroup) {
 }
 
 internal const val RULES_BADGES_TAG = "game.rules.badges"
+internal const val RULES_TOC_TAG = "game.rules.toc"

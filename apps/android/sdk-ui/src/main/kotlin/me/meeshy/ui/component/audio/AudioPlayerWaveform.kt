@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.media.AudioFileCapsule
 import me.meeshy.sdk.model.media.AudioTrackShape
 import me.meeshy.sdk.model.media.TalkieSpectrum
+import me.meeshy.sdk.talkie.TalkieLevelReading
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
 import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.sdk.model.waveform.AudioScrubLaw
@@ -62,7 +63,9 @@ public fun AudioPlayerWaveform(
     onScrubbingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     shape: AudioTrackShape = AudioTrackShape.WAVE,
+    liveLevel: TalkieLevelReading? = null,
 ) {
+    val liveSpectrum = rememberLiveSpectrum(liveLevel)
     val count = WaveformBarsLayout.barCount(isCompact)
     val heights = androidx.compose.runtime.remember(samples, count) { WaveformBarsLayout.heights(samples, count) }
     val unplayed = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
@@ -126,7 +129,7 @@ public fun AudioPlayerWaveform(
                 return@Canvas
             }
             AudioTrackShape.SPECTRUM -> {
-                drawSpectrum(TalkieSpectrum.heightsDp(samples, display.fraction), played)
+                drawSpectrum(liveSpectrum?.value ?: TalkieSpectrum.heightsDp(samples, display.fraction), played)
                 return@Canvas
             }
             AudioTrackShape.WAVE -> Unit
@@ -190,3 +193,27 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSpectrum(height
 }
 
 private const val CAPSULE_FILL_ALPHA = 0.45f
+
+/**
+ * Les barres du spectre EN DIRECT (#21856) : le niveau du son émis, lu à chaque image et lissé comme l'onde du talkie
+ * direct, posé en miroir par [TalkieSpectrum.liveHeightsDp]. L'état n'est lu qu'au dessin : la rangée ne se recompose pas.
+ */
+@androidx.compose.runtime.Composable
+private fun rememberLiveSpectrum(level: TalkieLevelReading?): androidx.compose.runtime.State<List<Float>>? {
+    if (level == null) return null
+    val heights = androidx.compose.runtime.remember(level) {
+        androidx.compose.runtime.mutableStateOf(TalkieSpectrum.liveHeightsDp(0f, 0.0))
+    }
+    androidx.compose.runtime.LaunchedEffect(level) {
+        val start = androidx.compose.runtime.withFrameNanos { it }
+        var smoothed = 0f
+        while (true) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            smoothed = me.meeshy.sdk.model.relation.TalkieWaveLaw.smoothed(smoothed, level.level())
+            heights.value = TalkieSpectrum.liveHeightsDp(smoothed, (now - start) / NANOS_PER_SECOND)
+        }
+    }
+    return heights
+}
+
+private const val NANOS_PER_SECOND = 1_000_000_000.0

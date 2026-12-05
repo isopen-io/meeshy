@@ -45,6 +45,15 @@ nonisolated public enum AudioWaveformChipLaw {
         return countdownLabel(total: total, elapsed: elapsed, locale: locale)
     }
 
+    /// Le compteur d'une note d'AVANCEMENT (#21889) : la durée totale y est déjà
+    /// écrite à droite de l'onde, donc le centre se tait au repos et ne dit que
+    /// le temps qui reste une fois la lecture partie.
+    public static func progressOnlyCountdown(total: TimeInterval, elapsed: TimeInterval, fraction: Double,
+                                             locale: Locale = .current) -> String? {
+        guard total.isFinite, total > 0, isCountingDown(elapsed: elapsed, fraction: fraction) else { return nil }
+        return countdownLabel(total: total, elapsed: elapsed, locale: locale)
+    }
+
     /// Le pourcentage entier que l'anneau affiche et que le lecteur d'écran dit :
     /// ARRONDI au plus proche, comme l'anneau du kit (K09) et le lecteur web ;
     /// borné à 0…100 (un infini se borne comme le reste), NaN vaut zéro.
@@ -65,9 +74,18 @@ struct AudioWaveformCounter: View, Equatable {
     let fraction: Double
     let isCompact: Bool
     let isDark: Bool
+    /// Note d'avancement (#21889) : la durée totale vit à droite de l'onde,
+    /// le centre ne dit que le décompte.
+    var countsDownOnly: Bool = false
+
+    private var text: String? {
+        countsDownOnly
+            ? AudioWaveformChipLaw.progressOnlyCountdown(total: total, elapsed: elapsed, fraction: fraction)
+            : AudioWaveformChipLaw.label(total: total, elapsed: elapsed, fraction: fraction)
+    }
 
     var body: some View {
-        if let text = AudioWaveformChipLaw.label(total: total, elapsed: elapsed, fraction: fraction) {
+        if let text {
             AudioOutlinedText(
                 text: text,
                 size: isCompact ? MeeshyFont.captionSize : MeeshyFont.smallSize,
@@ -76,6 +94,30 @@ struct AudioWaveformCounter: View, Equatable {
             .equatable()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+    }
+}
+
+// MARK: - La durée totale d'une note d'avancement
+
+/// La durée totale, posée à droite de l'onde d'une note d'avancement (#21889) :
+/// toujours là, au repos comme en lecture, pour que l'onde ne change jamais de
+/// largeur quand la lecture part. Le lecteur d'écran la lit déjà dans la
+/// position de l'onde (« 0:05 sur 0:09 ») : elle lui est cachée.
+struct AudioWaveformTotalDuration: View, Equatable {
+    let total: TimeInterval
+    let isCompact: Bool
+    let isDark: Bool
+
+    var body: some View {
+        if let text = AudioWaveformChipLaw.durationLabel(total: total) {
+            Text(text)
+                .meeshyScaledFont(isCompact ? MeeshyFont.captionSize : MeeshyFont.smallSize, weight: .semibold)
+                .monospacedDigit()
+                .foregroundStyle(isDark ? Color.white.opacity(0.6) : Color.black.opacity(0.5))
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityHidden(true)
         }
     }
 }

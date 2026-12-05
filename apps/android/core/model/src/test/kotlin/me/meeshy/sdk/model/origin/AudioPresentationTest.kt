@@ -24,9 +24,9 @@ class AudioPresentationTest {
     }
 
     @Test
-    fun `seuls le talkie et la messagerie ont un titre, le fichier porte le sien dans sa capsule`() {
+    fun `le talkie, la messagerie et le fichier disent ce qu ils sont en tete, le vocal reste nu`() {
         assertThat(AudioPresentation.entries.filter { it.hasHeader })
-            .containsExactly(AudioPresentation.TALKIE, AudioPresentation.VOICEMAIL)
+            .containsExactly(AudioPresentation.TALKIE, AudioPresentation.VOICEMAIL, AudioPresentation.FILE)
     }
 
     @Test

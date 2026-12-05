@@ -223,7 +223,8 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #11247, #11847.
 
 ## OPUS-18 — Une photo prise pour un commentaire perd son EXIF et passe en JPEG
-- Statut : à faire (petit, hors périmètre de la routine)
+- Statut : fait (#21874). Reste à vérifier sur iPhone réel : commentaire, viseur, photo en HEIC puis en JPEG, publier : le fichier de la zone porte date et appareil ; « Conserver le lieu des photos » éteint → aucun lieu ne part. Rappel : la passerelle retire EXIF et GPS de toute image téléversée (`ExifStrip.ts`, #3627), la pièce téléchargée n'a donc pas d'EXIF quel que soit le client.
+- Fait : `stage(capture:)` lit `.photo(_, data:)` ; `CommentCapturePhoto` (`Features/Main/Views/CommentAttachmentIntake.swift`) rend les octets de la prise par `ComposerCapturePayload.bytes(original:fallback:)` (repli JPEG redressé seulement sans octets), puis les passe par `OutgoingImagePreparer` sous la politique des publications : lieu retiré ou arrondi selon le réglage (décision OPUS-13), HEIC en JPEG de compatibilité avec ses métadonnées, au plus une génération. Plus de `jpegData` sur une prise (garde de source). Tests : `CommentCapturePhotoTests`. Hors de ce point : une photo de la photothèque jointe à un commentaire part en octets bruts, sans `OutgoingImagePreparer` côté iOS.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § I3
 - Constat : `ComposerReturnedMedia(capture:)` jette les octets de la prise (`Features/Composer/ComposerReturnMedia.swift:19`) et `CommentAttachmentIntake.stage` ré-encode l'image en JPEG 0,9 (`Features/Main/Views/CommentAttachmentIntake.swift:220`) : date, appareil, HDR et HEIC perdus, une compression de plus. La conversation et le composeur gardent les octets (`Main/Views/ConversationView+SceneRetouch.swift:85`, `Composer/MeeshyComposerHost+Ingestion.swift:122-136`).

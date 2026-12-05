@@ -3,6 +3,10 @@ import type { UserProfileCatalogSlice } from './catalog-fr-user-profile';
 /** Le profil public de quelqu'un (#7083, #9063) — voir `catalog-fr-user-profile.ts`. */
 const arUserProfile = {
   'userProfile.self.edit': 'تعديل ملفي الشخصي',
+  'userProfile.self.card': 'ملفي',
+  'userProfile.self.send': 'إرسال ملفي',
+  'userProfile.self.copy': 'نسخ رابطي',
+  'userProfile.self.qr': 'رمز QR الخاص بي',
   'userProfile.title': 'الملف الشخصي',
   'userProfile.loading': 'جارٍ تحميل الملف الشخصي',
   'userProfile.section.relation': 'الاتصال',
@@ -41,7 +45,7 @@ const arUserProfile = {
   'userProfile.action.blockLabel': 'حظر {name}',
   'userProfile.blocked.title': 'لقد حظرت هذا الشخص',
   'userProfile.blocked.body': 'تبقى منشوراته وإحصاءاته مخفية ما دام الحظر قائمًا.',
-  'userProfile.signin.title': 'سجّل الدخول للتواصل',
+  'userProfile.blocked.remains': 'ما يتبقى',
   'userProfile.signin.cta': 'تسجيل الدخول',
   'userProfile.announce.blocked': 'تم حظر الشخص',
   'userProfile.announce.blockFailed': 'تعذّر الحظر',
@@ -114,6 +118,7 @@ const arUserProfile = {
   'userProfile.relation.links.card': 'ملفه',
   'userProfile.relation.links.shareOut': 'شارك خارج Meeshy',
   'userProfile.relation.links.qr': 'رمز QR الخاص به',
+  'userProfile.relation.links.qrFailed': 'تعذّر فتح رمز QR',
   'userProfile.inCommon.title': 'مشترك بينكما',
   'userProfile.inCommon.summary.conversations': '{count} محادثات',
   'userProfile.inCommon.summary.communities': '{count} مجتمعات',

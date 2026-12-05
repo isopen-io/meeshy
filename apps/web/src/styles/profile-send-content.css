@@ -1,0 +1,25 @@
+/* LA CARTE CHOISIE DE « LUI ENVOYER UN CONTENU » (#21806, `ProfileSendContentGrid.swift:140-150`) —
+   un liseré de 3 px qui apparaît en fondu (opacité seule) et une coche qui rebondit par le
+   mouvement de couche. Le liseré est intérieur : il ne se confond pas avec le contour de focus. */
+@layer components {
+  .send-content-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 3px var(--color-ios-brand);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
+  }
+
+  .send-content-card[data-selected]::after {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .send-content-card::after {
+      transition: none;
+    }
+  }
+}

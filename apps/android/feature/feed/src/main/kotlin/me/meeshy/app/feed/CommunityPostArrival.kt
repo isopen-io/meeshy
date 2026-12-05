@@ -28,4 +28,11 @@ internal object CommunityPostArrival {
         val reconciled = post.copy(isLikedByMe = local.isLikedByMe, isBookmarkedByMe = local.isBookmarkedByMe)
         return list.copy(posts = list.posts.mapIndexed { index, held -> if (index == placeholder) reconciled else held })
     }
+
+    /**
+     * Le `clientMutationId` qu'un écho de CETTE communauté règle (#21891) : sa carte en attente quitte l'onglet, que la
+     * publication servie y entre ou y soit déjà.
+     */
+    fun settledSend(communityId: String?, payload: SocketPostCreatedData): String? =
+        payload.clientMutationId?.takeIf { it.isNotBlank() && communityId != null && payload.post.communityId == communityId }
 }

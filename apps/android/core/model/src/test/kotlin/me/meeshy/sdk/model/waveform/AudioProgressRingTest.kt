@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.waveform
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.media.AudioAvailability
 import org.junit.Test
 
 class AudioProgressRingTest {
@@ -61,10 +62,43 @@ class AudioProgressRingTest {
         assertThat(AudioProgressRing.TRACK_ALPHA).isEqualTo(0.2f)
     }
 
+    @Test fun `sous l anneau le pourcentage commence hors du cercle a deux dp du trait`() {
+        assertThat(AudioProgressRing.percentBelowTopDp(discDp = 40f)).isEqualTo(20f + 4f + 2f)
+        assertThat(AudioProgressRing.percentBelowTopDp(discDp = 40f)).isGreaterThan(AudioProgressRing.diameterDp(40f) / 2f)
+    }
+
+    @Test fun `le pourcentage pose sous l anneau s ecrit en petit sans pastille`() {
+        assertThat(AudioProgressRing.BELOW_LABEL_FONT_SP).isEqualTo(9f)
+    }
+
+    @Test fun `l anneau entoure le bouton pret ou a telecharger et laisse la place au transfert en cours`() {
+        assertThat(AudioProgressRing.showsPlaybackRing(me.meeshy.sdk.model.media.AudioAvailability.Ready)).isTrue()
+        assertThat(AudioProgressRing.showsPlaybackRing(me.meeshy.sdk.model.media.AudioAvailability.NeedsDownload)).isTrue()
+        assertThat(AudioProgressRing.showsPlaybackRing(me.meeshy.sdk.model.media.AudioAvailability.Downloading(0.3))).isFalse()
+    }
+
     @Test fun `le compteur a contour se pose au centre de l onde`() {
         assertThat(AudioCounterPlacement.CENTER_FRACTION).isEqualTo(0.5f)
         assertThat(AudioCounterPlacement.OUTLINE_DP).isEqualTo(2f)
         assertThat(AudioCounterPlacement.fontSp(isCompact = false)).isEqualTo(11f)
         assertThat(AudioCounterPlacement.fontSp(isCompact = true)).isEqualTo(10f)
+    }
+
+    @Test fun `le pourcentage sous l anneau tient sur une ligne serree, sans creuser de vide avant la suite`() {
+        assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isLessThan(AudioProgressRing.LABEL_HEIGHT_DP)
+        assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isAtLeast(AudioProgressRing.BELOW_LABEL_FONT_SP)
+    }
+
+    @Test fun `pendant un telechargement qui compte, le pourcentage dit le transfert`() {
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Downloading(progress = 0.4), playbackFraction = 0.9)).isWithin(1e-9).of(0.4)
+    }
+
+    @Test fun `un telechargement encore muet ne montre aucun pourcentage`() {
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Downloading(progress = 0.0), playbackFraction = 0.9)).isNull()
+    }
+
+    @Test fun `pret ou a telecharger, le pourcentage dit la lecture`() {
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Ready, playbackFraction = 0.25)).isWithin(1e-9).of(0.25)
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.NeedsDownload, playbackFraction = 0.0)).isWithin(1e-9).of(0.0)
     }
 }
