@@ -121,6 +121,12 @@ describe('les entrées se disent toujours sous l’interrupteur', () => {
     expect(plain(html)).toContain('Lien expiré');
   });
 
+  test('un lien que le billet dit déjà expiré ne le redit pas en badge', () => {
+    const html = renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ isActive: false, expiresAt: '2026-09-01T10:00:00.000Z', inactiveReason: 'LINK_EXPIRED' })} now={NOW} />);
+    expect(html).not.toContain('data-share-link-expiry');
+    expect(plain(html)).not.toContain('Lien expiré');
+  });
+
   test('une échéance proche passe à l’avertissement, une lointaine reste neutre, sans échéance rien', () => {
     expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ expiresAt: '2026-09-27T10:00:00.000Z' })} now={NOW} />)).toContain('Expire dans 3 jours');
     expect(renderToStaticMarkup(<ShareLinkEntries language="fr" link={link({ expiresAt: '2026-09-27T10:00:00.000Z' })} now={NOW} />)).toContain('data-kind="warn"');

@@ -277,6 +277,8 @@ function ExpiryBadge({ language, expiry }: { readonly language: InterfaceLanguag
 export function ShareLinkEntries({ language, link, now }: { readonly language: InterfaceLanguage; readonly link: MyShareLink; readonly now: Date }) {
   const format = new Intl.NumberFormat(language);
   const limit = link.maxUses !== null && link.maxUses > 0 ? link.maxUses : null;
+  const served = shareLinkExpiry(link.expiresAt, now);
+  const expiry: Expiry = served.kind === 'expired' && link.inactiveReason === 'LINK_EXPIRED' ? { kind: 'never' } : served;
   const title = translateInvite(language, 'linkDetail.entries.title');
   return (
     <section data-share-link-entries aria-label={title} className="grid gap-2 px-1">
@@ -287,7 +289,7 @@ export function ShareLinkEntries({ language, link, now }: { readonly language: I
           unit={limit === null ? translateInvite(language, 'linkDetail.entries.unit') : translateInvite(language, 'linkDetail.entries.unitOf', { max: format.format(limit) })}
           tint={SHARE_TINT}
         />
-        <ExpiryBadge language={language} expiry={shareLinkExpiry(link.expiresAt, now)} />
+        <ExpiryBadge language={language} expiry={expiry} />
       </div>
       {limit === null ? null : <EntriesMeter language={language} used={link.currentUses} limit={limit} title={title} />}
     </section>

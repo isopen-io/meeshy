@@ -101,6 +101,14 @@ describe('les filleuls : un compte, cinq rangées, puis « Tout voir »', () => 
     expect(host.querySelector('[data-referrals-more]')?.textContent).toContain('Voir moins');
   });
 
+  test('« Tout voir » se pose dans l’en-tête des filleuls, à côté de leur compte, comme sur iOS', async () => {
+    const host = await mounter.mount(<ReferralList language="fr" referrals={referrals(7)} />);
+    const header = host.querySelector('[data-kit-section-header]');
+    expect(header?.textContent).toContain('Mes filleuls');
+    expect(header?.querySelector('[data-kit-section-count]')?.textContent).toBe('7');
+    expect(header?.querySelector('[data-referrals-more]')?.textContent).toContain('Tout voir');
+  });
+
   test('cinq filleuls ou moins : ni « Tout voir » ni « Voir moins »', () => {
     expect(renderToStaticMarkup(<ReferralList language="fr" referrals={referrals(5)} />)).not.toContain('data-referrals-more');
   });

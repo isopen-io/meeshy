@@ -122,24 +122,41 @@ const REFERRALS_SHOWN = 5;
 
 export function ReferralList({ language, referrals }: { readonly language: InterfaceLanguage; readonly referrals: readonly Referral[] }) {
   const [expanded, setExpanded] = useState(false);
+  const title = translateLinkFamilies(language, 'linkFamilies.affiliate.section.referrals');
   if (referrals.length === 0) {
     return (
-      <p
-        data-referrals-empty
-        className="rounded-card px-3.5 py-4 text-center text-caption"
-        style={{
-          backgroundColor: 'var(--color-ios-card)',
-          color: 'var(--color-ios-ink-2)',
-        }}
-      >
-        {translateLinkFamilies(language, 'linkFamilies.affiliate.referrals.empty')}
-      </p>
+      <div className="grid gap-2">
+        <MeeshySectionHeader title={title} level={2} />
+        <p
+          data-referrals-empty
+          className="rounded-card px-3.5 py-4 text-center text-caption"
+          style={{
+            backgroundColor: 'var(--color-ios-card)',
+            color: 'var(--color-ios-ink-2)',
+          }}
+        >
+          {translateLinkFamilies(language, 'linkFamilies.affiliate.referrals.empty')}
+        </p>
+      </div>
     );
   }
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
   const shown = expanded ? referrals : referrals.slice(0, REFERRALS_SHOWN);
+  const more =
+    referrals.length > REFERRALS_SHOWN ? (
+      <span data-referrals-more="">
+        <MeeshyButton
+          kind="text"
+          size={36}
+          tint={AFFILIATE_TINT}
+          title={translateLinkFamilies(language, expanded ? 'linkFamilies.affiliate.referrals.less' : 'linkFamilies.affiliate.referrals.all')}
+          onPress={() => setExpanded((current) => !current)}
+        />
+      </span>
+    ) : undefined;
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-2">
+      <MeeshySectionHeader title={title} count={referrals.length} level={2} trailing={more} />
       <ul data-referrals className="grid divide-y overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
         {shown.map((referral) => (
           <li
@@ -175,17 +192,6 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
           </li>
         ))}
       </ul>
-      {referrals.length > REFERRALS_SHOWN ? (
-        <span data-referrals-more className="justify-self-end">
-          <MeeshyButton
-            kind="text"
-            size={36}
-            tint={AFFILIATE_TINT}
-            title={translateLinkFamilies(language, expanded ? 'linkFamilies.affiliate.referrals.less' : 'linkFamilies.affiliate.referrals.all')}
-            onPress={() => setExpanded((current) => !current)}
-          />
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -336,7 +342,6 @@ export default function AffiliateLinksScreen() {
           )}
           {served === null ? null : (
             <section aria-label={translateLinkFamilies(language, 'linkFamilies.affiliate.section.referrals')} className="grid gap-2">
-              <MeeshySectionHeader title={translateLinkFamilies(language, 'linkFamilies.affiliate.section.referrals')} count={served.referrals.length} level={2} />
               <ReferralList language={language} referrals={served.referrals} />
             </section>
           )}
