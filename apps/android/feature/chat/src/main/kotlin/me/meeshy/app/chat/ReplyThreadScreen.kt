@@ -1,6 +1,8 @@
 package me.meeshy.app.chat
 
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,10 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +61,16 @@ import me.meeshy.sdk.model.thread.ThreadReplyStatus
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -134,7 +143,7 @@ private fun ReplyThreadContent(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        ThreadHeader(count = state.replies.size, accentColor = accentColor, onBack = onDismiss)
+        ThreadHeader(accentColor = accentColor, onBack = onDismiss)
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -165,7 +174,14 @@ private fun ReplyThreadContent(
                 item(key = "more", contentType = "more") {
                     LaunchedEffect(state.replies.size) { onEvent(ReplyThreadUiEvent.LoadMore) }
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = accentColor)
+                        MeeshyProgressRing(
+                            progress = null,
+                            label = null,
+                            diameter = 20.dp,
+                            sweeps = true,
+                            tint = MeeshyProgressRingTint.Solid(accentColor),
+                            showsPercent = false,
+                        )
                     }
                 }
             }
@@ -177,30 +193,24 @@ private fun ReplyThreadContent(
 }
 
 @Composable
-private fun ThreadHeader(count: Int, accentColor: Color, onBack: () -> Unit) {
+private fun ThreadHeader(accentColor: Color, onBack: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(
-                imageVector = MeeshyIcons.Back,
-                contentDescription = stringResource(R.string.chat_back),
-                tint = accentColor,
-            )
-        }
+        MeeshyGlassButton(
+            icon = MeeshyIcons.Back,
+            label = stringResource(R.string.chat_back),
+            onClick = onBack,
+            size = MeeshyGlassButtonSize.S36,
+            glyphTint = accentColor,
+        )
         Text(
             text = stringResource(R.string.chat_thread_discussion_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MeeshyTheme.tokens.textPrimary,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        Text(
-            text = pluralStringResource(R.plurals.chat_reply_count, count, count),
-            style = MaterialTheme.typography.labelMedium,
-            color = MeeshyTheme.tokens.textMuted,
-            modifier = Modifier.padding(end = MeeshySpacing.md),
+            modifier = Modifier.weight(1f).padding(start = MeeshySpacing.sm).semantics { heading() },
         )
     }
 }
@@ -326,6 +336,7 @@ private fun RelativeTime(millis: Long) {
 private fun ReplyComposer(state: ReplyThreadUiState, accentColor: Color, onEvent: (ReplyThreadUiEvent) -> Unit) {
     val tokens = MeeshyTheme.tokens
     val sendLabel = stringResource(R.string.chat_thread_send_label)
+    val reduce = LocalReduceMotion.current
     Column(
         modifier = Modifier.fillMaxWidth().background(tokens.backgroundSecondary).padding(vertical = MeeshySpacing.smPlus),
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
@@ -372,19 +383,24 @@ private fun ReplyComposer(state: ReplyThreadUiState, accentColor: Color, onEvent
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            IconButton(
-                onClick = { onEvent(ReplyThreadUiEvent.Send) },
-                enabled = state.canSend,
-                modifier = Modifier.size(48.dp),
-            ) {
-                if (state.isSending) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = accentColor)
-                } else {
-                    Icon(
-                        imageVector = MeeshyIcons.Send,
-                        contentDescription = sendLabel,
-                        tint = if (state.canSend) accentColor else tokens.textMuted,
-                    )
+            MeeshyGlassButton(
+                label = sendLabel,
+                onClick = { if (!state.isSending) onEvent(ReplyThreadUiEvent.Send) },
+                size = MeeshyGlassButtonSize.S44,
+                kind = if (state.canSend) MeeshyGlassButtonKind.Active else MeeshyGlassButtonKind.Normal,
+                tint = accentColor,
+                enabled = state.canSend || state.isSending,
+            ) { glyphSize ->
+                AnimatedContent(
+                    targetState = state.isSending,
+                    transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+                    label = "replySend",
+                ) { sending ->
+                    if (sending) {
+                        MeeshyProgressRing(progress = null, label = null, diameter = glyphSize, sweeps = true, showsPercent = false)
+                    } else {
+                        Icon(imageVector = MeeshyIcons.Send, contentDescription = null, modifier = Modifier.size(glyphSize))
+                    }
                 }
             }
         }
