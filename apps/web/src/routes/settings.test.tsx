@@ -512,7 +512,7 @@ describe('l’apparence', () => {
   });
 
   test('les langues de traduction vivent dans le profil — une seule source, un seul écran', () => {
-    const link = linkTo(appearance({ primaryLanguage: 'es' }), '/me');
+    const link = linkTo(appearance({ primaryLanguage: 'es' }), '/me?tab=details&section=langues');
     expect(link?.textContent).toContain('Langues de traduction');
     expect(link?.textContent).toContain('Español');
   });

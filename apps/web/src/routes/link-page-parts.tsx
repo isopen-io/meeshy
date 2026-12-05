@@ -125,9 +125,9 @@ export function LinkText({ children }: { readonly children: ReactNode }) {
   return <p style={{ color: 'var(--color-ios-ink-2)' }}>{children}</p>;
 }
 
-export function LinkAlert({ children }: { readonly children: ReactNode }) {
+export function LinkAlert({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
   return (
-    <p role="alert" style={{ color: 'var(--color-danger)' }}>
+    <p id={id} role="alert" style={{ color: 'var(--color-danger)' }}>
       {children}
     </p>
   );

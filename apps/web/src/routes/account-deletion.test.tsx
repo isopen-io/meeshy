@@ -233,6 +233,23 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
     expect(host.querySelector('#account-deletion-password')).not.toBeNull();
   });
 
+  test('un mot de passe refusé marque le champ, le relie à l’alerte et y rend le focus ; l’alerte entre en fondu', async () => {
+    const script = scripted({ request: refused(400, 'INVALID_PASSWORD') });
+    const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
+    const field = () => host.querySelector<HTMLInputElement>('#account-deletion-password');
+    expect(field()?.getAttribute('aria-invalid')).not.toBe('true');
+
+    type(host, '#account-deletion-phrase', 'SUPPRIMER MON COMPTE');
+    type(host, '#account-deletion-password', 'mauvais');
+    await submit(host);
+
+    const alert = host.querySelector('[role="alert"]');
+    expect(field()?.getAttribute('aria-invalid')).toBe('true');
+    expect(field()?.getAttribute('aria-describedby')?.split(' ')).toContain(alert?.id ?? '?');
+    expect(document.activeElement).toBe(field());
+    expect(alert?.closest('[data-layer-motion]')).not.toBeNull();
+  });
+
   test('un échec réseau puis la coupure : « Hors ligne » ne se dit qu’une fois', async () => {
     const script = scripted({ request: refused(0) });
     const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
