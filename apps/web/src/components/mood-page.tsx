@@ -19,6 +19,7 @@ import { AvatarRing } from './avatar-ring';
 import { GlyphSvg } from './glyph';
 import { DISCOVER_GLYPHS } from './glyphs-discover';
 import { MoodRain } from './mood-rain';
+import { PopOn } from './toggle-pop';
 import { bannerPaint, ProfileBannerDesign, useScheme } from './profile-banner-design';
 
 /**
@@ -104,6 +105,7 @@ function ReplyField({
 }) {
   const [text, setText] = useState('');
   const [state, setState] = useState<MoodReplyState>({ status: 'idle' });
+  const [sentCount, setSentCount] = useState(0);
   const placeholder = moodComposeText(language, 'mood.page.reply.placeholder');
 
   const submit = (event: FormEvent) => {
@@ -111,12 +113,15 @@ function ReplyField({
     if (text.trim() === '' || state.status === 'sending') return;
     const sent = text;
     setState({ status: 'sending' });
+    setSentCount((count) => count + 1);
     setText('');
     void onSend(sent).then((outcome) => {
       setState(outcome);
       if (outcome.status !== 'sent') setText(sent);
     });
   };
+
+  const resting = text.trim() === '' && state.status !== 'sending';
 
   return (
     <div className="grid gap-2">
@@ -142,13 +147,21 @@ function ReplyField({
         <button
           type="submit"
           data-mood-reply-send
-          disabled={text.trim() === '' && state.status !== 'sending'}
+          disabled={resting}
           aria-busy={state.status === 'sending' ? true : undefined}
           aria-label={moodComposeText(language, 'mood.page.reply.send')}
-          className="grid size-11 shrink-0 place-items-center rounded-full text-ios-on-brand transition-opacity disabled:opacity-40"
-          style={{ backgroundColor: 'var(--color-ios-brand)' }}
+          className="relative grid size-11 shrink-0 place-items-center rounded-full"
+          style={{ backgroundColor: 'var(--color-ios-card)', color: resting ? 'var(--color-ios-ink-3)' : 'var(--color-ios-on-brand)' }}
         >
-          <GlyphSvg glyph={DISCOVER_GLYPHS.paperPlaneTilt} size={20} />
+          <span
+            data-send-brand=""
+            aria-hidden="true"
+            className="absolute inset-0 rounded-full"
+            style={{ backgroundColor: 'var(--color-ios-brand)', opacity: resting ? 0 : 1, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
+          />
+          <PopOn value={sentCount} className="relative grid place-items-center">
+            <GlyphSvg glyph={DISCOVER_GLYPHS.paperPlaneTilt} size={20} />
+          </PopOn>
         </button>
       </form>
     </div>

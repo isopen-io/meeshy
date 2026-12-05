@@ -8,6 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { FeedPostCard } from '@/components/feed-post-card';
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
@@ -178,10 +179,9 @@ const FILTER_LABEL = {
 } as const;
 
 /**
- * LE SÉLECTEUR DE NATURE — `Picker(.segmented)` d'iOS, rendu en groupe de
- * boutons plutôt qu'en `<select>` : trois facettes se montrent, elles ne se
- * déplient pas, et `aria-pressed` dit l'état de chacune là où un `<select>`
- * ne dirait que la valeur courante.
+ * LE SÉLECTEUR DE NATURE — `Picker(.segmented)` d'iOS, rendu par le segmenté
+ * du kit : la capsule glisse, les flèches et le doigt la déplacent, et chaque
+ * facette s'annonce cochée ou non.
  *
  * L'hôte décide s'il le MONTRE (`offersBookmarkFilter`) : proposer « Réels »
  * sur une liste sans réel n'offrirait qu'un moyen de vider l'écran.
@@ -195,33 +195,14 @@ export function BookmarksFilterPicker({
 }) {
   const language = currentInterfaceLanguage();
   return (
-    <div
-      role="group"
-      aria-label={translate(language, 'bookmarks.filter.a11y')}
-      className="flex gap-1 rounded-chip p-1"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)' }}
-    >
-      {BOOKMARK_FILTERS.map((facette) => {
-        const active = facette === value;
-        return (
-          <button
-            key={facette}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(facette)}
-            className="flex-1 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{
-              minHeight: 44,
-              outlineColor: 'var(--color-ios-brand)',
-              color: active ? 'var(--color-ios-surface)' : 'var(--color-ios-ink)',
-              backgroundColor: active ? 'var(--color-ios-brand)' : 'transparent',
-            }}
-          >
-            {translate(language, FILTER_LABEL[facette])}
-          </button>
-        );
-      })}
-    </div>
+    <MeeshySegmented
+      label={translate(language, 'bookmarks.filter.a11y')}
+      value={value}
+      onChange={onChange}
+      role="choice"
+      tone="theme"
+      options={BOOKMARK_FILTERS.map((id) => ({ id, title: translate(language, FILTER_LABEL[id]) }))}
+    />
   );
 }
 

@@ -110,7 +110,7 @@ describe('le fil exécute le menu « … » et en annonce l’issue', () => {
     const host = await mountThread('post-text-rank2');
     const entriesOf = async (rowId: string) => {
       await act(async () => host.querySelector<HTMLButtonElement>(`[data-comment-row="${rowId}"] [data-comment-gesture="more"]`)?.click());
-      const found = [...document.querySelectorAll('[data-comment-menu] [role="menuitem"]')].map((element) => element.getAttribute('data-comment-gesture'));
+      const found = [...document.querySelectorAll('[data-comment-menu]:not([data-leaving]) [role="menuitem"]')].map((element) => element.getAttribute('data-comment-gesture'));
       await act(async () => host.querySelector<HTMLButtonElement>(`[data-comment-row="${rowId}"] [data-comment-gesture="more"]`)?.click());
       return found;
     };
@@ -207,5 +207,21 @@ describe('le commentaire de la STORY que le lecteur joue compose sa carte, son v
     await openImager(host);
     expect(document.querySelector('[data-export-compose-mode="postAndComment"]')).toBeNull();
     expect(document.querySelector('[data-export-compose-withheld]')).not.toBeNull();
+  });
+});
+
+describe('le menu ⋯ d’un commentaire entre et sort en mouvement', () => {
+  test('ouvert, il porte le mouvement des calques ; refermé, il sort avant de quitter le document', async () => {
+    const host = await mountThread('st-amie-2');
+    const more = () => host.querySelector<HTMLButtonElement>('[data-comment-row="cm-st-2"] [data-comment-gesture="more"]');
+    await act(async () => more()?.click());
+    expect(document.querySelector('[data-comment-menu]')?.hasAttribute('data-layer-motion')).toBe(true);
+    await act(async () => more()?.click());
+    expect(more()?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-comment-menu]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(document.querySelector('[data-comment-menu]')).toBeNull();
   });
 });

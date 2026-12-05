@@ -95,3 +95,28 @@ describe('le retour d’en-tête du fil revient à l’origine', () => {
     expect(back?.getAttribute('style') ?? '').toContain('var(--color-ios-brand)');
   });
 });
+
+describe('Fermer l’humeur d’un contact ne quitte pas Meeshy', () => {
+  test('ouverte par un lien reçu, Fermer mène à la liste même si l’onglet a un passé', async () => {
+    const { closeMood } = await import('./mood');
+    view().happyDOM?.setURL('http://localhost/elsewhere');
+    window.history.pushState(null, '', '/mood/p1');
+    stubNavigation(false);
+    const spy = backSpy();
+    closeMood();
+    spy.restore();
+    expect(window.history.length).toBeGreaterThan(1);
+    expect(spy.calls).toHaveLength(0);
+    expect(window.location.pathname).toBe('/chats');
+  });
+
+  test('ouverte depuis Meeshy, Fermer recule', async () => {
+    const { closeMood } = await import('./mood');
+    view().happyDOM?.setURL('http://localhost/mood/p1');
+    stubNavigation(true);
+    const spy = backSpy();
+    closeMood();
+    spy.restore();
+    expect(spy.calls).toHaveLength(1);
+  });
+});

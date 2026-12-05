@@ -131,15 +131,18 @@ describe('le sélecteur de nature — la règle d’iOS, pas une variante', () =
     expect(html).toContain('Tout');
     expect(html).toContain('Publications');
     expect(html).toContain('Réels');
-    expect(html).toContain('aria-pressed="true"');
-    expect(html.match(/min-height:44px/g)?.length).toBe(BOOKMARK_FILTERS.length);
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain('class="kit-seg"');
+    expect(html).toContain('data-tone="theme"');
+    expect(html.match(/role="radio"/g)?.length).toBe(BOOKMARK_FILTERS.length);
+    expect(html).not.toContain('aria-pressed');
   });
 
   test('une facette sélectionnée AUTRE que « Tout » est celle qui s’annonce — le témoin de RANG', () => {
     const html = renderToStaticMarkup(
       <BookmarksFilterPicker value={'reels' satisfies BookmarkFilter} onChange={() => undefined} />,
     );
-    const presse = html.match(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</)?.[1];
+    const presse = html.match(/<button[^>]*aria-checked="true"[^>]*>([^<]*)</)?.[1];
     expect(presse).toBe('Réels');
   });
 });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode, type Ref } from 'react';
+import { lazy, Suspense, type ReactNode, type Ref } from 'react';
 
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
@@ -7,6 +7,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { yieldingChrome } from '@/lib/view/chrome-yields';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { usePops } from '@/lib/view/use-pops';
 
 import '@/styles/kit-motion.css';
 import '@/styles/viewer-chrome.css';
@@ -17,6 +18,7 @@ import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph, GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
 import { PersonName } from './person-name';
+import { RollingCount } from './toggle-pop';
 
 const BackgroundSoundCredit = lazy(() => import('./background-sound-credit'));
 
@@ -196,26 +198,6 @@ export type ViewerAction = {
 const shownCount = (value: number | null | undefined): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 
-/**
- * **LE REBOND SUIT UN CHANGEMENT D'ÉTAT, JAMAIS UN MONTAGE** — miroir de
- * `adaptiveSymbolBounce(value:)` d'iOS, qui ne joue qu'au changement de sa
- * valeur. Le compteur sert de clé au disque : chaque bascule remonte le disque
- * et rejoue l'animation, la première peinture n'en joue aucune. L'état se
- * corrige PENDANT le rendu (motif React « ajuster l'état sur une prop »), sans
- * effet ni rendu de rattrapage.
- */
-export function usePopsOn<T>(value: T): number {
-  const [seen, setSeen] = useState({ value, pops: 0 });
-  if (!Object.is(seen.value, value)) {
-    const next = { value, pops: seen.pops + 1 };
-    setSeen(next);
-    return next.pops;
-  }
-  return seen.pops;
-}
-
-const usePops = (lit: boolean): number => usePopsOn(lit);
-
 /** L'anneau et le halo — deux couches `aria-hidden` sous le glyphe : un décor ne parle pas au lecteur d'écran. */
 function DiscEffects({ glow, contour }: { readonly glow: string | undefined; readonly contour: string | undefined }) {
   return (
@@ -279,7 +261,7 @@ export function ViewerActionButton({ item }: { readonly item: ViewerAction }) {
         <>
           <span className="sr-only">{item.label}</span>
           <span data-viewer-count="" className="viewer-ink-shadow text-check font-semibold tabular-nums">
-            {count}
+            <RollingCount value={count} />
           </span>
         </>
       )}

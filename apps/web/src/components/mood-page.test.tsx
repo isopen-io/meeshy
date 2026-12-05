@@ -237,3 +237,25 @@ describe('la pluie de l’emoji', () => {
     expect(nodes.filter((node) => node.parentNode !== null)).toHaveLength(0);
   });
 });
+
+describe('le disque d’envoi se manie comme celui des commentaires', () => {
+  test('la marque entre en fondu quand un mot est écrit, sur les jetons', () => {
+    const { host } = render();
+    const send = host.querySelector<HTMLButtonElement>('[data-mood-reply-send]');
+    const brand = send?.querySelector<HTMLElement>('[data-send-brand]');
+    expect(send?.className).not.toContain('disabled:opacity-40');
+    expect(send?.style.backgroundColor).toBe('var(--color-ios-card)');
+    expect(brand?.style.opacity).toBe('0');
+    expect(brand?.style.transition).toBe('opacity var(--motion-reduced-duration) var(--motion-reduced)');
+    type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Salut');
+    expect(brand?.style.opacity).toBe('1');
+  });
+
+  test('la flèche rebondit quand la réponse part, pas au montage', async () => {
+    const { host } = render();
+    expect(host.querySelector('[data-mood-reply-send] .kit-toggle-pop')).toBeNull();
+    type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Salut');
+    await submit(host);
+    expect(host.querySelector('[data-mood-reply-send] .kit-toggle-pop')).not.toBeNull();
+  });
+});

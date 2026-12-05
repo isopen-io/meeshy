@@ -435,7 +435,7 @@ describe('les gestes d’une rangée — offerts là où ils aboutissent, jamais
 
     await act(async () => entreeDuMenu('delete')?.click());
     expect(gestes.journal).toEqual(['delete:mien']);
-    expect(document.querySelector('[data-comment-menu]')).toBeNull();
+    expect(document.querySelector('[data-comment-menu]:not([data-leaving])')).toBeNull();
   });
 
   /**
