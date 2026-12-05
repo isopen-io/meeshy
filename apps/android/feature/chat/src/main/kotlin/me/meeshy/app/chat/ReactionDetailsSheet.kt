@@ -22,8 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,8 +42,11 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.MeeshySkeletonBox
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -214,6 +215,7 @@ private fun QuickReactionStrip(
             Box(
                 modifier = Modifier
                     .size(48.dp)
+                    .bounceOnTap()
                     .clip(CircleShape)
                     .clickable(role = Role.Button) { onReact(emoji) },
                 contentAlignment = Alignment.Center,
@@ -221,10 +223,12 @@ private fun QuickReactionStrip(
         }
         if (onOpenFullPicker != null) {
             item(key = "more") {
-                IconButton(onClick = onOpenFullPicker, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.chat_reactions_more),
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    MeeshyGlassButton(
+                        icon = Icons.Filled.Add,
+                        label = stringResource(R.string.chat_reactions_more),
+                        onClick = onOpenFullPicker,
+                        size = MeeshyGlassButtonSize.S36,
                         tint = accentColor,
                     )
                 }
