@@ -78,7 +78,7 @@ final class PublishChainCensusTests: XCTestCase {
             location: nil, mentions: nil, discoverabilityPrecision: nil,
             repostOfId: nil, mobileTranscription: nil, storyEffects: nil,
             mediaCaption: nil, mediaAlt: nil, allowSoundExtraction: nil,
-            commentsDisabled: nil
+            commentsDisabled: nil, communityId: nil
         )
     }
 
@@ -242,7 +242,12 @@ final class PublishChainCensusTests: XCTestCase {
         // la feuille du fil et le son emprunté, qui n'offrent pas le choix. Il
         // ne s'offre qu'au meuble, qui part par la voie durable. `nil` omet la
         // clé, et l'absence vaut « ouvert ».
-        XCTAssertEqual(champs(voieEnLigne()).count, 19,
+        // **20 depuis #21455 : `communityId`.** Il traverse aussi la voie
+        // DURABLE, et il y naît en amont : `ComposerIntent.communityId` (la porte
+        // de l'onglet Publications) → `PublishIntent.document` →
+        // `enqueuePostMedia` → `CreatePostPayload.communityId`, recopié par
+        // `withUploadedMedia`.
+        XCTAssertEqual(champs(voieEnLigne()).count, 20,
                        "`CreatePostRequest` (voie EN LIGNE) a changé de taille — ce champ neuf "
                        + "traverse-t-il la voie DURABLE ?")
         // 17 depuis le 2026-09-05 : `mediaAlt`. Il ne NAÎT pas ici — il vient
@@ -277,7 +282,7 @@ final class PublishChainCensusTests: XCTestCase {
         // l'envoi. Et en amont de la file, le brouillon rouvert le relit de
         // `ComposerAutosaveSnapshot` : sans lui, « Rouvrir en brouillon »
         // republiait ouvert sous un nouvel identifiant.
-        XCTAssertEqual(champs(voieDurable()).count, 19,
+        XCTAssertEqual(champs(voieDurable()).count, 20,
                        "`CreatePostBody` (voie DURABLE) a changé de taille — ce champ neuf "
                        + "vient-il des quatre maillons amont, ou naît-il ici ?")
     }

@@ -36,26 +36,32 @@ nonisolated struct UnifiedMapPublicationPin: Identifiable, Equatable, Sendable {
 }
 
 /// QUAND LES ÉPINGLES SE MONTRENT. La passerelle sert au plus une page des publications les plus proches du centre :
-/// sur une vue large, des épingles n'en montreraient qu'une poignée là où la densité en annonce des centaines. Au-delà
-/// d'un rayon, la carte garde donc la densité seule. En deçà, la densité (le mode par défaut) laisse paraître ses
-/// épingles au-dessus d'elle, et la liste lit ces mêmes publications : zoomer montre toujours ce que la carte compte
-/// (#21558).
+/// sur une vue large, des épingles une à une n'en montreraient qu'une poignée là où la densité en compte des centaines.
+/// Au-delà d'un rayon, le mode épingles pose donc une épingle par zone, qui porte son nombre (#21599) ; en deçà, les
+/// épingles une à une. La densité, mode par défaut, laisse paraître ses épingles au-dessus d'elle sur une vue serrée.
+/// La liste lit les publications du cadre à toute échelle (#21600).
 nonisolated enum UnifiedMapPublicationPins {
-    /// Le rayon au-delà duquel les épingles cèdent à la densité : la maille « quartier » de la passerelle.
+    /// Le rayon au-delà duquel les épingles une à une cèdent aux épingles de zone : la maille « quartier ».
     static let maxRadiusKm: Double = 5
 
     static func showsPins(mode: UnifiedMapPublicationMode, radiusKm: Double) -> Bool {
-        mode != .list && loadsPublications(mode: mode, radiusKm: radiusKm)
+        mode != .list && radiusKm <= maxRadiusKm
     }
 
+    /// Une épingle par zone, avec son nombre : le mode épingles sur une vue large.
+    static func showsZonePins(mode: UnifiedMapPublicationMode, radiusKm: Double) -> Bool {
+        mode == .pins && radiusKm > maxRadiusKm
+    }
+
+    /// Le mode épingles ne peint jamais de nappe : il montre ses épingles, une à une ou par zone.
     static func showsDensity(mode: UnifiedMapPublicationMode, radiusKm: Double) -> Bool {
-        mode != .pins || radiusKm > maxRadiusKm
+        mode != .pins
     }
 
-    /// Les publications du cadre se demandent dès que la vue est assez serrée, quel que soit le mode : les épingles
-    /// et la liste en vivent toutes deux.
+    /// Les publications du cadre se demandent en mode liste à toute échelle, et ailleurs sur une vue assez serrée pour
+    /// les épingles une à une.
     static func loadsPublications(mode: UnifiedMapPublicationMode, radiusKm: Double) -> Bool {
-        radiusKm <= maxRadiusKm
+        mode == .list || radiusKm <= maxRadiusKm
     }
 
     /// Des épingles posées sur le MÊME point : la passerelle arrondit chaque publication au grain de son auteur, donc
@@ -75,5 +81,28 @@ nonisolated enum UnifiedMapPublicationPins {
         posts
             .compactMap { UnifiedMapPublicationPin($0) }
             .filter { enabled.contains($0.kind) }
+    }
+}
+
+/// UNE ÉPINGLE DE ZONE (#21599) : une cellule de densité posée en épingle, avec le nombre de ses publications sur les
+/// types allumés. `count` est `nil` pour une cellule que la passerelle sert sans compte (STATUS seuls, ou un serveur
+/// d'avant le seuil à 1) : l'épingle dit « quelque chose ici » sans chiffre inventé.
+nonisolated struct UnifiedMapZonePin: Identifiable, Equatable, Sendable {
+    let cell: UnifiedMapDensityCell
+    let count: Int?
+
+    var id: String { "\(cell.latitude)|\(cell.longitude)" }
+    var point: UnifiedMapPoint { UnifiedMapPoint(latitude: cell.latitude, longitude: cell.longitude) }
+
+    /// Les épingles des cellules que les types allumés peignent, de la plus fournie à la moins fournie.
+    static func shown(_ cells: [UnifiedMapDensityCell], enabled: Set<PublicationKind>) -> [UnifiedMapZonePin] {
+        cells
+            .filter { UnifiedMapDensity.paint($0, enabled: enabled, peak: 0) != nil }
+            .map { cell in
+                UnifiedMapZonePin(cell: cell, count: cell.counts.map { counts in
+                    counts.filter { enabled.contains($0.key) }.values.reduce(0, +)
+                })
+            }
+            .sorted { ($0.count ?? 0) > ($1.count ?? 0) }
     }
 }

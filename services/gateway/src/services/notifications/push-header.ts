@@ -22,6 +22,12 @@ export const SAFETY_ALERT_PUSH_CATEGORY = 'MEESHY_SAFETY_ALERT';
  */
 export const CIRCLE_SIGNAL_PUSH_CATEGORY = 'MEESHY_CIRCLE_SIGNAL';
 
+/**
+ * La catégorie iOS de « DISPO POUR UN APPEL » (#18743) et de sa fin : un push SEUL, sans ligne
+ * `Notification`, dont le tap ouvre la conversation directe avec l'émetteur.
+ */
+export const CALL_AVAILABILITY_PUSH_CATEGORY = 'MEESHY_CALL_AVAILABILITY';
+
 /** Les bannières qui annoncent le CONTENU d'un message — les seules qu'une catégorie de contenu concerne. */
 const CONTENT_BEARING_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'new_message', 'message_reply', 'reply', 'user_mentioned', 'mention',

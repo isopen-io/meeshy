@@ -24,6 +24,8 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case bloodDistanceUpdated = "blood-distance:updated"
     case bringRing = "bring:ring"
     case bringStopped = "bring:stopped"
+    case callAvailabilityCleared = "call-availability:cleared"
+    case callAvailabilityUpdated = "call-availability:updated"
     case callAlreadyAnswered = "call:already-answered"
     case callAnalytics = "call:analytics"
     case callBackgrounded = "call:backgrounded"

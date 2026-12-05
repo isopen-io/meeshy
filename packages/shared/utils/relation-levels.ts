@@ -55,6 +55,7 @@ export const RELATION_FEATURES = [
   'device.motion',
   'health.unwell',
   'health.activity',
+  'presence.callAvailability',
   'acquaintance.auto',
 ] as const;
 
@@ -103,6 +104,7 @@ export const RELATION_FEATURE_MIN_LEVEL: Readonly<Record<RelationFeature, Relati
   'device.motion': 'BLOOD',
   'health.unwell': 'BLOOD',
   'health.activity': 'BLOOD',
+  'presence.callAvailability': 'FRIEND',
   'acquaintance.auto': 'PUBLIC',
 };
 
@@ -181,6 +183,7 @@ export const RELATION_EMITTER_CONSENT_FEATURES: ReadonlySet<RelationFeature> = n
   'device.motion',
   'health.unwell',
   'health.activity',
+  'presence.callAvailability',
 ]);
 
 /**
@@ -203,6 +206,10 @@ export const RELATION_EMITTER_CONSENT_FEATURES: ReadonlySet<RelationFeature> = n
  *
  * Mes pas du jour (`health.activity`, #18750) suivent la même règle, sous leur accord global PROPRE.
  *
+ * « Dispo pour un appel » (`presence.callAvailability`, #18743) y figure dès Ami : une intention DÉCLARÉE, le
+ * geste de la pose vaut accord, sans accord global ; chacun s'exclut par personne (`false` stocké), et le mode
+ * fantôme de l'émetteur coupe tout. Hors pacte et hors verrou.
+ *
  * Écrite en LITTÉRAL : les miroirs Swift et Kotlin relisent cette table dans ce fichier.
  */
 export const RELATION_LEVEL_DEFAULT_ON: Readonly<Partial<Record<RelationFeature, RelationLevel>>> = {
@@ -219,6 +226,7 @@ export const RELATION_LEVEL_DEFAULT_ON: Readonly<Partial<Record<RelationFeature,
   'health.fall': 'BLOOD',
   'health.unwell': 'BLOOD',
   'health.activity': 'BLOOD',
+  'presence.callAvailability': 'FRIEND',
 };
 
 /**
@@ -302,6 +310,7 @@ export const RELATION_CONSENT_FEATURES: ReadonlySet<RelationFeature> = new Set<R
   'device.motion',
   'health.unwell',
   'health.activity',
+  'presence.callAvailability',
 ]);
 
 /** Actions adressées à UNE AUTRE personne : elles n'ont aucun sens envers soi-même. */
