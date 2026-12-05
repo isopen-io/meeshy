@@ -145,7 +145,15 @@ describe('le compte, et la suppression du compte en pied (#18593)', () => {
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-security]');
     expect(row?.textContent).toContain('Sécurité');
     expect(row?.getAttribute('href')).toBe('/settings?volet=securite');
-    expect(host.querySelectorAll('a')).toHaveLength(1);
+  });
+
+  test('les utilisateurs bloqués se retrouvent depuis « Compte », juste après la Sécurité, comme sur iOS', () => {
+    const host = dom(<AccountSection language="fr" />);
+    const rows = [...host.querySelectorAll('a')];
+    const blocked = host.querySelector<HTMLAnchorElement>('[data-settings-blocked]');
+    expect(blocked?.textContent).toContain('Bloqués');
+    expect(blocked?.getAttribute('href')).toBe('/discover?onglet=blocked');
+    expect(rows.indexOf(blocked as HTMLAnchorElement)).toBe(rows.indexOf(host.querySelector('[data-settings-security]') as HTMLAnchorElement) + 1);
   });
 
   test('« Compte » ne voisine plus la suppression : elle vit seule, en dernier', () => {

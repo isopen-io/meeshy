@@ -198,6 +198,13 @@ export function AccountSection({ language }: { readonly language: InterfaceLangu
         <RowText label={translate(language, 'settings.security.title')} />
         <Chevron />
       </Link>
+      <Link to="discover" search={{ onglet: 'blocked' }} data-settings-blocked className={ROW_CLASS} style={ROW_STYLE}>
+        <RowIcon tint="var(--color-error)">
+          <IconOf icon={{ set: 'socle', name: 'prohibit' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'discover.tab.blocked')} />
+        <Chevron />
+      </Link>
     </GroupedSection>
   );
 }
