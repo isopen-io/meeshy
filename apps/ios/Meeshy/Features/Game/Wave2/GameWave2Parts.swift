@@ -63,23 +63,28 @@ extension EnvironmentValues {
 /// disponible plutôt que de se peindre à moitié.
 struct GameWave2Host<Content: View>: View {
     @StateObject private var model = GameWave2Model()
+    /// La place de la page dans le carnet des règles (#18426) : « Comment ça marche », après le contenu.
+    private let rules: Route?
     private let content: (GameWave2Model, GameBlock) -> Content
 
-    init(@ViewBuilder content: @escaping (GameWave2Model, GameBlock) -> Content) {
+    init(rules: Route? = nil, @ViewBuilder content: @escaping (GameWave2Model, GameBlock) -> Content) {
+        self.rules = rules
         self.content = content
     }
 
     var body: some View {
-        GameWave2Frame(model: model, progression: model.progression, content: content)
+        GameWave2Frame(model: model, progression: model.progression, rules: rules, content: content)
     }
 }
 
 private struct GameWave2Frame<Content: View>: View {
     @ObservedObject var model: GameWave2Model
     @ObservedObject var progression: ProgressionViewModel
+    let rules: Route?
     let content: (GameWave2Model, GameBlock) -> Content
 
     @Environment(\.gameRefreshRelay) private var refresh
+    @Environment(\.routerCommands) private var router
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -100,6 +105,10 @@ private struct GameWave2Frame<Content: View>: View {
                 GameNote(text: GameText.unavailable)
                     .padding(MeeshySpacing.lg)
                     .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(theme.backgroundSecondary))
+            }
+            // Jamais sous un squelette : la porte suit un contenu, comme sur le web.
+            if let rules, progression.progress != nil {
+                GameRulesDoor(identifier: "game.page.rules", action: { router.push(rules) })
             }
         }
         .onAppear { [weak model] in refresh?.action = { await model?.refresh() } }
