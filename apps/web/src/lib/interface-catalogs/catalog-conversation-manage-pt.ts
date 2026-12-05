@@ -76,6 +76,8 @@ const pt = {
   'conversationManage.obsolete.requestSender': 'Só o destinatário do pedido pode apagar esta conversa.',
   'conversationManage.header.created_on': 'Criada a {date}',
   'conversationManage.header.muted': 'Notificações desativadas',
+  'conversationManage.pinned.title': 'Mensagens fixadas',
+  'conversationManage.pinned.see_all': 'Ver as {count} mensagens fixadas',
 } satisfies ConversationManageCatalog;
 
 export default pt;

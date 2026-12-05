@@ -21,6 +21,7 @@ import { checkThreadMedia, requireRowSettled } from './lib/check-media.mjs';
 import { waitForValueSettled } from './lib/settle-value.mjs';
 import { checkThreadMediaGrid } from './lib/check-media-grid.mjs';
 import { checkViewerVideoTransport } from './lib/check-media-transport.mjs';
+import { checkVideoFullscreen } from './lib/check-video-fullscreen.mjs';
 import { checkAudioFullscreen, checkMiniPlayerParity } from './lib/check-audio-fullscreen.mjs';
 import { checkMessageStates } from './lib/check-message-states.mjs';
 import { checkMoreSheet } from './lib/check-more-sheet.mjs';
@@ -878,6 +879,15 @@ await checkThreadMediaGrid({ browser, BASE, expect, setScheme, skin: 'bulles', s
  * jamais la visionneuse. Un seul schéma : la barre n'a pas de variante claire.
  */
 await checkViewerVideoTransport({ browser, BASE, expect, setScheme, scheme: 'dark' });
+
+/**
+ * 8quater — LA VIDÉO EN PLEIN ÉCRAN (#21530) — `lib/check-video-fullscreen.mjs` :
+ * Espace dès l'ouverture, la prise de 44 px de la piste, la fin de lecture, la
+ * reprise à la position de la tuile, le retour, le muet partagé, un tampon que
+ * Chromium émet lui-même, le « ⋯ » unique d'un plateau court dont le menu
+ * tient dans la fenêtre, et la pellicule de droite à gauche.
+ */
+await checkVideoFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' });
 
 /**
  * 8quater — LE LECTEUR AUDIO PLEIN ÉCRAN (#8333) — `lib/check-audio-fullscreen.mjs` :

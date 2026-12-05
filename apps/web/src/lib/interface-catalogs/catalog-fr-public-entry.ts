@@ -48,6 +48,7 @@ const frPublicEntry = {
   'magicLink.flowTitle': 'Connexion par e-mail',
   'magicLink.validating': 'Vérification du lien…',
   'magicLink.invalid.title': 'Lien invalide ou expiré',
+  'magicLink.error.generic': 'La vérification du lien a échoué — réessayez dans un instant. ({code})',
   'magicLink.invalid.body': 'Un lien de connexion expire après 10 minutes et ne sert qu’une fois.',
   'magicLink.requestNew': 'Demander un nouveau lien',
   'magicLink.backToLogin': 'Retour à la connexion',

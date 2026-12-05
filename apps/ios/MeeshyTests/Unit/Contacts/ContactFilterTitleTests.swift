@@ -1,65 +1,118 @@
 import XCTest
 @testable import Meeshy
+import MeeshySDK
+import MeeshyUI
 
-/// Les puces de filtre de l'annuaire Contacts affichaient `ContactFilter.rawValue` :
-/// du français NON ACCENTUÉ (« Repertoire », « Affilies »), identique dans les sept
-/// langues, sur le libellé visible ET sur l'`accessibilityLabel`.
-///
-/// Doctrine (identique à `PeopleTab.title` et `RequestFilter`) : le `rawValue` reste
-/// la clé stable d'identité et de persistance ; `title` est la SEULE surface livrée à
-/// l'écran, donc la seule qui traverse le catalogue.
-///
-/// Les témoins ci-dessous sont volontairement indépendants de la locale d'exécution :
-/// `String(localized:)` résout contre le bundle de l'hôte de test, dont la langue
-/// varie d'un simulateur à l'autre. Ce qui se vérifie à l'exécution, c'est que le
-/// titre n'est JAMAIS la clé d'identité ; la forme accentuée du français se vérifie,
-/// elle, sur le catalogue lui-même.
+/// « Mes amis » (V2 de la planche des vues complexes) : le rail local de filtres (`ContactFilter` : Tous, En
+/// ligne, Hors ligne, Répertoire, Filleuls) a laissé la place à trois sections d'une même liste — « Sur Meeshy »,
+/// « Carnet sur Meeshy », « À inviter » — et au rail de sections du kit. Filleuls passe par « Plus d'options ».
 @MainActor
-final class ContactFilterTitleTests: XCTestCase {
+final class MyFriendsSectionsTests: XCTestCase {
 
-    // MARK: - Le titre n'est jamais la clé d'identité
+    // MARK: - Factory
 
-    func test_contactFilter_title_isLocalizedAndAccented() throws {
-        XCTAssertNotEqual(
-            ContactFilter.phonebook.title,
-            ContactFilter.phonebook.rawValue,
-            "la puce « Répertoire » rendrait la clé d'identité non accentuée"
+    private func friend(_ id: String, name: String? = nil) -> FriendRequestUser {
+        FriendRequestUser(id: id, username: id, displayName: name)
+    }
+
+    private func contact(_ id: String, name: String, onMeeshy userId: String? = nil, phone: String? = nil) -> DirectoryContact {
+        DirectoryContact(
+            id: id,
+            contactKey: id,
+            displayName: name,
+            phoneNumbers: phone.map { [$0] } ?? [],
+            isOnMeeshy: userId != nil,
+            matchedUser: userId.map { MatchedContactUser(id: $0, username: $0) }
         )
-        XCTAssertNotEqual(
-            ContactFilter.affiliates.title,
-            ContactFilter.affiliates.rawValue,
-            "la puce « Filleuls » rendrait la clé d'identité non accentuée"
+    }
+
+    // MARK: - Les sections
+
+    func test_sections_suiventLOrdreDeLaPlanche() {
+        XCTAssertEqual(MyFriendsSection.allCases, [.onMeeshy, .phonebookOnMeeshy, .toInvite])
+    }
+
+    func test_resolve_repartitLesAmisEtLeCarnet_dansLesTroisSections() {
+        let sections = MyFriendsSections.resolve(
+            friends: [friend("alice")],
+            phonebook: [contact("c1", name: "Bob", onMeeshy: "bob"), contact("c2", name: "Chloé", phone: "+336")],
+            query: ""
         )
 
+        XCTAssertEqual(sections.friends.map(\.id), ["alice"])
+        XCTAssertEqual(sections.phonebookOnMeeshy.map(\.id), ["c1"])
+        XCTAssertEqual(sections.toInvite.map(\.id), ["c2"])
+        XCTAssertEqual(sections.filled, [.onMeeshy, .phonebookOnMeeshy, .toInvite])
+        XCTAssertEqual(sections.count(of: .onMeeshy), 1)
+    }
+
+    func test_unContactDuCarnetDejaAmi_neParaitQuUneFois() {
+        let sections = MyFriendsSections.resolve(
+            friends: [friend("alice")],
+            phonebook: [contact("c1", name: "Alice", onMeeshy: "alice")],
+            query: ""
+        )
+
+        XCTAssertEqual(sections.friends.map(\.id), ["alice"])
+        XCTAssertTrue(sections.phonebookOnMeeshy.isEmpty)
+        XCTAssertEqual(sections.filled, [.onMeeshy])
+    }
+
+    func test_uneSectionVide_nApparaitPasDansLesPuces() {
+        let sections = MyFriendsSections.resolve(friends: [friend("alice")], phonebook: [contact("c2", name: "Chloé")], query: "")
+
+        XCTAssertEqual(sections.filled, [.onMeeshy, .toInvite])
+        XCTAssertFalse(MeeshySectionRail(filled: sections.filled, requested: .all).showsRail, "moins de trois sections : pas de rail")
+    }
+
+    // MARK: - La recherche
+
+    func test_recherche_aDeuxCaracteres_porteSurToutesLesSections() {
+        let sections = MyFriendsSections.resolve(
+            friends: [friend("alice"), friend("bob")],
+            phonebook: [contact("c1", name: "Alicia", onMeeshy: "alicia"), contact("c2", name: "Zoé")],
+            query: " al "
+        )
+
+        XCTAssertTrue(MyFriendsSections.isSearching(" al "))
+        XCTAssertEqual(sections.friends.map(\.id), ["alice"])
+        XCTAssertEqual(sections.phonebookOnMeeshy.map(\.id), ["c1"])
+        XCTAssertTrue(sections.toInvite.isEmpty)
+    }
+
+    func test_unSeulCaractere_nestPasUneRecherche() {
+        let sections = MyFriendsSections.resolve(friends: [friend("alice"), friend("bob")], phonebook: [], query: "a")
+
+        XCTAssertFalse(MyFriendsSections.isSearching("a"))
+        XCTAssertEqual(sections.friends.count, 2)
+    }
+
+    func test_pendantLaRecherche_leRailSort_etLaPuceRevientApres() {
+        let filled: [MyFriendsSection] = [.onMeeshy, .phonebookOnMeeshy, .toInvite]
+        let searching = MeeshySectionRail(filled: filled, requested: .section(.toInvite), isSearching: true)
+        XCTAssertFalse(searching.showsRail)
+
+        let kept = MeeshySectionRail<MyFriendsSection>.kept(requested: .section(.toInvite), filled: [.onMeeshy], isSearching: true)
+        XCTAssertEqual(MeeshySectionRail(filled: filled, requested: kept).selection, .section(.toInvite))
+    }
+
+    // MARK: - Les mots
+
+    func test_lesTitresDesSections_sontDistinctsEtNonVides() {
+        let titles = MyFriendsSection.allCases.map(\.title)
+        XCTAssertTrue(titles.allSatisfy { !$0.isEmpty })
+        XCTAssertEqual(Set(titles).count, titles.count)
+    }
+
+    func test_leCatalogue_porteLesSectionsEtLeRail_enFrancais() throws {
         let french = try Self.frenchCatalogValues()
-        XCTAssertEqual(
-            french["contacts.list.filter.phonebook"],
-            "Répertoire",
-            "la valeur française du catalogue porte l'accent que le rawValue n'a pas"
-        )
-        XCTAssertEqual(
-            french["contacts.list.filter.affiliates"],
-            "Filleuls",
-            "la valeur française du catalogue porte l'accent que le rawValue n'a pas"
-        )
-    }
-
-    // MARK: - Le rawValue reste la clé stable
-
-    /// Contre-épreuve du témoin ci-dessus : « accentuer le titre » ne doit jamais se
-    /// solder par une accentuation du `rawValue`, qui est persisté et comparé.
-    func test_contactFilter_rawValue_staysTheStableIdentityKey() {
-        let rawValues = ContactFilter.allCases.map { $0.rawValue }
-        XCTAssertEqual(rawValues, ["Tous", "En ligne", "Hors ligne", "Repertoire", "Affilies"])
-    }
-
-    // MARK: - Les cinq puces restent distinctes
-
-    func test_contactFilter_titles_areDistinctAndNonEmpty() {
-        let titles = ContactFilter.allCases.map { $0.title }
-        XCTAssertEqual(titles.count, 5)
-        XCTAssertTrue(titles.allSatisfy { !$0.isEmpty }, "une puce sans libellé est une puce muette")
-        XCTAssertEqual(Set(titles).count, 5, "deux puces portant le même libellé sont indiscernables")
+        XCTAssertEqual(french["contacts.section.on-meeshy"], "Sur Meeshy")
+        XCTAssertEqual(french["contacts.section.phonebook-on-meeshy"], "Carnet sur Meeshy")
+        XCTAssertEqual(french["contacts.section.to-invite"], "À inviter")
+        XCTAssertEqual(french["sections.rail.all"], "Tout")
+        XCTAssertEqual(french["contacts.list.filter.affiliates"], "Filleuls", "Filleuls reste, dans le menu « Plus d'options »")
+        XCTAssertNil(french["contacts.list.filter.online"], "le filtre En ligne a disparu")
+        XCTAssertNil(french["contacts.list.filter.offline"], "le filtre Hors ligne a disparu")
     }
 
     // MARK: - Catalogue
@@ -68,9 +121,8 @@ final class ContactFilterTitleTests: XCTestCase {
         let description: String
     }
 
-    /// Valeurs françaises du catalogue de l'app, lues sur l'arbre source.
-    /// Le catalogue est la source de vérité de la forme accentuée — le bundle
-    /// d'exécution, lui, dépend de la langue du simulateur.
+    /// Valeurs françaises du catalogue de l'app, lues sur l'arbre source : la langue du simulateur
+    /// ne décide pas du résultat.
     private static func frenchCatalogValues() throws -> [String: String] {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // Contacts

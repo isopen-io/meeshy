@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
+import { returnToOrigin } from '@/lib/view/header-back';
+export { MembershipLine } from './profile-membership-line';
 import { DEFAULT_AUTHOR_ACCENT } from '@meeshy/shared/utils/conversation-colors';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
@@ -31,6 +33,10 @@ import { initialsOf } from '@/lib/view/conversation';
 import { NAME_MIN_LENGTH } from '@/lib/identity-bounds';
 import { draftIssues, type ProfileDraft } from '@/lib/view/profile-draft';
 import { Link } from '@/routes/route-table';
+import { MeeshyFigure, MeeshyFigureBand } from '@/components/kit/meeshy-figures';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 
 /**
  * **LES SECTIONS DU PROFIL** (#6289) — miroir de `ProfileView.swift`, section
@@ -142,18 +148,16 @@ export function ProfileHeaderBar({
   /** Un nom du brouillon est trop court (#13825) : rien à enregistrer tant qu'il n'est pas corrigé. */
   readonly saveBlocked?: boolean;
 }) {
-  const actionClass = `grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`;
-  const actionStyle = (enabled: boolean) => ({ minHeight: 44, outlineColor: 'var(--color-ios-brand)', opacity: enabled ? 1 : 0.5 });
   return (
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: PROFILE_HEADER_HEIGHT }}>
       {editing ? (
-        <button type="button" data-profile-cancel onClick={onCancel} className={actionClass} style={actionStyle(true)}>
-          {translate(language, 'profile.cancel')}
-        </button>
+        <MeeshyButton kind="text" size={44} title={translate(language, 'profile.cancel')} onPress={onCancel} data={{ 'data-profile-cancel': '' }} />
       ) : (
         <Link
           to="list"
-          aria-label={translate(language, 'pending.back')}
+          replace
+          onClick={returnToOrigin}
+          aria-label={translate(language, 'common.back')}
           className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
         >
@@ -166,27 +170,25 @@ export function ProfileHeaderBar({
         {translate(language, 'profile.title')}
       </h1>
       {editing ? (
-        <button
-          type="button"
-          data-profile-save
-          onClick={onSave}
-          disabled={saving || !online || saveBlocked}
-          className={actionClass}
-          style={actionStyle(!saving && online && !saveBlocked)}
-        >
-          {translate(language, saving ? 'profile.saving' : 'profile.save')}
-        </button>
+        <MeeshyButton
+          kind="text"
+          size={44}
+          title={translate(language, 'profile.save')}
+          onPress={onSave}
+          isPending={saving}
+          pendingLabel={translate(language, 'profile.saving')}
+          disabled={!online || saveBlocked}
+          data={{ 'data-profile-save': '' }}
+        />
       ) : (
-        <button
-          type="button"
-          data-profile-edit
-          onClick={onEdit}
+        <MeeshyButton
+          kind="text"
+          size={44}
+          title={translate(language, 'profile.edit')}
+          onPress={onEdit}
           disabled={!online || !ready}
-          className={actionClass}
-          style={actionStyle(online && ready)}
-        >
-          {translate(language, 'profile.edit')}
-        </button>
+          data={{ 'data-profile-edit': '' }}
+        />
       )}
     </header>
   );
@@ -207,15 +209,17 @@ function UploadVeil({
 }) {
   return (
     <span
-      className={`absolute inset-0 grid place-items-center ${round ? 'rounded-chip' : ''}`}
-      style={{ backgroundColor: 'var(--color-scrim)' }}
+      data-profile-upload-veil={kind}
+      className={`absolute inset-0 grid place-items-center [&>*]:[grid-area:1/1] ${round ? 'rounded-chip' : ''}`}
+      style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}
     >
+      <MeeshyProgressRing progress={null} label={null} diameter={round ? 40 : 44} tint={{ solid: 'currentColor' }} />
       <button
         type="button"
         data-profile-cancel-upload={kind}
         aria-label={translate(language, 'profile.image.cancel')}
         onClick={() => onCancel(kind)}
-        className="grid place-items-center rounded-chip focus-visible:outline-2"
+        className="btn-press grid place-items-center rounded-chip focus-visible:outline-2"
         style={{ minWidth: 44, minHeight: 44, color: 'var(--color-on-media)', outlineColor: 'var(--color-on-media)' }}
       >
         <span className="grid place-items-center rounded-chip" style={{ width: 32, height: 32, backgroundColor: 'var(--color-scrim)' }}>
@@ -245,7 +249,7 @@ function PickButton({
       data-profile-pick={kind}
       aria-label={label}
       onClick={() => onPick(kind)}
-      className="absolute grid place-items-center rounded-chip focus-visible:outline-2"
+      className="btn-press absolute grid place-items-center rounded-chip focus-visible:outline-2"
       style={{ minWidth: 44, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...style }}
     >
       <span
@@ -605,7 +609,7 @@ export function LanguagesSection({
                 type="button"
                 disabled={disabled}
                 onClick={() => onOpen(rank)}
-                className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
+                className="btn-press-fade flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
                 style={{ minHeight: 56, outlineColor: 'var(--color-ios-brand)', opacity: disabled ? 0.6 : 1 }}
               >
                 <FieldIcon spec={{ set: 'ecran', name: 'globe' }} />
@@ -636,7 +640,7 @@ export function LanguagesSection({
                   data-prism-clear={rank}
                   aria-label={translate(language, clear)}
                   onClick={() => onClear(rank)}
-                  className="grid shrink-0 place-items-center focus-visible:outline-2"
+                  className="btn-press grid shrink-0 place-items-center focus-visible:outline-2"
                   style={{ minWidth: 44, minHeight: 44, color: INK_2, outlineColor: 'var(--color-ios-brand)' }}
                 >
                   <Glyph name="x" size={14} />
@@ -651,10 +655,10 @@ export function LanguagesSection({
 }
 
 const STAT_CHIPS = [
-  { key: 'totalMessages', label: 'profile.stats.messages', icon: { set: 'ecran', name: 'chatCircle' } },
-  { key: 'totalConversations', label: 'profile.stats.conversations', icon: { set: 'socle', name: 'users' } },
-  { key: 'totalTranslations', label: 'profile.stats.translations', icon: { set: 'socle', name: 'translate' } },
-] as const satisfies ReadonlyArray<{ readonly key: keyof MyStats; readonly label: InterfaceCatalogKey; readonly icon: IconSpec }>;
+  { key: 'totalMessages', label: 'profile.stats.messages' },
+  { key: 'totalConversations', label: 'profile.stats.conversations' },
+  { key: 'totalTranslations', label: 'profile.stats.translations' },
+] as const satisfies ReadonlyArray<{ readonly key: keyof MyStats; readonly label: InterfaceCatalogKey }>;
 
 /**
  * **« MON ACTIVITÉ »** (#18593, iso `ProfileActivityBand` #18590/#18591) — trois
@@ -662,31 +666,43 @@ const STAT_CHIPS = [
  * traductions. L'ancienneté se lit sous mon nom, les langues ont leur bloc, les
  * demandes vivent dans « Mes cercles ». Ma Légende ferme le bloc.
  */
-export function ActivitySection({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: MyStats | null }) {
+export function ActivitySection({
+  language,
+  stats,
+  loading = false,
+  failed = false,
+  retrying = false,
+  online = true,
+  onRetry,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly stats: MyStats | null;
+  readonly loading?: boolean;
+  readonly failed?: boolean;
+  readonly retrying?: boolean;
+  readonly online?: boolean;
+  readonly onRetry?: () => void;
+}) {
+  const waits = stats === null && !failed;
   return (
     <Section id="profile-activity" title={translate(language, 'profile.section.activity')} glyph="chartBar" card={false}>
-      {stats === null ? (
-        <div aria-busy="true" aria-label={translate(language, 'profile.stats.loading')} className="grid grid-cols-3 gap-2">
-          {STAT_CHIPS.map(({ key }) => (
-            <span key={key} className="block rounded-card" style={{ ...CARD_STYLE, height: 64 }} />
-          ))}
-        </div>
+      {stats === null && failed ? (
+        <MeeshyStateBlock
+          kind={online ? 'error' : 'offline'}
+          size="compact"
+          title={translate(language, 'profile.section.activity')}
+          {...(onRetry === undefined ? {} : { primary: { title: translate(language, 'profile.retry'), isPending: retrying, perform: onRetry } })}
+        />
       ) : (
-        <ul className="grid grid-cols-3 gap-2">
-          {STAT_CHIPS.map(({ key, label, icon }) => (
-            <li key={key} data-stat={key} className="grid justify-items-center gap-1 rounded-card px-1 py-2.5 text-center" style={CARD_STYLE}>
-              <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-                <Icon spec={icon} size={14} />
-              </span>
-              <strong className="text-body font-bold" style={{ color: INK }}>
-                {String(stats[key])}
-              </strong>
-              <span className="text-chip font-medium" style={{ color: INK_2 }}>
-                {translate(language, label)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div {...(waits ? { 'aria-busy': 'true', role: 'status', 'aria-label': translate(language, 'profile.stats.loading') } : {})}>
+          <MeeshyFigureBand size="compact">
+            {STAT_CHIPS.map(({ key, label }) => (
+              <div key={key} data-stat={key} className="contents">
+                <MeeshyFigure unit={translate(language, label)} isLoading={waits || loading} rolls={false} {...(stats === null ? {} : { value: String(stats[key]) })} />
+              </div>
+            ))}
+          </MeeshyFigureBand>
+        </div>
       )}
       <ProgressionEntry language={language} />
     </Section>
@@ -718,7 +734,7 @@ export function SavedContentSection({ language }: { readonly language: Interface
       icon={<GlyphSvg glyph={SETTINGS_GLYPHS.bookmarkFill} size={12} />}
     >
       {SAVED_CONTENT.map(({ to, label, glyph, tint }) => (
-        <Link key={to} to={to} data-profile-saved={to} className={ENTRY_CLASS} style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}>
+        <Link key={to} to={to} data-profile-saved={to} className={ENTRY_PRESS_CLASS} style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}>
           <RowIcon tint={tint}>
             <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={15} />
           </RowIcon>
@@ -734,36 +750,17 @@ export function SavedContentSection({ language }: { readonly language: Interface
   );
 }
 
-/** Une date au-delà de demain n'est pas une inscription mais une donnée corrompue : la ligne se tait (iso `ProfileMembershipLine`). */
-const FUTURE_TOLERANCE_MS = 86_400_000;
-
-/**
- * **L'ANCIENNETÉ SOUS MON NOM** (#18593, iso `ProfileMembershipLine`) — « Sur
- * Meeshy depuis mars 2026 », en UNE ligne : la section « Membre depuis » et la
- * carte « Jours » ont disparu. Rien quand la date n'est pas servie ou lisible.
- */
-export function MembershipLine({ language, createdAt, now }: { readonly language: InterfaceLanguage; readonly createdAt: string | null; readonly now: Date }) {
-  const at = createdAt === null ? Number.NaN : Date.parse(createdAt);
-  if (Number.isNaN(at) || at > now.getTime() + FUTURE_TOLERANCE_MS) return null;
-  const date = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(new Date(at));
-  return (
-    <p data-profile-membership className="-mt-3 text-center text-caption font-medium" style={{ color: INK_2 }}>
-      {translate(language, 'profile.membership', { date })}
-    </p>
-  );
-}
-
 /** L'accent des bannières de design sur MON profil : l'indigo de la marque, la couleur que mon profil porte déjà. Source UNIQUE partagée (`@meeshy/shared`), jamais un littéral réécrit ici. */
 export const DECOR_ACCENT = DEFAULT_AUTHOR_ACCENT;
 
-const ENTRY_CLASS = 'flex items-center gap-3 px-3.5 focus-visible:outline-2';
+const ENTRY_PRESS_CLASS = 'btn-press-fade flex items-center gap-3 px-3.5 focus-visible:outline-2';
 
 export function ProgressionEntry({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <Link
       to="progression"
       data-profile-progression
-      className={`${ENTRY_CLASS} rounded-card py-2.5`}
+      className={`${ENTRY_PRESS_CLASS} rounded-card py-2.5`}
       style={{ ...CARD_STYLE, minHeight: 56, outlineColor: 'var(--color-ios-brand)' }}
     >
       <FieldIcon spec={{ set: 'socle', name: 'trophy' }} />
@@ -818,7 +815,7 @@ export function DecorEntries({
           data-profile-decor-entry={side}
           disabled={disabled}
           onClick={() => onOpen(side)}
-          className={`${ENTRY_CLASS} rounded-card py-2.5 text-start disabled:opacity-45`}
+          className={`${ENTRY_PRESS_CLASS} rounded-card py-2.5 text-start disabled:opacity-45`}
           style={{ ...CARD_STYLE, minHeight: 56, outlineColor: 'var(--color-ios-brand)' }}
         >
           <FieldIcon spec={icon} />
@@ -862,7 +859,7 @@ export function ProfileHeroSkeleton() {
   );
 }
 
-export function ProfileLoadError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
+export function ProfileLoadError({ language, onRetry, retrying = false }: { readonly language: InterfaceLanguage; readonly onRetry: () => void; readonly retrying?: boolean }) {
   return (
     <div role="alert" className="grid justify-items-center gap-3 rounded-card px-6 py-8 text-center" style={CARD_STYLE}>
       <span style={{ color: 'var(--color-error)' }}>
@@ -874,15 +871,15 @@ export function ProfileLoadError({ language, onRetry }: { readonly language: Int
       <p className="text-caption" style={{ color: INK_2 }}>
         {translate(language, 'profile.error.body')}
       </p>
-      <button
-        type="button"
-        data-profile-retry
-        onClick={onRetry}
-        className={`grid place-items-center rounded-chip px-4 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
-        style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
-      >
-        {translate(language, 'profile.retry')}
-      </button>
+      <MeeshyButton
+        kind="text"
+        size={44}
+        title={translate(language, 'profile.retry')}
+        onPress={onRetry}
+        isPending={retrying}
+        pendingLabel={translate(language, 'profile.loading')}
+        data={{ 'data-profile-retry': '' }}
+      />
     </div>
   );
 }

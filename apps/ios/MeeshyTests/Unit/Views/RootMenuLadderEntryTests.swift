@@ -95,6 +95,23 @@ final class RootMenuLadderEntryTests: XCTestCase {
         XCTAssertFalse(try read("RootFloatingChrome.swift").contains("pendingReceivedCount"))
         XCTAssertFalse(try read("RootMenuLadderEntry.swift").contains("pendingFriendRequests"))
         XCTAssertTrue(try read("ConversationListHeaderActions.swift").contains("FriendsHeaderButton(chrome: .glass)"))
+        XCTAssertTrue(try read("FriendsHeaderButton.swift").contains("FriendsAttention.of("))
+    }
+
+    /// Le bouton Amis dit chaque signal à VoiceOver, à la suite des demandes (#21604) ; sans rien à porter, il se tait.
+    func test_friendsHeaderButton_accessibilityValue_saysEachSignalAfterTheRequests() {
+        XCTAssertNil(FriendsHeaderButton.accessibilityValue(.none))
+
+        let invited = FriendsHeaderButton.accessibilityValue(FriendsAttention(requests: 0, duoInvitation: true, play: false))
+        XCTAssertEqual(invited, FriendsHeaderButton.duoInvitationAccessibilityValue)
+
+        let all = FriendsHeaderButton.accessibilityValue(FriendsAttention(requests: 2, duoInvitation: true, play: true))
+        let expected = [
+            FriendsHeaderButton.pendingAccessibilityValue(2),
+            FriendsHeaderButton.duoInvitationAccessibilityValue,
+            FriendsHeaderButton.duoPlayAccessibilityValue,
+        ].compactMap { $0 }.joined(separator: ", ")
+        XCTAssertEqual(all, expected)
     }
 
     // MARK: - Destinations
@@ -127,6 +144,15 @@ final class RootMenuLadderEntryTests: XCTestCase {
     }
 
     // MARK: - Présentation
+
+    /// #21692 — `link.badge.plus` est réservé à la CRÉATION d'un lien de partage (menu du « + », menu
+    /// d'avatar) : la gestion porte « link », le lien raccourci de la queue de liste un glyphe à lui.
+    func test_linkGlyphs_saySeparateActions() {
+        XCTAssertEqual(RootMenuLadderEntry.links.icon, "link")
+        let shortcut = ConversationListQuickActions.Action.shortcutLink.icon
+        XCTAssertNotEqual(shortcut, "link.badge.plus")
+        XCTAssertNotEqual(shortcut, RootMenuLadderEntry.links.icon)
+    }
 
     func test_icons_areAllDistinct() {
         let icons = RootMenuLadderEntry.allCases.map(\.icon)

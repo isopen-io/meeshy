@@ -5,12 +5,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { useState } from 'react';
 
 import { message, minutesAgo } from '@/lib/api/fixtures-base';
-import { forwardMenuItems, messageMenuContextOf, messageMenuItems, translationChoices, type MessageMenuItem } from '@/lib/view/message-actions';
+import { forwardMenuItems, MAX_PRIMARY_MENU_ACTIONS, messageMenuContextOf, messageMenuItems, translationChoices, type MessageMenuItem } from '@/lib/view/message-actions';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { menuScope } from '@/test-support/menu-viewer';
 import { useLongPress } from '@/lib/view/long-press';
 import { pinToBottom } from '@/lib/view/pin-to-bottom';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MessageMenu, type MessageMenuTarget } from './message-menu';
@@ -204,7 +205,7 @@ describe('MessageMenu — ouvrir (T8)', () => {
     });
     const list = document.querySelector('.message-menu-list')!;
     const labels = Array.from(list.querySelectorAll('[role="menuitem"]')).map((b) => b.textContent);
-    expect(labels).toEqual(['Répondre', 'Copier', 'Transférer', 'Traduire', 'Sélectionner', 'Imager', 'Plus…']);
+    expect(labels).toEqual(['Répondre', 'Sélectionner', 'Copier', 'Imager', 'Transférer', 'Traduire', 'Plus…']);
   });
 
   test('l’aperçu contient le texte de la rangée et AUCUN data-message/data-row dupliqué', () => {
@@ -304,15 +305,16 @@ describe('MessageMenu — effets (T10)', () => {
     expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
   });
 
-  test('un tap sur 👍 ⇒ onReact("m2","👍"), le menu se ferme', () => {
+  test('un tap sur 👍 ⇒ la tuile confirme, puis onReact("m2","👍"), le menu se ferme', async () => {
     const seen: string[] = [];
     const el = mount({ events: { onReact: (emoji) => seen.push(emoji) } });
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
     const thumbsUp = document.querySelector('[aria-label="👍"]') as HTMLButtonElement;
-    act(() => {
+    await act(async () => {
       thumbsUp.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
     });
     expect(seen).toEqual(['👍']);
     expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
@@ -392,7 +394,7 @@ describe('MessageMenu — les libellés viennent du catalogue (#7555)', () => {
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    expect(labelsOf()).toEqual(['Reply', 'Copy', 'Forward', 'Translate', 'Select', 'Make an image', 'More…']);
+    expect(labelsOf()).toEqual(['Reply', 'Select', 'Copy', 'Make an image', 'Forward', 'Translate', 'More…']);
   });
 
   test('interface AR ⇒ le menu rendu est arabe, et son rail s’annonce en arabe', () => {
@@ -401,7 +403,7 @@ describe('MessageMenu — les libellés viennent du catalogue (#7555)', () => {
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    expect(labelsOf()).toEqual(['رد', 'نسخ', 'إعادة توجيه', 'ترجمة', 'تحديد', 'تحويل إلى صورة', 'المزيد…']);
+    expect(labelsOf()).toEqual(['رد', 'تحديد', 'نسخ', 'تحويل إلى صورة', 'إعادة توجيه', 'ترجمة', 'المزيد…']);
     expect(document.querySelector('[data-message-menu-rail]')?.getAttribute('aria-label')).toBe(
       translate('ar', 'message.menu.react'),
     );
@@ -518,7 +520,7 @@ describe('MessageMenu — garde de protection (T11, D-23)', () => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
     const labels = Array.from(document.querySelectorAll('.message-menu-list [role="menuitem"]')).map((b) => b.textContent);
-    expect(labels).toEqual(['Répondre', 'Transférer', 'Sélectionner', 'Plus…']);
+    expect(labels).toEqual(['Répondre', 'Sélectionner', 'Transférer', 'Plus…']);
   });
 });
 
@@ -546,23 +548,24 @@ describe('MessageMenu — les groupes (#11210)', () => {
     const list = document.querySelector('.message-menu-list')!;
     const groups = Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((b) => b.dataset.group);
     const changes = groups.filter((group, i) => i > 0 && group !== groups[i - 1]).length;
-    expect(new Set(groups)).toEqual(new Set(['primary', 'organize', 'more', 'moderation', 'destructive']));
+    expect(new Set(groups)).toEqual(new Set(['primary', 'destructive', 'moderation', 'more']));
     expect(list.querySelectorAll('[data-message-menu-separator]').length).toBe(changes);
   });
 
-  test('« Retirer » est au menu rapide d’un MODERATOR ; « Supprimer » porte la variante destructive, en dernier', () => {
+  test('« Retirer » est au menu rapide d’un MODERATOR ; « Supprimer » porte la variante destructive, après les gestes du contenu ; « Plus… » ferme la liste', () => {
     open(moderated(null));
     const buttons = Array.from(document.querySelectorAll<HTMLElement>('.message-menu-list [role="menuitem"]'));
-    expect(buttons.map((b) => b.textContent)).toContain('Retirer');
-    const last = buttons.at(-1);
-    expect([last?.textContent, last?.dataset.variant]).toEqual(['Supprimer', 'destructive']);
+    const labels = buttons.map((b) => b.textContent);
+    expect(labels.slice(-3)).toEqual(['Supprimer', 'Retirer', 'Plus…']);
+    const remove = buttons.find((b) => b.textContent === 'Supprimer');
+    expect(remove?.dataset.variant).toBe('destructive');
     expect(buttons.filter((b) => b.dataset.variant === 'destructive').length).toBe(1);
   });
 
-  test('#12632 — un envoi en échec offre « Abandonner », en dernier, dans la couleur de l’erreur', () => {
+  test('#12632 — un envoi en échec offre « Abandonner », juste avant « Plus… », dans la couleur de l’erreur', () => {
     const failed = message({ id: 'cid_x', conversationId: 'c-a', senderId: 'u-viewer', content: 'texte', originalLanguage: 'fr', translations: [], createdAt: minutesAgo(1) });
     open(messageMenuItems({ ...messageMenuContextOf(failed, { now: Date.now(), scope: menuScope(), failed: true }), piecesLabels: true, canDiscard: true }));
-    const last = Array.from(document.querySelectorAll<HTMLElement>('.message-menu-list [role="menuitem"]')).at(-1);
+    const last = Array.from(document.querySelectorAll<HTMLElement>('.message-menu-list [role="menuitem"]')).at(-2);
     expect([last?.textContent, last?.dataset.variant, last?.style.color]).toEqual(['Abandonner', 'destructive', 'var(--color-error)']);
   });
 
@@ -603,7 +606,7 @@ describe('MessageMenu — les groupes (#11210)', () => {
         canEdit: true,
         hasDefaultExportFormat: true,
       });
-      expect(items.length).toBeGreaterThanOrEqual(12);
+      expect(items.length).toBe(MAX_PRIMARY_MENU_ACTIONS + 2);
       const el = mount({ items });
       const rect = { top: 300, bottom: 400, left: 16, right: 344, width: 328, height: 100, x: 16, y: 300 };
       row(el).getBoundingClientRect = () => ({ ...rect, toJSON: () => rect }) as DOMRect;
@@ -615,7 +618,7 @@ describe('MessageMenu — les groupes (#11210)', () => {
       const maxHeight = Number.parseFloat(list.style.maxHeight);
       expect(top + maxHeight).toBeLessThanOrEqual(640 - 12);
       expect(list.style.overflowY).toBe('auto');
-      expect(Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]')).at(-1)?.dataset.action).toBe('delete');
+      expect(Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((b) => b.dataset.action).slice(-2)).toEqual(['delete', 'more']);
     } finally {
       for (const [key, descriptor] of [['innerHeight', real.height], ['innerWidth', real.width]] as const) {
         if (descriptor === undefined) Reflect.deleteProperty(window, key);
@@ -949,6 +952,7 @@ describe('MessageMenu — le rail sans cadre, la liste dans sa carte, et l’ape
   const previewScale = (): number =>
     Number(/scale\(([0-9.]+)\)/.exec(document.querySelector<HTMLElement>('[data-message-menu-preview-host]')!.style.transform)![1]);
   const listTop = (): number => Number.parseFloat(list().style.top);
+  const listShift = (): number => Number.parseFloat(/translateY\((-?[0-9.]+)px\)/.exec(list().style.transform)?.[1] ?? '0');
   const pointer = (type: string, clientY: number) =>
     act(() => {
       surface().dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientY }));
@@ -982,14 +986,63 @@ describe('MessageMenu — le rail sans cadre, la liste dans sa carte, et l’ape
     expect(list).toMatch(/box-shadow/);
   });
 
-  test('glisser vers le haut réduit l’aperçu ET remonte la liste d’autant, image par image', () => {
+  test('glisser vers le haut réduit l’aperçu ET remonte la liste d’autant, image par image, par une transformation', () => {
     openLong();
     const scale0 = previewScale();
     const top0 = listTop();
     pointer('pointerdown', 600);
     pointer('pointermove', 540);
     expect(previewScale()).toBeLessThan(scale0);
-    expect(listTop()).toBeCloseTo(top0 - 60, 3);
+    expect(listTop()).toBe(top0);
+    expect(listShift()).toBeCloseTo(-60, 3);
+  });
+
+  test('tirer vers le bas au-delà de 80 px ferme le menu, d’une haptique légère', () => {
+    openLong();
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    pointer('pointerdown', 300);
+    pointer('pointermove', 340);
+    pointer('pointermove', 420);
+    pointer('pointerup', 420);
+    installHapticsDriver(null);
+    expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+    expect(cues).toEqual(['medium', 'light']);
+  });
+
+  test('au-delà du seuil, la liste suit le doigt contre une butée élastique', () => {
+    openLong();
+    pointer('pointerdown', 300);
+    pointer('pointermove', 480);
+    expect(listShift()).toBeCloseTo(110, 3);
+  });
+
+  test('tirer vers le haut au-delà de ce que la réduction consomme ouvre « Plus… »', () => {
+    const actions: string[] = [];
+    shortened.real = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    shortened.active = true;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 360 });
+    const el = mount({ events: { onAction: (id) => actions.push(id) } });
+    const rect = { top: 120, bottom: 1620, left: 20, right: 370, width: 350, height: 1500, x: 20, y: 120 };
+    row(el).getBoundingClientRect = () => ({ ...rect, toJSON: () => rect }) as DOMRect;
+    act(() => {
+      row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    });
+    pointer('pointerdown', 700);
+    pointer('pointermove', 100);
+    pointer('pointerup', 100);
+    expect(actions).toEqual(['more']);
+  });
+
+  test('un geste trop court revient à sa place, la liste reposée par sa position', () => {
+    openLong();
+    const top0 = listTop();
+    pointer('pointerdown', 300);
+    pointer('pointermove', 340);
+    pointer('pointerup', 340);
+    expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
+    expect(listShift()).toBe(0);
+    expect(listTop()).toBeCloseTo(top0, 3);
   });
 
   test('relâcher GARDE l’état atteint ; redescendre rend la taille', () => {
@@ -1002,8 +1055,8 @@ describe('MessageMenu — le rail sans cadre, la liste dans sa carte, et l’ape
     expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
     expect(listTop()).toBeCloseTo(top0 - 60, 3);
     pointer('pointerdown', 540);
-    pointer('pointermove', 900);
-    pointer('pointerup', 900);
+    pointer('pointermove', 640);
+    pointer('pointerup', 640);
     expect(previewScale()).toBeCloseTo(scale0, 6);
     expect(listTop()).toBeCloseTo(top0, 3);
   });

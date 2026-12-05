@@ -1,9 +1,11 @@
 /**
  * LA BARRE DE LECTURE DE LA VISIONNEUSE (#6359, #9577) — la feuille voyage
  * avec son composant, jamais dans `app.css`. La barre ne porte que la piste,
- * d'un bord à l'autre de l'écran : 32 de haut pour le doigt, rail de 4,
- * pastille de 14. La pastille reste entière aux deux bouts (elle se déplace
- * sur la largeur moins son diamètre), jamais à demi hors de l'écran.
+ * d'un bord à l'autre de l'écran : une bande de 32 dont la prise déborde de 6
+ * au-dessus et au-dessous (44 pour le doigt), rail de 4, pastille de 14. La pastille reste entière aux deux bouts (son
+ * chariot fait la largeur moins son diamètre), jamais à demi hors de l'écran.
+ * Remplissage et pastille lisent `--media-transport-progress`, écrite à même la
+ * piste par le composant : `transform` et `translate`, jamais `left`.
  */
 
 .media-transport {
@@ -24,6 +26,13 @@
   outline-offset: 2px;
 }
 
+.media-transport-track::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block: -6px;
+}
+
 .media-transport-rail,
 .media-transport-fill {
   position: absolute;
@@ -41,15 +50,25 @@
 .media-transport-fill {
   background-color: var(--accent, #6366f1);
   transform-origin: left center;
+  transform: scaleX(var(--media-transport-progress, 0));
+}
+
+.media-transport-carriage {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 14px;
+  height: 14px;
+  margin-top: -7px;
+  translate: calc(var(--media-transport-progress, 0) * 100%) 0;
+  pointer-events: none;
 }
 
 .media-transport-thumb {
   position: absolute;
-  top: 50%;
+  inset-block: 0;
+  left: 0;
   width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  translate: calc(var(--media-transport-progress, 0) * -14px) 0;
   border-radius: 9999px;
   background-color: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
@@ -67,9 +86,11 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  translate: -50% 0;
   opacity: 0;
-  transform: translateY(4px);
+  /* Le centrage vit DANS `transform` : `translate` posé à côté d'un `transform`
+     dans la même règle est retiré par le minifieur, et la bulle partait du
+     bord de la pastille. */
+  transform: translate(-50%, 4px);
   transition:
     opacity var(--motion-reduced-duration) var(--motion-reduced),
     transform var(--motion-reduced-duration) var(--motion-reduced);
@@ -77,7 +98,7 @@
 
 .media-transport-scrub[data-shown='true'] {
   opacity: 1;
-  transform: none;
+  transform: translate(-50%, 0);
 }
 
 /**
@@ -226,8 +247,24 @@
 
   .media-viewer-center-glyph,
   .media-viewer-buffering,
-  .media-viewer-paused-badge,
-  .media-viewer-seek-pulse {
+  .media-viewer-paused-badge {
     animation: none;
+  }
+
+  .media-viewer-seek-pulse {
+    animation-name: media-viewer-seek-fade;
+    --reduced-fade: 150ms;
+  }
+}
+
+@keyframes media-viewer-seek-fade {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
   }
 }

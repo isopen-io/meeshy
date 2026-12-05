@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { FLOATING_BUTTON, FLOATING_SIDE } from '@/lib/view/floating-corridor';
 import { StoryRail } from './story-rail';
 import { RAIL_TILE_COMPACT, RAIL_TILE_GRANDE } from './rail-tile';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
@@ -149,20 +150,21 @@ describe('StoryRail — la grande en flux, la compacte épinglée', () => {
   });
 
   /**
-   * **CE TÉMOIN REMPLACE « les conversations ARCHIVÉES sont exclues »**, et le
-   * remplacement est une décision, pas une perte : l'archivage est une propriété
-   * de CONVERSATION, et le corpus n'en porte plus. La loi de sélection du rail
-   * est désormais le PLAFOND de six entrées (`LentilleRailPolicy.visibleEntries`),
-   * avec la porte « tout voir » pour le reste — et elle vaut, comme l'exclusion
-   * qu'elle remplace, dans les DEUX géographies.
+   * **AUCUN PLAFOND, COMME iOS** (#21704) — `StoryTrayView` rend `myStoryButton` puis
+   * `ForEach(visibleGroups)`, sans troncature (`StoryTrayProjection.visibleGroups`) : la
+   * `LentilleRailPolicy.visibleEntries` qui coupait à six n'existe plus dans `apps/ios`.
    */
-  test('le plafond de SIX entrées vaut dans les DEUX géographies', () => {
+  test('sept auteurs, sept tuiles, dans les DEUX géographies', () => {
     const sept = Array.from({ length: 7 }, (_, i) => group(`u-${i}`, `Auteur ${i}`));
     for (const variant of ['grande', 'pinned'] as const) {
       const el = mount({ variant, groups: sept });
-      expect(el.querySelectorAll('[data-rail-tile]').length).toBe(6);
-      expect(el.textContent).not.toContain('Auteur 6');
+      expect(el.querySelectorAll('[data-rail-tile]').length).toBe(7);
+      act(() => {
+        root!.unmount();
+      });
+      root = undefined;
     }
+    mount({ variant: 'grande', groups: sept });
   });
 
   /**
@@ -179,6 +181,12 @@ describe('StoryRail — la grande en flux, la compacte épinglée', () => {
     const squelette = el.querySelectorAll('li[aria-hidden="true"]');
     expect(squelette.length).toBeGreaterThan(0);
     expect((squelette[0] as HTMLElement).style.width).not.toBe('');
+  });
+
+  test('chargement, `grande` ⇒ les tuiles d’attente sont des cercles du squelette du kit à la cote de l’anneau (#21704)', () => {
+    const el = mount({ variant: 'grande', groups: [], loading: true });
+    const cercles = el.querySelectorAll('li[aria-hidden="true"] [data-kit-skeleton][data-shape="circle"]');
+    expect(cercles.length).toBe(4);
   });
 
   test('chargement + corpus vide, `pinned` ⇒ AUCUN squelette', () => {
@@ -214,6 +222,24 @@ describe('StoryRail — la grande en flux, la compacte épinglée', () => {
  * portait le MÊME corpus sous le MÊME `aria-label` — un doublon, dans les
  * deux sens.
  */
+describe('StoryRail — le bout du grand rail reste hors du couloir des disques flottants (#21704)', () => {
+  test('une réserve de fin à la largeur du couloir, et un voile qui ne prend aucun geste', () => {
+    const el = mount({ variant: 'grande', groups: [group('a1', 'Awa'), group('b2', 'Bilal')] });
+    const rail = el.querySelector<HTMLElement>('ul[data-rail="grande"]');
+    expect(rail?.style.paddingInlineEnd).toBe(`${FLOATING_BUTTON + FLOATING_SIDE + 16}px`);
+    const voile = el.querySelector<HTMLElement>('[data-rail-veil]');
+    expect(voile?.getAttribute('aria-hidden')).toBe('true');
+    expect(voile?.className ?? '').toContain('pointer-events-none');
+    expect(voile?.querySelector('a, button')).toBeNull();
+    expect(voile?.style.width).toBe(`${FLOATING_BUTTON + FLOATING_SIDE + 16}px`);
+  });
+
+  test('la bande épinglée n’a ni réserve ni voile', () => {
+    const el = mount({ variant: 'pinned', groups: [group('a1', 'Awa')] });
+    expect(el.querySelector('[data-rail-veil]')).toBeNull();
+  });
+});
+
 describe('StoryRail — `inert` retire le grand rail du clavier et de l’accessibilité', () => {
   test('`inert` pose l’attribut HTML natif sur le `<ul>`', () => {
     const el = mount({ variant: 'grande', groups: [group('u-amina', 'Amina Diallo')], inert: true });
@@ -275,16 +301,23 @@ describe('StoryRail — ce que le corpus des stories apporte', () => {
     expect(lien.getAttribute('href')).toBe('/story/st-u-amina?from=story_rail');
   });
 
-  test('les deux portes flottantes n’existent QUE sur le grand plateau', () => {
+  test('le grand plateau finit par « Voir toutes les stories », DERNIÈRE cellule du défilement, sans (+) en double (#21704)', () => {
     const grande = mount({ variant: 'grande', groups: [group('u-amina', 'Amina Diallo')] });
-    expect(grande.querySelector('a[aria-label="Créer une story"]')).not.toBeNull();
-    expect(grande.querySelector('a[aria-label="Voir toutes les stories"]')).not.toBeNull();
+    expect(grande.querySelector('a[aria-label="Créer une story"]')).toBeNull();
+    const all = grande.querySelector('a[aria-label="Voir toutes les stories"]') as HTMLAnchorElement;
+    expect(all.getAttribute('href')).toBe('/stories');
+    expect(all.className).toContain('size-11');
+    const cells = [...grande.querySelectorAll('ul[data-rail="grande"] > li')];
+    expect(cells[cells.length - 1]?.contains(all)).toBe(true);
+    expect(cells[cells.length - 1]?.hasAttribute('data-rail-see-all')).toBe(true);
+    expect(cells[cells.length - 1]?.hasAttribute('data-rail-tile')).toBe(false);
+    expect(grande.querySelector('[data-rail="grande"]')?.getAttribute('style')).not.toContain('padding-inline-end: 104px');
     act(() => {
       root!.unmount();
     });
     root = undefined;
     const pinned = mount({ variant: 'pinned', groups: [group('u-amina', 'Amina Diallo')] });
-    expect(pinned.querySelector('a[aria-label="Créer une story"]')).toBeNull();
+    expect(pinned.querySelector('a[aria-label="Voir toutes les stories"]')).toBeNull();
   });
 
   test('un auteur qui a plusieurs stories l’ANNONCE, et le non-vu aussi', () => {
@@ -369,5 +402,45 @@ describe('StoryTile — la cote d’iOS, peinte (#6133)', () => {
     const traitVu = (vue.querySelector('[data-anneau]') as HTMLElement).style.boxShadow;
     expect(traitVu).toContain('1px');
     expect(traitVu).not.toContain('brand');
+  });
+});
+
+describe('StoryRail — le nom accessible d’une tuile parle la langue d’interface', () => {
+  const tileLabel = (el: HTMLElement, authorId: string): string | null =>
+    el.querySelector(`a[data-story-author="${authorId}"]`)?.getAttribute('aria-label') ?? null;
+
+  test('en arabe, la tuile non vue d’un auteur se dit en arabe, jamais « non vue »', async () => {
+    await loadInterfaceCatalog('ar');
+    const el = mount({ variant: 'grande', groups: [group('u-amina', 'Amina')], language: 'ar' });
+    const label = tileLabel(el, 'u-amina') ?? '';
+    expect(label).toContain('Amina');
+    expect(label).not.toContain('non vue');
+    expect(label).toBe('Amina، لم تُشاهَد');
+  });
+
+  test('plusieurs stories non vues : le nom, le nombre et l’état, en français', async () => {
+    await loadInterfaceCatalog('fr');
+    const two: StoryTrayGroup = { ...group('u-ines', 'Inès'), stories: [...group('u-ines', 'Inès').stories, { id: 'st-2', isViewedByMe: false } as StoryTrayGroup['stories'][number]] };
+    const el = mount({ variant: 'grande', groups: [two], language: 'fr' });
+    expect(tileLabel(el, 'u-ines')).toBe('Inès, 2 stories, non vues');
+  });
+
+  test('une story déjà vue ne garde que le nom', async () => {
+    await loadInterfaceCatalog('en');
+    const el = mount({ variant: 'grande', groups: [{ ...group('u-sam', 'Sam'), hasUnseen: false }], language: 'en' });
+    expect(tileLabel(el, 'u-sam')).toBe('Sam');
+  });
+});
+
+describe('StoryRail — la tuile d’un auteur répond à l’appui', () => {
+  test('dans les deux géographies, le lien de la tuile s’enfonce', () => {
+    for (const variant of ['grande', 'pinned'] as const) {
+      const el = mount({ variant, groups: [group('u-amina', 'Amina')] });
+      expect(el.querySelector('a[data-story-author="u-amina"]')?.className.split(' ')).toContain('btn-press');
+      act(() => {
+        root!.unmount();
+      });
+      root = undefined;
+    }
   });
 });

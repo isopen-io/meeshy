@@ -19,7 +19,7 @@ struct GameSeasonPage: View {
 
     var body: some View {
         GamePageShell(title: GameText.seasonTitle, identifier: "game.season.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.season)) { model, game in
                 // Restée ouverte, la page se repeint à la fermeture du dimanche 20 h (#10225) : c'est le seul instant
                 // où l'état d'une saison change, la `TimelineView` y relit l'horloge locale.
                 TimelineView(GameSeasonFlipSchedule()) { context in

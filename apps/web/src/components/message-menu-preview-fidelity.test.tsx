@@ -16,6 +16,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { menuConversation, menuViewer } from '@/test-support/menu-viewer';
 
 import { MessageMenu } from './message-menu';
+import { stubReducedMotion } from '../test-support/match-media';
+import type { RendreGlobal } from '../test-support/global-patch';
 
 /**
  * L'APERÇU DE L'APPUI LONG, FIDÈLE ET SOULEVÉ (#11206, décision #11204).
@@ -58,7 +60,7 @@ type Animatable = { animate: Element['animate'] };
    dans les témoins, jamais au chargement du module. */
 const animateProto = (): Animatable => Element.prototype as unknown as Animatable;
 let originalAnimate: Element['animate'] | null = null;
-let originalMatchMedia: typeof window.matchMedia | null = null;
+let rendreMouvement: RendreGlobal | undefined;
 
 /** `animate` bouchonné : chaque animation est RETENUE, et finie à la main. */
 function recordAnimations(): Played[] {
@@ -88,9 +90,8 @@ function recordAnimations(): Played[] {
 }
 
 function reduceMotion(): void {
-  originalMatchMedia ??= window.matchMedia;
-  window.matchMedia = ((query: string) =>
-    ({ matches: query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+  rendreMouvement?.();
+  rendreMouvement = stubReducedMotion(true);
 }
 
 afterEach(() => {
@@ -98,9 +99,9 @@ afterEach(() => {
   root = null;
   document.body.replaceChildren();
   if (originalAnimate !== null) animateProto().animate = originalAnimate;
-  if (originalMatchMedia !== null) window.matchMedia = originalMatchMedia;
+  rendreMouvement?.();
   originalAnimate = null;
-  originalMatchMedia = null;
+  rendreMouvement = undefined;
   document.documentElement.lang = 'fr';
 });
 

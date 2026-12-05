@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.viewer
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -45,6 +45,8 @@ import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.ui.R
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 
 /**
@@ -103,13 +105,13 @@ public fun MeeshyImageViewer(
         val scope = rememberCoroutineScope()
         val haptics = rememberMeeshyHaptics()
         val shareTitle = stringResource(R.string.viewer_share_outside)
-        val positionLabel = stringResource(R.string.viewer_position, pagerState.currentPage + 1, imageUrls.size)
+        val positionLabel = stringResource(R.string.viewer_position, pagerState.settledPage + 1, imageUrls.size)
 
         SystemBarsForViewer(immersive = !chrome.showsChrome)
 
-        LaunchedEffect(pagerState.currentPage, imageUrls) {
+        LaunchedEffect(pagerState.settledPage, imageUrls) {
             val loader = context.imageLoader
-            ImageViewerPrefetch.neighbors(currentIndex = pagerState.currentPage, total = imageUrls.size)
+            ImageViewerPrefetch.neighbors(currentIndex = pagerState.settledPage, total = imageUrls.size)
                 .forEach { index -> loader.enqueue(
                     ImageRequest.Builder(context).data(imageUrls[index])
                         .apply { if (secure) diskCachePolicy(CachePolicy.DISABLED) }
@@ -123,7 +125,7 @@ public fun MeeshyImageViewer(
             }
         }
 
-        val page = pagerState.currentPage
+        val page = pagerState.settledPage
         val exits = ImageViewerExits.offered(
             isExportable = ImageViewerExits.isExportable(exportable, page),
             canSave = onImageSaved != null && GalleryImageSaver.isSupported,
@@ -132,7 +134,7 @@ public fun MeeshyImageViewer(
         fun runExit(exit: ImageViewerExit) {
             if (busy) return
             busy = true
-            val url = imageUrls[pagerState.currentPage]
+            val url = imageUrls[pagerState.settledPage]
             scope.launch {
                 when (exit) {
                     ImageViewerExit.Save -> {
@@ -157,6 +159,7 @@ public fun MeeshyImageViewer(
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = !currentPageZoomed,
+                flingBehavior = rememberPagerSwipeCommitFling(pagerState),
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics { stateDescription = positionLabel },
@@ -165,7 +168,7 @@ public fun MeeshyImageViewer(
                     url = imageUrls[index],
                     thumbnailUrl = thumbnailUrls.getOrNull(index),
                     altText = altTexts.getOrNull(index)?.takeIf { it.isNotBlank() },
-                    isActive = index == pagerState.currentPage,
+                    isActive = index == pagerState.settledPage,
                     onZoomChanged = { zoomed -> if (index == pagerState.settledPage) currentPageZoomed = zoomed },
                     onTap = { chrome = chrome.tappingMedia() },
                     onDragProgress = { dragProgress = it },
@@ -201,24 +204,28 @@ public fun MeeshyImageViewer(
                         .align(Alignment.TopCenter)
                         .statusBarsPadding(),
                 )
-                Column(
+                AnimatedVisibility(
+                    visible = !currentPageZoomed,
+                    enter = meeshyReducedFadeIn(),
+                    exit = meeshyReducedFadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .graphicsLayer { alpha = if (currentPageZoomed) 0f else 1f },
+                        .navigationBarsPadding(),
                 ) {
-                    ImageViewerMetadataBlock(
-                        author = authors.getOrNull(page)?.takeIf { it.isNotBlank() },
-                        timestamp = timestamps.getOrNull(page)?.takeIf { it.isNotBlank() },
-                        caption = captions.getOrNull(page)?.takeIf { it.isNotBlank() },
-                        captionKey = page,
-                        identity = authorIdentities.getOrNull(page),
-                    )
-                    ImageViewerFilmstrip(
-                        thumbnails = imageUrls.indices.map { thumbnailUrls.getOrNull(it) ?: imageUrls[it] },
-                        current = page,
-                        onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
-                    )
+                    Column {
+                        ImageViewerMetadataBlock(
+                            author = authors.getOrNull(page)?.takeIf { it.isNotBlank() },
+                            timestamp = timestamps.getOrNull(page)?.takeIf { it.isNotBlank() },
+                            caption = captions.getOrNull(page)?.takeIf { it.isNotBlank() },
+                            captionKey = page,
+                            identity = authorIdentities.getOrNull(page),
+                        )
+                        ImageViewerFilmstrip(
+                            thumbnails = imageUrls.indices.map { thumbnailUrls.getOrNull(it) ?: imageUrls[it] },
+                            current = page,
+                            onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
+                        )
+                    }
                 }
             }
         }

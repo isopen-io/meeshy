@@ -14,7 +14,7 @@ public enum class AudioPlayerChrome {
     /** Bare strip: play + waveform + duration, a truncated italic "…" flat transcription — nothing else. */
     FlatMinimal,
 
-    /** Enriched bare strip: + speed, progress percentage, translation glyphs/flags, re-transcribe, full transcription. */
+    /** Enriched bare strip: + speed, progress percentage, translation glyphs/flags, full transcription. */
     FlatFocused,
 }
 
@@ -28,7 +28,6 @@ public data class AudioPlayerChromePlan(
     val showsCardBackground: Boolean,
     val showsRightChips: Boolean,
     val showsLanguageStrip: Boolean,
-    val showsRetranscribe: Boolean,
     val showsTranscribeCta: Boolean,
     val rendersFlatTranscription: Boolean,
     /** `null` = whole transcription (elected posture and card). */
@@ -57,7 +56,6 @@ public data class AudioPlayerChromePlan(
                 showsCardBackground = true,
                 showsRightChips = true,
                 showsLanguageStrip = true,
-                showsRetranscribe = true,
                 showsTranscribeCta = true,
                 rendersFlatTranscription = false,
                 flatTranscriptionLineLimit = null,
@@ -67,7 +65,6 @@ public data class AudioPlayerChromePlan(
                 showsCardBackground = false,
                 showsRightChips = false,
                 showsLanguageStrip = false,
-                showsRetranscribe = false,
                 showsTranscribeCta = false,
                 rendersFlatTranscription = true,
                 flatTranscriptionLineLimit = 2,
@@ -77,7 +74,6 @@ public data class AudioPlayerChromePlan(
                 showsCardBackground = false,
                 showsRightChips = true,
                 showsLanguageStrip = true,
-                showsRetranscribe = true,
                 showsTranscribeCta = true,
                 rendersFlatTranscription = true,
                 flatTranscriptionLineLimit = null,

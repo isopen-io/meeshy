@@ -40,8 +40,15 @@ export function isCallPushDataType(type: string | undefined): boolean {
  */
 const BRING_PUSH_DATA_TYPES: ReadonlySet<string> = new Set(['bring', 'bring_stopped']);
 
+/**
+ * Le SOS (#14148, #21115) sonne comme le Bring et suit sa catégorie de livraison : son alerte, sa fin,
+ * l'accusé et le numéro d'urgence chez la personne en SOS. Aucune préférence ne retient un SOS — la loi
+ * des cercles (`services/sos/sosAccess.ts`) l'a déjà jugé en amont.
+ */
+const SOS_PUSH_DATA_TYPES: ReadonlySet<string> = new Set(['sos_alert', 'sos_ended', 'sos_ack', 'sos_emergency_number']);
+
 export function isBringPushDataType(type: string | undefined): boolean {
-  return type !== undefined && BRING_PUSH_DATA_TYPES.has(type);
+  return type !== undefined && (BRING_PUSH_DATA_TYPES.has(type) || SOS_PUSH_DATA_TYPES.has(type));
 }
 
 /**

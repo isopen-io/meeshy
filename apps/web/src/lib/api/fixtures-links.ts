@@ -51,6 +51,7 @@ const INITIAL: readonly MyShareLink[] = [
     expiresAt: null,
     createdAt: '2026-09-10T09:00:00.000Z',
     conversationTitle: 'Équipe déploiement',
+    conversationId: 'c-deploiement',
     inactiveReason: null,
     description: 'Viens suivre la mise en production avec nous : chacun écrit dans sa langue, tout le monde lit dans la sienne.',
     policy: { ...POLICY, allowViewHistory: true },
@@ -66,6 +67,7 @@ const INITIAL: readonly MyShareLink[] = [
     expiresAt: null,
     createdAt: '2026-09-05T16:20:00.000Z',
     conversationTitle: 'Annonces produit',
+    conversationId: 'c-annonces',
     inactiveReason: 'REVOKED',
     description: null,
     policy: POLICY,
@@ -81,6 +83,7 @@ const INITIAL: readonly MyShareLink[] = [
     expiresAt: '2026-12-31T23:00:00.000Z',
     createdAt: '2026-08-02T14:30:00.000Z',
     conversationTitle: 'Annonces produit',
+    conversationId: 'c-annonces',
     inactiveReason: null,
     description: 'Les nouveautés du produit, une fois par semaine.',
     policy: { ...POLICY, requireAccount: true, requireNickname: false, maxConcurrentUsers: null, allowedLanguages: ['fr', 'en'] },
@@ -96,6 +99,7 @@ const INITIAL: readonly MyShareLink[] = [
     expiresAt: null,
     createdAt: '2026-07-01T08:00:00.000Z',
     conversationTitle: 'Salon d’été',
+    conversationId: null,
     inactiveReason: 'CONVERSATION_CLOSED',
     description: null,
     policy: POLICY,
@@ -111,6 +115,7 @@ const INITIAL: readonly MyShareLink[] = [
     expiresAt: '2026-06-30T18:00:00.000Z',
     createdAt: '2026-05-20T10:00:00.000Z',
     conversationTitle: 'Salle sécurisée',
+    conversationId: null,
     inactiveReason: 'LINK_EXPIRED',
     description: null,
     policy: { ...POLICY, requireEmail: true },
@@ -159,6 +164,7 @@ export function fixtureCreateShareLink(body: CreateShareLinkBody, now: Date): Ap
     expiresAt,
     createdAt: now.toISOString(),
     conversationTitle: conversation?.title ?? null,
+    conversationId: conversation?.id ?? null,
     inactiveReason: null,
     description: body.description ?? null,
     policy: {
@@ -190,6 +196,12 @@ export function fixtureCreateShareLink(body: CreateShareLinkBody, now: Date): Ap
  * l'enregistrement (403) : l'état « retour arrière » de la mise à jour
  * optimiste se rejoue ainsi dans un navigateur, sans passerelle.
  */
+export function fixtureResetShareLinkUses(linkId: string): ApiResult<{ readonly linkId: string }> {
+  if (!store.some((link) => link.linkId === linkId)) return { ok: false, status: 404, error: 'Lien de partage non trouvé' };
+  store = store.map((link) => (link.linkId === linkId ? { ...link, currentUses: 0 } : link));
+  return { ok: true, data: { linkId } };
+}
+
 export function fixtureUpdateShareLink(linkId: string, patch: ShareLinkPatch): ApiResult<{ readonly linkId: string }> {
   const current = store.find((link) => link.linkId === linkId);
   if (current === undefined) return { ok: false, status: 404, error: 'Lien de partage non trouvé' };

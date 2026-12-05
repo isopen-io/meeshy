@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useStore } from 'zustand/react';
+import { PROFILE_LANGUAGES_SECTION, useSectionFocusFromAddress } from '@/lib/view/use-section-focus';
 
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
@@ -61,7 +62,10 @@ import {
   type PendingImages,
   type PrismRank,
 } from '@/routes/profile-sections';
+import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { VitrineEntry } from '@/routes/profile-vitrine-entry';
+import type { VitrinePreviewSheet as VitrinePreviewSheetType } from '@/routes/profile-vitrine-preview';
+import { preloadable } from '@/lib/view/preloadable';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
 /**
@@ -101,7 +105,8 @@ const actionDeps = appProfileActionDeps;
 const MeDeviceSections = lazy(() => import('@/components/me-device-sections').then((m) => ({ default: m.MeDeviceSections })));
 
 /* « VOIR COMME » (#18878) — ma Vitrine telle que chaque cercle la voit : son propre chunk, chargé à l'ouverture de la feuille. */
-const VitrinePreviewSheet = lazy(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
+const VITRINE_PREVIEW = preloadable<ComponentProps<typeof VitrinePreviewSheetType>>(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
+const prepareVitrine = (): void => void VITRINE_PREVIEW.preload().catch(() => undefined);
 
 const FIELD_LABELS = {
   displayName: 'profile.display_name',
@@ -154,6 +159,8 @@ const prismOf = (profile: MyProfile | undefined, user: SessionUser | null): Pris
 const withoutKind = (pending: PendingImages, kind: ProfileImageKind): PendingImages =>
   kind === 'avatar' ? (pending.banner === undefined ? {} : { banner: pending.banner }) : pending.avatar === undefined ? {} : { avatar: pending.avatar };
 
+const PROFILE_SECTIONS = { [PROFILE_LANGUAGES_SECTION]: 'profile-languages' } as const;
+
 export default function ProfileScreen() {
   const language = currentInterfaceLanguage();
   const online = useOnline();
@@ -172,6 +179,7 @@ export default function ProfileScreen() {
   const myId = profile?.id ?? sessionUser?.id;
   const mood = useMemo(() => (myId === undefined ? undefined : moodsByAuthor(moodsQuery.data ?? []).get(myId)), [moodsQuery.data, myId]);
   const [tab, selectTab, tabBase] = useProfileTab({ offered: MY_PROFILE_TABS, fallback: 'details' });
+  useSectionFocusFromAddress(PROFILE_SECTIONS);
   const { announcement: gestureAnnouncement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
   const gestures = useMemo(() => ({ onGesture, onShare, onComment, onRepost, menu }), [onGesture, onShare, onComment, onRepost, menu]);
   const announcePosts = useCallback((text: string) => setNotice({ text }), []);
@@ -324,64 +332,77 @@ export default function ProfileScreen() {
             />
           )}
           {profile === undefined ? null : <MembershipLine language={language} createdAt={profile.createdAt} now={new Date()} />}
-          {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} />}
+          {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} onPrepare={prepareVitrine} />}
           <ProfileTabs language={language} tabs={MY_PROFILE_TABS} active={tab} onChange={selectTab} idBase={tabBase} />
-          <ProfileTabPanel idBase={tabBase} tab={tab}>
-            {tab === 'posts' ? (
-              <ProfilePostsPanel
-                language={language}
-                authorId={profile?.id ?? sessionUser?.id ?? null}
-                stats={null}
-                online={online}
-                gestures={gestures}
-                announce={announcePosts}
-              />
-            ) : (
-              <>
-                <ProfileCircles language={language} enabled={enabled} online={online} />
-                {profile === undefined ? (
-                  profileQuery.status === 'error' ? (
-                    <ProfileLoadError language={language} onRetry={() => void profileQuery.refetch()} />
-                  ) : (
-                    <ProfileSectionsSkeleton language={language} />
-                  )
+          <MeeshySegmentedPages selection={tab} order={MY_PROFILE_TABS}>
+            {(shown) => (
+              <ProfileTabPanel idBase={tabBase} tab={shown}>
+                {shown === 'posts' ? (
+                  <ProfilePostsPanel
+                    language={language}
+                    authorId={profile?.id ?? sessionUser?.id ?? null}
+                    stats={null}
+                    own
+                    online={online}
+                    gestures={gestures}
+                    announce={announcePosts}
+                  />
                 ) : (
                   <>
-                    <IdentitySection language={language} profile={profile} editing={editing} draft={draft} onDraft={setDraft} />
-                    <ContactSection language={language} email={profile.email} phone={profile.phone} />
-                    {decorServed && decorReady ? (
-                      <DecorEntries
+                    <ProfileCircles language={language} enabled={enabled} online={online} />
+                    {profile === undefined ? (
+                      profileQuery.status === 'error' ? (
+                        <ProfileLoadError language={language} retrying={profileQuery.isFetching} onRetry={() => void profileQuery.refetch()} />
+                      ) : (
+                        <ProfileSectionsSkeleton language={language} />
+                      )
+                    ) : (
+                      <>
+                        <IdentitySection language={language} profile={profile} editing={editing} draft={draft} onDraft={setDraft} />
+                        <ContactSection language={language} email={profile.email} phone={profile.phone} />
+                        {decorServed && decorReady ? (
+                          <DecorEntries
+                            language={language}
+                            names={{
+                              banner: decorLabel(profile.profileDecor?.banner, 'designs'),
+                              bannerFrame: decorLabel(profile.profileDecor?.bannerFrame, 'frames'),
+                              avatarRing: decorLabel(profile.profileDecor?.avatarRing, 'rings'),
+                            }}
+                            disabled={!online}
+                            onOpen={setDecorSide}
+                          />
+                        ) : null}
+                      </>
+                    )}
+                    {prism === null ? null : (
+                      <LanguagesSection
                         language={language}
-                        names={{
-                          banner: decorLabel(profile.profileDecor?.banner, 'designs'),
-                          bannerFrame: decorLabel(profile.profileDecor?.bannerFrame, 'frames'),
-                          avatarRing: decorLabel(profile.profileDecor?.avatarRing, 'rings'),
-                        }}
+                        systemLanguage={prism.systemLanguage}
+                        regionalLanguage={prism.regionalLanguage}
+                        customDestinationLanguage={prism.customDestinationLanguage}
                         disabled={!online}
-                        onOpen={setDecorSide}
+                        onOpen={setOpenRank}
+                        onClear={(rank) => void editPrism({ [rank]: '' })}
                       />
-                    ) : null}
+                    )}
+                    <ActivitySection
+                      language={language}
+                      stats={statsQuery.data ?? null}
+                      loading={statsQuery.isPending}
+                      failed={statsQuery.isError && statsQuery.data === undefined}
+                      retrying={statsQuery.isFetching}
+                      online={online}
+                      onRetry={() => void statsQuery.refetch()}
+                    />
+                    <SavedContentSection language={language} />
+                    <Suspense fallback={null}>
+                      <MeDeviceSections language={language} />
+                    </Suspense>
                   </>
                 )}
-                {prism === null ? null : (
-                  <LanguagesSection
-                    language={language}
-                    systemLanguage={prism.systemLanguage}
-                    regionalLanguage={prism.regionalLanguage}
-                    customDestinationLanguage={prism.customDestinationLanguage}
-                    disabled={!online}
-                    onOpen={setOpenRank}
-                    onClear={(rank) => void editPrism({ [rank]: '' })}
-                  />
-                )}
-                <ActivitySection language={language} stats={statsQuery.data ?? null} />
-                <SavedContentSection language={language} />
-                <Suspense fallback={null}>
-                  <MeDeviceSections language={language} />
-                </Suspense>
-              </>
+              </ProfileTabPanel>
             )}
-          </ProfileTabPanel>
+          </MeeshySegmentedPages>
         </div>
       </main>
       {(['avatar', 'banner'] as const).map((kind) => (
@@ -402,7 +423,7 @@ export default function ProfileScreen() {
       {retouch.layer}
       {vitrineOpen && profile !== undefined ? (
         <Suspense fallback={null}>
-          <VitrinePreviewSheet language={language} profile={profile} onClose={closeVitrine} />
+          <VITRINE_PREVIEW.Component language={language} profile={profile} onClose={closeVitrine} />
         </Suspense>
       ) : null}
       {decorSide === null || !decorReady ? null : (

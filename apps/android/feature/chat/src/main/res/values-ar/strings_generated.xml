@@ -109,7 +109,6 @@
     <string name="chat_exit_blocked_source_unavailable">الرسالة الأصلية لم تعد متاحة.</string>
     <string name="chat_exit_blocked_title">هذه الرسالة لا تغادر Meeshy</string>
     <string name="chat_exit_blocked_understood">حسنًا</string>
-    <string name="chat_explorer_close_translation">إغلاق الترجمة</string>
     <string name="chat_explorer_original_banner">الأصل • %1$s</string>
     <string name="chat_explorer_retranslate">إعادة الترجمة</string>
     <string name="chat_explorer_retranslate_a11y">إعادة الترجمة</string>
@@ -141,12 +140,8 @@
     <string name="chat_link_open">فتح الرابط</string>
     <string name="chat_media_pause">إيقاف مؤقت</string>
     <string name="chat_media_play">تشغيل</string>
-    <string name="chat_media_playback_speed">سرعة التشغيل</string>
-    <string name="chat_media_skip_back">الرجوع 5 ثوانٍ</string>
-    <string name="chat_media_skip_forward">التقدّم 5 ثوانٍ</string>
     <string name="chat_menu_e2ee_notice">مشفّرة من طرف إلى طرف: الترجمة والنسخ عبر الخادم غير متاحين في هذه المحادثة.</string>
     <string name="chat_message_placeholder">رسالة</string>
-    <string name="chat_offline">غير متصل</string>
     <string name="chat_pinned_message">رسالة مثبّتة</string>
     <string name="chat_pinned_sheet_title">الرسائل المثبّتة</string>
     <string name="chat_pinned_title">رسالة مثبّتة</string>
@@ -590,7 +585,6 @@
     <string name="member_management_title">الأعضاء</string>
     <string name="message_action_copyAddress">نسخ العنوان</string>
     <string name="message_detail_edits_current">الحالي</string>
-    <string name="message_detail_edits_history_title">السجل</string>
     <string name="message_detail_edits_none_title">لا توجد تعديلات</string>
     <string name="message_detail_edits_previous_one">%1$d نسخة سابقة</string>
     <string name="message_detail_edits_previous_other">%1$d نسخ سابقة</string>
@@ -789,7 +783,6 @@
     <string name="transcription_fiche_a11y_cloned_voice">صوت مستنسَخ</string>
     <string name="transcription_fiche_a11y_confidence">الثقة %1$d %%</string>
     <string name="transcription_fiche_a11y_in_language">نسخ نصي بـ %1$s</string>
-    <string name="transcription_fiche_a11y_in_progress">جارٍ النسخ النصي</string>
     <string name="transcription_fiche_cloned">نسخة</string>
     <string name="transcription_fiche_empty">لا يوجد نص منسوخ</string>
     <string name="transcription_fiche_speakers">تم اكتشاف %1$d متحدثين</string>

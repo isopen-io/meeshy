@@ -94,6 +94,8 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
     nonisolated let previewMirroring = ComposerPreviewMirroring()
     /// Le sélecteur « Ambiance » du bouton Camera Control, relié au look (OPUS-9).
     nonisolated let ambianceLink = CameraAmbianceLink()
+    /// Le format de la prise : 4:3 plein capteur en photo, 16:9 en vidéo (OPUS-12).
+    nonisolated let captureFormat = CameraCaptureFormatWish()
     /// L'horizon de l'objectif en service, posé sur la photo au déclenchement.
     let horizon = ComposerCaptureHorizon()
     /// La session est configurée (ou en cours de l'être sur sa file) : on ne la
@@ -227,6 +229,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
             guard let self else { return }
             self.permission = state
             guard state.isUsable, self.openingIsCurrent(ouverture) else { return }
+            CameraCaptureLocation.shared.follow()
             self.setupSession(filming: filming)
         }
     }
@@ -257,6 +260,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
         reclaimRecordingSessionIfArmed()
         armMicrophoneAtSetup(micro, inPreparedSession: prechauffee)
         if let activeVideoDevice { watchSubjectArea(of: activeVideoDevice) }
+        wantCaptureFormat(filming ? .video : .photo)
         sessionQueue.setRunning(true, session)
         prepareFrontLens()
     }
@@ -573,6 +577,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
                                                   prepared: preparedInputs,
                                                   previewWanted: previewMirroring.isWanted,
                                                   photoPlan: { self.adoptLens($0) })
+        CameraCaptureFormatInstaller.reapply(captureFormat, session: session, photoOutput: photoOutput)
         if let device = installe?.device { CameraPhotoTuning.confirm(photoOutput, in: session, for: device) }
         return installe
     }
@@ -625,7 +630,8 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
                                                             commit: ms(couverte, validee), settle: ms(validee, posee),
                                                             main: ms(posee, fin))
                     let rapport = ComposerCameraSwitchTiming.report(to: position, total: ms(debut, fin), phases: phases)
-                    Logger.media.info("\(rapport, privacy: .public)")
+                    // `.notice` : le flux syslog lu depuis le Mac ne porte pas le niveau info (#21767).
+                    Logger.media.notice("\(rapport, privacy: .public)")
                     self.endSwitch()
                     then()
                 }
@@ -685,6 +691,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
         liveFeed.flush()
         switchCover = nil
         stopWatchingSubjectArea()
+        CameraCaptureLocation.shared.stopFollowing()
         sessionQueue.setRunning(false, session)
         handBackRecordingSession()
     }

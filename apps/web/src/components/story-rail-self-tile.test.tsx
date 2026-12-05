@@ -402,3 +402,12 @@ describe('ma pastille sans photo porte MES initiales (#12571)', () => {
     expect(el.querySelector('li[data-story-self] [data-avatar-initials]')?.textContent).toBe('?');
   });
 });
+
+describe('la cellule « soi » répond à l’appui', () => {
+  test('chacun de ses liens s’enfonce', () => {
+    const el = mount({ variant: 'grande', groups: [], self: self() });
+    const links = [...(el.querySelector('li[data-story-self]')?.querySelectorAll('a') ?? [])];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.className.split(' ')).toContain('btn-press');
+  });
+});

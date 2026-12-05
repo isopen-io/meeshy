@@ -34,12 +34,9 @@ const GEOMETRY =
  * Hors lot #11314, tous suivis par #11413. Ne fait que décroître.
  */
 export const KNOWN_GEOMETRY_ANIMATIONS = {
-  'components/call-effects-companions.tsx': ['left'],
   'components/feed-carousel-chrome.tsx': ['width'],
-  'components/ios-switch.tsx': ['inset-inline-start'],
   'routes/admin-shell.tsx': ['width'],
   'routes/story-compose-camera-flash.tsx': ['margin', 'width'],
-  'styles/scene-scrub.css': ['bottom', 'height', 'margin-top'],
   'styles/thread-protection.css': ['grid-template-rows', 'grid-template-rows', 'grid-template-rows'],
 };
 

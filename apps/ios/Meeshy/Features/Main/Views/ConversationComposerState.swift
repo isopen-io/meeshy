@@ -121,6 +121,9 @@ struct ConversationComposerState {
     /// `UniversalComposerBar.focusTrigger`. Levée par `requestReplyFocus`,
     /// remise à `false` par la barre dès qu'elle a pris le focus.
     var focusRequested = false
+    /// **La porte du plateau des pièces jointes**, liée à `UniversalComposerBar.attachmentsTrigger`.
+    /// Levée par l'appui long sur la caméra d'une ligne d'ami, remise à `false` par la barre.
+    var attachmentsRequested = false
     var editingMessageId: String? = nil
     var editingOriginalContent: String? = nil
     /// **Le brouillon en cours au moment d'entrer en édition (#4003).** Sans
@@ -135,6 +138,8 @@ struct ConversationComposerState {
 
     // Misc Pickers
     var showContactPicker = false
+    /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
+    var showPollComposer = false
     /// Feuille « Sources » : Scènes, Pellicule, Conversations et My Kernel.
     var showSourcesSheet = false
     var showTextEmojiPicker = false
@@ -146,6 +151,14 @@ struct ConversationComposerState {
 }
 
 extension ConversationComposerState {
+    /// Ouvre une porte du composeur demandée de l'extérieur de la conversation.
+    mutating func open(_ door: ConversationComposerDoor) {
+        switch door {
+        case .camera: showCamera = true
+        case .attachments: attachmentsRequested = true
+        }
+    }
+
     /// Délai avant de lever le clavier pour une réponse (#6003). Nul pour un
     /// geste sur la conversation déjà à l'écran ; à l'ouverture d'une
     /// conversation poussée pour répondre, il laisse la transition de

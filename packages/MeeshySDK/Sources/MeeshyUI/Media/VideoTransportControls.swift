@@ -31,11 +31,13 @@ public struct VideoTransportControls: View {
     private let centerOpacity: Double
     private let centerVisible: Bool
     private let railTone: FullscreenChromeTone
+    private let menuTitle: String?
 
-    @State private var isSeeking = false
+    /// `@GestureState` : un glissement interrompu (appel, geste système) se
+    /// remet seul à `false` — en `@State`, la barre restait figée sur
+    /// `seekValue` faute de `onEnded`.
+    @GestureState private var isSeeking = false
     @State private var seekValue: Double = 0
-
-    private let speeds: [PlaybackSpeed] = [.x1_0, .x1_25, .x1_5, .x1_75, .x2_0]
 
     /// `placement` par DÉFAUT `.stacked` : les quatre surfaces qui montaient
     /// cette vue avant #6162 n'ont pas changé d'une ligne, et c'est ce qui rend
@@ -53,6 +55,9 @@ public struct VideoTransportControls: View {
     ///
     /// `railTone` : la teinte des disques du gabarit `.rail` — `.adaptive` sur
     /// le plateau, `.onMedia` posés sur l'image.
+    ///
+    /// `menuTitle` : l'en-tête du menu (...) du rail — le nom du fichier, qui
+    /// n'a rien à faire dans la barre haute mais reste atteignable.
     public init(
         manager: SharedAVPlayerManager,
         accentColor: String,
@@ -60,7 +65,8 @@ public struct VideoTransportControls: View {
         placement: TransportLayout.Placement = .stacked,
         centerOpacity: Double = 1,
         centerVisible: Bool = true,
-        railTone: FullscreenChromeTone = .adaptive
+        railTone: FullscreenChromeTone = .adaptive,
+        menuTitle: String? = nil
     ) {
         self.manager = manager
         self.accentColor = accentColor
@@ -69,13 +75,14 @@ public struct VideoTransportControls: View {
         self.centerOpacity = centerOpacity
         self.centerVisible = centerVisible
         self.railTone = railTone
+        self.menuTitle = menuTitle
     }
 
     private var accent: Color { Color(hex: accentColor) }
 
     private var progress: Double {
         guard manager.duration > 0 else { return 0 }
-        return isSeeking ? seekValue : manager.currentTime / manager.duration
+        return isSeeking ? seekValue : manager.liveProgress()
     }
 
     private var hasBottomBar: Bool {
@@ -103,6 +110,7 @@ public struct VideoTransportControls: View {
             }
         }
         .buttonStyle(MeeshyGlassPressStyle())
+        .preference(key: MediaScrubbingPreferenceKey.self, value: isSeeking)
     }
 
     /// Le `switch` ci-dessus dit QUEL conteneur ; `showsCenter` dit si la couche
@@ -150,9 +158,9 @@ public struct VideoTransportControls: View {
     private var centerControls: some View {
         AdaptiveGlassContainer(spacing: 32) {
             HStack(spacing: MeeshySpacing.xxxl) {
-                if showsSkip { skipButton(systemName: "gobackward.10", seconds: -10) }
+                if showsSkip { skipButton(systemName: "gobackward.10", seconds: -VideoSeekBarRule.skipStep) }
                 if controls.contains(.playPause) { playPauseButton }
-                if showsSkip { skipButton(systemName: "goforward.10", seconds: 10) }
+                if showsSkip { skipButton(systemName: "goforward.10", seconds: VideoSeekBarRule.skipStep) }
             }
         }
     }
@@ -193,6 +201,7 @@ public struct VideoTransportControls: View {
                 .adaptiveGlassProminent(in: Circle(), tint: accent.opacity(MeeshyOpacity.intense))
         }
         .buttonStyle(PressableButtonStyle())
+        .meeshyKeyShortcut(VideoTransportShortcuts.playPause)
         .accessibilityLabel(playPauseLabel)
     }
 
@@ -203,7 +212,9 @@ public struct VideoTransportControls: View {
             if TransportLayout.showsElapsedTime(placement: placement, controls: controls) {
                 timeLabel(isSeeking ? seekValue * manager.duration : manager.currentTime)
             }
-            if controls.contains(.scrubber) { seekBar }
+            if controls.contains(.scrubber) {
+                seekBar.background { seekShortcuts }
+            }
             if TransportLayout.showsTotalDuration(placement: placement, controls: controls) {
                 timeLabel(manager.duration)
             }
@@ -286,7 +297,13 @@ public struct VideoTransportControls: View {
                 }
             }
             if TransportLayout.showsMenuButton(for: controls) {
-                FullscreenMoreMenu(tone: railTone) { moreMenuContent }
+                FullscreenMoreMenu(tone: railTone) {
+                    if let menuTitle, !menuTitle.isEmpty {
+                        Section(menuTitle) { moreMenuContent }
+                    } else {
+                        moreMenuContent
+                    }
+                }
             }
         }
     }
@@ -310,46 +327,54 @@ public struct VideoTransportControls: View {
     private var railAirplayButton: some View {
         AirPlayRoutePicker(tintColor: .white)
             .frame(width: FullscreenChromeMetrics.discDiameter, height: FullscreenChromeMetrics.discDiameter)
-            .adaptiveGlass(in: Circle(), tint: railTone == .onMedia ? MeeshyColors.mediaChromeFill : nil)
+            .meeshyGlass(in: Circle(), tint: railTone == .onMedia ? MeeshyColors.mediaChromeFill : nil)
             .frame(width: FullscreenChromeMetrics.tapTarget, height: FullscreenChromeMetrics.tapTarget)
             .accessibilityLabel(String(localized: "media.video.airplay", defaultValue: "AirPlay", bundle: .module))
     }
 
-    @ViewBuilder
     private var moreMenuContent: some View {
-            if TransportLayout.menuItems(for: controls).contains(.speed) {
-                Picker(String(localized: "media.video.speed", defaultValue: "Vitesse", bundle: .module), selection: Binding(
-                    get: { manager.playbackSpeed },
-                    set: { manager.setSpeed($0) }
-                )) {
-                    ForEach(speeds, id: \.rawValue) { speed in
-                        Text(speed.label).tag(speed)
-                    }
-                }
-            }
-            if TransportLayout.menuItems(for: controls).contains(.loop) {
-                Toggle(isOn: $manager.shouldLoop) {
-                    Label(String(localized: "media.video.loop", defaultValue: "Boucle", bundle: .module), systemImage: "repeat")
-                }
-            }
-            if TransportLayout.menuItems(for: controls).contains(.pip) {
-                Button {
-                    if manager.isPipActive { manager.stopPip() } else { manager.startPip() }
-                } label: {
-                    Label(
-                        manager.isPipActive
-                            ? String(localized: "media.video.pip.exit", defaultValue: "Quitter le Picture in Picture", bundle: .module)
-                            : String(localized: "media.video.pip.enter", defaultValue: "Picture in Picture", bundle: .module),
-                        systemImage: manager.isPipActive ? "pip.exit" : "pip.enter"
-                    )
-                }
-                .disabled(!AVPictureInPictureController.isPictureInPictureSupported())
-            }
+        VideoPlaybackMenuItems(manager: manager, controls: controls)
     }
 
     // MARK: - Seek bar (highPriorityGesture conservé — fix pager historique)
 
+    /// Rafraîchie par l'affichage tant que la vidéo joue : `currentTime` n'est
+    /// publié que 2 à 5 fois par seconde, et la barre avançait par à-coups. En
+    /// pause ou sous le doigt, plus aucun tick.
     private var seekBar: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !manager.isPlaying || isSeeking)) { _ in
+            seekTrack
+        }
+        .frame(height: 32)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "media.video.progress", defaultValue: "Progression de la vidéo", bundle: .module))
+        .accessibilityValue(MeeshyAccessibleValue.percent(Double(VideoSeekBarRule.percent(progress: progress)) / 100))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: manager.skip(seconds: VideoSeekBarRule.adjustment(increments: true))
+            case .decrement: manager.skip(seconds: VideoSeekBarRule.adjustment(increments: false))
+            @unknown default: break
+            }
+        }
+    }
+
+    /// Les sauts au clavier (Maj + flèche) : deux boutons sans dessin, hors de
+    /// l'arbre d'accessibilité — la barre porte déjà l'action ajustable.
+    private var seekShortcuts: some View {
+        ZStack {
+            Button("") { manager.skip(seconds: VideoSeekBarRule.adjustment(increments: false)) }
+                .meeshyKeyShortcut(VideoTransportShortcuts.seekBackward)
+            Button("") { manager.skip(seconds: VideoSeekBarRule.adjustment(increments: true)) }
+                .meeshyKeyShortcut(VideoTransportShortcuts.seekForward)
+        }
+        .buttonStyle(.plain)
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
+    private var seekTrack: some View {
         GeometryReader { geo in
             let trackHeight: CGFloat = 4
             let thumbSize: CGFloat = 14
@@ -369,46 +394,26 @@ public struct VideoTransportControls: View {
             .contentShape(Rectangle())
             .highPriorityGesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($isSeeking) { _, seeking, _ in seeking = true }
                     .onChanged { value in
-                        /*
-                         **L'IMAGE SUIT LE DOIGT** (retour porteur 2026-09-13 :
-                         « visuellement on voit le recul sur les frames »).
-
-                         Ce bloc ne posait QUE `seekValue` — la position
-                         AFFICHÉE de la pastille — et le déplacement réel
-                         n'avait lieu qu'en `onEnded`. Le curseur bougeait donc
-                         seul, au-dessus d'une image figée, et relâcher plus
-                         loin ne montrait la destination qu'APRÈS coup : on ne
-                         voyait jamais ce qu'on parcourait, seulement où l'on
-                         était tombé. C'est aussi, mot pour mot, ce que la
-                         directive « les gestes de glissement sont PROGRESSIFS
-                         et ANNULABLES » (2026-08-30, `apps/ios/CLAUDE.md`)
-                         interdit : « `DragGesture().onEnded` comme unique
-                         porteur d'une décision ».
-
-                         `precise: false` pendant le geste — AVFoundation
-                         s'arrête à l'image-clé la plus proche, sans rien
-                         reconstruire, et `SharedAVPlayerManager` coalesce les
-                         cibles pour n'en servir que ce que le décodeur suit.
-                         La frame exacte est posée par `onEnded`, une fois.
-                        */
-                        isSeeking = true
-                        let fraction = max(0, min(1, value.location.x / geo.size.width))
+                        // L'image suit le doigt : `precise: false` pendant le
+                        // geste — AVFoundation s'arrête à l'image-clé la plus
+                        // proche et le moteur coalesce les cibles. La frame
+                        // exacte est posée par `onEnded`, une fois (loi du
+                        // geste progressif et annulable).
+                        let fraction = VideoSeekBarRule.fraction(locationX: value.location.x, width: geo.size.width)
                         seekValue = fraction
                         manager.seek(to: fraction * manager.duration, precise: false)
                     }
                     .onEnded { value in
-                        // `onEnded` ne DÉCIDE plus : il CONCLUT un déplacement
+                        // `onEnded` ne décide pas : il conclut un déplacement
                         // déjà à l'écran, en le posant sur la frame exacte.
-                        let fraction = max(0, min(1, value.location.x / geo.size.width))
+                        let fraction = VideoSeekBarRule.fraction(locationX: value.location.x, width: geo.size.width)
                         manager.seek(to: fraction * manager.duration, precise: true)
-                        isSeeking = false
                         seekValue = 0
                     }
             )
         }
-        .frame(height: 32)
-        .frame(maxWidth: .infinity)
     }
 }
 

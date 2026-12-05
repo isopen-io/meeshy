@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { MessagePinnedEventData, MessageUnpinnedEventData } from '@meeshy/shared/types/socketio-events/message';
 
 import { patchThreadMessages } from './messages';
+import { pinnedMessagesQueryKey } from './pinned-messages';
 import type { Message } from './types';
 
 /**
@@ -62,6 +63,7 @@ export function applyMessagePin(
   queryClient: QueryClient,
   data: { readonly conversationId: string; readonly messageId: string; readonly pin: MessagePin },
 ): void {
+  void queryClient.invalidateQueries({ queryKey: pinnedMessagesQueryKey(data.conversationId) });
   patchThreadMessages(queryClient, data.conversationId, (messages) =>
     messages.some((m) => m.id === data.messageId && m.conversationId === data.conversationId)
       ? messages.map((m) => (m.id === data.messageId && m.conversationId === data.conversationId ? withPin(m, data.pin) : m))

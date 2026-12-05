@@ -103,7 +103,7 @@ export function MagicLinkValidation({
     }
     if (result.status === 0) {
       setState('offline');
-      setMessage(placeMagicLinkValidationFailure(result).message);
+      setMessage(placeMagicLinkValidationFailure(result, language).message);
       return;
     }
     if (result.status === 400) forgetEmailLinkSecret();

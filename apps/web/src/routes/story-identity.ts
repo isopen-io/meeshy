@@ -1,3 +1,5 @@
+import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+
 import type { ViewerIdentityModel } from '@/components/viewer-chrome';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -20,7 +22,6 @@ import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 export function authorLabel(group: StoryPlaybackGroup): string {
   const a = group.author;
   if (a === undefined) return '';
-  if (group.isMine) return 'Votre story';
   const fullName = [a.firstName, a.lastName].filter((part) => part !== undefined && part !== '').join(' ');
   return a.displayName ?? (fullName !== '' ? fullName : (a.username ?? ''));
 }
@@ -47,6 +48,7 @@ export function storyViewerIdentity(params: {
   return {
     name,
     initials: initialsOf(name),
+    avatarColor: authorAccentColor(group.authorId, name),
     ...(avatarSrc === undefined ? {} : { avatarSrc }),
     ...(!group.isMine && typeof username === 'string' && username !== '' ? { profileUsername: username } : {}),
     ...(group.isMine ? {} : { presenceKey: group.authorId }),

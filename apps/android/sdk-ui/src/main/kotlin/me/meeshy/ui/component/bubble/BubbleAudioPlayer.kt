@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -196,26 +198,38 @@ internal const val TRANSCRIPT_FADE_MILLIS: Int = 180
  */
 @Composable
 internal fun RevealTranscriptionCta(onColor: Color, onReveal: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .padding(top = MeeshySpacing.xs)
-            .clip(RoundedCornerShape(MeeshyRadius.sm))
-            .clickable(role = Role.Button, onClick = onReveal)
-            .padding(vertical = MeeshySpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        Icon(
-            imageVector = MeeshyIcons.AddToList,
-            contentDescription = null,
-            tint = onColor.copy(alpha = 0.6f),
-            modifier = Modifier.size(14.dp),
-        )
+    TranscriptionActionRow(onClick = onReveal) {
         Text(
             text = stringResource(R.string.media_audio_transcribe),
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Bold,
             color = onColor.copy(alpha = 0.6f),
+        )
+    }
+}
+
+/**
+ * #21749 — la place de « Transcrire » : en bas à DROITE du lecteur, le texte seul (aucune icône devant), l'indicateur
+ * d'attente restant à sa gauche.
+ */
+@Composable
+internal fun TranscriptionActionRow(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.xs),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(MeeshyRadius.sm))
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(vertical = MeeshySpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            content = content,
         )
     }
 }

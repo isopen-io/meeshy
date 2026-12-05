@@ -1,6 +1,7 @@
 /**
  * « QUI EST PRÉVENU » (#14063), FRANÇAIS — la SOURCE des clés `circleNotify.*` : la section de Réglages ›
- * Notifications. Hors du catalogue d'interface, arrivé à son plafond : chargé
+ * Notifications. Il porte aussi les libellés propres aux volets Notifications et Confidentialité (#21807) —
+ * Push, E-mail et les titres de section d'iOS, Général et Visibilité —, chargés avec eux. Hors du catalogue d'interface, arrivé à son plafond : chargé
  * par la section (`i18n-circle-notify-catalog.ts`), jamais au démarrage.
  */
 const fr = {
@@ -28,6 +29,53 @@ const fr = {
   'circleNotify.loading': 'Chargement…',
   'circleNotify.unavailable': 'Impossible de lire ces réglages.',
   'circleNotify.retry': 'Réessayer',
+  'settings.notif.push': 'Notifications push',
+  'settings.notif.email': 'E-mail',
+  'settings.notif.general': 'Général',
+  'settings.privacy.visibility': 'Visibilité',
+  'settings.privacy.calls': 'Appels',
+  'settings.privacy.encryption': 'Chiffrement',
+  'settings.privacy.e2ee_devices': 'Mes appareils chiffrés',
+  'settings.notif.messages': 'Messages',
+  'settings.notif.contacts_groups': 'Contacts et groupes',
+  'settings.notif.conversations': 'Conversations',
+  'settings.notif.feed': 'Fil social',
+  'settings.notif.new_message': 'Nouveaux messages',
+  'settings.notif.missed_call': 'Appels manqués',
+  'settings.notif.conversation': 'Conversations',
+  'settings.notif.reply': 'Réponses',
+  'settings.notif.mention': 'Mentions',
+  'settings.notif.reaction': 'Réactions',
+  'settings.notif.contact_request': 'Demandes de contact',
+  'settings.notif.device_battery': 'Batterie de mes Proches',
+  'settings.notif.device_unreachable': 'Téléphone injoignable de mes Proches',
+  'settings.notif.group_invite': 'Invitations de groupe',
+  'settings.notif.member_joined': 'Membre a rejoint',
+  'settings.notif.member_left': 'Membre a quitté',
+  'settings.notif.post_like': 'J’aime sur les publications',
+  'settings.notif.post_comment': 'Commentaires sur les publications',
+  'settings.notif.post_repost': 'Repartages',
+  'settings.notif.story_reaction': 'Réactions aux stories',
+  'settings.notif.comment_reply': 'Réponses aux commentaires',
+  'settings.notif.comment_like': 'J’aime sur les commentaires',
+  'settings.notif.friend_content': 'Contenus des amis',
+  'settings.privacy.notify_contacts_on_return.question': 'Et si mon statut en ligne est masqué ?',
+  'settings.privacy.notify_contacts_on_return.more': 'Votre retour n’est jamais annoncé.',
+  'settings.notif.bring.question': 'Que se passe-t-il si je le coupe ?',
+  'settings.notif.bring.more': 'Coupé, personne ne peut plus vous faire sonner.',
+  'settings.notif.together.question': 'Que se passe-t-il si je le coupe ?',
+  'settings.notif.together.more': 'Coupé, vos Proches ne le peuvent plus.',
+  'settings.notif.talkie.question': 'Que se passe-t-il si je le coupe ?',
+  'settings.notif.talkie.more': 'Coupé, vos Proches ne peuvent plus vous parler.',
+  'settings.privacy.encryption.summary': 'Il se choisit par conversation et ne se défait pas.',
+  'settings.privacy.encryption.question': 'Qu’est-ce qui change quand une conversation est chiffrée ?',
+  'settings.privacy.encryption.note': 'Le serveur ne voit jamais le clair : la traduction se fait sur votre appareil, et les fonctions qui exigent de lire le message sont absentes. Un message en clair y est refusé.',
+  'settings.privacy.data': 'Données',
+  'settings.privacy.analytics': 'Analytique',
+  'settings.privacy.analytics.question': 'Que mesure l’analytique ?',
+  'settings.privacy.analytics.info': 'Mesure d’usage anonyme : écrans ouverts, fonctionnalités utilisées, plantages. Jamais le contenu de vos messages, ni vos contacts. Le réglage prend effet immédiatement.',
+  'settings.media.autosave.question': 'Quels médias sont enregistrés ?',
+  'settings.media.autosave.note': 'Les images et vidéos reçues rejoignent la galerie, une seule fois. Jamais un média éphémère, flouté ou à vue unique.',
 } as const;
 
 export default fr;

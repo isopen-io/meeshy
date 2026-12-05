@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_invite_error_invalid_address">عنوان البريد الإلكتروني هذا غير صالح.</string>
+    <string name="contacts_invite_error_already_member">هذا الشخص موجود بالفعل على Meeshy. ابحث عنه في الأصدقاء لإضافته.</string>
+    <string name="contacts_invite_error_opted_out">هذا العنوان لم يعد يرغب في تلقي الدعوات.</string>
+    <string name="contacts_invite_error_rate_limited">أُرسلت دعوات كثيرة جدًا. أعد المحاولة بعد ساعة.</string>
+    <string name="contacts_invite_error_service_unavailable">إرسال البريد الإلكتروني غير متاح حاليًا. أعد المحاولة لاحقًا.</string>
+    <string name="contacts_invite_error_email_not_verified">أكّد عنوان بريدك الإلكتروني لتدعو شخصًا ما.</string>
+    <string name="contacts_invite_error_offline">لا يوجد اتصال. أعد المحاولة عند الاتصال بالإنترنت.</string>
+    <string name="contacts_invite_email_incomplete">عنوان بريد إلكتروني غير مكتمل</string>
+    <string name="contacts_invite_email_own">هذا عنوانك.</string>
+    <string name="contacts_invite_phone_incomplete">رقم غير مكتمل</string>
+    <string name="contacts_invite_email_send_disabled_a11y">أدخل عنوان بريد إلكتروني صالحًا للإرسال</string>
+    <string name="contacts_invite_sms_send_disabled_a11y">أدخل رقمًا صالحًا للإرسال</string>
+</resources>

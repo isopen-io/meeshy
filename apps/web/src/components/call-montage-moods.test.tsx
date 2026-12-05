@@ -72,7 +72,7 @@ describe('MoodChips', () => {
       expect(chip.className).toContain('min-h-11');
       expect(chip.className).toContain('min-w-11');
       expect(chip.className).toContain('touch-manipulation');
-      expect(chip.className).toContain('active:scale-95');
+      expect(chip.className).toContain('call-button-press');
     });
     view.done();
   });

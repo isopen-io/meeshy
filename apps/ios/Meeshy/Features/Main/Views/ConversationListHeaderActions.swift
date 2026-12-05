@@ -8,11 +8,11 @@ import MeeshyUI
 /// par `ViewThatFits`, l'espacement qui TIENT dans la colonne — le volet gauche
 /// d'un iPad peut descendre à ~200 pt.
 extension ConversationListHeaderOverlay {
+    /// `secondaryChrome` : la cloche et la roue de l'iPad passent en glyphes nus
+    /// (toujours 44 pt de toucher) quand la colonne ne tient plus six disques.
     @ViewBuilder
-    func headerActions(spacing: CGFloat, onFriendsMap: @escaping () -> Void) -> some View {
-        // Header action glyphs (link/plus/bell/gear + notification badge) keep
-        // fixed point sizes: two sit inside 40x40 glass circles and the row reads
-        // as chrome — scaling them with Dynamic Type would break the toolbar grid.
+    func headerActions(spacing: CGFloat, onFriendsMap: @escaping () -> Void,
+                       secondaryChrome: HeaderActionButton.Chrome = .glass) -> some View {
         HStack(spacing: spacing) {
             primaryActions(spacing: spacing, onFriendsMap: onFriendsMap)
             if let onNotificationsTap {
@@ -20,83 +20,54 @@ extension ConversationListHeaderOverlay {
                 // l'information par la seule couleur/badge — muet pour
                 // VoiceOver. Exposé en `accessibilityValue` (pluriel géré).
                 // #4328 — UNE clé : le catalogue porte le pluriel des sept langues (l'arabe en a six catégories), le ternaire d'avant le tenait en Swift sur deux clés absentes.
-                let unreadA11yValue: String = iPadNotificationCount <= 0
-                    ? ""
+                let unreadA11yValue: String? = iPadNotificationCount <= 0
+                    ? nil
                     : String(localized: "conversation.list.notifications.unread.a11y",
                              defaultValue: "\(iPadNotificationCount) non lues", bundle: .main)
-                Button {
-                    HapticFeedback.light()
-                    onNotificationsTap()
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "bell.fill")
-                            .font(.system(size: MeeshyIconSize.lg, weight: .semibold))
-                            .foregroundStyle(MeeshyColors.indigo500)
-                        if iPadNotificationCount > 0 {
-                            Text(NotificationBadge.displayed(iPadNotificationCount))
-                                .font(.system(size: 9, weight: NotificationBadge.fontWeight))
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1)
-                                // Capsule et non cercle figé : « 99+ » doit
-                                // s'afficher entier, pas être rogné.
-                                .padding(.horizontal, MeeshySpacing.xs)
-                                .frame(minWidth: 16, minHeight: 16)
-                                .background(Capsule().fill(MeeshyColors.error))
-                                .offset(x: 6, y: -6)
-                        }
-                    }
-                }
-                .accessibilityLabel(String(localized: "conversation.list.notifications", defaultValue: "Notifications", bundle: .main))
-                .accessibilityValue(unreadA11yValue)
+                HeaderActionButton(
+                    systemImage: "bell.fill",
+                    label: String(localized: "conversation.list.notifications", defaultValue: "Notifications", bundle: .main),
+                    value: unreadA11yValue,
+                    badgeCount: iPadNotificationCount,
+                    chrome: secondaryChrome,
+                    action: onNotificationsTap
+                )
             }
             if let onSettingsTap {
-                Button {
-                    HapticFeedback.light()
-                    onSettingsTap()
-                } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: MeeshyIconSize.lg, weight: .semibold))
-                        .foregroundStyle(MeeshyColors.indigo500)
-                }
-                .accessibilityLabel(String(localized: "conversation.list.settings", defaultValue: "Réglages", bundle: .main))
+                HeaderActionButton(
+                    systemImage: "gearshape.fill",
+                    label: String(localized: "conversation.list.settings", defaultValue: "Réglages", bundle: .main),
+                    chrome: secondaryChrome,
+                    action: onSettingsTap
+                )
             }
         }
     }
 
     /// Les actions en disques de verre, groupées pour que les disques se fondent : la carte des amis et des
-    /// proches, la vue Amis et sa pastille de demandes reçues (#21316), puis les deux gestes de création.
+    /// proches, la vue Amis et sa pastille de demandes reçues (#21316), puis « + ». Créer un lien de partage
+    /// est rare : il vit dans le menu du « + » (appui long, clic droit, rotor VoiceOver) et dans le menu
+    /// d'avatar de chaque rangée (#21692).
     func primaryActions(spacing: CGFloat, onFriendsMap: @escaping () -> Void) -> some View {
-        // iOS 26 Liquid Glass for the two primary actions (share link +
-        // new conversation), grouped so the glass circles blend. Gating/
-        // fallback owned by the SDK Compatibility wrappers.
-        AdaptiveGlassContainer(spacing: 10) {
+        MeeshyGlassGroup(spacing: MeeshySpacing.smPlus) {
             HStack(spacing: spacing) {
                 FriendsMapHeaderButton(chrome: .glass, action: onFriendsMap)
                 FriendsHeaderButton(chrome: .glass)
-                Button {
-                    showShareLinkSheet = true
-                } label: {
-                    Image(systemName: "link.badge.plus")
-                        .font(.system(size: MeeshyIconSize.lg, weight: .semibold))
-                        .foregroundStyle(MeeshyColors.indigo500)
-                        .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
-                        .adaptiveGlass(in: Circle(), interactive: true)
-                        .meeshyTapTarget()
-                        .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.large))
+                HeaderActionButton(
+                    systemImage: "plus",
+                    label: String(localized: "conversation.list.new_conversation", defaultValue: "Nouvelle conversation", bundle: .main),
+                    chrome: .glass,
+                    action: { onNewConversation?() }
+                )
+                .modifier(ListChromeZoomSource(.plus))
+                .contextMenu {
+                    Button {
+                        showShareLinkSheet = true
+                    } label: {
+                        Label(String(localized: "conversation.list.create_share_link", defaultValue: "Créer un lien de partage", bundle: .main),
+                              systemImage: "link.badge.plus")
+                    }
                 }
-                .accessibilityLabel(String(localized: "conversation.list.create_share_link", defaultValue: "Créer un lien de partage", bundle: .main))
-                Button {
-                    onNewConversation?()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: MeeshyIconSize.lg, weight: .bold))
-                        .foregroundStyle(MeeshyColors.indigo500)
-                        .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
-                        .adaptiveGlass(in: Circle(), interactive: true)
-                        .meeshyTapTarget()
-                        .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.large))
-                }
-                .accessibilityLabel(String(localized: "conversation.list.new_conversation", defaultValue: "Nouvelle conversation", bundle: .main))
             }
         }
     }

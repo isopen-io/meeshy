@@ -60,4 +60,8 @@ public object MotionPersonRules {
 public object MotionCallWarning {
     public fun shouldWarn(state: MotionState?, nowMillis: Long): Boolean =
         state != null && state.mode == MotionMode.AUTOMOTIVE && state.isLiveAt(nowMillis)
+
+    /** Le geste d'appel vers [userId] lu au moment du geste (la liste des conversations, #21148) : jamais moi-même. */
+    public fun shouldWarnBeforeCalling(roster: MotionRoster, viewerId: String?, userId: String?, nowMillis: Long): Boolean =
+        MotionPersonRules.shows(userId, viewerId) && shouldWarn(roster.stateOf(userId, nowMillis), nowMillis)
 }

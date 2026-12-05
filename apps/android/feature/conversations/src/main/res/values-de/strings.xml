@@ -9,9 +9,6 @@
     <string name="conversations_lock_title_unlock">Unterhaltung entsperren</string>
     <string name="conversations_lock_title_unlock_all">Alles entsperren</string>
     <string name="conversations_lock_subtitle_open">Gib den Code für %1$s ein, um sie zu öffnen</string>
-    <string name="conversations_change_master_pin">Master-PIN ändern</string>
-    <string name="conversations_lock_security_menu">Sperreinstellungen</string>
-    <string name="conversations_unlock_all">Alle Unterhaltungen entsperren</string>
     <string name="conversations_lock_dots_a11y">%1$d von %2$d Ziffern eingegeben</string>
     <string name="conversations_action_remove_favorite">Favorit entfernen</string>
     <string name="conversations_favorite_set_content_description">Favoriten-Reaktion %1$s festlegen</string>
@@ -37,7 +34,6 @@
     <string name="global_search_hint">Überall suchen…</string>
     <string name="new_conversation_error_blocked">Du kannst mit diesem Benutzer keine Unterhaltung beginnen.</string>
     <string name="links_community_detail_created_at">Erstellt am</string>
-    <string name="links_community_detail_full_link">Vollständiger Link</string>
     <string name="links_community_detail_identifier">Kennung</string>
     <string name="links_community_detail_informations">INFORMATIONEN</string>
     <string name="links_community_detail_members">Mitglieder</string>

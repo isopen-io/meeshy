@@ -783,6 +783,35 @@ describe('StoryComposeScreen — ouvert par l’accueil post-inscription (#7729)
   });
 });
 
+describe('StoryComposeScreen — la publication REMPLACE le studio dans l’historique (#21764)', () => {
+  test('publier une story arrive sur /stories sans empiler : le chevron de /stories ne rouvre pas le studio purgé', async () => {
+    const happyDom: unknown = Reflect.get(window, 'happyDOM');
+    const setUrl: unknown = typeof happyDom === 'object' && happyDom !== null ? Reflect.get(happyDom, 'setURL') : undefined;
+    const before = window.location.href;
+    const goTo = (url: string) => {
+      if (typeof setUrl === 'function') Reflect.apply(setUrl, happyDom, [url]);
+    };
+    goTo('http://localhost/stories/new');
+    const pushes: string[] = [];
+    const push = window.history.pushState.bind(window.history);
+    window.history.pushState = (data: unknown, unused: string, url?: string | URL | null) => {
+      if (url !== undefined && url !== null) pushes.push(String(url));
+      push(data, unused, url);
+    };
+    const drafts = createStudioDraftStore(null);
+    drafts.set(VIEWER_ID, onePageSnapshot({ texts: [{ id: 't1', text: 'Bonjour' }] }));
+    const el = mount(harness({ drafts }).deps);
+    await flush(() => publishButton(el)?.disabled === false);
+    act(() => publishButton(el)!.click());
+    await flush(() => window.location.pathname === '/stories');
+
+    expect(window.location.pathname).toBe('/stories');
+    expect(pushes).toEqual([]);
+    window.history.pushState = push;
+    goTo(before);
+  });
+});
+
 describe('StoryComposeScreen — « Créer avec ce média » (#6303)', () => {
   test('la pièce déposée par la visionneuse devient le fond de la page, montée comme un fichier choisi', async () => {
     offerStudioSeed(image());

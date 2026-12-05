@@ -22,7 +22,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 ---
 
 ## OPUS-1 — La photo du viseur sort en définition vidéo
-- Statut : à faire
+- Statut : fait (#21488), avec OPUS-12 : définition native (plafond 12 Mpx) et format 4:3 en photo. Reste sur iPhone réel : délai toucher → flash sur iPhone 12 et récent, `thermalState` ≤ fair sur 10 min de viseur (trames 1920×1440), aperçu et photo de même teinte (#16505). La stabilisation reste à OPUS-10.
 - Signalé par : audit, le 2026-11-06
 - Point d'origine : audit B1 ; recoupe #16482, #16504, #16505, #16506
 - Constat : `apps/ios/Meeshy/Features/Main/Components/CameraModel.swift` règle la session en `.high` (format vidéo 1080p, ~243) et `takePhoto` prend la photo avec `AVCapturePhotoSettings()` nu (~511) : ni `maxPhotoDimensions`, ni `photoQualityPrioritization`, ni capture réactive / zéro décalage (iOS 17), ni stabilisation vidéo explicite.
@@ -46,7 +46,14 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Proposition détaillée (2026-11-08) : six à huit « Ambiances » en LUT, pavé 2D sous le pouce dans la miniature, protection des teints de peau, looks réversibles ; planche de rendus à valider par Jacques avant code. Voir `/mnt/project-files/frames/08-sota-camera-optimisations.md` § R6.
 
 ## OPUS-3 — Tickets caméra et appel ouverts qui demandent un fil dédié
-- Statut : à faire (un fil par ticket)
+- Statut : fait (#21710) — bilan par ticket du 2026-12-05, sans code (tout ce qui se codait sans iPhone est déjà sur `dev`) :
+  - #16482, #16504, #16506 : fermés. Code fusionné par #16507 (puis #21488) : `CameraPhotoTuning.swift`, `CameraWarmKeeper.swift`, `CameraModel.swift:214` (`configure(filming:)`), `ComposerTakeAspect.swift:15`, `CameraModel+Video.swift:121` ; témoins `CameraShutterSotaTests`, `CameraWarmOpeningTests`, `CameraLandscapeTakeTests`. Leur recette sur iPhone réel est regroupée dans #16505 (ouvert). Décision encore à prendre par Jacques : photo paysage « ajustée » par défaut dans une scène 9:16 (`ComposerTakeAspect.sceneFit`).
+  - #9778 : ouvert. Mesure sur iPhone 16 Pro Max (20 bascules, phases « camera switch » de `ComposerCameraPreparedInputs.swift:59-79`) avant de viser la phase qui dépasse ; la piste touche `CameraModel` (autre fil).
+  - #9777 : ouvert. Décision de Jacques : réserve des textes du cadre dans l'aperçu seulement, ou chrome déplacé ; puis recette visuelle #9755.
+  - #11305 : ouvert pour la seule mesure d'énergie (10 min d'appel avec flou, look et effet de visage) ; LensPainter et palier 25/15 ms déjà sur `dev` (`VideoFilterPipeline.swift:402-405`, `CallBackgroundBlur.swift:61-64`).
+  - #9174 : ouvert. Non reproduit ; le suspect `presentedSheetHeight` n'existe plus ; reproduction sur iPhone réel (prise photo et vidéo dans la scène, console `devicectl`).
+  - #11043 : hors de ce lot, non relu.
+- Reste : les recettes sur iPhone réel, lancées depuis le Mac par `apps/ios/scripts/recette-iphone/recette.sh` (#21767 ; mode d'emploi dans `apps/ios/CLAUDE.md`). `verifier` d'abord. Puis `bascule` pour #9778 (automatique), `attributegraph` pour #9174 (2 installations neuves ; « non reproduit » deux fois ferme le ticket), `energie` pour #11305 (10 min sous `xctrace`), `photo` pour #16505 et `cadres` pour #9777 (listes guidées ; #9777 attend encore la décision de Jacques). Chaque passe rend `apps/ios/test-results/recette/<date>-<recette>/rapport.md` à coller dans l'issue.
 - Signalé par : audit, le 2026-11-06
 - Constat et liens : #16506 photo en paysage ou inclinée enregistrée de travers ; #16504 viseur qui rouvre sur une session chaude sans armer le micro ; #16482 armement et déclenchement rapides ; #9778 bascule vers l'arrière en moins de 400 ms ; #9777 contrôles posés sur un cadre lisibles sans cacher son texte ; #11305 lens dans l'échelle de dégradation en appel ; #9174 cycle AttributeGraph au second toucher du viseur en scène ; #11043 PiP d'appel avec les deux flux.
 - Pourquoi la routine ne les fait pas : session caméra, WebRTC ou recette sur iPhone réel.
@@ -143,7 +150,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : `/mnt/project-files/frames/09-audit-bogues-capture-camera.md` § S1, #9684 (aucune prise ne se perd).
 
 ## OPUS-12 — « Enregistrer l'original » met dans Photos une copie réduite à 2560 px, débruitée et rognée en 16:9
-- Statut : à faire
+- Statut : fait (#21488) : Photos reçoit les octets natifs de la prise, la copie bornée ne sert qu'à la retouche et à l'envoi ; armé en photo, l'objectif prend un format 4:3 (`CameraCaptureFormatRule`), une vidéo revient au 16:9 avant son premier segment ; en retouche, une photo s'ouvre à ses propres proportions. Reste sur iPhone réel : 4032×3024 dans Photos, délai toucher → photo suivante, coût de la bascule 4:3 → 16:9 à l'appui long en mode photo (après une vidéo, les photos du même armement restent en 16:9 jusqu'au réarmement), bascule avant/arrière < 400 ms (#9778) avec le format posé, zoom gardé, looks à cadre rendus sur une toile 3:4, `thermalState` ≤ fair sur 10 min.
 - Décision : Jacques, le 2026-11-08 : l'original enregistré à la définition native et en 4:3 en photo ; la version bornée ne sert qu'à l'envoi. Plein écran : la prise garde son format, le viseur remplit l'écran, les boutons se posent dessus ; la photo n'est plus rognée aux proportions de l'écran.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § F1 ; recoupe OPUS-1
@@ -155,7 +162,8 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : OPUS-1, #16505.
 
 ## OPUS-13 — Aucune photo prise dans Meeshy ne porte de lieu
-- Statut : à faire
+- Statut : fait (#21784). Reste à vérifier sur iPhone réel : photo au viseur avec « enregistrer l'original » et accès au lieu déjà accordé → lieu présent dans Photos, précis ; accès refusé ou jamais demandé → aucun lieu et aucune alerte ; envoi avec « Conserver le lieu des photos » éteint → aucun lieu chez le destinataire ; allumé avec « Ville » → position arrondie (~10 km). Limite : les cadres n'ont pas d'élément « lieu » ; quand il existera, il lira `CameraCaptureLocation`.
+- Fait : le viseur pose le GPS dans `AVCapturePhotoSettings.metadata` (`CameraCaptureLocation`, `Features/Main/Components/CameraCaptureLocation.swift`) seulement si l'accès est déjà accordé, jamais demandé (`CameraCaptureLocationRule`) ; `PhotosAssetCreator` pose aussi `PHAssetCreationRequest.location` (`PhotoLibraryAssetRequest.embeddedLocation`). À l'envoi, `OutgoingImageLocationTreatment` (`PhotoLocationMetadata.swift`, SDK) : retiré par défaut, sinon arrondi aux décimales de `LocationPrecision` (réglage des publications, lu par `storedOutgoingImagePolicy`). Les deux commentaires faux sont corrigés. Tests : `PhotoLocationMetadataTests`, `OutgoingImagePreparerTests`, `CameraCaptureLocationTests`.
 - Décision : Jacques, le 2026-11-08 : la copie dans Photos garde la position précise ; à l'envoi, la position est réduite selon le réglage de précision du lieu (jusqu'à rien).
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § I1
@@ -192,7 +200,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : `/mnt/project-files/frames/03-peau-teint-naturel-et-lissage.md`, #9199.
 
 ## OPUS-16 — Une prise en retouche est perdue si l'app est tuée avant « Terminé »
-- Statut : à faire
+- Statut : fait (#21646). Reste à vérifier sur iPhone réel : photo puis vidéo en retouche, arrière-plan, fermeture forcée, relancement → la retouche se rouvre ; après « Terminé » ou la croix, rien ne se rouvre. Limites : la retouche rouverte part de la prise brute (look, cadre, cadrage, texte, découpe non gardés) ; « Terminé » mène au composer de création, pas à la conversation d'origine.
 - Décision : Jacques, le 2026-11-08 : la prise est copiée dans le brouillon (dans l'app, pas dans Photos) dès son arrivée ; au relancement la retouche se rouvre ; la copie s'efface à « Terminé » ou à l'abandon.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § S4
@@ -204,7 +212,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #9684.
 
 ## OPUS-17 — Le HDR de la photo disparaît dès qu'on peint un filtre, un cadre ou un texte
-- Statut : à faire
+- Statut : fait (#21680) : le look se peint toujours sur la base SDR, puis le noyau `meeshyPhotoHeadroom` rend à la photo (avant le cadre et le texte, qui restent au blanc de référence) le gain de luminance de sa carte ; la photo part avec la base SDR d'avant et une carte de gain calculée par Core Image (`.hdrImage`), EXIF compris (`ComposerPhotoRender.painted`, « Terminé », ⬇︎ et galerie du viseur). Reste sur iPhone réel : photo avec filtre et cadre HDR dans Photos sur écran HDR, cadre et texte non éblouissants, coût relevé dans le journal (« HDR photo painted in N ms »).
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § F2
 - Constat : sans look, la prise garde sa carte de gain (`PhotoCaptureProcessor.swift:119-131`). Avec un look, un cadre ou un texte, la prise est décodée sans carte de gain (`Features/Composer/ComposerCaptureSession+Takes.swift:275-282`) et peinte en RGBA8 (`Features/Composer/ComposerLookPainter.swift:251-259`) : la photo sort SDR. La vidéo, elle, garde HLG/PQ (`ComposerLookVideoExporter.swift:100-107`).
@@ -215,7 +223,8 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #11247, #11847.
 
 ## OPUS-18 — Une photo prise pour un commentaire perd son EXIF et passe en JPEG
-- Statut : à faire (petit, hors périmètre de la routine)
+- Statut : fait (#21874). Reste à vérifier sur iPhone réel : commentaire, viseur, photo en HEIC puis en JPEG, publier : le fichier de la zone porte date et appareil ; « Conserver le lieu des photos » éteint → aucun lieu ne part. Rappel : la passerelle retire EXIF et GPS de toute image téléversée (`ExifStrip.ts`, #3627), la pièce téléchargée n'a donc pas d'EXIF quel que soit le client.
+- Fait : `stage(capture:)` lit `.photo(_, data:)` ; `CommentCapturePhoto` (`Features/Main/Views/CommentAttachmentIntake.swift`) rend les octets de la prise par `ComposerCapturePayload.bytes(original:fallback:)` (repli JPEG redressé seulement sans octets), puis les passe par `OutgoingImagePreparer` sous la politique des publications : lieu retiré ou arrondi selon le réglage (décision OPUS-13), HEIC en JPEG de compatibilité avec ses métadonnées, au plus une génération. Plus de `jpegData` sur une prise (garde de source). Tests : `CommentCapturePhotoTests`. Hors de ce point : une photo de la photothèque jointe à un commentaire part en octets bruts, sans `OutgoingImagePreparer` côté iOS.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § I3
 - Constat : `ComposerReturnedMedia(capture:)` jette les octets de la prise (`Features/Composer/ComposerReturnMedia.swift:19`) et `CommentAttachmentIntake.stage` ré-encode l'image en JPEG 0,9 (`Features/Main/Views/CommentAttachmentIntake.swift:220`) : date, appareil, HDR et HEIC perdus, une compression de plus. La conversation et le composeur gardent les octets (`Main/Views/ConversationView+SceneRetouch.swift:85`, `Composer/MeeshyComposerHost+Ingestion.swift:122-136`).
@@ -226,7 +235,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #4080, #9347.
 
 ## OPUS-19 — Au viseur, l'état parle à cinq endroits à la fois au lieu d'une seule ligne
-- Statut : décision attendue
+- Statut : fait (#21673), selon l'option recommandée (grand compte au centre, puce du chrono dans la rangée haute, chrono de la miniature retiré, alerte thermique et astuce dans une capsule sous la rangée haute ; choix réversible si Jacques tranche autrement). Reste à vérifier sur iPhone réel : une seule ligne d'état dans le scénario de reproduction, capsule hors de l'encoche en plein écran et lisible sous un cadre clair, chrono non tronqué en Dynamic Type XXL.
 - Signalé par : routine caméra, le 2026-11-08
 - Point d'origine : CAM-9 (doc 08 § R4)
 - Constat : les messages d'état du viseur vivent à cinq endroits, sur deux couches du montage, et peuvent s'afficher ensemble. (1) Le chrono de prise est une puce dans la rangée haute, à droite de la croix (`ComposerSceneCameraBar.swift:164`, `:187`, `chronoChip` `:475`, règle `ComposerCaptureTopRow.showsChrono` `:82`). (2) Il se répète sur la miniature choisie (`ComposerLookStrip.swift:332`, `chosenOverlay`, posé `:314` et `:464`). (3) Le retardateur est un grand chiffre de 96 pt au centre du viseur (`ComposerCaptureCountdown`, `ComposerSceneCameraBar.swift:595`, monté `ComposerCaptureViews.swift:598`), une forme voulue par CAM-4. (4) L'alerte thermique est peinte sur la couche IMAGE (`ComposerCaptureViews.swift:95-97`, règle `ComposerFramePacing.swift:100`), pas sur celle des commandes. (5) L'astuce de geste est sous le déclencheur (`ComposerCaptureBottomRow.swift:222`, `:238`).

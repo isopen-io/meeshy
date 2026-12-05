@@ -77,7 +77,6 @@ export function usernameRefusalMessage(language: InterfaceLanguage, refusal: Use
 const USERNAME_TAKEN_CODE = 'USERNAME_TAKEN';
 const PHONE_INVALID_CODE = 'PHONE_INVALID';
 
-const NETWORK_UNAVAILABLE_MESSAGE = 'Pas de connexion. Vérifiez votre réseau et réessayez.';
 /** Le repli générique des trois flux neufs (#5816) — `MagicLinkView.swift`'s
  * `auth.magiclink.error.generic` : « Une erreur est survenue. Veuillez
  * réessayer. », le code/statut adjoint entre parenthèses (#5325). */
@@ -308,18 +307,26 @@ export function resolveForgotPasswordOutcome(result: ApiResult<ForgotPasswordDat
 
 export type MagicLinkValidationFeedback = { readonly message: string };
 
-const MAGIC_LINK_INVALID_MESSAGE = 'Lien invalide ou expiré';
-
 /**
  * UN SEUL texte pour les CINQ phrases anglaises que sert la passerelle
  * (`MagicLinkService.ts:309, 318, 324, 334, 348` : invalide / déjà utilisé /
  * expiré / révoqué) — on ne révèle jamais LEQUEL de ces cas s'est produit,
  * même doctrine que `placeLoginFailure` pour les identifiants.
+ *
+ * i18n (103w) : chaque texte vient du catalogue (`magicLink.offline`,
+ * `magicLink.invalid.title`, `magicLink.error.generic`), jamais d'un littéral
+ * français — miroir du motif de `placeLoginFailure` (101w) et
+ * `placeSignupFailure` (102w). Le `code` d'assistance voyage en paramètre.
  */
-export function placeMagicLinkValidationFailure(failure: ApiFailure): MagicLinkValidationFeedback {
-  if (failure.status === 0) return { message: NETWORK_UNAVAILABLE_MESSAGE };
-  if (failure.status === 400) return { message: MAGIC_LINK_INVALID_MESSAGE };
-  return { message: `${AUTH_GENERIC_FAILURE_MESSAGE} (${failure.code ?? failure.status})` };
+export function placeMagicLinkValidationFailure(
+  failure: ApiFailure,
+  language: InterfaceLanguage,
+): MagicLinkValidationFeedback {
+  if (failure.status === 0) return { message: translate(language, 'magicLink.offline') };
+  if (failure.status === 400) return { message: translate(language, 'magicLink.invalid.title') };
+  return {
+    message: translate(language, 'magicLink.error.generic', { code: String(failure.code ?? failure.status) }),
+  };
 }
 
 // --- Vérification d'e-mail (T-verify, miroir EmailVerificationView.swift) --

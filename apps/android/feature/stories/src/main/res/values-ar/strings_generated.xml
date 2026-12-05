@@ -265,7 +265,6 @@
     <string name="stories_composer_filter_fade">تلاشٍ</string>
     <string name="stories_composer_filter_vivid">زاهٍ</string>
     <string name="stories_composer_filter_warm">دافئ</string>
-    <string name="stories_composer_media_pending">غير متصل</string>
     <string name="stories_composer_outline">حدّ النص</string>
     <string name="stories_composer_remove_media">احذف</string>
     <string name="stories_composer_size">حجم النص</string>

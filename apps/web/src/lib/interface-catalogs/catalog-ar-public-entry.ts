@@ -45,6 +45,7 @@ const arPublicEntry = {
   'magicLink.flowTitle': 'تسجيل الدخول بالبريد الإلكتروني',
   'magicLink.validating': 'جارٍ التحقّق من الرابط…',
   'magicLink.invalid.title': 'رابط غير صالح أو منتهي الصلاحية',
+  'magicLink.error.generic': 'فشل التحقق من الرابط — أعد المحاولة بعد لحظة. ({code})',
   'magicLink.invalid.body': 'ينتهي رابط تسجيل الدخول بعد 10 دقائق ويعمل مرة واحدة فقط.',
   'magicLink.requestNew': 'طلب رابط جديد',
   'magicLink.backToLogin': 'العودة إلى تسجيل الدخول',

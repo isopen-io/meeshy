@@ -228,6 +228,9 @@ struct BubbleSticker: View, Equatable {
     /// pour `BubbleStandardLayout` : une feuille sans `@State` ne peut pas
     /// porter un voile qui se lève.
     @StateObject private var blurController = BubbleBlurRevealController()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// La règle unique — jamais réécrite ici.
     private var isVeiled: Bool { protection.requiresVeil && !blurController.isRevealed }
@@ -308,7 +311,8 @@ struct BubbleSticker: View, Equatable {
                 messageId: messageId,
                 isViewOnce: protection.isViewOnce
             ),
-            consumeViewOnce: onConsumeViewOnce
+            consumeViewOnce: onConsumeViewOnce,
+            reduceMotion: reduceMotion
         )
     }
 

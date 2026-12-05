@@ -57,20 +57,20 @@ const ctx = (overrides: Partial<MessageMenuContext> = {}): MessageMenuContext =>
 });
 
 describe('messageMenuItems — miroir MessageActionResolver.primaryActions, réduit (#5814 §1.2)', () => {
-  test('message standard, deux langues ⇒ reply, copy, forward, translate · select, export · more (#11210)', () => {
-    expect(messageMenuItems(ctx()).map((i) => i.id)).toEqual(['reply', 'copy', 'forward', 'translate', 'select', 'export', 'more']);
+  test('message standard, deux langues ⇒ reply, select, copy, export, forward, translate · more — Sélectionner et Imager comptent dans les six, comme iOS', () => {
+    expect(messageMenuItems(ctx()).map((i) => i.id)).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'translate', 'more']);
   });
 
-  test('message SANS texte (m3) ⇒ reply, forward · select · more — ni copy ni translate', () => {
-    expect(messageMenuItems(ctx({ hasText: false })).map((i) => i.id)).toEqual(['reply', 'forward', 'select', 'more']);
+  test('message SANS texte (m3) ⇒ reply, select, forward · more — ni copy ni translate', () => {
+    expect(messageMenuItems(ctx({ hasText: false })).map((i) => i.id)).toEqual(['reply', 'select', 'forward', 'more']);
   });
 
   test('message PROTÉGÉ (D-23) ⇒ ni copy ni translate, même avec du texte', () => {
-    expect(messageMenuItems(ctx({ isProtected: true })).map((i) => i.id)).toEqual(['reply', 'forward', 'select', 'more']);
+    expect(messageMenuItems(ctx({ isProtected: true })).map((i) => i.id)).toEqual(['reply', 'select', 'forward', 'more']);
   });
 
   test('une seule langue ⇒ pas de translate, copy reste', () => {
-    expect(messageMenuItems(ctx({ languageCount: 1 })).map((i) => i.id)).toEqual(['reply', 'copy', 'forward', 'select', 'export', 'more']);
+    expect(messageMenuItems(ctx({ languageCount: 1 })).map((i) => i.id)).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'more']);
   });
 
   /**
@@ -105,20 +105,20 @@ describe('messageMenuItems — miroir MessageActionResolver.primaryActions, réd
     await Promise.all([loadInterfaceCatalog('en'), loadInterfaceCatalog('ar')]);
     expect(messageMenuItems(ctx()).flatMap((i) => (i.catalog === 'pieces' ? [] : [translate('en', i.labelKey)]))).toEqual([
       'Reply',
+      'Select',
       'Copy',
+      'Make an image',
       'Forward',
       'Translate',
-      'Select',
-      'Make an image',
       'More…',
     ]);
     expect(messageMenuItems(ctx()).flatMap((i) => (i.catalog === 'pieces' ? [] : [translate('ar', i.labelKey)]))).toEqual([
       'رد',
+      'تحديد',
       'نسخ',
+      'تحويل إلى صورة',
       'إعادة توجيه',
       'ترجمة',
-      'تحديد',
-      'تحويل إلى صورة',
       'المزيد…',
     ]);
   });
@@ -231,9 +231,9 @@ describe('translationChoices — original puis les rangs du PRISME, jamais l’o
 });
 
 describe('« Exporter en image » suit la garde de « Copier »', () => {
-  test('un message texte ordinaire s’exporte, juste avant « Plus… »', () => {
+  test('un message texte ordinaire s’exporte, juste après « Copier »', () => {
     const ids = messageMenuItems(ctx()).map((i) => i.id);
-    expect(ids.indexOf('export')).toBe(ids.indexOf('more') - 1);
+    expect(ids.indexOf('export')).toBe(ids.indexOf('copy') + 1);
   });
 
   test('un message PROTÉGÉ ne s’exporte pas : ce qui ne se copie pas ne se peint pas', () => {
@@ -257,7 +257,7 @@ describe('« Exporter en image » suit la garde de « Copier »', () => {
 
   test('« Export rapide » n’apparaît qu’avec un format par défaut enregistré, juste après « Exporter en image »', () => {
     expect(messageMenuItems(ctx()).map((i) => i.id)).not.toContain('exportQuick');
-    const ids = messageMenuItems(ctx({ hasDefaultExportFormat: true })).map((i) => i.id);
+    const ids = messageMenuItems(ctx({ hasDefaultExportFormat: true, languageCount: 1 })).map((i) => i.id);
     expect(ids.indexOf('exportQuick')).toBe(ids.indexOf('export') + 1);
     expect(messageMenuItems(ctx({ hasDefaultExportFormat: true, isProtected: true })).map((i) => i.id)).not.toContain('exportQuick');
   });
@@ -401,11 +401,10 @@ describe('« Modifier » — juste après « Répondre », dans le groupe princi
     expect(messageMenuItems(ctx({ canEdit: true, ...(MINE === undefined ? {} : { actions: MINE }) })).map((i) => i.id)).toEqual([
       'reply',
       'edit',
+      'select',
       'copy',
       'forward',
       'translate',
-      'select',
-      'export',
       'more',
     ]);
   });
@@ -438,7 +437,7 @@ describe('« Enregistrer » — un message à exactement une pièce enregistrabl
     ctx({ hasText: false, hasImageableMedia: true, ...(THEIR_PHOTO === undefined ? {} : { actions: THEIR_PHOTO }), ...overrides });
 
   test('dans le groupe principal, après « Transférer », comme la loi partagée le range (#11210)', () => {
-    expect(messageMenuItems(photo({ canSave: true })).map((i) => i.id)).toEqual(['reply', 'forward', 'save', 'select', 'export', 'more']);
+    expect(messageMenuItems(photo({ canSave: true })).map((i) => i.id)).toEqual(['reply', 'select', 'export', 'forward', 'save', 'more']);
   });
 
   test('le mot est celui de la visionneuse, le glyphe celui de la pièce', async () => {
@@ -462,8 +461,8 @@ describe('« Enregistrer » — un message à exactement une pièce enregistrabl
 describe('messageMenuItems — « Ajouter à mes stickers » (#10630)', () => {
   const sticker = { hasText: false, sticker: { inLibrary: false, hasPicture: true } } as const;
 
-  test('offert SEULEMENT quand le sticker n’est pas déjà dans la bibliothèque, rangé dans « Organiser » (#11210)', () => {
-    expect(messageMenuItems(ctx(sticker)).map((i) => i.id)).toEqual(['reply', 'forward', 'select', 'addSticker', 'more']);
+  test('offert SEULEMENT quand le sticker n’est pas déjà dans la bibliothèque, parmi les gestes principaux comme iOS', () => {
+    expect(messageMenuItems(ctx(sticker)).map((i) => i.id)).toEqual(['reply', 'select', 'forward', 'addSticker', 'more']);
     expect(messageMenuItems(ctx({ hasText: false, sticker: { inLibrary: true, hasPicture: true } })).map((i) => i.id)).not.toContain('addSticker');
     expect(messageMenuItems(ctx({ hasText: false })).map((i) => i.id)).not.toContain('addSticker');
   });
@@ -474,7 +473,7 @@ describe('messageMenuItems — « Ajouter à mes stickers » (#10630)', () => {
       catalog: 'pieces',
       labelKey: 'message.sticker.add',
       glyph: 'downloadSimple',
-      group: 'organize',
+      group: 'primary',
     });
   });
 

@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { GlyphSvg } from '@/components/glyph';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
-import { IosSwitch } from '@/components/ios-switch';
+import { SettingsSwitch } from '@/routes/settings-switch';
 import { apiDeps } from '@/lib/api/deps';
 import {
   partnerProfileQueryOptions,
@@ -15,6 +15,8 @@ import {
 import { appQueryClient } from '@/lib/api/query-client';
 import { isPublisherPageCatalogLoaded, loadPublisherPageCatalog, translatePublisherPage } from '@/lib/i18n-publisher-page-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion } from '@/lib/view/layer-presence';
+import { INFORM_FADE } from '@/routes/settings-row-parts';
 
 /**
  * **LA PAGE ÉDITEUR** (#16440, décision porteur du 2026-11-06) — Réglages :
@@ -79,20 +81,7 @@ function ShowOwnerRow({
           {caption}
         </span>
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label={name}
-        aria-describedby={captionId}
-        data-setting="publisher-show-owner"
-        {...(disabled ? { disabled: true } : {})}
-        onClick={() => onToggle(!enabled)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 active:opacity-80"
-        style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(disabled ? { opacity: 0.5 } : {}) }}
-      >
-        <IosSwitch checked={enabled} />
-      </button>
+      <SettingsSwitch name={name} checked={enabled} disabled={disabled} describedBy={captionId} setting="publisher-show-owner" onToggle={onToggle} />
     </div>
   );
 }
@@ -111,13 +100,15 @@ export function PublisherPageSectionView({
   const catalogReady = usePublisherPageCatalog(language);
   if (!catalogReady || view.kind !== 'ready') return null;
   return (
-    <GroupedSection
-      id="settings-publisher-page"
-      title={translatePublisherPage(language, 'publisherPage.title').toLocaleUpperCase(language)}
-      icon={<GlyphSvg glyph={SETTINGS_GLYPHS.userCircle} size={12} />}
-    >
-      <ShowOwnerRow language={language} displayName={view.displayName} enabled={view.showOwnerProfile} disabled={disabled} onToggle={onToggle} />
-    </GroupedSection>
+    <div {...layerMotion(false, INFORM_FADE)}>
+      <GroupedSection
+        id="settings-publisher-page"
+        title={translatePublisherPage(language, 'publisherPage.title').toLocaleUpperCase(language)}
+        icon={<GlyphSvg glyph={SETTINGS_GLYPHS.userCircle} size={12} />}
+      >
+        <ShowOwnerRow language={language} displayName={view.displayName} enabled={view.showOwnerProfile} disabled={disabled} onToggle={onToggle} />
+      </GroupedSection>
+    </div>
   );
 }
 

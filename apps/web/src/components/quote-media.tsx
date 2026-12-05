@@ -53,11 +53,15 @@ export function QuoteOpenZone({
   languages,
   className,
   style,
+  label,
+  marks,
   children,
 }: {
   readonly media: QuotedMedia;
   readonly quote: Message;
   readonly languages: readonly string[];
+  readonly label?: string;
+  readonly marks?: Readonly<Record<`data-${string}`, string>>;
   readonly className: string;
   readonly style?: Readonly<Record<string, string | number>>;
   readonly children: ReactNode;
@@ -75,8 +79,9 @@ export function QuoteOpenZone({
     <>
       <button
         type="button"
+        {...marks}
         data-quote-open={media.kind}
-        aria-label={translate(currentInterfaceLanguage(), 'media.viewer.open_fullscreen')}
+        aria-label={label ?? translate(currentInterfaceLanguage(), 'media.viewer.open_fullscreen')}
         onClick={() => setOpen(true)}
         className={className}
         style={style}
@@ -141,7 +146,8 @@ export function QuoteAudioPreview({
   const isPlaying = status === 'playing';
   const language = currentInterfaceLanguage();
   const isWaiting = buffering && isPlaying;
-  const action = translate(language, isPlaying ? 'quote.audio.pause' : 'quote.audio.listen');
+  const isFailed = status === 'error';
+  const action = translate(language, isFailed ? 'media.playback.failed' : isPlaying ? 'quote.audio.pause' : 'quote.audio.listen');
   const percent = Math.round(progress * 100);
   const ink = isMine ? 'var(--color-ios-on-brand)' : 'var(--accent)';
 
@@ -164,7 +170,7 @@ export function QuoteAudioPreview({
           event.stopPropagation();
           toggle();
         }}
-        aria-label={percent > 0 ? `${action}, ${meeshyProgressRingPercentText(percent, language)}` : action}
+        aria-label={percent > 0 && !isFailed ? `${action}, ${meeshyProgressRingPercentText(percent, language)}` : action}
         aria-pressed={isPlaying}
         {...(isWaiting ? { 'aria-busy': 'true' as const } : {})}
         className="btn-press flex items-end gap-1.5 rounded-full pb-0.5 pe-1.5 ps-3 pt-0.5"
@@ -181,7 +187,7 @@ export function QuoteAudioPreview({
           progress={progress}
           fallbackDuration={(attachment.duration ?? 0) / 1000}
           size="compact"
-          phase={isWaiting ? 'buffering' : 'ready'}
+          phase={isFailed ? 'failed' : isWaiting ? 'buffering' : 'ready'}
           {...(isMine ? { surface: 'ink' as const } : {})}
           tint={ink}
           toggleLabel=""

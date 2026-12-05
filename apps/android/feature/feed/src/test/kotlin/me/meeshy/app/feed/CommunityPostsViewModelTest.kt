@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.SocketPostCreatedData
 import me.meeshy.sdk.model.SocketPostDeletedData
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
@@ -181,5 +183,119 @@ class CommunityPostsViewModelTest {
         vm.bind(" ")
 
         coVerify(exactly = 1) { repository.getCommunityPostsPage(any(), any(), any()) }
+    }
+
+    private fun arrival(
+        id: String,
+        communityId: String? = "c1",
+        type: String? = "POST",
+        visibility: String? = "COMMUNITY",
+        cmid: String? = null,
+    ) = SocketPostCreatedData(
+        post = ApiPost(id = id, type = type, visibility = visibility, communityId = communityId, content = "Post $id"),
+        clientMutationId = cmid,
+    )
+
+    @Test
+    fun `une publication de la communaute recue en direct entre en tete et s'ecrit au disque`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("a")
+        val written = mutableListOf<Pair<String, UserPostsSnapshot>>()
+        val vm = viewModel(cache(written = written))
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("n"))
+
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("n", "a").inOrder()
+        assertThat(written.last().first).isEqualTo("c1")
+        assertThat(written.last().second.posts.map { it.id }).containsExactly("n", "a").inOrder()
+        verify { social.socket.subscribeFeed() }
+    }
+
+    @Test
+    fun `un reel public de la communaute entre aussi`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("a")
+        val vm = viewModel()
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("r", type = "REEL", visibility = "PUBLIC"))
+
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("r", "a").inOrder()
+    }
+
+    @Test
+    fun `ce que l'onglet ne sert pas n'y entre jamais`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("a")
+        val vm = viewModel()
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("autre", communityId = "c2"))
+        social.createdFlow.emit(arrival("horsCommunaute", communityId = null))
+        social.createdFlow.emit(arrival("story", type = "STORY"))
+        social.createdFlow.emit(arrival("statut", type = "STATUS"))
+        social.createdFlow.emit(arrival("amis", visibility = "FRIENDS"))
+        social.createdFlow.emit(arrival("prive", visibility = "PRIVATE"))
+
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `un rejeu de la meme publication ne double rien`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("a")
+        val vm = viewModel()
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("n"))
+        social.createdFlow.emit(arrival("n"))
+        social.createdFlow.emit(arrival("a"))
+
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("n", "a").inOrder()
+    }
+
+    @Test
+    fun `la carte posee sous son cmid est remplacee sur place, sans doublon`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns NetworkResult.Success(
+            PostPage(listOf(post("a"), ApiPost(id = "cmid-1", isLikedByMe = true, isBookmarkedByMe = true), post("b")), null, false),
+        )
+        val vm = viewModel()
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("srv", cmid = "cmid-1"))
+
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("a", "srv", "b").inOrder()
+    }
+
+    @Test
+    fun `avant toute liaison, une arrivee ne touche rien`() = runTest {
+        val vm = viewModel()
+
+        social.createdFlow.emit(arrival("n"))
+
+        assertThat(vm.state.value.posts).isEmpty()
+    }
+
+    @Test
+    fun `l'echo d'un envoi de la communaute le dit regle, celui d'une autre communaute non (#21891)`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("a")
+        val written = mutableListOf<Pair<String, UserPostsSnapshot>>()
+        val vm = viewModel(cache(written = written))
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("srv", cmid = "cmid_1"))
+        social.createdFlow.emit(arrival("ailleurs", communityId = "c2", cmid = "cmid_2"))
+
+        assertThat(vm.state.value.settledSends).containsExactly("cmid_1")
+        assertThat(written.flatMap { it.second.posts }.map { it.id }).doesNotContain("cmid_1")
+    }
+
+    @Test
+    fun `l'echo d'un envoi deja dans la liste le dit regle quand meme (#21891)`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("srv")
+        val vm = viewModel()
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("srv", cmid = "cmid_1"))
+
+        assertThat(vm.state.value.settledSends).containsExactly("cmid_1")
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("srv")
     }
 }

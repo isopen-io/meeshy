@@ -17,6 +17,7 @@ import {
   type MeeshyGlassButtonSize,
 } from './meeshy-glass-button-recipe';
 import { meeshyGlassRecipe, useMeeshyGlassHost, type MeeshyGlassTint, type MeeshyGlassTone } from './meeshy-glass-tone';
+import { MeeshyProgressRing } from './meeshy-progress-ring';
 
 export {
   MEESHY_GLASS_BUTTON_KINDS,
@@ -130,6 +131,7 @@ export type MeeshyGlassButtonProps = {
   readonly longPressLabel?: string | undefined;
   readonly badge?: ReactNode;
   readonly disabled?: boolean | undefined;
+  readonly busy?: boolean | undefined;
   readonly className?: string | undefined;
   readonly data?: MeeshyGlassButtonData | undefined;
 };
@@ -152,6 +154,7 @@ export function MeeshyGlassButton({
   longPressLabel,
   badge,
   disabled = false,
+  busy = false,
   className,
   data,
 }: MeeshyGlassButtonProps) {
@@ -192,6 +195,7 @@ export function MeeshyGlassButton({
   };
 
   const activate = (): void => {
+    if (busy) return;
     if (longFired.current) {
       longFired.current = false;
       return;
@@ -260,6 +264,7 @@ export function MeeshyGlassButton({
     type: 'button',
     ...meeshyGlassButtonAccessibility({ label, hint, value, activation, hasLongPress: watchesLong, longPressLabel }),
     ...(disabled ? { disabled: true } : {}),
+    ...(busy ? { 'aria-busy': true } : {}),
     ...gestures,
     onClick: activate,
     ...data,
@@ -275,7 +280,7 @@ export function MeeshyGlassButton({
       glyphTint={glyphTint}
       enabled={enabled}
       pressed={false}
-      glyph={glyph}
+      glyph={busy ? <MeeshyProgressRing progress={null} label={null} diameter={Math.round(size * 0.42)} tint={{ solid: 'currentColor' }} /> : glyph}
       badge={badge}
       className={className}
       attributes={attributes}

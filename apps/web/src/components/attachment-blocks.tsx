@@ -11,6 +11,8 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { localAwarePreload } from '@/lib/media/local-media';
 import { useLoudnessLevel } from '@/lib/media/loudness-level';
+import { spectrumRestLevel } from '@/lib/talkie/talkie-spectrum';
+import { useSpectrumReading } from '@/lib/talkie/use-spectrum-reading';
 import { RecentMediaScopeContext, messagesRecentMediaScope, useRememberSeenAttachment } from '@/lib/media/recent-media-scope';
 import { coqueCourante } from '@/lib/native-shell';
 import { attachmentOpenReport } from '@/lib/view/attachment-open-report';
@@ -24,7 +26,7 @@ import { handOffVideoPosition } from '@/lib/view/video-handoff';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
 import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
-import { audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
+import { AUDIO_TRACK_MIN_WIDTH, audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import {
   karaokeSegments,
   KARAOKE_TONE_MS,
@@ -46,8 +48,10 @@ import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
+import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
 import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
-import { VoiceFileName, VoiceKindHeading, VoiceRail, VoiceTranscribeZone } from './voice-bubble-parts';
+import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
+import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 
@@ -243,14 +247,19 @@ function VoiceAttachment({
     [bind],
   );
   const trackSrc = track.url === '' ? '' : attachmentSrc(track.url);
+  const presentation = audioPresentationOf(attachment);
   useRememberSeenAttachment({ element: audioElement, attachmentId: attachment.id, src: trackSrc, active: true });
   /* #12285 — le vocal se lit au niveau perçu de la cible (−16 LUFS), l'original seulement. */
-  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc });
+  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc, wantsAnalyser: presentation.track === 'spectrum' });
   const playingElement = carried?.element ?? audioElement;
   const activeSegment = useKaraokeIndex(playingElement, segments, status === 'playing');
 
-  const waves = waveformOf(attachment);
-  const presentation = audioPresentationOf(attachment);
+  const waves = useMemo(() => waveformOf(attachment), [attachment]);
+  const spectrum = useSpectrumReading({ element: playingElement, samples: waves, active: presentation.track === 'spectrum' });
+  const playToggle = (): void => {
+    spectrum.prime();
+    toggle();
+  };
   // `duration` voyage en MILLISECONDES sur la charge du dépôt ; un audio pas
   // encore servi (#15111) prend celle que l'élément lit sur ses octets locaux.
   const seconds = attachment.duration !== undefined ? Math.round(attachment.duration / 1000) : Math.round(duration);
@@ -305,6 +314,7 @@ function VoiceAttachment({
    * inoffensif, un `lang` manquant ou vide ne l'est pas.
    */
   const lang = transcript.language !== '' ? transcript.language : undefined;
+  const transcriptShown = transcript.text !== '' && transcript.text !== attachment.originalName;
 
   return (
     /* LE VOCAL EN CARTE TEINTÉE PAR L'ACCENT (#10004, `styles/conversation-look.css`). */
@@ -361,11 +371,11 @@ function VoiceAttachment({
           progress={progress}
           restingFraction={restingFraction}
           fallbackDuration={seconds}
-          phase={waiting && isPlaying ? 'buffering' : 'ready'}
-          toggleLabel={translate(uiLanguage, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+          phase={isError ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+          toggleLabel={translate(uiLanguage, isError ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(uiLanguage, 'media.audio.position')}
           expandLabel={translate(uiLanguage, 'media.viewer.open_fullscreen')}
-          onToggle={toggle}
+          onToggle={playToggle}
           onExpand={expand}
           toggleData={VOICE_PLAY_DATA}
           percentData={VOICE_EXPAND_DATA}
@@ -389,7 +399,7 @@ function VoiceAttachment({
           aria-valuenow={Math.round(position)}
           aria-valuetext={`${formatAudioTime(position)} / ${formatAudioTime(total)}`}
           className="relative flex h-11 flex-1 cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : {})}
+          {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : { style: { minWidth: AUDIO_TRACK_MIN_WIDTH } })}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             seek(seekFractionIn(e.currentTarget, e.clientX) * total);
@@ -406,7 +416,9 @@ function VoiceAttachment({
           }}
         >
           {presentation.track === 'progress' ? (
-            <VoiceRail />
+            <MeeshyAudioCapsule media={playingElement} isPlaying={isPlaying} progress={progress} restingFraction={restingFraction} fallbackDuration={seconds} height={12} />
+          ) : presentation.track === 'spectrum' ? (
+            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction: restingFraction })} data={{ 'data-voice-spectrum': '' }} className="min-w-0 flex-1" />
           ) : (
             waves.map((h, i) => (
               <span
@@ -420,19 +432,27 @@ function VoiceAttachment({
               />
             ))
           )}
-          <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
+          {presentation.track === 'progress' ? null : (
+            <AudioWaveCounter
+              media={playingElement}
+              isPlaying={isPlaying}
+              restingSeconds={seconds}
+              seconds={position}
+              data={VOICE_TIME_DATA}
+              {...(presentation.track === 'spectrum' ? { place: 'inline' as const } : {})}
+            />
+          )}
         </span>
-        <AudioSpeedSlot shown={audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
+        {presentation.track === 'progress' ? (
+          <AudioRemainingCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} restingFraction={restingFraction} data={VOICE_TIME_DATA} className="flex h-11 items-center" />
+        ) : null}
+        <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
       {/* LES RÉACTIONS DE LA PISTE (#10745) — la pastille partagée, au coin bas-gauche de la carte, comme sur une photo (`FocalAttachmentBlock.reactionsBadge`, toutes natures). */}
       <AttachmentReactionBadge attachment={attachment} />
-      {onDemand.canTranscribe ? (
-        <VoiceTranscribeZone language={uiLanguage} busy={onDemand.transcribing} notice={onDemand.notice} onTranscribe={onDemand.transcribe} />
-      ) : null}
-
-      {transcript.text !== '' && transcript.text !== attachment.originalName ? (
+      {transcriptShown ? (
         <p
           data-transcript
           className="text-title"
@@ -470,10 +490,21 @@ function VoiceAttachment({
 
       {isError ? (
         <div data-audio-status="error" className="flex items-center">
-          <button type="button" onClick={toggle} className="active:opacity-80 text-mini underline" style={{ minHeight: 44 }}>
+          <button type="button" onClick={toggle} tabIndex={-1} aria-hidden="true" className="active:opacity-80 text-mini underline" style={{ minHeight: 44 }}>
             {translate(currentInterfaceLanguage(), 'media.playback.failed')}
           </button>
         </div>
+      ) : null}
+      {/* « TRANSCRIRE » / « RETRANSCRIRE » (#21749) — en bas à droite du lecteur, la dernière ligne de la carte. « Retranscrire »
+          relance Whisper : il ne s'offre que dans le fil, jamais là où le lecteur n'est que spectateur (admin, médias). */}
+      {onDemand.canTranscribe || (onDemand.canRetranscribe && transcriptShown && thread !== null) ? (
+        <VoiceTranscribeZone
+          language={uiLanguage}
+          busy={onDemand.transcribing}
+          retranscribe={!onDemand.canTranscribe}
+          notice={onDemand.notice}
+          onTranscribe={onDemand.transcribe}
+        />
       ) : null}
     </div>
   );

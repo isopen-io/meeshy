@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+
 import { FriendsDoor } from '@/components/friends-door';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { LENS_PREVIEW_GLYPHS } from '@/components/glyphs-lens-preview';
@@ -11,6 +13,8 @@ import { apiDeps } from '@/lib/api/deps';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { Conversation } from '@/lib/api/types';
+import { publishRowNotice } from '@/lib/view/row-action-notice';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -43,8 +47,18 @@ import { Link } from '@/routes/route-table';
  */
 export const LIST_TITLE = 'Chats';
 
-/** Les portes de l'en-tête : carte, amis, partage, nouvelle conversation, Progression. */
-export const LIST_HEADER_DOORS = 5;
+/** Les portes de l'en-tête, celles d'iOS : carte, amis, partage, nouvelle conversation. */
+export const LIST_HEADER_DOORS = 4;
+
+const BRAND = 'var(--color-ios-brand)';
+const DOOR_DISC = 40;
+const DOOR_PRESS_CLASS = 'btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2';
+const DOOR_STYLE = { outlineColor: BRAND } as const;
+
+function announceShareLink(text: string | null, tone: AnnouncementTone): void {
+  if (text === null || text === '') return;
+  publishRowNotice({ text, tone });
+}
 
 export function ListHeader({
   pinned,
@@ -58,7 +72,6 @@ export function ListHeader({
   readonly viewerId: string;
 }) {
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const language = currentInterfaceLanguage();
 
   return (
@@ -68,80 +81,37 @@ export function ListHeader({
        font tenir entier dans la colonne de 24rem du cadre côte à côte (il y
        manquait 7 px : « Meeshy Ch… ») et sur un téléphone de 375 px.
 
-       « CHATS », ET CINQ PORTES (#21315) : le titre court rend la place de
-       deux portes de plus, la carte des amis et la vue Amis. À 375 px, cinq
-       portes de 44, cinq écarts de 4 et 32 de marge laissent 103 px au titre ;
-       « Chats » en demande 82 à sa taille pleine (`rail-title-slot.test.tsx`). */
+       « CHATS », ET LES QUATRE PORTES D'iOS (#21315, #21704) : à 375 px,
+       quatre portes de 44, quatre écarts de 4 et 32 de marge laissent 151 px
+       au titre ; « Chats » en demande 82 à sa taille pleine
+       (`rail-title-slot.test.tsx`). */
     <header className="flex shrink-0 items-center gap-1 px-4 pt-3 pb-2">
       <RailTitleSlot title={LIST_TITLE} pinned={pinned} railProps={railProps} />
       <Link
         to="sharedLocations"
         data-list-map
         aria-label={translate(language, 'list.header.map')}
-        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+        className={DOOR_PRESS_CLASS}
+        style={DOOR_STYLE}
       >
-        <span
-          className="grid size-8 place-items-center rounded-chip"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
-        >
-          <GlyphSvg glyph={LENS_PREVIEW_GLYPHS.mapPin} size={16} />
-        </span>
+        <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<GlyphSvg glyph={LENS_PREVIEW_GLYPHS.mapPin} size={16} />} glyphTint={BRAND} tone="theme" tint="card" />
       </Link>
       <FriendsDoor language={language} />
-      <button
-        type="button"
-        onClick={() => setShareSheetOpen(true)}
-        aria-label={translate(language, 'list.header.share')}
-        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <span
-          className="grid size-8 place-items-center rounded-chip"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
-        >
-          <Glyph name="linkSimple" size={16} />
-        </span>
-      </button>
-      <Link
-        to="conversationsNew"
-        aria-label={translate(language, 'list.header.new')}
-        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <span
-          className="grid size-8 place-items-center rounded-chip"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
-        >
-          <Glyph name="plus" size={16} />
-        </span>
+      <MeeshyGlassButton
+        label={translate(language, 'list.header.share')}
+        glyph={<Glyph name="linkSimple" size={16} />}
+        onPress={() => setShareSheetOpen(true)}
+        size={DOOR_DISC}
+        glyphTint={BRAND}
+        tone="theme"
+        tint="card"
+        haptic="light"
+        className="mx-0.5 shrink-0"
+        data={{ 'data-list-share': '' }}
+      />
+      <Link to="conversationsNew" aria-label={translate(language, 'list.header.new')} className={DOOR_PRESS_CLASS} style={DOOR_STYLE}>
+        <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<Glyph name="plus" size={16} />} glyphTint={BRAND} tone="theme" tint="card" />
       </Link>
-      {/*
-        L'ENTRÉE DU TABLEAU DE BORD « PROGRESSION » (#5547, déplacée ici
-        depuis `routes/conversations.tsx` — #6103). Sur iOS elle vit dans le
-        profil et les réglages (#5698) ; la v3.1 n'a pas encore de `/me`
-        (inventaire de parité, V4.0.0) — l'en-tête de la liste est donc sa
-        porte jusque-là.
-      */}
-      <Link
-        to="progression"
-        aria-label={translate(language, 'list.header.progression')}
-        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <span
-          className="grid size-8 place-items-center rounded-chip"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
-        >
-          <Glyph name="trophy" size={16} />
-        </span>
-      </Link>
-
-      {/* Le retour d'un geste INVISIBLE (copie de lien) — annoncé au lecteur
-          d'écran, motif `QuickActions`. */}
-      <p role="status" aria-live="polite" className="sr-only">
-        {feedback ?? ''}
-      </p>
 
       {shareSheetOpen ? (
         <ShareLinkSheet
@@ -150,7 +120,7 @@ export function ListHeader({
           deps={apiDeps}
           origin={publicWebOrigin(window.location.origin)}
           onClose={() => setShareSheetOpen(false)}
-          onFeedback={setFeedback}
+          onFeedback={announceShareLink}
         />
       ) : null}
     </header>

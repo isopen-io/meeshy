@@ -192,10 +192,17 @@ describe('chez un Sang', () => {
         return puts === 1 ? { ok: false, status: 503, error: 'occupé', code: 'ACTIVITY_BUSY' } : { ok: true, data: { userId: AWA, shared: false, lockedByLevel: false } };
       },
     });
-    const host = await mount(<ProfileStepsRow language="fr" person={AWA_PERSON} deps={deps} client={new QueryClient()} retryMs={10} />);
+    /* `retryMs` était à 10 ms, et l'attente du message était un `expect` NU :
+       une COURSE entre le rendu du refus et le rejeu, perdue 3 fois sur 12 sur
+       cette machine (#21667). Le délai est porté à un ordre de grandeur
+       au-dessus d'un tour de rendu, et le message s'ATTEND comme un événement
+       — le rejeu ne peut plus l'effacer avant qu'on l'ait vu, et le voir ne
+       dépend plus de la vitesse de l'hôte. */
+    const host = await mount(<ProfileStepsRow language="fr" person={AWA_PERSON} deps={deps} client={new QueryClient()} retryMs={200} />);
     await until(() => host.querySelector('[data-steps-share]:not([disabled])') !== null);
     await click(host, '[data-steps-share]');
     expect(host.querySelector('[data-steps-share]')?.getAttribute('aria-checked')).toBe('false');
+    await until(() => host.querySelector('[data-steps-problem]')?.textContent === 'Réessayez dans un instant.');
     expect(host.querySelector('[data-steps-problem]')?.textContent).toBe('Réessayez dans un instant.');
     await until(() => calls.filter((call) => call.method === 'PUT').length === 2);
     await until(() => host.querySelector('[data-steps-problem]')?.textContent === '');

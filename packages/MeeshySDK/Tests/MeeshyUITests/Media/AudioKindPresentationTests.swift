@@ -53,6 +53,6 @@ struct AudioKindPresentationTests {
         let en = Locale(identifier: "en_US")
         #expect(AudioWaveformChipLaw.durationLabel(total: 6728, locale: en) == "1:52:08")
         #expect(AudioWaveformChipLaw.durationLabel(total: 42, locale: en) == "0:42")
-        #expect(AudioWaveformChipLaw.countdownLabel(total: 7200, elapsed: 0, fraction: 0.5, locale: en) == "2:00:00 50%")
+        #expect(AudioWaveformChipLaw.countdownLabel(total: 7200, elapsed: 0, locale: en) == "2:00:00")
     }
 }

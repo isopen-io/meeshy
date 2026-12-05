@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, type ComponentType } from 'react';
 
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { ProfileRelation } from '@/lib/profile/relation';
@@ -6,36 +6,62 @@ import { sendContentOffered, type RelationActionId, type RelationActionItem } fr
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
+import { preloadable } from '@/lib/view/preloadable';
+
+const row = <P extends object>(load: () => Promise<ComponentType<P>>) => preloadable<P>(() => load().then((component) => ({ default: component })));
 
 /* Chaque rangée garde son propre chunk, chargé à la demande (#13940, #13936, #16641, #17055, #18345, #14147, #18737, #18738, #18753, #18740, #18742, #18752). */
-const ProfileCircleRow = lazy(() => import('@/routes/user-profile-circle').then((m) => ({ default: m.ProfileCircleRow })));
-const ProfileBringRow = lazy(() => import('@/routes/user-profile-bring').then((m) => ({ default: m.ProfileBringRow })));
-const ProfileTalkieRow = lazy(() => import('@/routes/user-profile-talkie').then((m) => ({ default: m.ProfileTalkieRow })));
-const ProfileTogetherRow = lazy(() => import('@/routes/user-profile-together').then((m) => ({ default: m.ProfileTogetherRow })));
-const ProfileSendContentRow = lazy(() => import('@/routes/user-profile-send-content').then((m) => ({ default: m.ProfileSendContentRow })));
-const ProfileShareLocationRow = lazy(() => import('@/routes/user-profile-share-location').then((m) => ({ default: m.ProfileShareLocationRow })));
-const ProfileBatteryRow = lazy(() => import('@/components/battery-panel').then((m) => ({ default: m.ProfileBatteryRow })));
-const ProfilePhoneReachabilityRow = lazy(() => import('@/components/phone-reachability-panel').then((m) => ({ default: m.ProfilePhoneReachabilityRow })));
+const ProfileCircleRow = row(() => import('@/routes/user-profile-circle').then((m) => m.ProfileCircleRow));
+const ProfileBringRow = row(() => import('@/routes/user-profile-bring').then((m) => m.ProfileBringRow));
+const ProfileTalkieRow = row(() => import('@/routes/user-profile-talkie').then((m) => m.ProfileTalkieRow));
+const ProfileTogetherRow = row(() => import('@/routes/user-profile-together').then((m) => m.ProfileTogetherRow));
+const ProfileSendContentRow = row(() => import('@/routes/user-profile-send-content').then((m) => m.ProfileSendContentRow));
+const ProfileShareLocationRow = row(() => import('@/routes/user-profile-share-location').then((m) => m.ProfileShareLocationRow));
+const ProfileBatteryRow = row(() => import('@/components/battery-panel').then((m) => m.ProfileBatteryRow));
+const ProfilePhoneReachabilityRow = row(() => import('@/components/phone-reachability-panel').then((m) => m.ProfilePhoneReachabilityRow));
 /* La chute détectée (#18748) se garde elle-même : rien hors Sang, sauf un épisode que le serveur m'a servi. */
-const ProfileFallRow = lazy(() => import('@/components/fall-panel').then((m) => ({ default: m.ProfileFallRow })));
+const ProfileFallRow = row(() => import('@/components/fall-panel').then((m) => m.ProfileFallRow));
 /* L'inactivité (#18738) se garde elle-même : rien sous Sang, sauf une alerte que le serveur m'a servie. */
-const ProfileInactivityRow = lazy(() => import('@/components/inactivity-panel').then((m) => ({ default: m.ProfileInactivityRow })));
+const ProfileInactivityRow = row(() => import('@/components/inactivity-panel').then((m) => m.ProfileInactivityRow));
 /* « En appel » (#18753) se garde lui-même : rien hors Sang et équipe, sauf un état que le serveur m'a servi. */
-const ProfilePhoneCallRow = lazy(() => import('@/components/phone-call-panel').then((m) => ({ default: m.ProfilePhoneCallRow })));
+const ProfilePhoneCallRow = row(() => import('@/components/phone-call-panel').then((m) => m.ProfilePhoneCallRow));
 /* L'heure locale (#18739) se garde elle-même : rien sans fuseau servi, rien quand l'heure est la même. */
-const ProfileLocalTimeRow = lazy(() => import('@/components/local-time-panel').then((m) => ({ default: m.ProfileLocalTimeRow })));
+const ProfileLocalTimeRow = row(() => import('@/components/local-time-panel').then((m) => m.ProfileLocalTimeRow));
 /* Le sommeil (#18740) se garde lui-même : rien sous Proche hors équipe, sauf un état que le serveur m'a servi. */
-const ProfileSleepRow = lazy(() => import('@/components/sleep-panel').then((m) => ({ default: m.ProfileSleepRow })));
+const ProfileSleepRow = row(() => import('@/components/sleep-panel').then((m) => m.ProfileSleepRow));
 /* Le mode de déplacement (#18742) se garde lui-même : rien hors Sang hors équipe, sauf un état que le serveur m'a servi. */
-const ProfileMotionRow = lazy(() => import('@/components/motion-panel').then((m) => ({ default: m.ProfileMotionRow })));
+const ProfileMotionRow = row(() => import('@/components/motion-panel').then((m) => m.ProfileMotionRow));
 /* La distance (#18752) n'existe que servie : rien sans un état que le serveur m'a servi, aucun réglage. */
-const ProfileDistanceRow = lazy(() => import('@/components/blood-distance-panel').then((m) => ({ default: m.ProfileDistanceRow })));
+const ProfileDistanceRow = row(() => import('@/components/blood-distance-panel').then((m) => m.ProfileDistanceRow));
 /* « Je ne me sens pas bien » (#18749) se garde lui-même : l'interrupteur au seul Sang, l'état seulement servi. */
-const ProfileUnwellRow = lazy(() => import('@/components/unwell-panel').then((m) => ({ default: m.ProfileUnwellRow })));
+const ProfileUnwellRow = row(() => import('@/components/unwell-panel').then((m) => m.ProfileUnwellRow));
 /* « Dispo pour un appel » (#18743) se garde lui-même : l'interrupteur dès Ami, l'état seulement servi. */
-const ProfileCallAvailabilityRow = lazy(() => import('@/components/call-availability-panel').then((m) => ({ default: m.ProfileCallAvailabilityRow })));
+const ProfileCallAvailabilityRow = row(() => import('@/components/call-availability-panel').then((m) => m.ProfileCallAvailabilityRow));
 /* Les pas du jour (#18750) se gardent eux-mêmes : l'interrupteur au seul Sang, l'état seulement servi. */
-const ProfileStepsRow = lazy(() => import('@/components/steps-panel').then((m) => ({ default: m.ProfileStepsRow })));
+const ProfileStepsRow = row(() => import('@/components/steps-panel').then((m) => m.ProfileStepsRow));
+
+const ROWS = [
+  ProfileCircleRow,
+  ProfileBringRow,
+  ProfileTalkieRow,
+  ProfileTogetherRow,
+  ProfileSendContentRow,
+  ProfileShareLocationRow,
+  ProfileBatteryRow,
+  ProfilePhoneReachabilityRow,
+  ProfileFallRow,
+  ProfileInactivityRow,
+  ProfilePhoneCallRow,
+  ProfileLocalTimeRow,
+  ProfileSleepRow,
+  ProfileMotionRow,
+  ProfileDistanceRow,
+  ProfileUnwellRow,
+  ProfileCallAvailabilityRow,
+  ProfileStepsRow,
+];
+
+export const preloadRelationRows = (): Promise<unknown> => Promise.all(ROWS.map((row) => row.preload()));
 
 export type RelationRowPerson = PersonSummary;
 
@@ -70,7 +96,7 @@ export function ProfileRelationRows({
   const notice = (message: string, failed: boolean) => announce(message, failed ? 'error' : 'neutral');
   return (
     <Suspense fallback={null}>
-      <ProfileCircleRow
+      <ProfileCircleRow.Component
         language={language}
         person={summary}
         raisable={friend}
@@ -84,26 +110,26 @@ export function ProfileRelationRows({
           )
         }
       />
-      {offered('talkie') ? <ProfileTalkieRow language={language} person={summary} onNotice={notice} /> : null}
-      {offered('together') ? <ProfileTogetherRow language={language} person={summary} onNotice={notice} /> : null}
+      {offered('talkie') ? <ProfileTalkieRow.Component language={language} person={summary} onNotice={notice} /> : null}
+      {offered('together') ? <ProfileTogetherRow.Component language={language} person={summary} onNotice={notice} /> : null}
       {sendContentOffered(items) ? (
-        <ProfileSendContentRow language={language} person={{ id: person.id, name: person.displayName ?? person.username }} viewerId={viewerId} onNotice={notice} />
+        <ProfileSendContentRow.Component language={language} person={{ id: person.id, name: person.displayName ?? person.username }} viewerId={viewerId} onNotice={notice} />
       ) : null}
-      <ProfileFallRow language={language} person={named} />
-      <ProfileUnwellRow language={language} person={named} />
-      <ProfileInactivityRow language={language} person={named} />
-      <ProfileCallAvailabilityRow language={language} person={named} />
-      <ProfilePhoneCallRow language={language} person={named} />
-      <ProfileLocalTimeRow language={language} person={named} />
-      <ProfileSleepRow language={language} person={named} />
-      <ProfileMotionRow language={language} person={named} />
-      <ProfileStepsRow language={language} person={named} />
-      <ProfileDistanceRow language={language} person={named} />
-      {offered('unreachable') ? <ProfilePhoneReachabilityRow language={language} viewerId={viewerId} person={named} /> : null}
-      {offered('battery') ? <ProfileBatteryRow language={language} viewerId={viewerId} person={named} /> : null}
-      <ProfileShareLocationRow language={language} person={summary} offered={offered('location')} onNotice={(message) => announce(message, 'error')} />
+      <ProfileFallRow.Component language={language} person={named} />
+      <ProfileUnwellRow.Component language={language} person={named} />
+      <ProfileInactivityRow.Component language={language} person={named} />
+      <ProfileCallAvailabilityRow.Component language={language} person={named} />
+      <ProfilePhoneCallRow.Component language={language} person={named} />
+      <ProfileLocalTimeRow.Component language={language} person={named} />
+      <ProfileSleepRow.Component language={language} person={named} />
+      <ProfileMotionRow.Component language={language} person={named} />
+      <ProfileStepsRow.Component language={language} person={named} />
+      <ProfileDistanceRow.Component language={language} person={named} />
+      {offered('unreachable') ? <ProfilePhoneReachabilityRow.Component language={language} viewerId={viewerId} person={named} /> : null}
+      {offered('battery') ? <ProfileBatteryRow.Component language={language} viewerId={viewerId} person={named} /> : null}
+      <ProfileShareLocationRow.Component language={language} person={summary} offered={offered('location')} onNotice={(message) => announce(message, 'error')} />
       {items !== null && !offered('bring') ? null : (
-        <ProfileBringRow language={language} person={summary} friend={offered('bring')} onNotice={(message) => announce(message, 'error')} />
+        <ProfileBringRow.Component language={language} person={summary} friend={offered('bring')} onNotice={(message) => announce(message, 'error')} />
       )}
     </Suspense>
   );

@@ -107,7 +107,8 @@ const ANNOUNCE = {
  */
 export function useProfileController(username: string, language: InterfaceLanguage) {
   const { text: announcement, tone: announcementTone, announce } = useLiveAnnouncer();
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<ProfileActionKind | null>(null);
+  const busy = pending !== null;
   const [reporting, setReporting] = useState(false);
 
   const viewerId = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user.id : null));
@@ -251,22 +252,22 @@ export function useProfileController(username: string, language: InterfaceLangua
         displayName: person.displayName,
         avatar: person.avatar,
       };
-      setBusy(true);
+      setPending(kind);
       const settle = (outcome: FriendActionOutcome) => {
-        setBusy(false);
+        setPending(null);
         report(kind, outcome);
       };
       if (kind === 'write') {
         if (!navigator.onLine) return settle('offline');
         void createDirectConversation(apiDeps, person.id).then((result) => {
           if (!result.ok) return settle('failed');
-          setBusy(false);
+          setPending(null);
           navigate(href('thread', { conversation: result.data.id }));
         });
         return;
       }
       if (kind === 'report') {
-        setBusy(false);
+        setPending(null);
         setReporting(true);
         return;
       }
@@ -295,9 +296,9 @@ export function useProfileController(username: string, language: InterfaceLangua
   const onPickReason = useCallback(
     (reason: ReportReason) => {
       if (person === undefined) return;
-      setBusy(true);
+      setPending('report');
       void reportUser({ userId: person.id, reason, deps: apiDeps }).then((outcome) => {
-        setBusy(false);
+        setPending(null);
         setReporting(false);
         if (outcome === 'offline') return announce(translate(language, 'discover.announce.offline'), 'error');
         if (outcome === 'throttled') return announce(translate(language, 'report.throttled'), 'error');
@@ -326,6 +327,7 @@ export function useProfileController(username: string, language: InterfaceLangua
     viewerId,
     signedIn,
     busy,
+    pending,
     onAction,
     reporting,
     closeReport,

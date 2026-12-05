@@ -37,6 +37,7 @@ extension APIMessageUpsert {
             thumbHash: apiAtt.thumbHash,
             duration: apiAtt.duration,
             uploadedBy: api.senderId,
+            createdAt: apiAtt.createdAt ?? api.createdAt,
             isEncrypted: apiAtt.isEncrypted == true,
             encryptionMode: apiAtt.encryptionMode,
             latitude: apiAtt.latitude,

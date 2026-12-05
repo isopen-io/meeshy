@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { InCommon } from '@/lib/api/in-common';
 
-import { friendLeadOf, inCommonDigestOf } from './in-common';
+import { friendLeadOf, inCommonDigestFrom, inCommonDigestOf } from './in-common';
 
 const none: InCommon = { communities: null, friends: null, media: null };
 
@@ -44,6 +44,16 @@ describe('inCommonDigestOf — ce que la Vitrine d’un autre montre de nous', (
     const digest = inCommonDigestOf({ conversations: 0, served: { ...none, media: { state: 'open', total: 2, items: [] } } });
     expect(digest?.isNothingInCommon).toBe(false);
     expect(digest?.mediaTotal).toBe(2);
+  });
+});
+
+describe('inCommonDigestFrom — une lecture en échec reste inconnue, jamais zéro', () => {
+  test('conversations en échec, rien d’autre en commun : aucun « rien en commun »', () => {
+    expect(inCommonDigestFrom({ shared: { data: undefined, isError: true }, inCommon: { data: none, isError: false } })).toBeNull();
+  });
+
+  test('la réponse « en commun » en échec ne ferme que ses parties', () => {
+    expect(inCommonDigestFrom({ shared: { data: [1, 2], isError: false }, inCommon: { data: undefined, isError: true } })?.figures).toEqual([{ kind: 'conversations', count: 2 }]);
   });
 });
 

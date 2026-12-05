@@ -1,19 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { useStore } from 'zustand/react';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import { lazy, Suspense, useState, type ComponentType } from 'react';
 
 import { adminIdentityQueryOptions } from '@/lib/api/admin';
 import { canEnterAdmin } from '@/lib/admin/sections';
-import { performPreferenceEdit, type PreferenceActionDeps } from '@/lib/api/app-preferences-actions';
-import { appPreferencesQueryOptions, type PreferencesPatch, type ThemeMode } from '@/lib/api/app-preferences';
+import { performPreferenceEdit } from '@/lib/api/app-preferences-actions';
+import type { ThemeMode } from '@/lib/api/app-preferences';
 import { accountSwitcher, accountVault, signOutOfThisDevice } from '@/lib/api/device-accounts';
 import { apiDeps } from '@/lib/api/deps';
-import { appQueryClient } from '@/lib/api/query-client';
-import { sessionStore } from '@/lib/api/session';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useDeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
-import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { loadLicencesCatalog } from '@/lib/i18n-licences-catalog';
+import { translate } from '@/lib/i18n-catalog';
 import {
   currentInterfaceLanguage,
   followBrowserInterfaceLanguage,
@@ -21,18 +20,17 @@ import {
   setInterfaceLanguage,
   type InterfaceLanguage,
 } from '@/lib/interface-language';
-import { useOnline } from '@/lib/net/online';
-import { useDevicePushRow } from '@/lib/push/use-device-push';
+import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
-import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
+import { requestSettingFocus, useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
 import { currentThemePreference, setThemePreference, type ThemePreference } from '@/lib/scheme';
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
-import { CircleNotifySection } from '@/routes/settings-circle-notify';
-import { PublisherPageSection } from '@/routes/settings-publisher-page';
+import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
+import { preferenceActionDeps, useSettingsPreferences } from '@/routes/settings-preferences';
 import { SettingsStrata } from '@/routes/settings-strata';
-import { VoiceSection } from '@/routes/settings-voice';
+import { VoiceEntrySection } from '@/routes/settings-voice';
 import {
   AboutSection,
   AccountSection,
@@ -44,18 +42,17 @@ import {
   LICENCES_PANEL,
   LogoutButton,
   MediaSection,
-  NotificationsSection,
+  NotificationsEntrySection,
   PACKS_PANEL,
   SECURITY_PANEL,
-  SECURITY_PANEL_PARAM,
-  PrivacySection,
   ProfileCard,
   SettingsHeaderBar,
   SettingsOfflineNotice,
   SettingsContent,
-  type BooleanPreference,
-  type PreferencesView,
+  SettingsPanelFallback,
 } from '@/routes/settings-sections';
+import { flushSync } from 'react-dom';
+import { crossfadeTheme } from '@/lib/view/theme-crossfade';
 
 /**
  * **LES RÉGLAGES** (#5563) — miroir `SettingsView.swift`. Remplace l'écran
@@ -79,110 +76,110 @@ import {
  */
 
 /**
- * LE VOLET SÉCURITÉ (#6720) — chargé à la demande, AVEC son catalogue : l'écran
- * des sessions ne pèse rien tant qu'on ne l'ouvre pas, ni sur la première
- * peinture, ni sur l'écran des réglages.
+ * LES VOLETS (#6720, #13013, #10149, #14628, #21807) — chacun chargé à la
+ * demande AVEC son catalogue : rien ne pèse sur l'accueil tant qu'on ne l'ouvre
+ * pas. La rangée qui mène à un volet le précharge au `pointerdown`
+ * (`settings-panel-modules.ts`) ; pendant l'arrivée du morceau, l'écran garde son
+ * en-tête et dessine des squelettes (`SettingsPanelFallback`).
  */
 const SettingsSecurity = lazy(() =>
-  import('@/routes/settings-security').then(async (module) => {
+  loadSecurityPanel().then(async (module) => {
     const language = currentInterfaceLanguage();
     await module.prepareSecurityScreen(language);
     return { default: () => <module.SettingsSecurityScreen language={language} /> };
   }),
 );
 
-/**
- * « MES APPAREILS CHIFFRÉS » (#13013) — poussé depuis la Sécurité, chargé à la
- * demande avec le catalogue des sessions.
- */
 const SettingsE2eeDevices = lazy(() =>
-  import('@/routes/settings-e2ee-devices').then(async (module) => {
+  loadE2eeDevicesPanel().then(async (module) => {
     const language = currentInterfaceLanguage();
     await module.prepareE2eeDevicesScreen(language);
     return { default: () => <module.SettingsE2eeDevicesScreen language={language} /> };
   }),
 );
 
-/**
- * LE VOLET DES PACKS (#10149) — la Boutique des stickers et celle des cadres
- * du jeu, chargées à la demande AVEC leurs libellés.
- */
 const SettingsPacks = lazy(() =>
-  import('@/routes/settings-packs').then(async (module) => {
+  loadPacksPanel().then(async (module) => {
     const language = currentInterfaceLanguage();
     await module.prepareSettingsPacks(language);
     return { default: () => <module.SettingsPacksScreen language={language} /> };
   }),
 );
 
-/**
- * LES LICENCES (#14628) — la licence de Meeshy, l'offre de source au commit du
- * bundle et le texte de l'AGPL-3.0, chargés à la demande AVEC leurs libellés :
- * le texte de la licence ne pèse rien tant qu'on n'ouvre pas le volet.
- */
 const SettingsLicences = lazy(() =>
-  import('@/routes/settings-licences').then(async (module) => {
+  loadLicencesPanel().then(async (module) => {
     const language = currentInterfaceLanguage();
     await module.prepareSettingsLicences(language);
     return { default: () => <module.SettingsLicencesScreen language={language} /> };
   }),
 );
 
+const SettingsNotificationsVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsNotificationsVolet language={language} /> };
+  }),
+);
+
+const SettingsPrivacyVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsPrivacyVolet language={language} /> };
+  }),
+);
+
+const SettingsVoiceVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsVoiceVolet language={language} /> };
+  }),
+);
+
+const SettingsMediaVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsMediaVolet language={language} /> };
+  }),
+);
+
+const PANELS: Readonly<Record<string, ComponentType>> = {
+  [SECURITY_PANEL]: SettingsSecurity,
+  [E2EE_DEVICES_PANEL]: SettingsE2eeDevices,
+  [PACKS_PANEL]: SettingsPacks,
+  [LICENCES_PANEL]: SettingsLicences,
+  [NOTIFICATIONS_PANEL]: SettingsNotificationsVolet,
+  [PRIVACY_PANEL]: SettingsPrivacyVolet,
+  [VOICE_PANEL]: SettingsVoiceVolet,
+  [MEDIA_PANEL]: SettingsMediaVolet,
+};
+
 const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto', light: 'light', dark: 'dark' };
-
-const actionDeps = (): PreferenceActionDeps => ({
-  ...apiDeps,
-  queryClient: appQueryClient,
-  isOnline: () => navigator.onLine,
-});
-
-const togglePatch = (key: BooleanPreference, value: boolean): PreferencesPatch => ({ [key]: value });
-
-const notices = {
-  offline: 'settings.offline.body',
-  refused: 'settings.save.error',
-} as const satisfies Readonly<Record<string, InterfaceCatalogKey>>;
 
 /**
  * Le volet demandé, lu sur l'adresse à chaque rendu — le routeur rend l'écran
  * à nouveau à chaque changement de requête (`router.tsx`, `<Screen key>` hors
  * mémo). Lu ici plutôt que par `useSearch` : l'import du routeur ajoutait son
  * chunk à la liste que l'entrée précharge pour cet écran (première peinture,
- * mesurée le 2026-10-08).
+ * mesurée le 2026-10-08). Un réglage désigné (`?reglage=`) qui vit dans un
+ * volet ouvre ce volet (`lib/settings/panels.ts`).
  */
-const panelOf = (): string | null => (typeof location === 'object' ? new URLSearchParams(location.search).get(SECURITY_PANEL_PARAM) : null);
+const panelOf = (): string | null => (typeof location === 'object' ? settingsPanelIn(location.search) : null);
+
+const prepareSettingsAnnex = (language: InterfaceLanguage) => Promise.all([loadDeviceTranslationCatalog(language), loadLicencesCatalog(language)]);
 
 export default function SettingsScreen() {
   const panel = panelOf();
-  if (panel === SECURITY_PANEL) {
-    return (
-      <Suspense fallback={null}>
-        <SettingsSecurity />
-      </Suspense>
-    );
-  }
-  if (panel === E2EE_DEVICES_PANEL) {
-    return (
-      <Suspense fallback={null}>
-        <SettingsE2eeDevices />
-      </Suspense>
-    );
-  }
-  if (panel === PACKS_PANEL) {
-    return (
-      <Suspense fallback={null}>
-        <SettingsPacks />
-      </Suspense>
-    );
-  }
-  if (panel === LICENCES_PANEL) {
-    return (
-      <Suspense fallback={null}>
-        <SettingsLicences />
-      </Suspense>
-    );
-  }
-  return <SettingsHome />;
+  const Panel = panel === null ? undefined : PANELS[panel];
+  if (Panel === undefined) return <SettingsHome />;
+  return (
+    <Suspense fallback={<SettingsPanelFallback language={currentInterfaceLanguage()} panel={panel} />}>
+      <Panel />
+    </Suspense>
+  );
 }
 
 function SettingsHome() {
@@ -200,15 +197,10 @@ function SettingsHome() {
    */
   const droits = useQuery(adminIdentityQueryOptions(apiDeps));
   const peutAdministrer = canEnterAdmin(droits.data?.permissions ?? null);
-  const online = useOnline();
-  const devicePush = useDevicePushRow();
-  const sessionUser = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user : null));
-  const enabled = apiDeps.source === 'fixtures' || sessionUser !== null;
-  const query = useQuery({ ...appPreferencesQueryOptions(apiDeps), enabled }, appQueryClient);
+  const { online, sessionUser, enabled, notice, setNotice } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
-  const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [switchingAccount, setSwitchingAccount] = useState(false);
@@ -217,41 +209,25 @@ function SettingsHome() {
   const [annexRequested] = useState(() => annexUnfoldedFor(false, typeof location === 'object' ? settingRequestedIn(location.search) : null));
   useSettingFocusFromAddress();
 
-  useEffect(() => {
-    if (notice === null) return undefined;
-    const handle = setTimeout(() => setNotice(null), 4000);
-    return () => clearTimeout(handle);
-  }, [notice]);
-
-  const view: PreferencesView =
-    query.data !== undefined ? { kind: 'ready', preferences: query.data } : query.status === 'error' ? { kind: 'error' } : { kind: 'loading' };
-
   const chooseTheme = (preference: ThemePreference) => {
-    setThemePreference(preference);
-    setTheme(preference);
-    if (!enabled) return;
-    void performPreferenceEdit({ patch: { theme: THEME_MODE[preference] }, deps: actionDeps() }).then((outcome) => {
-      if (outcome.status === 'refused') setNotice(translate(language, 'settings.theme.sync_error'));
+    crossfadeTheme(() => {
+      setThemePreference(preference);
+      flushSync(() => setTheme(preference));
     });
-  };
-
-  const toggle = (key: BooleanPreference, value: boolean) => {
-    void performPreferenceEdit({ patch: togglePatch(key, value), deps: actionDeps() }).then((outcome) => {
-      if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
+    if (!enabled) return;
+    void performPreferenceEdit({ patch: { theme: THEME_MODE[preference] }, deps: preferenceActionDeps() }).then((outcome) => {
+      if (outcome.status === 'refused') setNotice(translate(language, 'settings.theme.sync_error'));
     });
   };
 
   const chooseInterfaceLanguage = (choice: InterfaceLanguage | null) => {
     setInterfaceChoice(choice);
+    requestSettingFocus('interfaceLanguage');
     const change = choice === null ? followBrowserInterfaceLanguage() : setInterfaceLanguage(choice);
     change.catch(() => {
       setInterfaceChoice(interfaceLanguageChoice());
       setNotice(translate(language, 'settings.save.error'));
     });
-  };
-
-  const reportOutcome = (outcome: { readonly status: keyof typeof notices | 'saved' }) => {
-    if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
   };
 
   const logOut = async () => {
@@ -262,11 +238,11 @@ function SettingsHome() {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <SettingsHeaderBar language={language} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
-          {online ? null : <SettingsOfflineNotice language={language} />}
+          <SettingsOfflineNotice language={language} online={online} />
           <ProfileCard
             language={language}
             user={sessionUser === null ? null : { username: sessionUser.username, displayName: sessionUser.displayName ?? null, avatar: sessionUser.avatar ?? null }}
@@ -274,28 +250,10 @@ function SettingsHome() {
           <SettingsStrata
             language={language}
             initiallyUnfolded={annexRequested}
-            prepareAnnex={loadDeviceTranslationCatalog}
+            prepareAnnex={prepareSettingsAnnex}
             blocks={{
-              account: (
-                <>
-                  <AccountSection language={language} />
-                  <PrivacySection language={language} view={view} disabled={!online} onToggle={toggle} onRetry={() => void query.refetch()} />
-                  <PublisherPageSection language={language} enabled={enabled} online={online} onOutcome={reportOutcome} />
-                </>
-              ),
-              notifications: (
-                <>
-                  <NotificationsSection
-                    language={language}
-                    device={devicePush}
-                    view={view}
-                    disabled={!online}
-                    onToggle={toggle}
-                    onRetry={() => void query.refetch()}
-                  />
-                  <CircleNotifySection language={language} enabled={enabled} online={online} onOutcome={reportOutcome} />
-                </>
-              ),
+              account: <AccountSection language={language} />,
+              notifications: <NotificationsEntrySection language={language} />,
               appearance: (
                 <AppearanceSection
                   language={language}
@@ -306,7 +264,7 @@ function SettingsHome() {
                   primaryLanguage={sessionUser?.systemLanguage ?? null}
                 />
               ),
-              voice: <VoiceSection language={language} enabled={sessionUser !== null && apiDeps.source !== 'fixtures'} online={online} onNotice={setNotice} />,
+              voice: sessionUser !== null && apiDeps.source !== 'fixtures' ? <VoiceEntrySection language={language} /> : null,
               media: <MediaSection language={language} />,
               interfaceFeatures: <InterfaceFeaturesSection language={language} deviceTranslation={deviceTranslation} showAdmin={peutAdministrer} />,
               dataStorage: <DataSection language={language} />,
@@ -352,15 +310,7 @@ function SettingsHome() {
           onCancel={() => setConfirming(false)}
         />
       ) : null}
-      <p
-        role="status"
-        aria-live="polite"
-        data-settings-notice
-        className="pointer-events-none fixed inset-x-4 bottom-6 mx-auto max-w-sm rounded-chip px-4 py-2.5 text-center text-caption font-semibold empty:hidden"
-        style={{ color: 'var(--color-ios-surface)', backgroundColor: 'var(--color-ios-ink)' }}
-      >
-        {notice ?? ''}
-      </p>
+      <LiveAnnouncement text={notice ?? ''} tone="error" marker="settings" />
     </div>
   );
 }

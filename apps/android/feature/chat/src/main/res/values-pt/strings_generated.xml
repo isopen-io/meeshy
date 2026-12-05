@@ -103,7 +103,6 @@
     <string name="chat_exit_blocked_source_unavailable">A mensagem original não está mais disponível.</string>
     <string name="chat_exit_blocked_title">Esta mensagem fica no Meeshy</string>
     <string name="chat_exit_blocked_understood">Entendi</string>
-    <string name="chat_explorer_close_translation">Fechar a tradução</string>
     <string name="chat_explorer_original_banner">Original • %1$s</string>
     <string name="chat_explorer_retranslate">Traduzir novamente</string>
     <string name="chat_explorer_retranslate_a11y">Traduzir novamente</string>
@@ -129,12 +128,8 @@
     <string name="chat_link_open">Abrir link</string>
     <string name="chat_media_pause">Pausar</string>
     <string name="chat_media_play">Reproduzir</string>
-    <string name="chat_media_playback_speed">Velocidade de reprodução</string>
-    <string name="chat_media_skip_back">Voltar 5 segundos</string>
-    <string name="chat_media_skip_forward">Avançar 5 segundos</string>
     <string name="chat_menu_e2ee_notice">Criptografada de ponta a ponta: a tradução e a transcrição pelo servidor não estão disponíveis nesta conversa.</string>
     <string name="chat_message_placeholder">Mensagem</string>
-    <string name="chat_offline">Offline</string>
     <string name="chat_pinned_message">Mensagem fixada</string>
     <string name="chat_pinned_sheet_title">Mensagens fixadas</string>
     <string name="chat_pinned_title">Mensagem fixada</string>
@@ -572,7 +567,6 @@
     <string name="member_management_title">MEMBROS</string>
     <string name="message_action_copyAddress">Copiar endereço</string>
     <string name="message_detail_edits_current">Atual</string>
-    <string name="message_detail_edits_history_title">Histórico</string>
     <string name="message_detail_edits_none_title">Nenhuma edição</string>
     <string name="message_detail_edits_previous_one">%1$d versão anterior</string>
     <string name="message_detail_edits_previous_other">%1$d versões anteriores</string>
@@ -768,7 +762,6 @@
     <string name="transcription_fiche_a11y_cloned_voice">voz clonada</string>
     <string name="transcription_fiche_a11y_confidence">%1$d%% de confiança</string>
     <string name="transcription_fiche_a11y_in_language">Transcrição em %1$s</string>
-    <string name="transcription_fiche_a11y_in_progress">Transcrevendo</string>
     <string name="transcription_fiche_cloned">Clone</string>
     <string name="transcription_fiche_empty">Nenhuma transcrição</string>
     <string name="transcription_fiche_speakers">%1$d falantes detectados</string>

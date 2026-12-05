@@ -342,6 +342,18 @@ describe('WorldGuestEntry — une vue, un clic (#10098)', () => {
   });
 });
 
+describe('WorldGuestEntry — l’appui se voit (#21704)', () => {
+  test('le bouton principal et le retour s’enfoncent à l’appui, le fondu d’attente lit les jetons du kit', async () => {
+    const { deps: d } = deps();
+    const host = await mount({ initialName: 'Awa', deps: d });
+    const enter = enterButton(host);
+    const back = host.querySelector<HTMLButtonElement>('[data-world-back]');
+    expect(enter?.classList.contains('btn-press-fade')).toBe(true);
+    expect(enter?.classList.contains('transition-opacity')).toBe(false);
+    expect(back?.classList.contains('btn-press')).toBe(true);
+  });
+});
+
 describe('WorldGuestEntry — entrer', () => {
   test('la jonction ouvre la session invité, avec les familles de pièces jointes du lien', async () => {
     const { deps: d, recorded } = deps();

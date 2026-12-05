@@ -212,3 +212,13 @@ describe('la feuille de style de la ligne', () => {
     expect(animated.every((property) => property === 'opacity' || property === 'transform' || property === 'none')).toBe(true);
   });
 });
+
+describe('MeeshyToggleRow — un hôte pose sa prise et sa description (#21704)', () => {
+  test('les attributs `data-*` de l’hôte et sa description arrivent sur la ligne', () => {
+    const container = mount(
+      <MeeshyToggleRow title="Nouveau groupe" accessory={{ type: 'toggle', isOn: true }} data={{ 'data-host-probe': '' }} describedBy="note" onAction={() => {}} />,
+    );
+    expect(row(container).hasAttribute('data-host-probe')).toBe(true);
+    expect(row(container).getAttribute('aria-describedby')).toBe('note');
+  });
+});

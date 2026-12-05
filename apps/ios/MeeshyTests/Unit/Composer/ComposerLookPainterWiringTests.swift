@@ -63,7 +63,9 @@ final class ComposerLookPainterWiringTests: XCTestCase {
         let export = try Self.code("Meeshy/Features/Composer/ComposerLookVideoExporter.swift")
         XCTAssertTrue(export.contains("ComposerLookPainter.paint("), "la vidéo peint par le peintre unique")
         let prises = try Self.code("Meeshy/Features/Composer/ComposerCaptureSession+Takes.swift")
-        XCTAssertTrue(prises.contains("ComposerLookPainter.renderPhoto("), "la photo peint par le peintre unique")
+        XCTAssertTrue(prises.contains("ComposerPhotoRender.painted("), "la photo peint par le peintre unique (OPUS-17 : HDR compris)")
+        let rendu = try Self.code("Meeshy/Features/Composer/ComposerPhotoHDR.swift")
+        XCTAssertTrue(rendu.contains("ComposerLookPainter.renderPhoto("), "le rendu HDR peint par le peintre unique")
         XCTAssertTrue(prises.contains("let date = lookDate"), "ce qui part en galerie grave la date de la session")
         let bande = try Self.code("Meeshy/Features/Composer/ComposerLookStrip.swift")
         XCTAssertTrue(bande.contains("date: session.lookDate"), "la bande grave la date de la session")
@@ -95,7 +97,7 @@ final class ComposerLookPainterWiringTests: XCTestCase {
         XCTAssertTrue(prises.contains("ComposerTakeAspect.aspect(canvas: proportions, video: url)"),
                       "la vidéo de la galerie aussi, tournées si elle a été tenue en paysage")
         let edition = try Self.code("Meeshy/Features/Composer/ComposerCaptureSession+Edit.swift")
-        XCTAssertTrue(edition.contains("renderPhoto(photo, look: regard, framing: cadrage, aspect: proportions"),
+        XCTAssertTrue(edition.contains("painted(photo, take: prise, look: regard, framing: cadrage, aspect: proportions"),
                       "la photo retouchée part aux proportions du viseur")
         XCTAssertTrue(edition.contains("aspect: proportions, person: auteur, date: date, uses: usages"),
                       "la vidéo retouchée part aux proportions du viseur")

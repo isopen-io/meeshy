@@ -9,13 +9,20 @@ final class ProfileActionsHierarchyTests: XCTestCase {
 
     func test_sections_followThePlanche_fromTalkToSafety() {
         XCTAssertEqual(ProfileActionsSection.order, [
-            .talk, .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone), .part(.nextCircle), .card, .safety,
+            .talk, .part(.compose), .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone), .part(.nextCircle),
+            .card, .safety,
         ])
     }
 
-    func test_card_readsSendShareCopyQR_thenNews_thenOurCircle() {
+    /// #21921 — écrire et joindre se fait sur place, juste sous les icônes pour appeler.
+    func test_compose_sitsRightUnderTheTalkGrid() {
+        let order = ProfileActionsSection.order
+        XCTAssertEqual(order.firstIndex(of: .part(.compose)), order.firstIndex(of: .talk).map { $0 + 1 })
+    }
+
+    func test_card_readsSendCopyQR_thenNews_thenOurCircle() {
         XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: true), [
-            .sendProfile, .shareOutside, .copyLink, .qr, .part(.newsNotify), .part(.circle),
+            .sendProfile, .copyLink, .qr, .part(.newsNotify), .part(.circle),
         ])
     }
 
@@ -30,7 +37,7 @@ final class ProfileActionsHierarchyTests: XCTestCase {
     }
 
     func test_card_withoutTheApp_keepsTheLinkRows() {
-        XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: false), [.sendProfile, .shareOutside, .copyLink, .qr])
+        XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: false), [.sendProfile, .copyLink, .qr])
         XCTAssertTrue(ProfileActionsCardRow.rows(hasLink: false, hasParts: false).isEmpty)
     }
 

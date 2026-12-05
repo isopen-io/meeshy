@@ -3,8 +3,8 @@ import Combine
 import MeeshySDK
 import MeeshyUI
 
-/// **L'aperçu d'un vocal CITÉ** (#8230) — un bouton de lecture et un motif
-/// d'onde figé, dans une capsule.
+/// **L'aperçu d'un vocal CITÉ** (#8230) — un bouton de lecture dans son anneau
+/// d'avancement (K09, #21526) et un motif d'onde figé, dans une capsule.
 ///
 /// Une citation d'image montrait l'image, une citation de vocal ne montrait
 /// qu'un glyphe dans la bulle et RIEN dans la rangée plate : l'audio cité n'y
@@ -67,18 +67,38 @@ struct QuotedAudioPreview: View, Equatable {
     private static let barMaxHeight: CGFloat = 18
     static let minimumTapHeight: CGFloat = 44
 
-    private var glyph: String {
-        guard showsPlayGlyph else { return "waveform" }
-        return state?.isPlaying == true ? "pause.circle.fill" : "play.circle.fill"
+    /// Le disque que l'anneau d'avancement entoure (#21526) : avec la recette,
+    /// un anneau de 26 pt qui tient dans la capsule de 30.
+    static let glyphDiscDiameter: Double = 20
+
+    /// Armée, la zone montre lecture / pause en glyphe PLEIN dans son anneau :
+    /// un glyphe cerclé doublerait le cercle de l'anneau. Sinon le glyphe dit le
+    /// genre, sans anneau.
+    @ViewBuilder
+    private var glyph: some View {
+        if showsPlayGlyph {
+            let ring = AudioProgressRingRecipe.resolve(discDiameter: Self.glyphDiscDiameter)
+            ZStack {
+                MeeshyProgressRing(
+                    progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
+                    tint: .solid(tint), showsPercent: false, tone: .theme
+                )
+                Image(systemName: state?.isPlaying == true ? "pause.fill" : "play.fill")
+                    .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .bold))
+                    .foregroundStyle(tint)
+            }
+        } else {
+            Image(systemName: "waveform")
+                .font(MeeshyFont.relative(MeeshyIconSize.lg, weight: .bold))
+                .foregroundStyle(tint)
+        }
     }
 
     private var progress: Double { state?.progress ?? 0 }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: glyph)
-                .font(MeeshyFont.relative(MeeshyIconSize.lg, weight: .bold))
-                .foregroundStyle(tint)
+            glyph
 
             HStack(alignment: .center, spacing: MeeshySpacing.xxs) {
                 ForEach(bars.indices, id: \.self) { index in
@@ -106,10 +126,10 @@ struct QuotedAudioPlaybackState: Equatable {
     /// fine redessinerait la citation à chaque tic du moteur pour rien.
     let progress: Double
 
-    static let progressStep: Double = 1.0 / 50.0
+    static let progressStep: Double = AudioProgressRingRecipe.progressStep
 
     static func quantized(_ progress: Double) -> Double {
-        (min(max(progress, 0), 1) / progressStep).rounded() * progressStep
+        AudioProgressRingRecipe.quantized(progress)
     }
 
     /// La projection du coordinateur PARTAGÉ sur le seul message cité. Tant

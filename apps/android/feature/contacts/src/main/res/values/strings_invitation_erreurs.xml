@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_invite_error_invalid_address">This email address isn\'t valid.</string>
+    <string name="contacts_invite_error_already_member">This person is already on Meeshy. Find them in Friends to add them.</string>
+    <string name="contacts_invite_error_opted_out">This address no longer wants to receive invitations.</string>
+    <string name="contacts_invite_error_rate_limited">Too many invitations sent. Try again in an hour.</string>
+    <string name="contacts_invite_error_service_unavailable">Email sending is unavailable right now. Try again later.</string>
+    <string name="contacts_invite_error_email_not_verified">Confirm your email address to invite someone.</string>
+    <string name="contacts_invite_error_offline">No connection. Try again once you\'re online.</string>
+    <string name="contacts_invite_email_incomplete">Incomplete email address</string>
+    <string name="contacts_invite_email_own">That\'s your address.</string>
+    <string name="contacts_invite_phone_incomplete">Incomplete number</string>
+    <string name="contacts_invite_email_send_disabled_a11y">Enter a valid email address to send</string>
+    <string name="contacts_invite_sms_send_disabled_a11y">Enter a valid number to send</string>
+</resources>

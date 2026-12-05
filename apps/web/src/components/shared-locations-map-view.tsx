@@ -17,7 +17,11 @@ import type { TalkiePressMode } from '@/lib/talkie/talkie-sender';
 import { talkieOfferedAt } from '@/routes/user-profile-talkie';
 
 import { Avatar } from './avatar';
+import { GlyphSvg, type GlyphShape } from './glyph';
+import { CALL_VIEW_GLYPHS } from './glyphs-call-view';
 import { MeeshyAvatarMorph } from './kit/meeshy-avatar-morph';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { MeeshyGlassGroup } from './kit/meeshy-glass-tone';
 import { MeeshyMapPin } from './kit/meeshy-map-pin';
 import { InactivityGlyph } from './inactivity-glyph';
 import { PhoneCallGlyph } from './phone-call-glyph';
@@ -348,16 +352,8 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
     if (event.key === '+' || event.key === '=') onZoom(1);
     if (event.key === '-') onZoom(-1);
   };
-  const zoomButton = (delta: 1 | -1, label: PlainKey, glyph: string) => (
-    <button
-      type="button"
-      aria-label={t(label)}
-      onClick={() => onZoom(delta)}
-      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-card text-title font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-ink)', border: '1px solid var(--color-border)' }}
-    >
-      <span aria-hidden="true">{glyph}</span>
-    </button>
+  const zoomButton = (delta: 1 | -1, label: PlainKey, glyph: GlyphShape) => (
+    <MeeshyGlassButton size={44} tone="plain" label={t(label)} onPress={() => onZoom(delta)} glyph={<GlyphSvg glyph={glyph} size={18} />} />
   );
   return (
     <section className="grid gap-4" data-shared-locations>
@@ -417,9 +413,11 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
           <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} />
         ))}
         {overlays}
-        <div className="absolute right-2 top-2 grid gap-2" onPointerDown={keepsItsTouch}>
-          {zoomButton(1, 'positions.zoomIn', '+')}
-          {zoomButton(-1, 'positions.zoomOut', '−')}
+        <div className="absolute end-2 top-2" onPointerDown={keepsItsTouch}>
+          <MeeshyGlassGroup className="grid gap-2">
+            {zoomButton(1, 'positions.zoomIn', CALL_VIEW_GLYPHS.plus)}
+            {zoomButton(-1, 'positions.zoomOut', CALL_VIEW_GLYPHS.minus)}
+          </MeeshyGlassGroup>
         </div>
         <small className="absolute bottom-0 right-0 px-2 py-1 text-caption" style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-ink-muted)' }}>
           {t('positions.attribution')}

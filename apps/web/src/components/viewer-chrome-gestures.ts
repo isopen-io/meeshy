@@ -79,6 +79,8 @@ export type ViewerSwipeOptions = {
   readonly onUp?: () => void;
   /** L'élément qui DESCEND avec le doigt pendant un glissé de fermeture. */
   readonly follow?: RefObject<HTMLElement | null>;
+  /** L'hôte anime sa sortie : sur un glissé qui ferme, la scène reste où le doigt l'a laissée. */
+  readonly holdsOnDismiss?: boolean;
   readonly horizontal?: ViewerHorizontalDrag;
   /** `false` quand une feuille est ouverte par-dessus, ou qu'une image est zoomée. */
   readonly enabled?: boolean;
@@ -121,7 +123,12 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
     if (follow === null || follow === undefined) return;
     if (follow.style.transform !== '' && !prefersReducedMotion()) {
       follow.style.transition = SETTLE_TRANSITION;
-      follow.addEventListener('transitionend', () => follow.style.removeProperty('transition'), { once: true });
+      const done = (event: Event): void => {
+        if (event.target !== follow) return;
+        follow.removeEventListener('transitionend', done);
+        follow.style.removeProperty('transition');
+      };
+      follow.addEventListener('transitionend', done);
     }
     follow.style.transform = '';
   };
@@ -155,9 +162,9 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
     const current = track.current;
     track.current = null;
     if (current === null || !event.isPrimary) return;
-    settle();
-    const { onDismiss, onNext, onPrevious, onUp, rtl, horizontal } = optionsRef.current;
+    const { onDismiss, onNext, onPrevious, onUp, rtl, horizontal, holdsOnDismiss } = optionsRef.current;
     if (horizontal !== undefined && current.axis === 'horizontal') {
+      settle();
       const dx = event.clientX - current.startX;
       horizontal.onRelease({ dx, predictedDx: predictedEndOf([...current.samples, { t: event.timeStamp, x: dx }], dx) });
       return;
@@ -168,6 +175,7 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
       paging: onNext !== undefined || onPrevious !== undefined,
       ...(rtl === undefined ? {} : { rtl }),
     });
+    if (verdict !== 'dismiss' || holdsOnDismiss !== true) settle();
     if (verdict === 'dismiss') onDismiss();
     else if (verdict === 'next') onNext?.();
     else if (verdict === 'previous') onPrevious?.();

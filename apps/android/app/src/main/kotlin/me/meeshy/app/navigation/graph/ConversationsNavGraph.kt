@@ -42,11 +42,13 @@ import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 import me.meeshy.app.navigation.sheetComposable
 import me.meeshy.app.feed.MoodLookup
 import me.meeshy.app.feed.StatusesViewModel
+import me.meeshy.app.navigation.rememberPlayerBannerRecall
 import me.meeshy.app.navigation.rememberStatusBubbleController
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.search.PostSearchDestination
 import me.meeshy.sdk.model.settings.SettingsInvite
 import me.meeshy.app.stories.StoriesViewModel
+import me.meeshy.ui.component.motion.rememberPeerMotionCallGate
 
 /** Liste, recherche, tableau de bord, liens de partage, fil de discussion et messages favoris. */
 internal fun NavGraphBuilder.conversationsNavGraph(
@@ -83,9 +85,12 @@ internal fun NavGraphBuilder.conversationsNavGraph(
         }
         // La bulle d'humeur du badge d'avatar : les humeurs se lisent au toucher (`state.value`), jamais ici,
         // pour qu'une humeur qui change ne recompose pas les lignes ; la bulle se dessine à la racine.
+        val recallPlayerBanner = rememberPlayerBannerRecall()
         val moodBubble = rememberStatusBubbleController()
         val moodsNow = { MoodLookup.from(statusesViewModel.state.value) }
         val openProfile = rememberProfileOpenerOverSheet(navController)
+        // « Peut-être au volant » (#18754) devant l'appel lancé depuis la liste (#21148), comme depuis la conversation.
+        val drivingGate = rememberPeerMotionCallGate()
         val friends = conversationListFriendsEntry(navController, entry, openProfile)
         ConversationListScreen(
             friends = friends,
@@ -102,6 +107,7 @@ internal fun NavGraphBuilder.conversationsNavGraph(
             onRefresh = {
                 storiesViewModel.refresh()
                 statusesViewModel.refresh()
+                recallPlayerBanner()
             },
             rowNavigation = ConversationRowNavigation(
                 onManageMembers = { conversationId, accent -> membersTarget = conversationId to accent },
@@ -110,7 +116,9 @@ internal fun NavGraphBuilder.conversationsNavGraph(
                 // #14897 : « Détails » ouvre la conversation (sa feuille d'infos est à un geste de l'en-tête) ;
                 // « Appeler » compose l'appel audio du pair sans passer par le chat.
                 onViewInfo = { id -> openConversation(id, null) },
-                onCall = { id, peerName -> navController.pushFrom(entry, Routes.call(id, peerName, false)) },
+                onCall = { id, peerName, peerUserId ->
+                    drivingGate(peerUserId, peerName) { navController.pushFrom(entry, Routes.call(id, peerName, false)) }
+                },
                 onViewConversationInfo = { conversation, readerId -> infoTarget = conversation to readerId },
                 onViewStory = { userId -> navController.pushFrom(entry, Routes.story(userId)) },
                 onMoodBadgeTap = { userId ->

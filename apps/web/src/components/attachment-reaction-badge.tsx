@@ -11,11 +11,14 @@ import { attachmentReactionBadge } from '@/lib/view/attachment-reactions';
  * conversation avec un contour de 2 px quand le lecteur y a réagi. Le total
  * n'est écrit qu'au-delà d'une réaction.
  *
+ * `placement="inline"` : la pastille prend sa place dans le flux de son hôte
+ * (le plateau de la visionneuse, `viewer-reaction-badge.tsx`).
+ *
  * L'HÔTE doit être `relative` et ne monter la pastille que sur une pièce NON
  * masquée : une pièce protégée n'annonce rien, pas même un compte (leçon 275,
  * `FocalAttachmentBlock.swift` § `reactionsBadge`).
  */
-export function AttachmentReactionBadge({ attachment }: { readonly attachment: Attachment }) {
+export function AttachmentReactionBadge({ attachment, placement = 'tile' }: { readonly attachment: Attachment; readonly placement?: 'tile' | 'inline' }) {
   const badge = attachmentReactionBadge(attachment);
   if (badge === null) return null;
 
@@ -29,7 +32,7 @@ export function AttachmentReactionBadge({ attachment }: { readonly attachment: A
       data-mine={badge.mine ? 'true' : 'false'}
       role="img"
       aria-label={`${label} : ${badge.total}`}
-      className="pointer-events-none absolute bottom-[5px] start-[5px] z-[1] flex items-center gap-px rounded-full px-[5px] py-[2px] leading-none"
+      className={`pointer-events-none flex items-center gap-px rounded-full px-[5px] py-[2px] leading-none ${placement === 'tile' ? 'absolute bottom-[5px] start-[5px] z-[1]' : 'relative'}`}
       style={
         badge.mine
           ? {

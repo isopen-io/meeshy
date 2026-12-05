@@ -76,6 +76,8 @@ const it = {
   'conversationManage.obsolete.requestSender': 'Solo il destinatario della richiesta può eliminare questa conversazione.',
   'conversationManage.header.created_on': 'Creata il {date}',
   'conversationManage.header.muted': 'Notifiche disattivate',
+  'conversationManage.pinned.title': 'Messaggi fissati',
+  'conversationManage.pinned.see_all': 'Vedi i {count} messaggi fissati',
 } satisfies ConversationManageCatalog;
 
 export default it;

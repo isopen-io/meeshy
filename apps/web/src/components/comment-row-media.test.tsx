@@ -122,4 +122,30 @@ describe('CommentRow — les médias joints (#9167)', () => {
     const el = await mount(comment({ media: [{ id: 'pm-gif', mimeType: 'image/gif', fileUrl: 'https://cdn.meeshy.me/c/chat.gif' }] }));
     expect(el.querySelector('[data-comment-media] img')?.getAttribute('src')).toBe('https://cdn.meeshy.me/c/chat.gif');
   });
+
+  test('en plein écran, la pièce garde son auteur, ses cotes, son poids et le texte servi du commentaire (#21530)', async () => {
+    const el = await mount(
+      comment({
+        content: 'Look at this',
+        originalLanguage: 'en',
+        translations: { fr: { text: 'Regarde ça', translationModel: 'nllb', createdAt: '2026-10-02T11:58:01.000Z' } },
+        media: [{ ...PHOTO, width: 1200, height: 800, fileSize: 2_400_000 }],
+      } as Partial<PostComment>),
+    );
+    await act(async () => {
+      el.querySelector<HTMLElement>('[data-comment-media-open="pm-photo"]')!.click();
+    });
+    for (let attempt = 0; attempt < 50 && document.querySelector('[data-media-viewer]') === null; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+    const viewer = document.querySelector<HTMLElement>('[data-media-viewer]')!;
+    expect(viewer.querySelector('[data-viewer-top-bar]')!.textContent).toContain('Noa Berger');
+    const meta = viewer.querySelector('[data-viewer-meta]')!.textContent ?? '';
+    expect(meta).toContain('1200 × 800');
+    expect(meta).toMatch(/2[,.]\d? ?Mo|2[,.]3 ?Mo|Mo/);
+    expect(viewer.querySelector('[data-viewer-caption]')!.textContent).toContain('Regarde ça');
+    expect(viewer.querySelector('[data-viewer-caption]')!.textContent).not.toContain('Look at this');
+  });
 });

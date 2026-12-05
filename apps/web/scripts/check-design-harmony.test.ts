@@ -307,6 +307,15 @@ describe("le bouton d'envoi — un fond de marque UNIQUE, une encre qui se LIT d
     }
   });
 
+  test('le jeton se résout sur le bouton, là où --accent est posé, jamais sur :root où il n’existe pas', () => {
+    const css = readFileSync(fileURLToPath(new URL('../src/styles/app.css', import.meta.url)), 'utf8');
+    const rule = /([^{}/]+)\{[^}]*--send-accent-fill:/.exec(css.replace(/\/\*[\s\S]*?\*\//g, ''));
+    expect(rule?.[1]?.trim()).toBe('.send-accent-fill');
+    for (const source of [edit, composer, tray]) {
+      expect(source).toContain('send-accent-fill ');
+    }
+  });
+
   test('le glyphe des trois boutons porte l’encre de marque text-ios-on-brand, jamais text-white', () => {
     for (const source of [edit, composer, tray]) {
       expect(source).toContain('text-ios-on-brand');

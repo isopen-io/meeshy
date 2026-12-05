@@ -337,9 +337,11 @@ const openMenu = async (row) => {
  * cette borne, le témoin mourait sur une exception de Playwright au lieu de
  * dire ce qui manque — vérifié en débranchant `handleRowAction`.
  */
+const BEHIND_MORE = new Set(['Archiver', 'Désarchiver', 'Bloquer', 'Débloquer', 'Inviter']);
 const act = async (row, label) => {
   await openMenu(row);
   try {
+    if (BEHIND_MORE.has(label)) await page.click(menuItem('Plus d’options'), { timeout: 2000 });
     await page.click(menuItem(label), { timeout: 2000 });
   } catch {
     failures.push(`le menu de « ${row} » n'offre pas la ligne « ${label} » — l'action précédente n'a rien changé`);
@@ -454,13 +456,42 @@ check((await unreadBadge(SUBJECT)) === '2', `avant action, le badge de non-lus a
  * avant ce lot. Le témoin refuse explicitement la forme horaire : c'est
  * elle, et elle seule, que la régression rétablirait.
  */
-const timeLabel = await page.$eval(`${await mountedRow(SUBJECT)} [data-time]`, (el) => el.textContent ?? '');
+const timeLabel = await page.$eval(`${await mountedRow(SUBJECT)} [data-time]:not([data-time-full])`, (el) => el.textContent ?? '').catch(() => null);
+const fullTimeLabel = timeLabel === null ? await page.$eval(`${await mountedRow(SUBJECT)} [data-time-full]`, (el) => el.textContent ?? '') : null;
 check(
-  !/^\d{1,2}:\d{2}$/.test(timeLabel.trim()),
+  timeLabel !== null || /\d{4}.*\d{1,2}:\d{2}/u.test(fullTimeLabel ?? ''),
+  `magnifiée, la rangée dit la date et l'heure à droite, comme LentilleFocusCard.fullTimestamp (#21704) (« ${fullTimeLabel} »)`,
+);
+
+/**
+ * LE NOM D'UNE RANGÉE MAGNIFIÉE OUVRE LA CONVERSATION (#21704) — la pastille de
+ * catégorie a une cible de 44 px dans une ligne de 16 : son débord ne doit
+ * jamais passer AU-DESSUS du lien de la rangée. Mesuré par `elementFromPoint`
+ * 4 px sous le bord haut du nom, là où le débord le couvrait.
+ */
+const nameHits = await page.$$eval('[data-row]', (rows) =>
+  rows
+    .filter((row) => row.querySelector('[data-lens-category]') !== null)
+    .map((row) => {
+      const name = row.querySelector('[data-name]');
+      if (name === null) return { row: row.getAttribute('data-row'), primary: false };
+      const r = name.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 4, r.top + 4);
+      return { row: row.getAttribute('data-row'), primary: hit?.closest('[data-row-primary]') !== null && hit?.closest('[data-lens-category]') === null };
+    }),
+);
+check(nameHits.length > 0, `au moins une rangée magnifiée porte sa pastille de catégorie (${nameHits.length})`);
+check(
+  nameHits.every((hit) => hit.primary),
+  `toucher le début du nom d'une rangée magnifiée ouvre la conversation, pas la pastille (${JSON.stringify(nameHits)})`,
+);
+
+check(
+  timeLabel === null || !/^\d{1,2}:\d{2}$/.test(timeLabel.trim()),
   `l'heure de la rangée est RELATIVE, pas une horloge HH:MM (« ${timeLabel} »)`,
 );
 check(
-  /^(maintenant|\d+\s?(s|min|h|j|sem|mois)|\d{1,2} [^ ]+\.?( \d{4})?)$/.test(timeLabel.trim()),
+  timeLabel === null || /^(maintenant|\d+\s?(s|min|h|j|sem|mois)|\d{1,2} [^ ]+\.?( \d{4})?)$/.test(timeLabel.trim()),
   `l'heure suit l'échelle de RelativeTimeFormatter.shortString (« ${timeLabel} »)`,
 );
 
@@ -720,6 +751,7 @@ const menuFit = await shortPage.evaluate(() => {
   return {
     viewport: window.innerHeight,
     count: items.length,
+    labels: items.map((el) => (el.textContent ?? '').trim()),
     allInView: items.every((el) => {
       const r = el.getBoundingClientRect();
       const cy = r.top + r.height / 2;
@@ -728,8 +760,8 @@ const menuFit = await shortPage.evaluate(() => {
   };
 });
 check(
-  menuFit.count === 11 && menuFit.allInView,
-  `à 390×640, les ONZE lignes du menu de la dernière rangée (la tête Épingler · Sourdine · Lu, Détails, Mode de lecture — #11226 —, Renommer, Favori, Déplacer vers… — #10593 —, « Archiver », « Rendre obsolète » — #14653 —, « Supprimer » — #7285 ; ni appel ni Rechercher depuis #17243) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
+  menuFit.count === 10 && menuFit.allInView,
+  `à 390×640, les DIX lignes du menu de la dernière rangée (la tête Épingler · Sourdine · Lu, Détails, Mode de lecture — #11226 —, Favori, Déplacer vers… — #10593 —, « Plus d’options » qui range Archiver et Bloquer — #21704 —, « Rendre obsolète » — #14653 —, « Supprimer » — #7285 ; ni appel ni Rechercher depuis #17243) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
 );
 
 await shortContext.close();
@@ -738,8 +770,8 @@ await shortContext.close();
 /**
  * « 0 CONTRÔLE SANS GESTIONNAIRE » SUR L'ÉCRAN (#5652, critère de fin).
  *
- * L'en-tête de la Lentille porte TROIS boutons ronds (lien de partage,
- * nouvelle conversation, Progression) et le rail de stories porte des
+ * L'en-tête de la Lentille porte DEUX boutons ronds (lien de partage,
+ * nouvelle conversation) et le rail de stories porte des
  * pastilles. La question est la même pour les quatre — « cliquer change-t-il
  * quelque chose ? » — et elle ne se répond pas dans le code : un `onClick`
  * déclaré peut ouvrir une feuille qui ne se monte pas, une route peut ne pas
@@ -787,10 +819,10 @@ const railControles = await enTetePage.evaluate((focusable) => {
        pastille, jamais par un total. */
     muettes: pastilles.filter((p) => p.querySelector(focusable) === null).length,
     /* Et AUCUN contrôle ne vit hors d'une pastille : un bouton orphelin dans
-       le rail serait invisible à la mesure ci-dessus. Les DEUX boutons
-       flottants (`RailActions`) vivent hors du `<ul>`, donc hors de ce
-       décompte — la requête part de `[data-rail="grande"]`, qui EST le `<ul>`. */
-    orphelins: focalisables.filter((f) => f.closest('[data-rail-tile]') === null).length,
+       le rail serait invisible à la mesure ci-dessus. « Voir toutes les
+       stories » est la DERNIÈRE cellule du `<ul>` (#21704), nommée
+       `[data-rail-see-all]` : une cellule, pas une pastille d'auteur. */
+    orphelins: focalisables.filter((f) => f.closest('[data-rail-tile], [data-rail-see-all]') === null).length,
   };
 }, FOCUSABLE);
 check(railControles !== null, 'le rail de stories est PRÉSENT dans la Lentille — ses contrôles sont mesurables');
@@ -891,7 +923,7 @@ await enTetePage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await enTetePage.waitForSelector('[data-row]');
 
 /** 1) « Créer un lien de partage » ⇒ une feuille OUVERTE, et choisir une
- *     conversation éligible produit un RETOUR annoncé (`role="status"`). */
+ *     conversation éligible produit un RETOUR VISIBLE, sur la pastille de l'écran (`data-conversation-rows-announce`, #21704). */
 await enTetePage.click('header button[aria-label="Créer un lien de partage"]');
 await enTetePage.waitForSelector('dialog[open]', { timeout: 3000 }).catch(() => {});
 const feuilleOuverte = await enTetePage.locator('dialog[open]').count();
@@ -902,11 +934,11 @@ check(eligibles >= 1, `la feuille liste au moins une conversation éligible (obt
 if (eligibles >= 1) {
   await enTetePage.locator('dialog[open] li button').first().click();
   await enTetePage
-    .waitForFunction(() => (document.querySelector('[role="status"]')?.textContent ?? '').trim().length > 0, undefined, {
+    .waitForFunction(() => (document.querySelector('[data-conversation-rows-announce]')?.textContent ?? '').trim().length > 0, undefined, {
       timeout: 3000,
     })
     .catch(() => {});
-  const retour = await enTetePage.evaluate(() => (document.querySelector('[role="status"]')?.textContent ?? '').trim());
+  const retour = await enTetePage.evaluate(() => (document.querySelector('[data-conversation-rows-announce]')?.textContent ?? '').trim());
   check(
     retour.length > 0,
     `choisir une conversation ANNONCE le résultat du lien (obtenu : « ${retour} ») — un geste invisible sans retour est un geste perdu`,
@@ -935,16 +967,11 @@ await enTetePage.waitForSelector('ul li button', { timeout: 3000 }).catch(() => 
 const resultats = await enTetePage.locator('ul li button').count();
 check(resultats >= 1, `deux caractères rendent au moins un contact cliquable (obtenu : ${resultats})`);
 
-/** 4) « Ma Légende » (ex « Progression », #17769) ⇒ sa route répond aussi. */
+/** 4) « Ma Légende » n'est plus une porte de l'en-tête : l'échelle flottante la porte déjà (#21704, zéro doublon). */
 await enTetePage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await enTetePage.waitForSelector('[data-row]');
-await enTetePage.click('header a[aria-label^="Ma Légende"]');
-await enTetePage.waitForTimeout(400);
-const apresProgression = await enTetePage.evaluate(() => window.location.pathname);
-check(
-  apresProgression !== '/chats',
-  `« Progression » quitte la liste (obtenu : ${apresProgression})`,
-);
+const portesLegende = await enTetePage.locator('header a[href="/progression"]').count();
+check(portesLegende === 0, `l'en-tête ne double pas « Ma Légende » de l'échelle flottante (portes : ${portesLegende})`);
 
 await enTeteContext.close();
 
@@ -1017,17 +1044,25 @@ const bottomOverlap = await bottomPage.evaluate(() => {
   const rows = [...document.querySelectorAll('[data-row]')];
   const last = rows[rows.length - 1];
   const btn = last?.querySelector('button[aria-label="Actions de conversation"]');
+  /* Les disques flottants passent au-dessus d'un contenu qui DÉFILE, par construction (`check-floating-clearance.mjs`
+     ne les juge qu'au repos) : selon la hauteur du pied de liste, la dernière rangée peut s'arrêter sous l'un d'eux.
+     Ce relevé juge la BARRE DE RECHERCHE ; les disques sont rendus transparents au doigt le temps de la mesure. */
+  const transparence = document.createElement('style');
+  transparence.textContent = '.floating-menus, .floating-menus * { pointer-events: none !important; }';
+  document.head.append(transparence);
   const centerHitsSelf = (el) => {
     if (el === null || el === undefined) return null;
     const r = el.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return hit === el || el.contains(hit);
   };
-  return {
+  const mesure = {
     atMax: ul.scrollTop >= ul.scrollHeight - ul.clientHeight - 1,
     rowOk: centerHitsSelf(last),
     buttonOk: centerHitsSelf(btn),
   };
+  transparence.remove();
+  return mesure;
 });
 check(bottomOverlap.atMax, 'le défilement RÉEL (wheel) atteint le bas MAXIMAL de la liste');
 check(
@@ -1074,7 +1109,7 @@ for (const scheme of ['light', 'dark']) {
   const labels = opened ? await enPage.$$eval('[role="menu"] [role="menuitem"]', (els) => els.map((el) => (el.textContent ?? '').trim())) : [];
   check(
     JSON.stringify(labels) ===
-      JSON.stringify(['Pin', 'Mute', 'Read', 'Details', 'Reading mode', 'Favorite', 'Move to…', 'Archive', 'Leave', 'Delete']),
+      JSON.stringify(['Pin', 'Mute', 'Read', 'Details', 'Reading mode', 'Favorite', 'Move to…', 'More options', 'Leave', 'Delete']),
     `en anglais, le menu d'une ligne — ouvert par le clic droit, sous l'aperçu (#11211) — est entièrement anglais, et un simple membre y quitte sans renommer (${JSON.stringify(labels)})`,
   );
   await enContext.close();

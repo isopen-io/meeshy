@@ -8,6 +8,10 @@ const arContentRemoval = {
   'moderation.remove.failed': 'رُفضت الإزالة: عاد المحتوى.',
   'moderation.remove.notification.reason': 'السبب: {reason}',
   'moderation.remove.reason.count': '{count} من {max}',
+  'moderation.makePrivate.action': 'جعلها خاصة',
+  'moderation.makePrivate.reason.label': 'السبب',
+  'moderation.makePrivate.done': 'أصبحت القصة خاصة',
+  'moderation.makePrivate.failed': 'تعذّر جعل القصة خاصة.',
 };
 
 export default arContentRemoval;

@@ -79,10 +79,7 @@ struct SourcesSheet: View {
 /// Fichiers temporaires remis à l'hôte (protection complète, effacés par le pipeline d'import).
 enum SourceFiles {
     static func write(_ data: Data, name: String) -> URL? {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sources", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let safe = name.replacingOccurrences(of: "/", with: "_")
-        let url = dir.appendingPathComponent("\(UUID().uuidString.prefix(6))-\(safe)")
+        let url = destination(for: name)
         do {
             try data.write(to: url, options: [.atomic, .completeFileProtection])
             return url
@@ -91,12 +88,30 @@ enum SourceFiles {
         }
     }
 
+    static func move(_ temporary: URL, name: String) -> URL? {
+        let url = destination(for: name)
+        do {
+            try FileManager.default.moveItem(at: temporary, to: url)
+            try (url as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private static func destination(for name: String) -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sources", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("\(UUID().uuidString.prefix(6))-\(name.replacingOccurrences(of: "/", with: "_"))")
+    }
+
     static func download(_ urlString: String, name: String) async -> URL? {
         guard let remote = MeeshyConfig.resolveMediaURL(urlString) else { return nil }
         var request = URLRequest(url: remote)
         if let token = APIClient.shared.currentTokens().auth { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        guard let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
-        return write(data, name: name)
+        // Téléchargé vers un fichier, jamais rapatrié entier en mémoire (#9863).
+        guard let (temporary, _) = try? await URLSession.shared.download(for: request) else { return nil }
+        return move(temporary, name: name)
     }
 }
 

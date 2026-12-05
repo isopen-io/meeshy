@@ -3,9 +3,11 @@ import MeeshySDK
 
 // MARK: - Speed Chip
 
-/// La puce de vitesse, à droite de l'onde. Le pourcentage d'avancement qui
-/// vivait sous elle est parti sur la forme d'onde, à côté du décompte de la
-/// durée (`AudioWaveformChipsOverlay`, #18421), avec l'affordance plein écran.
+/// La puce de vitesse, à droite de l'onde : le verre du kit (K01), teinté à
+/// l'accent hors ×1. Le pourcentage d'avancement se lit sous l'anneau de
+/// la commande (`AudioProgressPercentBadge`, #21526), avec l'affordance plein écran.
+/// La puce se dessine petite ; sa cible prend la hauteur de la rangée, sans
+/// toucher la nappe de frottement voisine.
 struct AudioPlayerSpeedChip: View {
     let speed: PlaybackSpeed
     let isCompact: Bool
@@ -15,9 +17,6 @@ struct AudioPlayerSpeedChip: View {
 
     var body: some View {
         let isDefault = speed == .x1_0
-        let chipBg: Color = isDefault
-            ? (isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
-            : accent.opacity(0.85)
         let chipFg: Color = isDefault
             ? (isDark ? .white.opacity(0.55) : .black.opacity(0.45))
             : .white
@@ -30,7 +29,10 @@ struct AudioPlayerSpeedChip: View {
                 .foregroundStyle(chipFg)
                 .padding(.horizontal, isCompact ? 7 : 8)
                 .padding(.vertical, isCompact ? 2 : 3)
-                .background(Capsule().fill(chipBg))
+                .meeshyGlass(in: Capsule(), tone: .theme, density: .dense,
+                             tint: isDefault ? nil : accent, isInteractive: true)
+                .frame(minHeight: AudioWaveformStripLayout.stripHeight)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "media.audio.speed.cycle",
@@ -84,5 +86,6 @@ struct AudioLanguageStrip: View {
             .padding(.vertical, MeeshySpacing.xs)
             .background(Capsule().fill(isSelected ? accent : (isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.04))))
         }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

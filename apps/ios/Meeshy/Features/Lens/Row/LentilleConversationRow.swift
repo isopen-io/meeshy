@@ -495,6 +495,8 @@ struct LentilleConversationRow: View {
         .buttonStyle(.plain)
         .contentShape(Rectangle())
         .accessibilityLabel(String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
+        // Ses bornes remontent à la rangée, qui pose la cible (44 pt de haut) au-dessus de sa couche de gestes.
+        .anchorPreference(key: LiveCallJoinBoundsKey.self, value: .bounds) { $0 }
     }
 
     // MARK: - Ligne 2 — typing > brouillon > préview
@@ -638,23 +640,31 @@ extension LentilleConversationRow: @MainActor Equatable {
 private struct LentilleLiveCallBadge: View {
     let liveCall: ConversationLiveCall
     let accentColorHex: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var isPulsing = false
 
     private var accent: Color { Color(hex: accentColorHex) }
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
+            // Le point reste FIXE ; un anneau grandit et s'efface depuis lui, sous la boucle `pulse` du kit
+            // (un easeOut sans aller-retour : posé sur l'échelle du point, il le ferait sauter à chaque
+            // cycle). « Réduire les animations », système ou Meeshy : le point seul (#21692).
             Circle()
                 .fill(accent)
                 .frame(width: LentilleMetrics.Tags.size, height: LentilleMetrics.Tags.size)
-                .scaleEffect(reduceMotion ? 1.0 : (isPulsing ? 1.3 : 1.0))
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : Animation.easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                    value: isPulsing
-                )
+                .background {
+                    if !reduceMotion {
+                        Circle()
+                            .stroke(accent, lineWidth: MeeshyBorder.regular)
+                            .scaleEffect(isPulsing ? 2.2 : 1)
+                            .opacity(isPulsing ? 0 : 0.8)
+                            .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: isPulsing, reduce: reduceMotion), value: isPulsing)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .onAppear { isPulsing = true }
                 .onDisappear { isPulsing = false }
 

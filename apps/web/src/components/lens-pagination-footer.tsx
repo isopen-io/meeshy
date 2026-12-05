@@ -118,7 +118,7 @@ export function LensPaginationFooter({
         <button
           type="button"
           onClick={onRetry}
-          className={`grid place-items-center text-caption font-medium ${FOOTER_INK}`}
+          className={`btn-press grid place-items-center text-caption font-medium ${FOOTER_INK}`}
           style={{ minHeight: 44, minWidth: 44 }}
         >
           {translate(language, 'common.retry')}

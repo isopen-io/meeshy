@@ -2,6 +2,7 @@ package me.meeshy.ui.component.recording
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
 import me.meeshy.sdk.model.media.MediaPlayerContext
@@ -35,7 +35,12 @@ import me.meeshy.ui.R
 import me.meeshy.ui.component.audio.AudioPlayerActions
 import me.meeshy.ui.component.audio.AudioPlayerState
 import me.meeshy.ui.component.audio.AudioPlayerView
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -104,36 +109,44 @@ public fun RecordingPreview(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onEdit != null) {
-                PreviewControl(MeeshyIcons.Edit, stringResource(R.string.audio_recorder_edit), onEdit, filled = false, accent = accent)
+                MeeshyGlassButton(
+                    icon = MeeshyIcons.Edit,
+                    label = stringResource(R.string.audio_recorder_edit),
+                    onClick = onEdit,
+                    size = MeeshyGlassButtonSize.S44,
+                    tone = MeeshyGlassTone.Theme,
+                )
             }
-            PreviewControl(MeeshyIcons.Delete, stringResource(R.string.audio_recorder_redo), onRedo, filled = false, accent = accent)
-            PreviewControl(MeeshyIcons.Check, stringResource(R.string.audio_recorder_accept), onAccept, filled = true, accent = accent, size = 72.dp)
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Delete,
+                label = stringResource(R.string.audio_recorder_redo),
+                onClick = onRedo,
+                kind = MeeshyGlassButtonKind.Destructive,
+                size = MeeshyGlassButtonSize.S44,
+                tone = MeeshyGlassTone.Theme,
+            )
+            AcceptControl(stringResource(R.string.audio_recorder_accept), onAccept, accent)
         }
     }
 }
 
 @Composable
-private fun PreviewControl(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    filled: Boolean,
-    accent: Color,
-    size: Dp = 56.dp,
-) {
-    val tokens = MeeshyTheme.tokens
+private fun AcceptControl(description: String, onClick: () -> Unit, accent: Color) {
     Box(
         modifier = Modifier
-            .size(size)
+            .size(ACCEPT_SIZE)
+            .bounceOnTap()
             .clip(CircleShape)
-            .background(if (filled) accent else tokens.controlFill)
+            .background(accent)
             .semantics {
                 contentDescription = description
                 role = Role.Button
             }
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (filled) Color.White else tokens.textPrimary, modifier = Modifier.size(size / 2.4f))
+        Icon(MeeshyIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(ACCEPT_SIZE / 2.4f))
     }
 }
+
+private val ACCEPT_SIZE = 72.dp

@@ -107,6 +107,7 @@
     <string name="bubble_contact_card_on_meeshy">Sur Meeshy</string>
     <string name="bubble_contact_card_shared">Contact partagé</string>
     <string name="bubble_edited">modifié</string>
+    <string name="bubble_ephemeral_expires_a11y">Message éphémère, disparaît dans %1$s</string>
     <string name="bubble_footer_translation_request">Demander la traduction</string>
     <string name="bubble_forwarded">Transféré</string>
     <string name="bubble_forwarded_from">Transféré depuis %1$s</string>
@@ -321,7 +322,7 @@
     <string name="media_audio_open_fullscreen_hint">Affiche la vue plein écran avec les options de sauvegarde</string>
     <string name="media_audio_original">Original</string>
     <string name="media_audio_play">Lire l\'audio</string>
-    <string name="media_audio_retranscribe">Re-transcrire</string>
+    <string name="media_audio_retranscribe">Retranscrire</string>
     <string name="media_audio_speed_cycle">Vitesse de lecture %1$s</string>
     <string name="media_audio_transcribe">Transcrire</string>
     <string name="media_audio_transcribing">Transcription en cours</string>

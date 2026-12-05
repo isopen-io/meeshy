@@ -132,17 +132,13 @@ fun ConversationListScreen(
         containerColor = Color.Transparent,
         topBar = {
             ConversationListHeader(
-                state = state,
                 scrollProgress = headerScrollProgress,
                 actionsVisible = headerActionsVisible,
-                onUnlockAll = viewModel::onUnlockAll,
-                onChangeMasterPin = viewModel::onChangeMasterPin,
-                onRemoveMasterPin = viewModel::onRemoveMasterPin,
                 onOpenShareLinkPicker = onOpenShareLinkPicker,
                 onNewConversation = onNewConversation,
                 scrollOffsetDp = pinnedBand?.let { PinnedBandReveal.scrollOffsetDp(listState.firstVisibleItemIndex, with(density) { listState.firstVisibleItemScrollOffset.toDp().value }) },
                 pinnedBand = pinnedBand,
-                pendingFriendRequests = friends.pendingRequests,
+                friendsAttention = friends.attention,
                 onOpenFriendsMap = friends.onOpenMap,
                 onOpenFriends = friends.onOpenFriends,
             )

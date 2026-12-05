@@ -53,6 +53,9 @@ struct BubbleCarouselView: View {
     var isDark: Bool = false
     var containerWidth: CGFloat = 260
     @Environment(\.carouselPresentation) private var presentation
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @State private var currentPageID: String?
     /// L'URL de la vidéo de la page montrée : c'est ELLE qu'on libère en la
@@ -102,7 +105,7 @@ struct BubbleCarouselView: View {
 
             if CarouselPageDots.showsDots(count: items.count) {
                 CarouselPageDotsView(count: items.count, current: shownPage, accentHex: contactColor) { page in
-                    withAnimation(.easeInOut(duration: 0.25)) { currentPageID = items[page].id }
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) { currentPageID = items[page].id }
                 }
             }
         }
@@ -126,7 +129,7 @@ struct BubbleCarouselView: View {
                 // QUITTÉE, par son URL : son ancien rang peut désigner une
                 // autre pièce si la liste a bougé.
                 if let leaving = shownVideoURL, leaving != shown.fileUrl {
-                    SharedAVPlayerManager.shared.release(urlString: leaving)
+                    SharedAVPlayerManager.shared.releaseInline(urlString: leaving)
                 }
                 HapticFeedback.light()
             }
@@ -156,35 +159,31 @@ struct BubbleCarouselView: View {
             }
         }
         .padding(EdgeInsets(
-            top: MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: 26),
-            leading: MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: 26),
+            top: MeeshySpacing.smPlus,
+            leading: MeeshySpacing.smPlus,
             bottom: 0,
             trailing: MeeshySpacing.smPlus
         ))
     }
 
+    /// Le ✕ du carrousel : bouton de verre du kit au ton `deep` — le glyphe
+    /// blanc reste lisible sur le média. Sa cible déborde le disque.
     private var closeButton: some View {
-        Button {
+        MeeshyGlassButton(
+            systemImage: "xmark",
+            label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+            size: .s32,
+            tone: .deep
+        ) {
             // BUG E fix : libère le player de la slide active (URL-gated).
             if let current = Self.currentAttachment(at: carouselIndex, in: items),
                current.type == .video {
-                SharedAVPlayerManager.shared.release(urlString: current.fileUrl)
+                SharedAVPlayerManager.shared.releaseInline(urlString: current.fileUrl)
             }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 showCarousel = false
             }
-            HapticFeedback.light()
-        } label: {
-            Image(systemName: "xmark")
-                // Doctrine 82i : glyphe de chrome dans un cadre tap fixe 26×26 → figé.
-                .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold))
-                .foregroundStyle(Color.white)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(.ultraThinMaterial.opacity(MeeshyOpacity.intense)))
-                .overlay(Circle().stroke(Color.white.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
-                .meeshyTapTarget()
         }
-        .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
     }
 
     // MARK: - Page Counter
@@ -196,13 +195,9 @@ struct BubbleCarouselView: View {
             .foregroundStyle(Color.white)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)
-            .background(
-                Capsule()
-                    .fill(.ultraThinMaterial.opacity(MeeshyOpacity.heavy))
-                    .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: MeeshyBorder.hairline))
-            )
             .contentTransition(.numericText())
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: shownPage)
+            .meeshyGlass(in: Capsule(), tone: .deep)
+            .meeshyMotion(.rise, value: shownPage)
             .accessibilityLabel(CarouselPageDots.pageLabel(page: shownPage, count: items.count))
     }
 
@@ -394,7 +389,6 @@ struct CarouselPageDotsView: View {
     let accentHex: String
     let onSelect: (Int) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let accent = Color(hex: accentHex)
@@ -405,7 +399,7 @@ struct CarouselPageDotsView: View {
                     .frame(width: CarouselPageDots.width(of: position, current: current), height: CarouselPageDots.dotSide)
             }
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: current)
+        .meeshyMotion(.rise, value: current)
         .padding(.vertical, MeeshySpacing.sm)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)

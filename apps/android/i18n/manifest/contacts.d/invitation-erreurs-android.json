@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game.referral.share_text",
+          "androidName": "contacts_invite_sms_message",
+          "status": "adopted"
+        },
+        {
+          "androidName": "contacts_invite_email_incomplete",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_email_own",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_email_send_disabled_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_error_already_member",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_error_email_not_verified",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_error_invalid_address",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_error_offline",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_error_opted_out",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_error_rate_limited",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_error_service_unavailable",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_phone_incomplete",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_invite_sms_send_disabled_a11y",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

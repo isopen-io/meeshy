@@ -1,4 +1,5 @@
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import {   SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -10,7 +11,9 @@ import { shortRelativeTime } from '@/lib/relative-time';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { failureMayRetry, type ProfileFailure } from '@/lib/profile/failure';
 import type { ProfilePostsFilter, ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
-import { BRAND, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-style';
+import { Link } from '@/routes/route-table';
+
+import { BRAND, BRAND_FILL, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **LES ÉTATS DU PROFIL PUBLIC** (#7152) — extrait de `user-profile-sections.tsx`, qui
@@ -103,7 +106,17 @@ const FILTERED_EMPTY = {
   reels: 'userProfile.posts.emptyReels',
 } as const satisfies Readonly<Record<ProfilePostsFilterTap, InterfaceCatalogKey>>;
 
-export function ProfilePostsEmpty({ language, filter, onClear }: { readonly language: InterfaceLanguage; readonly filter: ProfilePostsFilter; readonly onClear: () => void }) {
+export function ProfilePostsEmpty({
+  language,
+  filter,
+  onClear,
+  own = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly filter: ProfilePostsFilter;
+  readonly onClear: () => void;
+  readonly own?: boolean;
+}) {
   const filtered = filter !== 'all';
   return (
     <div
@@ -122,11 +135,24 @@ export function ProfilePostsEmpty({ language, filter, onClear }: { readonly lang
           type="button"
           data-profile-posts-clear
           onClick={onClear}
-          className={`grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
+          className={`btn-press grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
           {translate(language, 'userProfile.stat.filterClear')}
         </button>
+      ) : null}
+      {own && !filtered ? (
+        <Link
+          to="postCompose"
+          data-profile-posts-publish=""
+          className={`btn-press flex items-center justify-center gap-2 rounded-chip px-5 text-body font-semibold ${FOCUS}`}
+          style={{ minHeight: 44, backgroundColor: BRAND_FILL, color: 'var(--color-ios-on-brand)', outlineColor: BRAND }}
+        >
+          <span aria-hidden="true">
+            <Glyph name="plus" size={16} />
+          </span>
+          {translate(language, 'story.studio.title.post')}
+        </Link>
       ) : null}
     </div>
   );
@@ -134,7 +160,7 @@ export function ProfilePostsEmpty({ language, filter, onClear }: { readonly lang
 
 /** UNE PANNE PARTIELLE NE BLANCHIT PAS L'ÉCRAN : le profil et les statistiques
  * restent peints, seul ce bloc porte son erreur et son « Réessayer ». */
-export function ProfilePostsError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
+export function ProfilePostsError({ language, onRetry, retrying = false }: { readonly language: InterfaceLanguage; readonly onRetry: () => void; readonly retrying?: boolean }) {
   return (
     <div role="alert" className="grid justify-items-center gap-3 rounded-card px-6 py-6 text-center" style={SECTION_CARD_STYLE}>
       <span style={{ color: 'var(--color-error)' }}>
@@ -143,15 +169,15 @@ export function ProfilePostsError({ language, onRetry }: { readonly language: In
       <p className="text-body font-semibold" style={{ color: INK }}>
         {translate(language, 'userProfile.posts.error')}
       </p>
-      <button
-        type="button"
-        data-profile-posts-retry
-        onClick={onRetry}
-        className={`grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
-        style={{ minHeight: 44, outlineColor: BRAND }}
-      >
-        {translate(language, 'profile.retry')}
-      </button>
+      <MeeshyButton
+        title={translate(language, 'profile.retry')}
+        kind="text"
+        onPress={onRetry}
+        isPending={retrying}
+        disabled={retrying}
+        pendingLabel={translate(language, 'userProfile.posts.loading')}
+        data={{ 'data-profile-posts-retry': '' }}
+      />
     </div>
   );
 }
@@ -198,7 +224,7 @@ export function ProfilePostsMore({
       data-profile-posts-more
       onClick={onMore}
       disabled={loading || !online}
-      className={`mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold disabled:opacity-45 ${FOCUS} ${BRAND_INK}`}
+      className={`btn-press mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold disabled:opacity-45 ${FOCUS} ${BRAND_INK}`}
       style={{ minHeight: 44, outlineColor: BRAND }}
     >
       {translate(language, loading ? 'userProfile.posts.loading' : 'userProfile.posts.loadMore')}
@@ -225,21 +251,23 @@ export function ProfileFailureNotice({
   failure,
   onRetry,
   onSearch = goSearch,
+  retrying = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly failure: ProfileFailure;
   readonly onRetry: () => void;
   readonly onSearch?: () => void;
+  readonly retrying?: boolean;
 }) {
   const notice = FAILURE_NOTICE[failure];
   const primary = failureMayRetry(failure)
-    ? { title: translate(language, 'profile.retry'), perform: onRetry }
+    ? { title: translate(language, 'profile.retry'), perform: onRetry, isPending: retrying }
     : failure === 'refused'
       ? { title: translate(language, 'userProfile.refused.search'), perform: onSearch }
       : undefined;
   return (
     <div data-profile-failure={failure} className="grid flex-1 content-center px-4">
-      <MeeshyStateBlock kind={notice.kind} title={translate(language, notice.title)} message={translate(language, notice.body)} art="glyph" primary={primary} />
+      <MeeshyStateBlock kind={notice.kind} title={translate(language, notice.title)} message={translate(language, notice.body)} art="glyph" primary={primary} pendingLabel={translate(language, 'userProfile.loading')} />
     </div>
   );
 }

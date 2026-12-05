@@ -9,9 +9,6 @@
     <string name="conversations_lock_title_unlock">Sblocca la conversazione</string>
     <string name="conversations_lock_title_unlock_all">Sblocca tutto</string>
     <string name="conversations_lock_subtitle_open">Inserisci il codice di %1$s per aprirla</string>
-    <string name="conversations_change_master_pin">Cambia il PIN principale</string>
-    <string name="conversations_lock_security_menu">Impostazioni di blocco</string>
-    <string name="conversations_unlock_all">Sblocca tutte le conversazioni</string>
     <string name="conversations_lock_dots_a11y">%1$d cifre inserite su %2$d</string>
     <string name="conversations_action_remove_favorite">Rimuovi il preferito</string>
     <string name="conversations_favorite_set_content_description">Imposta la reazione preferita %1$s</string>
@@ -37,7 +34,6 @@
     <string name="global_search_hint">Cerca ovunque…</string>
     <string name="new_conversation_error_blocked">Non puoi avviare una conversazione con questo utente.</string>
     <string name="links_community_detail_created_at">Creato il</string>
-    <string name="links_community_detail_full_link">Link completo</string>
     <string name="links_community_detail_identifier">Identificatore</string>
     <string name="links_community_detail_informations">INFORMAZIONI</string>
     <string name="links_community_detail_members">Membri</string>

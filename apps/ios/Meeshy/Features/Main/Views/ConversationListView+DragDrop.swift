@@ -58,6 +58,7 @@ struct SectionDropDelegate: DropDelegate {
     /// `performDrop`. Défaut `true` ⇒ chemin d'aujourd'hui (drapeau OFF,
     /// `pinned`, catégories utilisateur, `other`) strictement inchangé.
     var acceptsDrop: Bool = true
+    var reduceMotion: Bool = false
     @Binding var dropTargetSection: String?
     let onDrop: ([NSItemProvider]) -> Bool
 
@@ -66,14 +67,14 @@ struct SectionDropDelegate: DropDelegate {
     }
 
     func dropEntered(info: DropInfo) {
-        withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             dropTargetSection = sectionId
         }
         HapticFeedback.light()
     }
 
     func dropExited(info: DropInfo) {
-        withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if dropTargetSection == sectionId {
                 dropTargetSection = nil
             }

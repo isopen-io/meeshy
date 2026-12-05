@@ -74,6 +74,9 @@ struct ConversationView: View {
     /// `MessageListViewController` (UIKit), qui combine les DEUX. Ce
     /// contrôleur ne transmet QUE l'override applicatif à `MessageListView`.
     @Environment(\.meeshyForceReduceMotion) private var meeshyForceReduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.layoutDirection) var layoutDirection
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: meeshyForceReduceMotion) }
     var isDark: Bool { colorScheme == .dark }
     // Lecture directe sans @ObservedObject — évite que chaque event presence force
     // un re-render complet de la conversation. La présence est rafraîchie via les refreshs naturels.
@@ -515,6 +518,7 @@ struct ConversationView: View {
             showsOwnConnectionBanner: showsOwnConnectionBanner,
             error: viewModel.error,
             showOptions: composerState.showOptions,
+            headerBand: headerState.bandHeight,
             hidesComposerChrome: hidesComposerChromeForScroll,
             showTextEmojiPicker: composerState.showTextEmojiPicker,
             hasMentionQuery: viewModel.activeMentionQuery != nil,
@@ -711,6 +715,7 @@ struct ConversationView: View {
             backButton: {
                 ThemedBackButton(
                     color: accentColor,
+                    secondaryColor: secondaryColor,
                     compactMode: composerState.showOptions,
                     unreadCount: viewModel.otherConversationsUnread
                 ) { HapticFeedback.light(); router.pop() }

@@ -192,6 +192,9 @@ struct AudioFullscreenView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverRunning
     @State private var currentPageID: String?
     @State private var currentIndex: Int = 0
@@ -253,7 +256,7 @@ struct AudioFullscreenView: View {
                         // d'ouvert ⇒ rien à animer pendant que la page glisse.
                         let turned = chrome.turningPage()
                         guard turned != chrome || replyTarget != nil else { return }
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             chrome = turned
                             replyTarget = nil
                         }
@@ -286,7 +289,7 @@ struct AudioFullscreenView: View {
             // Une pause — ou la fin du dernier vocal — ramène le chrome : on
             // n'est plus en train d'écouter, on cherche quoi faire ensuite.
             guard !playing, !chrome.showsChrome, chrome.overlay == nil else { return }
-            withAnimation(.easeInOut(duration: 0.25)) { chrome = chrome.revealing() }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { chrome = chrome.revealing() }
         }
         // **La page SUIT la piste** : à la fin d'un vocal, le lecteur partagé
         // enchaîne sur la suite que la page lui a posée (ordre de réception),
@@ -351,7 +354,7 @@ struct AudioFullscreenView: View {
             onToggleChrome: toggleChrome,
             onChromeInteraction: { chromeTouches += 1 },
             onReact: {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                     replyTarget = nil
                     chrome = chrome.toggling(.reactions)
                 }
@@ -365,7 +368,7 @@ struct AudioFullscreenView: View {
     }
 
     private func turn(to id: String) {
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.88)) {
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             currentPageID = id
         }
     }
@@ -398,7 +401,7 @@ struct AudioFullscreenView: View {
     // MARK: - Le chrome
 
     private func toggleChrome() {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if replyTarget != nil {
                 replyTarget = nil
                 chrome = chrome.closingOverlay()
@@ -421,7 +424,7 @@ struct AudioFullscreenView: View {
                                                                     voiceOverRunning: voiceOverRunning)
         else { return }
         guard await cancellableSleep(for: .seconds(delay)), !Task.isCancelled else { return }
-        withAnimation(.easeInOut(duration: 0.35)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             chrome = chrome.autoHiding()
         }
     }
@@ -441,12 +444,12 @@ struct AudioFullscreenView: View {
                     onReact: { emoji in
                         actions.react(source, emoji)
                         HapticFeedback.success()
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             chrome = chrome.closingOverlay()
                         }
                     },
                     onExpandFullPicker: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             chrome = chrome.closingOverlay()
                         }
                         showFullEmojiPicker = true
@@ -454,7 +457,7 @@ struct AudioFullscreenView: View {
                 )
                 .padding(.vertical, MeeshySpacing.xs)
                 .padding(.horizontal, MeeshySpacing.sm)
-                .adaptiveGlass(in: Capsule(), tint: MeeshyColors.mediaChromeFill)
+                .meeshyGlass(in: Capsule(), tone: .deep, tint: MeeshyColors.mediaChromeFill)
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.bottom, MeeshySpacing.lg)
             }
@@ -468,7 +471,7 @@ struct AudioFullscreenView: View {
     // MARK: - Répondre
 
     private func openReply(on source: AudioFullscreenSource) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             if replyTarget?.id == source.id {
                 replyTarget = nil
                 chrome = chrome.closingOverlay()
@@ -500,7 +503,7 @@ struct AudioFullscreenView: View {
                         actions.sendReply(target, text, language)
                         replyDrafts[target.id] = nil
                         MediaReplyKeyboardInset.apply(MediaReplyKeyboardInset.sendEffects) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                                 replyTarget = nil
                                 chrome = chrome.closingOverlay()
                             }
@@ -509,7 +512,7 @@ struct AudioFullscreenView: View {
                     },
                     onCancel: {
                         MediaReplyKeyboardInset.apply(MediaReplyKeyboardInset.cancelEffects) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                                 replyTarget = nil
                                 chrome = chrome.closingOverlay()
                             }

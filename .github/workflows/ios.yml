@@ -386,6 +386,15 @@ jobs:
       - name: Règles maison — cliquets sur la référence
         run: bash apps/ios/scripts/check_house_rules.sh --self-test && bash apps/ios/scripts/check_house_rules.sh
 
+      # Les recettes sur iPhone réel (#21767) ne tournent que sur le Mac du
+      # porteur. Leur analyseur est du Python pur : il juge ici, sur des
+      # journaux fictifs, et la chaîne entière se rejoue en simulation.
+      - name: Recettes iPhone — analyseur et chaîne simulée
+        run: |
+          python3 -m unittest discover -s apps/ios/scripts/recette-iphone -p 'test_*.py'
+          bash -n apps/ios/scripts/recette-iphone/recette.sh
+          RECETTE_SORTIE="$RUNNER_TEMP/recette" bash apps/ios/scripts/recette-iphone/recette.sh bascule --simuler >/dev/null
+
       # Les cinq gardes ci-dessous lisent du SWIFT (et le script de résolution
       # SPM) et rien d'autre : elles jugent donc ICI, là où vivent leurs entrées,
       # et non dans `quality` de ci.yml, où un cliquet Swift rouge sautait toute

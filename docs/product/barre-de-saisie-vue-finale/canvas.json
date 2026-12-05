@@ -1,0 +1,90 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-05T12:00:00Z"
+ },
+ "title": "Barre de saisie — vue cible (repos, écriture, tiroir, enregistrement)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "1 · Repos"
+  },
+  "Ecriture.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "2 · Écriture"
+  },
+  "Tiroir.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "3 · Tiroir d'ajout"
+  },
+  "Enregistrement.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "4 · Enregistrement"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Ecriture.dc.html",
+  "Tiroir.dc.html",
+  "Enregistrement.dc.html"
+ ],
+ "notes": {
+  "titre": {
+   "x": 0,
+   "y": -300,
+   "text": "Barre de saisie — vue cible",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "n1": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "text": "1 · REPOS — la rangée d'outils reste affichée (décision du 2026-12-05).\nElle ne porte que ce qui qualifie l'envoi, plus la caméra en haut à droite (appui long : photothèque) et le repli.\n(+) ouvre le tiroir. Le micro reste dans le champ, la langue y entre à droite.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n2": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "text": "2 · ÉCRITURE — ce qui qualifie l'envoi.\nÉphémère, flou, vue unique, effets, compteur, repli. Une protection armée reste affichée en puce.\nLa caméra reste en haut à droite ; un appui long dessus ouvre la photothèque. La porte photothèque et le sticker rejoignent le tiroir.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n3": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "text": "3 · TIROIR — (+) se déforme en panneau, à la place du clavier.\nOnglets balayables : Récents, Stickers, Emoji, Plus (la caméra garde sa porte sur la barre). Chaque choix rejoint la zone d'attachement au-dessus du champ, le tiroir reste ouvert, (+) porte le compte.\nPoignée : vers le haut il grandit, vers le bas il se ferme, en suivant le doigt.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n4": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "text": "4 · ENREGISTREMENT — toute la plaque.\nOnde pleine largeur, grand minuteur. Toucher le micro = mode verrouillé avec Annuler, Garder (vers les pièces jointes), Envoyer.\nMaintenir = enregistrer, relâcher = envoyer.",
+   "fill": "blue",
+   "size": "s"
+  }
+ },
+ "designSystems": []
+}

@@ -30,7 +30,7 @@ struct ConversationListQuickActions: View, Equatable {
             case .mood: return "face.smiling"
             case .post: return "megaphone.fill"
             case .invite: return "person.badge.plus"
-            case .shortcutLink: return "link.badge.plus"
+            case .shortcutLink: return "link.circle.fill"
             }
         }
 

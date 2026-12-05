@@ -48,15 +48,19 @@ const at = (path: string): void => {
 };
 
 describe('SettingsPacksScreen', () => {
-  test('« Stickers » montre la Boutique des stickers ; « Cadres du jeu » celle des cadres', async () => {
+  test('la rangée « Boutique » ouvre sur la Boutique, comme iOS ; « Stickers » et « Cadres du jeu » montrent leurs vitrines', async () => {
+    at('/settings?volet=packs&type=boutique');
     const host = await mounter.mount(
       <QueryClientProvider client={appQueryClient}>
         <SettingsPacksScreen language="fr" />
       </QueryClientProvider>,
     );
-    expect(host.querySelector('h1')?.textContent).toBe('Packs et téléchargements');
+    expect(host.querySelector('h1')?.textContent).toBe('Boutique');
+    expect(host.querySelector('[data-packs-segment="shop"]')?.getAttribute('aria-checked')).toBe('true');
+    expect(host.querySelector('[data-unified-shop]')).not.toBe(null);
+
+    await mounter.click(host.querySelector<HTMLElement>('[data-packs-segment="stickers"]'));
     expect(host.querySelector('[data-pack-shop] [data-shop-hint]')?.textContent).toContain('Installez les packs');
-    expect(host.querySelector('[data-packs-segment="stickers"]')?.getAttribute('aria-checked')).toBe('true');
     await until(() => host.querySelectorAll('[data-pack-shop="sticker"] [data-shop-pack]').length === 3);
 
     await mounter.click(host.querySelector<HTMLElement>('[data-packs-segment="frames"]'));
@@ -71,6 +75,7 @@ describe('SettingsPacksScreen', () => {
         <SettingsPacksScreen language="fr" />
       </QueryClientProvider>,
     );
+    await mounter.click(first.querySelector<HTMLElement>('[data-packs-segment="stickers"]'));
     await until(() => first.querySelectorAll('[data-pack-shop="sticker"] [data-shop-pack]').length === 3);
     const slug = first.querySelector('[data-shop-pack]')?.getAttribute('data-shop-pack') ?? '';
     expect(first.querySelector('[data-shop-pack-focused]')).toBeNull();

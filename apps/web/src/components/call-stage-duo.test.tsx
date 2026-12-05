@@ -10,6 +10,8 @@ import { speakerColor } from '@/lib/calls/call-speaker-color';
 import { DEFAULT_SELF_CORNER, DEFAULT_SELF_TILE, selfTileRestingFactor, selfTileSize, selfTileStore } from '@/lib/calls/call-self-tile';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { stubPrototype } from '@/test-support/prototype-patch';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 
 import { CallStage, duoCornerView } from './call-stage';
 
@@ -94,15 +96,12 @@ function Harness({ active, onSwap, onReveal = () => undefined, chromeVisible = t
 /** Espionne `animate` et pose un rectangle qui suit le coin : le FLIP se lit sans moteur de mise en page. */
 function withFlipProbe(run: () => void, { reducedMotion = false }: { readonly reducedMotion?: boolean } = {}): (readonly Keyframe[])[] {
   const played: (readonly Keyframe[])[] = [];
-  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-  const savedAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
-  const savedRect = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
   const savedMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-  proto.animate = function animate(frames: readonly Keyframe[]) {
+  const rendreAnimate = stubPrototype(Element.prototype, 'animate', function animate(frames: readonly Keyframe[]) {
     played.push(frames);
     return { cancel: () => undefined };
-  };
-  proto.getBoundingClientRect = function rect(this: HTMLElement) {
+  });
+  const rendreRect = stubPrototype(Element.prototype, 'getBoundingClientRect', function rect(this: HTMLElement) {
     if (this.hasAttribute('data-call-stage-surface')) {
       const width = window.innerWidth - Number(this.getAttribute('data-bleed') ?? 0);
       return { left: 0, top: 0, right: width, bottom: 800, width, height: 800, x: 0, y: 0, toJSON: () => ({}) };
@@ -114,7 +113,7 @@ function withFlipProbe(run: () => void, { reducedMotion = false }: { readonly re
     const width = Number.parseFloat(this.style.width) || 0;
     const height = Number.parseFloat(this.style.height) || 0;
     return { left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) };
-  };
+  });
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reducedMotion }) });
   try {
     run();
@@ -123,8 +122,8 @@ function withFlipProbe(run: () => void, { reducedMotion = false }: { readonly re
       if (saved === undefined) Reflect.deleteProperty(target, name);
       else Object.defineProperty(target, name, saved);
     };
-    restore('animate', savedAnimate, HTMLElement.prototype);
-    restore('getBoundingClientRect', savedRect, HTMLElement.prototype);
+    rendreAnimate();
+    rendreRect();
     restore('matchMedia', savedMedia, window);
   }
   return played;
@@ -222,6 +221,19 @@ describe('ma vignette se glisse de coin en coin (#8747)', () => {
     expect(view.frame().getAttribute('data-call-self-tile-corner')).toBe('bottom-left');
     expect(view.find('[data-call-self-tile-status]')?.textContent).toBe('Ma vignette : en bas à gauche');
     expect(view.swaps.count).toBe(0);
+    view.done();
+  });
+
+  test('changer de coin répond d’un haptique léger, comme le dépôt d’iOS ; rester au même coin, non', () => {
+    fresh();
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = mount();
+    view.drag(-40, 60);
+    expect(cues).toEqual([]);
+    view.key('ArrowLeft');
+    expect(cues).toEqual(['light']);
+    installHapticsDriver(null);
     view.done();
   });
 

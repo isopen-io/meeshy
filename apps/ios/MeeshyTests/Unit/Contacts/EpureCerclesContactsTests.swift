@@ -763,4 +763,14 @@ final class EpureCerclesContactsTests: XCTestCase {
             XCTAssertEqual(specifiers(in: try XCTUnwrap(try app()["circles.ritual.consent.intro"]?[language])), ["%@"], language)
         }
     }
+
+    /// « Mes amis » et le carnet envoient le même SMS : celui qui porte le lien de parrainage du compte,
+    /// jamais le texte de repli sans parrainage.
+    func test_myFriendsInvite_sendsTheReferralText_likeThePhonebook() throws {
+        for path in ["apps/ios/Meeshy/Features/Contacts/ContactsListTab.swift", "apps/ios/Meeshy/Features/Contacts/PhonebookListView.swift"] {
+            let source = try code(path)
+            XCTAssertTrue(source.contains("invitationMessage(for: contact)"), path)
+            XCTAssertFalse(source.contains("invitationTarget = PhonebookInvitation.prepare(for: contact)"), path)
+        }
+    }
 }

@@ -23,7 +23,7 @@ extension ComposerCaptureSession {
         openFamily = nil
         activeEditTools = ComposerEditTools.initial(.photo)
         editChromeShown = true
-        editAspect = imageFormat?.aspect ?? ComposerEditScene.clampedAspect(ComposerTakeAspect.aspect(canvas: canvasAspect, take: CGSize(width: debout.width, height: debout.height)))
+        editAspect = imageFormat?.aspect ?? ComposerEditScene.clampedAspect(ComposerTakeAspect.photo(canvas: canvasAspect, take: CGSize(width: debout.width, height: debout.height)))
         openingAspect = editAspect
         phase = .editing(.photo)
         camera.pauseRunning()
@@ -189,9 +189,9 @@ extension ComposerCaptureSession {
         return { @MainActor in
             if intacte != nil { return (photo, intacte) }
             let calque = textes.overlay(canvas: ComposerLookPainter.canvas(for: CGSize(width: photo.width, height: photo.height), aspect: proportions))
-            guard let rendu = await ComposerLookPainter.renderPhoto(photo, look: regard, framing: cadrage, aspect: proportions,
-                                                                    person: auteur, date: date, scenes: cache, overlay: calque) else { return nil }
-            return (rendu, await ComposerPhotoEncoding.encode(rendu, like: prise))
+            guard let rendu = await ComposerPhotoRender.painted(photo, take: prise, look: regard, framing: cadrage, aspect: proportions,
+                                                                person: auteur, date: date, scenes: cache, overlay: calque) else { return nil }
+            return (rendu.image, rendu.data)
         }
     }
 

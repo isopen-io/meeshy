@@ -18,6 +18,7 @@ const frStoriesMine = {
   'storiesMine.delete.success': 'Story supprimée',
   'storiesMine.delete.failure': 'Échec de la suppression',
   'storiesMine.offline': 'Hors ligne — la suppression sera possible au retour du réseau.',
+  'storiesMine.action.openDated': 'Ouvrir, {date}',
 } as const;
 
 export default frStoriesMine;

@@ -8,23 +8,35 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import me.meeshy.app.calls.CallHistoryScreen
+import me.meeshy.app.calls.CallJournal
 import me.meeshy.app.calls.CallScreen
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.navigation.CallRoute
 import me.meeshy.app.navigation.Routes
+import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
+import me.meeshy.app.contacts.ContactsScreen
 
-/** Historique des appels et ecran d'appel plein ecran. */
+/**
+ * Le hub téléphone (Appels et Clavier, #21588 : le journal d'appels y est l'onglet Appels) et l'écran d'appel plein
+ * écran. Un rappel du journal et un appel lancé depuis le clavier partent tous deux vers [Routes.CALL].
+ */
 internal fun NavGraphBuilder.callNavGraph(
     navController: NavHostController,
     callViewModel: CallViewModel,
 ) {
     composable(Routes.CALLS) { entry ->
-        CallHistoryScreen(
+        ContactsScreen(
             onBack = { navController.popFrom(entry) },
-            onRedial = { record, isVideo ->
-                navController.pushFrom(entry, CallRoute.redial(record, isVideo))
+            callsContent = { modifier ->
+                CallJournal(
+                    onRedial = { record, isVideo -> navController.pushFrom(entry, CallRoute.redial(record, isVideo)) },
+                    modifier = modifier,
+                )
             },
+            onCall = { conversationId, name, video ->
+                navController.pushFrom(entry, CallRoute.path(conversationId, name, video))
+            },
+            onOpenProfile = rememberProfileOpenerOverSheet(navController),
         )
     }
     composable(

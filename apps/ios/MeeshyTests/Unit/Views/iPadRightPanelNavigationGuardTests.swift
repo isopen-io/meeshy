@@ -177,6 +177,38 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         XCTAssertTrue(banners.contains("PendingSettingsBannerInline()"))
     }
 
+    /// #21692 — les panneaux iPad glissent au jeton `travel` de MeeshyMotion,
+    /// et « Réduire les animations » remplace le ressort par son fondu court.
+    @MainActor
+    func test_iPadPanelMotion_isTheTravelToken_andHonoursReduceMotion() {
+        XCTAssertEqual(iPadPanelMotion.token, .travel)
+        XCTAssertEqual(iPadPanelMotion.animation(reduce: false), MeeshyMotion.animation(.travel, reduce: false))
+        XCTAssertEqual(iPadPanelMotion.animation(reduce: true), MeeshyMotion.animation(.travel, reduce: true))
+        XCTAssertNotEqual(iPadPanelMotion.animation(reduce: true), iPadPanelMotion.animation(reduce: false))
+    }
+
+    func test_feedChip_reaches44Tall_withoutGrowingTheHeader() {
+        let margin = MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight)
+        XCTAssertEqual(FeedChipMetrics.drawnHeight + 2 * margin, 44, accuracy: 0.001)
+        XCTAssertLessThan(FeedChipMetrics.drawnHeight, 44)
+    }
+
+    func test_feedChip_isKitGlass_notAHandmadeCapsule() throws {
+        let header = try source(of: "ConversationListView+HeaderOverlay.swift")
+        XCTAssertTrue(header.contains(".meeshyGlass(in: Capsule(), isInteractive: true)"))
+        XCTAssertTrue(header.contains(".meeshyTouchMargin(vertical: MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight))"))
+        XCTAssertFalse(header.contains(".fill(MeeshyColors.indigo100"))
+    }
+
+    func test_iPadPanelSites_passTheReduceMotionOfTheRoot() throws {
+        let root = try source(of: "iPadRootView.swift")
+        let navigation = try source(of: "iPadRootView+Navigation.swift")
+        XCTAssertFalse((root + navigation).contains("iPadPanelMotion.spring"), "plus aucun ressort local qui ignore la réduction")
+        XCTAssertTrue(root.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+        let sites = (root + navigation).components(separatedBy: "meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion)").count - 1
+        XCTAssertEqual(sites, 5, "les cinq transitions de panneau passent la réduction")
+    }
+
     /// La fenêtre DÉTACHÉE (conversation ou réels à côté de la principale) :
     /// - sans portée de surfaces, ses feuilles s'inscrivaient avec une portée
     ///   `nil` — « joignable de toute fenêtre » : ouvrir une conversation dans la

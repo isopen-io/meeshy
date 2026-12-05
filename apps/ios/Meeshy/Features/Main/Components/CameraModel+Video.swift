@@ -56,11 +56,29 @@ extension CameraModel {
             return startRecording()
         }
         guard stillWanted(), recordingId == nil else { return }
+        await settleCaptureFormat(.video)
         await recordingSession.begin(.video)
         guard stillWanted(), recordingId == nil else {
             return recordingSession.finish(handingBackSession: false)
         }
         openRecording()
+    }
+
+    /// **Le format de la prise** (OPUS-12), posé sur la file de la session : l'armement
+    /// en photo prend le 4:3 plein capteur ; une vidéo revient au 16:9 AVANT son
+    /// premier segment, jamais sous un fichier qui s'ouvre.
+    func wantCaptureFormat(_ kind: CameraCaptureFormatKind) {
+        sessionQueue.perform { [weak self] in
+            guard let self else { return }
+            CameraCaptureFormatInstaller.want(kind, wish: self.captureFormat, session: self.session, photoOutput: self.photoOutput)
+        }
+    }
+
+    func settleCaptureFormat(_ kind: CameraCaptureFormatKind) async {
+        await sessionQueue.run { [weak self] in
+            guard let self else { return }
+            CameraCaptureFormatInstaller.want(kind, wish: self.captureFormat, session: self.session, photoOutput: self.photoOutput)
+        }
     }
 
     private func openRecording() {

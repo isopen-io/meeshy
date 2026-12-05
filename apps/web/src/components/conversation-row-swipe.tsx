@@ -5,6 +5,7 @@ import {
   rowSwipeEngages,
   rowSwipeOffset,
   rowSwipePaint,
+  rowSwipeProgress,
   rowSwipeSettle,
   rowSwipeWidths,
   type RowSwipeEdge,
@@ -109,6 +110,7 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
     const { swipe, reveal, hide } = rowSwipePaint({ offset: next, sign: sign.current });
     element.style.setProperty('--row-swipe', swipe);
     element.style.setProperty('--row-reveal', reveal);
+    element.style.setProperty('--row-swipe-progress', String(rowSwipeProgress({ offset: next, widths: rowSwipeWidths(sidesRef.current()) })));
     if (hide !== null) element.style.setProperty('--row-hide', hide);
   }, []);
 
@@ -124,6 +126,7 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
     rowRef.current?.style.removeProperty('--row-swipe');
     rowRef.current?.style.removeProperty('--row-reveal');
     rowRef.current?.style.removeProperty('--row-hide');
+    rowRef.current?.style.removeProperty('--row-swipe-progress');
     setShown(null);
   }, [cancelSettle]);
 
