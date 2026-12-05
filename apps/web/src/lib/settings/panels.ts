@@ -10,6 +10,8 @@ import { settingRequestedIn } from '@/lib/view/setting-focus';
 export const PANEL_PARAM = 'volet';
 export const NOTIFICATIONS_PANEL = 'notifications';
 export const PRIVACY_PANEL = 'confidentialite';
+export const PACKS_SEGMENT_PARAM = 'type';
+export const PACKS_SHOP_SEGMENT = 'boutique';
 
 export const NOTIFICATIONS_PANEL_SETTINGS: readonly string[] = [
   'pushEnabled',

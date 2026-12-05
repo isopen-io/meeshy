@@ -49,6 +49,7 @@ const at = (path: string): void => {
 
 describe('SettingsPacksScreen', () => {
   test('la rangée « Boutique » ouvre sur la Boutique, comme iOS ; « Stickers » et « Cadres du jeu » montrent leurs vitrines', async () => {
+    at('/settings?volet=packs&type=boutique');
     const host = await mounter.mount(
       <QueryClientProvider client={appQueryClient}>
         <SettingsPacksScreen language="fr" />
@@ -114,7 +115,7 @@ describe('SettingsPacksScreen', () => {
     at('/');
   });
 
-  test('un domaine inconnu ne casse rien : la page s’ouvre sur la Boutique, sans filtre', async () => {
+  test('un domaine inconnu ne casse rien : la page s’ouvre comme avant, sur les stickers', async () => {
     at('/settings?volet=packs&domaine=inconnu');
     try {
       const host = await mounter.mount(
@@ -122,7 +123,8 @@ describe('SettingsPacksScreen', () => {
           <SettingsPacksScreen language="fr" />
         </QueryClientProvider>,
       );
-      expect(host.querySelector('[data-packs-segment="shop"]')?.getAttribute('aria-checked')).toBe('true');
+      expect(host.querySelector('[data-packs-segment="stickers"]')?.getAttribute('aria-checked')).toBe('true');
+      expect(host.querySelector('[data-unified-shop]')).toBe(null);
     } finally {
       at('/');
     }

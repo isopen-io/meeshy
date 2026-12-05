@@ -27,7 +27,7 @@ import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-b
 import { appInstitutionalHref } from '@/lib/institutional-href';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
-import { NOTIFICATIONS_PANEL, PANEL_PARAM, PRIVACY_PANEL } from '@/lib/settings/panels';
+import { NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL } from '@/lib/settings/panels';
 import { initialsOf } from '@/lib/view/conversation';
 import type { DevicePushRow } from '@/lib/push/use-device-push';
 import { Link } from '@/routes/route-table';
@@ -319,7 +319,7 @@ function LocalToggleRow({
    Profil. */
 function ShopRow({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL }} data-settings-packs onPointerDown={() => void loadPacksPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL, [PACKS_SEGMENT_PARAM]: PACKS_SHOP_SEGMENT }} data-settings-packs onPointerDown={() => void loadPacksPanel()} className={ROW_CLASS} style={ROW_STYLE}>
       <RowIcon tint="var(--ios-indigo-400)">
         <IconOf icon={{ set: 'ecran', name: 'sparkle' }} size={15} />
       </RowIcon>

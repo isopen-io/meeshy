@@ -347,12 +347,12 @@ describe('« Données et stockage » — seul l’export reste offert', () => {
 describe('la boutique (#10149) vit dans « Apparence » (#18593)', () => {
   /* Un pack DÉCORE : la rangée a quitté « Packs et téléchargements » pour
      « Apparence », comme sur iOS. Elle ouvre toujours le volet des packs. */
-  test('la rangée ouvre le volet des packs des réglages', () => {
+  test('la rangée ouvre le volet des packs des réglages, sur la Boutique comme iOS', () => {
     const host = dom(
       <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />,
     );
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-packs]');
-    expect(row?.getAttribute('href')).toBe('/settings?volet=packs');
+    expect(row?.getAttribute('href')).toBe('/settings?volet=packs&type=boutique');
     expect(row?.textContent).toBe('Boutique');
     expect(host.querySelector('h2')?.textContent).toBe('APPARENCE');
   });
