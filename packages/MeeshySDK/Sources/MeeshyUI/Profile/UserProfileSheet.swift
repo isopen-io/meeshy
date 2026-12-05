@@ -316,7 +316,7 @@ public struct UserProfileSheet: View {
         RelationFace.showsSelector(isCurrentUser: isCurrentUser, isBlocked: isBlocked, loadFailed: !phase.showsFaceSelector)
     }
 
-    /// À droite du sélecteur (#20177) : « Parler » sur la Vitrine, « Partager le profil » sur les Actions.
+    /// À droite du sélecteur (#21910) : « Partager le profil » sur la Vitrine, « Parler » sur les Actions.
     private var faceAccessory: RelationFaceAccessory? {
         face.accessory(isInteractionDisabled: isInteractionDisabled, canTalk: talkReach(.write) != .needsNetwork,
                        hasLink: ProfileLink(username: displayUser.username) != nil)

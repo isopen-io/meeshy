@@ -44,23 +44,33 @@ final class RelationFaceTests: XCTestCase {
         XCTAssertFalse(RelationFace.showsRelationPill(isCurrentUser: false, isBlocked: true))
     }
 
-    /// #20177 — à droite du sélecteur : « Parler » sur la Vitrine, « Partager le profil » sur les Actions.
-    func test_accessory_onTheVitrine_isTalk_whenWritingIsReachable() {
-        XCTAssertEqual(RelationFace.vitrine.accessory(isInteractionDisabled: false, canTalk: true, hasLink: true), .talk)
-        XCTAssertEqual(RelationFace.vitrine.accessory(isInteractionDisabled: false, canTalk: true, hasLink: false), .talk)
+    /// #21910 — à droite du sélecteur : « Partager le profil » sur la Vitrine, dès que son lien existe.
+    func test_accessory_onTheVitrine_isShare_whenTheProfileHasALink() {
+        XCTAssertEqual(RelationFace.vitrine.accessory(isInteractionDisabled: false, canTalk: true, hasLink: true), .share)
+        XCTAssertEqual(RelationFace.vitrine.accessory(isInteractionDisabled: false, canTalk: false, hasLink: true), .share)
     }
 
-    func test_accessory_onTheVitrine_isAbsent_whenBlockedOrUnreachable() {
-        XCTAssertNil(RelationFace.vitrine.accessory(isInteractionDisabled: true, canTalk: true, hasLink: true))
-        XCTAssertNil(RelationFace.vitrine.accessory(isInteractionDisabled: false, canTalk: false, hasLink: true))
+    func test_accessory_onTheVitrine_isAbsent_withoutALink() {
+        XCTAssertNil(RelationFace.vitrine.accessory(isInteractionDisabled: false, canTalk: true, hasLink: false))
     }
 
-    /// 2026-12-04 — plus de bouton rond sur les Actions : partager le profil est une rangée de « Sa fiche ».
-    func test_accessory_onTheActions_isAbsent_sharingLivesInTheCard() {
-        XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: true, hasLink: true))
-        XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: true, canTalk: false, hasLink: true))
-        XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: true, hasLink: false))
-        XCTAssertTrue(ProfileActionsCardRow.rows(hasLink: true, hasParts: false).contains(.shareOutside))
+    /// #21910 — « Parler » passe à droite du sélecteur quand la face Actions est active.
+    func test_accessory_onTheActions_isTalk_whenWritingIsReachable() {
+        XCTAssertEqual(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: true, hasLink: true), .talk)
+        XCTAssertEqual(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: true, hasLink: false), .talk)
+    }
+
+    func test_accessory_onTheActions_isAbsent_whenBlockedOrUnreachable() {
+        XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: true, canTalk: true, hasLink: true))
+        XCTAssertNil(RelationFace.actions.accessory(isInteractionDisabled: false, canTalk: false, hasLink: true))
+    }
+
+    /// Une action, une place : partager hors de Meeshy vit au bouton rond de la Vitrine, plus dans « Sa fiche ».
+    func test_sharingOutside_livesOnlyOnTheVitrineButton() {
+        XCTAssertFalse(ProfileActionsCardRow.rows(hasLink: true, hasParts: true).contains { row in
+            if case .part = row { return false }
+            return row != .sendProfile && row != .copyLink && row != .qr
+        })
     }
 
     func test_accessories_sayTalkAndShare_withTheirOwnGlyphs() {
@@ -71,13 +81,13 @@ final class RelationFaceTests: XCTestCase {
         XCTAssertEqual(RelationFaceAccessory.share.systemImage, "square.and.arrow.up")
     }
 
-    /// Une action n'a qu'une place : « Écrire » ne vit plus qu'au bouton « Parler », Appeler, Vidéo et la carte ne vivent
+    /// Une action n'a qu'une place : « Écrire » ne vit plus qu'au bouton « Parler », Appeler, Vidéo, le fichier et la carte ne vivent
     /// plus que sur la face Actions, et « Sa fiche » est le seul endroit d'Envoyer, Copier et QR.
     func test_noActionIsRepeated_acrossTheTwoFaces() throws {
         let vitrine = try source("UserProfileSheet+DetailsTab.swift")
         XCTAssertFalse(vitrine.contains("withThemSection"), "la carte « Avec X » redisait Écrire, Appeler, Vidéo, Carte")
         let actions = try source("UserProfileSheet+ActionsFace.swift")
-        XCTAssertFalse(actions.contains("operation: .write"), "Écrire vit au bouton Parler de la Vitrine")
+        XCTAssertFalse(actions.contains("operation: .write"), "Écrire vit au bouton rond Parler de la face Actions")
         XCTAssertFalse(FileManager.default.fileExists(atPath: sourceURL("UserProfileSheet+LinksFace.swift").path))
         XCTAssertTrue(vitrine.contains("RelationReachSection.of(self)"), "ses adresses et ses communautés sur la Vitrine")
     }
