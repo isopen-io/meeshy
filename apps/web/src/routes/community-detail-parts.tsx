@@ -34,8 +34,9 @@ export type TileMembership = {
 };
 
 const BRAND = 'var(--color-ios-brand)';
-const TILE_CLASS = `grid content-center justify-items-center gap-1 rounded-card px-1.5 py-2 text-center focus-visible:outline-2 focus-visible:outline-offset-2`;
-const TILE_STYLE = { ...SECTION_CARD_STYLE, minHeight: 64, color: SECTION_INK, outlineColor: BRAND } as const;
+const TILE_CLASS = `grid content-center justify-items-center gap-1 rounded-card px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-offset-2`;
+const TILE_STYLE = { ...SECTION_CARD_STYLE, minHeight: 64, color: SECTION_INK, outlineColor: BRAND, containerType: 'inline-size' } as const;
+const TILE_LABEL_STYLE = { fontSize: 'clamp(var(--text-chip), 17cqi, var(--text-caption))' } as const;
 
 function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: string }) {
   return (
@@ -43,10 +44,21 @@ function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: s
       <span aria-hidden="true" style={{ color: BRAND }}>
         {icon}
       </span>
-      <span className="line-clamp-2 break-words text-caption font-semibold leading-tight" style={{ hyphens: 'auto' }}>
+      <span className="whitespace-nowrap font-semibold leading-tight" style={TILE_LABEL_STYLE}>
         {label}
       </span>
     </>
+  );
+}
+
+function AddConversationGlyph() {
+  return (
+    <span className="relative inline-block" style={{ width: 20, height: 20 }}>
+      <GlyphSvg glyph={COMMUNITIES_GLYPHS.chatCircle} size={20} />
+      <span data-tile-glyph-badge className="absolute grid place-items-center rounded-full" style={{ backgroundColor: SECTION_CARD_STYLE.backgroundColor, width: 12, height: 12, insetInlineEnd: -3, bottom: -2 }}>
+        <GlyphSvg glyph={COMMUNITIES_GLYPHS.plusCircle} size={10} />
+      </span>
+    </span>
   );
 }
 
@@ -66,7 +78,7 @@ export function CommunityActionTiles({
   readonly membership?: TileMembership;
 }) {
   return (
-    <div data-community-tiles className="grid grid-flow-col gap-3" style={{ gridAutoColumns: '1fr' }}>
+    <div data-community-tiles className="grid grid-flow-col gap-2" style={{ gridAutoColumns: '1fr' }}>
       <Link to="communityMembers" params={{ community: communityId }} data-community-tile="members" data-community-members-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
         <TileFace icon={<Glyph name="users" size={20} />} label={translateMembership(language, 'community.members.open')} />
       </Link>
@@ -86,7 +98,7 @@ export function CommunityActionTiles({
           className={`${PRESS_FEEDBACK} ${TILE_CLASS}`}
           style={TILE_STYLE}
         >
-          <TileFace icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.chatsCircle} size={20} />} label={translateMembership(language, 'community.conversations.add.short')} />
+          <TileFace icon={<AddConversationGlyph />} label={translateMembership(language, 'community.conversations.add.short')} />
         </button>
       )}
       {canEditSettings ? (
@@ -127,7 +139,7 @@ function MembershipTile({ language, membership }: { readonly language: Interface
   return (
     <div role="status" data-community-tile={action} {...marker} className={TILE_CLASS} style={{ ...TILE_STYLE, color: SECTION_INK_2 }}>
       <TileFace
-        icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.clock} size={20} />}
+        icon={<GlyphSvg glyph={action === 'requested' ? COMMUNITIES_GLYPHS.clock : COMMUNITIES_GLYPHS.xCircle} size={20} />}
         label={translateMembership(language, action === 'requested' ? 'community.membership.requested' : 'community.membership.declined')}
       />
     </div>

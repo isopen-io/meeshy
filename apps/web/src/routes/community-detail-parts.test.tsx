@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
 import type { CommunitySummary } from '@/lib/api/communities';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
@@ -60,9 +61,40 @@ describe('la rangée de tuiles du détail', () => {
     expect(html.match(/min-height:64px/g)?.length).toBe(4);
   });
 
-  test('quatre tuiles à 320 px : le libellé se coupe par la césure de sa langue, jamais contre les bords', () => {
+  test('quatre tuiles à 320 px : le libellé tient sur une ligne, sa taille suit la tuile, jamais de césure', () => {
     const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
-    expect(html.match(/break-words[^"]*" style="hyphens:auto"/g)?.length).toBe(4);
+    expect(html).not.toContain('hyphens');
+    expect(html).not.toContain('break-words');
+    expect(html).toContain('gap-2');
+    expect(html).not.toContain('px-1.5');
+    expect(html.match(/container-type:inline-size/g)?.length).toBe(4);
+    expect(html.match(/class="whitespace-nowrap[^"]*"[^>]*style="font-size:[^"]*cqi/g)?.length).toBe(4);
+  });
+
+  test('la tuile d’ajout de conversation porte une bulle marquée d’un plus, pas le glyphe d’une liste', () => {
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={noop} canEditSettings={false} />);
+    const tile = html.slice(html.indexOf('data-community-tile="add-conversation"'));
+    expect(tile).toContain('data-tile-glyph-badge');
+    expect(tile).not.toContain(COMMUNITIES_GLYPHS.chatsCircle.body);
+    expect(tile).toContain(COMMUNITIES_GLYPHS.chatCircle.body);
+    expect(tile).toContain(COMMUNITIES_GLYPHS.plusCircle.body);
+  });
+
+  test('une demande refusée porte une croix, une demande envoyée une horloge', () => {
+    const tile = (action: 'requested' | 'declined') =>
+      renderToStaticMarkup(
+        <CommunityActionTiles
+          language="fr"
+          communityId="m-club"
+          onInvite={null}
+          onAddConversation={null}
+          canEditSettings={false}
+          membership={{ action, pending: null, online: true, onJoin: noop }}
+        />,
+      );
+    expect(tile('declined')).toContain(COMMUNITIES_GLYPHS.xCircle.body);
+    expect(tile('declined')).not.toContain(COMMUNITIES_GLYPHS.clock.body);
+    expect(tile('requested')).toContain(COMMUNITIES_GLYPHS.clock.body);
   });
 
   test('la tuile Membres ne redit pas le compte : la carte des compteurs le porte', () => {

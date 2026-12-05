@@ -678,6 +678,30 @@ try {
       await context.close();
     }
   }
+  for (const language of ['fr', 'de']) {
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 }, colorScheme: 'light', locale: language === 'de' ? 'de-DE' : 'fr-FR' });
+    await context.addInitScript((session) => window.localStorage.setItem('meeshy.session', JSON.stringify(session)), SESSION);
+    await context.addInitScript((value) => window.localStorage.setItem('meeshy.interface-language', value), language);
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.goto(`${BASE}/communities/m-deploiement`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-community-tile="settings"]');
+    await settle(page);
+    const labels = await page.$$eval('[data-community-tile] > span:last-child', (els) =>
+      els.map((el) => {
+        const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || Number.parseFloat(getComputedStyle(el).fontSize) * 1.25;
+        return {
+          texte: (el.textContent ?? '').trim(),
+          deborde: el.scrollWidth > el.clientWidth,
+          uneLigne: el.getBoundingClientRect().height <= lineHeight * 1.4,
+        };
+      }),
+    );
+    const broken = labels.filter((l) => l.deborde || !l.uneLigne);
+    check(labels.length === 4 && broken.length === 0, `tuiles du détail à 320 en ${language} : chaque libellé tient entier sur une ligne — ${JSON.stringify(labels)}`);
+    await capture(page, `communaute-tuiles-${language}-320`);
+    await context.close();
+  }
 } finally {
   await browser.close();
   served.close();
