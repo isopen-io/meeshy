@@ -47,7 +47,7 @@ const tileStyle = (label: string, extra: CSSProperties = {}): CSSProperties => {
 function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: string }) {
   return (
     <>
-      <span aria-hidden="true" style={{ color: BRAND }}>
+      <span aria-hidden="true" className="grid h-5 place-items-center" style={{ color: BRAND }}>
         {icon}
       </span>
       <span className="max-w-full overflow-hidden whitespace-nowrap font-semibold leading-tight" style={TILE_LABEL_STYLE}>
@@ -59,7 +59,7 @@ function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: s
 
 function AddConversationGlyph() {
   return (
-    <span className="relative inline-block" style={{ width: 20, height: 20 }}>
+    <span className="relative block" style={{ width: 20, height: 20 }}>
       <GlyphSvg glyph={COMMUNITIES_GLYPHS.chatCircle} size={20} />
       <span data-tile-glyph-badge className="absolute grid place-items-center rounded-full" style={{ backgroundColor: SECTION_CARD_STYLE.backgroundColor, width: 12, height: 12, insetInlineEnd: -3, bottom: -2 }}>
         <GlyphSvg glyph={COMMUNITIES_GLYPHS.plusCircle} size={10} />

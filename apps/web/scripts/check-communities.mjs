@@ -705,6 +705,15 @@ try {
     );
     const broken = labels.filter((l) => l.deborde || !l.uneLigne);
     check(labels.length === 4 && broken.length === 0, `tuiles du détail à 320 en ${language} : chaque libellé tient entier sur une ligne — ${JSON.stringify(labels)}`);
+    const rows = await page.$$eval('[data-community-tile]', (tiles) =>
+      tiles.map((tile) => ({
+        tuile: tile.getAttribute('data-community-tile'),
+        glyphe: Math.round(tile.querySelector(':scope > span:first-child')?.getBoundingClientRect().top ?? -1),
+        libelle: Math.round(tile.querySelector(':scope > span:last-child')?.getBoundingClientRect().top ?? -1),
+      })),
+    );
+    const aligned = (key) => Math.max(...rows.map((r) => r[key])) - Math.min(...rows.map((r) => r[key])) <= 1;
+    check(rows.length === 4 && aligned('glyphe') && aligned('libelle'), `tuiles du détail à 320 en ${language} : glyphes et libellés sur une même ligne — ${JSON.stringify(rows)}`);
     await capture(page, `communaute-tuiles-${language}-320`);
     await context.close();
   }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 
 import { communitiesQueryKey, type CommunitySummary } from '@/lib/api/communities';
@@ -36,5 +37,18 @@ describe('les cartes qui arrivent montent en cascade, comme iOS', () => {
       { id: 'm-c', rank: '1' },
     ]);
     expect(host.querySelector('[data-community-card="m-a"]')?.closest('li')?.hasAttribute('data-community-card-enter')).toBe(false);
+  });
+});
+
+describe('sous mouvement réduit, une carte qui arrive ne fait que paraître', () => {
+  test('la montée devient un fondu : aucun déplacement ne reste', () => {
+    const css = readFileSync(new URL('../styles/community-grid.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced.startsWith('@media')).toBe(true);
+    const name = /\[data-community-card-enter\]\s*\{[^}]*animation-name:\s*([\w-]+)/.exec(reduced)?.[1];
+    expect(name).toBeDefined();
+    const frames = new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(css)?.[1] ?? '';
+    expect(frames).toContain('opacity');
+    expect(frames).not.toContain('transform');
   });
 });

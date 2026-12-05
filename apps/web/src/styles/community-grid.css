@@ -14,3 +14,19 @@
     transform: translateY(0);
   }
 }
+
+@keyframes community-card-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-community-card-enter] {
+    animation-name: community-card-fade;
+  }
+}
