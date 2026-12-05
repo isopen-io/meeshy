@@ -44,6 +44,8 @@ import me.meeshy.sdk.model.media.MediaAvailabilityState
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.playback.BubbleVoiceProjection
+import me.meeshy.sdk.model.media.AudioPresentation
+import me.meeshy.sdk.talkie.TalkieLevelMeter
 import me.meeshy.ui.R
 import me.meeshy.ui.component.MeeshySkeletonBox
 import me.meeshy.ui.component.audio.AudioPlayerActions
@@ -90,7 +92,7 @@ public fun BubbleVoicePlayer(
 ) {
     val reservesTranscript = rememberTranscriptReservation(audio, receivedAtEpochMs)
     val request by rememberTranscriptionRequest(audio, callbacks)
-    val block = AudioTranscriptionBlock.of(
+    val block = if (!audio.presentation.showsTranscription) AudioTranscriptionBlock.Kind.NONE else AudioTranscriptionBlock.of(
         hasTranscription = audio.hasTranscription,
         reservedPassively = reservesTranscript,
         request = request,
@@ -132,6 +134,7 @@ public fun BubbleVoicePlayer(
             actions = actions,
             chrome = chrome,
             modifier = modifier,
+            liveLevel = TalkieLevelMeter.playback.takeIf { audio.presentation == AudioPresentation.TALKIE },
             bottomSlot = if (block == AudioTranscriptionBlock.Kind.NONE) null else ({
                 AudioTranscriptionSlot(
                     kind = block,
@@ -255,7 +258,7 @@ private fun BubbleVoiceTranscript(
         targetState = showCta,
         transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
         label = "bubbleVoiceTranscriptReveal",
-        modifier = Modifier.padding(horizontal = MeeshySpacing.smPlus).padding(bottom = MeeshySpacing.xs),
+        modifier = Modifier.padding(bottom = MeeshySpacing.xs),
     ) { cta ->
         if (cta) {
             RevealTranscriptionCta(
@@ -344,7 +347,6 @@ private fun PendingTranscriptSkeleton(inFlight: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = MeeshySpacing.smPlus)
             .padding(bottom = MeeshySpacing.xs)
             .clearAndSetSemantics { label?.let { contentDescription = it } },
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),

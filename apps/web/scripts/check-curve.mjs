@@ -610,12 +610,19 @@ for (const [swiftSource, swiftName, downstreamName, what] of MENU_MAPPINGS) {
   else if (topOffsetSwift !== topOffsetDerived)
     failures.push(`pilule de jour, décalage du haut : Swift ${topOffsetSwift}, dérivée ${topOffsetDerived}`);
 
+  const motionRecipeSwift = readFileSync(`${ROOT}packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyMotionRecipe.swift`, 'utf8');
+  const motionTokenSeconds = (token) => {
+    const m = new RegExp(`case \\.${token}:\\s*return Row\\([^)]*?duration:\\s*([0-9]+)`).exec(motionRecipeSwift);
+    return m === null ? null : Number(m[1]) / 1000;
+  };
   const fadeSwift = (() => {
-    const m = /easeInOut\(duration:\s*(-?[0-9.]+)\)/.exec(stickyOverlaySwift);
-    return m === null ? null : Number(m[1]);
+    const eased = /easeInOut\(duration:\s*(-?[0-9.]+)\)/.exec(stickyOverlaySwift);
+    if (eased !== null) return Number(eased[1]);
+    const motion = /\.meeshyMotion\(\.(\w+)/.exec(stickyOverlaySwift);
+    return motion === null ? null : motionTokenSeconds(motion[1]);
   })();
   const fadeDerivedMs = count(metricsDerived, 'DAY_PILL_FADE_MS');
-  if (fadeSwift === null) failures.push('pilule de jour : aucun « .easeInOut(duration: …) » trouvé dans MessageDayStickyOverlay.swift');
+  if (fadeSwift === null) failures.push('pilule de jour : ni « .easeInOut(duration: …) » ni « .meeshyMotion(.<jeton>…) » résolu dans MessageDayStickyOverlay.swift');
   else if (fadeDerivedMs === null) failures.push('pilule de jour : « DAY_PILL_FADE_MS » introuvable dans reading-mode/metrics.ts');
   else if (Math.round(fadeSwift * 1000) !== fadeDerivedMs)
     failures.push(`pilule de jour, fondu : Swift ${fadeSwift}s (×1000 = ${fadeSwift * 1000}), dérivée ${fadeDerivedMs}`);
