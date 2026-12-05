@@ -5,6 +5,7 @@ import { loadPublisherPageCatalog } from '@/lib/i18n-publisher-page-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { pressEffectOf } from '@/test-support/style-effects';
 
 import { PublisherPageSectionView } from './settings-publisher-page';
 import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
@@ -68,7 +69,7 @@ describe('une bascule des réglages répond au doigt', () => {
     const toggled: Array<readonly [BooleanPreference, boolean]> = [];
     const host = await mount(<PrivacySection language="fr" view={ready} disabled={false} onToggle={(key, value) => toggled.push([key, value])} onRetry={() => undefined} />);
     const lastSeen = host.querySelector<HTMLButtonElement>('[data-setting="showLastSeen"]');
-    expect(lastSeen?.className).toContain('btn-press');
+    expect(pressEffectOf(lastSeen)).toBe('scale');
     await click(lastSeen);
     expect(toggled).toEqual([['showLastSeen', true]]);
     expect(cues).toEqual(['light']);
@@ -90,8 +91,7 @@ describe('une bascule des réglages répond au doigt', () => {
       <PublisherPageSectionView language="fr" view={{ kind: 'ready', displayName: 'Studio', showOwnerProfile: false }} disabled={false} onToggle={(show) => shown.push(show)} />,
     );
     const toggle = host.querySelector<HTMLButtonElement>('[data-setting="publisher-show-owner"]');
-    expect(toggle?.className).toContain('btn-press');
-    expect(toggle?.className).not.toContain('active:opacity-80');
+    expect(pressEffectOf(toggle)).toBe('scale');
     await click(toggle);
     expect(shown).toEqual([true]);
     expect(cues).toEqual(['light']);
@@ -104,7 +104,7 @@ describe('les gestes de session des réglages enfoncent et vibrent', () => {
     const pressed: string[] = [];
     const host = await mount(<LogoutButton language="fr" busy={false} onPress={() => pressed.push('logout')} />);
     const button = host.querySelector<HTMLButtonElement>('[data-settings-logout]');
-    expect(button?.className).toContain('btn-press');
+    expect(pressEffectOf(button)).toBe('scale');
     await click(button);
     expect(pressed).toEqual(['logout']);
     expect(cues).toEqual(['rigid']);
@@ -114,7 +114,7 @@ describe('les gestes de session des réglages enfoncent et vibrent', () => {
     const cues = recordCues();
     const host = await mount(<DeleteAccountButton language="fr" />);
     const link = host.querySelector<HTMLAnchorElement>('[data-settings-account-deletion]');
-    expect(link?.className).toContain('btn-press');
+    expect(pressEffectOf(link)).toBe('scale');
     link?.addEventListener('click', (event) => event.preventDefault(), { once: true });
     await click(link);
     expect(cues).toEqual(['rigid']);
@@ -125,7 +125,7 @@ describe('les gestes de session des réglages enfoncent et vibrent', () => {
     const pressed: string[] = [];
     const host = await mount(<SwitchAccountButton language="fr" onPress={() => pressed.push('switch')} />);
     const button = host.querySelector<HTMLButtonElement>('[data-settings-switch-account]');
-    expect(button?.className).toContain('btn-press');
+    expect(pressEffectOf(button)).toBe('scale');
     await click(button);
     expect(pressed).toEqual(['switch']);
     expect(cues).toEqual(['light']);
@@ -142,7 +142,7 @@ describe('les gestes de session des réglages enfoncent et vibrent', () => {
     );
     for (const selector of ['[data-settings-retry]', '[data-circle-retry]']) {
       const retry = host.querySelector<HTMLButtonElement>(selector);
-      expect(retry?.className).toContain('btn-press');
+      expect(pressEffectOf(retry)).toBe('scale');
       await click(retry);
     }
     expect(retries).toEqual(['reglages', 'cercles']);

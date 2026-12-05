@@ -9,6 +9,7 @@ import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { act } from 'react';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { pressEffectOf } from '@/test-support/style-effects';
 
 import { SettingsSecurityScreen, type SecurityScreenDeps } from './settings-security';
 
@@ -362,7 +363,7 @@ describe('les gestes enfoncent', () => {
     const { element } = harness();
     const host = await mount(element);
     await settle();
-    for (const selector of ['[data-session-revoke]', '[data-sessions-revoke-others]']) expect(host.querySelector(selector)?.className).toContain('btn-press');
+    for (const selector of ['[data-session-revoke]', '[data-sessions-revoke-others]']) expect(pressEffectOf(host.querySelector(selector))).toBe('scale');
   });
 
   test('« Réessayer » enfonce et vibre léger', async () => {
@@ -373,7 +374,7 @@ describe('les gestes enfoncent', () => {
       const host = await mount(element);
       await settle();
       const retry = host.querySelector<HTMLButtonElement>('[data-sessions-error] button');
-      expect(retry?.className).toContain('btn-press');
+      expect(pressEffectOf(retry)).toBe('scale');
       await click(retry);
       expect(cues).toEqual(['light']);
     } finally {
