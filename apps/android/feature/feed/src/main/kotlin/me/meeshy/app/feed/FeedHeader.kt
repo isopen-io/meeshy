@@ -14,7 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.sdk.model.story.PinnedBandReveal
@@ -62,11 +61,9 @@ internal fun FeedHeader(
         if (listState.isScrollInProgress) {
             quietMillis = 0L
         } else {
-            val start = System.currentTimeMillis()
-            while (isActive && quietMillis < ScrollMotionVisibility.STILLNESS_THRESHOLD_MS) {
-                quietMillis = System.currentTimeMillis() - start
-                delay(16)
-            }
+            // Une seule écriture au bout du calme : l'en-tête ne se recompose pas à chaque image après un défilement (#21922).
+            delay(ScrollMotionVisibility.STILLNESS_THRESHOLD_MS)
+            quietMillis = ScrollMotionVisibility.STILLNESS_THRESHOLD_MS
         }
     }
     val actionsVisible = FeedHeaderCollapseState.of(

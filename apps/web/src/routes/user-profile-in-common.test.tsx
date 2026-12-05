@@ -79,6 +79,13 @@ describe('ProfileInCommonSection', () => {
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 
+  test('le chargement scintille par les squelettes du kit : une ligne, puis une carte (#21806)', () => {
+    const container = view(null, 2);
+    const busy = container.querySelector('[data-in-common] [aria-busy="true"]');
+    expect([...(busy?.querySelectorAll('[data-kit-skeleton]') ?? [])].map((node) => node.getAttribute('data-shape'))).toEqual(['line', 'card']);
+    expect(busy?.querySelector('.sr-only')?.textContent).not.toBe('');
+  });
+
   test('conversations en échec et rien d’autre en commun : « Réessayer », jamais « rien en commun »', () => {
     const container = view(none, null, conversations({ loading: false, failed: true }));
     expect(container.querySelector('[data-profile-conversations-retry]')).not.toBeNull();

@@ -71,15 +71,22 @@ const MARKERS = {
   /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
   myFriends: { 'data-my-friends-announce': '' },
   comments: { 'data-comments-announce': '' },
+  settings: { 'data-settings-notice': '' },
+  sessions: { 'data-sessions-announce': '' },
+  e2eeDevices: { 'data-e2ee-devices-announce': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;
+
+export type Announcement = { readonly text: string; readonly tone: AnnouncementTone };
+
+export const SILENT: Announcement = { text: '', tone: 'neutral' };
 
 /** La sortie de la pastille : le fondu court du kit (`--motion-reduced-duration`), la pastille reste montée jusqu'au bout. */
 const ANNOUNCE_EXIT_MS = 160;
 
 const VISIBLE_CLASS =
-  'live-announce pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
+  'live-announce pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
 
 /**
  * **L'ENCRE DIT LA NATURE : un refus ne se lit pas comme une réussite** — et

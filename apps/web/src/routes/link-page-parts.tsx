@@ -61,7 +61,7 @@ function LinkPageContent({
   readonly title: string;
   readonly body: ReactNode;
   readonly busy: boolean;
-  readonly heading: 'h1' | 'h2';
+  readonly heading: 'h1' | 'h2' | null;
 }) {
   return (
     <div key={`${tone}-${glyph}`} data-link-result data-tone={tone} className="link-result grid gap-6">
@@ -69,9 +69,11 @@ function LinkPageContent({
         <Glyph name={glyph} size={48} />
       </span>
       <div role="status" aria-busy={busy} className="grid gap-3">
-        <Heading className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-          {title}
-        </Heading>
+        {Heading === null ? null : (
+          <Heading className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+            {title}
+          </Heading>
+        )}
         {body}
       </div>
     </div>
@@ -84,6 +86,7 @@ export function LinkPage({
   title,
   body,
   busy = false,
+  restatesFrame = false,
   children,
 }: {
   readonly glyph: GlyphName;
@@ -91,6 +94,8 @@ export function LinkPage({
   readonly title: string;
   readonly body?: ReactNode;
   readonly busy?: boolean;
+  /** Le titre redit celui de l'en-tête des réglages : encadrée, la page ne le rend pas (iso iOS, un seul titre). Un état (prêt, envoyé) garde le sien. */
+  readonly restatesFrame?: boolean;
   readonly children?: ReactNode;
 }) {
   const frame = useContext(LinkPageFrame);
@@ -108,7 +113,7 @@ export function LinkPage({
       <SettingsHeaderBar language={frame.language} back="settings" title={frame.title} />
       <main id="contenu" className="flex flex-1 flex-col items-center overflow-y-auto px-8 pb-safe">
         <div data-auth-column className="relative flex w-full max-w-sm flex-1 flex-col justify-center gap-6 pb-16 text-center">
-          <LinkPageContent glyph={glyph} tone={tone} title={title} body={body} busy={busy} heading="h2" />
+          <LinkPageContent glyph={glyph} tone={tone} title={title} body={body} busy={busy} heading={restatesFrame ? null : 'h2'} />
           {actions}
         </div>
       </main>
@@ -120,16 +125,16 @@ export function LinkText({ children }: { readonly children: ReactNode }) {
   return <p style={{ color: 'var(--color-ios-ink-2)' }}>{children}</p>;
 }
 
-export function LinkAlert({ children }: { readonly children: ReactNode }) {
+export function LinkAlert({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
   return (
-    <p role="alert" style={{ color: 'var(--color-danger)' }}>
+    <p id={id} role="alert" style={{ color: 'var(--color-danger)' }}>
       {children}
     </p>
   );
 }
 
 const ACTION_CLASS =
-  'btn-press grid w-full place-items-center rounded-field px-6 text-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2';
+  'btn-press-fade grid w-full place-items-center rounded-field px-6 text-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2';
 
 const ACTION_HEIGHT = 52;
 

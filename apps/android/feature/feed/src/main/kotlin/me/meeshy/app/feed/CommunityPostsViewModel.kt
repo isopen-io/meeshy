@@ -41,7 +41,19 @@ data class CommunityPostsUiState(
     val isEmpty: Boolean = false,
     val quoteComposer: QuoteComposerState? = null,
     val notice: FeedNotice? = null,
+    /**
+     * Les `clientMutationId` dont l'écho `post:created` a atteint l'onglet (#21891) : leur carte en attente n'y paraît
+     * plus, la publication servie la remplace — jamais deux cartes pour un envoi.
+     */
+    val settledSends: Set<String> = emptySet(),
 )
+
+/**
+ * Une carte en attente est du contenu (#21891) : l'onglet qui la montre ne dit ni « vide », ni « échec », ni le
+ * squelette du chargement.
+ */
+internal fun CommunityPostsUiState.alongsidePending(pendingCount: Int): CommunityPostsUiState =
+    if (pendingCount <= 0) this else copy(showSkeleton = false, isEmpty = false, failed = false)
 
 private data class CommunityPostsStatus(
     val isLoading: Boolean = false,
@@ -55,7 +67,8 @@ private data class CommunityPostsStatus(
  * squelette ne paraît que sur un cache vide, et un échec ne se dit que quand rien n'est peint. Les
  * gestes des cartes sont ceux du fil ([ListedPostActions]) ; les événements en direct (suppression,
  * j'aime, commentaires) suivent la liste ouverte comme celle des favoris, et une publication posée dans la
- * communauté y entre en tête dès son `post:created` ([CommunityPostArrival], #20750).
+ * communauté y entre en tête dès son `post:created` ([CommunityPostArrival], #20750). Ses envois encore en file
+ * paraissent au-dessus ([CommunityPendingCards], #21891) jusqu'à ce que leur écho soit dans [CommunityPostsUiState.settledSends].
  */
 @HiltViewModel
 class CommunityPostsViewModel @Inject constructor(
@@ -72,6 +85,7 @@ class CommunityPostsViewModel @Inject constructor(
     private var listTicket: AccountTicket? = null
 
     private val listState = MutableStateFlow(PostPageListState())
+    private val settledSends = MutableStateFlow<Set<String>>(emptySet())
     private val status = MutableStateFlow(CommunityPostsStatus())
 
     private val _state = MutableStateFlow(CommunityPostsUiState())
@@ -84,8 +98,8 @@ class CommunityPostsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(listState, sessionRepository.currentUser, status, actions.state) { list, user, st, gestures ->
-                project(list, user, st, gestures)
+            combine(listState, sessionRepository.currentUser, status, actions.state, settledSends) { list, user, st, gestures, settled ->
+                project(list, user, st, gestures).copy(settledSends = settled)
             }.collect { _state.value = it }
         }
         followLive(socialSocket)
@@ -97,6 +111,7 @@ class CommunityPostsViewModel @Inject constructor(
         this.communityId = communityId
         loadJob?.cancel()
         listState.value = PostPageListState()
+        settledSends.value = emptySet()
         status.value = CommunityPostsStatus(isLoading = true)
         loadJob = viewModelScope.launch { loadInitial(communityId) }
     }
@@ -215,6 +230,7 @@ class CommunityPostsViewModel @Inject constructor(
      */
     private suspend fun admitArrival(payload: SocketPostCreatedData) {
         val id = communityId ?: return
+        CommunityPostArrival.settledSend(id, payload)?.let { cmid -> settledSends.update { it + cmid } }
         val before = listState.value
         val after = CommunityPostArrival.admit(before, id, payload)
         if (after === before) return
