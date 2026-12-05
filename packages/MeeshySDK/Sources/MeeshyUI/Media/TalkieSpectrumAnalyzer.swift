@@ -14,8 +14,8 @@ public nonisolated final class TalkieSpectrumAnalyzer {
     public static let bandCount = 120
     public static let lowestFrequency = 80.0
     public static let highestFrequency = 8_000.0
-    /// En deçà, c'est le silence ; 0 dBFS est le plafond. La seule source du plancher du talkie.
-    public static let floorDecibels: Float = -50
+    /// En deçà, c'est le silence ; 0 dBFS est le plafond. Le plancher de la loi du niveau (`MeeshyVoiceLevelLaw`).
+    public static let floorDecibels: Float = MeeshyVoiceLevelLaw.floorDecibels
 
     private static let ceilingDecibels: Float = 20
 

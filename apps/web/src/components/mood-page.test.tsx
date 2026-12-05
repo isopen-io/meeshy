@@ -151,6 +151,14 @@ describe('ce que la page peint', () => {
     expect(host.querySelector('[data-mood-backdrop-fill]')).not.toBeNull();
   });
 
+  test('Fermer porte la croix du jeu de glyphes, en verre du kit, jamais un caractère', () => {
+    const { host } = render();
+    const close = host.querySelector<HTMLButtonElement>('[data-mood-close]');
+    expect(close?.querySelector('svg')).not.toBeNull();
+    expect(close?.textContent).not.toContain('✕');
+    expect(close?.className).toContain('glass');
+  });
+
   test('ma propre humeur n’a pas de champ de réponse', () => {
     const { host } = render({ mine: true });
     expect(host.querySelector('[data-mood-reply]')).toBeNull();
@@ -177,6 +185,34 @@ describe('le champ répond en privé', () => {
     expect(input.value).toBe('Coucou');
   });
 
+  test('l’issue de l’envoi se dit dans une région vivante, déjà montée avant l’envoi, et la ligne entre en mouvement', async () => {
+    const { host } = render();
+    const live = host.querySelector('[data-mood-reply-live]');
+    expect(live?.getAttribute('role')).toBe('status');
+    expect(live?.getAttribute('aria-live')).toBe('polite');
+    type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Salut');
+    await submit(host);
+    expect(host.querySelector('[data-mood-reply-live] [data-mood-reply-status="sent"]')?.hasAttribute('data-layer-motion')).toBe(true);
+  });
+
+  test('un échec se dit comme une alerte', async () => {
+    const { host } = render({ onSend: async () => ({ status: 'failed' }) });
+    type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Coucou');
+    await submit(host);
+    expect(host.querySelector('[data-mood-reply-status="failed"]')?.getAttribute('role')).toBe('alert');
+  });
+
+  test('pendant l’envoi, le disque reste plein et se dit occupé', async () => {
+    let release: (value: { readonly status: 'failed' }) => void = () => undefined;
+    const { host } = render({ onSend: () => new Promise((resolve) => (release = resolve)) });
+    type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Coucou');
+    await submit(host);
+    const send = host.querySelector<HTMLButtonElement>('[data-mood-reply-send]');
+    expect(send?.getAttribute('aria-busy')).toBe('true');
+    expect(send?.disabled).toBe(false);
+    await act(async () => release({ status: 'failed' }));
+  });
+
   test('un champ vide ne part pas', async () => {
     const { host, sent } = render();
     await submit(host);
@@ -199,5 +235,27 @@ describe('la pluie de l’emoji', () => {
        entière au démontage, et un nœud resté enfant d'une couche détachée
        serait une rétention invisible à `document.querySelectorAll`. */
     expect(nodes.filter((node) => node.parentNode !== null)).toHaveLength(0);
+  });
+});
+
+describe('le disque d’envoi se manie comme celui des commentaires', () => {
+  test('la marque entre en fondu quand un mot est écrit, sur les jetons', () => {
+    const { host } = render();
+    const send = host.querySelector<HTMLButtonElement>('[data-mood-reply-send]');
+    const brand = send?.querySelector<HTMLElement>('[data-send-brand]');
+    expect(send?.className).not.toContain('disabled:opacity-40');
+    expect(send?.style.backgroundColor).toBe('var(--color-ios-card)');
+    expect(brand?.style.opacity).toBe('0');
+    expect(brand?.style.transition).toBe('opacity var(--motion-reduced-duration) var(--motion-reduced)');
+    type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Salut');
+    expect(brand?.style.opacity).toBe('1');
+  });
+
+  test('la flèche rebondit quand la réponse part, pas au montage', async () => {
+    const { host } = render();
+    expect(host.querySelector('[data-mood-reply-send] .kit-toggle-pop')).toBeNull();
+    type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Salut');
+    await submit(host);
+    expect(host.querySelector('[data-mood-reply-send] .kit-toggle-pop')).not.toBeNull();
   });
 });

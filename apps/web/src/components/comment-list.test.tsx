@@ -131,6 +131,8 @@ describe('les quatre états — un écran blanc n’en est pas un', () => {
   test('CHARGEMENT sur un cache VIDE : un squelette, jamais un vide muet', async () => {
     const host = await monter(liste({ state: etat({ loading: true }) }));
     expect(host.querySelector('[data-comment-state="loading"]')?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelectorAll('[data-comment-state="loading"] [data-kit-skeleton]').length).toBeGreaterThan(0);
+    expect(host.querySelector('[data-comment-state="loading"] .animate-pulse')).toBeNull();
   });
 
   test('CACHE-FIRST — une relecture EN FOND sur une liste peuplée ne détruit rien', async () => {
@@ -433,7 +435,7 @@ describe('les gestes d’une rangée — offerts là où ils aboutissent, jamais
 
     await act(async () => entreeDuMenu('delete')?.click());
     expect(gestes.journal).toEqual(['delete:mien']);
-    expect(document.querySelector('[data-comment-menu]')).toBeNull();
+    expect(document.querySelector('[data-comment-menu]:not([data-leaving])')).toBeNull();
   });
 
   /**

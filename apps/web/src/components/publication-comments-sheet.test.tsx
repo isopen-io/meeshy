@@ -42,6 +42,29 @@ describe('PublicationCommentsSheet — posée au bas de l’écran', () => {
   });
 });
 
+describe('PublicationCommentsSheet — l’en-tête d’iOS', () => {
+  const header = (commentCount?: number) =>
+    renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <PublicationCommentsSheet postId="reel-portrait" onClose={() => undefined} {...(commentCount === undefined ? {} : { commentCount })} />
+      </QueryClientProvider>,
+    );
+
+  test('le titre compte les commentaires et la croix ouvre la ligne, une case vide la ferme', () => {
+    const html = header(12);
+    expect(html).toMatch(/data-story-comments-close[^>]*>.*<h2[^>]*>12 commentaires<\/h2><span aria-hidden="true" class="size-11"><\/span>/s);
+    expect(html).toContain('grid-cols-[44px_1fr_44px]');
+  });
+
+  test('un seul commentaire se dit au singulier', () => {
+    expect(header(1)).toContain('>1 commentaire</h2>');
+  });
+
+  test('sans compte, le titre reste « Commentaires »', () => {
+    expect(header()).toMatch(/<h2[^>]*>Commentaires<\/h2>/);
+  });
+});
+
 /**
  * **LE RETOUR MATÉRIEL FERME LA FEUILLE, PAS LE LECTEUR** (revue-correction
  * #6484, défaut majeur 1) — `PublicationCommentsSheet` promettait ce

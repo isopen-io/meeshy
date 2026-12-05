@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { placePopover, placePopoverVertical } from '@/lib/view/popover';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 import { Link } from '@/routes/route-table';
@@ -60,8 +61,9 @@ export function FeedCreateDoor({ language }: { readonly language: InterfaceLangu
   ];
   const [box, setBox] = useState<{ top: number; right: number; width: number }>({ top: 0, right: 0, width: MENU_WIDTH });
 
-  const { open, setOpen, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({
+  const { open, mounted, leaving, setOpen, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({
     itemCount: choices.length,
+    exitMs: LAYER_MOTION_MS,
     onScroll: () => setOpen(false),
     onResize: () => setOpen(false),
   });
@@ -102,7 +104,7 @@ export function FeedCreateDoor({ language }: { readonly language: InterfaceLangu
         <Glyph name="plus" size={22} />
       </button>
 
-      {open && typeof document !== 'undefined'
+      {mounted && typeof document !== 'undefined'
         ? createPortal(
             <div
               ref={menuRef}
@@ -111,7 +113,7 @@ export function FeedCreateDoor({ language }: { readonly language: InterfaceLangu
               data-feed-create-menu
               onKeyDown={onMenuKeyDown}
               className="fixed z-30 overflow-hidden rounded-card py-1 shadow-cast"
-              style={{ top: box.top, right: box.right, width: box.width, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' }}
+              {...layerMotion(leaving, { top: box.top, right: box.right, width: box.width, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' })}
             >
               {choices.map((choice, index) => (
                 <Link

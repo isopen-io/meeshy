@@ -6,12 +6,14 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
+import { relationActionsOf } from '@/lib/profile/relation-face';
 import { peekSignInHref } from '@/lib/view/visitor-sign-in';
 import { Link, navigate } from '@/routes/route-table';
+import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { isTuckedAction, ProfileBlockedCard, ProfileRelationSection, ProfileSafetySection, ProfileSelfSection, ProfileStatsSection } from '@/routes/user-profile-sections';
-import { openWriteOf, ProfileTalkButton } from '@/routes/user-profile-talk';
+import { openWriteOf, ProfileSignInButton, ProfileTalkButton } from '@/routes/user-profile-talk';
 import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, ProfileSkeleton } from '@/routes/user-profile-states';
 
 import { GameBannerOwnSlot, GameBannerVisitorSlot } from './game-profile-slots';
@@ -36,12 +38,22 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
   const language = currentInterfaceLanguage();
   const online = useOnline();
   const profile = useProfileController(username, language);
-  const { view, person, seed, name, accent, presence, mood, relation, actions, signedIn, busy, pending, onAction } = profile;
+  const { view, person, seed, subjectId, name, accent, presence, mood, relation, actions, viewerId, signedIn, busy, pending, onAction } = profile;
   const isSelf = view.data?.isSelf === true;
+  const verdict = useRelationCircleVerdict({
+    handle: username,
+    viewerId,
+    personId: person?.id ?? subjectId,
+    relationKind: relation.kind,
+    enabled: !isSelf && relation.kind !== 'blocked',
+    settled: !busy,
+  });
+  const served = verdict.kind === 'served' ? verdict.view : null;
+  const items = useMemo(() => relationActionsOf(served), [served]);
   const onSignIn = useCallback(() => navigate(peekSignInHref(person?.username ?? username)), [person?.username, username]);
   const restingKinds = useMemo(() => actions.filter((kind) => kind !== 'write' && !isTuckedAction(kind)), [actions]);
   const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
-  const write = signedIn && !isSelf && relation.kind !== 'blocked' ? openWriteOf(null, actions) : null;
+  const write = signedIn && !isSelf && relation.kind !== 'blocked' ? openWriteOf(items, actions) : null;
 
   return (
     <Sheet title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} bodyAs="div" onClose={onClose}>
@@ -65,7 +77,7 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                 }
               />
               {relation.kind === 'blocked' ? (
-                <ProfileBlockedCard language={language} name={name} online={online} busy={busy} pending={pending} onAction={onAction} />
+                <ProfileBlockedCard language={language} name={name} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={profile.announce} />
               ) : isSelf ? (
                 <ProfileSelfSection language={language} />
               ) : (
@@ -79,7 +91,6 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                   busy={busy}
                   pending={pending}
                   onAction={onAction}
-                  onSignIn={onSignIn}
                 />
               )}
               {relation.kind === 'blocked' ? null : (
@@ -102,7 +113,11 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                   {translate(language, 'userProfile.peek.openPage')}
                   <GlyphSvg glyph={FEED_GLYPHS.caretRight} size={16} className="rtl:-scale-x-100" />
                 </Link>
-                <ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />
+                {signedIn || isSelf ? (
+                  <ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />
+                ) : (
+                  <ProfileSignInButton language={language} onSignIn={onSignIn} />
+                )}
               </div>
               {signedIn && !isSelf && relation.kind !== 'blocked' ? (
                 <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} pending={pending} onAction={onAction} />
