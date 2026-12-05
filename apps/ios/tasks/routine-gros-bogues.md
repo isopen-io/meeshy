@@ -192,7 +192,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : `/mnt/project-files/frames/03-peau-teint-naturel-et-lissage.md`, #9199.
 
 ## OPUS-16 — Une prise en retouche est perdue si l'app est tuée avant « Terminé »
-- Statut : à faire
+- Statut : fait (#21646). Reste à vérifier sur iPhone réel : photo puis vidéo en retouche, arrière-plan, fermeture forcée, relancement → la retouche se rouvre ; après « Terminé » ou la croix, rien ne se rouvre. Limites : la retouche rouverte part de la prise brute (look, cadre, cadrage, texte, découpe non gardés) ; « Terminé » mène au composer de création, pas à la conversation d'origine.
 - Décision : Jacques, le 2026-11-08 : la prise est copiée dans le brouillon (dans l'app, pas dans Photos) dès son arrivée ; au relancement la retouche se rouvre ; la copie s'efface à « Terminé » ou à l'abandon.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § S4
