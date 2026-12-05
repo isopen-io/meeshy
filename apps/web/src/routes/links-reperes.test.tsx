@@ -368,7 +368,7 @@ describe('les repères existent dans les sept langues, traduits', () => {
       'linkFamilies.affiliate.empty.subtitle',
       'linkFamilies.community.empty.subtitle',
     ] as const;
-    const invite = ['linkDetail.card.effect', 'linkDetail.edit.actions.note'] as const;
+    const invite = ['linkDetail.entries.unit', 'linkDetail.edit.actions.note'] as const;
     const main = ['links.hub.share.description', 'links.share.empty.subtitle'] as const;
     for (const language of SUPPORTED_INTERFACE_LANGUAGES.filter((candidate) => candidate !== 'fr')) {
       for (const key of families) expect(translateLinkFamilies(language, key)).not.toBe(translateLinkFamilies('fr', key));
