@@ -242,8 +242,6 @@ const arShellLabels = {
   'hashtag.loading': 'جارٍ تحميل المنشورات',
   'hashtag.error': 'تعذّر تحميل هذا الوسم',
   'hashtag.empty.title': 'لا شيء تحت #{tag}',
-  'hashtag.loadMore': 'تحميل المزيد',
-  'hashtag.loadingMore': 'جارٍ التحميل…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default arShellLabels;

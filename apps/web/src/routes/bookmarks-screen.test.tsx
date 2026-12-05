@@ -8,6 +8,7 @@ import { FEED_QUERY_KEY } from '@/lib/api/feed';
 import type { FeedInfiniteData, FeedPost } from '@/lib/api/feed-pages';
 import { BOOKMARKED_POSTS } from '@/lib/api/fixtures-bookmarks';
 import { appQueryClient } from '@/lib/api/query-client';
+import { READING_COLUMN_MAX } from '@/lib/view/reading-column';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import BookmarksScreen from './bookmarks';
@@ -104,6 +105,16 @@ describe('l’écran monté — chargement, peuplé, cache d’abord', () => {
     expect(cardIds(el)).toEqual([]);
     expect(el.textContent).toContain('Aucune publication enregistrée');
     expect(el.querySelector('a[href="/feed"]')).not.toBeNull();
+  });
+});
+
+describe('la colonne de lecture', () => {
+  test('chaque carte et le filtre tiennent dans la colonne du Fil', () => {
+    appQueryClient.setQueryData(BOOKMARKS_QUERY_KEY, corpusOf(BOOKMARKED_POSTS));
+    const el = mountNow();
+    const items = [...el.querySelectorAll<HTMLElement>('#contenu > li')].filter((li) => li.querySelector('[data-feed-card-id], [role="group"]') !== null);
+    expect(items.length).toBeGreaterThan(1);
+    for (const item of items) expect(item.style.maxWidth).toBe(`${READING_COLUMN_MAX}px`);
   });
 });
 

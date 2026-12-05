@@ -242,8 +242,6 @@ const enShellLabels = {
   'hashtag.loading': 'Loading posts',
   'hashtag.error': 'Couldn’t load this hashtag',
   'hashtag.empty.title': 'Nothing under #{tag}',
-  'hashtag.loadMore': 'Load more',
-  'hashtag.loadingMore': 'Loading…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default enShellLabels;

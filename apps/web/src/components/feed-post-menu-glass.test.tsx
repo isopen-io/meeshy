@@ -6,7 +6,7 @@ import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { ModelPostMenu } from './feed-post-menu';
+import { ModelPostMenu, type PostMenuHost } from './feed-post-menu';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let container: HTMLDivElement | null = null;
@@ -34,11 +34,20 @@ const model = resolveFeedCardModel(
   { preferredLanguages: ['fr'], now: new Date('2026-09-13T12:00:00.000Z') },
 );
 
+const MENU: PostMenuHost = {
+  viewerId: 'u-me',
+  onCopyText: () => undefined,
+  onPin: () => undefined,
+  onEdit: () => Promise.resolve('done'),
+  onDelete: () => undefined,
+  onReport: () => undefined,
+};
+
 const disc = (tone: 'card' | 'overlay') => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  act(() => root?.render(<ModelPostMenu model={model} isDetail={false} tone={tone} menu={{ viewerId: 'u-me' }} onShare={() => {}} />));
+  act(() => root?.render(<ModelPostMenu model={model} isDetail={false} tone={tone} menu={MENU} onShare={() => {}} />));
   return container.querySelector<HTMLElement>('[data-feed-post-menu] > span');
 };
 

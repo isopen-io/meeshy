@@ -13,6 +13,10 @@ import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { useMinute } from '@/lib/view/use-minute';
+import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
+import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
+import { loadMoreRootMargin, paginationStateOf } from '@/lib/lens/pagination';
+import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { Link } from '@/routes/route-table';
@@ -46,6 +50,8 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 const modelsOf = (pages: readonly HashtagPage[]) => pages.flatMap((page) => page.posts);
 
+const HASHTAG_ROW_HEIGHT_ESTIMATE = 420;
+
 export default function HashtagScreen() {
   const { tag } = useParams<'/hashtag/$tag'>();
   const canonical = normalizeHashtag(tag);
@@ -63,6 +69,14 @@ export default function HashtagScreen() {
   const listingSessionId = useListingSessionId();
   const frame = useRef<HTMLElement | null>(null);
   useListingScrollTelemetry({ frame, surface: 'hashtag', listingSessionId, loaded: page.data?.pages.length ?? 0 });
+
+  const paginationState = paginationStateOf(page);
+  const { observe: observeTail } = useLoadMoreSentinel({
+    root: frame,
+    rootMargin: loadMoreRootMargin(HASHTAG_ROW_HEIGHT_ESTIMATE),
+    enabled: paginationState === 'idle' && (page.data?.pages.length ?? 0) > 0,
+    onReach: () => void page.fetchNextPage(),
+  });
 
   const models = useMemo(
     () =>
@@ -109,34 +123,31 @@ export default function HashtagScreen() {
             </p>
           </div>
         ) : (
-          <>
+          <ul className="flex flex-col gap-3">
             {models.map((model, index) => (
-              <FeedPostCard
-                key={model.id}
-                model={model}
-                listing={listingAt({ position: index, fallbackSource: 'hashtag', listingSessionId })}
-                impressionSource="search"
-                impressionSurface="hashtag"
-                onGesture={onGesture}
-                onShare={onShare}
-                onComment={onComment}
-                onRepost={onRepost}
-                menu={menu}
-                preferredLanguages={readerLanguages}
-              />
+              <li key={model.id} style={READING_COLUMN_STYLE}>
+                <FeedPostCard
+                  model={model}
+                  listing={listingAt({ position: index, fallbackSource: 'hashtag', listingSessionId })}
+                  impressionSource="search"
+                  impressionSurface="hashtag"
+                  onGesture={onGesture}
+                  onShare={onShare}
+                  onComment={onComment}
+                  onRepost={onRepost}
+                  menu={menu}
+                  preferredLanguages={readerLanguages}
+                />
+              </li>
             ))}
-            {page.hasNextPage ? (
-              <button
-                type="button"
-                onClick={() => void page.fetchNextPage()}
-                disabled={page.isFetchingNextPage}
-                className="mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold"
-                style={{ color: 'var(--color-ios-brand)', minHeight: 44 }}
-              >
-                {translate(currentInterfaceLanguage(), page.isFetchingNextPage ? 'hashtag.loadingMore' : 'hashtag.loadMore')}
-              </button>
-            ) : null}
-          </>
+            <LensPaginationFooter
+              state={paginationState}
+              showsAllLoadedHint={false}
+              loadingMoreContent={<FeedSkeleton count={1} />}
+              onRetry={() => void page.fetchNextPage()}
+              sentinelRef={observeTail}
+            />
+          </ul>
         )}
       </main>
       {repostConfirm}

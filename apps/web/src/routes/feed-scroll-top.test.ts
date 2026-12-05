@@ -4,9 +4,13 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { scrollFeedToTop } from './feed';
 
-beforeAll(() => ensureHappyDomRegistered());
+beforeAll(() => {
+  ensureHappyDomRegistered();
+});
 afterAll(async () => releaseHappyDomIfRegistered());
-afterEach(() => Reflect.deleteProperty(window, 'matchMedia'));
+afterEach(() => {
+  Reflect.deleteProperty(window, 'matchMedia');
+});
 
 const reduceMotion = (reduce: boolean) =>
   Object.defineProperty(window, 'matchMedia', {

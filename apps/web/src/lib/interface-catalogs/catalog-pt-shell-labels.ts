@@ -242,8 +242,6 @@ const ptShellLabels = {
   'hashtag.loading': 'Carregando publicações',
   'hashtag.error': 'Não foi possível carregar esta hashtag',
   'hashtag.empty.title': 'Nada em #{tag}',
-  'hashtag.loadMore': 'Carregar mais',
-  'hashtag.loadingMore': 'Carregando…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default ptShellLabels;

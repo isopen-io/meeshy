@@ -30,6 +30,7 @@ import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { returnToOrigin } from '@/lib/view/header-back';
+import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { Link } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
@@ -289,12 +290,12 @@ export default function BookmarksScreen() {
         ) : (
           <>
             {offersBookmarkFilter(posts) ? (
-              <li className="shrink-0 pt-1">
+              <li className="shrink-0 pt-1" style={READING_COLUMN_STYLE}>
                 <BookmarksFilterPicker value={applied} onChange={setFilter} />
               </li>
             ) : null}
             {models.map((model, index) => (
-              <li key={model.id}>
+              <li key={model.id} style={READING_COLUMN_STYLE}>
                 <FeedPostCard
                   model={model}
                   listing={listingAt({ position: index, fallbackSource: 'bookmarks', listingSessionId })}

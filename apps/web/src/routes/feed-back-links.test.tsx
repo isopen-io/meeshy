@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import type { ComponentChild } from 'preact';
+import type { ReactElement } from 'react';
 
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
@@ -45,7 +45,7 @@ type Case = {
   readonly from: string;
   readonly fallback: string;
   readonly label: string;
-  readonly render: () => ComponentChild;
+  readonly render: () => ReactElement;
 };
 
 const cases: readonly Case[] = [

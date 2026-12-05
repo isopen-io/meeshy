@@ -242,8 +242,6 @@ const deShellLabels = {
   'hashtag.loading': 'Beiträge werden geladen',
   'hashtag.error': 'Dieser Hashtag konnte nicht geladen werden',
   'hashtag.empty.title': 'Nichts unter #{tag}',
-  'hashtag.loadMore': 'Mehr laden',
-  'hashtag.loadingMore': 'Wird geladen…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default deShellLabels;

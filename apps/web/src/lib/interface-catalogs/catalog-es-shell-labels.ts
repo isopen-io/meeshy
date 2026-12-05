@@ -242,8 +242,6 @@ const esShellLabels = {
   'hashtag.loading': 'Cargando publicaciones',
   'hashtag.error': 'No se pudo cargar este hashtag',
   'hashtag.empty.title': 'Nada bajo #{tag}',
-  'hashtag.loadMore': 'Cargar más',
-  'hashtag.loadingMore': 'Cargando…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default esShellLabels;

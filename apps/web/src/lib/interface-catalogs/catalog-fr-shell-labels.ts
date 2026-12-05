@@ -250,8 +250,6 @@ const frShellLabels = {
   'hashtag.loading': 'Chargement des publications',
   'hashtag.error': 'Impossible de charger ce mot-clé',
   'hashtag.empty.title': 'Rien sous #{tag}',
-  'hashtag.loadMore': 'Charger plus',
-  'hashtag.loadingMore': 'Chargement…',
 } as const;
 
 export type ShellLabelsCatalogSlice = Readonly<Record<keyof typeof frShellLabels, string>>;

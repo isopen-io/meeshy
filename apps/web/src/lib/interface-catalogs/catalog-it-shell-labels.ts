@@ -242,8 +242,6 @@ const itShellLabels = {
   'hashtag.loading': 'Caricamento delle pubblicazioni',
   'hashtag.error': 'Impossibile caricare questo hashtag',
   'hashtag.empty.title': 'Niente sotto #{tag}',
-  'hashtag.loadMore': 'Carica altro',
-  'hashtag.loadingMore': 'Caricamento…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default itShellLabels;
