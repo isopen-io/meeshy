@@ -1,6 +1,5 @@
 package me.meeshy.app.chat.river
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -46,6 +45,7 @@ import me.meeshy.sdk.model.reading.river.RiverTimeScale
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyMotion
@@ -110,8 +110,8 @@ internal fun RiverTimeHandle(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
-            AnimatedVisibility(
-                visible = dragFraction != null,
+            MeeshyAnimatedVisibility(
+                value = dragFraction,
                 enter = meeshyPopIn(reduceMotion, transformOrigin = BubbleOrigin),
                 exit = meeshyPopOut(reduceMotion, transformOrigin = BubbleOrigin),
                 label = "river-time-bubble",

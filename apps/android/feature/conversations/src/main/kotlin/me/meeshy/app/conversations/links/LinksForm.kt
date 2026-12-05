@@ -14,11 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -39,6 +34,7 @@ import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonSize
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.motion.meeshyEnter
 import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.theme.MeeshyMotion
@@ -137,15 +133,12 @@ internal fun LinkPrimaryButton(
 /** La ligne d'erreur d'une feuille : elle se déplie au ressort Meeshy et garde son dernier message pendant qu'elle se replie. */
 @Composable
 internal fun AnimatedLinkFormError(message: String?) {
-    val reduce = LocalReduceMotion.current
-    var last by remember { mutableStateOf(message.orEmpty()) }
-    LaunchedEffect(message) { if (message != null) last = message }
-    AnimatedVisibility(
-        visible = message != null,
-        enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
-        exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
-    ) {
-        LinkFormError(message ?: last)
+    MeeshyAnimatedVisibility(
+        value = message,
+        enter = expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault()),
+        exit = shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast()),
+    ) { shown ->
+        LinkFormError(shown)
     }
 }
 
