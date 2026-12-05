@@ -144,8 +144,91 @@ croit juste.
 | `check-discover.mjs` **sans variable** | `Executable doesn't exist`, exit 1, **0 témoin** | **254 verts, exit 0** |
 | idem, sur l'arbre **fusionné** avec `dev` (`6bedadfca`) | — | **254 verts, exit 0** |
 
+## Le second lot — l'audit du chemin d'envoi (#21944)
+
+Les cycles 232 à 235 ont dérivé vers l'outillage et la CI. Le cœur de la routine
+étant la messagerie temps réel, ce cycle a rouvert l'axe **idempotence et ordre
+de la livraison**, et il faut commencer par ce qu'il n'a PAS trouvé.
+
+**L'idempotence du chemin d'envoi est MÛRE, et c'est un résultat.** Index unique
+partiel `(conversationId, clientMessageId)` reposé à chaque boot, rattrapage
+`P2002` à trois verdicts, le trio avec `senderId`, garde `!isDuplicate` sur les
+TROIS transports, ACK qui nomme le cid SOUMIS et non celui de la ligne relue,
+file hors ligne FIFO dédupliquée bornée au drain atomique, cliquet de promesses
+détachées à inventaire vide. Aucun défaut de doublon ni de double diffusion.
+**Dire qu'on n'a rien trouvé là où le dépôt a bien travaillé vaut mieux que de
+produire un constat pour en produire un.**
+
+Trois constats réels sont sortis, tous sur l'ACK et le BUDGET, pas sur le
+dédoublonnage. Un seul est livré ici.
+
+### Ce qui est livré : le refus de débit porte son code et son délai
+
+Les quatre sorties de débit de `MessageHandler` composaient
+`{ success: false, error: 'Rate limit exceeded' }` EN LIGNE — ni code, ni
+décompte — quand `message-ack-shaping.ts` se déclare « the single source of
+truth » de l'ACK d'envoi et que `buildMessageFailureAck` porte dans son
+doc-comment la raison de son existence : *le client ne pouvait pas distinguer
+« pas encore » de « jamais »*.
+
+La conséquence se lit en bout de chaîne, pas au site : iOS écrase tout refus en
+`nil`, le requalifie en « pas d'ACK » et se déporte sur REST — où « the global
+300 req/min limiter is the only guard on `POST /messages` ». **La rafale ne
+s'arrêtait pas : elle changeait de transport**, et les deux budgets d'envoi
+étaient des no-op pour la population qu'ils existent pour borner.
+
+### Pourquoi aucun témoin ne tombait — deux instruments verts
+
+1. **Six assertions permissives PAR CONSTRUCTION.** `expect.objectContaining`
+   n'interdit aucune clé : elles étaient compatibles avec le défaut ET avec sa
+   réparation. Elles le gelaient en ayant l'air de le garder.
+2. **`ack-exit-sweep` demande si une sortie APPELLE le façonneur.** Les quatre
+   l'appelaient — ailleurs, pour d'autres refus. **Appeler n'est pas PORTER** :
+   un balayage de site d'appel mesure le câblage, pas ce qui voyage.
+
+Le défaut vivait dans l'angle exact que les deux laissaient : le premier ne
+regardait pas les clés absentes, le second ne regardait pas les valeurs.
+
+### Le piège d'unité, et la mutation qui le garde
+
+`retryAfter` est en SECONDES — son autre producteur s'appelle
+`retryAfterSeconds` — et `resetIn` en MILLISECONDES. Le nom du champ d'ARRIVÉE
+ne dit pas son unité ; le chemin des APPELS convertissait déjà juste, l'envoi
+non. Recopier la source donnait un décompte 1000× trop grand.
+
+La preuve du lot est donc une MUTATION, pas un vert : remplacer la conversion
+par une recopie de `resetInMs` fait tomber **11 témoins dans les DEUX suites**,
+handler compris — ce qui atteste que les six assertions renforcées pinnent la
+conversion de bout en bout, et pas seulement la présence d'une clé.
+
+### Les deux constats NON livrés, et pourquoi
+
+- **#21945** — un rejeu au même `clientMessageId` consomme du budget d'envoi que
+  rien ne rend, alors que le dépôt a une doctrine écrite pour cela
+  (`givenBackOnFailure`, #20795) et que « l'écriture n'a pas eu lieu » est ici le
+  cas NOMINAL du dédoublonnage. Mesuré : zéro occurrence de `givenBack|refund`
+  sous `socketio/` et `services/messaging/`. L'idempotence garantit « pas de
+  doublon » ; elle ne garantit pas « un rejeu est gratuit », et c'est la seconde
+  moitié qui décide de ce que l'utilisateur peut encore envoyer.
+- **#21946** — la fenêtre des deux budgets d'envoi vit dans une `Map`
+  d'INSTANCE, donc le plafond est celui du PROCESSUS : c'est mot pour mot le
+  défaut que #21078 a fermé pour son budget jumeau, et dont ce dépôt a écrit la
+  leçon. L'en-tête du fichier promet en prime « in-memory **or Redis-backed** »
+  et parle de « la clé Redis » quand `grep -in redis` ne rend que ces deux
+  commentaires — une affirmation qui se relit comme une garde de grappe déjà
+  posée, donc comme une raison de ne pas regarder.
+
+  **Non livré délibérément** : `checkLimit` est SYNCHRONE et une douzaine de
+  handlers l'appellent. Le porter dans Redis les rend asynchrones — ce n'est pas
+  un lot à fusionner tout seul en fin de cycle, et il relève de
+  `auditeur-adversarial`.
+
 ## Suivis ouverts
 
+- **#21944 a une moitié CLIENTE non livrée** : iOS doit cesser d'écraser un refus
+  porteur d'un code en `nil` et d'enchaîner sur REST pour un refus de débit. Ce
+  conteneur ne compile pas iOS, et le serveur devait servir le champ d'abord.
+- **#21945** et **#21946** — ci-dessus, ouverts avec leur milestone (#309).
 - **#21902 et #21911 portent les deux rouges vivants de `dev`** (réglages,
   profil). Cédés par asymétrie ; la PR #21941 les nomme pour leurs porteurs.
 - **`launch.mjs` du générateur de cadres** : même énumération, incomplète
