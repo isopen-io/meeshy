@@ -9,6 +9,7 @@ import { callTranscriptQueryKey } from '@/lib/calls/call-transcript';
 import type { CallNoticeTarget } from '@/lib/calls/call-notice';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { SystemRow } from '@/lib/view/message-badges';
+import { stubPrototype, type RendrePrototype } from '@/test-support/prototype-patch';
 
 import { SystemNotice } from './system-notice';
 
@@ -28,7 +29,8 @@ const callId = 'call-journal-1';
 const target: CallNoticeTarget = { conversationId: 'c-journal', callId, media: 'video', live: false, transcript: true, recording: null };
 
 const runs: { readonly target: Element; readonly frames: readonly Keyframe[]; readonly duration: number; readonly fill: string | undefined }[] = [];
-const saved: { animate?: PropertyDescriptor | undefined; media?: PropertyDescriptor | undefined } = {};
+const saved: { media?: PropertyDescriptor | undefined } = {};
+let rendreAnimate: RendrePrototype = () => undefined;
 /* Toutes les racines montées par le fichier : un journal resté monté garde son abonnement au magasin de session et sa requête du client partagé, et se réveille dans les fichiers suivants. */
 const mounted: Root[] = [];
 
@@ -56,21 +58,17 @@ afterAll(async () => {
 beforeEach(() => {
   runs.length = 0;
   callJournalMemory.reset();
-  saved.animate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
   saved.media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-  Object.defineProperty(HTMLElement.prototype, 'animate', {
-    configurable: true,
-    value(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
-      runs.push({ target: this, frames, duration: Number(options.duration), fill: options.fill });
-      return { finished: new Promise<void>(() => undefined), cancel: () => undefined };
-    },
+  rendreAnimate = stubPrototype(Element.prototype, 'animate', function animate(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+    runs.push({ target: this, frames, duration: Number(options.duration), fill: options.fill });
+    return { finished: new Promise<void>(() => undefined), cancel: () => undefined };
   });
 });
 afterEach(() => {
   act(() => mounted.splice(0).forEach((root) => root.unmount()));
   appQueryClient.removeQueries({ queryKey: callTranscriptQueryKey(callId) });
   const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined) => (descriptor === undefined ? Reflect.deleteProperty(target, key) : Object.defineProperty(target, key, descriptor));
-  restore(HTMLElement.prototype, 'animate', saved.animate);
+  rendreAnimate();
   restore(window, 'matchMedia', saved.media);
   document.body.innerHTML = '';
 });

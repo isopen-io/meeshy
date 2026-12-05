@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
 
 import { createMediaCoordinator, type MediaCoordinator } from './media-coordinator';
 import { useReelPlayback } from './use-reel-playback';
@@ -151,25 +152,27 @@ describe('useReelPlayback — la lecture suit la visibilité', () => {
   test('l’onglet masqué suspend la lecture et la rend au retour', async () => {
     const coordinator = createMediaCoordinator();
     await render({ pages: [{ id: 'a', active: true }], soundOn: true, coordinator });
-    const hidden = Object.getOwnPropertyDescriptor(window.Document.prototype, 'hidden');
+    let masque = true;
+    const rendre = patchPrototype(document, 'hidden', { get: () => masque });
 
-    await act(async () => {
-      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
-      document.dispatchEvent(new Event('visibilitychange'));
-      await Promise.resolve();
-    });
-    expect(videoOf('a').getAttribute('data-status')).toBe('paused');
+    try {
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await Promise.resolve();
+      });
+      expect(videoOf('a').getAttribute('data-status')).toBe('paused');
 
-    await act(async () => {
-      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
-      document.dispatchEvent(new Event('visibilitychange'));
-      await Promise.resolve();
-    });
-    expect(callsOf('a').play).toBe(2);
-    expect(videoOf('a').getAttribute('data-status')).toBe('playing');
+      await act(async () => {
+        masque = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        await Promise.resolve();
+      });
+      expect(callsOf('a').play).toBe(2);
+      expect(videoOf('a').getAttribute('data-status')).toBe('playing');
 
-    delete (document as { hidden?: boolean }).hidden;
-    if (hidden !== undefined) Object.defineProperty(window.Document.prototype, 'hidden', hidden);
+    } finally {
+      rendre();
+    }
   });
 });
 
