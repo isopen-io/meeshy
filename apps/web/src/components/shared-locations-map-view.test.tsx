@@ -201,9 +201,9 @@ describe('les états', () => {
     expect(html).toContain('https://tile.openstreetmap.org/');
   });
 
-  test('le web dit qu’il ne partage pas la position, sans simuler un bouton', () => {
+  test('le web émet sa position (#21624) : la carte ne prétend plus le contraire, et ne simule aucun bouton', () => {
     const html = render();
-    expect(html).toContain('Le web ne partage pas votre position');
+    expect(html).not.toContain('ne partage pas votre position');
     expect(html).not.toContain('data-share-my-location');
   });
 
@@ -222,6 +222,6 @@ describe('les états', () => {
   test('la langue de l’interface change les mots, pas la carte', () => {
     const html = render({ language: 'en' });
     expect(html).toContain('Map of the locations shared with you');
-    expect(html).toContain('The web can’t share your location');
+    expect(html).toContain('Zoom in');
   });
 });

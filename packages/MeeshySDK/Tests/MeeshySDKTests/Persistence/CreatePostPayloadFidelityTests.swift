@@ -302,4 +302,39 @@ final class CreatePostPayloadFidelityTests: XCTestCase {
 
         XCTAssertFalse(try jsonObject(payload).keys.contains("commentsDisabled"))
     }
+
+    // MARK: - #21455 — la communauté de destination voyage on-disk
+
+    func test_createPostPayload_porteLaCommunaute_etLaGardeAuRelaisDeProgression() throws {
+        let payload = CreatePostPayload(
+            clientMutationId: "cmid_00000000-0000-4000-8000-000000000011",
+            content: "Bonjour le club",
+            attachmentIds: [],
+            visibility: "COMMUNITY",
+            communityId: "507f1f77bcf86cd799439011"
+        )
+
+        XCTAssertEqual(try jsonObject(payload)["communityId"] as? String, "507f1f77bcf86cd799439011")
+        XCTAssertEqual(try JSONDecoder().decode(CreatePostPayload.self, from: encoder.encode(payload)), payload)
+        XCTAssertEqual(payload.withUploadedMedia([]).communityId, "507f1f77bcf86cd799439011",
+                       "la ligne réécrite pendant l'envoi garde sa communauté")
+    }
+
+    func test_createPostPayload_decodeUneLigneEcriteAvantCeChamp_communityIdAbsent() throws {
+        let ligneHistorique = Data("""
+        {
+          "clientMutationId": "cmid_00000000-0000-4000-8000-000000000012",
+          "content": "Un post d'avant ce champ",
+          "attachmentIds": [],
+          "visibility": "PUBLIC",
+          "type": "POST"
+        }
+        """.utf8)
+
+        let payload = try JSONDecoder().decode(CreatePostPayload.self, from: ligneHistorique)
+
+        XCTAssertNil(payload.communityId)
+        XCTAssertFalse(try jsonObject(payload).keys.contains("communityId"))
+    }
+
 }

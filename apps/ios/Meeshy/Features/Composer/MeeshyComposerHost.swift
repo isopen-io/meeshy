@@ -812,7 +812,7 @@ struct MeeshyComposerHost: View {
         // d'un `StoryItem`, donc du réseau, et un rawValue inconnu doit
         // retomber comme n'importe quel autre plutôt que de traverser en l'état.
         let document = ComposerDocumentOpening.of(hydration: hydration, format: ouverture,
-                                                  doorVisibility: initialVisibility)
+                                                  doorVisibility: initialVisibility, inCommunity: intent.communityId != nil)
         _composerVisibility = State(initialValue: document.visibility)
         _composerVisibilityUserIds = State(initialValue: document.visibilityUserIds)
         _documentText = State(initialValue: document.text)

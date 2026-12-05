@@ -60,7 +60,7 @@ const sourcesOfTree = () =>
  * de vitesse partagée et le corps du mini-lecteur répond à l'appui : 846 sur
  * l'arbre fusionné avec dev (0c05d8a863).
  */
-const PLAFOND = { mute: 846, durations: 17 } as const;
+const PLAFOND = { mute: 845, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
