@@ -299,7 +299,7 @@ function RecordingBar({
               : () => warning()
           }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
+          className="send-accent-fill tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
           style={{
             background: 'var(--send-accent-fill)',
             opacity: canSend ? 1 : 0.4,

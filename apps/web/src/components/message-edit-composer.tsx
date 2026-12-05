@@ -146,7 +146,7 @@ function MessageEditComposer({
                 confirmSendGesture(slot.current);
                 onSubmit(text);
               }}
-              className="composer-slot-in grid size-11 place-items-center rounded-chip"
+              className="send-accent-fill composer-slot-in grid size-11 place-items-center rounded-chip"
               style={{ background: 'var(--send-accent-fill)' }}
               aria-label={translateMessagePieces(language, 'message.edit.submit')}
             >

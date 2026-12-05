@@ -1047,7 +1047,7 @@ export const Composer = memo(function Composer({
                   confirmSendGesture(sendSlot.current);
                   sendDraft();
                 }}
-                className={`grid size-11 place-items-center rounded-chip transition-transform active:scale-[0.96] motion-reduce:transition-none${slotSettled.current ? ' composer-slot-in' : ''}`}
+                className={`send-accent-fill grid size-11 place-items-center rounded-chip transition-transform active:scale-[0.96] motion-reduce:transition-none${slotSettled.current ? ' composer-slot-in' : ''}`}
                 style={{
                   background: 'var(--send-accent-fill)',
                 }}
