@@ -248,6 +248,12 @@ describe('sa PROPRE fiche', () => {
     /* Et les compteurs INTIMES, que le serveur ne sert qu'à soi. */
     expect(text(el.querySelector('[data-profile-stat="totalMessages"]'))).toContain('1204');
   });
+
+  test('envoyer et copier son profil restent atteignables depuis sa Vitrine', async () => {
+    const el = await mount('vous');
+    expect(el.querySelector('[data-profile-face="vitrine"] [data-profile-card-send]')).not.toBeNull();
+    expect(el.querySelector('[data-profile-face="vitrine"] [data-profile-card-copy]')).not.toBeNull();
+  });
 });
 
 describe('une demande REÇUE', () => {

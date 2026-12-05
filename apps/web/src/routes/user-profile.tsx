@@ -288,6 +288,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
   const onSignIn = useCallback(() => navigate(visitorSignInHref(window.location)), []);
   const onCallFailed = useCallback((message: string) => announce(message, 'error'), [announce]);
   const onPostsAnnounce = useCallback((text: string) => announce(text), [announce]);
+  const onSendProfile = useCallback(() => {
+    if (person !== undefined) openSendSheet(profileSendRequest({ id: person.id, username: person.username, name, avatar: person.avatar ?? null }));
+  }, [person, name]);
   const callPerson = useMemo(
     () => ({ id: person?.id ?? '', name, avatar: person?.avatar ?? null }),
     [person?.id, person?.avatar, name],
@@ -331,6 +334,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                       {isSelf || signedIn ? null : <VisitorVitrine language={language} targetId={person.id} />}
                       {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                       {isSelf ? <ProfileSelfSection language={language} /> : null}
+                      {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} onSend={onSendProfile} onCopied={announce} /> : null}
                       {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
                       <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                       {isSelf || !signedIn ? null : (
@@ -387,7 +391,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                         language={language}
                         username={person.username}
                         name={name}
-                        onSend={signedIn ? () => openSendSheet(profileSendRequest({ id: person.id, username: person.username, name, avatar: person.avatar ?? null })) : undefined}
+                        onSend={signedIn ? onSendProfile : undefined}
                         onCopied={announce}
                       />
                       {signedIn ? <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} pending={pending} onAction={onAction} /> : null}
