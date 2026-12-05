@@ -2,10 +2,11 @@ package me.meeshy.app.conversations
 
 import me.meeshy.ui.component.chrome.syncPillDock
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
@@ -15,19 +16,28 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.conversationlist.ConversationSearchCommunitiesBandLaw
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionRecipe
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 internal const val SEARCH_DOCK_BAND_TAG = "conversation-search-dock-band"
 internal const val SEARCH_DOCK_SYNC_TAG = "conversation-search-dock-sync"
 
 private const val HIDE_SLIDE_DP = 150
-private const val HIDE_MILLIS = 250
-private val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+
+private fun <T> travelSpring(): SpringSpec<T> = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Travel, reduce = false).let { values ->
+    MeeshyMotion.springFor(requireNotNull(values.response), requireNotNull(values.damping))
+}
 
 /**
  * Le pied de la liste : emplacement amarré pour la pastille de synchro (au
  * plancher, au-dessus de la barre), bande des communautés (au focus, requête
  * vide, communautés non vides) puis la barre. Le masquage glisse de 150 dp et
- * s'estompe en 0,25 s, comme iOS.
+ * s'estompe sur le ressort `travel` de la table de mouvement, ou par le fondu
+ * court sous « Réduire les animations ».
  */
 /** La réclamation d'amarrage de la liste : la pastille globale se pose au-dessus du pied entier. */
 private const val SEARCH_DOCK_CLAIM_ID = "conversation-search-dock"
@@ -45,17 +55,20 @@ internal fun ConversationSearchDock(
 ) {
     val slidePx = with(LocalDensity.current) { HIDE_SLIDE_DP.dp.roundToPx() }
     val bandShown = isFocused && ConversationSearchCommunitiesBandLaw.drawsBand(communityCount, query.isEmpty())
+    val reduce = LocalReduceMotion.current
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = slideInVertically(tween(HIDE_MILLIS, easing = EaseOut)) { slidePx } +
-            fadeIn(tween(HIDE_MILLIS, easing = EaseOut)),
-        exit = slideOutVertically(tween(HIDE_MILLIS, easing = EaseOut)) { slidePx } +
-            fadeOut(tween(HIDE_MILLIS, easing = EaseOut)),
+        enter = meeshyEnter(reduce, slideInVertically(travelSpring()) { slidePx } + fadeIn(travelSpring())),
+        exit = meeshyExit(reduce, slideOutVertically(travelSpring()) { slidePx } + fadeOut(travelSpring())),
     ) {
         Column(modifier = Modifier.syncPillDock(SEARCH_DOCK_CLAIM_ID)) {
             Column(modifier = Modifier.testTag(SEARCH_DOCK_SYNC_TAG)) { syncPill() }
-            AnimatedVisibility(visible = bandShown) {
+            AnimatedVisibility(
+                visible = bandShown,
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springDefault()) + fadeOut(MeeshyMotion.springDefault())),
+            ) {
                 Column(modifier = Modifier.testTag(SEARCH_DOCK_BAND_TAG)) { communitiesBand() }
             }
             bar()

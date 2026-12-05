@@ -1,7 +1,7 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,8 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -44,8 +42,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.bounceOnFocus
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -53,17 +56,13 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 private val ActiveGradient = listOf(MeeshyPalette.Error, MeeshyPalette.Indigo300)
 private const val ACTIVE_ICON_SCALE = 1.15f
-private const val FOCUS_BOUNCE_SCALE = 1.02f
-
-private fun searchSpring(response: Float, dampingRatio: Float) =
-    spring<Float>(dampingRatio = dampingRatio, stiffness = MeeshyMotion.stiffnessForResponse(response))
 
 /**
  * Pilule de verre flottante (iOS `themedSearchBar`). Le focus est hissé : l'hôte
  * possède [focusRequester] et [isFocused] pour pouvoir le rendre au masquage.
  * La loupe bascule le focus et prend le dégradé erreur -> indigo300 à l'échelle
- * 1,15 ; la bordure passe à 2 dp en dégradé avec un halo indigo300 ; la croix
- * d'effacement (erreur) apparaît dès que le texte est non vide.
+ * 1,15 ; la bordure passe à 2 dp en dégradé ; la croix d'effacement (erreur)
+ * apparaît dès que le texte est non vide.
  */
 @Composable
 internal fun ConversationSearchBar(
@@ -79,21 +78,15 @@ internal fun ConversationSearchBar(
 ) {
     val haptics = rememberMeeshyHaptics()
     val shape = RoundedCornerShape(MeeshyRadius.xlPlus)
-    val bounce by animateFloatAsState(
-        targetValue = if (isFocused) FOCUS_BOUNCE_SCALE else 1f,
-        animationSpec = searchSpring(response = 0.35f, dampingRatio = 0.55f),
-        label = "searchBarBounce",
-    )
+    val reduceMotion = LocalReduceMotion.current
     val iconScale by animateFloatAsState(
         targetValue = if (isFocused) ACTIVE_ICON_SCALE else 1f,
-        animationSpec = searchSpring(response = 0.3f, dampingRatio = 0.6f),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion),
         label = "searchIconScale",
     )
     val idleBorder = MeeshyTheme.tokens.inputBorder
     val borderModifier = if (isFocused) {
-        Modifier
-            .shadow(12.dp, shape, ambientColor = MeeshyPalette.Indigo300.copy(alpha = 0.25f), spotColor = MeeshyPalette.Indigo300.copy(alpha = 0.25f))
-            .border(2.dp, Brush.horizontalGradient(ActiveGradient), shape)
+        Modifier.border(2.dp, Brush.horizontalGradient(ActiveGradient), shape)
     } else {
         Modifier.border(1.dp, idleBorder, shape)
     }
@@ -105,7 +98,7 @@ internal fun ConversationSearchBar(
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             .fillMaxWidth()
             .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm)
-            .scale(bounce)
+            .bounceOnFocus(isFocused)
             .then(borderModifier),
     ) {
         Row(
@@ -161,7 +154,11 @@ internal fun ConversationSearchBar(
                     }
                 },
             )
-            if (query.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = meeshyPopIn(reduceMotion),
+                exit = meeshyPopOut(reduceMotion),
+            ) {
                 IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Cancel,
