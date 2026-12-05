@@ -176,71 +176,58 @@ aussi, comptées dans le plafond depuis toujours. Les rendre sensibles est UNE
 ligne, mais c'est un **lot d'écran** avec ses gardes et sa recette, pas un
 effet de bord : **#21845**.
 
-### `check-settings.mjs` rouge en local, VERT en CI — la cinquième espèce
+### `check-settings.mjs` : j'ai conclu « artefact de moteur », et c'était FAUX
+
+**Ce paragraphe remplace ce que ce journal affirmait d'abord, et la correction
+est l'enseignement du cycle.**
 
 Huit invariants rompus en local, tous sur le segmenté du thème : boutons à
-**36 px au lieu de 44**, et contraste **1,06:1** sur le libellé non choisi.
-Rien que ma ligne ne puisse toucher — et le discriminant est ailleurs :
+**36 px au lieu de 44**, et contraste **1,06:1** sur le libellé non choisi. J'ai
+écrit que c'était la cinquième espèce de rouge local — l'écart de moteur,
+Chromium 1243 en conteneur contre 1255 en CI — sur la foi d'un fait VRAI : la
+tranche 2, qui porte ce gate, était `success` sur le sha où la tranche 3
+rougissait (run 47503837918).
 
-| | revision Chromium |
+**Mesuré après coup, et les deux horodatages tranchent :**
+
+| | horodatage |
 |---|---|
-| ce conteneur | **1243** (`/opt/pw-browsers/chromium-1243`) |
-| la CI | **1255** (`chromium_headless_shell-1255`, lu dans son log) |
+| `fc031279`, le sha du verdict dont la tranche 2 était verte | **09:21 UTC** |
+| `661c128ab`, le lot du thème qui pose le défaut | **11:47 UTC** |
 
-**`check-settings.mjs` tourne en tranche 2, et la tranche 2 est SUCCESS sur le
-sha même où la tranche 3 rougit** (run 47503837918). Le rouge local est donc un
-artefact du moteur, pas un défaut de l'arbre : c'est la **cinquième espèce** du
-§ « un artefact périmé rend un rouge qui ressemble à un défaut du dépôt », celle
-qui ne s'efface par aucune commande et se CONSTATE.
+Le vert jugeait un arbre qui ne contenait PAS le code fautif ; mon arbre local,
+fusionné à `f644342014`, le contenait. **J'ai comparé mon rouge à un verdict
+portant sur un autre arbre, et appelé cela une mesure.** Le défaut était réel,
+et la CI l'a confirmé en rougissant la tranche 2 sur `e6036e8f7`.
 
-> Pour une garde de NAVIGATEUR, la quatrième question du § (« qu'est-ce que la
-> CI installe que je n'ai pas ? ») a une cinquième sœur : **« est-ce le même
-> moteur ? »** Elle se répond en deux lectures — `ls /opt/pw-browsers/` et la
-> revision citée dans le log de la CI — et elle est la PREMIÈRE à poser quand
-> le rouge porte sur une GÉOMÉTRIE ou une COULEUR, les deux choses qu'une
-> version de moteur change sans rien dire.
+Il est réparé depuis, par le lot des réglages (#21902) : `check-settings.mjs`
+rend **exit 0** sur l'arbre courant, et les chiffres disent lesquels —
+`themeLibre` **1,06 → 12,36**, `themeChoisi` **1,11 → 17,79**.
 
-Corollaire sur la preuve de CE lot : le vert local de `check-list-actions.mjs`
-est mesuré sur 1243, donc c'est la CI qui tranche. Le témoin réparé porte sur
-le FOCUS et le DOM, non sur une géométrie — mais la phrase ci-dessus vaut dans
-les deux sens, et un vert sur un moteur plus ancien est une preuve plus faible
-qu'un rouge.
+> **Un verdict de CI est attaché à un SHA, pas à une branche ni à une
+> journée.** Avant d'opposer un rouge local à un vert de CI, vérifier que le
+> vert JUGEAIT le code qui produit le rouge :
+> `git merge-base --is-ancestor <suspect> <sha-du-vert>`.
 
-## La faute de ce cycle : j'ai refait une erreur ÉCRITE DEUX FOIS le même jour
+Le dépôt le savait, et je l'avais lu le matin même : `scripts/ci/dev-verte.mjs`
+existe pour dire « ce verdict porte sur tel sha, la branche a avancé de N
+commits, il ne dit rien d'eux ». J'ai appliqué cette prudence au verdict de
+`dev` — c'est elle qui a ouvert ce cycle — et je l'ai oubliée sur une TRANCHE.
 
-Mon fichier de leçon est parti avec un titre `#` et cinq sous-titres `## `.
-`journal-one-file-per-entry-guard.test.ts` exige UNE entrée par fichier — un
-seul `## `, en première ligne — et il a rougi la **voie de parité**, donc le
-premier job que tout le monde regarde.
+Deux corollaires, et le second est le plus utile :
 
-Ce n'est pas une étourderie, c'est une leçon non lue. Le cycle 230 avait déjà
-écrit cette erreur ; le cycle 234, **quelques heures avant ce cycle et dans le
-même dépôt**, l'a écrite une seconde fois, avec son remède en toutes lettres :
+- **Une conclusion étayée par des faits vrais n'est pas vraie pour autant.** Le
+  numéro de version (1243 / 1255) et le verdict de tranche étaient tous deux
+  exacts, et parlaient de deux arbres différents. La question à poser à sa
+  propre démonstration : *mes faits portent-ils sur le même objet ?*
+- **Une explication qui DISPENSE d'agir mérite d'être vérifiée plus durement
+  qu'une qui oblige à agir.** La règle du dépôt dit « un rouge local que la CI
+  ne reproduit pas est un rouge d'ARBRE jusqu'à preuve du contraire » ; j'ai
+  inversé la charge dès qu'une explication d'environnement s'est présentée,
+  parce qu'elle se présentait.
 
-> « les deux erreurs de procédure de la journée — **la forme du fichier de
-> journal** et le dispatch autour d'une poussée — étaient déjà écrites par le
-> cycle 230, et je ne les avais pas lues : reprendre une routine, ce sont DEUX
-> lectures, le dernier journal pour l'état du travail et l'index des leçons pour
-> les pièges du métier, **grep sur les mots des ARTEFACTS qu'on va produire** »
-
-J'ai fait la première lecture (le journal du cycle 233, d'où vient tout ce
-cycle) et **pas** la seconde. Le `CLAUDE.md` racine la prescrit pourtant
-littéralement — « au démarrage de session, grep `tasks/lessons/` pour son
-domaine (`ls tasks/lessons | grep <mot>`), jamais le lire en entier ».
-
-> **Le domaine d'un grep de leçons n'est pas seulement le SUJET du lot, c'est
-> aussi la liste des ARTEFACTS qu'il va produire.** J'ai cherché ce que je
-> corrigeais (un menu, un focus) et rien de ce que j'allais ÉCRIRE (un fichier
-> de leçon, un journal de cycle, un cliquet remesuré). Les pièges de procédure
-> ne vivent pas dans le domaine du défaut : ils vivent dans celui du LIVRABLE,
-> et c'est pourquoi trois cycles de suite les paient.
-
-La commande, pour le prochain passage, avant d'écrire la première ligne d'un
-artefact :
-
-```bash
-ls tasks/lessons | grep -iE 'journal|lecon|cliquet|dispatch|plafond'
-```
+Détail :
+`tasks/lessons/2026-12-05-un-verdict-de-ci-porte-sur-un-sha-le-comparer-a-un-rouge-local-d-un-autre-arbre-n-est-pas-une-comparaison.md`.
 
 ## Suivis ouverts
 
