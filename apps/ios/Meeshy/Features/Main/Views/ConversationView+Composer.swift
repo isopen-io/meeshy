@@ -192,13 +192,13 @@ extension ConversationView {
     /// la barre.
     func closeComposerEmojiPanel() {
         guard composerState.showTextEmojiPicker else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.showTextEmojiPicker = false
         }
     }
 
     private func toggleComposerEmojiPanel() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.showTextEmojiPicker.toggle()
         }
     }

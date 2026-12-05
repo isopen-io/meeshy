@@ -126,11 +126,11 @@ extension UniversalComposerBar {
                 .font(.footnote.weight(.bold))
                 .foregroundColor(iconTint)
                 .frame(width: 30, height: 30)
-                .adaptiveLiquidGlass(in: Circle(), interactive: true)
+                .meeshyGlass(in: Circle(), isInteractive: true)
                 .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MeeshyGlassPressStyle())
         .padding(.vertical, -7)
         .accessibilityLabel(fold.label)
         .accessibilityHint(fold.hint ?? "")
