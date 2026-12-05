@@ -43,6 +43,14 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-05 | Les j'aime, commentaires et traductions d'une publication publique de communauté arrivent en direct à ses membres (passerelle) | voir réveil du 2026-12-05 01:37 | #21487 | voir réveil du 2026-12-05 01:37 |
 | 2026-12-05 | Une publication posée dans une communauté entre en direct dans son onglet (Android) | voir réveil du 2026-12-05 05:37 | #20750 | voir réveil du 2026-12-05 05:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
+| 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
+
+## 2026-12-05 — réveil 13:38 UTC
+
+- Début du run : aucune PR de la routine ouverte (#21755 fusionnée à 11:55 UTC, #21510 fermée), aucune branche vivante sur les chemins visés.
+- Lot : #21891, Android seul — le miroir de #21510. `UnsentPublication.communityId` (sdk-core) lit `CreatePostRequest.communityId` de la ligne de file ; la carte en attente le porte. `CommunityPendingCards.of` (fonction pure) garde les envois de CETTE communauté, moins ceux dont l'écho est arrivé (`CommunityPostsUiState.settledSends`, rempli par `CommunityPostArrival.settledSend`) ; l'onglet les peint en tête avec la carte du fil (état d'envoi, ⋯ « Réessayer / Annuler l'envoi » ; « Rouvrir » reste au fil). `alongsidePending` : avec une carte en attente, l'onglet ne dit ni vide, ni échec, ni squelette, et « Créer une publication » reste offert. Le cache de l'onglet n'écrit jamais une carte en attente (la file en est la source).
+- Témoins : `CommunityPendingCardsTest` (+5), `CommunityPostsViewModelTest` (+2), `UnsentPublicationsTest` (+1). Pas de compilateur Android en conteneur : preuve par `android.yml`.
+- Prochain lot recommandé : #21108 sur staging, ou le backlog 3 (demandes d'adhésion notifiées, modération communautaire).
 
 ## 2026-12-05 — réveil 07:37 UTC
 

@@ -13,7 +13,7 @@ import { GameBannerOwnSlot, GameBannerVisitorSlot } from '@/components/game-prof
 import { ProfileOwnPositionHero } from '@/components/profile-own-position-hero';
 import { ProfileSeeOnMapRow } from '@/components/profile-see-on-map';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
-import { ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
+import { PROFILE_FACES_BAR_HEIGHT, ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
 import { CircleLadderCard, ProfileNextCircles } from '@/components/profile-relation-face';
 import { ReportSheet } from '@/components/report-sheet';
 import { apiDeps } from '@/lib/api/deps';
@@ -36,7 +36,7 @@ import { profileSendRequest } from '@/lib/view/profile-share';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { Link, navigate } from '@/routes/route-table';
-import { openWriteOf, ProfileTalkButton } from '@/routes/user-profile-talk';
+import { openWriteOf, ProfileSignInButton, ProfileTalkButton } from '@/routes/user-profile-talk';
 import { visitorSignInHref } from '@/lib/view/visitor-sign-in';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { ProfileCall } from '@/routes/user-profile-call';
@@ -199,12 +199,12 @@ export function UserProfileView({ username }: { readonly username: string }) {
    * (profil lent dans la coque Android) — `subjectId` vient du cache des
    * conversations quand la personne y figure : la lecture part alors dans le
    * même tour que la fiche, au lieu de s'enchaîner derrière elle. Une fiche
-   * servie bloquée la coupe toujours (`showsContent`).
+   * servie bloquée la garde : ces lignes sont « ce qui reste » sous l'état bloqué.
    */
   const shared = useQuery(
     {
       ...sharedConversationsQueryOptions({ ...apiDeps, userId: subjectId }),
-      enabled: subjectId !== '' && showsContent && signedIn && !isSelf,
+      enabled: subjectId !== '' && signedIn && !isSelf,
     },
     appQueryClient,
   );
@@ -309,7 +309,19 @@ export function UserProfileView({ username }: { readonly username: string }) {
               }
             />
             {relation.kind === 'blocked' ? (
-              <ProfileBlockedCard language={language} name={name} online={online} busy={busy} pending={pending} onAction={onAction} />
+              <ProfileBlockedCard language={language} name={name} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
+                {(shared.data?.length ?? 0) > 0 ? (
+                  <ProfileConversationsSection
+                    language={language}
+                    conversations={shared.data ?? []}
+                    viewerId={rowViewerId}
+                    loading={false}
+                    failed={false}
+                    retrying={false}
+                    onRetry={() => undefined}
+                  />
+                ) : null}
+              </ProfileBlockedCard>
             ) : (
               <>
                 <MeeshySegmentedPages selection={face} order={PROFILE_FACES}>
@@ -320,7 +332,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                       {isSelf || signedIn ? null : <VisitorVitrine language={language} targetId={person.id} />}
                       {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                       {isSelf ? <ProfileSelfSection language={language} /> : null}
-                      {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} onSend={onSendProfile} onCopied={announce} /> : null}
+                      {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} own onSend={onSendProfile} onCopied={announce} /> : null}
                       {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
                       <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                       {isSelf || !signedIn ? null : (
@@ -357,7 +369,6 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             busy={busy}
                             pending={pending}
                             onAction={onAction}
-                            onSignIn={onSignIn}
                             circle={ladder === null || relation.kind === 'friend' ? null : <CircleLadderCard language={language} ladder={ladder} name={name} compact />}
                           />
                           {signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
@@ -405,7 +416,13 @@ export function UserProfileView({ username }: { readonly username: string }) {
           language={language}
           active={face}
           onChange={selectFace}
-          accessory={<ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />}
+          accessory={
+            signedIn ? (
+              <ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />
+            ) : (
+              <ProfileSignInButton language={language} onSignIn={onSignIn} />
+            )
+          }
         />
       ) : null}
       {/* L'ISSUE D'UN GESTE SE VOIT (revue #7083) — même composant, même loi
@@ -414,6 +431,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
         text={actionAnnouncement === '' ? gestureAnnouncement : actionAnnouncement}
         tone={actionAnnouncement === '' ? 'neutral' : actionTone}
         marker="profile"
+        {...(showsFaces ? { bottomOffset: `calc(env(safe-area-inset-bottom, 0px) + ${PROFILE_FACES_BAR_HEIGHT + 32}px)` } : {})}
       />
       {reporting && person !== undefined ? (
         <ReportSheet name={name} busy={busy} onPick={onPickReason} onClose={closeReport} />

@@ -18,7 +18,7 @@
  */
 .lens-row-meta {
   opacity: 0;
-  transition: opacity var(--day-pill-fade-ms, 180ms) ease-in-out;
+  transition: opacity var(--day-pill-fade-ms, 360ms) ease-in-out;
 }
 
 [data-row-meta='revealed'] .lens-row-meta,

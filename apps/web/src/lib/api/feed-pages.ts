@@ -1,4 +1,5 @@
 import type { ServedListing } from '@/lib/telemetry/served-listing';
+import type { PostComment } from './publication-comments';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { Attachment, ImageVariant, MediaRendition } from '@meeshy/shared/types/attachment';
 import type { PostVisibility } from '@meeshy/shared/types/post';
@@ -233,6 +234,10 @@ export type FeedPost = {
   readonly trackingLinks?: unknown;
   /** LES VUES (`Post.viewCount`, servies par toute lecture) — lues par la carte d'un lien de contenu (#19334). */
   readonly viewCount?: number | null;
+  /** L'APERÇU DES COMMENTAIRES (`commentsPreviewInclude`, trois racines au plus) — la carte en montre les premiers sous ses actions. */
+  readonly comments?: readonly PostComment[] | null;
+  /** LES IMPRESSIONS (`Post.impressionCount`, `postScalarSelect`) — montrées à l'auteur seul, avec les vues. */
+  readonly impressionCount?: number | null;
   readonly likeCount?: number | null;
   readonly commentCount?: number | null;
   readonly repostCount?: number | null;

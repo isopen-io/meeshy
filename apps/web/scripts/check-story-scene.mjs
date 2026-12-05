@@ -673,6 +673,9 @@ async function runScheme(colorScheme) {
     if (declencheurPresent) {
     await page.click(plus);
     await page.waitForSelector('[data-comment-menu]', { timeout: 3000 }).catch(() => undefined);
+    await page
+      .waitForFunction(() => document.querySelector('[data-comment-menu]')?.getAnimations().length === 0, null, { timeout: 3000 })
+      .catch(() => undefined);
     const menu = await page.evaluate((selecteur) => {
       const panneau = document.querySelector('[data-comment-menu]');
       const declencheur = document.querySelector(selecteur)?.getBoundingClientRect();

@@ -232,7 +232,7 @@ const ACTION_GLYPH: Readonly<Record<ProfileActionKind, ReactNode>> = {
  * la v3.1 garde les libellés déjà traduits de « Découvrir » — même mot, même
  * icône, même couleur de contexte sur les deux surfaces (dimension 6).
  */
-const actionText = (language: InterfaceLanguage, kind: ProfileActionKind, name: string): string => {
+export const actionText = (language: InterfaceLanguage, kind: ProfileActionKind, name: string): string => {
   if (kind === 'accept' || kind === 'reject' || kind === 'cancel') return translate(language, NAMED_LABEL[kind], { name });
   return translate(language, PLAIN_LABEL[kind]);
 };

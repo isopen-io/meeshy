@@ -8,9 +8,9 @@ import { PostDetailError, PostDetailHeader, postDetailBodyOf } from './post';
  * même méthode que `feed.test.tsx` : un écran blanc n'est pas un état.
  */
 describe('le détail d’une publication dessine ses états', () => {
-  test('l’en-tête ramène au FIL par un retour NOMMÉ, cible 44', () => {
+  test('l’en-tête porte un retour NOMMÉ dont le repli est le fil, cible 44', () => {
     const html = renderToStaticMarkup(<PostDetailHeader />);
-    expect(html).toContain('aria-label="Retour au fil"');
+    expect(html).toContain('aria-label="Retour"');
     expect(html).toContain('href="/feed"');
     expect(html).toContain('size-11');
   });

@@ -617,7 +617,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu } = host('u-me');
     monte(post({ storyEffects: SCENE }), menu);
     const entrees = await ouvreAvecImager();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'saveMedia', 'imager', 'save', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'saveMedia', 'imager', 'report']);
     expect(entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.textContent).toContain('Sauvegarder');
     expect(entrees.find((e) => e.dataset.feedPostAction === 'imager')?.textContent).toContain('Imager');
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.click());

@@ -82,7 +82,8 @@ internal fun AudioTranscriptionSlot(
 
 /**
  * **Le texte de la transcription selon la posture du lecteur** (iOS `transcriptionBlock` / `flatTranscriptionBlock`) :
- *  - carte : le flux karaoké coupé à 255 caractères, « Voir plus » le déplie EN LIGNE ;
+ *  - carte : le flux karaoké coupé à 255 caractères, un chevron seul le déplie EN LIGNE (iOS `expandToggleButton`, aucun
+ *    « Voir plus » écrit, #21749) ;
  *  - bande minimale : une citation plate en italique, 2 lignes, sans geste ;
  *  - bande enrichie : le flux karaoké de segments tappables coupé à ~30 mots ; aucun « Voir plus » (#21749), le plein écran
  *    s'ouvre déjà par la pastille de pourcentage.
@@ -122,10 +123,7 @@ private fun CardTranscription(
         val shown = if (truncates && !expanded) TranscriptionKaraokeResolver.cardSegments(segments) else segments
         cardText(shown, expanded || !truncates)
         if (truncates) {
-            SeeMoreButton(
-                label = stringResource(
-                    if (expanded) R.string.media_audio_transcription_see_less else R.string.media_audio_transcription_see_more,
-                ),
+            UnfoldChevron(
                 description = stringResource(if (expanded) R.string.audio_transcription_collapse_a11y else R.string.audio_transcription_expand_a11y),
                 icon = if (expanded) MeeshyIcons.ChevronUp else MeeshyIcons.ChevronDown,
                 ink = ink,
@@ -173,7 +171,7 @@ private fun FocusedTranscription(
 }
 
 @Composable
-private fun SeeMoreButton(label: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, ink: Color, onClick: () -> Unit) {
+private fun UnfoldChevron(description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, ink: Color, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -185,8 +183,7 @@ private fun SeeMoreButton(label: String, description: String, icon: androidx.com
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = ink)
-        Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.padding(start = MeeshySpacing.xs).size(12.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = ink.copy(alpha = UNFOLD_CHEVRON_ALPHA), modifier = Modifier.size(12.dp))
     }
 }
 
@@ -198,3 +195,4 @@ private const val BLOCK_DAMPING = 0.86f
 private const val UNFOLD_RESPONSE = 0.3f
 private const val UNFOLD_DAMPING = 0.8f
 private const val QUOTE_ALPHA = 0.6f
+private const val UNFOLD_CHEVRON_ALPHA = 0.35f

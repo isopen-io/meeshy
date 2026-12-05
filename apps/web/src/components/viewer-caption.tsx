@@ -40,8 +40,12 @@ export function ViewerCaption({
   className,
   style,
   probe,
+  hashtags = false,
+  mentions,
 }: {
   readonly text: string;
+  readonly hashtags?: boolean;
+  readonly mentions?: readonly string[] | undefined;
   readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
   /** La langue SERVIE — absente ⇒ aucun attribut (celle du document). */
   readonly lang?: string | undefined;
@@ -55,6 +59,8 @@ export function ViewerCaption({
       {...probe}
       text={text}
       trackingLinks={trackingLinks}
+      hashtags={hashtags}
+      mentions={mentions}
       linkColor="inherit"
       claimsGesture
       className={className === undefined ? LINK_REACHABLE : `${className} ${LINK_REACHABLE}`}

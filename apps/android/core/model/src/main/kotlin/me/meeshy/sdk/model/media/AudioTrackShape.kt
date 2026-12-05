@@ -16,10 +16,11 @@ enum class AudioTrackShape {
     ;
 
     /**
-     * Seule l'onde porte le temps écoulé en son centre. Le spectre garde son centre libre (sa barre centrale est
-     * l'instant) et pose le temps à ses bords ; la capsule porte son propre horodateur décroissant.
+     * Seule l'onde porte son compteur (la durée, qui décompte en lecture) en son centre. Le spectre garde son centre
+     * libre (sa barre centrale est l'instant) et porte ses deux horloges à ses bords ([AudioTalkieClocks]) ; la capsule
+     * porte son propre horodateur.
      */
-    val showsCenteredElapsed: Boolean get() = this == WAVE
+    val showsCenteredCounter: Boolean get() = this == WAVE
 
     companion object {
         fun of(presentation: AudioPresentation): AudioTrackShape = when (presentation) {
@@ -45,6 +46,13 @@ object TalkieSpectrum {
     private const val EDGE_FLOOR = 0.35
     private const val CURVE_EXPONENT = 0.65
     private const val FALLBACK_LEVEL = 0.35f
+
+    /**
+     * Le spectre EN DIRECT d'un message talkie qui joue (#21856) : le niveau du son émis par le lecteur, lu à chaque image,
+     * posé en miroir par la loi de l'onde du talkie direct ([me.meeshy.sdk.model.relation.TalkieWaveLaw.mirroredBarHeights]).
+     */
+    fun liveHeightsDp(level: Float, timeSeconds: Double): List<Float> =
+        me.meeshy.sdk.model.relation.TalkieWaveLaw.mirroredBarHeights(level, BAR_COUNT, timeSeconds, MIN_BAR_DP, MAX_BAR_DP)
 
     fun heightsDp(samples: List<Float>, fraction: Double): List<Float> {
         val half = BAR_COUNT / 2
@@ -77,7 +85,6 @@ object TalkieSpectrum {
 object AudioFileCapsule {
     const val HEIGHT_DP: Float = 28f
     const val COMPACT_HEIGHT_DP: Float = 26f
-    const val TITLE_FONT_SP: Float = 12f
     const val CLOCK_FONT_SP: Float = 11f
     private const val MINUS = "−"
 

@@ -12,9 +12,9 @@ class AudioTrackShapeTest {
     }
 
     @Test fun `seule l onde porte le compteur ecoule au centre`() {
-        assertThat(AudioTrackShape.WAVE.showsCenteredElapsed).isTrue()
-        assertThat(AudioTrackShape.SPECTRUM.showsCenteredElapsed).isFalse()
-        assertThat(AudioTrackShape.CAPSULE.showsCenteredElapsed).isFalse()
+        assertThat(AudioTrackShape.WAVE.showsCenteredCounter).isTrue()
+        assertThat(AudioTrackShape.SPECTRUM.showsCenteredCounter).isFalse()
+        assertThat(AudioTrackShape.CAPSULE.showsCenteredCounter).isFalse()
     }
 }
 

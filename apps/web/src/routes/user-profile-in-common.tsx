@@ -6,6 +6,7 @@ import { Avatar } from '@/components/avatar';
 import { MeeshyAvatarGroup } from '@/components/kit/meeshy-avatar-group';
 import { MeeshyGroupCard } from '@/components/kit/meeshy-group-card';
 import { MeeshyMediaGrid, type MeeshyMediaGridItem } from '@/components/kit/meeshy-media-grid';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { InCommonCommunity, InCommonFriend, InCommonMedia } from '@/lib/api/in-common';
@@ -174,8 +175,8 @@ function Loading({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div aria-busy="true" role="status" className="grid gap-3">
       <span className="sr-only">{translate(language, 'userProfile.inCommon.loading')}</span>
-      <span aria-hidden="true" className="h-4 w-2/3 rounded-chip" style={{ background: 'var(--color-ios-fill)' }} />
-      <span aria-hidden="true" className="h-24 w-full rounded-lg" style={{ background: 'var(--color-ios-fill)' }} />
+      <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.66, height: 16 }} />
+      <MeeshySkeleton shape={{ kind: 'card', aspect: 4, radius: 16 }} />
     </div>
   );
 }

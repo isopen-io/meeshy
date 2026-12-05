@@ -1,4 +1,5 @@
 import { noteListingRefresh } from '@/lib/telemetry/listing-registry';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { useListingScrollTelemetry } from '@/lib/telemetry/listing-scroll';
 import { useListingSessionId } from '@/lib/telemetry/listing-session';
 import { listingAt } from '@/lib/telemetry/served-listing';
@@ -41,6 +42,8 @@ import { authorMoodEmoji, authorStoryRing } from '@/lib/view/author-story-ring';
 import { FEED_NEW_COUNT_KEY, clearNewPostCount } from '@/lib/api/feed-new-count';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { useOutOfView } from '@/lib/view/use-out-of-view';
@@ -49,7 +52,10 @@ import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { Link } from '@/routes/route-table';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 
 /**
  * LE FIL DES PUBLICATIONS (#5893, #6104, #6277) — destination du bouton
@@ -140,18 +146,14 @@ export const FEED_HEADER_HEIGHT = 64;
  */
 export const FEED_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - FEED_HEADER_HEIGHT;
 
+export function scrollFeedToTop(frame: HTMLElement | null): void {
+  frame?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
 export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; readonly railProps: StoryRailProps }) {
   const language = currentInterfaceLanguage();
   return (
     <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: FEED_HEADER_HEIGHT }}>
-      <Link
-        to="list"
-        aria-label={translate(language, 'pending.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
-      </Link>
       <RailTitleSlot title="Feed" pinned={pinned} railProps={railProps} />
       {/* AMIS (#21315) — la même porte que sur Chats, avec la pastille des
           demandes reçues. Aucune porte « carte » ici : la carte des
@@ -211,27 +213,17 @@ export function FeedTopChrome({
 }
 
 /** `status === 'error'`, à CACHE VIDE — miroir `ListError` (`conversations.tsx`). */
-export function FeedError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
+export function FeedError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
   const language = currentInterfaceLanguage();
   return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center" style={READING_COLUMN_STYLE}>
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'feed.error.title' : 'feed.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, online ? 'feed.error.body' : 'feed.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'feed.retry')}
-      </button>
+    <li role="alert" className="grid flex-1 content-center" style={READING_COLUMN_STYLE}>
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'feed.error.title' : 'feed.offline.title')}
+        message={translate(language, online ? 'feed.error.body' : 'feed.offline.body')}
+        primary={{ title: translate(language, 'feed.retry'), perform: onRetry, isPending }}
+        announces={false}
+      />
     </li>
   );
 }
@@ -266,13 +258,13 @@ export function FeedSkeleton({ count = SKELETON_CARDS_COLD_START }: { readonly c
       {Array.from({ length: count }, (_, i) => i).map((i) => (
         <div key={i} className="flex flex-col gap-2 p-3" style={{ backgroundColor: 'var(--color-ios-card)', borderRadius: 18 }}>
           <div className="flex items-center gap-2.5">
-            <div className="shrink-0 rounded-full" style={{ width: 40, height: 40, backgroundColor: 'var(--color-edge)' }} />
-            <div className="flex flex-col gap-1.5">
-              <div className="rounded-chip" style={{ width: 120, height: 12, backgroundColor: 'var(--color-edge)' }} />
-              <div className="rounded-chip" style={{ width: 80, height: 10, backgroundColor: 'var(--color-edge)' }} />
+            <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.4, height: 12 }} />
+              <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.25, height: 10 }} />
             </div>
           </div>
-          <div className="rounded-card" style={{ height: 200, backgroundColor: 'var(--color-edge)' }} />
+          <MeeshySkeleton shape={{ kind: 'card', aspect: 4 / 3, radius: 12 }} />
         </div>
       ))}
     </div>
@@ -334,7 +326,7 @@ export default function FeedScreen() {
    */
   const newPosts = useQuery({ queryKey: FEED_NEW_COUNT_KEY, queryFn: () => 0, staleTime: Infinity, gcTime: Infinity });
   const onSeeNewPosts = useCallback(() => {
-    frame.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollFeedToTop(frame.current);
     clearNewPostCount(queryClient);
   }, [queryClient]);
 
@@ -352,7 +344,8 @@ export default function FeedScreen() {
      autres gestes de la rangée (`use-post-gesture.ts`) : l'adresse du fil
      s'écrit une seule fois pour les quatre écrans qui montent la carte. Elle
      était recopiée ici, et deux de ces écrans l'avaient oubliée. */
-  const { announcement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const comments = useCommentsSheetHost(null);
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   // L'ÉLECTION DE LA SCÈNE QUI JOUE (#6898 § 5.3) — UN SEUL
   // `IntersectionObserver`, posé ici, pour toutes les cartes du fil.
@@ -384,9 +377,7 @@ export default function FeedScreen() {
           dans le flux, elle n'aurait été visible qu'en haut du fil, là où son
           information est déjà sous les yeux et son geste sans objet. */}
       <FeedNewPostsBanner count={newPosts.data ?? 0} topPx={FEED_HEADER_HEIGHT + 8} onTap={onSeeNewPosts} />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
         ref={frame}
@@ -397,7 +388,7 @@ export default function FeedScreen() {
       >
         <FeedTopChrome railProps={railProps} inert={pinned} observe={observeGrandRail} />
         {feed.data === undefined && feed.isError ? (
-          <FeedError online={online} onRetry={() => void feed.refetch()} />
+          <FeedError online={online} onRetry={() => void feed.refetch()} isPending={feed.isFetching} />
         ) : loading ? (
           <li>
             <FeedSkeleton />
@@ -457,6 +448,7 @@ export default function FeedScreen() {
         preferredLanguages={readerLanguages}
         onClose={sceneGallery.close}
       />
+      <CommentsSheetPortal host={comments} presentation="list" commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
       {repostConfirm}
     </div>
   );
