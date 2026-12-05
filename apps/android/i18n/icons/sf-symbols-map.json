@@ -1388,7 +1388,10 @@
    "symbol": "phone.down.fill",
    "status": "mapped",
    "role": "CallEnd",
-   "reason": "Icons.Filled.CallEnd; variante .fill rendue en Filled"
+   "reason": "Icons.Filled.CallEnd; variante .fill rendue en Filled; alias Voicemail : le symbole recordingtape d'iOS (en-tête « Message après un appel manqué », AudioKindPresentation), choisi dynamiquement donc absent des candidats extraits",
+   "aliases": [
+    "Voicemail"
+   ]
   },
   {
    "symbol": "phone.fill",
@@ -3154,6 +3157,10 @@
   "VolumeUp": {
    "origin": "material",
    "directional": true
+  },
+  "Voicemail": {
+   "origin": "material",
+   "directional": false
   },
   "Wallpaper": {
    "origin": "material",
