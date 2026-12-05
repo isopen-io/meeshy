@@ -130,11 +130,11 @@ describe('après le retour de Redis, la mémoire de la coupure ne contredit pas 
     await store.close();
   });
 
-  it('une clé posée pendant la coupure se relit par get au retour quand Redis ne l’a pas : setnx et get disent la même chose', async () => {
+  it('une clé posée pendant la coupure, dont la recopie au retour a échoué, se relit par get quand Redis ne l’a pas : setnx et get disent la même chose', async () => {
     const store = await openStore();
     await store.set('salt', 'sel-panne', 600);
     redisGet.mockImplementation(async () => null);
-    redisSet.mockImplementation(async () => 'OK');
+    redisSet.mockImplementation(async (...args: unknown[]) => (args.includes('PX') ? refused() : 'OK'));
     rearm();
 
     const pris = await store.setnx('salt', 'autre', 600);

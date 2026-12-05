@@ -19,7 +19,9 @@
     <string name="motion_global_source">يقرؤها الهاتف. لا يُشارك مكانك أبدًا.</string>
     <string name="motion_global_who">فقط لأفراد دمك الذين تفتحها لهم، واحدًا تلو الآخر.</string>
     <string name="motion_global_withdraw">أوقفها هنا: تتوقف المشاركة فورًا، للجميع.</string>
-    <string name="motion_global_unavailable">لا يستطيع هذا الهاتف قراءة طريقة تنقّلك بعد: لا يُشارك منه شيء.</string>
+    <string name="motion_global_unavailable">من دون خدمات Google Play لا يقرأ هذا الهاتف طريقة تنقّلك: لا يُشارك شيء.</string>
+    <string name="motion_global_permission">اسمح لـ Meeshy بقراءة نشاطك البدني: من دونه لا يُشارك شيء.</string>
+    <string name="motion_global_permission_action">السماح</string>
     <string name="motion_call_warning_title">%1$s: ربما خلف المقود الآن</string>
     <string name="motion_call_warning_body">يشير الهاتف إلى رحلة بالسيارة، دون معرفة من خلف المقود.</string>
     <string name="motion_call_anyway">الاتصال على أي حال</string>

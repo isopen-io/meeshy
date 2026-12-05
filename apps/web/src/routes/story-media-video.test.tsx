@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { StoryMediaLayer } from './story-parts';
 
@@ -15,7 +16,8 @@ import { StoryMediaLayer } from './story-parts';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const lecture = new WeakMap<HTMLMediaElement, 'lit' | 'pause'>();
 const ready = new WeakMap<HTMLMediaElement, number>();
-const PATCHED = ['play', 'pause', 'paused', 'readyState'] as const;
+const PATCHED = ['play', 'pause'] as const;
+let rendreAccesseurs: () => void = () => undefined;
 let originals: ReadonlyArray<readonly [string, PropertyDescriptor | undefined]> = [];
 
 beforeAll(() => {
@@ -32,13 +34,16 @@ beforeAll(() => {
     lecture.set(this, 'pause');
     this.dispatchEvent(new window.Event('pause'));
   };
-  Object.defineProperty(proto, 'paused', { configurable: true, get(this: HTMLMediaElement) { return lecture.get(this) !== 'lit'; } });
-  Object.defineProperty(proto, 'readyState', { configurable: true, get(this: HTMLMediaElement) { return ready.get(this) ?? 4; } });
+  rendreAccesseurs = patchPrototypes([
+    [proto, 'paused', { get(this: HTMLMediaElement) { return lecture.get(this) !== 'lit'; } }],
+    [proto, 'readyState', { get(this: HTMLMediaElement) { return ready.get(this) ?? 4; } }],
+  ]);
 });
 
 afterAll(async () => {
   await act(async () => {});
   const proto = window.HTMLMediaElement.prototype;
+  rendreAccesseurs();
   for (const [name, descriptor] of originals) {
     if (descriptor !== undefined) Object.defineProperty(proto, name, descriptor);
     else Reflect.deleteProperty(proto, name);

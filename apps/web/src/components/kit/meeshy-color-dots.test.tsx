@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { kitMount } from '@/test-support/kit-mount';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { MeeshyColorDots, type MeeshyColorDot } from './meeshy-color-dots';
 import { MeeshyGlassScope } from './meeshy-glass-tone';
@@ -192,19 +193,19 @@ describe('MeeshyColorDots — clavier, suite', () => {
 describe('MeeshyColorDots — la ligne qui défile', () => {
   const recordScrolls = (): { readonly calls: string[]; readonly restore: () => void } => {
     const calls: string[] = [];
-    const proto = HTMLElement.prototype as unknown as { scrollBy?: unknown; scrollIntoView?: unknown };
-    const saved = { scrollBy: proto.scrollBy, scrollIntoView: proto.scrollIntoView };
-    proto.scrollBy = function scrollBy(this: HTMLElement, options: ScrollToOptions) {
-      calls.push(`${this.className}:${options.behavior ?? ''}`);
-    };
-    proto.scrollIntoView = () => calls.push('scrollIntoView');
-    return {
-      calls,
-      restore: () => {
-        proto.scrollBy = saved.scrollBy;
-        proto.scrollIntoView = saved.scrollIntoView;
-      },
-    };
+    const restore = patchPrototypes([
+      [
+        Element.prototype,
+        'scrollBy',
+        {
+          value: function scrollBy(this: HTMLElement, options: ScrollToOptions) {
+            calls.push(`${this.className}:${options.behavior ?? ''}`);
+          },
+        },
+      ],
+      [Element.prototype, 'scrollIntoView', { value: () => calls.push('scrollIntoView') }],
+    ]);
+    return { calls, restore };
   };
 
   test('elle se cale sur la courante sans animation à l’apparition, avec ensuite, sans faire défiler la page', () => {

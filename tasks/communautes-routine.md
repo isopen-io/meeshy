@@ -41,6 +41,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (Android) | voir réveil du 2026-12-04 21:37 | #21456, #20751 | voir réveil du 2026-12-04 21:37 |
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (iOS) | voir réveil du 2026-12-04 19:37 | #21455 | voir réveil du 2026-12-04 19:37 |
 | 2026-12-05 | Les j'aime, commentaires et traductions d'une publication publique de communauté arrivent en direct à ses membres (passerelle) | voir réveil du 2026-12-05 01:37 | #21487 | voir réveil du 2026-12-05 01:37 |
+| 2026-12-05 | Une publication posée dans une communauté entre en direct dans son onglet (Android) | voir réveil du 2026-12-05 05:37 | #20750 | voir réveil du 2026-12-05 05:37 |
+
+## 2026-12-05 — réveil 05:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#21672 fusionnée à 05:12 UTC, #21487 fermée), aucune branche vivante sur les chemins visés.
+- Lot : #20750, Android seul — le miroir d'iOS `CommunityPostsViewModel.admitArrival` (#20683). `CommunityPostArrival.admit` (`feature/feed/.../CommunityPostArrival.kt`, fonction pure) : une publication de CETTE communauté, POST ou REEL, PUBLIC ou COMMUNITY, entre en tête ; la carte posée sous le `clientMutationId` est remplacée sur place (cœur et signet gardés) ; un rejeu ne double rien ; une story, un statut, une autre communauté ou une audience que l'onglet ne sert pas n'y entrent jamais. `CommunityPostsViewModel` rejoint la feed room (idempotent, jamais quittée ici) et écrit l'arrivée au cache `profile_posts:community:{id}`.
+- `ApiPost.communityId` (nullable, rétrocompatible : une ligne de cache ancienne se relit) est lu comme `APIPost.communityId` iOS ; la passerelle le sert déjà.
+- Témoins : `CommunityPostsViewModelTest` (+6), `ApiPostDecodeTest` (+1). Pas de compilateur Android en conteneur : preuve par `android.yml`.
+- Prochain lot recommandé : #21510 (iOS, carte optimiste dans l'onglet dès l'envoi).
 
 ## 2026-12-05 — réveil 01:37 UTC
 

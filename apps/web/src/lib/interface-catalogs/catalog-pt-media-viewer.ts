@@ -27,6 +27,7 @@ const ptMediaViewer = {
   'media.audio.languages': 'Ouvir em outro idioma',
   'media.audio.transcribe': 'Transcrever',
   'media.audio.transcribing': 'Transcrevendo…',
+  'media.audio.retranscribe': 'Retranscrever',
   'media.audio.transcribe_failed': 'Não foi possível transcrever',
   'media.audio.translate': 'Traduzir',
   'media.audio.translate_to': 'Traduzir para {language}',
