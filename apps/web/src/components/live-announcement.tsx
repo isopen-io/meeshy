@@ -65,6 +65,8 @@ const MARKERS = {
   /* Les publications d'une communauté (#6379) — l'issue d'un geste posé sur
      une carte de l'onglet Publications du détail. */
   communityPosts: { 'data-community-posts-announce': '' },
+  /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
+  myFriends: { 'data-my-friends-announce': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;

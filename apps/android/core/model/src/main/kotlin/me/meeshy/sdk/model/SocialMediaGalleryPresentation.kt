@@ -42,6 +42,16 @@ data class GalleryPage(
 
     /** Une pièce de publication n'est pas une pièce de message : aucune consommation à reporter. */
     val reportsConsumption: Boolean get() = false
+
+    /** Une image ou une vidéo qui a une adresse sort de la galerie (Enregistrer, Partager) ; une scène, jamais. */
+    val isExportable: Boolean get() = kind != GalleryPageKind.SCENE && !url.isNullOrBlank()
+
+    /** Le type annoncé à l'enregistrement : une vidéo se range parmi les vidéos, une image garde le type de son fichier. */
+    val saveMimeHint: String? get() = if (kind == GalleryPageKind.VIDEO) VIDEO_SAVE_MIME_HINT else null
+
+    companion object {
+        const val VIDEO_SAVE_MIME_HINT: String = "video/mp4"
+    }
 }
 
 /** La galerie composée : les pages, dans l'ordre de la pellicule. */

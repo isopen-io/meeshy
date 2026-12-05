@@ -449,6 +449,7 @@ class ConnectionManager:
         """
         if self.fast_pool.full():
             self.stats['caption_fast_lane_overflow'] += 1
+            self.metrics.count_caption_overflow()
             logger.debug(f"[TRANSLATOR] Fast lane full, caption {task.task_id} overflows to regular pool")
             return await self._enqueue_single_task(task)
         await self.fast_pool.put(task)

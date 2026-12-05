@@ -494,7 +494,7 @@ describe('#17142 (audit) — ce qui borne le rattrapage et la copie', () => {
     const { cutTalkiesOnBlock } = await import('../../../../services/talkie/talkieCut');
     const ttls: number[] = [];
     await cutTalkiesOnBlock(
-      { cache: { get: async () => null, set: async (_k: string, _v: string, ttl?: number) => { ttls.push(ttl ?? 0); } } as never, relay: null, now: () => 0 },
+      { cache: { get: async () => null, setStrict: async (_k: string, _v: string, ttl?: number) => { ttls.push(ttl ?? 0); } }, relay: null, now: () => 0 },
       { blockerId: TO, blockedId: FROM, scope: 'user' },
     );
     expect(Math.min(...ttls) * 1000).toBeGreaterThanOrEqual(TALKIE_MAX_DURATION_MS + TALKIE_JOIN_WINDOW_MS);

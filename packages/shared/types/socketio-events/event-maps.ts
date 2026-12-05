@@ -233,6 +233,7 @@ import type { ActivityClearedEventData, ActivityUpdatedEventData } from '../acti
 import type { MotionClearedEventData, MotionUpdatedEventData } from '../motion.js';
 import type { BloodDistanceClearedEventData, BloodDistanceUpdatedEventData } from '../blood-distance.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
+import type { SosAckReceivedEventData, SosEmergencyNumberDueEventData, SosEndedEventData, SosStartedEventData, SosUpdatedEventData } from '../sos.js';
 import type { PollClosedEventData, PollVotedEventData } from '../poll.js';
 import type { BloodMovedEventData, BloodProximityEventData } from '../blood-location.js';
 import type { ContactExchangeReceivedEventData } from '../contact-exchange.js';
@@ -478,6 +479,11 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.BLOOD_DISTANCE_CLEARED]: (data: BloodDistanceClearedEventData) => void;
   [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
   [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
+  [SERVER_EVENTS.SOS_STARTED]: (data: SosStartedEventData) => void;
+  [SERVER_EVENTS.SOS_UPDATED]: (data: SosUpdatedEventData) => void;
+  [SERVER_EVENTS.SOS_ENDED]: (data: SosEndedEventData) => void;
+  [SERVER_EVENTS.SOS_ACK_RECEIVED]: (data: SosAckReceivedEventData) => void;
+  [SERVER_EVENTS.SOS_EMERGENCY_NUMBER_DUE]: (data: SosEmergencyNumberDueEventData) => void;
   [SERVER_EVENTS.POLL_VOTED]: (data: PollVotedEventData) => void;
   [SERVER_EVENTS.POLL_CLOSED]: (data: PollClosedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;

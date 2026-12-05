@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -20,7 +21,7 @@ const { mount, unmountAll } = createActMounter();
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/settings' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadInterfaceCatalog('fr'), loadDeviceTranslationCatalog('fr')]);
+  await Promise.all([loadInterfaceCatalog('fr'), loadDeviceTranslationCatalog('fr'), loadCircleNotifyCatalog('fr')]);
 });
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
@@ -73,9 +74,10 @@ const text = (host: HTMLElement): string => {
 };
 
 describe('les notifications', () => {
-  test('la rangée garde le mot d’iOS (« Notifications », même clé)', async () => {
+  test('la bascule push nomme ce qu’elle gouverne, sans redire le titre de la section (#21807)', async () => {
     const host = await mount(<NotificationsSection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelector('[role="switch"][aria-label="Notifications"]')).not.toBeNull();
+    expect(host.querySelector('[role="switch"][aria-label="Notifications push"]')).not.toBeNull();
+    expect(host.querySelector('[role="switch"][aria-label="Notifications"]')).toBeNull();
   });
 
   test('la permission refusée tient en quelques mots et garde son action', async () => {

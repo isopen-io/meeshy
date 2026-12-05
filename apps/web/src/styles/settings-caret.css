@@ -1,0 +1,8 @@
+.settings-caret {
+  display: inline-block;
+  transition: transform var(--motion-morph-duration) var(--motion-morph);
+}
+
+.settings-caret[data-open] {
+  transform: rotate(90deg);
+}

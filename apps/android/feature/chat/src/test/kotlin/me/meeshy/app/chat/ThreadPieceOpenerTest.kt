@@ -42,7 +42,7 @@ class ThreadPieceOpenerTest {
     @Test
     fun `une video du fil s'ouvre dans le lecteur integre, en clair`() {
         assertThat(ThreadPieceOpener.of(bubble(), video()))
-            .isEqualTo(ThreadPieceOpening.Video("https://gate.meeshy.me/v.mp4", secure = false))
+            .isEqualTo(ThreadPieceOpening.Video("https://gate.meeshy.me/v.mp4", secure = false, mayLeave = true))
     }
 
     @Test
@@ -76,5 +76,11 @@ class ThreadPieceOpenerTest {
         assertThat(ThreadPieceOpener.of(bubble(), video(url = null))).isEqualTo(ThreadPieceOpening.Nothing)
         assertThat(ThreadPieceOpener.of(bubble(isDeleted = true), video())).isEqualTo(ThreadPieceOpening.Nothing)
         assertThat(ThreadPieceOpener.of(bubble(), document.copy(isProtected = true))).isEqualTo(ThreadPieceOpening.Nothing)
+    }
+
+    @Test
+    fun `une video protegee ou deja sur l'appareil n'offre aucune sortie`() {
+        assertThat((ThreadPieceOpener.of(bubble(), video(isProtected = true)) as ThreadPieceOpening.Video).mayLeave).isFalse()
+        assertThat((ThreadPieceOpener.of(bubble(), video(url = "file:///data/v.mp4")) as ThreadPieceOpening.Video).mayLeave).isFalse()
     }
 }

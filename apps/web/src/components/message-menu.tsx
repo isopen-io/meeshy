@@ -20,7 +20,8 @@ import { isProgrammaticScroll } from '@/lib/view/programmatic-scroll';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import type { MessageActionId, MessageMenuItem, TranslationChoice } from '@/lib/view/message-actions';
-import { revealFloor, revealRestingFactor, revealRise, revealSplit } from '@/lib/view/message-menu-reveal';
+import { dragArmed, dragDisplayOffset, dragOutcome, predictedTranslation, revealFloor, revealRestingFactor, revealRise, revealSplit } from '@/lib/view/message-menu-reveal';
+import { impact } from '@/lib/view/haptics';
 import {
   MENU_GAP,
   MENU_PADDING_Y,
@@ -306,7 +307,7 @@ export function MessageMenu({
    * nœuds, image par image — puis le relâchement les remet à React.
    */
   const [committedReveal, setCommittedReveal] = useState<number | null>(null);
-  const dragRef = useRef<{ readonly id: number; readonly startY: number; factor: number } | null>(null);
+  const dragRef = useRef<{ readonly id: number; readonly startY: number; factor: number; residual: number; lastY: number; lastT: number | null; velocity: number; armed: boolean } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   /**
@@ -633,18 +634,49 @@ export function MessageMenu({
     if (host !== null) host.style.transform = previewTransform(factor) ?? '';
     const list = listRef.current;
     if (list === null) return;
+    list.style.transform = '';
     list.style.top = `${listTop(factor)}px`;
     list.style.maxHeight = `${listMaxHeight(factor)}px`;
   };
+  const paintDrag = (factor: number, residual: number) => {
+    const host = previewHostRef.current;
+    if (host !== null) host.style.transform = previewTransform(factor) ?? '';
+    const list = listRef.current;
+    if (list === null) return;
+    list.style.transition = 'none';
+    list.style.transform = `translateY(${listTop(factor) - listTop(committed) + dragDisplayOffset(residual)}px)`;
+  };
+  const settleList = (factor: number) => {
+    const list = listRef.current;
+    const from = list === null ? 0 : list.getBoundingClientRect().top;
+    paintReveal(factor);
+    if (list === null || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const delta = from - list.getBoundingClientRect().top;
+    if (delta === 0) return;
+    list.style.transition = 'none';
+    list.style.transform = `translateY(${delta}px)`;
+    requestAnimationFrame(() => {
+      list.style.transition = 'transform var(--motion-morph-duration) var(--motion-morph)';
+      list.style.transform = '';
+    });
+  };
   const onSurfacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    dragRef.current = { id: event.pointerId, startY: event.clientY, factor: committed };
+    dragRef.current = { id: event.pointerId, startY: event.clientY, factor: committed, residual: 0, lastY: event.clientY, lastT: null, velocity: 0, armed: false };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const onSurfacePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (drag === null || drag.id !== event.pointerId) return;
-    drag.factor = revealSplit({ translation: event.clientY - drag.startY, committed, floor, shrinkableHeight }).factor;
-    paintReveal(drag.factor);
+    const split = revealSplit({ translation: event.clientY - drag.startY, committed, floor, shrinkableHeight });
+    drag.velocity = drag.lastT === null ? 0 : (event.clientY - drag.lastY) / Math.max(16, event.timeStamp - drag.lastT);
+    drag.lastY = event.clientY;
+    drag.lastT = event.timeStamp;
+    drag.factor = split.factor;
+    drag.residual = split.residual;
+    const armed = dragArmed(split.residual);
+    if (armed && !drag.armed) impact('medium');
+    drag.armed = armed;
+    paintDrag(split.factor, split.residual);
   };
   const onSurfacePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
@@ -656,11 +688,23 @@ export function MessageMenu({
       close();
       return;
     }
+    const outcome = dragOutcome({ translation: drag.residual, predicted: predictedTranslation({ translation: drag.residual, velocity: drag.velocity }) });
+    if (outcome === 'dismiss') {
+      impact('light');
+      close();
+      return;
+    }
+    const more = outcome === 'openMore' ? items.find((item) => item.id === 'more') : undefined;
+    if (more !== undefined) {
+      onListItemChosen(more);
+      return;
+    }
+    settleList(drag.factor);
     setCommittedReveal(drag.factor);
   };
   const onSurfacePointerCancel = () => {
     dragRef.current = null;
-    paintReveal(committed);
+    settleList(committed);
   };
   /* LE MENU RESTE ATTEIGNABLE SANS LE GESTE — un focus qui ENTRE dans la liste
      (clavier, lecteur d'écran) la dégage d'office : l'aperçu se réduit au

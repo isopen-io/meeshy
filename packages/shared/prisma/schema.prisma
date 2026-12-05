@@ -231,6 +231,11 @@ model User {
   fallAlertConsentedAt      DateTime?
   /// La version du texte d'accord lue (`FALL_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
   fallAlertConsentVersion   String?
+  /// Les Proches que je désigne pour recevoir mon SOS quand aucun Sang n'y répond (#21115, VIE-02). Vide = aucune
+  /// escalade (le défaut). La loi (`safety.sos.escalation`, Proche) est rejugée à chaque escalade. Optionnel, sans migration.
+  sosEscalationUserIds      String[] @default([]) @db.ObjectId
+  /// Le haché bcrypt de mon code d'annulation du SOS (#14148) ; nul = un SOS se termine sans code. Jamais le code en clair.
+  sosCancelCodeHash         String?
   /// Non nul = l'ACCORD EXPLICITE de montrer mon sommeil déduit (« dort », « réveillé·e depuis ») aux
   /// personnes à qui je l'accorde, donné à cette date (#18740, TEL-04). Propre au sommeil — jamais celui de
   /// la chute : son rythme peut révéler une donnée de santé (art. 9 par inférence). Nul = rien n'est

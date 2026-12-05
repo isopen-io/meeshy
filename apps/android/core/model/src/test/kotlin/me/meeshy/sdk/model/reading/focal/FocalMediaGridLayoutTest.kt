@@ -79,4 +79,17 @@ class FocalMediaGridLayoutTest {
         assertThat(FocalMediaGridLayout.gridWidth(900f)).isEqualTo(300f)
         assertThat(FocalMediaGridLayout.gridWidth(50f)).isEqualTo(0f)
     }
+
+    @Test
+    fun `une case de demi-hauteur porte le petit disque lecture`() {
+        assertThat(FocalMediaGridLayout.usesCompactPlayDisc(FocalMediaSlot(149f, 119f))).isTrue()
+        assertThat(FocalMediaGridLayout.usesCompactPlayDisc(FocalMediaSlot(149f, 180f))).isFalse()
+        assertThat(FocalMediaGridLayout.usesCompactPlayDisc(FocalMediaSlot(300f, 240f))).isFalse()
+    }
+
+    @Test
+    fun `la case qui compte le reste ne porte aucun autre repère`() {
+        assertThat(FocalMediaGridLayout.showsCellBadges(FocalMediaSlot(149f, 119f, overflowCount = 3))).isFalse()
+        assertThat(FocalMediaGridLayout.showsCellBadges(FocalMediaSlot(149f, 119f))).isTrue()
+    }
 }
