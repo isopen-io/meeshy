@@ -132,3 +132,7 @@ def test_a_root_that_only_resolves_lexically_is_refused(root):
     lexical_root = root / "ghost" / ".."
 
     assert resolves_as_direct_child(lexical_root, root / "user_new") is False
+
+
+def test_a_candidate_carrying_a_null_byte_is_refused(root):
+    assert resolves_as_direct_child(root, root / "a\0b") is False
