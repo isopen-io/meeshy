@@ -10,9 +10,9 @@ import { PublicationViewersSheetPortal } from '@/components/publication-viewers-
 import { BUTTON, GLYPH_SIZE } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
-import { deletePostAction, useStoryFeed, useStoryTray } from '@/lib/api/query';
+import { deletePostAction, useStoryTray } from '@/lib/api/query';
 import { sessionStore } from '@/lib/api/session';
-import type { StoryFeedPost, StoryTrayPost } from '@/lib/api/stories';
+import type { StoryTrayPost } from '@/lib/api/stories';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -92,27 +92,14 @@ function ThumbnailImage({ thumbnail }: { readonly thumbnail: MyStoryThumbnail })
   );
 }
 
-export type MyStory = StoryTrayPost & { readonly reactionCount?: number | null; readonly commentCount?: number | null };
-
-export function withServedCounts(stories: readonly StoryTrayPost[], feed: readonly StoryFeedPost[] | undefined): readonly MyStory[] {
-  if (feed === undefined) return stories;
-  const byId = new Map(feed.map((post) => [post.id, post]));
-  return stories.map((story) => {
-    const served = byId.get(story.id);
-    return served === undefined ? story : { ...story, reactionCount: served.reactionCount ?? null, commentCount: served.commentCount ?? null };
-  });
-}
-
 function BandCounter({
   probe,
   glyph,
-  count,
   label,
   onPress,
 }: {
   readonly probe: Readonly<Record<string, string>>;
   readonly glyph: GlyphShape;
-  readonly count: number;
   readonly label: string;
   readonly onPress: () => void;
 }) {
@@ -126,7 +113,6 @@ function BandCounter({
       style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
     >
       <GlyphSvg glyph={glyph} size={GLYPH_SIZE.lg} />
-      {count > 0 ? <span className="text-check">{count}</span> : null}
     </button>
   );
 }
@@ -148,12 +134,12 @@ export function MyStoryCard({
   onRequestDelete,
   deleteDisabled,
 }: {
-  readonly story: MyStory;
+  readonly story: StoryTrayPost;
   readonly language: InterfaceLanguage;
   readonly now: Date;
   readonly onOpenViews: (postId: string) => void;
   readonly onOpenComments?: ((postId: string) => void) | undefined;
-  readonly onSend?: ((story: MyStory) => void) | undefined;
+  readonly onSend?: ((story: StoryTrayPost) => void) | undefined;
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
@@ -226,7 +212,6 @@ export function MyStoryCard({
         <BandCounter
           probe={{ 'data-my-story-reactions': '' }}
           glyph={STORIES_MINE_GLYPHS.heart}
-          count={story.reactionCount ?? 0}
           label={translate(language, 'media.reactions.badge.a11y')}
           onPress={() => onOpenViews(story.id)}
         />
@@ -234,7 +219,6 @@ export function MyStoryCard({
           <BandCounter
             probe={{ 'data-my-story-comments': '' }}
             glyph={STORIES_MINE_GLYPHS.chatCircle}
-            count={story.commentCount ?? 0}
             label={translate(language, 'story.action.comments')}
             onPress={() => onOpenComments(story.id)}
           />
@@ -274,12 +258,12 @@ export function MyStoriesList({
   onRequestDelete,
   deleteDisabled,
 }: {
-  readonly stories: readonly MyStory[];
+  readonly stories: readonly StoryTrayPost[];
   readonly language: InterfaceLanguage;
   readonly now: Date;
   readonly onOpenViews: (postId: string) => void;
   readonly onOpenComments?: ((postId: string) => void) | undefined;
-  readonly onSend?: ((story: MyStory) => void) | undefined;
+  readonly onSend?: ((story: StoryTrayPost) => void) | undefined;
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
@@ -317,19 +301,18 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   const session = useStore(sessionStore, (s) => s.session);
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
   const tray = useStoryTray();
-  const feed = useStoryFeed();
   const online = useOnline();
   const viewsHost = useCommentsSheetHost(undefined);
   const commentsHost = useCommentsSheetHost(undefined);
-  const send = useCallback((story: MyStory) => void openStorySendSheet(story), []);
+  const send = useCallback((story: StoryTrayPost) => void openStorySendSheet(story), []);
   const { text: announcement, tone, announce } = useLiveAnnouncer();
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [focusTitleTick, setFocusTitleTick] = useState(0);
 
   const mine = useMemo(
-    () => withServedCounts(myActiveStories({ stories: tray.data ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }), feed.data),
-    [tray.data, feed.data, viewer.id],
+    () => myActiveStories({ stories: tray.data ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }),
+    [tray.data, viewer.id],
   );
 
   /* LE FOCUS NE TOMBE PAS SUR `<body>` : le bouton qui avait ouvert la
@@ -365,7 +348,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
         language={language}
         title={translate(language, 'storiesMine.title')}
         titleRef={titleRef}
-        action={<StoriesCreateAction language={language} />}
+        action={<StoriesCreateAction language={language} mine />}
       />
 
       {online ? null : (

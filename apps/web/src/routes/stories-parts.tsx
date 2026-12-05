@@ -94,9 +94,15 @@ export function StoriesLoadError({
   );
 }
 
-export function StoriesCreateAction({ language }: { readonly language: InterfaceLanguage }) {
+export function StoriesCreateAction({ language, mine = false }: { readonly language: InterfaceLanguage; readonly mine?: boolean }) {
   return (
-    <Link to="storyCompose" aria-label={translate(language, 'stories.create')} data-stories-create className={CHROME_ACTION_HIT_CLASS}>
+    <Link
+      to="storyCompose"
+      aria-label={translate(language, 'stories.create')}
+      data-stories-create
+      {...(mine ? { 'data-my-stories-create': '' } : {})}
+      className={CHROME_ACTION_HIT_CLASS}
+    >
       <span aria-hidden="true" className="grid size-8 place-items-center rounded-full text-ios-on-brand" style={{ background: 'var(--color-ios-brand)' }}>
         <Glyph name="plus" size={GLYPH_SIZE.md} />
       </span>

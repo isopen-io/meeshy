@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import type { StoryTrayPost } from '@/lib/api/stories';
 
-import { MyStoriesEmpty, MyStoryCard, withServedCounts, type MyStory } from './stories-mine';
+import { MyStoriesEmpty, MyStoryCard } from './stories-mine';
 
 /**
  * **« MES STORIES » PARLE LA LANGUE D'INTERFACE, ET RESPECTE LA LOI 4**
@@ -14,7 +15,7 @@ import { MyStoriesEmpty, MyStoryCard, withServedCounts, type MyStory } from './s
 
 const NOW = new Date('2026-09-24T12:00:00.000Z');
 
-const story = (over: Partial<MyStory> & { readonly id: string }): MyStory => ({
+const story = (over: Partial<StoryTrayPost> & { readonly id: string }): StoryTrayPost => ({
   type: 'STORY',
   createdAt: '2026-09-22T12:00:00.000Z',
   author: { id: 'u-moi', username: 'moi' },
@@ -89,35 +90,18 @@ describe('MyStoryCard — la carte rend ce qu’iOS rend', () => {
 });
 
 describe('MyStoryCard — la bande porte vues, réactions et commentaires, comme iOS', () => {
-  const card = (over: Partial<MyStory>) =>
+  const card = (over: Partial<StoryTrayPost>) =>
     renderToStaticMarkup(
       <ul>
         <MyStoryCard story={story({ id: 's1', ...over })} language="fr" now={NOW} onOpenViews={noop} onOpenComments={noop} onSend={noop} onRequestDelete={noop} deleteDisabled={false} />
       </ul>,
     );
 
-  test('le cœur et la bulle se nomment comme au rail du lecteur et portent leur compte quand il est positif', () => {
-    const html = card({ reactionCount: 4, commentCount: 1 });
+  test('le cœur et la bulle se nomment comme au rail du lecteur, sans chiffre qui alourdirait la carte', () => {
+    const html = card({});
     expect(html).toMatch(/data-my-story-reactions[^>]*aria-label="Réactions"|aria-label="Réactions"[^>]*data-my-story-reactions/);
     expect(html).toMatch(/data-my-story-comments[^>]*aria-label="Commentaires"|aria-label="Commentaires"[^>]*data-my-story-comments/);
-    expect(html).toMatch(/data-my-story-comments[^>]*>[\s\S]*?>1</);
-    expect(html).toMatch(/data-my-story-reactions[^>]*>[\s\S]*?>4</);
-  });
-
-  test('les comptes viennent du corpus du lecteur, le plateau ne les servant pas', () => {
-    const [served, absent] = withServedCounts([story({ id: 's1' }), story({ id: 's2' })], [
-      { id: 's1', type: 'STORY', createdAt: '2026-09-22T12:00:00.000Z', reactionCount: 3, commentCount: 2 },
-    ]);
-    expect(served?.reactionCount).toBe(3);
-    expect(served?.commentCount).toBe(2);
-    expect(absent?.reactionCount).toBeUndefined();
-  });
-
-  test('un compte nul ou non servi ne se dessine pas, le bouton reste nommé', () => {
-    const html = card({ reactionCount: 0 });
-    expect(html).toContain('aria-label="Réactions"');
-    expect(html).toContain('aria-label="Commentaires"');
-    expect(html).not.toContain('>0<');
+    expect(html).not.toMatch(/data-my-story-reactions[^>]*>[\s\S]*?<span[^>]*>\d/);
   });
 });
 

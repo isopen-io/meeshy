@@ -121,7 +121,7 @@ describe('StoriesMineView — les trois états', () => {
 
   test('l’en-tête porte le (+) « Créer une story » — la barre d’iOS, même quand la liste n’est pas vide', async () => {
     const host = await mountScreen();
-    const create = host.querySelector('[data-stories-create]');
+    const create = host.querySelector('[data-my-stories-create]');
     expect(create?.getAttribute('href')).toBe('/stories/new');
     expect(create?.getAttribute('aria-label')).toBe('Créer une story');
   });
