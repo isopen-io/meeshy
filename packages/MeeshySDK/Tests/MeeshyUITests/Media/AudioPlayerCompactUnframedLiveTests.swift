@@ -148,3 +148,14 @@ struct AudioPlayerCompactUnframedLiveSourceGuardTests {
         #expect(engine.contains("isMeteringEnabled = meteringEnabled"))
     }
 }
+
+@Suite("AudioLiveWaveLaw — une voix normalisée bouge")
+struct AudioLiveWaveContrastTests {
+
+    @Test("entre 0,5 et 0,9 de niveau, une barre varie de plus d'un tiers de sa forme")
+    func test_normalizedVoiceRange_isVisible() {
+        let low = AudioLiveWaveLaw.heights(base: [28], level: 0.5)[0]
+        let high = AudioLiveWaveLaw.heights(base: [28], level: 0.9)[0]
+        #expect(high - low > 28 / 3)
+    }
+}

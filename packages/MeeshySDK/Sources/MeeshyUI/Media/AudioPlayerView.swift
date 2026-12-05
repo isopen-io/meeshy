@@ -540,9 +540,12 @@ public struct AudioPlayerView: View {
     }
 
     /// La marge déjà laissée sous le disque avant le bloc suivant : celle de la
-    /// rangée, puis le haut du bloc qui suit (#21889, rangée compacte).
+    /// rangée, puis le haut du bloc de transcription qui suit (#21889, rangée
+    /// compacte). Sans transcription, le trait du pied suit la rangée : seule
+    /// la marge de la rangée compte.
     private var belowClearance: CGFloat {
         let row = chromePlan.showsCardBackground ? (context.isCompact ? 8 : 12) : AudioWaveformStripLayout.flatRowPadding
+        guard chromePlan.rendersTranscription else { return row }
         let next = chromePlan.showsCardBackground ? MeeshySpacing.xsPlus : MeeshySpacing.xxs
         return row + next
     }
