@@ -238,9 +238,9 @@ describe('/discover', () => {
   const header = renderToStaticMarkup(<DiscoverHeader language="fr" />);
   const lists = header.slice(header.indexOf('data-friends-lists'));
 
-  test('les deux listes à part disent leur nom entier, sans icône ni troncature (#21317 : plus d’onglets)', () => {
-    expect(seen(lists)).toContain('Cercles');
+  test('la liste à part dit son nom entier, sans icône ni troncature (#21317 : plus d’onglets ; #21589 : les cercles passent à la tuile « Mon réseau »)', () => {
     expect(seen(lists)).toContain('Bloqués');
+    expect(seen(lists)).not.toContain('Cercles');
     expect(lists).not.toContain('<svg');
     expect(lists).not.toContain('truncate');
     expect(header).not.toContain('role="tab');

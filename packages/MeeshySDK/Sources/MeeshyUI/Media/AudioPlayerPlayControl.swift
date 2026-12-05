@@ -8,14 +8,16 @@ import MeeshySDK
 /// anneau (K09) autour de lui. Prêt, l'anneau dit l'avancement de la lecture,
 /// depuis midi dans le sens horaire (#21526) ; pendant un chargement ou un
 /// téléchargement, il dit le transfert, et la lecture se tait
-/// (`AudioProgressRingRecipe.voice`). Le pourcentage repose à midi, dit ce que
-/// dit l'anneau et ouvre le plein écran, dans tous les états. La taille du
-/// fichier reste dessous dans les états de transfert, comme la vignette d'une
-/// vidéo (`DownloadBadgeView`).
+/// (`AudioProgressRingRecipe.voice`). Le pourcentage s'écrit en petit SOUS
+/// l'anneau, centré, hors de son cercle (`percentTop`, #21749) : il dit ce que
+/// dit l'anneau et ouvre le plein écran, dans tous les états. Dans les états de
+/// transfert, la taille du fichier vient sous le pourcentage, sur sa propre
+/// ligne, comme la vignette d'une vidéo (`DownloadBadgeView`) : deux lignes
+/// courtes plutôt qu'une longue, la colonne garde la largeur du disque.
 ///
-/// L'anneau et le pourcentage débordent du cadre du disque sans le changer : la
-/// mise en page de la rangée et l'ancre de l'aperçu d'appui long (#11339)
-/// restent celles du disque.
+/// L'anneau déborde du cadre du disque sans le changer, et le disque reste
+/// centré sur l'onde : ce qui est dessous allonge la rangée vers le bas
+/// seulement. L'ancre de l'aperçu d'appui long (#11339) est le disque seul.
 ///
 /// L'haptique est jouée par l'hôte, qui connaît l'effet réel du toucher
 /// (relais au coordinateur, lecture locale, téléchargement) : le bouton n'en
@@ -32,8 +34,10 @@ struct AudioPlayerPlayControl: View {
     let playbackFraction: Double
     /// La lecture est vive : l'accent est plein ; au repos il s'atténue, comme l'onde.
     let isLive: Bool
-    /// Le pourcentage à midi, `nil` quand la durée est inconnue.
+    /// Le pourcentage de l'anneau, `nil` quand la durée est inconnue.
     let percent: Int?
+    /// La pièce jointe dont le disque est la zone de lecture de l'aperçu (#11339).
+    let anchorAttachmentId: String
     let onPlay: () -> Void
     let onDownload: (() -> Void)?
     let onOpenFullscreen: (() -> Void)?
@@ -48,12 +52,14 @@ struct AudioPlayerPlayControl: View {
     }
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.xxs) {
+        VStack(spacing: 0) {
             disc
+                .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
                 .overlay { if voice == .playback { playbackRing } }
-                .overlay { percentBadge }
-            sizeLabel
+            percentBadge
+            sizeLabel(below: percentIsShown)
         }
+        .alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }
     }
 
     /// L'anneau de la lecture, frère du bouton : décoratif (le bouton parle),
@@ -73,19 +79,24 @@ struct AudioPlayerPlayControl: View {
         return progress
     }
 
-    /// Le pourcentage, posé à midi sur le bord du disque par la recette : il
-    /// couvre le trait de l'anneau, n'entre pas dans le disque, et dit ce que
-    /// dit l'anneau (`shownPercent`).
+    private var shownPercent: Int? {
+        guard let percent else { return nil }
+        return AudioProgressRingRecipe.shownPercent(voice: voice, playbackPercent: percent, transferFraction: transferFraction)
+    }
+
+    private var percentIsShown: Bool { shownPercent != nil }
+
+    /// Le pourcentage, sous l'anneau : ses glyphes commencent à `percentTop` du
+    /// centre du disque, sa cible remonte jusqu'au cadre du disque sans y
+    /// entrer. Sa cible large déborde la colonne sans l'élargir.
     @ViewBuilder
     private var percentBadge: some View {
-        if let percent, let shown = AudioProgressRingRecipe.shownPercent(
-            voice: voice, playbackPercent: percent, transferFraction: transferFraction) {
-            let anchor = recipe.percentAnchor
-            AudioProgressPercentBadge(percent: shown, playbackPercent: percent, isDark: isDark,
+        if let percent, let shownPercent {
+            AudioProgressPercentBadge(percent: shownPercent, playbackPercent: percent, isDark: isDark,
+                                      topInset: CGFloat(recipe.percentTouchTopInset),
                                       onOpenFullscreen: onOpenFullscreen)
                 .equatable()
-                .alignmentGuide(HorizontalAlignment.center) { $0[HorizontalAlignment.center] - anchor.x }
-                .alignmentGuide(VerticalAlignment.center) { $0[.bottom] - anchor.y }
+                .frame(width: CGFloat(recipe.discDiameter))
         }
     }
 
@@ -139,30 +150,32 @@ struct AudioPlayerPlayControl: View {
     }
 
     /// Le libellé de taille, dans les seuls états de transfert : prêt, la bulle
-    /// porte déjà sa durée sur l'onde.
+    /// porte déjà sa durée sur l'onde. Sous le pourcentage quand il est écrit ;
+    /// sinon à sa place, hors du cercle de l'anneau.
     @ViewBuilder
-    private var sizeLabel: some View {
+    private func sizeLabel(below percentIsShown: Bool) -> some View {
+        let top = percentIsShown ? 0 : CGFloat(recipe.percentTouchTopInset)
         switch availability {
         case .ready:
             EmptyView()
         case .needsDownload:
-            transferLabel(AudioPlayerView.formattedNeedsDownloadLabel(fileSize: fileSize))
+            transferLabel(AudioPlayerView.formattedNeedsDownloadLabel(fileSize: fileSize), top: top)
         case .downloading(_, let downloaded, let total):
             transferLabel(AudioPlayerView.formattedDownloadingLabel(
                 downloadedBytes: downloaded, totalBytes: total, fallbackFileSize: fileSize
-            ))
+            ), top: top)
         }
     }
 
     @ViewBuilder
-    private func transferLabel(_ label: String) -> some View {
+    private func transferLabel(_ label: String, top: CGFloat) -> some View {
         if !label.isEmpty {
             Text(label)
                 .meeshyScaledFont(MeeshyFont.microSize, weight: .semibold, design: .monospaced)
                 .foregroundColor(isDark ? .white.opacity(0.65) : .black.opacity(0.55))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .padding(.top, CGFloat(recipe.overhang))
+                .padding(.top, top)
         }
     }
 }
