@@ -49,6 +49,42 @@ describe('le spectre du talkie suit le son joué à l’instant (#21693)', () =>
     expect(drawn[1]).toBeLessThan(1);
   });
 
+  test('mettre en pause dans un silence ne fait jamais remonter les barres vers leur pose', () => {
+    const state = { smoothed: 0.5 };
+    const playing = frames();
+    startSpectrumLoop({ reading: { level: () => 0 }, playing: true, rest: 0.5, reduced: false, state, draw: () => undefined, ...playing });
+    for (let i = 1; i <= 40; i += 1) playing.step(i * 16);
+    const atPause = state.smoothed;
+    expect(atPause).toBeLessThan(0.5);
+    const paused = frames();
+    const drawn: number[] = [];
+    startSpectrumLoop({ reading: { level: () => 0 }, playing: false, rest: 0.5, reduced: false, state, draw: (smoothed) => drawn.push(smoothed), ...paused });
+    for (let i = 0; i < 400 && paused.pending() > 0; i += 1) paused.step(i * 16);
+    expect(Math.max(...drawn)).toBeLessThanOrEqual(atPause);
+    expect(paused.pending()).toBe(0);
+  });
+
+  test('avant toute écoute, les barres prennent la pose que donne la forme d’onde', () => {
+    const clock = frames();
+    const drawn: number[] = [];
+    startSpectrumLoop({ reading: { level: () => 0 }, playing: false, rest: 0.7, reduced: false, state: { smoothed: 0.5 }, draw: (smoothed) => drawn.push(smoothed), ...clock });
+    for (let i = 0; i < 400 && clock.pending() > 0; i += 1) clock.step(i * 16);
+    expect(drawn.at(-1)).toBe(0.7);
+  });
+
+  test('le suivi du niveau ne dépend pas de la cadence : au mouvement réduit (100 ms), la voix est suivie aussi vite', () => {
+    const fluid = frames();
+    const fluidState = { smoothed: 0 };
+    startSpectrumLoop({ reading: { level: () => 0.9 }, playing: true, rest: 0.5, reduced: false, state: fluidState, draw: () => undefined, ...fluid });
+    for (let i = 1; i <= 7; i += 1) fluid.step(i * (1000 / 60));
+    const reduced = frames();
+    const reducedState = { smoothed: 0 };
+    startSpectrumLoop({ reading: { level: () => 0.9 }, playing: true, rest: 0.5, reduced: true, state: reducedState, draw: () => undefined, ...reduced });
+    reduced.step(1000);
+    reduced.step(1100);
+    expect(reducedState.smoothed).toBeCloseTo(fluidState.smoothed, 6);
+  });
+
   test('au repos, la houle s’arrête : le temps dessiné reste 0', () => {
     const clock = frames();
     const times: number[] = [];

@@ -22,7 +22,7 @@ export function spectrumRestLevel(params: { readonly samples: readonly number[];
 type SpectrumClock = { readonly currentTime: number; readonly duration: number };
 type SpectrumTap = { readonly rms: () => number; readonly release: () => void };
 
-export type SpectrumReading = TalkieLevelReading & { readonly release: () => void };
+export type SpectrumReading = TalkieLevelReading & { readonly release: () => void; readonly retry: () => void };
 
 export function createSpectrumReading({ element, samples, acquire }: {
   readonly element: SpectrumClock | null;
@@ -30,10 +30,14 @@ export function createSpectrumReading({ element, samples, acquire }: {
   readonly acquire: () => SpectrumTap | null;
 }): SpectrumReading {
   let tap: SpectrumTap | null = null;
+  let refused = false;
   return {
     level: () => {
       if (element === null) return 0;
-      tap = tap ?? acquire();
+      if (tap === null && !refused) {
+        tap = acquire();
+        refused = tap === null;
+      }
       if (tap !== null) return talkieWaveNormalized(tap.rms());
       const fraction = Number.isFinite(element.duration) && element.duration > 0 ? element.currentTime / element.duration : 0;
       return spectrumFallbackLevel({ samples: samples(), fraction });
@@ -42,5 +46,24 @@ export function createSpectrumReading({ element, samples, acquire }: {
       tap?.release();
       tap = null;
     },
+    retry: () => {
+      refused = false;
+    },
   };
+}
+
+type PlayEvents = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
+
+export function retrySpectrumOnPlay(element: PlayEvents | null, reading: Pick<SpectrumReading, 'retry'>): () => void {
+  if (element === null) return () => undefined;
+  const retry = (): void => reading.retry();
+  element.addEventListener('play', retry);
+  return () => element.removeEventListener('play', retry);
+}
+
+export function primeSpectrumReading({ reading, resume }: { readonly reading: Pick<SpectrumReading, 'retry'>; readonly resume: () => Promise<void> }): Promise<void> {
+  return resume().then(
+    () => reading.retry(),
+    () => reading.retry(),
+  );
 }

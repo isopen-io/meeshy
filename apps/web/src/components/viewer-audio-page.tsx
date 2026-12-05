@@ -240,7 +240,11 @@ export default function ViewerAudioPage({
     words[next]?.focus();
   };
   const waves = useMemo(() => waveformOf(attachment, WAVE_BARS), [attachment]);
-  const spectrum = useSpectrumReading({ element: audioElement, samples: waves });
+  const spectrum = useSpectrumReading({ element: audioElement, samples: waves, active: presentation.track === 'spectrum' });
+  const playToggle = (): void => {
+    spectrum.prime();
+    toggle();
+  };
 
   const seekAt = (event: ReactPointerEvent<HTMLElement>): void => {
     seek(seekFractionIn(event.currentTarget, event.clientX) * totalSeconds);
@@ -303,9 +307,9 @@ export default function ViewerAudioPage({
         ) : null}
 
         <div className="flex flex-col gap-1" onClick={contain} onKeyDown={containKeys}>
-          {presentation.heading === 'file' ? (
-            <VoiceKindHeading heading="file" fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={language} />
-          ) : null}
+          {presentation.heading === null ? null : (
+            <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={language} />
+          )}
           <div
             role="slider"
             tabIndex={0}
@@ -390,7 +394,7 @@ export default function ViewerAudioPage({
             surface="frosted"
             toggleLabel={translate(language, status === 'error' ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
             progressLabel={translate(language, 'media.audio.position')}
-            onToggle={toggle}
+            onToggle={playToggle}
             toggleData={PLAY_DATA}
           />
           <span className="grid place-items-center" style={{ height: RING_PX }}>

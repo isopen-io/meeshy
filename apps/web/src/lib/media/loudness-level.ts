@@ -239,6 +239,12 @@ const contextRunning = (): boolean => {
   return false;
 };
 
+export const resumeMediaLevelContext = (): Promise<void> => {
+  const context = sharedContext();
+  if (context === null || context.state === 'running') return Promise.resolve();
+  return context.resume().catch(() => undefined);
+};
+
 export const browserMediaLevelTaps: MediaLevelTaps = createMediaLevelTaps({
   router: browserRouter,
   proven: mediaLevelProof(() => (typeof location === 'object' ? location.href : null)),

@@ -210,11 +210,17 @@ describe('MiniAudioPlayer — la forme suit le type de son (#21693)', () => {
     expect(container.querySelector('[data-mini-audio-spectrum]')).toBeNull();
   });
 
-  test('un son envoyé dit son temps restant, qui diminue, et se titre par son nom faute d’auteur', async () => {
-    mount(<MiniAudioPlayer carried={carried({ attachment: fileAudio, trackUrl: fileAudio.fileUrl, title: null })} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+  test('un son envoyé dit son temps restant, qui diminue, et se titre par son nom même quand l’expéditeur est connu', async () => {
+    mount(<MiniAudioPlayer carried={carried({ attachment: fileAudio, trackUrl: fileAudio.fileUrl })} onClose={() => {}} coordinator={createMediaCoordinator()} />);
     await act(async () => {});
     expect(container.querySelector('[data-mini-audio-time]')?.textContent).toBe('−0:05');
     expect(container.querySelector('[data-mini-audio-title]')?.textContent).toBe('concert-salle-pleyel.mp3');
+  });
+
+  test('un vocal se titre par son expéditeur', async () => {
+    mount(<MiniAudioPlayer carried={carried()} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+    expect(container.querySelector('[data-mini-audio-title]')?.textContent).toBe('Kwame Mensah');
   });
 
   test('un talkie montre un petit spectre à côté du temps', async () => {
@@ -234,6 +240,7 @@ describe('MiniAudioPlayer — la forme suit le type de son (#21693)', () => {
     await act(async () => {});
     const leaving = container.querySelector('[data-mini-audio-leaving] [data-mini-audio-time]');
     expect(leaving?.textContent?.startsWith('\u2212')).toBe(true);
+    expect(container.querySelector('[data-mini-audio-leaving] [data-mini-audio-title]')?.textContent).toBe('concert-salle-pleyel.mp3');
   });
 
   test('la barre qui part garde la case du spectre d’un talkie, vide : la ligne ne se recompose pas', async () => {

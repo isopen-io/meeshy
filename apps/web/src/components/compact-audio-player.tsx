@@ -67,7 +67,11 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
   const { isPlaying, waiting, failed, progress, position, duration, rate, toggle, seek, setRate } = useElementPlayback(element, durationSeconds);
   const total = duration > 0 ? duration : durationSeconds;
   const waves = useMemo(() => waveformOf({ id: waveId }, WAVE_BARS), [waveId]);
-  const spectrum = useSpectrumReading({ element, samples: waves });
+  const spectrum = useSpectrumReading({ element, samples: waves, active: presentation.track === 'spectrum' });
+  const playToggle = (): void => {
+    spectrum.prime();
+    toggle();
+  };
   const isFile = presentation.track === 'progress';
 
   const expand = (): void => {
@@ -109,7 +113,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
           phase={failed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
           toggleLabel={translate(language, failed ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(language, 'media.audio.position')}
-          onToggle={toggle}
+          onToggle={playToggle}
           {...(tint === undefined ? {} : { tint })}
           {...(surface === undefined ? {} : { surface })}
           {...(onExpand === undefined ? {} : { onExpand: expand, expandLabel: translate(language, 'media.viewer.open_fullscreen') })}

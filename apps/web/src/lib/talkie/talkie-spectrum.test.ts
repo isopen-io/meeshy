@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createSpectrumReading, spectrumFallbackLevel, spectrumRestLevel } from './talkie-spectrum';
+import { createSpectrumReading, primeSpectrumReading, retrySpectrumOnPlay, spectrumFallbackLevel, spectrumRestLevel } from './talkie-spectrum';
 
 const SAMPLES = [6, 22, 14] as const;
 
@@ -53,7 +53,7 @@ describe('le spectre écoute l’élément qui joue, ou lit la forme d’onde à
     expect(reading.level()).toBe(1);
   });
 
-  test('l’analyseur est demandé à chaque image tant qu’il manque, puis gardé', () => {
+  test('un analyseur refusé n’est redemandé qu’à la lecture suivante, jamais à chaque image', () => {
     const asked: number[] = [];
     let ready = false;
     const reading = createSpectrumReading({
@@ -64,8 +64,10 @@ describe('le spectre écoute l’élément qui joue, ou lit la forme d’onde à
         return ready ? { rms: () => 0, release: () => undefined } : null;
       },
     });
-    reading.level();
+    Array.from({ length: 60 }).forEach(() => reading.level());
+    expect(asked).toHaveLength(1);
     ready = true;
+    reading.retry();
     reading.level();
     reading.level();
     expect(asked).toHaveLength(2);
@@ -82,5 +84,37 @@ describe('le spectre écoute l’élément qui joue, ou lit la forme d’onde à
   test('sans élément, le niveau est nul et rien n’est demandé', () => {
     const reading = createSpectrumReading({ element: null, samples: () => SAMPLES, acquire: () => { throw new Error('jamais'); } });
     expect(reading.level()).toBe(0);
+  });
+});
+
+describe('l’analyseur se retente à chaque lecture, et le contexte se reprend dans le geste', () => {
+  const refusingOnce = () => {
+    const asked: number[] = [];
+    const reading = createSpectrumReading({ element: { currentTime: 0, duration: 10 }, samples: () => SAMPLES, acquire: () => (asked.push(1), null) });
+    reading.level();
+    reading.level();
+    return { asked, reading };
+  };
+
+  test('un nouveau « play » de l’élément autorise un nouvel essai', () => {
+    const { asked, reading } = refusingOnce();
+    const element = new EventTarget();
+    const unbind = retrySpectrumOnPlay(element, reading);
+    element.dispatchEvent(new Event('play'));
+    reading.level();
+    expect(asked).toHaveLength(2);
+    unbind();
+    element.dispatchEvent(new Event('play'));
+    reading.level();
+    expect(asked).toHaveLength(2);
+  });
+
+  test('le geste lecture reprend le contexte, puis retente l’analyseur une fois le contexte repris', async () => {
+    const { asked, reading } = refusingOnce();
+    const calls: string[] = [];
+    await primeSpectrumReading({ reading, resume: async () => void calls.push('resume') });
+    reading.level();
+    expect(calls).toEqual(['resume']);
+    expect(asked).toHaveLength(2);
   });
 });

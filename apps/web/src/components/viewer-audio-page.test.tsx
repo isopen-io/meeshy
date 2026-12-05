@@ -228,6 +228,21 @@ describe('Le plein écran audio prend la forme du type de son (#21693)', () => {
     expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
   });
 
+  test('un talkie garde en plein écran le titre qu’il porte dans la bulle', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    expect(page()?.querySelector('[data-voice-kind="talkie"]')?.textContent).toContain('Talkie');
+  });
+
+  test('une messagerie garde en plein écran son titre', async () => {
+    await openViewer([voice({ audioKind: 'voicemail' })]);
+    expect(page()?.querySelector('[data-voice-kind="voicemail"]')?.textContent).toContain('Message après un appel manqué');
+  });
+
+  test('un vocal reste sans titre en plein écran', async () => {
+    await openViewer([voice({ audioKind: 'voice' })]);
+    expect(page()?.querySelector('[data-voice-kind]')).toBeNull();
+  });
+
   test('un son envoyé montre son titre, une capsule dans le curseur et un seul temps, qui diminue', async () => {
     await openViewer([voice({ audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' })]);
     expect(page()?.querySelector('[data-voice-kind="file"]')?.textContent).toContain('concert-salle-pleyel.mp3');

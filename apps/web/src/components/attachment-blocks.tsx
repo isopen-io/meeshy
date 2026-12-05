@@ -255,7 +255,11 @@ function VoiceAttachment({
   const activeSegment = useKaraokeIndex(playingElement, segments, status === 'playing');
 
   const waves = useMemo(() => waveformOf(attachment), [attachment]);
-  const spectrum = useSpectrumReading({ element: playingElement, samples: waves });
+  const spectrum = useSpectrumReading({ element: playingElement, samples: waves, active: presentation.track === 'spectrum' });
+  const playToggle = (): void => {
+    spectrum.prime();
+    toggle();
+  };
   // `duration` voyage en MILLISECONDES sur la charge du dépôt ; un audio pas
   // encore servi (#15111) prend celle que l'élément lit sur ses octets locaux.
   const seconds = attachment.duration !== undefined ? Math.round(attachment.duration / 1000) : Math.round(duration);
@@ -370,7 +374,7 @@ function VoiceAttachment({
           toggleLabel={translate(uiLanguage, isError ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(uiLanguage, 'media.audio.position')}
           expandLabel={translate(uiLanguage, 'media.viewer.open_fullscreen')}
-          onToggle={toggle}
+          onToggle={playToggle}
           onExpand={expand}
           toggleData={VOICE_PLAY_DATA}
           percentData={VOICE_EXPAND_DATA}

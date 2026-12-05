@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
 
-import { talkieWaveBarCount, talkieWaveMirroredBarHeights, talkieWaveSmoothed, type TalkieLevelReading } from '@/lib/talkie/talkie-header-law';
+import { TALKIE_WAVE_FRAME_MS, talkieWaveBarCount, talkieWaveMirroredBarHeights, talkieWaveSmoothed, type TalkieLevelReading } from '@/lib/talkie/talkie-header-law';
 
 type HostData = Readonly<Record<`data-${string}`, string>>;
 
@@ -11,6 +11,7 @@ export const MEESHY_SPECTRUM_BAR: MeeshySpectrumBar = { width: 3.5, gap: 3 };
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const REDUCED_PERIOD_MS = 100;
 const SETTLED = 0.01;
+const MAX_STEP_MS = 250;
 
 const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_MOTION_QUERY).matches;
 
@@ -64,22 +65,26 @@ export function startSpectrumLoop(params: {
   readonly playing: boolean;
   readonly rest: number;
   readonly reduced: boolean;
-  readonly state: { smoothed: number };
+  readonly state: { smoothed: number; heard?: boolean };
   readonly draw: (smoothed: number, timeS: number) => void;
   readonly schedule: (callback: (time: number) => void) => number;
   readonly cancel: (handle: number) => void;
 }): () => void {
   const { reading, playing, rest, reduced, state, draw, schedule, cancel } = params;
+  state.heard = state.heard === true || playing;
+  const pose = state.heard ? Math.min(rest, state.smoothed) : rest;
   let handle = 0;
-  const frame = (nowMs: number): void => {
-    const target = playing ? reading.level() : rest;
-    const next = talkieWaveSmoothed(state.smoothed, target);
-    const settled = !playing && Math.abs(next - rest) <= SETTLED;
-    state.smoothed = settled ? rest : next;
-    draw(state.smoothed, playing && !reduced ? nowMs / 1_000 : 0);
+  let last: number | null = null;
+  const frame = (nowMs: number | null): void => {
+    const dtMs = last === null || nowMs === null ? TALKIE_WAVE_FRAME_MS : Math.min(Math.max(nowMs - last, 0), MAX_STEP_MS);
+    last = nowMs;
+    const next = talkieWaveSmoothed(state.smoothed, playing ? reading.level() : pose, dtMs);
+    const settled = !playing && Math.abs(next - pose) <= SETTLED;
+    state.smoothed = settled ? pose : next;
+    draw(state.smoothed, playing && !reduced && nowMs !== null ? nowMs / 1_000 : 0);
     if (!settled) handle = schedule(frame);
   };
-  frame(0);
+  frame(null);
   return () => cancel(handle);
 }
 
@@ -106,7 +111,7 @@ export type MeeshyTalkieSpectrumProps = {
  */
 export const MeeshyTalkieSpectrum = memo(function MeeshyTalkieSpectrum({ reading, playing, restLevel, bar = MEESHY_SPECTRUM_BAR, className, data }: MeeshyTalkieSpectrumProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const state = useRef({ smoothed: restLevel });
+  const state = useRef<{ smoothed: number; heard?: boolean }>({ smoothed: restLevel });
   const rest = playing ? null : restLevel;
 
   useEffect(() => {

@@ -72,6 +72,10 @@ export type MiniAudioPlayerProps = {
 };
 
 const TOGGLE_DATA = { 'data-mini-audio-toggle': '' } as const;
+
+const nowPlayingTitle = (presentation: AudioPresentation, sender: string | null, fallback: string): string =>
+  (presentation.track === 'progress' ? presentation.fileName : null) ?? sender ?? presentation.fileName ?? fallback;
+
 const EXPAND_DATA = { 'data-mini-audio-expand': '' } as const;
 
 export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed = false, coordinator, deps }: MiniAudioPlayerProps) {
@@ -117,7 +121,11 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
   const presentation = audioPresentationOf(attachment);
   const loudness = useLoudnessLevel({ element, lufs: attachment.loudnessLufs, playsOriginal: carried.trackUrl === attachment.fileUrl, src: trackSrc, wantsAnalyser: presentation.track === 'spectrum' });
   const waves = useMemo(() => waveformOf(attachment), [attachment]);
-  const spectrum = useSpectrumReading({ element, samples: waves });
+  const spectrum = useSpectrumReading({ element, samples: waves, active: presentation.track === 'spectrum' });
+  const playToggle = (): void => {
+    spectrum.prime();
+    toggle();
+  };
 
   /* La télécommande de la bulle : des verbes STABLES, qui appellent toujours la
      dernière commande (`toggle` change d'identité avec l'état). */
@@ -138,7 +146,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
   }, [attachment.id, status, progress, position, totalSeconds, rate, element, remote]);
   useEffect(() => () => withdrawCarriedPlayback(remote.toggle), [remote]);
 
-  const title = carried.title ?? presentation.fileName ?? translate(language, 'media.audio.mini.title');
+  const title = nowPlayingTitle(presentation, carried.title, translate(language, 'media.audio.mini.title'));
   const time: NowPlayingTime =
     presentation.track === 'progress'
       ? { kind: 'remaining', node: <AudioRemainingCounter media={element} isPlaying={isPlaying} restingSeconds={totalSeconds} restingFraction={0} data={TIME_DATA} className="truncate text-caption opacity-70" /> }
@@ -183,7 +191,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
             tint="var(--ios-on-brand)"
             toggleLabel={translate(language, isFailed ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
             progressLabel={translate(language, 'media.audio.position')}
-            onToggle={toggle}
+            onToggle={playToggle}
             toggleData={TOGGLE_DATA}
             {...(onExpand !== undefined ? { onExpand, expandLabel: translate(language, 'media.viewer.open_fullscreen'), percentData: EXPAND_DATA } : {})}
           />
@@ -243,7 +251,7 @@ function LeavingBar({ title, heard, presentation }: { readonly title: string | n
           <MeeshyAudioPlayRing media={null} isPlaying={false} progress={heard.progress} size="compact" surface="ink" tint="var(--ios-on-brand)" toggleLabel="" progressLabel="" />
         </span>
         <span className="grid min-h-11 min-w-0 flex-1 content-center leading-tight">
-          <NowPlaying title={title ?? presentation.fileName ?? translate(currentInterfaceLanguage(), 'media.audio.mini.title')} time={leavingTime(presentation, heard)} />
+          <NowPlaying title={nowPlayingTitle(presentation, title, translate(currentInterfaceLanguage(), 'media.audio.mini.title'))} time={leavingTime(presentation, heard)} />
         </span>
         <span data-mini-audio-leaving-close className="grid size-11 shrink-0 place-items-center">
           <Glyph name="x" size={18} />
