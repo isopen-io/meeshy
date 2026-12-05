@@ -37,6 +37,7 @@ import me.meeshy.sdk.model.game.GameTarget
 import me.meeshy.sdk.model.game.pages.GamePage
 import me.meeshy.sdk.model.game.progression.ProgressionConcept
 import me.meeshy.sdk.model.game.rules.GameRulesFocus
+import me.meeshy.sdk.model.game.rules.GlossaryKey
 
 /** Les routes du jeu : la première page « Progression » et la fiche d'un concept (iOS `Route.progression`, `.progressionConcept`). */
 object GameRoutes {
@@ -74,6 +75,13 @@ object GameRoutes {
 
     /** Le carnet ouvert à une règle (iOS `Route.progressionRules(rule:)`) : elle défile en haut et se teinte un instant. */
     fun rule(index: Int): String = "$PROGRESSION/rules/${GameRulesFocus.Rule(index).wire}"
+
+    /**
+     * « Comment ça marche » de la fiche d'un concept (iOS `GameNavigationMap.rulesEntry(of:)`, web `concept-<clé>`) : le
+     * carnet ouvert à l'entrée du glossaire qui l'explique. Poussé au-dessus de la fiche : le retour y ramène.
+     */
+    fun rulesEntry(concept: ProgressionConcept): String =
+        "$PROGRESSION/rules/${GameRulesFocus.Concept(GlossaryKey.Concept(concept)).wire}"
 
     /** « Comment ça marche » de la première page (iOS `onOpenRules(nil)`) : le carnet ouvert en haut, sans section visée. */
     const val RULES_TOP: String = "$PROGRESSION/rules/$RULES_TOP_ARG"
@@ -151,10 +159,12 @@ class GameDestinations @Inject constructor() : NavGraphContributor {
             arguments = listOf(navArgument(GameRoutes.RULES_ARG) { type = NavType.StringType }),
         ) { entry ->
             val wire = entry.arguments?.getString(GameRoutes.RULES_ARG)
+            val focus = GameRulesFocus.parse(wire)
             GameRulesScreen(
                 onBack = { navController.popFrom(entry) },
                 focused = GameRulesSection.fromWire(wire),
-                focusedRule = (GameRulesFocus.parse(wire) as? GameRulesFocus.Rule)?.index,
+                focusedRule = (focus as? GameRulesFocus.Rule)?.index,
+                focusedConcept = (focus as? GameRulesFocus.Concept)?.key,
             )
         }
         builder.composable(
@@ -172,6 +182,7 @@ class GameDestinations @Inject constructor() : NavGraphContributor {
                     onOpenPage = { navController.pushFrom(entry, GameRoutes.page(it)) },
                     onOpenSection = { navController.pushFrom(entry, GameRoutes.section(it)) },
                     onOpenBadgesGuide = { navController.openBadgesGuide(entry) },
+                    onOpenRules = { navController.pushFrom(entry, GameRoutes.rulesEntry(it)) },
                 )
             }
         }

@@ -10,8 +10,9 @@ import MeeshyUI
 /// porteur). Elle ne se fige — image arrêtée, son coupé — que pour
 /// poser une réaction ou sur la pause demandée par l'utilisateur. Ouvrir les
 /// commentaires, les options, composer une réponse (texte, pièce, panneau
-/// « + », sélecteurs) la laisse JOUER : à sa fin, elle repart à son début au
-/// lieu de passer à la suivante ou de fermer le lecteur.
+/// « + », sélecteurs) ou la regarder en session plein écran (#21966) la laisse
+/// JOUER : à sa fin, elle repart à son début au lieu de passer à la suivante
+/// ou de fermer le lecteur.
 ///
 /// `nil` : rien ne la retient, elle avance normalement.
 nonisolated enum StoryPlaybackHold: Equatable {
@@ -25,13 +26,14 @@ nonisolated enum StoryPlaybackHold: Equatable {
     }
 
     /// Une pause l'emporte sur une boucle : la réaction posée pendant qu'on
-    /// compose fige l'image le temps de son vol.
+    /// compose fige l'image le temps de son vol, et l'appui long en session
+    /// plein écran fige la story qui bouclait (#21966).
     static func resolve(_ causes: StoryPlaybackCauses) -> StoryPlaybackHold? {
         if causes.explicitPause || causes.reacting || causes.gestureInFlight || causes.coveredByScreen
             || causes.interrupted {
             return .pause
         }
-        return causes.engaged ? .loop : nil
+        return (causes.engaged || causes.fullscreenSession) ? .loop : nil
     }
 
     static func endAction(for hold: StoryPlaybackHold?) -> EndAction {
@@ -56,6 +58,9 @@ nonisolated enum StoryPlaybackHold: Equatable {
 ///   d'un palier, sa carte photo) passe devant elle.
 /// - `engaged` : commentaires, composition, menu « … » ouvert, options,
 ///   langues, légende, transcription, feuilles posées sur la story — elle boucle.
+/// - `fullscreenSession` : la session plein écran (glisser vers le haut, menu)
+///   — la story boucle au lieu d'avancer seule, tant qu'on ne passe pas à la
+///   story voisine et qu'on ne sort pas du plein écran (#21966).
 nonisolated struct StoryPlaybackCauses: Equatable {
     var explicitPause = false
     var reacting = false
@@ -64,6 +69,7 @@ nonisolated struct StoryPlaybackCauses: Equatable {
     var coveredByScreen = false
     var interrupted = false
     var engaged = false
+    var fullscreenSession = false
 }
 
 extension StoryViewerView {
@@ -83,7 +89,8 @@ extension StoryViewerView {
                 || showCommentsOverlay || showLanguageOptions || showFullLanguagePicker
                 || isCaptionExpanded || showAudioTranscript
                 || showViewersSheet || showExportShareSheet || sharedContentWrapper != nil
-                || showReportSheet || selectedProfileUser != nil || optionsMenuWatch.declaredOpen
+                || showReportSheet || selectedProfileUser != nil || optionsMenuWatch.declaredOpen,
+            fullscreenSession: isFullscreenStorySession
         )
     }
 
@@ -177,6 +184,65 @@ struct StoryPlaybackInterruptions: ViewModifier {
     private func publishInterruption() {
         let interrupted = hostInterrupting || session.isFrozen
         if interrupting != interrupted { interrupting = interrupted }
+    }
+}
+
+// MARK: - Ce que la pause explicite et le plein écran entraînent (#21966)
+
+/// Deux effets, hors de l'horloge, des deux états que le lecteur tient :
+///
+/// - **le gel du canvas** suit la pause EXPLICITE, et elle seule. Poster
+///   `.storyPlayerPause` sur les autres causes ferait un cycle pause/lecture du
+///   mixeur audio et de la vidéo de fond à chaque feuille ouverte — un accroc
+///   audible. Le canvas ne se fige comme une vidéo que sur demande.
+/// - **le chrome** suit `StoryReaderChromeLaw` : visible ⇔ ni session plein
+///   écran, ni pause d'appui long. C'est le SEUL site qui écrit
+///   `chromeVisible` ; aucun geste ne le pose à la main.
+///
+/// Toute reprise — second appui long, toucher de bord, double tap, changement
+/// de story — lève la pause d'appui long : le chrome revient (hors plein écran)
+/// sans qu'aucun de ces chemins ait à le dire.
+struct StoryPauseAndChromeEffects: ViewModifier {
+    let explicitPause: Bool
+    let isFullscreenSession: Bool
+    @Binding var isHoldPaused: Bool
+    @Binding var chromeVisible: Bool
+
+    private var chromeLawVisible: Bool {
+        StoryReaderChromeLaw.isVisible(isFullscreenSession: isFullscreenSession, isHoldPaused: isHoldPaused)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: explicitPause) { _, paused in
+                NotificationCenter.default.post(name: paused ? .storyPlayerPause : .storyPlayerResume, object: nil)
+                if !paused, isHoldPaused { isHoldPaused = false }
+            }
+            .adaptiveOnChange(of: chromeLawVisible) { _, visible in
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { chromeVisible = visible }
+                guard !visible else { return }
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
+    }
+}
+
+/// **Sortir du plein écran sans le geste** (#21966). Le chrome y est masqué et
+/// aucun geste ne le révèle : le menu « … » n'est plus atteignable, et le
+/// glisser vers le bas n'existe ni pour VoiceOver ni pour Switch Control.
+/// L'action n'est offerte QUE pendant la session — hors d'elle, elle
+/// n'aurait aucun effet.
+struct StoryFullscreenExitAction: ViewModifier {
+    let isFullscreenSession: Bool
+    let exit: () -> Void
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            if isFullscreenSession {
+                Button(String(localized: "story.viewer.fullscreen.exit", defaultValue: "Quitter le plein écran", bundle: .main)) {
+                    exit()
+                }
+            }
+        }
     }
 }
 

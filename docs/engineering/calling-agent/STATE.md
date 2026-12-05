@@ -3677,3 +3677,26 @@ socket jusqu'au client.
 
 0. Si la PR de #20419 n'est pas fusionnée : fusionner `dev` dans la branche, lire sa CI (« Tests · web » et la voie de parité), fusionner au vert, fermer #20419.
 1. #16615 attend toujours le porteur. Sans réponse : #20335 (le jumeau iOS de ce lot, à coordonner avec la routine iOS), #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 110 — 2026-12-05
+
+- **Base** : `origin/dev` @ `ca36a5491`, puis `7d2044709` fusionnée dans la branche avant la PR. La PR #21937 du cycle 109 (#20419) a été fusionnée le 2026-12-05 à 17:44 UTC (`d7bb8f55e`) par la boucle de fusion, qui y avait ajouté un correctif étranger au lot (#22002, rangée d'actions du fil à 320 px).
+- **Branche** : `claude/determined-volta-c110`.
+- **Objectif** : **#21715** et **#21714**, même fichier `services/translator/src/utils/served_audio_response.py`.
+- **Livré** (traducteur seulement) :
+  - #21715 : `_chunks` journalise en `ERROR` une `OSError` de `pread`, avec le nom servi (déjà admis par la garde, jamais le chemin), l'errno symbolique et l'offset, puis la relance. Sous une spec ASGI ≥ 2.4, Starlette change toute `OSError` de l'envoi en `ClientDisconnect` (`starlette/responses.py:273-276`, Starlette 1.10.0 installée par `requirements.txt`, et non 0.50 comme le dit l'issue). Une vraie coupure client n'est pas journalisée comme erreur d'E/S.
+  - #21714 : la docstring attribue la sûreté au protocole `_Descriptor` ; l'attente abritée n'est qu'une commodité, qu'un second `Task.cancel()` natif traverse.
+  - Contrat HTTP, fermeture unique du descripteur et sûreté de #21676 inchangés.
+- **Tests** :
+  - Rouge `cc13b52f2` (2 échecs sur 76), vert `64405ba1a` ; témoins #21714 `576dca8e3` (double annulation : verte sur l'ancien code, test de caractérisation ; docstring : rouge puis verte), docstring `dc69c0368` ; témoin de la QA `a178bb352`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné avec `dev` @ `7d2044709` : `79 passed` sur `test_served_audio*` + `test_audio_file*` (venv réduit, Python 3.13, FastAPI 0.162.5, Starlette 1.10.0).
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves** (procédure : fusion de `dev`, poussée du témoin — toutes deux faites).
+  - 11 mutations, toutes tuées. M10 (`except BaseException` journalisant l'annulation) survivait aux témoins du lot ; `a178bb352` la tue.
+  - Suite large, un processus par fichier : 0 rouge introduit (2984 passed sur l'arbre fusionné contre 2977 sur `dev`, +7 = les témoins du lot). Les 19 fichiers non verts sont les mêmes des deux côtés (venv réduit, réseau, ZMQ).
+- **Limites** : rien vérifié sous uvicorn réel ni en déploiement ; uvicorn peut journaliser autre chose en plus du nôtre.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 110 n'est pas fusionnée, lire son run `ci.yml` : les jobs « Traducteur · » doivent être verts et non sautés.
+1. #16615 attend toujours la validation du porteur (brouillon de spec, PR #21830 fusionnée). Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #21677, #21536, #21469, #21466, #21467, #21628, puis #16681.

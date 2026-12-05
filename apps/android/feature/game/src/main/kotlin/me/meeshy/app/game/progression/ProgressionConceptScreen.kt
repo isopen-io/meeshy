@@ -62,13 +62,17 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 /**
  * LA FICHE D'UN CONCEPT — le deuxième niveau du jeu. Un gabarit UNIQUE pour les quinze concepts : la tête (emblème
- * en grand, valeur, ligne, jauge vers l'étape suivante), « C'est quoi ? », « Comment en gagner », « Comment m'en
- * servir ». La page est AUTONOME dans la pile : atteinte par un lien ou une notification, elle lit sa propre
+ * en grand, valeur, ligne, jauge vers l'étape suivante), « Où j'en suis », les gestes, puis « C'est quoi ? »,
+ * « Comment en gagner », « Comment m'en servir ». La page est AUTONOME dans la pile : atteinte par un lien ou une notification, elle lit sa propre
  * progression, cache d'abord — aucun spinner ne s'ajoute.
  *
  * « À toi de jouer » range les GESTES du concept (changer un acte, ouvrir l'Offrande, frapper, protéger ou rallumer la
  * Flamme), pilotés par `GameGesturesViewModel` : une intention, la réponse de la passerelle, jamais un solde calculé ici.
  * [onOpenBadgesGuide] ouvre le carnet des règles à ses médailles ; nul, l'étagère ne montre pas le lien.
+ *
+ * L'INSTANT D'ABORD (#22031, iOS `ProgressionConceptContent`) : tête → « Où j'en suis » → « À toi de jouer » →
+ * « C'est quoi ? » et sa ligne « Comment ça marche » ([onOpenRules] : le carnet ouvert à l'entrée du concept, poussé
+ * au-dessus de la fiche) → « Comment en gagner » → « Aller plus loin ».
  */
 @Composable
 fun ProgressionConceptScreen(
@@ -78,6 +82,7 @@ fun ProgressionConceptScreen(
     onOpenPage: (GamePage) -> Unit = {},
     onOpenSection: (ProgressionSection) -> Unit = {},
     onOpenBadgesGuide: (() -> Unit)? = null,
+    onOpenRules: ((ProgressionConcept) -> Unit)? = null,
     viewModel: ProgressionViewModel = hiltViewModel(),
     gestures: GameGesturesViewModel = hiltViewModel(),
 ) {
@@ -126,21 +131,11 @@ fun ProgressionConceptScreen(
                 // La ligne du héros s'efface quand les gestes de la fiche la disent déjà (iOS `fiche.heroLine`).
                 card != null -> ConceptHero(card, snapshot.game, line = if (fiche != null) fiche.heroLine else card.line)
             }
-            ConceptWhatSection(
-                title = stringResource(R.string.game_fiche_what),
-                what = stringResource(ConceptCopy.what(concept)),
-                useQuestion = stringResource(R.string.game_concept_use_question),
-                use = stringResource(ConceptCopy.use(concept)),
-            )
+            // L'INSTANT D'ABORD (#22031, miroir d'iOS #21871 et de la fiche web #18423) : la tête, « Où j'en suis », les
+            // gestes ; puis l'explication, dont « Comment ça marche » ouvre le carnet à l'entrée du concept.
             // « Où j'en suis » ne redit rien : la section disparaît quand elle n'a rien à ajouter (iOS #11180).
             if (fiche != null && fiche.hasWhere) {
                 FicheSection(stringResource(R.string.game_fiche_where)) { ConceptWhereContent(fiche, concept) }
-            }
-            val tips = ConceptCopy.tips(concept)
-            if (tips.isNotEmpty()) {
-                FicheSection(stringResource(R.string.game_fiche_earn)) {
-                    tips.forEach { Sentence(stringResource(it)) }
-                }
             }
             val game = snapshot.game
             // La frappe monte en tête avec l'Héritage : « À toi de jouer » ne la redit pas.
@@ -150,6 +145,21 @@ fun ProgressionConceptScreen(
                     if (acts && game != null) ConceptGestures(concept, game, gestures)
                     // Les médailles et le dernier haut fait se TOUCHENT : ils s'ouvrent en grand, en consultation.
                     ConceptRevealPiece(concept, snapshot.progress, game, hidden.hidden, onOpenBadgesGuide)
+                }
+            }
+            ConceptWhatSection(
+                title = stringResource(R.string.game_fiche_what),
+                what = stringResource(ConceptCopy.what(concept)),
+                useQuestion = stringResource(R.string.game_concept_use_question),
+                use = stringResource(ConceptCopy.use(concept)),
+            )
+            if (onOpenRules != null) {
+                ConceptLink(stringResource(R.string.game_door_rules), leading = MeeshyIcons.Info) { onOpenRules(concept) }
+            }
+            val tips = ConceptCopy.tips(concept)
+            if (tips.isNotEmpty()) {
+                FicheSection(stringResource(R.string.game_fiche_earn)) {
+                    tips.forEach { Sentence(stringResource(it)) }
                 }
             }
             if (concept == ProgressionConcept.Points) {

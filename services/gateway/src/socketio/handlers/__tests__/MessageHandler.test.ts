@@ -45,16 +45,16 @@ jest.mock('../../../config/message-limits', () => ({
 
 const mockCheckLimit = jest.fn() as jest.Mock<any>;
 const mockGetRateLimitInfo = jest.fn() as jest.Mock<any>;
+// `requireActual` : énumérer les budgets à la main laisse tout budget NEUF à `undefined` (#21945).
 const mockGetSocketRateLimiter = jest.fn(() => ({
   checkLimit: (...a: any[]) => mockCheckLimit(...a),
   getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
+  spend: async (...a: any[]) => { const i = mockGetRateLimitInfo(...a) ?? {}; return { allowed: Boolean(await mockCheckLimit(...a)), window: i.resetTime ?? 1, resetInMs: i.resetIn ?? 0 }; },
+  giveBack: async () => undefined,
 }));
 jest.mock('../../../utils/socket-rate-limiter', () => ({
+  ...(jest.requireActual('../../../utils/socket-rate-limiter') as Record<string, unknown>),
   getSocketRateLimiter: () => mockGetSocketRateLimiter(),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
-  },
 }));
 
 const mockIsBlockedBetween = jest.fn() as jest.Mock<any>;

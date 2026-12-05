@@ -26,6 +26,38 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 const ROW_MIN_HEIGHT = 56;
 
+export function ChosenPeopleChips({
+  language,
+  chosen,
+  onToggle,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly chosen: ReadonlyMap<string, PersonSummary>;
+  readonly onToggle: (person: PersonSummary) => void;
+}) {
+  if (chosen.size === 0) return null;
+  const nameOf = (person: PersonSummary) => person.displayName ?? person.username;
+  return (
+    <ul className="flex flex-wrap gap-2" aria-live="polite">
+      {[...chosen.values()].map((person) => (
+        <li key={person.id}>
+          <button
+            type="button"
+            onClick={() => onToggle(person)}
+            aria-label={t(language, 'community.create.members.remove', { name: nameOf(person) })}
+            data-community-new-members-chosen={person.id}
+            className={`${PRESS_FEEDBACK} flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+            style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+          >
+            <span className="max-w-40 truncate">{nameOf(person)}</span>
+            <Glyph name="x" size={12} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function CommunityNewMembers({
   deps,
   language,
@@ -68,25 +100,7 @@ export function CommunityNewMembers({
           style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
         />
       </label>
-      {chosen.size === 0 ? null : (
-        <ul className="flex flex-wrap gap-2" aria-live="polite">
-          {[...chosen.values()].map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                onClick={() => onToggle(person)}
-                aria-label={t(language, 'community.create.members.remove', { name: nameOf(person) })}
-                data-community-new-members-chosen={person.id}
-                className={`${PRESS_FEEDBACK} flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
-                style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-              >
-                <span className="max-w-40 truncate">{nameOf(person)}</span>
-                <Glyph name="x" size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ChosenPeopleChips language={language} chosen={chosen} onToggle={onToggle} />
       {typed ? (
         <ul className="overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
           {people.map((person) => {

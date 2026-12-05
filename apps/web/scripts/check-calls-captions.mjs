@@ -73,7 +73,7 @@ const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
 
-const appears = (page, selector, timeout = 8000) => page.waitForSelector(selector, { timeout }).then(() => true, () => false);
+const appears = (page, selector, timeout = 8000, state = 'visible') => page.waitForSelector(selector, { timeout, state }).then(() => true, () => false);
 const vanishes = (page, selector, timeout = 8000) => page.waitForSelector(selector, { state: 'detached', timeout }).then(() => true, () => false);
 const until = async (probe, timeout = 8000) => {
   const deadline = Date.now() + timeout;
@@ -479,8 +479,8 @@ try {
 
       // ------------------------------------------------ 6 bis. la transcription dans la fiche d'un appel fini (#8579)
       await page.goto(`${BASE}/call/call-kwame-video`, { waitUntil: 'load' });
-      check(await appears(page, '[data-call-detail-transcript="call-kwame-video"] [data-call-transcript]'), `${label} : la fiche d'un appel fini relit sa transcription`);
-      check((await page.textContent('[data-call-detail-transcript] h3')) === 'Transcription de l’appel', `${label} : sous son titre`);
+      check(await appears(page, '[data-call-detail-transcript="call-kwame-video"] [data-call-transcript="empty"]', 8000, 'attached'), `${label} : la fiche d'un appel fini relit sa transcription`);
+      check(!(await page.isVisible('[data-call-detail-transcript] [data-call-transcript-section]')), `${label} : une transcription vide ne montre ni titre ni « Aucune transcription » (#21935)`);
       await page.goto(`${BASE}/call/call-amina-manque`, { waitUntil: 'load' });
       check(await appears(page, '[data-call-detail-status="missed"]'), `${label} : la fiche d'un appel manqué se lit`);
       check((await page.$('[data-call-detail-transcript]')) === null, `${label} : un appel manqué n'a pas de transcription`);
