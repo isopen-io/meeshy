@@ -171,6 +171,8 @@ class ReadingModeController @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val anonymousSessionStore: AnonymousSessionStore,
     private val store: SharedPreferencesReadingModeStore,
+    /** #21923 — la puce se résout sur la ligne déjà décodée, sans attendre la lecture du disque. */
+    private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
 ) : ChatController, ThreadReadingModeSource {
 
     private val _state = MutableStateFlow<ReadingModeUiState?>(null)
@@ -182,7 +184,8 @@ class ReadingModeController @Inject constructor(
 
     override fun attach(host: ChatControllerHost) {
         host.scope.launch {
-            val conversation = conversationRepository.conversationStream(host.conversationId).filterNotNull().first()
+            val conversation = openingMemory.conversation(host.conversationId)
+                ?: conversationRepository.conversationStream(host.conversationId).filterNotNull().first()
             val unread = host.initialUnreadCount.filterNotNull().first()
             val guest = try {
                 anonymousSessionStore.load()?.takeIf { it.conversationId == host.conversationId }
