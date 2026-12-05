@@ -16,7 +16,7 @@ export const VitrineEntry = memo(function VitrineEntry({ language, onOpen }: { r
       data-profile-vitrine-entry=""
       onClick={onOpen}
       aria-description={translate(language, 'userProfile.vitrine.entry.hint')}
-      className="flex w-full items-center gap-3 rounded-card px-3.5 py-2.5 text-start transition-transform active:scale-[0.98] focus-visible:outline-2"
+      className="flex w-full items-center gap-3 rounded-card px-3.5 py-2.5 text-start btn-press focus-visible:outline-2"
       style={ENTRY_STYLE}
     >
       <span className="min-w-0 flex-1 text-body font-medium" style={{ color: SECTION_INK }}>

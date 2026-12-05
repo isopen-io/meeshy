@@ -119,7 +119,7 @@ function Friends({ language, friends, total }: { readonly language: InterfaceLan
             to="userProfile"
             params={{ username: friend.username }}
             data-in-common-friend={friend.id}
-            className="flex min-h-11 items-center gap-3 rounded-chip active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="flex min-h-11 items-center gap-3 rounded-chip btn-press focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: 'var(--color-ios-brand)' }}
           >
             <FriendAvatar friend={friend} size={32} />

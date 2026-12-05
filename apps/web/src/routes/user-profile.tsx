@@ -34,6 +34,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { Link, href, navigate } from '@/routes/route-table';
 import { callsAvailable } from '@/lib/calls/calls-availability';
@@ -100,11 +101,13 @@ import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, Profil
 export const visitorSignInHref = (location: { readonly pathname: string; readonly search: string }): string =>
   href('login', undefined, { next: safeNextPath(`${location.pathname}${location.search}`) ?? undefined });
 
-function ProfileHeaderBar({ title }: { readonly title: string }) {
+export function ProfileTopBar({ title }: { readonly title: string }) {
   return (
     <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
       <Link
         to="list"
+        replace
+        onClick={returnToOrigin}
         aria-label={translate(currentInterfaceLanguage(), 'thread.state.backToList')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
@@ -300,7 +303,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
        `relative` PORTE la pastille d'annonce, posée `absolute` au bas de son
        hôte, exactement comme sur « Découvrir ». */
     <div data-user-profile={person?.username ?? ''} className="relative flex h-dvh flex-col overflow-hidden pt-safe">
-      <ProfileHeaderBar title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} />
+      <ProfileTopBar title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} />
       <main id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-4 pb-safe">
         {person !== undefined ? (
           <div className={`mx-auto grid w-full max-w-xl gap-6 pt-2 ${showsFaces ? 'pb-28' : 'pb-12'}`}>

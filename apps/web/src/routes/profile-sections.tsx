@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
+import { returnToOrigin } from '@/lib/view/header-back';
 import { DEFAULT_AUTHOR_ACCENT } from '@meeshy/shared/utils/conversation-colors';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
@@ -153,6 +154,8 @@ export function ProfileHeaderBar({
       ) : (
         <Link
           to="list"
+          replace
+          onClick={returnToOrigin}
           aria-label={translate(language, 'pending.back')}
           className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
