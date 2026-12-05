@@ -192,10 +192,10 @@ fun CommunityDetailScreen(
     if (showReport) {
         CommunityReportSheet(
             accent = remember(state.appearance?.color) { hexColor(state.appearance?.color ?: "6366F1") },
-            onSubmit = { reason, details ->
+            onSubmit = { reason ->
                 showReport = false
                 haptics.medium()
-                viewModel.report(reason, details)
+                viewModel.report(reason, details = null)
             },
             onDismiss = { showReport = false },
         )
@@ -270,7 +270,7 @@ private fun DetailTopBar(
         Spacer(Modifier.weight(1f))
         if (access.showsHeaderMenu) {
             Box {
-                CommunityRoundButton(MeeshyIcons.MoreHorizontal, stringResource(R.string.community_detail_menu_more), { menuOpen = true })
+                CommunityRoundButton(MeeshyIcons.MoreHorizontal, stringResource(R.string.community_menu_more), { menuOpen = true })
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     access.headerMenu.forEach { item ->
                         HeaderMenuEntry(item, navigation, communityId, onLeave, onReport, close = { menuOpen = false })
@@ -312,7 +312,7 @@ private fun HeaderMenuEntry(
         )
         CommunityHeaderMenuItem.REPORT -> DropdownMenuItem(
             text = { Text(stringResource(R.string.community_report_menu), color = error) },
-            leadingIcon = { Icon(MeeshyIcons.Flag, contentDescription = null, tint = error) },
+            leadingIcon = { Icon(MeeshyIcons.Report, contentDescription = null, tint = error) },
             onClick = {
                 close()
                 onReport()
