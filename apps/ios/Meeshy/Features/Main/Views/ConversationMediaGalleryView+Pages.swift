@@ -124,7 +124,10 @@ struct GalleryImagePage: View, Equatable {
     /// #9574 — la page d'une pièce protégée se rend dans la couche sécurisée ;
     /// la portée est posée par l'hôte de la galerie.
     var body: some View {
+        // Agrandie, l'image garde le doigt : glisser la déplace dans la page,
+        // jamais vers la voisine (#21750).
         pageBody.captureShield(captureScope.shields(attachment.id))
+            .pagerSwipeLocked(isActive && isTransformed)
     }
 
     @ViewBuilder
