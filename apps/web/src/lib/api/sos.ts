@@ -96,7 +96,8 @@ export function decodeSosEnded(raw: unknown): SosEndedEventData | null {
   const wire = objectOf(raw);
   const userId = textOf(wire?.userId);
   if (userId === null) return null;
-  return { userId, reason: SOS_ENDED_REASONS_WEB.find((candidate) => candidate === wire?.reason) ?? 'withdrawn' };
+  const startedAt = textOf(wire?.startedAt);
+  return { userId, reason: SOS_ENDED_REASONS_WEB.find((candidate) => candidate === wire?.reason) ?? 'withdrawn', ...(startedAt === null ? {} : { startedAt }) };
 }
 
 /** `sos:ack-received` — à la personne en SOS : qui a accusé, et comment. */

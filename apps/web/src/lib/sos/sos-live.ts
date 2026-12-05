@@ -154,6 +154,8 @@ export function bindSosLive({
   const onEnded = (payload: unknown): void => {
     const data = decodeSosEnded(payload);
     if (data === null || !notMine(data.userId)) return;
+    const shown = keptOf(client)[data.userId];
+    if (data.startedAt !== undefined && shown !== undefined && shown.startedAt !== data.startedAt) return;
     touch(data.userId);
     clearSosState(client, data.userId);
     if (data.reason === 'ended') announce(data.userId, 'ended');

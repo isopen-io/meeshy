@@ -10,7 +10,8 @@
  * 4. `sweepSos` (le balayage) : sans aucun accusé après `escalateAfterSec`, les Proches désignés
  *    reçoivent le SOS ; après `emergencyNumberAfterSec`, la personne est invitée à appeler les
  *    secours ; à l'expiration, chacun est prévenu.
- * 5. `endSos` : la fin part à tous ceux qui l'ont reçu.
+ * 5. `endSos` : la fin part à tous ceux qui l'ont reçu. Pendant le délai qui suit l'expiration (le temps que
+ *    le balayage l'annonce), une fin ou une relance annonce l'expiration de l'épisode échu : aucun ne finit en silence.
  *
  * Avant CHAQUE envoi, l'audience est rejugée par la loi : un lecteur qui l'a perdue (blocage, lien
  * baissé, compte parti) sort de l'épisode avec `withdrawn`, son accusé avec lui, et rien d'autre ne lui
@@ -76,7 +77,7 @@ const stateFor = (emitterId: string, stored: StoredSos, reader: { readonly userI
 /** La fin chez UN lecteur : l'événement, et le push de fin s'il avait reçu l'alerte. */
 async function sendEnded(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readerIds: readonly string[], reason: SosEndedReason): Promise<void> {
   for (const readerId of readerIds) {
-    emitEnded(deps, readerId, { userId: emitterId, reason });
+    emitEnded(deps, readerId, { userId: emitterId, reason, startedAt: stored.startedAt });
     if (stored.deliveredTo.includes(readerId)) await pushSafely(deps, { toUserId: readerId, emitterId, kind: 'ended', discreet: stored.discreet });
   }
 }
@@ -99,7 +100,7 @@ const sameEpisode = async (deps: SosRelayDeps, emitterId: string, startedAt: str
 async function sendUpdated(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readers: readonly SosReaderEntry[] = stored.servedTo): Promise<void> {
   for (const reader of readers) emitUpdated(deps, reader.userId, { userId: emitterId, state: stateFor(emitterId, stored, reader) });
   if (readers.length === 0 || (await sameEpisode(deps, emitterId, stored.startedAt))) return;
-  for (const reader of readers) emitEnded(deps, reader.userId, { userId: emitterId, reason: 'ended' });
+  for (const reader of readers) emitEnded(deps, reader.userId, { userId: emitterId, reason: 'ended', startedAt: stored.startedAt });
 }
 
 type SosReaderEntry = { readonly userId: string; readonly via: SosVia };
@@ -157,8 +158,10 @@ async function alertReaders(deps: SosRelayDeps, emitterId: string, stored: Store
 export async function triggerSos(deps: SosRelayDeps, params: { readonly userId: string; readonly trigger: SosTrigger }): Promise<SosTriggerOutcome> {
   const { userId, trigger } = params;
   const step = await withSosLock(deps.cache, userId, async () => {
-    const previous = liveOrNull(deps, await readSos(deps.cache, userId));
+    const raw = await readSos(deps.cache, userId);
+    const previous = liveOrNull(deps, raw);
     if (previous) return { kind: 'already' as const, stored: previous };
+    const lapsed = raw;
     const audience = await sosAudience(deps.prisma, { emitterId: userId, escalated: false, now: nowDate(deps) });
     const base: StoredSos = {
       startedAt: iso(deps),
@@ -173,12 +176,13 @@ export async function triggerSos(deps: SosRelayDeps, params: { readonly userId: 
     };
     const stored = trigger.position ? { ...base, ...sosPositionStep(base, trigger.position, iso(deps)).record } : base;
     await storeSos(deps.cache, userId, stored, deps.now());
-    return { kind: 'started' as const, stored };
+    return { kind: 'started' as const, stored, lapsed };
   });
   if (step.kind === 'already') {
     if (trigger.position) await updateSosPosition(deps, { userId, position: trigger.position, ...(trigger.battery ? { battery: trigger.battery } : {}) });
     return { kind: 'already', state: sosOwnState(step.stored), reached: step.stored.deliveredTo.length };
   }
+  if (step.lapsed) await sendEnded(deps, userId, step.lapsed, step.lapsed.servedTo.map((reader) => reader.userId), 'expired');
   const delivered = await alertReaders(deps, userId, step.stored, step.stored.servedTo);
   return { kind: 'started', state: sosOwnState(step.stored), reached: delivered.length };
 }
@@ -232,13 +236,14 @@ export async function ackSos(deps: SosRelayDeps, params: { readonly readerId: st
 /** La fin, par la personne : chaque lecteur servi en est prévenu. `false` quand aucun SOS n'était en cours. */
 export async function endSos(deps: SosRelayDeps, userId: string): Promise<boolean> {
   const previous = await withSosLock(deps.cache, userId, async () => {
-    const stored = liveOrNull(deps, await readSos(deps.cache, userId));
+    const stored = await readSos(deps.cache, userId);
     await clearSos(deps.cache, userId);
     return stored;
   });
   if (!previous) return false;
-  await sendEnded(deps, userId, previous, previous.servedTo.map((reader) => reader.userId), 'ended');
-  return true;
+  const live = liveOrNull(deps, previous) !== null;
+  await sendEnded(deps, userId, previous, previous.servedTo.map((reader) => reader.userId), live ? 'ended' : 'expired');
+  return live;
 }
 
 type SweepStep =

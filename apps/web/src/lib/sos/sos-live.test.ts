@@ -224,6 +224,20 @@ describe('le rattrapage à chaque socket accrochée', () => {
     expect(sosStateOf(client, SANG, clock.now)).not.toBeNull();
   });
 
+  test('la fin d’un épisode PRÉCÉDENT ne ferme pas le SOS relancé ; celle de l’épisode affiché, oui', () => {
+    const client = new QueryClient();
+    const { socket, fire } = fakeSocket();
+    const announced: unknown[] = [];
+    bindSosLive({ socket, client, viewerId: () => ME, snapshot: noSnapshot, now: () => T0, announce: (userId, kind) => announced.push({ userId, kind }) });
+    const relance = state({ startedAt: new Date(T0 - 1_000).toISOString() });
+    fire('sos:started', { userId: SANG, state: relance });
+    fire('sos:ended', { userId: SANG, reason: 'ended', startedAt: new Date(T0 - 60_000).toISOString() });
+    expect(sosStateOf(client, SANG, T0)).not.toBeNull();
+    fire('sos:ended', { userId: SANG, reason: 'ended', startedAt: relance.startedAt });
+    expect(sosStateOf(client, SANG, T0)).toBeNull();
+    expect(announced).toEqual([{ userId: SANG, kind: 'started' }, { userId: SANG, kind: 'ended' }]);
+  });
+
   test('un SOS terminé PENDANT la demande ne ressuscite pas', async () => {
     const pending: { resolve: (value: ApiResult<readonly SosState[]>) => void } = { resolve: () => undefined };
     const client = new QueryClient();

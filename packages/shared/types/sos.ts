@@ -157,8 +157,9 @@ export type SosStartedEventData = { readonly userId: string; readonly state: Sos
 export type SosUpdatedEventData = SosStartedEventData;
 
 /** `sos:ended` — fin, expiration, ou plus servi. */
-export const sosEndedEventDataSchema = z.object({ userId: objectId, reason: z.enum(SOS_ENDED_REASONS).catch('withdrawn') });
-export type SosEndedEventData = { readonly userId: string; readonly reason: SosEndedReason };
+/** `startedAt` nomme l'épisode qui finit : un client ignore la fin d'un épisode qui n'est pas celui qu'il affiche (SOS relancé). */
+export const sosEndedEventDataSchema = z.object({ userId: objectId, reason: z.enum(SOS_ENDED_REASONS).catch('withdrawn'), startedAt: instant.optional() });
+export type SosEndedEventData = { readonly userId: string; readonly reason: SosEndedReason; readonly startedAt?: string };
 
 /** `sos:ack-received` — à la personne en SOS : qui a accusé, et comment. */
 export const sosAckReceivedEventDataSchema = sosAckEntrySchema;

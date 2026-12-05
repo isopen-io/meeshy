@@ -245,7 +245,8 @@ describe('le code d’annulation protège aussi les réglages (audit B1)', () =>
     await m.declencher();
     expect(await m.regler({ cancelCode: null, currentCode: '424242' })).toEqual({ kind: 'sos-live' });
     expect(await m.regler({ escalationUserIds: [], currentCode: '424242' })).toEqual({ kind: 'sos-live' });
-    expect(await m.regler({ escalationUserIds: [PROCHE, AMI, PROCHE_NON_DESIGNE] })).toMatchObject({ kind: 'saved' });
+    expect(await m.regler({ escalationUserIds: [PROCHE, AMI, PROCHE_NON_DESIGNE] })).toEqual({ kind: 'code-required' });
+    expect(await m.regler({ escalationUserIds: [PROCHE, AMI, PROCHE_NON_DESIGNE], currentCode: '424242' })).toMatchObject({ kind: 'saved' });
     expect(await m.finAutorisee()).toBe('code-required');
   });
 });
@@ -319,5 +320,33 @@ describe('« atteints » compte les appareils qui ont reçu l’alerte (audit M5
     const m = monde();
     m.nonLivreA(SANG2);
     expect(await m.declencher()).toMatchObject({ kind: 'started', reached: 1 });
+  });
+});
+
+describe('chaque fin nomme son épisode, et aucun ne finit en silence (contre-audit)', () => {
+  it('la fin porte le début de l’épisode qu’elle ferme', async () => {
+    const m = monde();
+    await m.declencher();
+    await m.terminer();
+    expect(m.vers(SANG).at(-1)).toMatchObject({ event: SERVER_EVENTS.SOS_ENDED, data: { userId: PERSONNE, reason: 'ended', startedAt: DEBUT } });
+  });
+
+  it('terminer pendant le délai d’expiration annonce l’expiration à chacun', async () => {
+    const m = monde();
+    await m.declencher();
+    m.avancer(60 * MIN + 5 * SEC);
+    expect(await m.terminer()).toBe(false);
+    expect(m.vers(SANG).at(-1)).toMatchObject({ event: SERVER_EVENTS.SOS_ENDED, data: { reason: 'expired', startedAt: DEBUT } });
+  });
+
+  it('relancer pendant le délai d’expiration annonce d’abord l’expiration de l’épisode précédent', async () => {
+    const m = monde();
+    await m.declencher();
+    m.avancer(2 * MIN);
+    await m.balayer();
+    m.avancer(58 * MIN + 5 * SEC);
+    await m.declencher();
+    expect(m.evenementsVers(PROCHE).at(-1)).toBe(SERVER_EVENTS.SOS_ENDED);
+    expect(m.vers(SANG).slice(-2).map((e) => e.event)).toEqual([SERVER_EVENTS.SOS_ENDED, SERVER_EVENTS.SOS_STARTED]);
   });
 });

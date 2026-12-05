@@ -126,7 +126,7 @@ describe('l’accusé et la fin', () => {
     expect(mien.body.data.state.acks).toEqual([{ userId: AUTRE, kind: 'coming', at: NOW.toISOString() }]);
     expect(app.emissions).toContainEqual({ room: ROOMS.user(MOI), event: SERVER_EVENTS.SOS_ACK_RECEIVED, payload: { userId: AUTRE, kind: 'coming', at: NOW.toISOString() } });
     expect(fin.body).toEqual({ success: true, data: { ended: true } });
-    expect(app.emissions).toContainEqual({ room: ROOMS.user(AUTRE), event: SERVER_EVENTS.SOS_ENDED, payload: { userId: MOI, reason: 'ended' } });
+    expect(app.emissions).toContainEqual({ room: ROOMS.user(AUTRE), event: SERVER_EVENTS.SOS_ENDED, payload: { userId: MOI, reason: 'ended', startedAt: NOW.toISOString() } });
   });
 
   it('avec un code réglé : sans lui 403, faux 403, juste la fin passe ; le haché ne sort jamais', async () => {
