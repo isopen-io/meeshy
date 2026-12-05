@@ -27,6 +27,7 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { Link, href, navigate } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * LE DÉTAIL D'UNE PUBLICATION (#6278, D-48, D-49) — `/post/$post` et
@@ -87,26 +88,16 @@ export function PostDetailHeader() {
   );
 }
 
-export function PostDetailError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
+export function PostDetailError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
+  const language = currentInterfaceLanguage();
   return (
-    <div role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(currentInterfaceLanguage(), online ? 'post.detail.error' : 'common.offline')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(currentInterfaceLanguage(), online ? 'post.detail.error.body' : 'post.detail.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(currentInterfaceLanguage(), 'common.retry')}
-      </button>
+    <div className="grid flex-1 content-center">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'post.detail.error' : 'common.offline')}
+        message={translate(language, online ? 'post.detail.error.body' : 'post.detail.offline.body')}
+        primary={{ title: translate(language, 'common.retry'), perform: onRetry, isPending }}
+      />
     </div>
   );
 }
@@ -250,7 +241,7 @@ export default function PostDetailScreen() {
         ) : body === 'refused' ? (
           <RefusedContentNotice language={currentInterfaceLanguage()} onBack={() => navigate(href('feed'), true)} />
         ) : body === 'error' ? (
-          <PostDetailError online={online} onRetry={() => void post.refetch()} />
+          <PostDetailError online={online} onRetry={() => void post.refetch()} isPending={post.isFetching} />
         ) : (
           <div aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'post.detail.loading')}>
             <FeedSkeleton />

@@ -37,7 +37,8 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
     expect(html).toContain('role="alert"');
     expect(html).toContain('Impossible de charger le fil');
     expect(html).toContain('Réessayer');
-    expect(html).toContain('min-height:44px');
+    expect(html).toContain('data-kit-state-block');
+    expect(html).toContain('--kit-button-h');
   });
 
   test('erreur HORS LIGNE : un motif DIFFÉRENT, qui promet le retour du réseau', () => {

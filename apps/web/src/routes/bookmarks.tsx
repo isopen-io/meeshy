@@ -43,6 +43,7 @@ import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { Link } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * **LES PUBLICATIONS ENREGISTRÉES** (#7286) — `/me/bookmarks`, miroir réduit
@@ -155,27 +156,17 @@ export function BookmarksEmpty() {
  * hors-ligne dit autre chose que la panne, et la reprise reste offerte dans
  * les deux cas (c'est le geste qui suit un retour de réseau que le navigateur
  * n'a pas encore signalé). */
-export function BookmarksError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
+export function BookmarksError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
   const language = currentInterfaceLanguage();
   return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'bookmarks.error.title' : 'feed.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, online ? 'bookmarks.error.body' : 'bookmarks.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'feed.retry')}
-      </button>
+    <li role="alert" className="grid flex-1 content-center">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'bookmarks.error.title' : 'feed.offline.title')}
+        message={translate(language, online ? 'bookmarks.error.body' : 'bookmarks.offline.body')}
+        primary={{ title: translate(language, 'feed.retry'), perform: onRetry, isPending }}
+        announces={false}
+      />
     </li>
   );
 }
@@ -299,7 +290,7 @@ export default function BookmarksScreen() {
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(language, 'bookmarks.loading') } : {})}
       >
         {corpus.data === undefined && corpus.isError ? (
-          <BookmarksError online={online} onRetry={() => void corpus.refetch()} />
+          <BookmarksError online={online} onRetry={() => void corpus.refetch()} isPending={corpus.isFetching} />
         ) : loading ? (
           <li>
             <FeedSkeleton count={2} />

@@ -69,7 +69,8 @@ describe('l’état ERREUR distingue la panne du hors-ligne, et garde la reprise
     expect(html).toContain('role="alert"');
     expect(html).toContain('Impossible de charger vos enregistrements');
     expect(html).toContain('Réessayer');
-    expect(html).toContain('min-height:44px');
+    expect(html).toContain('data-kit-state-block');
+    expect(html).toContain('--kit-button-h');
   });
 
   test('hors ligne : un motif DIFFÉRENT, qui promet le retour du réseau', () => {

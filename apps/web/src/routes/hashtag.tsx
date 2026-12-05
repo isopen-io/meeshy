@@ -30,6 +30,7 @@ import { Link } from '@/routes/route-table';
 import { FeedSkeleton } from './feed';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * **LES PUBLICATIONS D'UN HASHTAG** (#7032) — `/hashtag/$tag`, l'adresse que
@@ -107,22 +108,7 @@ export default function HashtagScreen() {
             <FeedSkeleton count={2} />
           </div>
         ) : page.isError ? (
-          <div role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-            <span style={{ color: 'var(--color-error)' }}>
-              <Glyph name="warningCircle" size={28} />
-            </span>
-            <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-              {translate(currentInterfaceLanguage(), online ? 'hashtag.error' : 'common.offline')}
-            </p>
-            <button
-              type="button"
-              onClick={() => void page.refetch()}
-              className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-            >
-              {translate(currentInterfaceLanguage(), 'common.retry')}
-            </button>
-          </div>
+          <HashtagError online={online} onRetry={() => void page.refetch()} isPending={page.isFetching} />
         ) : models.length === 0 ? (
           <div className="grid flex-1 content-center justify-items-center gap-2 px-8 text-center">
             <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
@@ -162,6 +148,19 @@ export default function HashtagScreen() {
       <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={readerLanguages} onClose={sceneGallery.close} />
       <CommentsSheetPortal host={comments} />
       {repostConfirm}
+    </div>
+  );
+}
+
+export function HashtagError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
+  const language = currentInterfaceLanguage();
+  return (
+    <div className="grid flex-1 content-center">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'hashtag.error' : 'common.offline')}
+        primary={{ title: translate(language, 'common.retry'), perform: onRetry, isPending }}
+      />
     </div>
   );
 }

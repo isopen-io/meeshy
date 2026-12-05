@@ -54,6 +54,7 @@ import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { Link } from '@/routes/route-table';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * LE FIL DES PUBLICATIONS (#5893, #6104, #6277) — destination du bouton
@@ -211,27 +212,17 @@ export function FeedTopChrome({
 }
 
 /** `status === 'error'`, à CACHE VIDE — miroir `ListError` (`conversations.tsx`). */
-export function FeedError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
+export function FeedError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
   const language = currentInterfaceLanguage();
   return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center" style={READING_COLUMN_STYLE}>
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'feed.error.title' : 'feed.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, online ? 'feed.error.body' : 'feed.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'feed.retry')}
-      </button>
+    <li role="alert" className="grid flex-1 content-center" style={READING_COLUMN_STYLE}>
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'feed.error.title' : 'feed.offline.title')}
+        message={translate(language, online ? 'feed.error.body' : 'feed.offline.body')}
+        primary={{ title: translate(language, 'feed.retry'), perform: onRetry, isPending }}
+        announces={false}
+      />
     </li>
   );
 }
@@ -396,7 +387,7 @@ export default function FeedScreen() {
       >
         <FeedTopChrome railProps={railProps} inert={pinned} observe={observeGrandRail} />
         {feed.data === undefined && feed.isError ? (
-          <FeedError online={online} onRetry={() => void feed.refetch()} />
+          <FeedError online={online} onRetry={() => void feed.refetch()} isPending={feed.isFetching} />
         ) : loading ? (
           <li>
             <FeedSkeleton />

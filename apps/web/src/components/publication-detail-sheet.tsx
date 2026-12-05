@@ -146,7 +146,7 @@ function PublicationDetailBody({ postId, search, onClose }: Omit<PublicationDeta
             <span>{translate(language, 'content.card.unavailable')}</span>
           </p>
         ) : body === 'error' ? (
-          <PostDetailError online={online} onRetry={() => void post.refetch()} />
+          <PostDetailError online={online} onRetry={() => void post.refetch()} isPending={post.isFetching} />
         ) : (
           <div aria-busy="true" aria-label={translate(language, 'post.detail.loading')}>
             <FeedSkeleton count={1} />
