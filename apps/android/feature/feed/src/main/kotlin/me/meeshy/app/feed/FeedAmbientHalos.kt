@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.feed.FeedHaloTone
@@ -39,11 +39,10 @@ internal fun BoxScope.FeedAmbientHalos(isDark: Boolean, reduceMotion: Boolean = 
     val phase = rememberDriftPhase(reduceMotion)
     val halos = remember(isDark) { FeedOverlayAppearance.halos(isDark) }
     halos.forEachIndexed { index, halo ->
-        val drift = FeedOverlayAppearance.drift(index, phase.value, reduceMotion)
         Box(
             Modifier
                 .align(Alignment.Center)
-                .offset(x = (halo.offsetXDp + drift.first).dp, y = (halo.offsetYDp + drift.second).dp)
+                .haloDrift(halo, index, phase = { phase.value }, reduceMotion = reduceMotion)
                 .size(halo.sizeDp.dp)
                 .blur(halo.blurDp.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                 .background(halo.tone.color().copy(alpha = halo.alpha), CircleShape)
@@ -51,6 +50,17 @@ internal fun BoxScope.FeedAmbientHalos(isDark: Boolean, reduceMotion: Boolean = 
         )
     }
 }
+
+/**
+ * Le halo [index] posé à son décalage de repos plus sa dérive à [phase]. La dérive se lit dans le calque du halo (#21922) :
+ * à chaque image seul ce calque se déplace — ni recomposition, ni nouvelle mise en page, ni ré-enregistrement du fond.
+ */
+internal fun Modifier.haloDrift(halo: FeedOverlayAppearance.Halo, index: Int, phase: () -> Float, reduceMotion: Boolean): Modifier =
+    graphicsLayer {
+        val (dx, dy) = FeedOverlayAppearance.drift(index, phase(), reduceMotion)
+        translationX = (halo.offsetXDp + dx).dp.toPx()
+        translationY = (halo.offsetYDp + dy).dp.toPx()
+    }
 
 @Composable
 private fun rememberDriftPhase(reduceMotion: Boolean): State<Float> =

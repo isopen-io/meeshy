@@ -109,7 +109,8 @@ class FeedViewModel @Inject constructor(
     commentSettings: PostCommentSettingsRepository? = null,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(FeedUiState())
+    // Avant la première réponse du cache (lecture du disque), le fil ne sait rien : squelette, jamais l'état vide (#21922).
+    private val _state = MutableStateFlow(FeedUiState(showSkeleton = true))
     val state: StateFlow<FeedUiState> = _state.asStateFlow()
 
     /**

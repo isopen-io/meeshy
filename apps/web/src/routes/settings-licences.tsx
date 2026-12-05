@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -12,6 +12,8 @@ import { AGPL_3_0_TEXT } from '@/lib/licences/agpl-3.0-text';
 import { WEB_LIBSIGNAL_ENGINE, type LibsignalEngine } from '@/lib/licences/libsignal-engine';
 import { sourceOfferFor, type SourceOffer } from '@/lib/licences/source-offer';
 import { Link } from '@/routes/route-table';
+
+import '@/styles/settings-caret.css';
 
 /**
  * **LES LICENCES** (#14628) — le volet `?volet=licences` des réglages, miroir de
@@ -128,19 +130,32 @@ function SourceRow({ language, offer }: { readonly language: InterfaceLanguage; 
   );
 }
 
+function AgplText({ title }: { readonly title: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details data-licences-agpl onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary
+        className="flex cursor-pointer list-none items-center gap-3 px-3.5 py-3 text-body font-medium focus-visible:outline-2 [&::-webkit-details-marker]:hidden"
+        style={{ minHeight: 44, color: SECTION_INK, outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <span className="min-w-0 flex-1">{title}</span>
+        <span aria-hidden="true" className={`settings-caret shrink-0 ${open ? '' : 'rtl:-scale-x-100'}`} {...(open ? { 'data-open': '' } : {})} style={{ color: SECTION_INK_2 }}>
+          <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} />
+        </span>
+      </summary>
+      <pre dir="ltr" className="overflow-x-auto whitespace-pre px-3.5 pb-3 font-mono text-caption" style={{ color: SECTION_INK }}>
+        {AGPL_3_0_TEXT}
+      </pre>
+    </details>
+  );
+}
+
 function AgplSections({ language, engine }: { readonly language: InterfaceLanguage; readonly engine: LibsignalEngine }) {
   const t = (key: LicencesCatalogKey) => translateLicences(language, key);
   return (
     <>
       <LicenceSection id="licences-agpl" title={null} language={language}>
-        <details data-licences-agpl>
-          <summary className="cursor-pointer px-3.5 py-3 text-body font-medium focus-visible:outline-2" style={{ minHeight: 44, color: SECTION_INK, outlineColor: 'var(--color-ios-brand)' }}>
-            {t('licences.agpl.title')}
-          </summary>
-          <pre dir="ltr" className="overflow-x-auto whitespace-pre px-3.5 pb-3 font-mono text-caption" style={{ color: SECTION_INK }}>
-            {AGPL_3_0_TEXT}
-          </pre>
-        </details>
+        <AgplText title={t('licences.agpl.title')} />
       </LicenceSection>
       <LicenceSection id="licences-libsignal" title={t('licences.libsignal.title')} language={language}>
         <InfoAlone

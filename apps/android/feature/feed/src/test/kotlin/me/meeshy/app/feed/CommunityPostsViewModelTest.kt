@@ -272,4 +272,30 @@ class CommunityPostsViewModelTest {
 
         assertThat(vm.state.value.posts).isEmpty()
     }
+
+    @Test
+    fun `l'echo d'un envoi de la communaute le dit regle, celui d'une autre communaute non (#21891)`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("a")
+        val written = mutableListOf<Pair<String, UserPostsSnapshot>>()
+        val vm = viewModel(cache(written = written))
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("srv", cmid = "cmid_1"))
+        social.createdFlow.emit(arrival("ailleurs", communityId = "c2", cmid = "cmid_2"))
+
+        assertThat(vm.state.value.settledSends).containsExactly("cmid_1")
+        assertThat(written.flatMap { it.second.posts }.map { it.id }).doesNotContain("cmid_1")
+    }
+
+    @Test
+    fun `l'echo d'un envoi deja dans la liste le dit regle quand meme (#21891)`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page("srv")
+        val vm = viewModel()
+        vm.bind("c1")
+
+        social.createdFlow.emit(arrival("srv", cmid = "cmid_1"))
+
+        assertThat(vm.state.value.settledSends).containsExactly("cmid_1")
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("srv")
+    }
 }
