@@ -70,6 +70,7 @@ const MARKERS = {
   feed: { 'data-feed-announce': '' },
   /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
   myFriends: { 'data-my-friends-announce': '' },
+  notifications: { 'data-notifications-announce': '' },
   comments: { 'data-comments-announce': '' },
   settings: { 'data-settings-notice': '' },
   sessions: { 'data-sessions-announce': '' },

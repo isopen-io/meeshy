@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { CategoryGlyphView } from '@/components/notification-category-glyph';
 import { NotificationRow } from '@/components/notification-row';
@@ -18,6 +19,7 @@ import { notificationQuickActions, type NotificationQuickAction } from '@/lib/no
 import { useSearch } from '@/lib/router';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { useNotificationCounts } from '@/lib/view/use-notification-counts';
@@ -68,6 +70,8 @@ export const NOTIFICATIONS_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - NOTIFICATION
 const ROW_HEIGHT_ESTIMATE = 84;
 
 const CATEGORY_PARAM = 'categorie';
+
+const ANNOUNCE_MS = 4000;
 
 const EMPTY: readonly NotificationRecord[] = [];
 
@@ -328,7 +332,8 @@ export default function NotificationsScreen() {
   const now = useMemo(() => new Date(), [minute]);
   const list = useNotifications(category);
   const counts = useNotificationCounts();
-  const [announcement, setAnnouncement] = useState('');
+  const announcer = useLiveAnnouncer(ANNOUNCE_MS);
+  const announce = announcer.announce;
 
   const notifications = list.data ?? EMPTY;
   const unread = counts.data?.unread ?? notifications.filter((n) => !n.state.isRead).length;
@@ -345,9 +350,9 @@ export default function NotificationsScreen() {
 
   const announceFailure = useCallback(
     (ok: boolean) => {
-      if (!ok) setAnnouncement(translate(language, 'notifications.failure'));
+      if (!ok) announce(translate(language, 'notifications.failure'), 'error');
     },
-    [language],
+    [announce, language],
   );
   const onOpen = useCallback((id: string) => void markNotificationReadAction(id).then(announceFailure), [announceFailure]);
   const onDelete = useCallback((id: string) => void deleteNotificationAction(id).then(announceFailure), [announceFailure]);
@@ -363,12 +368,13 @@ export default function NotificationsScreen() {
     (id: string, action: NotificationQuickAction) => {
       const notification = byId.get(id);
       if (notification === undefined) return;
+      if (!notification.state.isRead) onOpen(id);
       void performQuickAction(action, notification).then((outcome) => {
-        if (outcome === 'offline') setAnnouncement(translate(language, 'notifications.offline.title'));
-        if (outcome === 'failed') setAnnouncement(action.kind === 'connect' ? translateNotificationRow(language, 'notifications.quick.failed') : translate(language, 'notifications.failure'));
+        if (outcome === 'offline') announce(translate(language, 'notifications.offline.title'), 'error');
+        if (outcome === 'failed') announce(action.kind === 'connect' ? translateNotificationRow(language, 'notifications.quick.failed') : translate(language, 'notifications.failure'), 'error');
       });
     },
-    [byId, language, performQuickAction],
+    [announce, byId, language, onOpen, performQuickAction],
   );
 
   const pull = usePullToRefresh({ root: frame, onRefresh, threshold: PULL_THRESHOLD });
@@ -419,9 +425,6 @@ export default function NotificationsScreen() {
     <main className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <NotificationsHeader language={language} unread={unread} onMarkAllRead={onMarkAllRead} />
       <NotificationCategoryRail language={language} selected={category} onSelect={onSelect} />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
         ref={frame}
@@ -434,6 +437,7 @@ export default function NotificationsScreen() {
         <li aria-hidden="true" className="shrink-0" style={{ height: NOTIFICATIONS_TOP_RESERVE }} />
         {body}
       </ul>
+      <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="notifications" />
     </main>
   );
 }
