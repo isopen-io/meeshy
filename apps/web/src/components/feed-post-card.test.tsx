@@ -217,7 +217,7 @@ describe('FeedPostCard — le POST', () => {
         )}
       />,
     );
-    expect(html).toContain('1 / 3');
+    expect(html).toMatch(/>1<\/span> \/ 3</);
     expect(html).toContain('Média suivant');
     expect(html).not.toContain('Média précédent');
   });
@@ -250,7 +250,7 @@ describe('FeedPostCard — l’agencement choisi par l’auteur (#6514)', () => 
   test('`layout` ABSENT ⇒ le carrousel, le rendu d’avant', () => {
     const html = renderToStaticMarkup(<FeedPostCard model={modelOf(basePost({ media: photos(3), storyEffects: { v: 3, scenes: [] } }))} />);
     expect(html).toContain('data-feed-layout="carousel"');
-    expect(html).toContain('1 / 3');
+    expect(html).toMatch(/>1<\/span> \/ 3</);
     expect(html).not.toContain('data-feed-mosaic-tile');
   });
 
@@ -264,7 +264,7 @@ describe('FeedPostCard — l’agencement choisi par l’auteur (#6514)', () => 
       <FeedPostCard model={modelOf(basePost({ media: photos(3), storyEffects: { v: 3, layout: 'spiral' } }))} />,
     );
     expect(html).toContain('data-feed-layout="carousel"');
-    expect(html).toContain('1 / 3');
+    expect(html).toMatch(/>1<\/span> \/ 3</);
   });
 
   test('six photos en `wave` ⇒ quatre tuiles, et « +2 » sur la dernière seule', () => {
