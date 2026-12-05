@@ -189,9 +189,9 @@ extension ComposerCaptureSession {
         return { @MainActor in
             if intacte != nil { return (photo, intacte) }
             let calque = textes.overlay(canvas: ComposerLookPainter.canvas(for: CGSize(width: photo.width, height: photo.height), aspect: proportions))
-            guard let rendu = await ComposerLookPainter.renderPhoto(photo, look: regard, framing: cadrage, aspect: proportions,
-                                                                    person: auteur, date: date, scenes: cache, overlay: calque) else { return nil }
-            return (rendu, await ComposerPhotoEncoding.encode(rendu, like: prise))
+            guard let rendu = await ComposerPhotoRender.painted(photo, take: prise, look: regard, framing: cadrage, aspect: proportions,
+                                                                person: auteur, date: date, scenes: cache, overlay: calque) else { return nil }
+            return (rendu.image, rendu.data)
         }
     }
 

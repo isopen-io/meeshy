@@ -7,6 +7,8 @@ const enFriends = {
   'friends.title': 'Friends',
   'friends.door.requests.one': 'Friends, {count} request received',
   'friends.door.requests.other': 'Friends, {count} requests received',
+  'friends.door.duo.invited': ', a duo invitation',
+  'friends.door.duo.play': ', your duo is waiting',
   'list.header.map': 'Friends map',
   'friends.back': 'Back to friends',
   'friends.section.toAnswer': 'To answer',

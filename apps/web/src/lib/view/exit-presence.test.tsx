@@ -92,7 +92,22 @@ describe('ExitPresence + useExitMotion — la rangée sort en se repliant', () =
     played.splice(0);
     reduced = false;
     const proto = HTMLElement.prototype;
-    const originalAnimate = proto.animate;
+    /**
+     * LE DESCRIPTEUR PROPRE, PAS LA VALEUR HÉRITÉE (#21658).
+     *
+     * `animate` vit sur `Element.prototype`, pas sur `HTMLElement.prototype` :
+     * `proto.animate` le lit par HÉRITAGE. Le rendre par
+     * `proto.animate = originalAnimate` crée donc une propriété PROPRE sur
+     * `HTMLElement.prototype` qui porte la fonction héritée — et cette
+     * propriété-là ne part plus jamais. Tout fichier suivant qui espionne
+     * `Element.prototype.animate` est alors MASQUÉ par elle : son espion n'est
+     * jamais appelé, et ses témoins lisent `animateCalls.length === 0`.
+     *
+     * Mesuré en rejouant l'ordre du run de CI : ce fichier, suivi de
+     * `meeshy-segmented.test.tsx`, rend 3 rouges — et la même forme frappe les
+     * familles `kit`, `admin` et `game` dans le run complet.
+     */
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
     const originalMatchMedia = window.matchMedia;
     proto.animate = function (this: HTMLElement, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
       const resolvers: { resolve: () => void } = { resolve: () => {} };
@@ -120,7 +135,8 @@ describe('ExitPresence + useExitMotion — la rangée sort en se repliant', () =
       removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia;
     restore = () => {
-      proto.animate = originalAnimate;
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
       window.matchMedia = originalMatchMedia;
     };
   });
