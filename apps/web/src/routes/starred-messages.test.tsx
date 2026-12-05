@@ -170,6 +170,14 @@ describe('une ligne', () => {
     expect(barre('m1')).not.toBe(barre('m-amina'));
   });
 
+  test('l’auteur et le nom de la conversation portent l’accent de leur rangée, comme iOS', async () => {
+    const el = mountNow();
+    await settle();
+    const accent = row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-accent]')?.style.backgroundColor ?? '';
+    expect(row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-author]')?.style.color).toBe(accent);
+    expect(row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-conversation-line]')?.style.color).toBe(accent);
+  });
+
   /** #10664 — l'accent PERSONNEL de la conversation (cache), « Automatique » = l'accent calculé. */
   test('la barre prend l’accent CHOISI de sa conversation, et le calculé quand le choix est « Automatique »', async () => {
     const chosen = { id: 'c-deploiement', userPreferences: [{ appearance: { v: 1, background: { kind: 'signature' }, accent: 'corail', animate: true } }] };

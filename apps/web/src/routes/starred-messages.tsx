@@ -202,14 +202,16 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
         <span aria-hidden="true" data-starred-accent className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: model.accent }} />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate text-caption font-semibold">{author}</span>
+            <span data-starred-author className="min-w-0 flex-1 truncate text-caption font-semibold" style={{ color: model.accent }}>
+              {author}
+            </span>
             <time dateTime={model.sentAt} className="shrink-0 text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
               {model.dateLabel}
             </time>
           </span>
           <Excerpt excerpt={model.excerpt} />
-          <span className="flex min-w-0 items-center gap-1 text-mini font-medium" style={{ color: 'var(--color-ios-ink-2)' }}>
-            <span aria-hidden="true" style={{ color: model.accent }}>
+          <span data-starred-conversation-line className="flex min-w-0 items-center gap-1 text-mini font-medium" style={{ color: model.accent, opacity: 0.8 }}>
+            <span aria-hidden="true">
               <GlyphSvg glyph={STARRED_GLYPHS.chatsCircle} size={12} />
             </span>
             <span data-starred-conversation className="truncate">
