@@ -3,7 +3,7 @@ import { contentTapOf } from '@/lib/telemetry/content-taps';
 import { useContentScrollTelemetry } from '@/lib/telemetry/content-scroll';
 import type { ListingContext } from '@/lib/api/social-events-v2-types';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
-import { lazy, Suspense, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { contentLinksIn } from '@/lib/links/content-link';
 import { EmbeddedLinkText } from './embedded-link-text';
@@ -23,6 +23,7 @@ import { FeedMediaSurface } from './feed-media-surface';
 import { FeedSceneCarousel } from './feed-scene-carousel';
 import { FeedSceneMosaic } from './feed-scene-mosaic';
 import { FeedSceneSurface } from './feed-scene-surface';
+import { useSnapPager } from './use-snap-pager';
 import { RichText } from './rich-text';
 import { CAPTION_SCRIM } from './feed-media-mosaic';
 import { ViewerCaption } from './viewer-caption';
@@ -81,61 +82,62 @@ const BackgroundSoundCredit = lazy(() => import('./background-sound-credit'));
 const SOUND_PAGE_PX = 96;
 
 function FeedMediaCarousel({ media, accent, postId, owner }: { readonly media: readonly FeedCardMedia[]; readonly accent: string; readonly postId?: string; readonly owner: FeedMediaOwner }) {
-  const [page, setPage] = useState(0);
-  const clamped = Math.min(page, media.length - 1);
+  const { trackRef, current, scrollTo, trackHandlers } = useSnapPager(media.length);
   const scrollProbe = useContentScrollTelemetry({
     target: postId === undefined || media.length < 2 ? null : { kind: 'post', id: postId },
     contentKind: 'carousel',
     itemsTotal: media.length,
   });
-  const goTo = (next: number) => {
-    scrollProbe.noteIndex(next);
-    setPage(next);
-  };
-  const current = media[clamped];
+  const noteIndex = scrollProbe.noteIndex;
+  useEffect(() => {
+    noteIndex(current);
+  }, [current, noteIndex]);
   const language = currentInterfaceLanguage();
   const { open, viewer } = useFeedMediaViewer(media, owner);
-  if (current === undefined) return null;
-  const isSoundOnly = current.caption === undefined && media.every((piece) => piece.kind === 'audio');
+  const lead = media[0];
+  if (lead === undefined) return null;
+  const isSoundOnly = media.every((piece) => piece.kind === 'audio' && piece.caption === undefined);
 
   return (
     <div>
-      <div className="relative overflow-hidden" style={{ borderRadius: 12, ...(isSoundOnly ? { height: SOUND_PAGE_PX } : { aspectRatio: `1 / ${current.ratio}` }) }} data-feed-media data-feed-layout="carousel">
-        <FeedMediaSurface media={current} playable onOpen={() => open(clamped)} />
-        {current.caption !== undefined ? (
-          /* MARQUÉE comme celle de la mosaïque (#6864) — et c'est ici que ça
-             compte le plus : le carrousel est le layout PAR DÉFAUT, donc le
-             cas le plus fréquent était aussi le seul qu'aucune recette ne
-             pouvait viser. La valeur dit d'OÙ vient la légende : `media` pour
-             la légende propre du média, `post` pour le contenu du post servi
-             en l'absence de légende propre sur un média UNIQUE.
-             La langue SERVIE (#6280, `resolveMediaCaption`), jamais la
-             langue d'interface : un lecteur d'écran qui prononce une
-             traduction française avec une voix anglaise est le défaut du
-             cycle 122 (CLAUDE.md § Prisme), rendu audible sur une légende.
-             Ses adresses s'ouvrent par `/l/` (#9074, `ViewerCaption`). */
-          <ViewerCaption
-            probe={{ 'data-feed-carousel-caption': current.captionOrigin ?? 'media' }}
-            text={current.caption}
-            trackingLinks={current.trackingLinks}
-            className="absolute inset-x-0 bottom-0 px-3 py-2 text-check text-on-media"
-            style={CAPTION_SCRIM}
-            lang={current.captionLanguage}
-          />
-        ) : null}
-        {/* LE MÊME CHROME que le carrousel de scènes (`FeedCarouselChrome`,
-            revue-correction #6898) : compteur, flèches à effet, pastilles
-            SOUS la boîte — « que ce soit mosaïque de média ou de scène c'est
-            la même chose » (`PostSceneMosaic.swift`, `fleches`). */}
+      <div className="relative overflow-hidden" style={{ borderRadius: 12, ...(isSoundOnly ? { height: SOUND_PAGE_PX } : { aspectRatio: `1 / ${lead.ratio}` }) }} data-feed-media data-feed-layout="carousel">
+        <div
+          ref={trackRef}
+          data-feed-media-track
+          {...trackHandlers}
+          className="scrollbar-none flex size-full overflow-x-auto overscroll-x-contain"
+          style={{ scrollSnapType: 'x mandatory' }}
+        >
+          {media.map((piece, index) => (
+            <div
+              key={piece.id}
+              className="relative size-full shrink-0"
+              style={{ scrollSnapAlign: 'start' }}
+              {...(index === current ? { 'aria-current': 'true' } : { inert: true })}
+            >
+              <FeedMediaSurface media={piece} playable onOpen={() => open(index)} />
+              {piece.caption !== undefined ? (
+                <ViewerCaption
+                  probe={{ 'data-feed-carousel-caption': piece.captionOrigin ?? 'media' }}
+                  text={piece.caption}
+                  trackingLinks={piece.trackingLinks}
+                  className="absolute inset-x-0 bottom-0 px-3 py-2 text-check text-on-media"
+                  style={CAPTION_SCRIM}
+                  lang={piece.captionLanguage}
+                />
+              ) : null}
+            </div>
+          ))}
+        </div>
         <FeedCarouselChrome
-          page={clamped}
+          page={current}
           count={media.length}
           labels={{ previous: translate(language, 'feed.post.media.previous'), next: translate(language, 'feed.post.media.next') }}
-          onPrevious={() => goTo(clamped - 1)}
-          onNext={() => goTo(clamped + 1)}
+          onPrevious={() => scrollTo(current - 1)}
+          onNext={() => scrollTo(current + 1)}
         />
       </div>
-      <FeedCarouselDots page={clamped} count={media.length} accent={accent} />
+      <FeedCarouselDots page={current} count={media.length} accent={accent} />
       {viewer}
     </div>
   );

@@ -95,4 +95,28 @@ describe('FeedPostCard — les gestes ont un effet', () => {
     act(() => prev?.click());
     expect(container.querySelector('[data-feed-media-counter]')?.textContent).toBe('1 / 2');
   });
+
+  test('le carrousel de médias glisse sur une piste : toutes les pages montées, une seule vivante, et la boîte garde sa hauteur', () => {
+    monte({
+      id: 'p1',
+      type: 'POST',
+      createdAt: '2026-09-13T11:55:00.000Z',
+      media: [
+        { id: 'm1', mimeType: 'image/jpeg', fileUrl: 'a.jpg', order: 0, width: 1000, height: 1000 },
+        { id: 'm2', mimeType: 'image/jpeg', fileUrl: 'b.jpg', order: 1, width: 1000, height: 400 },
+      ],
+    });
+    const box = () => container.querySelector<HTMLElement>('[data-feed-layout="carousel"]');
+    const before = box()?.style.aspectRatio;
+    const track = container.querySelector<HTMLElement>('[data-feed-media-track]');
+    expect(track?.style.scrollSnapType).toBe('x mandatory');
+    const pages = [...(track?.children ?? [])];
+    expect(pages.length).toBe(2);
+    expect(pages[0]?.hasAttribute('inert')).toBe(false);
+    expect(pages[1]?.hasAttribute('inert')).toBe(true);
+    act(() => (container.querySelector('button[aria-label="Média suivant"]') as HTMLButtonElement | null)?.click());
+    expect(box()?.style.aspectRatio).toBe(before ?? '');
+    expect(pages[0]?.hasAttribute('inert')).toBe(true);
+    expect(pages[1]?.hasAttribute('inert')).toBe(false);
+  });
 });
