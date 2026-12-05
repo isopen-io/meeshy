@@ -167,6 +167,8 @@ final class ConversationPollStore: ObservableObject {
 /// rouvert montre ses sondages sans attendre. Changer de compte vide tout.
 @MainActor
 final class ConversationPollStores {
+    nonisolated deinit {}
+
     static let shared = ConversationPollStores()
 
     static let capacity = 12
