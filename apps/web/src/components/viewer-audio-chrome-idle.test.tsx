@@ -7,6 +7,7 @@ import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { dropCarriedAudio } from '@/lib/view/audio-carry';
 import { NO_MEDIA_OFFERS, type MediaViewerPage } from '@/lib/view/viewer-page-offers';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import MediaViewer from './media-viewer';
@@ -135,6 +136,7 @@ describe('MediaViewer — le chrome s’efface pendant l’écoute (#10629)', ()
     act(() => {
       dialog().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await viewerLeaves();
     expect(closed).toEqual([1]);
   }, 8000);
 
@@ -150,8 +152,9 @@ describe('MediaViewer — le chrome s’efface pendant l’écoute (#10629)', ()
     expect(topBar()).toBe('shown');
     expect(dialog().querySelector('[data-viewer-reactions]')).not.toBeNull();
     mouseClick(dialog().querySelector('[data-viewer-action="react"]'));
-    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
+    expect(dialog().querySelector('[data-viewer-reactions]:not([data-leaving])')).toBeNull();
     await idleFor();
+    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
     expect(topBar()).toBe('hidden');
   }, 12000);
 });

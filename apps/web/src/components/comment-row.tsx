@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
+import type { MediaCarrier } from '@/lib/view/media';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CommentBody } from '@/components/comment-body';
 import { CommentMedia } from '@/components/comment-media';
@@ -490,6 +491,16 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
      son premier média (`commentStickerOf`) et qu'il peint déjà. */
   const media = useMemo(() => (sticker === null ? comment.media ?? [] : (comment.media ?? []).slice(1)), [comment.media, sticker]);
   const photo = typeof comment.author.avatar === 'string' && comment.author.avatar !== '' ? comment.author.avatar : undefined;
+  /* CE QUE LE PLEIN ÉCRAN DIT D'UNE PIÈCE (#21530) — la `Served` de la rangée voyage telle quelle, sans seconde descente. */
+  const mediaCarrier = useMemo(
+    (): MediaCarrier => ({
+      sender: name === '' ? null : { displayName: name, avatarUrl: photo ?? null },
+      sentAt: comment.createdAt,
+      caption: prism.text.text.trim() === '' ? null : prism.text,
+      ...(trackingLinks === undefined ? {} : { trackingLinks }),
+    }),
+    [name, photo, comment.createdAt, prism.text, trackingLinks],
+  );
   /* Une rangée EN VOL n'a pas d'adresse chez la passerelle — aucun geste. */
   const actionable = comment.pending !== true ? gestures : undefined;
   const failure = actionable?.failureOf(comment.id);
@@ -690,7 +701,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                   />
                 ) : null}
                 {media.length > 0 ? (
-                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} />
+                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} carrier={mediaCarrier} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} />
                 ) : null}
               </CommentBody>
             )}
