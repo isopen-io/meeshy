@@ -3629,3 +3629,28 @@ socket jusqu'au client.
 0. Si la PR de #16933 n'est pas fusionnée, lire son run `ci.yml` en `workflow_dispatch`. Les jobs « Traducteur · » doivent être verts et non sautés. Fusionner alors la PR.
 1. Le cœur de la routine : **#16615** (voix traduite pendant l'appel). Son critère de fin est une spec validée par le porteur. Un cycle peut en livrer le brouillon : l'état actuel du pipeline sous-titres, les options TTS en flux sous licence gratuite (#9227), les mesures de latence à poser, et la découpe en issues.
 2. Ensuite #21714, #21677, #21536, #21715, #21469, #21466, #21467 et #21628, puis #16681 (mesure d'usage de l'ancien préfixe `call-`).
+
+## Cycle 108 — 2026-12-05
+
+- **Base** : `origin/dev` @ `1649c6b0a`. La PR #21774 (#16933) était fusionnée par le porteur ; #16933 est fermée.
+- **Branche** : `claude/determined-volta-pq9903`.
+- **Objectif** : **#16615** (voix traduite pendant l'appel). Ce cycle livre le **brouillon de spec**, sans code : `docs/superpowers/specs/2026-12-05-voix-traduite-pendant-l-appel-design.md`. Le critère de fin de l'issue reste la validation du porteur, puis l'ouverture des issues de livraison.
+- **Recommandation du brouillon** :
+  - Option B d'abord : synthèse vocale du système, sur l'appareil de l'auditeur, à partir du sous-titre traduit déjà reçu. Aucun coût serveur, aucune contrainte de licence (#9227), seule option compatible E2EE.
+  - Option C (voix clonée Chatterbox en flux, côté serveur) plus tard, si l'usage de B le justifie. Option A (synthèse générique côté serveur) écartée.
+  - Le risque principal est l'écho (le locuteur réentend sa phrase, la reconnaissance de l'auditeur transcrit la synthèse), à mesurer avant tout.
+  - Le réglage devient une 4e valeur `translated-voice` de `CaptionsMode`, sur les trois plateformes.
+- **Constats du code** :
+  - Aucune requête ZMQ « texte → voix » dans le traducteur.
+  - Un verrou global sérialise les synthèses Chatterbox (`chatterbox_backend.py:89`).
+  - Aucune synthèse vocale sur appareil dans le dépôt.
+  - En E2EE, il n'y a aucun sous-titre aujourd'hui, car le locuteur ferme sa capture (`CallCaptionsGate.swift:28`). D'où un incrément préalable : « sous-titres E2EE par data channel seulement ».
+- **Relecture** (`architecte-systeme`, indépendante) : **favorable avec réserves**, 9 réserves. Les 9 sont intégrées dans le second commit. La plus grave était une collision de vocabulaire avec le `CaptionsMode` existant (`original` y signifie « sous-titres en langue d'origine »).
+- **Vérifié par l'orchestrateur** : la porte E2EE de `call-captions-admission.ts:68-76`, `CALL_MAX_PARTICIPANTS = 5`, le verrou Chatterbox, et l'absence de synthèse sur appareil.
+- **Limites** : toutes les latences du brouillon sont des hypothèses. La présence d'un GPU en production n'est pas confirmée. La licence de Chatterbox est écrite Apache 2.0 dans le code et MIT dans #9227, à aligner.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du brouillon n'est pas fusionnée, la faire fusionner (lot documentaire, CI verte).
+1. #16615 attend la validation du porteur (6 questions au § 6 du brouillon). **Ne pas ouvrir les issues de livraison avant.**
+2. Sans réponse : #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
