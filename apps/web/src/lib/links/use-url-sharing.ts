@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { success } from '@/lib/view/haptics';
 import { partagerLien, portailDuNavigateur } from '@/lib/view/invitation';
 import { useLiveAnnouncer, type Announcer } from '@/lib/view/use-live-announcer';
 
@@ -30,7 +31,9 @@ export type UrlSharing = {
   readonly share: (title: string, url: string) => void;
 };
 
-export function useUrlSharing(language: InterfaceLanguage): UrlSharing {
+export type CopyConfirmation = 'inline' | 'toast';
+
+export function useUrlSharing(language: InterfaceLanguage, { confirmation = 'toast' }: { readonly confirmation?: CopyConfirmation } = {}): UrlSharing {
   const announcer = useLiveAnnouncer(LINK_ANNOUNCE_MS);
   const { announce } = announcer;
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -48,23 +51,24 @@ export function useUrlSharing(language: InterfaceLanguage): UrlSharing {
     (id: string, url: string) => {
       void copyLinkText(url, portailDuNavigateur()).then((outcome) => {
         if (outcome !== 'copied') {
-          announce(translate(language, 'links.announce.copyFailed'));
+          announce(translate(language, 'links.announce.copyFailed'), 'error');
           return;
         }
-        announce(translate(language, 'links.announce.copied'));
+        if (confirmation === 'inline') success();
+        announce(translate(language, 'links.announce.copied'), 'neutral', confirmation === 'inline' ? 'quiet' : 'toast');
         setCopiedId(id);
         if (timer.current !== null) clearTimeout(timer.current);
         timer.current = setTimeout(() => setCopiedId(null), COPIED_MS);
       });
     },
-    [announce, language],
+    [announce, confirmation, language],
   );
 
   const share = useCallback(
     (title: string, url: string) => {
       void partagerLien({ title, text: title, url }).then((outcome) => {
         if (outcome === 'copie') announce(translate(language, 'links.announce.copied'));
-        if (outcome === 'indisponible') announce(translate(language, 'links.announce.shareUnavailable'));
+        if (outcome === 'indisponible') announce(translate(language, 'links.announce.shareUnavailable'), 'error');
       });
     },
     [announce, language],

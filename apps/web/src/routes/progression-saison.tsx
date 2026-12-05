@@ -115,6 +115,7 @@ export function ProgressionSaisonPage({ focus, moment }: { readonly focus: numbe
   const schedule = useSeasonSchedule();
   return (
     <ProgressionPage
+      regle={{ kind: 'concept', key: 'season' }}
       titre={gameText('game.season.title')}
       teinte={GAME_BRAND}
       compte={(p) => {

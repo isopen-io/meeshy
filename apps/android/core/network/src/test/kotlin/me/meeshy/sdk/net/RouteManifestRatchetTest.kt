@@ -166,8 +166,10 @@ class RouteManifestRatchetTest {
          * par iOS d'abord ; Android les portera avec son coffre.
          * 187 : plus les sept routes du SOS (`/me/sos…`, `POST /relations/:userId/sos/ack`, #14148 : un appui long envoie
          * un SOS et sa position à ses Sangs et à son Atome), servies par la passerelle avant leur écran Android.
+         * 182 : moins les cinq routes des sondages, que porte `PollApi` (#21277 : sur Android, on compose un sondage,
+         * on vote dans le fil et « Voir les résultats » ouvre ses résultats en direct).
          */
-        const val TO_PORT_CEILING = 187
+        const val TO_PORT_CEILING = 182
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

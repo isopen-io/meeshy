@@ -4,8 +4,8 @@ import MeeshyUI
 
 // MARK: - L'écran « Mes cercles »
 
-/// « Mes cercles » (V3 de la planche `docs/product/vues-complexes-vue-finale.md`), ouvert par la tuile Cercles de
-/// la vue Amis et par `Route.contacts(.circles, circle:)` (#21587, liens profonds et `ProfileDoor`).
+/// « Mes cercles » (V3 de la planche `docs/product/vues-complexes-vue-finale.md`), ouvert par le bouton Cercles de
+/// l'en-tête de la vue Amis et par `Route.contacts(.circles, circle:)` (#21587, liens profonds et `ProfileDoor`).
 struct MyCirclesScreen: View {
     /// Le niveau sur lequel l'écran s'ouvre (#18685).
     var focusedLevel: RelationLevel?

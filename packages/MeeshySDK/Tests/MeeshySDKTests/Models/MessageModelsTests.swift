@@ -40,7 +40,8 @@ final class MessageModelsTests: XCTestCase {
 
     func testMessageTypeAllCases() {
         let cases = MeeshyMessage.MessageType.allCases
-        XCTAssertEqual(cases.count, 6)
+        XCTAssertEqual(cases.count, 7)
+        XCTAssertTrue(cases.contains(.poll))
         XCTAssertTrue(cases.contains(.text))
         XCTAssertTrue(cases.contains(.image))
         XCTAssertTrue(cases.contains(.file))

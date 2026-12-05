@@ -327,6 +327,15 @@ export async function updateShareLink(deps: LinksDeps, linkId: string, patch: Sh
   return result.ok ? { ok: true, data: { linkId } } : result;
 }
 
+export async function resetShareLinkUses(deps: LinksDeps, linkId: string): Promise<ApiResult<{ readonly linkId: string }>> {
+  if (__FIXTURES__ && deps.source === 'fixtures') {
+    const { fixtureResetShareLinkUses } = await import('./fixtures-links');
+    return fixtureResetShareLinkUses(linkId);
+  }
+  const result = await deps.transport.request<unknown>({ method: 'PATCH', path: linksEndpoints.byLinkId(linkId), body: { resetUses: true } });
+  return result.ok ? { ok: true, data: { linkId } } : result;
+}
+
 export async function deleteShareLink(deps: LinksDeps, linkId: string): Promise<ApiResult<{ readonly linkId: string }>> {
   if (__FIXTURES__ && deps.source === 'fixtures') {
     const { fixtureDeleteShareLink } = await import('./fixtures-links');

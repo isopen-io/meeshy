@@ -11,6 +11,7 @@ import { VIEWER_ID } from '@/lib/api/fixtures-viewer-id';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { MyFriend } from '@/lib/discover/my-friends';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { loadMyFriendsCatalog } from '@/lib/i18n-my-friends-catalog';
 import { createRouter, navigate } from '@/lib/router';
 import { typeInto } from '@/test-support/act-mount';
@@ -33,7 +34,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadInterfaceCatalog('fr'), loadInterfaceCatalog('ar'), loadMyFriendsCatalog('fr'), loadMyFriendsCatalog('ar')]);
+  await Promise.all([loadInterfaceCatalog('fr'), loadInterfaceCatalog('ar'), loadMyFriendsCatalog('fr'), loadMyFriendsCatalog('ar'), loadCirclesCatalog('fr')]);
 });
 
 afterAll(async () => {
@@ -58,6 +59,9 @@ const render = (overrides: Partial<MyFriendsBodyProps> = {}): string =>
       onRetry={noop}
       onOpen={noop}
       onWrite={noop}
+      writingId={null}
+      renameLabel="Renommer"
+      onRename={noop}
       {...overrides}
     />,
   );
@@ -119,6 +123,25 @@ describe('la liste « Sur Meeshy »', () => {
     const html = render();
     expect(html).toContain('aria-label="Écrire à Lina Haddad"');
     expect(html).toContain('data-my-friend-write="u-bruno"');
+  });
+
+  test('pendant l’ouverture de sa conversation, « Écrire » de cette ligne seule montre l’attente', () => {
+    const html = render({ writingId: 'u-lina' });
+    const lina = html.match(/<button[^>]*data-my-friend-write="u-lina"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    const bruno = html.match(/<button[^>]*data-my-friend-write="u-bruno"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    expect(lina).toContain('aria-busy="true"');
+    expect(lina).toContain('data-kit-progress-ring');
+    expect(bruno).not.toContain('aria-busy');
+    expect(bruno).not.toContain('data-kit-progress-ring');
+  });
+
+  test('chaque ligne offre « Renommer », nommé, sans contrôle de plus au repos', () => {
+    const html = render();
+    expect(html.match(/<button[^>]*data-kit-person-action[^>]*aria-label="Renommer"/g)?.length).toBe(2);
+  });
+
+  test('sans le catalogue des cercles, pas de « Renommer »', () => {
+    expect(render({ renameLabel: null })).not.toContain('aria-label="Renommer"');
   });
 
   test('en arabe, les mots viennent du catalogue arabe', () => {
@@ -193,6 +216,17 @@ describe('l’écran monté', () => {
       (container.querySelector('[data-my-friend="u-bruno"] [data-kit-person-hit]') as HTMLButtonElement).click();
     });
     expect(window.location.pathname).toBe('/u/bruno.laurent');
+  });
+
+  test('« Renommer » ouvre le dialogue de renommage sur le nom affiché', async () => {
+    await ouvrir('/discover/friends');
+    await attendre(() => friendIds().length > 0);
+    await act(async () => {
+      (container.querySelector('[data-my-friend="u-bruno"] [data-kit-person-action][aria-label="Renommer"]') as HTMLButtonElement).click();
+    });
+    await attendre(() => document.querySelector('[data-contact-rename-dialog]') !== null);
+    const field = document.querySelector<HTMLInputElement>('[data-contact-rename-dialog] input');
+    expect(field?.value).toBe('Bruno Laurent');
   });
 
   test('hors ligne, le cache reste affiché et une note le dit', async () => {

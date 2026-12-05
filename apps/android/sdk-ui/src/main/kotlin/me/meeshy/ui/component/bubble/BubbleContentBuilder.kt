@@ -50,6 +50,9 @@ public object BubbleContentBuilder {
      */
     public const val DEFAULT_DISPLAY_DENSITY: Float = 3f
 
+    /** `Message.messageType` d'un sondage (`packages/shared/types/poll.ts`, #21277). */
+    private const val POLL_MESSAGE_TYPE = "poll"
+
     public fun build(
         message: ApiMessage,
         currentUserId: String?,
@@ -276,6 +279,7 @@ public object BubbleContentBuilder {
             // A conversation notice (join/leave/legacy summary) renders as a centered
             // notice, never a signed bubble — resolved FIRST in `BubbleRenderKind`.
             isSystem = message.isSystemMessage,
+            isPoll = message.messageType == POLL_MESSAGE_TYPE,
             joinNotice = message.joinNotice?.takeIf { message.isSystemMessage && !isDeleted }
                 ?.let { JoinNoticePresentation.of(it, isOwn = isOutgoing) },
             isArrivalsNotice = message.isSystemMessage && message.arrivalsNotice != null,
