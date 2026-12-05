@@ -68,7 +68,7 @@ class AudioTranscriptionBlockStatesTest {
     }
 
     @Test
-    fun `la bande enrichie coupe a 30 mots et voir plus ouvre le plein ecran`() {
+    fun `la bande enrichie coupe a 30 mots sans Voir plus le plein ecran passant par la pastille de pourcentage`() {
         var opened = 0
         compose.setContent {
             MeeshyTheme {
@@ -87,9 +87,8 @@ class AudioTranscriptionBlockStatesTest {
 
         compose.onNodeWithText("m29…", substring = true).assertIsDisplayed()
         compose.onNodeWithText("m30", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("See more", substring = true, ignoreCase = true).performClick()
-
-        assertThat(opened).isEqualTo(1)
+        compose.onNodeWithText("See more", substring = true, ignoreCase = true).assertDoesNotExist()
+        assertThat(opened).isEqualTo(0)
     }
 
     @Test

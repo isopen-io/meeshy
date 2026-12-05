@@ -23,6 +23,7 @@ import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 
 import { CompactAudioPlayer } from './compact-audio-player';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
@@ -456,7 +457,7 @@ function PendingMediaPreview({ attachment, onClose }: { readonly attachment: Pen
       {attachment.kind === 'video' ? (
         <video ref={coordinateNativeMedia} src={url} controls autoPlay playsInline className="max-h-full max-w-full" />
       ) : (
-        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} preload="auto" autoPlay tint="var(--ios-on-media)" surface="ink" counterStroke="var(--color-media-backdrop)" className="max-w-md" />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} presentation={audioPresentationOf({ audioKind: attachment.audioKind, originalName: attachment.name })} preload="auto" autoPlay tint="var(--ios-on-media)" surface="ink" counterStroke="var(--color-media-backdrop)" className="max-w-md" />
       )}
       <span className="absolute end-3" style={{ top: 'max(12px, env(safe-area-inset-top))' }}>
         <MeeshyGlassButton label={translate(currentInterfaceLanguage(), 'common.close')} glyph={<Glyph name="x" size={16} />} size={44} onPress={onClose} data={{ 'data-composer-media-preview-close': '' }} />

@@ -5,7 +5,7 @@ import MeeshySDK
 //
 // Extrait de AudioPlayerView.swift (budget de taille, #4950 / D-AUDIO-03) :
 // le bloc de transcription (shimmer, texte karaoké, boutons Transcrire /
-// Re-transcrire / Voir plus) et ses helpers purs. Tous les `@State` qu'il lit
+// Retranscrire) et ses helpers purs. Tous les `@State` qu'il lit
 // ou mute (`isTranscribing`, `isRetranscribing`, `isTranscriptionExpanded`)
 // restent déclarés dans le struct principal
 // (une extension ne peut pas porter de propriété stockée) et sont devenus
@@ -84,12 +84,12 @@ extension AudioPlayerView {
     /// animée par `withAnimation` sur les state changes) :
     /// 1. `(isTranscribing || reserveTranscriptionHeight) && displaySegments.isEmpty`
     ///    → shimmer skeleton (3 lignes qui pulsent). `isTranscribing` couvre la
-    ///    requête déclenchée localement (tap "Transcrire"/"Re-transcrire") ;
+    ///    requête déclenchée localement (tap "Transcrire"/"Retranscrire") ;
     ///    `reserveTranscriptionHeight` (D-AUDIO-03, #4950) couvre la fenêtre
     ///    PASSIVE d'un audio reçu récemment sans transcription encore posée —
     ///    sans elle, le bloc ne rendait RIEN tant que le serveur n'avait pas
     ///    répondu, et la hauteur de la bulle sautait à l'arrivée du texte.
-    /// 2. `!displaySegments.isEmpty` → texte transcrit + bouton "Re-transcrire".
+    /// 2. `!displaySegments.isEmpty` → texte transcrit + bouton "Retranscrire".
     /// 3. `onRequestTranscription != nil` → bouton "Transcrire" initial.
     ///
     /// `isTranscribing` est reset automatiquement par `.onChange(of: transcription)`
@@ -121,21 +121,14 @@ extension AudioPlayerView {
             VStack(spacing: 0) {
                 slotDivider
 
-                Button {
+                transcriptionCTAButton(
+                    transcriptionDisplayed: false,
+                    horizontalPadding: MeeshySpacing.md
+                ) {
                     meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         hasManuallyRevealedTranscription = true
                     }
                     HapticFeedback.light()
-                } label: {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Image(systemName: "text.badge.plus")
-                            .font(.system(size: MeeshyIconSize.xxs, weight: .medium))
-                        Text(String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module))
-                            .meeshyScaledFont(MeeshyFont.captionSize, weight: .medium)
-                    }
-                    .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.xsPlus)
                 }
             }
             .transition(.opacity)
@@ -154,7 +147,7 @@ extension AudioPlayerView {
                 if isLongTranscription {
                     expandToggleButton
                 }
-                retranscribeButton
+                retranscribeButton(horizontalPadding: MeeshySpacing.md)
             }
             .padding(.bottom, MeeshySpacing.xsPlus)
             .transition(.opacity)
@@ -168,22 +161,15 @@ extension AudioPlayerView {
             VStack(spacing: 0) {
                 slotDivider
 
-                Button {
+                transcriptionCTAButton(
+                    transcriptionDisplayed: false,
+                    horizontalPadding: MeeshySpacing.md
+                ) {
                     meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         isTranscribing = true
                     }
                     onRequest()
                     HapticFeedback.light()
-                } label: {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Image(systemName: "text.badge.plus")
-                            .font(.system(size: MeeshyIconSize.xxs, weight: .medium))
-                        Text(String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module))
-                            .meeshyScaledFont(MeeshyFont.captionSize, weight: .medium)
-                    }
-                    .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.xsPlus)
                 }
             }
             .transition(.opacity)
@@ -214,7 +200,6 @@ extension AudioPlayerView {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 if chromePlan.flatTranscriptionFollowsPlayback {
                     inlineFlowTranscription(segments: renderedSegments)
-                    seeMoreButton
                 } else {
                     Text(Self.flatTranscriptionQuote(fullTranscriptionText))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize))
@@ -225,27 +210,21 @@ extension AudioPlayerView {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if chromePlan.showsRetranscribe {
-                    retranscribeButton
+                    retranscribeButton(horizontalPadding: 0)
                 }
             }
             .padding(.top, MeeshySpacing.xxs)
             .transition(.opacity)
         } else if chromePlan.showsTranscribeCTA, let onRequest = onRequestTranscription {
-            Button {
+            transcriptionCTAButton(
+                transcriptionDisplayed: false,
+                horizontalPadding: 0
+            ) {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTranscribing = true
                 }
                 onRequest()
                 HapticFeedback.light()
-            } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Image(systemName: "text.badge.plus")
-                        .meeshyScaledFont(MeeshyIconSize.xxs, weight: .medium)
-                    Text(String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module))
-                        .meeshyScaledFont(MeeshyFont.captionSize, weight: .medium)
-                }
-                .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-                .padding(.vertical, MeeshySpacing.xs)
             }
             .transition(.opacity)
         }
@@ -289,8 +268,8 @@ extension AudioPlayerView {
     // MARK: - Chevron de la tenue CARTE — déplie la transcription EN LIGNE
 
     /// La bulle a la place de s'étendre : son chevron reste.
-    /// La rangée plate, elle, renvoie au plein écran
-    /// (`seeMoreButton` ci-dessous) — elle n'a pas cette place.
+    /// La rangée plate, elle, coupe court : la suite se lit en plein écran,
+    /// ouvert par la pastille de pourcentage de lecture.
     @ViewBuilder
     private var expandToggleButton: some View {
         Button {
@@ -327,69 +306,52 @@ extension AudioPlayerView {
         return result
     }
 
-    // MARK: - « Voir plus » — la suite se lit EN PLEIN ÉCRAN
+    // MARK: - Bouton de transcription — en bas à droite, en gras, sans icône (#21749)
 
-    /// Remplace le chevron qui dépliait la transcription EN LIGNE.
-    /// Déplier sur place repoussait tout le fil vers le bas pour
-    /// un texte qui n'a jamais la place d'y tenir ; le plein écran
-    /// (`onFullscreen`, la MÊME destination que la pastille de pourcentage)
-    /// lui donne l'espace, le karaoké déroulant et le bandeau de langues.
-    ///
-    /// Ne se monte QUE s'il y a une suite à lire : `transcriptionIsTruncated`
-    /// exige à la fois la coupe et la destination.
+    /// « Retranscrire » sous une transcription affichée. L'indicateur
+    /// d'attente se pose à GAUCHE du libellé : le bord droit ne bouge pas.
     @ViewBuilder
-    private var seeMoreButton: some View {
-        if transcriptionIsTruncated, let onFullscreen {
-            Button {
-                HapticFeedback.light()
-                onFullscreen()
-            } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Text(String(localized: "media.audio.transcription.see_more",
-                                defaultValue: "Voir plus", bundle: .module))
-                        .meeshyScaledFont(10, weight: .semibold)
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: MeeshyIconSize.xxs, weight: .semibold))
-                }
-                .foregroundColor(accent)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "media.audio.transcription.see_more.a11y",
-                                       defaultValue: "Lire la transcription entière en plein écran",
-                                       bundle: .module))
-        }
-    }
-
-    // MARK: - Re-transcribe Button
-    @ViewBuilder
-    private var retranscribeButton: some View {
+    private func retranscribeButton(horizontalPadding: CGFloat) -> some View {
         if let onRetranscribe {
-            Button {
+            transcriptionCTAButton(
+                transcriptionDisplayed: true,
+                horizontalPadding: horizontalPadding,
+                isBusy: isRetranscribing
+            ) {
                 guard !isRetranscribing else { return }
                 isRetranscribing = true
                 onRetranscribe()
                 HapticFeedback.light()
-            } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    if isRetranscribing {
-                        ProgressView().scaleEffect(0.6)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: MeeshyIconSize.xxs, weight: .medium))
-                    }
-                    Text(String(localized: "media.audio.retranscribe",
-                                 defaultValue: "Re-transcrire", bundle: .module))
-                        .meeshyScaledFont(10, weight: .medium)
-                }
-                .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.xsPlus)
             }
             .disabled(isRetranscribing)
         }
+    }
+
+    /// Le SEUL rendu du bouton de transcription : libellé seul, en gras,
+    /// aligné sur le bord droit du bloc. Son libellé suit
+    /// `AudioTranscriptionCTA.kind(transcriptionDisplayed:)`.
+    private func transcriptionCTAButton(
+        transcriptionDisplayed: Bool,
+        horizontalPadding: CGFloat,
+        isBusy: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let cta = AudioTranscriptionCTA.kind(transcriptionDisplayed: transcriptionDisplayed)
+        return Button(action: action) {
+            HStack(spacing: MeeshySpacing.xs) {
+                if isBusy {
+                    ProgressView().scaleEffect(0.6)
+                }
+                Text(cta.localizedLabel)
+                    .meeshyScaledFont(MeeshyFont.captionSize, weight: .bold)
+            }
+            .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
+            .padding(.vertical, MeeshySpacing.xsPlus)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, horizontalPadding)
     }
 
     // MARK: - Coupe de la transcription (loi pure, partagée carte / rangée plate)
@@ -437,12 +399,6 @@ extension AudioPlayerView {
     private var renderedSegments: [TranscriptionDisplaySegment] {
         guard let limit = chromePlan.transcriptionWordLimit, onFullscreen != nil else { return displaySegments }
         return Self.limitedSegments(displaySegments, wordLimit: limit)
-    }
-
-    /// Y a-t-il une suite à lire en plein écran ?
-    private var transcriptionIsTruncated: Bool {
-        guard let limit = chromePlan.transcriptionWordLimit, onFullscreen != nil else { return false }
-        return Self.exceedsWordLimit(displaySegments, wordLimit: limit)
     }
 
     /// Index du segment de transcription en cours de lecture (karaoké), résolu
@@ -587,7 +543,7 @@ public nonisolated enum AudioTranscriptionPending {
     /// pour la fenêtre PASSIVE — celle que personne n'a demandée.
     ///
     /// La règle ne connaît PAS l'attente ACTIVE (`isTranscribing`, posé par le
-    /// tap "Transcrire" / "Re-transcrire") : cet état vit dans
+    /// tap "Transcrire" / "Retranscrire") : cet état vit dans
     /// `AudioPlayerView`, qui l'ajoute lui-même à ce booléen
     /// (`isTranscribing || reserveTranscriptionHeight`). Lui en passer une
     /// copie donnerait deux sources pour un même affichage — et un contrat
@@ -635,5 +591,44 @@ public nonisolated enum AudioTranscriptionReveal {
         manuallyRevealed: Bool
     ) -> Bool {
         hasSegments && !autoReveal && !manuallyRevealed
+    }
+}
+
+// MARK: - AudioTranscriptionCTA
+
+/// **La loi du libellé du bouton de transcription — #21749.**
+///
+/// Un seul bouton, qui dit ce qu'il fera : « Transcrire » tant qu'aucune
+/// transcription n'est affichée (absente, ou masquée par l'opt-out #4956),
+/// « Retranscrire » dès qu'elle l'est.
+public nonisolated enum AudioTranscriptionCTA: Equatable, Sendable {
+    case transcribe
+    case retranscribe
+
+    public static func kind(transcriptionDisplayed: Bool) -> AudioTranscriptionCTA {
+        transcriptionDisplayed ? .retranscribe : .transcribe
+    }
+
+    public var localizationKey: String {
+        switch self {
+        case .transcribe: "media.audio.transcribe"
+        case .retranscribe: "media.audio.retranscribe"
+        }
+    }
+
+    public var defaultLabel: String {
+        switch self {
+        case .transcribe: "Transcrire"
+        case .retranscribe: "Retranscrire"
+        }
+    }
+
+    public var localizedLabel: String {
+        switch self {
+        case .transcribe:
+            String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module)
+        case .retranscribe:
+            String(localized: "media.audio.retranscribe", defaultValue: "Retranscrire", bundle: .module)
+        }
     }
 }

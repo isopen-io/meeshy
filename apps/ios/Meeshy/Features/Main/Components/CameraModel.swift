@@ -629,7 +629,8 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
                                                             commit: ms(couverte, validee), settle: ms(validee, posee),
                                                             main: ms(posee, fin))
                     let rapport = ComposerCameraSwitchTiming.report(to: position, total: ms(debut, fin), phases: phases)
-                    Logger.media.info("\(rapport, privacy: .public)")
+                    // `.notice` : le flux syslog lu depuis le Mac ne porte pas le niveau info (#21767).
+                    Logger.media.notice("\(rapport, privacy: .public)")
                     self.endSwitch()
                     then()
                 }

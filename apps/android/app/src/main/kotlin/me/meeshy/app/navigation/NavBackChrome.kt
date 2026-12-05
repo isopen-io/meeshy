@@ -6,6 +6,7 @@ import me.meeshy.app.navigation.graph.FriendRequestListDestinations
 import me.meeshy.app.navigation.graph.FriendRequestsDestinations
 import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.app.navigation.graph.LinksRoutes
+import me.meeshy.app.navigation.graph.MyNetworkDestinations
 import me.meeshy.app.navigation.graph.PersonMapDestinations
 import me.meeshy.app.navigation.graph.StoryRoutes
 import me.meeshy.app.navigation.graph.VoiceProfileWizardDestinations
@@ -77,6 +78,7 @@ internal object NavBackChrome {
     private fun game(file: String) = "$FEATURE/game/src/main/kotlin/me/meeshy/app/game/$file"
 
     private val contacts = "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/ContactsScreen.kt"
+    private val people = "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/PeopleScreens.kt"
     private val linksChrome = conversations("links/LinksChrome.kt")
     private val gameScaffold = game("GamePageScaffold.kt")
 
@@ -141,10 +143,12 @@ internal object NavBackChrome {
         arrow("BirthDateDestinations.ROUTE", BirthDateDestinations.ROUTE, settings("BirthDateDeclarationScreen.kt"), IosPresentation.NONE),
         sheet("VoiceProfileWizardDestinations.ROUTE", VoiceProfileWizardDestinations.ROUTE, IosPresentation.SHEET, settings("VoiceProfileWizardScreen.kt")),
         // Contacts, notifications, profils.
-        arrow("Routes.CONTACTS", Routes.CONTACTS, contacts),
-        arrow("Routes.CONTACTS_DISCOVER", Routes.CONTACTS_DISCOVER, contacts),
-        sheet("Routes.BLOCKED_USERS", Routes.BLOCKED_USERS, IosPresentation.SHEET, contacts),
-        arrow("FriendRequestsDestinations.ROUTE", FriendRequestsDestinations.ROUTE, contacts),
+        // Mon réseau (#21588) : mes amis, la vue Amis, mes cercles et les personnes bloquées ont chacun leur écran.
+        arrow("Routes.CONTACTS", Routes.CONTACTS, people),
+        arrow("Routes.CONTACTS_DISCOVER", Routes.CONTACTS_DISCOVER, people),
+        sheet("Routes.BLOCKED_USERS", Routes.BLOCKED_USERS, IosPresentation.SHEET, people),
+        arrow("FriendRequestsDestinations.ROUTE", FriendRequestsDestinations.ROUTE, people),
+        arrow("MyNetworkDestinations.ROUTE", MyNetworkDestinations.ROUTE, people),
         arrow("FriendRequestListDestinations.ROUTE", FriendRequestListDestinations.ROUTE, "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/FriendRequestListScreen.kt"),
         arrow("Routes.NOTIFICATIONS", Routes.NOTIFICATIONS, "$FEATURE/notifications/src/main/kotlin/me/meeshy/app/notifications/NotificationsScreen.kt"),
         arrow("ProfileRoutes.OWN", ProfileRoutes.OWN, profile("OwnProfileScreen.kt")),
@@ -154,8 +158,8 @@ internal object NavBackChrome {
         modal("Routes.PROFILE_USER", Routes.PROFILE_USER, IosPresentation.SHEET, profile("UserProfileSheet.kt")),
         sheet("Routes.USER_POSTS", Routes.USER_POSTS, IosPresentation.SHEET, feed("UserPostsScreen.kt")),
         sheet("Routes.REPORT_USER", Routes.REPORT_USER, IosPresentation.SHEET, profile("ReportUserScreen.kt")),
-        // Appels : l'historique s'empile, l'appel en cours est plein écran.
-        arrow("Routes.CALLS", Routes.CALLS, "$FEATURE/calls/src/main/kotlin/me/meeshy/app/calls/CallHistoryScreen.kt"),
+        // Appels : le hub téléphone (Appels et Clavier, #21588) s'empile, l'appel en cours est plein écran.
+        arrow("Routes.CALLS", Routes.CALLS, contacts),
         modal("Routes.CALL", Routes.CALL, IosPresentation.COVER, "$FEATURE/calls/src/main/kotlin/me/meeshy/app/calls/CallScreen.kt"),
         // Communautés : iOS les POUSSE toutes (`router.push(.communitySettings / .communityInvite)`), réglages et invitation compris.
         arrow("CommunityRoutes.LIST", CommunityRoutes.LIST, community("CommunityListScreen.kt")),

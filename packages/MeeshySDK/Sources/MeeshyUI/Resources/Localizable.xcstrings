@@ -26291,19 +26291,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-transcribe"
+            "value": "Retranscribe"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volver a transcribir"
+            "value": "Retranscribir"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "new",
-            "value": "Re-transcrire"
+            "value": "Retranscrire"
           }
         },
         "it": {
@@ -26315,7 +26315,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcrever de novo"
+            "value": "Retranscrever"
           }
         }
       }

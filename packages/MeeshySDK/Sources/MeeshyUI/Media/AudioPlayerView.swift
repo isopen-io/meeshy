@@ -147,7 +147,7 @@ public struct AudioPlayerView: View {
     /// Internal (not `private`) — `retranscribeButton`, moved to
     /// AudioPlayerView+Transcription.swift, reads/writes it.
     @State internal var isRetranscribing = false
-    /// `true` between the moment the user taps "Transcrire" / "Re-transcrire"
+    /// `true` between the moment the user taps "Transcrire" / "Retranscrire"
     /// and the moment the server-pushed transcription lands in `transcription`.
     /// Drives the shimmer skeleton in `transcriptionBlock` — internal (not
     /// `private`) because that computed property now lives in the sibling
@@ -418,7 +418,7 @@ public struct AudioPlayerView: View {
     ///
     /// Cette structure garantit que `BubbleFooter` (timestamp + read receipts)
     /// reste toujours sous le player, jamais incrusté entre la transcription
-    /// et le bouton "Re-transcrire" comme c'était le cas avant ce refactor.
+    /// et le bouton "Retranscrire" comme c'était le cas avant ce refactor.
     private var mainPlayer: some View {
         VStack(spacing: 0) {
             if let slot = topSlot {
