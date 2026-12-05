@@ -1,7 +1,6 @@
 package me.meeshy.app.conversations
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.InviteLanguageShare
 import me.meeshy.sdk.model.LanguageData
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -49,7 +50,7 @@ internal fun ShareLinkLanguageShareBar(shares: List<InviteLanguageShare>, modifi
     val reduceMotion = LocalReduceMotion.current
     var shown by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { shown = true }
-    val reveal by animateFloatAsState(if (shown) 1f else 0f, tween(450), label = "languageBar")
+    val reveal by animateFloatAsState(if (shown) 1f else 0f, MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = reduceMotion), label = "languageBar")
     val percent = remember { NumberFormat.getPercentInstance() }
     val labels = remember(visible) {
         visible.map { share ->
