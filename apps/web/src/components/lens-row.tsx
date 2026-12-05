@@ -670,23 +670,9 @@ function LensRowImpl({
               `check-list-actions.mjs`), jamais une classe de taille appelée
               à changer (leçon 548).
             */}
-            <span
-              data-name
-              className="min-w-0 flex-1 truncate text-bubble font-extrabold"
-              style={{ color: 'var(--color-ios-ink)' }}
-            >
-              {title}
-            </span>
-            {/* L'ÉCOUTE DU PAIR SE DIT DANS LA LIGNE (#16733) — le bandeau de
-                l'avatar est décoratif ; c'est ce lien, arrêt de tabulation de
-                la rangée, qui la porte au lecteur d'écran. */}
-            {peerListening === undefined ? null : (
-              <span data-listening-spoken="" className="sr-only">
-                {peerListening.spoken}
-              </span>
-            )}
             {/*
-              L'ÉPINGLE SE VOIT SUR LA RANGÉE, toujours — pas seulement dans le
+              L'ÉPINGLE SE VOIT SUR LA RANGÉE, AVANT LE NOM comme iOS
+              (`LentilleConversationRow.swift:264-296`, L07, #21704), toujours — pas seulement dans le
               supplément magnifié. iOS n'a pas besoin de ce glyphe : il range
               les épinglées dans une SECTION nommée « Épingles », qui porte
               l'information à elle seule (`ConversationListView.handleDrop`).
@@ -702,6 +688,33 @@ function LensRowImpl({
               (`ThemedConversationRow.swift:296-300`, qui annonce épinglage ET
               sourdine).
             */}
+            {flags.isPinned ? (
+              <Glyph name="pushPin" size={12} title={translate(currentInterfaceLanguage(), 'list.row.pinned')} style={{ color: 'var(--color-ios-ink-3)', opacity: chromeFade }} />
+            ) : null}
+            <span
+              data-name
+              className="min-w-0 flex-1 truncate text-bubble font-extrabold"
+              style={{ color: 'var(--color-ios-ink)' }}
+            >
+              {title}
+            </span>
+            {/* L'ÉCOUTE DU PAIR SE DIT DANS LA LIGNE (#16733) — le bandeau de
+                l'avatar est décoratif ; c'est ce lien, arrêt de tabulation de
+                la rangée, qui la porte au lecteur d'écran. */}
+            {peerListening === undefined ? null : (
+              <span data-listening-spoken="" className="sr-only">
+                {peerListening.spoken}
+              </span>
+            )}
+            {/* LA SOURDINE SE VOIT (#10598) — la cloche barrée après le nom,
+                miroir du 🔕 d'iOS (`LentilleConversationRow.swift:262`) : le
+                fondu du chrome seul ne se lisait pas. Le glyphe porte le mot,
+                pour le lecteur d'écran. */}
+            {flags.isMuted ? (
+              <span data-muted className="flex shrink-0" style={{ opacity: chromeFade }}>
+                <Glyph name="bellSlash" size={12} title={rowMenuText(currentInterfaceLanguage(), 'listRow.muted')} style={{ color: 'var(--color-ios-ink-3)' }} />
+              </span>
+            ) : null}
             {/* LE FAVORI (#10593) — l'emoji posé par le lecteur, à côté du nom,
                 comme le filtre « Favoris » le retient ; le lecteur d'écran
                 l'entend nommé. */}
@@ -716,18 +729,6 @@ function LensRowImpl({
                 {favorite}
               </span>
             )}
-            {flags.isPinned ? (
-              <Glyph name="pushPin" size={12} title={translate(currentInterfaceLanguage(), 'list.row.pinned')} style={{ color: 'var(--color-ios-ink-3)', opacity: chromeFade }} />
-            ) : null}
-            {/* LA SOURDINE SE VOIT (#10598) — la cloche barrée après le nom,
-                miroir du 🔕 d'iOS (`LentilleConversationRow.swift:262`) : le
-                fondu du chrome seul ne se lisait pas. Le glyphe porte le mot,
-                pour le lecteur d'écran. */}
-            {flags.isMuted ? (
-              <span data-muted className="flex shrink-0" style={{ opacity: chromeFade }}>
-                <Glyph name="bellSlash" size={12} title={rowMenuText(currentInterfaceLanguage(), 'listRow.muted')} style={{ color: 'var(--color-ios-ink-3)' }} />
-              </span>
-            ) : null}
             {/* LE CADENAS DU BOUT EN BOUT (#12966) — deux tête-à-tête avec la
                 même personne, le chiffré et celui que le serveur lit, se
                 distinguent ici, quel que soit leur dernier message. */}
