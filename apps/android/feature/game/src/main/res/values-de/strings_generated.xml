@@ -1044,6 +1044,12 @@
     <string name="game_rules_concept_treasury_name">Das Erbe</string>
     <string name="game_rules_page_title">So funktioniert es</string>
     <string name="game_rules_section_steps">Die sieben Etappen</string>
+    <string name="game_rules_toc_atlas">In Bildern</string>
+    <string name="game_rules_toc_badges">Medaillen</string>
+    <string name="game_rules_toc_concepts">Begriffe</string>
+    <string name="game_rules_toc_etapes">Sieben Karten</string>
+    <string name="game_rules_toc_label">Inhalt</string>
+    <string name="game_rules_toc_regles">Regeln</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d Funke deines Lichts</item>
         <item quantity="other">%1$d Funken deines Lichts</item>

@@ -236,3 +236,122 @@ conversion de bout en bout, et pas seulement la présence d'une clé.
   Hors périmètre (autre contexte de `node_modules`) — à solder par son issue.
 - **#21661** (verdict planifié), **#21721**, **#21625 point 2**, **#21683** et
   les 79 fichiers au pas-de-deux manuel : hérités des cycles 232-235, intacts.
+
+## Clôture — les deux lots cédés ont été livrés par leurs porteurs
+
+Ce cycle a CÉDÉ les deux rouges vivants de `dev` par la règle d'asymétrie, sans
+négocier et sans les corriger. Quelques heures plus tard, les deux PR qui les
+possédaient sont fusionnées (#21902 à `033f4551c`, #21911), et le gate que ce
+cycle avait reproduit rouge est **vert sur la tête de `dev`** :
+
+```
+node scripts/check-settings.mjs   → 228 témoins ok, exit 0
+```
+
+Les deux invariants que ce cycle avait mesurés cassés — les libellés du
+sélecteur de thème à ~1,05:1 de contraste, ses segments à 36 px contre les 44
+de la loi — ne tombent plus.
+
+> **La règle d'asymétrie n'est pas une politesse entre sessions, c'est un
+> calcul qui se vérifie après coup.** Corriger ces deux gates aurait dédoublé
+> deux lots déjà écrits sur les deux fichiers les plus disputés de la journée,
+> pour un résultat que leurs porteurs ont atteint seuls. Ce qui restait à faire
+> n'était pas le correctif : c'était de le DIRE — à la PR, au journal, et au
+> porteur — pour qu'un rouge vu ne reste pas un rouge tu.
+
+## Ce que ce cycle n'a pas eu, et qu'il faut écrire
+
+**La PR a été fusionnée à la main (`30fd29277`, par le porteur) alors que le run
+de CI d'après-fusion était encore EN FILE.** Le lot n'a donc pas de verdict de
+CI à lui ; il a des gardes LOCALES rejouées sur l'arbre fusionné (171 suites et
+1 858 témoins côté passerelle, 800 côté scripts web, `tsc` 0 sur les deux
+projets, la garde de navigateur à 254 verts sans variable, et la mutation qui
+fait tomber 11 témoins). C'est beaucoup, et ce n'est pas la même chose. **Un
+faisceau de gardes locales n'est pas un verdict** — la distinction est celle
+que le § « UN ARTEFACT PÉRIMÉ » du `CLAUDE.md` racine enseigne dans l'autre
+sens, et elle vaut ici aussi.
+
+### Et le gate de PROFIL a gardé deux invariants que #21911 n'a pas emportés
+
+Même mesure, même tête de `dev` :
+
+```
+node scripts/check-profile.mjs   → 392 témoins ok, 2 invariants rompus, exit 1
+```
+
+De **quatorze** invariants cassés le matin à **deux** : #21911 en a réparé douze.
+Les deux restants sont le même défaut, aux deux thèmes du gabarit 320 × 568, et
+ils valaient d'être instrumentés plutôt que rangés avec les autres — **#21993**.
+
+La cause, mesurée au navigateur et non supposée : la rangée d'actions d'une
+carte de publication porte **six cibles de 44 px et cinq écarts de 8 px**, soit
+**304 px** de contenu dans une rangée qui en offre **262**. Sans `flex-wrap`, le
+sixième enfant commence à `x=289` et finit à `333` — au-delà du bord droit de sa
+propre rangée (291) et du cadre (320). Son centre, `x=311`, tombe hors de la
+zone hittable, et `elementFromPoint` rend `main#contenu`.
+
+Deux choses à retenir de ce diagnostic :
+
+- **`"hauteur": 44` dans le relevé du gate.** Le bouton RESPECTE le plancher de
+  cible ; c'est la moitié *atteignabilité* de l'invariant qui tombe. Un
+  invariant qui nomme deux propriétés (« s'atteint ET fait 44 de haut ») envoie
+  au mauvais endroit si on lit son titre au lieu de sa charge.
+- **`overflow-y-auto` seul ne laisse pas l'autre axe `visible`.** La classe ne
+  déclare que l'axe vertical, et CSS calcule `overflow-x: visible` en **`auto`**
+  dès que l'autre axe scrolle (mesuré : `ovx: "auto"`). Le conteneur CLIPPE donc
+  horizontalement alors que rien dans la classe ne le dit. C'est le mécanisme
+  qui transforme un débordement visuel en bouton INERTE.
+
+**Non livré, et la raison est de périmètre, pas de difficulté** : la rangée
+appartient à une carte PARTAGÉE (Flux, profil, Réels, collections), et replier
+ses actions derrière « ⋯ » — la direction que `media-viewer.tsx` porte déjà et
+que l'épure #17584 prescrit — se répercute sur plusieurs gardes de navigateur et
+sur les budgets de poids par chunk. Poser ce changement en fin de session sans
+rejouer cette série serait un pari, pas un lot.
+
+### Et le périmètre de #21993 était sous-estimé d'un facteur six
+
+La CI d'après-fusion (run `47535371815`, sur `dc78155b6`) a rendu **15 travaux
+verts et deux rouges**, et les deux rouges ont corrigé ce journal.
+
+**La prédiction écrite avant de lire le verdict était fausse** : « la tranche 2
+sera rouge pour #21993, les sept autres passeront ». La **tranche 1** est tombée
+d'abord, sur `check-phone-frame.mjs` — un gate que ce cycle n'avait pas joué :
+
+```
+check-phone-frame : 5 échec(s)
+  ✗ /feed · /feeds/post/post-mine · /me/bookmarks · /mood/post-mine · /post/post-mine
+    @ 320×568 : défile de côté (9 px de trop) — coupable : button…
+```
+
+Même cause que #21993 — six cibles de 44 px et cinq écarts de 8 px dans un
+conteneur plus étroit — mais **un autre symptôme** : le profil rend une cible
+INATTEIGNABLE, ces cinq routes un **défilement latéral de la page**, dont
+`/feed`, l'écran principal. Reproduit localement à l'identique sur un arbre qui
+ne diffère de `dev` que par un fichier Markdown.
+
+Le titre et le périmètre de l'issue sont corrigés ; la leçon est à
+`tasks/lessons/2026-12-05-une-cause-a-deux-symptomes-et-deux-gates-que-rien-ne-relie.md`.
+
+> **L'énumération d'un défaut se fait sur sa CAUSE, jamais sur le symptôme par
+> lequel on l'a rencontré** — et c'est la leçon 261, citée deux fois dans ce
+> cycle le matin et commise l'après-midi. Elle est formulée en vocabulaire de
+> Prisme et de résolveurs ; devant un défaut de MISE EN PAGE, ce vocabulaire ne
+> déclenche rien. Une leçon ne traverse pas les domaines d'elle-même.
+
+### Le second rouge de la tranche 2 n'en était pas un
+
+`check-settings.mjs` y rend ses 8 invariants cassés — ceux que ce cycle avait
+mesurés le matin. Or la clôture ci-dessus les donne pour réparés, à 228 témoins
+verts. Les deux lectures sont justes, et l'horloge tranche :
+
+```
+dc78155b6  (ce que la CI juge)     créé  15:16 UTC
+033f4551c  (#21902, le correctif)  fusionné 15:56 UTC   ← 40 min plus tard
+```
+
+Le SHA jugé **précède** le correctif. C'est la règle du cliquet des verdicts
+(#21661) rencontrée à l'envers : non pas un verdict trop VIEUX pour une branche
+qui a avancé, mais un verdict dont le SHA est trop vieux pour une RÉPARATION
+arrivée entre-temps. **Un verdict porte sur un SHA, et la question « de quand
+est ce SHA ? » se pose avant « que dit ce verdict ? ».**
