@@ -5,6 +5,7 @@
  */
 const enFriends = {
   'friends.title': 'Friends',
+  'friends.toolbar.blocked': 'Blocked people',
   'friends.door.requests.one': 'Friends, {count} request received',
   'friends.door.requests.other': 'Friends, {count} requests received',
   'friends.door.duo.invited': ', a duo invitation',

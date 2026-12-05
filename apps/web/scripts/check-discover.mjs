@@ -231,8 +231,8 @@ try {
         return search !== null && first !== null && (search.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       });
       check(searchFirst, `${label} : la recherche est en tête, avant les sections`);
-      const lists = await ids(page, 'header [data-friends-list]', 'data-friends-list');
-      check(JSON.stringify(lists) === JSON.stringify(['blocked']), `${label} : « Bloqués » reste atteignable depuis l'en-tête (${JSON.stringify(lists)})`);
+      check((await page.$('header [data-friends-list]')) === null, `${label} : au repos, l'en-tête ne porte aucune liste à part`);
+      check((await page.$('header [data-friends-more] button[aria-haspopup="menu"]')) !== null, `${label} : « Bloqués » reste atteignable derrière ⋯ de l'en-tête, comme iOS`);
       const networkTiles = await page.$$eval('[data-friends-network] button', (els) => els.map((el) => (el.textContent ?? '').trim()));
       check(JSON.stringify(networkTiles) === JSON.stringify(['Amis', 'Cercles']), `${label} : « Mon réseau » ouvre « Mes amis » et les cercles par ses deux tuiles, comme iOS (${JSON.stringify(networkTiles)})`);
       check((await presenceDots(page)) === 0, `${label} : aucun point de présence au premier rendu`);
@@ -296,7 +296,6 @@ try {
       check(JSON.stringify(received) === JSON.stringify(['fx-fr-amina', 'fx-fr-kwame', 'fx-fr-fatou']), `${label} : les trois demandes reçues, dans l'ordre servi (${JSON.stringify(received)})`);
       await page.waitForTimeout(200);
       const inks = {
-        'lien d’en-tête': await contrastOf(page, 'header [data-friends-list="blocked"] span'),
         'titre de section': await contrastOf(page, '[data-friends-section="received"] h2'),
         nom: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-name]'),
         identifiant: await contrastOf(page, '[data-request="fx-fr-amina"] [data-person-handle]'),
@@ -361,10 +360,11 @@ try {
       check(amina === 'friend', `${label} : la personne acceptée est « Contact » dans la recherche (${amina})`);
       await page.fill('[data-discover-search]', '');
 
-      // ------------------------------------------------ 6. « Bloqués », par le lien de l'en-tête
+      // ------------------------------------------------ 6. « Bloqués », derrière ⋯ de l'en-tête
       // Prise UNIQUE (revue-correction #6149, issue #7858) : `ConfirmDialog`,
       // partagée avec Réglages › Déconnexion et Mes liens › Supprimer.
-      await page.click('header [data-friends-list="blocked"]');
+      await page.click('header [data-friends-more] button');
+      await page.click('[data-friends-more-menu] [data-friends-list="blocked"]');
       await page.waitForSelector('[data-blocked="u-yann"]');
       check(new URL(page.url()).search === '?onglet=blocked', `${label} : « Bloqués » garde son adresse d'avant (${new URL(page.url()).search})`);
       check((await textOf(page, 'header h1')) === 'Bloqués', `${label} : la liste des bloqués porte son titre`);
@@ -444,7 +444,7 @@ try {
 
       // -------------------------------- 10 bis. la pastille ne recouvre pas l'en-tête (#6401)
       await page.waitForSelector('.sync-pill');
-      const discoverOverlap = await syncPillOverlap(page, ['header [data-friends-list]', 'header [data-discover-back]']);
+      const discoverOverlap = await syncPillOverlap(page, ['header [data-friends-more]', 'header [data-discover-back]']);
       check(discoverOverlap.pill !== null, `${label} : hors ligne, la pastille de synchronisation est posée`);
       check(
         discoverOverlap.covers.length === 0,
@@ -479,8 +479,9 @@ try {
         }, online);
       await setNetwork(false);
       await coldPage.click(FRIENDS_DOOR);
-      await coldPage.waitForSelector('header [data-friends-list="blocked"]');
-      await coldPage.click('header [data-friends-list="blocked"]');
+      await coldPage.waitForSelector('header [data-friends-more] button');
+      await coldPage.click('header [data-friends-more] button');
+      await coldPage.click('[data-friends-more-menu] [data-friends-list="blocked"]');
       const saysOffline = await coldPage.waitForSelector('[data-discover-blocked] [data-discover-offline]', { timeout: 3000 }).then(() => true, () => false);
       const coldState = await coldPage.evaluate(() => ({
         squelette: document.querySelector('[data-discover-skeleton]') !== null,
@@ -502,13 +503,13 @@ try {
   }
 
   /* L'EN-TÊTE TIENT DANS SA LARGEUR (#18196, #21317) — le titre et les deux
-     liens « Cercles » et « Bloqués » restent dans l'en-tête à 320, sans
+     disque ⋯ qui range « Bloqués » restent dans l'en-tête à 320, sans
      défilement horizontal de la page, dans les langues les plus longues. */
   for (const locale of ['es', 'pt', 'de', 'it', 'ar', 'fr']) {
     const context = await browser.newContext({ viewport: { width: 320, height: 568 }, locale });
     const page = await context.newPage();
     await page.goto(`${BASE}/discover`, { waitUntil: 'load' });
-    await page.waitForSelector('header [data-friends-list]');
+    await page.waitForSelector('header [data-friends-more]');
     await page.evaluate(() => document.fonts.ready);
     const layout = await waitForValueSettled(page, () => {
       const header = document.querySelector('header');
@@ -517,7 +518,7 @@ try {
         spill:
           box === undefined
             ? ['(aucun en-tête)']
-            : [...document.querySelectorAll('header [data-friends-list], header [data-discover-back]')]
+            : [...document.querySelectorAll('header [data-friends-more], header [data-discover-back]')]
                 .map((part) => ({ part, rect: part.getBoundingClientRect() }))
                 .filter(({ rect }) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5)
                 .map(({ part }) => part.textContent.trim()),

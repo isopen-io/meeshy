@@ -10,7 +10,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import { personAccentOf } from '@/lib/discover/person-look';
-import { DISCOVER_TAB_PARAM, personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
+import { personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
@@ -23,6 +23,7 @@ import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { PopOn } from '@/components/toggle-pop';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { Link } from '@/routes/route-table';
+import { DiscoverMoreMenu } from '@/routes/discover-more-menu';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 
 /**
@@ -69,7 +70,6 @@ const INK = 'var(--color-ios-ink)';
 const INK_2 = 'var(--friend-ink-2, var(--color-ios-ink-2))';
 const BRAND = 'var(--color-ios-brand)';
 const BRAND_FILL = 'var(--ios-indigo-600)';
-const BRAND_INK = 'text-[color:var(--ios-indigo-400)] light:text-[color:var(--ios-indigo-600)]';
 const EDGE = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 const FIELD_FILL = 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
@@ -91,11 +91,11 @@ export function DiscoverGlyph({ name, size }: { readonly name: DiscoverGlyphName
 }
 
 const VIEW_TITLE = { friends: 'friends.title', blocked: 'discover.tab.blocked', circles: 'discover.tab.circles' } as const;
-const OTHER_LISTS = ['blocked'] as const;
 
 /**
- * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et le lien vers
- * la liste qui n'est ni une section ni une tuile : « Bloqués ». « Cercles »
+ * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et ⋯ qui
+ * range la liste qui n'est ni une section ni une tuile : « Bloqués »
+ * (`DiscoverMoreMenu`, comme le menu de `FriendsPanelSheet`). « Cercles »
  * s'ouvre par sa tuile « Mon réseau » (#21589), à son adresse d'avant
  * (`?onglet=circles`). Depuis une liste à part ou « Mes amis » (`title`), le
  * retour ramène à la vue Amis.
@@ -118,24 +118,7 @@ export function DiscoverHeader({ language, view = 'friends', title }: { readonly
       <h1 data-friends-title className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: INK }}>
         {title ?? translate(language, VIEW_TITLE[view])}
       </h1>
-      {nested ? null : (
-        <div data-friends-lists className="flex shrink-0 items-center">
-          {OTHER_LISTS.map((list) => (
-            <Link
-              key={list}
-              to="discover"
-              search={{ [DISCOVER_TAB_PARAM]: list }}
-              data-friends-list={list}
-              className={`btn-press grid shrink-0 place-items-center rounded-chip px-1 ${FOCUS}`}
-              style={{ minHeight: 44, outlineColor: BRAND }}
-            >
-              <span className={`flex h-[30px] items-center whitespace-nowrap rounded-chip px-2.5 text-caption font-semibold ${BRAND_INK}`} style={{ backgroundColor: FIELD_FILL }}>
-                {translate(language, VIEW_TITLE[list])}
-              </span>
-            </Link>
-          ))}
-        </div>
-      )}
+      {nested ? null : <DiscoverMoreMenu language={language} />}
     </header>
   );
 }

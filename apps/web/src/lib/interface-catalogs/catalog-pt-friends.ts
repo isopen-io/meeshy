@@ -5,6 +5,7 @@
  */
 const ptFriends = {
   'friends.title': 'Amigos',
+  'friends.toolbar.blocked': 'Pessoas bloqueadas',
   'friends.door.requests.one': 'Amigos, {count} pedido recebido',
   'friends.door.requests.other': 'Amigos, {count} pedidos recebidos',
   'friends.door.duo.invited': ', um convite para duo',

@@ -250,6 +250,24 @@ describe('les adresses d’avant restent servies', () => {
     expect(sections()).toEqual([]);
   });
 
+  test('« Personnes bloquées » se range derrière ⋯ de l’en-tête, comme le menu d’iOS, et ouvre les bloqués', async () => {
+    await ouvrir('/discover');
+    const more = container.querySelector<HTMLButtonElement>('header [data-friends-more] button');
+    expect(more?.getAttribute('aria-label')).toBe('Plus');
+    expect(more?.getAttribute('aria-haspopup')).toBe('menu');
+    expect(more?.hasAttribute('data-kit-btn-glass')).toBe(true);
+    expect(document.querySelector('[data-friends-list="blocked"]')).toBeNull();
+    await act(async () => more?.click());
+    const menu = document.querySelector<HTMLElement>('[role="menu"][data-friends-more-menu]');
+    expect(menu?.hasAttribute('data-layer-motion')).toBe(true);
+    const item = menu?.querySelector<HTMLAnchorElement>('a[role="menuitem"][data-friends-list="blocked"]');
+    expect(item?.textContent).toBe('Personnes bloquées');
+    expect(item?.getAttribute('href')).toBe('/discover?onglet=blocked');
+    await act(async () => item?.click());
+    await attendre(() => container.querySelector('[data-blocked]') !== null);
+    expect(container.querySelector('h1')?.textContent).toBe('Bloqués');
+  });
+
   test('`?onglet=circles` ouvre les cercles', async () => {
     await ouvrir('/discover?onglet=circles');
     expect(container.querySelector('[data-discover-panel]')?.getAttribute('data-discover-panel')).toBe('circles');

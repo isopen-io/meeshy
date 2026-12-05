@@ -117,14 +117,12 @@ describe('l’en-tête de la vue Amis (#21317)', () => {
     expect(html).not.toContain('role="tablist"');
   });
 
-  test('« Bloqués » reste atteignable par un lien nommé, cible 44, à son adresse d’avant ; « Cercles » a quitté l’en-tête pour sa tuile (#21589)', () => {
+  test('au repos, l’en-tête ne porte que le retour, le titre et ⋯ ; « Bloqués » est derrière, « Cercles » a sa tuile (#21589)', () => {
     const html = renderToStaticMarkup(<DiscoverHeader language="fr" />);
-    const links = [...html.matchAll(/<a [^>]*data-friends-list="(\w+)"[^>]*>/g)];
-    expect(links.map((m) => m[1])).toEqual(['blocked']);
-    expect(links.map((m) => /href="([^"]+)"/.exec(m[0])?.[1])).toEqual(['/discover?onglet=blocked']);
-    links.forEach((m) => expect(m[0]).toContain('min-height:44px'));
-    expect(html).toContain('Bloqués');
-    expect(html).not.toContain('onglet=circles');
+    expect(html).toContain('data-friends-more');
+    expect(html).toMatch(/<button[^>]*aria-label="Plus"[^>]*>/);
+    expect(html).not.toContain('data-friends-list=');
+    expect(html).not.toContain('Bloqués');
     expect(html).not.toContain('Cercles');
   });
 
@@ -132,7 +130,7 @@ describe('l’en-tête de la vue Amis (#21317)', () => {
     const html = renderToStaticMarkup(<DiscoverHeader language="fr" title="Mes amis" />);
     expect(html).toMatch(/<h1[^>]*>Mes amis<\/h1>/);
     expect(html.match(/<a [^>]*data-discover-back[^>]*>/)?.[0] ?? '').toContain('href="/discover"');
-    expect(html).not.toContain('data-friends-lists');
+    expect(html).not.toContain('data-friends-more');
   });
 
   test('depuis une liste à part, le titre est le sien et le retour ramène à la vue Amis', () => {
@@ -141,7 +139,7 @@ describe('l’en-tête de la vue Amis (#21317)', () => {
     const back = html.match(/<a [^>]*data-discover-back[^>]*>/)?.[0] ?? '';
     expect(back).toContain('href="/discover"');
     expect(back).toContain('aria-label="Revenir aux amis"');
-    expect(html).not.toContain('data-friends-lists');
+    expect(html).not.toContain('data-friends-more');
   });
 });
 
