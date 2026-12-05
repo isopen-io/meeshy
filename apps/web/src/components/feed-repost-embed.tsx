@@ -121,7 +121,7 @@ export function FeedRepostEmbed({ repost, openOrigin = null }: { readonly repost
           {repost.moreCount !== undefined ? (
             <span
               data-feed-repost-embed-more
-              className="absolute bottom-2 right-2 rounded-full px-2 py-0.5 text-check font-bold text-on-media"
+              className="absolute bottom-2 end-2 rounded-full px-2 py-0.5 text-check font-bold text-on-media"
               style={{ backgroundColor: 'var(--color-scrim-strong)' }}
             >
               +{repost.moreCount}

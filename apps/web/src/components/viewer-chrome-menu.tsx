@@ -4,11 +4,12 @@ import type { CSSProperties, ReactNode } from 'react';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { usePopsOn } from '@/lib/view/use-pops';
 import { viewerMenuShift } from '@/lib/view/viewer-menu-placement';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
-import { VIEWER_GLASS, usePopsOn, type ViewerProbe } from './viewer-chrome';
+import { VIEWER_GLASS, type ViewerProbe } from './viewer-chrome';
 
 /**
  * **LE MENU « … » ET LA TRAÎNÉE D'ÉMOJIS DES VISIONNEUSES** (#8879) — deux

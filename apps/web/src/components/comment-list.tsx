@@ -5,6 +5,7 @@ import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { PostComment } from '@/lib/api/publication-comments';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 
 /**
  * **LA LISTE DES COMMENTAIRES D'UNE PUBLICATION** — miroir de
@@ -124,9 +125,12 @@ export function CommentList({
     return (
       <div data-comment-state="loading" aria-busy="true" aria-label={translate(language, 'comments.loading')} className="grid gap-3 py-4">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="flex gap-3">
-            <span className="animate-pulse rounded-full" style={{ width: 32, height: 32, background: 'var(--color-ios-card)' }} />
-            <span className="h-8 flex-1 animate-pulse rounded-chip" style={{ background: 'var(--color-ios-card)' }} />
+          <div key={i} className="flex items-center gap-3">
+            <MeeshySkeleton shape={{ kind: 'circle', diameter: 32 }} />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.35, height: 10 }} />
+              <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.8, height: 12 }} />
+            </div>
           </div>
         ))}
       </div>

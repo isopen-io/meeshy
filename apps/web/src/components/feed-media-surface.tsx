@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
@@ -11,6 +11,7 @@ import { useElectedVideoSrc } from '@/lib/media/served-video';
 
 import { CompactAudioPlayer } from './compact-audio-player';
 import { ServedPicture } from './served-picture';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 const FeedAudioViewer = lazy(() => import('./comment-media-viewer'));
 
@@ -66,7 +67,22 @@ function FeedAudioSurface({ media }: { readonly media: FeedCardMedia }) {
  *
  * Le défaut est donc `false` : une surface ne lit que si son hôte le DEMANDE.
  */
-export function FeedMediaSurface({ media, playable = false }: { readonly media: FeedCardMedia; readonly playable?: boolean }) {
+function MediaOpener({ label, onOpen, children }: { readonly label: string; readonly onOpen: () => void; readonly children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      data-feed-media-open=""
+      aria-label={label}
+      onClick={onOpen}
+      className={`${PRESS_FEEDBACK} absolute inset-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-2`}
+      style={{ outlineColor: 'var(--color-on-media)' }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function FeedMediaSurface({ media, playable = false, onOpen }: { readonly media: FeedCardMedia; readonly playable?: boolean; readonly onOpen?: () => void }) {
   const [loaded, setLoaded] = useState(false);
   /**
    * LE COMPTEUR D'ÉCHECS, ET NON UN `errored: boolean` (#7022). Le verdict se
@@ -106,9 +122,15 @@ export function FeedMediaSurface({ media, playable = false }: { readonly media: 
           playsInline
           className="absolute inset-0 size-full object-cover"
         />
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <Glyph name="fillPlay" size={44} style={{ color: 'var(--color-on-media-2)' }} title={translate(language, 'feed.post.media.video')} />
-        </div>
+        {onOpen === undefined ? (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <Glyph name="fillPlay" size={44} style={{ color: 'var(--color-on-media-2)' }} title={translate(language, 'feed.post.media.video')} />
+          </div>
+        ) : (
+          <MediaOpener label={translate(language, 'feed.post.media.video')} onOpen={onOpen}>
+            <Glyph name="fillPlay" size={44} style={{ color: 'var(--color-on-media-2)' }} />
+          </MediaOpener>
+        )}
       </div>
     );
   }
@@ -196,10 +218,11 @@ export function FeedMediaSurface({ media, playable = false }: { readonly media: 
           {...(media.altText !== undefined && media.altTextLanguage !== undefined ? { lang: media.altTextLanguage } : {})}
           loading="lazy"
           onLoad={() => setLoaded(true)}
-          className="absolute inset-0 size-full object-cover transition-opacity duration-300"
-          style={{ opacity: media.placeholder === undefined || loaded ? 1 : 0 }}
+          className="absolute inset-0 size-full object-cover"
+          style={{ opacity: media.placeholder === undefined || loaded ? 1 : 0, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
         />
       </ServedPicture>
+      {onOpen === undefined ? null : <MediaOpener label={media.altText ?? translate(currentInterfaceLanguage(), 'attachment.kind.image')} onOpen={onOpen} />}
     </>
   );
 }
