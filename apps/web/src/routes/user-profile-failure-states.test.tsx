@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { kitMount } from '@/test-support/kit-mount';
 import { PROFILE_FAILURES, type ProfileFailure } from '@/lib/profile/failure';
 
-import { ProfileFailureNotice, ProfileOfflineBanner } from './user-profile-states';
+import { ProfileFailureNotice, ProfileOfflineBanner, ProfilePostsError } from './user-profile-states';
 
 const { mount, act } = kitMount();
 
@@ -65,5 +65,31 @@ describe('hors ligne sur un cache : le bandeau dit ce qu’on voit et son âge (
   test('sans date, le bandeau garde sa phrase d’attente', () => {
     const el = mount(<ProfileOfflineBanner language="fr" />);
     expect(el.textContent ?? '').toContain('à la reconnexion');
+  });
+});
+
+describe('« Réessayer » montre qu’il relit (iso le bouton K40 en attente)', () => {
+  test('pendant la relecture de la fiche, le bouton dit qu’il attend et ne se rejoue pas', () => {
+    let count = 0;
+    const el = mount(
+      <ProfileFailureNotice
+        language="fr"
+        failure="error"
+        retrying
+        onRetry={() => {
+          count += 1;
+        }}
+      />,
+    );
+    const retry = buttons(el)[0];
+    expect(retry?.getAttribute('aria-busy')).toBe('true');
+    act(() => retry?.click());
+    expect(count).toBe(0);
+  });
+
+  test('pendant la relecture des publications, leur « Réessayer » attend aussi', () => {
+    const el = mount(<ProfilePostsError language="fr" retrying onRetry={() => {}} />);
+    const retry = el.querySelector('[data-profile-posts-retry]');
+    expect(retry?.getAttribute('aria-busy')).toBe('true');
   });
 });
