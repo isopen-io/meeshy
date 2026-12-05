@@ -24,6 +24,9 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
 
+import { CompactAudioPlayer } from './compact-audio-player';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+
 /**
  * LE TIROIR DU COMPOSEUR (#5668) — CHARGÉ À LA DEMANDE (`composer.tsx` le
  * monte par `lazy()`, jamais dans le chunk du fil ni le socle) : le panneau
@@ -453,18 +456,11 @@ function PendingMediaPreview({ attachment, onClose }: { readonly attachment: Pen
       {attachment.kind === 'video' ? (
         <video ref={coordinateNativeMedia} src={url} controls autoPlay playsInline className="max-h-full max-w-full" />
       ) : (
-        <audio ref={coordinateNativeMedia} src={url} controls autoPlay className="w-full max-w-md" />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} preload="auto" autoPlay tint="var(--ios-on-media)" surface="ink" counterStroke="var(--color-media-backdrop)" className="max-w-md" />
       )}
-      <button
-        type="button"
-        data-composer-media-preview-close
-        onClick={onClose}
-        className="absolute right-3 top-3 grid size-11 place-items-center rounded-full text-white"
-        style={{ top: 'max(12px, env(safe-area-inset-top))', backgroundColor: 'rgb(255 255 255 / 0.15)' }}
-        aria-label={translate(currentInterfaceLanguage(), 'common.close')}
-      >
-        <Glyph name="x" size={16} />
-      </button>
+      <span className="absolute end-3" style={{ top: 'max(12px, env(safe-area-inset-top))' }}>
+        <MeeshyGlassButton label={translate(currentInterfaceLanguage(), 'common.close')} glyph={<Glyph name="x" size={16} />} size={44} onPress={onClose} data={{ 'data-composer-media-preview-close': '' }} />
+      </span>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
 
 import type { Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
@@ -10,8 +10,8 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 
-import { Glyph, GlyphSvg } from './glyph';
-import { MEDIA_GLYPHS } from './glyphs-media';
+import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { meeshyProgressRingPercentText } from './kit/meeshy-progress-ring-recipe';
 
 const QuoteMediaViewer = lazy(() => import('./quote-media-viewer'));
 
@@ -100,9 +100,9 @@ const QUOTE_AUDIO_TARGET_PX = 44;
 /**
  * L'APERÇU COMPACT D'UN VOCAL CITÉ (#8233, miroir `QuotedAudioPreview` iOS) —
  * une capsule : lecture, onde (déterministe par pièce, `waveformOf`, la même
- * que la bulle du vocal), durée. Le web n'a pas de lecteur audio plein
- * écran : la capsule LIT le vocal depuis la citation, sur le coordinateur
- * partagé (un seul média joue à la fois).
+ * que la bulle du vocal), durée. La capsule LIT le vocal depuis la citation,
+ * sur le coordinateur partagé (un seul média joue à la fois) ; le plein écran
+ * s'ouvre depuis la bulle du vocal, où mène le reste de la citation.
  *
  * #8320 (directive porteur du 2026-09-27) — la zone lecture joue SUR PLACE,
  * un second toucher met en pause, et elle n'ouvre rien : le reste de la
@@ -128,10 +128,21 @@ export function QuoteAudioPreview({
   readonly isMine: boolean;
 }) {
   const attachment = media.openable;
-  const { status, progress, toggle, bind } = useMediaPlayback({ attachmentId: `quote:${citingId}:${attachment.id}` });
+  const { status, progress, toggle, bind, buffering } = useMediaPlayback({ attachmentId: `quote:${citingId}:${attachment.id}` });
+  const [element, setElement] = useState<HTMLMediaElement | null>(null);
+  const bindAudio = useCallback(
+    (next: HTMLAudioElement | null) => {
+      bind(next);
+      setElement(next);
+    },
+    [bind],
+  );
   const waves = useMemo(() => waveformOf(attachment, WAVE_BARS), [attachment]);
   const isPlaying = status === 'playing';
   const language = currentInterfaceLanguage();
+  const isWaiting = buffering && isPlaying;
+  const action = translate(language, isPlaying ? 'quote.audio.pause' : 'quote.audio.listen');
+  const percent = Math.round(progress * 100);
   const ink = isMine ? 'var(--color-ios-on-brand)' : 'var(--accent)';
 
   return (
@@ -140,7 +151,7 @@ export function QuoteAudioPreview({
         key={track.url}
         data-quote-audio
         data-quote-audio-track={track.language}
-        ref={bind}
+        ref={bindAudio}
         preload="none"
         src={attachmentSrc(track.url)}
         className="hidden"
@@ -153,9 +164,10 @@ export function QuoteAudioPreview({
           event.stopPropagation();
           toggle();
         }}
-        aria-label={translate(language, isPlaying ? 'quote.audio.pause' : 'quote.audio.listen')}
+        aria-label={percent > 0 ? `${action}, ${meeshyProgressRingPercentText(percent, language)}` : action}
         aria-pressed={isPlaying}
-        className="flex items-center gap-1.5 rounded-full px-1.5"
+        {...(isWaiting ? { 'aria-busy': 'true' as const } : {})}
+        className="btn-press flex items-end gap-1.5 rounded-full pb-0.5 pe-1.5 ps-3 pt-0.5"
         style={{
           width: QUOTED_CARD_WIDTH,
           minHeight: QUOTE_AUDIO_TARGET_PX,
@@ -163,18 +175,19 @@ export function QuoteAudioPreview({
           backgroundColor: isMine ? 'color-mix(in srgb, var(--color-ios-on-brand) 16%, transparent)' : 'color-mix(in srgb, var(--accent) 14%, transparent)',
         }}
       >
-        <span
-          className="grid size-6 shrink-0 place-items-center rounded-full"
-          style={{ backgroundColor: isMine ? 'color-mix(in srgb, var(--color-ios-on-brand) 28%, transparent)' : 'var(--accent)' }}
-          aria-hidden
-        >
-          {isPlaying ? (
-            <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={10} className="text-ios-on-brand" />
-          ) : (
-            <Glyph name="fillPlay" size={10} className="text-ios-on-brand" />
-          )}
-        </span>
-        <span data-quote-wave aria-hidden className="flex h-4 flex-1 items-center gap-px">
+        <MeeshyAudioPlayRing
+          media={element}
+          isPlaying={isPlaying}
+          progress={progress}
+          fallbackDuration={(attachment.duration ?? 0) / 1000}
+          size="compact"
+          phase={isWaiting ? 'buffering' : 'ready'}
+          {...(isMine ? { surface: 'ink' as const } : {})}
+          tint={ink}
+          toggleLabel=""
+          progressLabel=""
+        />
+        <span data-quote-wave aria-hidden className="relative flex h-6 flex-1 items-center gap-px">
           {waves.map((height, index) => (
             <span
               key={index}
@@ -183,12 +196,17 @@ export function QuoteAudioPreview({
               style={{ height: `${Math.max(18, height * 4)}%`, backgroundColor: 'currentColor', opacity: index / waves.length < progress ? 1 : 0.6 }}
             />
           ))}
+          {media.durationLabel !== null ? (
+            <AudioWaveCounter
+              media={element}
+              isPlaying={isPlaying}
+              restingSeconds={(attachment.duration ?? 0) / 1000}
+              restingText={media.durationLabel}
+              {...(isMine ? { stroke: 'var(--bubble-mine-personal, var(--color-bubble-mine))' } : {})}
+              data={{ 'data-quote-duration': media.durationLabel }}
+            />
+          ) : null}
         </span>
-        {media.durationLabel !== null ? (
-          <span data-quote-duration={media.durationLabel} className="shrink-0 text-check tabular-nums">
-            {media.durationLabel}
-          </span>
-        ) : null}
       </button>
     </span>
   );

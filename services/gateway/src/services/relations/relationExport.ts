@@ -64,6 +64,7 @@ type ConsentRow = {
   readonly proximityRadiusMeters?: number | null;
   readonly bloodBundleAcceptedAt?: Date | null;
   readonly bloodBundleVersion?: string | null;
+  readonly callAvailabilityShared?: boolean | null;
 };
 
 type FindMany<Row> = { readonly findMany: (args: never) => Promise<readonly Row[]> };
@@ -108,6 +109,8 @@ const consentOf = (row: ConsentRow) => ({
   proximityRadiusMeters: row.proximityRadiusMeters ?? null,
   bloodBundleAcceptedAt: row.bloodBundleAcceptedAt?.toISOString() ?? null,
   bloodBundleVersion: row.bloodBundleVersion ?? null,
+  /** « Dispo pour un appel » (#18743) : cette personne est-elle EXCLUE de mon statut ? */
+  callAvailabilityExcluded: row.callAvailabilityShared === false,
   withdrawnAt: {
     listeningCategoryShared: row.listeningCategoryWithdrawnAt?.toISOString() ?? null,
     listeningTitleShared: row.listeningTitleWithdrawnAt?.toISOString() ?? null,
@@ -146,7 +149,7 @@ export async function exportRelations(prisma: RelationsExportPrisma | PrismaClie
       where: { ownerId: userId },
       select: { otherId: true, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, consentedAt: true,
         listeningCategoryWithdrawnAt: true, listeningTitleWithdrawnAt: true, locationWithdrawnAt: true, locationHistoryWithdrawnAt: true, proximityWithdrawnAt: true,
-        ghostAt: true, proximityRadiusMeters: true, bloodBundleAcceptedAt: true, bloodBundleVersion: true },
+        ghostAt: true, proximityRadiusMeters: true, bloodBundleAcceptedAt: true, bloodBundleVersion: true, callAvailabilityShared: true },
       orderBy: { consentedAt: 'asc' },
       take,
       skip,

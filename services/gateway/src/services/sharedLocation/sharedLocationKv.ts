@@ -34,10 +34,18 @@ export type SharedLocationKv = {
    * Pose `session` comme pointeur si la génération vaut `generation` — et, quand `expected` est donné, si le pointeur
    * désigne encore `expected` (`null` : aucun pointeur) ; rend la session REMPLACÉE (aussi rangée « à retirer »).
    * `moved` : la génération tenait, c'est le pointeur qui avait bougé.
+   * Avec `expectedState` (#19288), l'état rangé de la session `expected` doit aussi valoir exactement `value` :
+   * une position écrite sur elle entre la lecture et la prise rend `moved`, et rien n'est pris.
    */
   claim(
     keys: PointerKeys,
-    args: { readonly generation: string; readonly session: string; readonly ttlSeconds: number; readonly expected?: string | null },
+    args: {
+      readonly generation: string;
+      readonly session: string;
+      readonly ttlSeconds: number;
+      readonly expected?: string | null;
+      readonly expectedState?: { readonly key: string; readonly value: string };
+    },
   ): Promise<{ readonly claimed: boolean; readonly displaced: string | null; readonly moved?: boolean }>;
   /** Écrit `value` sous `state` si le pointeur désigne encore `session`. */
   setIfCurrent(keys: { readonly pointer: string; readonly state: string }, args: { readonly session: string; readonly value: string; readonly ttlSeconds: number }): Promise<boolean>;
@@ -57,6 +65,7 @@ local current = redis.call('GET', KEYS[1]) or '0'
 if current ~= ARGV[1] then return {0, ''} end
 local displaced = redis.call('GET', KEYS[2]) or ''
 if ARGV[5] == '1' and displaced ~= ARGV[6] then return {0, '', 1} end
+if ARGV[7] == '1' and (redis.call('GET', KEYS[4]) or '') ~= ARGV[8] then return {0, '', 1} end
 redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
 if displaced ~= '' then
   redis.call('SADD', KEYS[3], displaced)
@@ -99,7 +108,10 @@ export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
     },
     claim: async (keys, args) => {
       const expecting = args.expected === undefined ? ['0', ''] : ['1', args.expected ?? ''];
-      const [claimed, displaced, moved] = (await redis.eval(CLAIM, 3, keys.generation, keys.pointer, keys.retiring, args.generation, args.session, String(args.ttlSeconds), String(RETIRING_TTL_SECONDS), ...expecting)) as [number, string, number?];
+      const state = args.expectedState;
+      const stateKeys = state ? [state.key] : [];
+      const stateArgs = state ? ['1', state.value] : ['0', ''];
+      const [claimed, displaced, moved] = (await redis.eval(CLAIM, 3 + stateKeys.length, keys.generation, keys.pointer, keys.retiring, ...stateKeys, args.generation, args.session, String(args.ttlSeconds), String(RETIRING_TTL_SECONDS), ...expecting, ...stateArgs)) as [number, string, number?];
       return { claimed: claimed === 1, displaced: orNull(displaced), ...(moved === 1 ? { moved: true } : {}) };
     },
     setIfCurrent: async (keys, args) =>

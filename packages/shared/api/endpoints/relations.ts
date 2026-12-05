@@ -36,6 +36,9 @@ export const byUserIdBatterySettings = (userId: string): string => `/api/v1/rela
 /** PUT /api/v1/relations/:userId/blood-bundle */
 export const byUserIdBloodBundle = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/blood-bundle`;
 
+/** GET · PUT /api/v1/relations/:userId/call-availability/settings */
+export const byUserIdCallAvailabilitySettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/call-availability/settings`;
+
 /** GET · PUT /api/v1/relations/:userId/fall/settings */
 export const byUserIdFallSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/fall/settings`;
 
@@ -74,6 +77,9 @@ export const byUserIdSleepSettings = (userId: string): string => `/api/v1/relati
 
 /** GET · PUT /api/v1/relations/:userId/unwell/settings */
 export const byUserIdUnwellSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/unwell/settings`;
+
+/** GET /api/v1/relations/call-availability */
+export const callAvailability = '/api/v1/relations/call-availability';
 
 /** GET /api/v1/relations/config */
 export const config = '/api/v1/relations/config';

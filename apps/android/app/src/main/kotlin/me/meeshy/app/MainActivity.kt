@@ -35,6 +35,7 @@ import me.meeshy.app.navigation.InboundIntentGate
 import me.meeshy.app.navigation.LaunchExtras
 import me.meeshy.app.navigation.LaunchRouter
 import me.meeshy.app.unwell.CircleSignalTapRoute
+import me.meeshy.app.callavailability.CallAvailabilityTapRoute
 import me.meeshy.app.navigation.LaunchShortcut
 import me.meeshy.app.navigation.MeeshyApp
 import me.meeshy.app.navigation.ProvideRootSplash
@@ -69,6 +70,8 @@ import me.meeshy.sdk.localtime.LocalTimeStore
 import me.meeshy.sdk.sleep.SleepReporting
 import me.meeshy.sdk.sleep.SleepSettingsGateway
 import me.meeshy.sdk.sleep.SleepStore
+import me.meeshy.sdk.callavailability.CallAvailabilitySettingsGateway
+import me.meeshy.sdk.callavailability.CallAvailabilityStore
 import me.meeshy.sdk.unwell.UnwellSettingsGateway
 import me.meeshy.sdk.unwell.UnwellStore
 import me.meeshy.sdk.dailyactivity.DailyActivitySettingsGateway
@@ -110,6 +113,8 @@ import me.meeshy.ui.component.sleep.LocalSleepSettings
 import me.meeshy.ui.component.sleep.LocalSleepStore
 import me.meeshy.ui.component.unwell.LocalUnwellSettings
 import me.meeshy.ui.component.unwell.LocalUnwellStore
+import me.meeshy.ui.component.callavailability.LocalCallAvailabilitySettings
+import me.meeshy.ui.component.callavailability.LocalCallAvailabilityStore
 import me.meeshy.ui.component.dailyactivity.LocalDailyActivitySettings
 import me.meeshy.ui.component.dailyactivity.LocalDailyActivityStore
 import me.meeshy.ui.component.dailyactivity.LocalDailyStepsReporting
@@ -240,6 +245,13 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var unwellSettings: UnwellSettingsGateway
 
+    /** « Dispo pour un appel » (#18743) : [LocalCallAvailabilityStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var callAvailabilityStore: CallAvailabilityStore
+
+    @Inject
+    lateinit var callAvailabilitySettings: CallAvailabilitySettingsGateway
+
     /** Les pas du jour des Sangs (#18750) : [LocalDailyActivityStore] le fournit à l'en-tête, aux fiches, au profil. */
     @Inject
     lateinit var dailyActivityStore: DailyActivityStore
@@ -257,6 +269,10 @@ class MainActivity : ComponentActivity() {
     /** Le toucher d'un `circle_signal` ouvre le direct en cache, sinon le profil (#18749). */
     @Inject
     lateinit var circleSignalTap: CircleSignalTapRoute
+
+    /** Le toucher de « Awa est dispo pour un appel » ouvre le direct en cache, sinon le profil (#18743). */
+    @Inject
+    lateinit var callAvailabilityTap: CallAvailabilityTapRoute
 
     /** Le toucher de « Tout va bien ? » répond « Je vais bien » (#18738). */
     @Inject
@@ -413,6 +429,8 @@ class MainActivity : ComponentActivity() {
                         LocalFallSettings provides fallSettings,
                         LocalUnwellStore provides unwellStore,
                         LocalUnwellSettings provides unwellSettings,
+                        LocalCallAvailabilityStore provides callAvailabilityStore,
+                        LocalCallAvailabilitySettings provides callAvailabilitySettings,
                         LocalDailyActivityStore provides dailyActivityStore,
                         LocalDailyActivitySettings provides dailyActivitySettings,
                         LocalStepCounterSource provides stepCounterSource,
@@ -478,6 +496,17 @@ class MainActivity : ComponentActivity() {
                 val notificationId = extras.tap.notificationId
                 lifecycleScope.launch {
                     val route = circleSignalTap.route(userId)
+                    pendingTapNotificationId = notificationId
+                    launchRoute = route
+                }
+            }
+            return null
+        }
+        callAvailabilityTap.userOf(extras.tap)?.let { userId ->
+            if (acts) {
+                val notificationId = extras.tap.notificationId
+                lifecycleScope.launch {
+                    val route = callAvailabilityTap.route(userId)
                     pendingTapNotificationId = notificationId
                     launchRoute = route
                 }

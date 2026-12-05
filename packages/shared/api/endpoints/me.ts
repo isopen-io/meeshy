@@ -18,6 +18,9 @@ export const accountDeletion = '/api/v1/me/account/deletion';
 /** PUT /api/v1/me/birth-date */
 export const birthDate = '/api/v1/me/birth-date';
 
+/** GET · PUT · DELETE /api/v1/me/call-availability */
+export const callAvailability = '/api/v1/me/call-availability';
+
 /** GET · POST /api/v1/me/categories */
 export const categories = '/api/v1/me/categories';
 
