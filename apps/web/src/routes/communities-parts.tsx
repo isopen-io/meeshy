@@ -9,6 +9,7 @@ import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/gro
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoNoted } from '@/components/info-hint';
 import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { IosSwitch } from '@/components/ios-switch';
 import type { CommunityConversation, CommunityDraft, CommunitySummary } from '@/lib/api/communities';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -56,7 +57,6 @@ const BRAND_BUTTON_STYLE = {
   color: 'var(--color-ios-on-brand)',
   outlineColor: BRAND,
 } as const;
-const SKELETON_TINT = 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)';
 const CARD_SCRIM = 'linear-gradient(to bottom, transparent 30%, var(--color-scrim-strong))';
 
 export const bannerBackground = (accent: string): string =>
@@ -212,7 +212,9 @@ export function CommunityGridSkeleton({ language, count = 4 }: { readonly langua
   return (
     <div data-community-skeleton aria-busy="true" aria-label={translate(language, 'community.list.loading')} className="grid grid-cols-2 gap-3.5">
       {Array.from({ length: count }, (_, index) => (
-        <span key={index} className="block rounded-hero" style={{ ...CARD_STYLE, height: COMMUNITY_CARD_HEIGHT }} />
+        <span key={index} className="block" style={{ height: COMMUNITY_CARD_HEIGHT }}>
+          <MeeshySkeleton shape={{ kind: 'card', aspect: 1, radius: 20 }} className="h-full" />
+        </span>
       ))}
     </div>
   );
@@ -444,8 +446,10 @@ export function CommunityRowsSkeleton({ rows = 2 }: { readonly rows?: number }) 
     <div aria-hidden="true" className="grid">
       {Array.from({ length: rows }, (_, index) => (
         <span key={index} className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
-          <span className="block size-10 rounded-full" style={{ backgroundColor: SKELETON_TINT }} />
-          <span className="block h-3 w-40 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="min-w-0 flex-1">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+          </span>
         </span>
       ))}
     </div>
@@ -455,9 +459,13 @@ export function CommunityRowsSkeleton({ rows = 2 }: { readonly rows?: number }) 
 export function CommunityDetailSkeleton({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div data-community-skeleton aria-busy="true" aria-label={translate(language, 'community.detail.loading')} className="grid gap-4">
-      <span className="block rounded-card" style={{ ...CARD_STYLE, height: COMMUNITY_BANNER_HEIGHT - 64 }} />
-      <span className="block h-5 w-48 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
-      <span className="block rounded-card" style={{ ...CARD_STYLE, height: 72 }} />
+      <span className="block" style={{ height: COMMUNITY_BANNER_HEIGHT - 64 }}>
+        <MeeshySkeleton shape={{ kind: 'card', aspect: 3, radius: 16 }} className="h-full" />
+      </span>
+      <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.5, height: 20 }} />
+      <span className="block" style={{ height: 72 }}>
+        <MeeshySkeleton shape={{ kind: 'card', aspect: 5, radius: 16 }} className="h-full" />
+      </span>
       <span className="block rounded-card" style={CARD_STYLE}>
         <CommunityRowsSkeleton />
       </span>

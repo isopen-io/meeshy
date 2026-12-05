@@ -3,6 +3,7 @@ import { useMemo, type ReactNode, type RefObject } from 'react';
 
 import { FeedPostCard } from '@/components/feed-post-card';
 import { Glyph } from '@/components/glyph';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { communityPostsInfiniteOptions, flattenCommunityPosts } from '@/lib/api/community-posts';
@@ -86,13 +87,7 @@ export default function CommunityPostsPanel({
       posts.isError || !online || posts.fetchStatus === 'paused' ? (
         <CommunityPostsFailure language={language} online={online} onRetry={() => void posts.refetch()} />
       ) : (
-        <span
-          aria-busy="true"
-          aria-label={translateMembership(language, 'community.posts.loading')}
-          data-community-posts-loading
-          className="block rounded-card"
-          style={{ ...SECTION_CARD_STYLE, height: 160 }}
-        />
+        <CommunityPostsLoading language={language} />
       )
     ) : models.length === 0 && !posts.hasNextPage ? (
       <CommunityPostsEmpty language={language}>{canPublish ? <CommunityPostsCreate language={language} communityId={communityId} /> : null}</CommunityPostsEmpty>
@@ -132,6 +127,14 @@ export default function CommunityPostsPanel({
       <LiveAnnouncement text={announcement} tone="neutral" marker="communityPosts" />
       {repostConfirm}
     </div>
+  );
+}
+
+export function CommunityPostsLoading({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <span aria-busy="true" aria-label={translateMembership(language, 'community.posts.loading')} data-community-posts-loading className="block" style={{ height: 160 }}>
+      <MeeshySkeleton shape={{ kind: 'card', aspect: 2, radius: 16 }} className="h-full" />
+    </span>
   );
 }
 

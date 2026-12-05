@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { RingedAvatar } from '@/components/peer-avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GroupedSection, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { ROW_MENU_GLYPHS } from '@/components/glyphs-row-menu';
 import type { CommunityMember, CommunityMemberRole, MemberGestures } from '@/lib/api/community-members';
 import { communityAccent } from '@/lib/communities/view';
@@ -32,7 +33,6 @@ const INK = SECTION_INK;
 const INK_2 = SECTION_INK_2;
 const ERROR_INK = 'var(--color-error)';
 const ROW_SEPARATOR = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
-const SKELETON_TINT = 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)';
 
 const SECTION_KEY = {
   admin: 'community.members.section.admin',
@@ -180,8 +180,10 @@ export function MembersSkeleton({ language }: { readonly language: InterfaceLang
     <div data-community-members-skeleton aria-busy="true" aria-label={translateMembership(language, 'community.members.loading')} className="grid">
       {Array.from({ length: 4 }, (_, index) => (
         <span key={index} className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
-          <span className="block size-10 rounded-full" style={{ backgroundColor: SKELETON_TINT }} />
-          <span className="block h-3 w-40 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="min-w-0 flex-1">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+          </span>
         </span>
       ))}
     </div>
