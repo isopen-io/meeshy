@@ -89,3 +89,46 @@ def test_the_voice_cache_refuses_a_looping_user_dir(root):
 
 def test_the_voice_cache_still_names_a_dir_it_is_about_to_create(root):
     assert voice_cache_user_dir(root, "user_new") == root / "user_new"
+
+
+def test_a_dangling_link_to_a_sibling_not_yet_created_is_refused(root):
+    link = root / "user_dangling_inside"
+    link.symlink_to(root / "user_not_yet_created")
+
+    assert resolves_as_direct_child(root, link) is False
+
+
+def test_the_voice_cache_refuses_a_dangling_user_dir(root):
+    (root / "user_dangling_inside").symlink_to(root / "user_not_yet_created")
+
+    with pytest.raises(VoiceCacheIdRejected) as rejected:
+        voice_cache_user_dir(root, "user_dangling_inside")
+
+    assert rejected.value.reason == "outside_cache"
+
+
+def test_a_root_that_does_not_exist_is_refused(tmp_path):
+    missing = tmp_path / "missing_cache"
+
+    assert resolves_as_direct_child(missing, missing / "user_new") is False
+
+
+def test_a_root_that_is_a_link_still_accepts_its_children(root, tmp_path):
+    linked_root = tmp_path / "linked_cache"
+    linked_root.symlink_to(root, target_is_directory=True)
+    (root / "user_existing").mkdir()
+
+    assert resolves_as_direct_child(linked_root, linked_root / "user_new") is True
+    assert resolves_as_direct_child(linked_root, linked_root / "user_existing") is True
+
+
+def test_a_parent_that_only_resolves_lexically_is_refused(root):
+    candidate = root / "user_ghost" / ".." / "user_new"
+
+    assert resolves_as_direct_child(root, candidate) is False
+
+
+def test_a_root_that_only_resolves_lexically_is_refused(root):
+    lexical_root = root / "ghost" / ".."
+
+    assert resolves_as_direct_child(lexical_root, root / "user_new") is False
