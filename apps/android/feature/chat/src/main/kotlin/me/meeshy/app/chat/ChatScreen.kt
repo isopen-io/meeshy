@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleEdge
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleHost
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleHostHaptic
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,13 +30,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import android.widget.Toast
 import me.meeshy.feature.chat.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,9 +86,7 @@ fun ChatScreen(
     LaunchedEffect(conversationEnded) { if (conversationEnded) leave() }
     ChatShellEffects(viewModel, remember(viewModel) { ChatLifecycleHooks() }, leave)
     ChatWindowCaptureShield(remember(state.messages) { ChatCaptureShield.shields(state.messages.map { it.exitOffer }) })
-    EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() })
     val endToEndSendRefusals by viewModel.endToEndSendRefusals.collectAsStateWithLifecycle()
-    EndToEndSendRefusalEffect(endToEndSendRefusals)
     val callEntry by viewModel.callEntry.collectAsStateWithLifecycle()
     val mayInviteFriends by viewModel.mayInviteFriends.collectAsStateWithLifecycle()
 
@@ -181,6 +182,14 @@ fun ChatScreen(
         unreadAtOpening = unreadAtOpening,
         peerWithoutDevice = peerWithoutDevice,
     )
+    val encryptionSwitched = stringResource(R.string.conversation_encryption_switched_enabled)
+    EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() }) {
+        host.chrome.announceUnderHeader(id = "e2ee-switched", message = encryptionSwitched)
+    }
+    val endToEndNotSent = stringResource(R.string.chat_e2ee_send_not_sent)
+    EndToEndSendRefusalEffect(endToEndSendRefusals) {
+        host.chrome.announceNearComposer(id = "e2ee-send-refused", message = endToEndNotSent, kind = MeeshyStatusCapsuleKind.Failure)
+    }
 
     val cardsViewModel: ChatContactCardsViewModel = hiltViewModel()
     val uploadProgress = hiltViewModel<ChatUploadProgressViewModel>().progress
@@ -238,10 +247,24 @@ fun ChatScreen(
                 ) {
                     ChatHeaderHost(host, remember(viewModel) { viewModel.controllers.find<ChatServerSearch>() })
                 }
+                MeeshyStatusCapsuleHost(
+                    item = host.chrome.headerNotice,
+                    onDismiss = { id -> if (host.chrome.headerNotice?.id == id) host.chrome.headerNotice = null },
+                    modifier = Modifier.padding(top = headerHeight),
+                    edge = MeeshyStatusCapsuleEdge.Top,
+                )
                 // L'acte du Rêve qui avance (#17367) : sous la bande de l'en-tête, jamais sur la saisie.
                 ChatActAdvancePill(
                     advance = actAdvance.takeUnless { chromeHidden },
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = headerHeight + MeeshySpacing.sm),
+                )
+                // Ce que le fil dit d'un geste fait près de la saisie se pose juste au-dessus du composeur.
+                MeeshyStatusCapsuleHost(
+                    item = host.chrome.composerNotice,
+                    onDismiss = { id -> if (host.chrome.composerNotice?.id == id) host.chrome.composerNotice = null },
+                    modifier = Modifier.padding(bottom = composerHeight),
+                    edge = MeeshyStatusCapsuleEdge.Bottom,
+                    haptic = MeeshyStatusCapsuleHostHaptic.None,
                 )
                 Box(
                     Modifier
@@ -313,27 +336,26 @@ internal class OnceAction(private val action: () -> Unit) : () -> Unit {
     }
 }
 
-/** #13794 — le passage au bout en bout fait sous les yeux du fil s'annonce, avec le libellé d'iOS (toast d'information). */
+/** #13794 — le passage au bout en bout fait sous les yeux du fil s'annonce, avec le libellé d'iOS, sous l'en-tête. */
 @Composable
-private fun EncryptionSwitchAnnouncementEffect(announcer: EncryptionSwitchAnnouncementController?) {
-    val context = LocalContext.current
-    val notice = stringResource(R.string.conversation_encryption_switched_enabled)
-    LaunchedEffect(announcer, notice) {
-        announcer?.announcements?.collect { Toast.makeText(context, notice, Toast.LENGTH_LONG).show() }
+private fun EncryptionSwitchAnnouncementEffect(announcer: EncryptionSwitchAnnouncementController?, onSwitched: () -> Unit) {
+    val announce by rememberUpdatedState(onSwitched)
+    LaunchedEffect(announcer) {
+        announcer?.announcements?.collect { announce() }
     }
 }
 
 /**
  * #18975 — un envoi chiffré qui n'a pas pu partir se dit, traduit, UNE fois : ni une recomposition ni l'écran recréé
- * (rotation, retour au fil) ne rejouent l'avis (audit de #19077, P10). Son texte est déjà revenu dans le composeur.
+ * (rotation, retour au fil) ne rejouent l'avis (audit de #19077, P10). Son texte est déjà revenu dans le composeur ;
+ * l'avis se pose juste au-dessus de lui ([onRefused]).
  */
 @Composable
-internal fun EndToEndSendRefusalEffect(refusals: Int) {
-    val context = LocalContext.current
-    val notice = stringResource(R.string.chat_e2ee_send_not_sent)
+internal fun EndToEndSendRefusalEffect(refusals: Int, onRefused: () -> Unit) {
+    val announce by rememberUpdatedState(onRefused)
     var announced by rememberSaveable { mutableIntStateOf(refusals) }
     LaunchedEffect(refusals) {
-        if (refusals > announced) Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
+        if (refusals > announced) announce()
         announced = refusals
     }
 }

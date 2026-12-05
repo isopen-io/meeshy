@@ -29,6 +29,7 @@ import {
 } from '../../services/auth/session-jwt';
 import { depreciee, dateDeRetrait } from '../../utils/deprecation';
 import { handleGetMe, meRouteSharedOptions } from '../me/get-me';
+import { loadOwnCity, ownCityJsonSchemaProperties } from '../me/own-city';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { verifyEmailResponseSchema } from '@meeshy/shared/types';
 import { getRequestContext } from '../../services/GeoIPService';
@@ -128,7 +129,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             data: {
               type: 'object',
               properties: {
-                user: userSchema,
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownCityJsonSchemaProperties } },
                 token: { type: 'string', description: 'New JWT token' },
                 sessionToken: { type: 'string', description: 'Same session token (rotated forward in TTL)' },
                 expiresIn: { type: 'number', description: 'JWT expiration in seconds' }
@@ -344,6 +345,9 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         }).catch(() => undefined);
       }
 
+      // #19389 — la ville du propriétaire se relit pendant que la session glisse.
+      const ownCityRead = loadOwnCity(context.prisma, user.id);
+
       // Sliding window: extend the trusted session another full cycle on every
       // successful refresh and bump lastActiveAt. As long as the user opens the
       // app at least once per session lifetime (365d for mobile), the session
@@ -373,7 +377,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const permissions = authService.getUserPermissions(user as any);
 
       sendSuccess(reply, {
-        user: formatUserResponse(user, permissions),
+        user: { ...formatUserResponse(user, permissions), ...(await ownCityRead) },
         token: newToken,
         sessionToken: sessionToken ?? undefined,
         expiresIn: 24 * 60 * 60

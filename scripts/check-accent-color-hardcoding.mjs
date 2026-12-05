@@ -467,7 +467,7 @@ const REFERENCE_LITERAL_COLOR_COUNT = 168;
 // `ConversationHeaderGlassSurface` (1) teinte le verre de l'en-tête par `accentHex`, en remplaçant les trois appels
 // qu'il rassemble. Même convention `accentHex` que l'entrée #6793. Valeur MESURÉE le 2026-12-05 sur un EXPORT de
 // l'arbre fusionné (`git archive HEAD`), dev nu mesurant 408.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 412;
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 410;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';

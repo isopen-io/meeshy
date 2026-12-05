@@ -329,3 +329,137 @@ final class StoryReaderFeatureDismissGuardTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Le chrome du lecteur : UNE loi (#21966)
+
+/// Directive porteur du 2026-12-05 (`docs/product/meeshy-reader-modele.md`
+/// § « Les deux gestes du lecteur de stories ») : chrome visible ⇔ ni session
+/// plein écran, ni pause d'appui long. Aucun geste ne révèle le chrome en plein
+/// écran — l'appui long y rendait le chrome, par une bascule inversée.
+@MainActor
+final class StoryReaderChromeLawTests: XCTestCase {
+
+    private func code(_ file: String) throws -> String {
+        AppSourceGuard.stripComments(try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()   // Stories
+                .deletingLastPathComponent()   // Features
+                .deletingLastPathComponent()   // MeeshyTests
+                .deletingLastPathComponent()   // ios
+                .appendingPathComponent("Meeshy/Features/Stories/Views/" + file),
+            encoding: .utf8
+        ))
+    }
+
+    /// La table entière : le chrome ne se voit que dans UNE des quatre cases.
+    func test_chrome_isVisible_onlyOutsideFullscreen_andOutsideAHoldPause() {
+        XCTAssertTrue(StoryReaderChromeLaw.isVisible(isFullscreenSession: false, isHoldPaused: false))
+        XCTAssertFalse(StoryReaderChromeLaw.isVisible(isFullscreenSession: false, isHoldPaused: true),
+                       "l'appui long fige ET masque le chrome")
+        XCTAssertFalse(StoryReaderChromeLaw.isVisible(isFullscreenSession: true, isHoldPaused: false),
+                       "le plein écran masque le chrome")
+        XCTAssertFalse(StoryReaderChromeLaw.isVisible(isFullscreenSession: true, isHoldPaused: true),
+                       "l'appui long en plein écran ne RÉVÈLE PAS le chrome — c'était le défaut")
+    }
+
+    /// Le témoin de rang : en plein écran, la pause d'appui long ne change RIEN
+    /// au chrome, dans aucun sens. L'ancienne bascule rendait `true` ici.
+    func test_inFullscreen_theHoldPause_neverChangesTheChrome() {
+        XCTAssertEqual(StoryReaderChromeLaw.isVisible(isFullscreenSession: true, isHoldPaused: true),
+                       StoryReaderChromeLaw.isVisible(isFullscreenSession: true, isHoldPaused: false))
+    }
+
+    /// L'overlay de gestes ne sait plus rien du chrome ni du plein écran : il
+    /// dit qu'un appui long a figé, une fois, dans la branche qui pose la pause.
+    func test_theGestureOverlay_neverWritesTheChrome_itReportsTheFreeze() throws {
+        let overlay = try code("StoryGestureOverlayView.swift")
+        XCTAssertFalse(overlay.contains("onChromeVisibilityChange"),
+                       "le callback de bascule du chrome ne doit pas revenir")
+        XCTAssertFalse(overlay.contains("isFullscreenStorySession"),
+                       "l'overlay n'a pas à connaître la session plein écran : il n'inverse plus rien")
+        XCTAssertFalse(overlay.contains("chromeVisible"))
+        XCTAssertEqual(overlay.components(separatedBy: "onLongPressFreeze()").count - 1, 1,
+                       "un seul site : la pause posée par l'appui long")
+        let normalized = overlay.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(normalized.contains("holdActive = true isLongPressPaused = true onLongPressFreeze()"),
+                      "le gel se dit là où l'appui long pose la pause — pas à la reprise")
+    }
+
+    /// Un seul site écrit `chromeVisible`, et il applique le verdict de la loi.
+    func test_theChrome_isWrittenAtOneSite_fromTheLaw() throws {
+        let files = ["StoryViewerView.swift", "StoryViewerView+Canvas.swift", "StoryViewerView+Canvas+Layers.swift",
+                     "StoryViewerView+Header.swift", "StoryViewerView+Sidebar.swift",
+                     "StoryViewerView+Content.swift", "StoryViewerView+Content+Gestures.swift",
+                     "StoryViewerView+CanvasComposerLayer.swift", "StoryViewerView+PlaybackHold.swift",
+                     "StoryGestureOverlayView.swift"]
+        let writes = try files
+            .map { try code($0).components(separatedBy: "chromeVisible = ").count - 1 }
+            .reduce(0, +)
+        XCTAssertEqual(writes, 1, "`chromeVisible` ne s'écrit que dans `StoryPauseAndChromeEffects`")
+
+        let hold = try code("StoryViewerView+PlaybackHold.swift")
+        let start = try XCTUnwrap(hold.range(of: "struct StoryPauseAndChromeEffects: ViewModifier {"))
+        let end = try XCTUnwrap(hold.range(of: "extension View {", range: start.upperBound..<hold.endIndex))
+        let effects = String(hold[start.upperBound..<end.lowerBound])
+        XCTAssertTrue(effects.contains(
+            "StoryReaderChromeLaw.isVisible(isFullscreenSession: isFullscreenSession, isHoldPaused: isHoldPaused)"))
+        XCTAssertTrue(effects.contains(".adaptiveOnChange(of: chromeLawVisible) { _, visible in"),
+                      "le chrome suit chaque changement du verdict de la loi")
+        XCTAssertTrue(effects.contains("chromeVisible = visible"))
+        XCTAssertTrue(effects.contains("if !paused, isHoldPaused { isHoldPaused = false }"),
+                      "toute reprise (appui long, toucher de bord, double tap, changement de story) lève la pause d'appui long")
+
+        let viewer = try code("StoryViewerView.swift")
+        XCTAssertTrue(viewer.contains(".modifier(StoryPauseAndChromeEffects(explicitPause: isLongPressPaused, isFullscreenSession: isFullscreenStorySession, isHoldPaused: $isHoldPaused, chromeVisible: $chromeVisible))"))
+        XCTAssertTrue(viewer.contains("onLongPressFreeze: { noteLongPressFreeze() }"))
+        let gestures = try code("StoryViewerView+Content+Gestures.swift")
+        let freeze = try XCTUnwrap(gestures.range(of: "func noteLongPressFreeze() {"))
+        XCTAssertTrue(gestures[freeze.upperBound...].prefix(80).contains("isHoldPaused = true"),
+                      "le gel de l'appui long marque la pause d'appui long")
+    }
+
+    /// Ni le plein écran par le geste, ni celui du menu ne posent le chrome :
+    /// ils n'écrivent que la session, et la loi en dérive le reste.
+    func test_enteringFullscreen_writesOnlyTheSession() throws {
+        let gestures = try code("StoryViewerView+Content+Gestures.swift")
+        XCTAssertTrue(gestures.contains("func setFullscreenSession(_ enabled: Bool) {"))
+        XCTAssertFalse(gestures.contains("chromeVisible"))
+        XCTAssertFalse(try code("StoryViewerView+Header.swift").contains("chromeVisible"))
+    }
+
+    /// En plein écran le menu « … » est masqué avec le chrome, et le glisser
+    /// vers le bas n'existe ni pour VoiceOver ni pour Switch Control : le canvas
+    /// offre « Quitter le plein écran » en action d'accessibilité, pendant la
+    /// session seulement, à côté de « Story suivante / précédente ».
+    func test_theCanvas_offersAnAccessibilityExit_onlyDuringTheFullscreenSession() throws {
+        let hold = try code("StoryViewerView+PlaybackHold.swift")
+        let start = try XCTUnwrap(hold.range(of: "struct StoryFullscreenExitAction: ViewModifier {"))
+        let end = try XCTUnwrap(hold.range(of: "extension View {", range: start.upperBound..<hold.endIndex))
+        let action = String(hold[start.upperBound..<end.lowerBound])
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(action.contains("content.accessibilityActions { if isFullscreenSession { Button(String(localized: \"story.viewer.fullscreen.exit\""),
+                      "l'action n'existe que pendant la session, sous le libellé du menu")
+        XCTAssertTrue(action.contains("{ exit() }"))
+
+        let canvas = try code("StoryViewerView+Canvas.swift")
+        let previous = try XCTUnwrap(canvas.range(of: "\"story.viewer.a11y.previous\""))
+        let mounted = String(canvas[previous.upperBound...].prefix(1200))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(mounted.contains(
+            ".modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) { HapticFeedback.light() isFullscreenStorySession = false })"),
+            "montée sur l'élément du canvas, juste après les actions de navigation, et elle quitte la session")
+        XCTAssertEqual(canvas.components(separatedBy: "StoryFullscreenExitAction(").count - 1, 1)
+    }
+
+    /// Le double tap reste une pause qui ne touche pas au chrome : il bascule
+    /// la pause sans marquer une pause d'appui long.
+    func test_theDoubleTap_pausesWithoutTouchingTheChrome() throws {
+        let canvas = try code("StoryViewerView+Canvas.swift")
+        let start = try XCTUnwrap(canvas.range(of: "onTogglePause: {"))
+        let end = try XCTUnwrap(canvas.range(of: "hasActiveFeature:", range: start.upperBound..<canvas.endIndex))
+        let block = String(canvas[start.upperBound..<end.lowerBound])
+        XCTAssertTrue(block.contains("isLongPressPaused.toggle()"))
+        XCTAssertFalse(block.contains("isHoldPaused"))
+        XCTAssertFalse(block.contains("onLongPressFreeze"))
+    }
+}

@@ -120,6 +120,7 @@ import {
 import { emitMentionCreated } from '../emitMentionCreated';
 import { TrackingLinkService } from '../../services/TrackingLinkService';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { giveBackMessageSendBudgetOnReplay, spendMessageSendBudget } from '../utils/message-send-budget.js';
 import type { ZmqAgentClient } from '../../services/zmq-agent/ZmqAgentClient.js';
 import { AttachmentService } from '../../services/attachments/AttachmentService';
 import { MessageReadStatusService } from '../../services/MessageReadStatusService.js';
@@ -277,22 +278,15 @@ export class MessageHandler {
       const { participantId, userId, isAnonymous } = userContext;
       handlerLogger.debug('message:send received', { conversationId: validated.conversationId, userId: userId ?? participantId, isAnonymous });
 
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-      if (!rateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-        const refusal = messageRateLimitRefusal({ scope: 'account', resetInMs: info.resetIn });
-        if (callback) callback(refusal.ack);
-        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
-        return;
-      }
-
-      // Per-conversation burst guard: prevents flooding a single conversation
-      // even within the global 20 msg/min budget.
-      const convRateLimitKey = `${userId || participantId}:${validated.conversationId}`;
-      const convRateLimitAllowed = await this.rateLimiter.checkLimit(convRateLimitKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-      if (!convRateLimitAllowed) {
-        const convInfo = this.rateLimiter.getRateLimitInfo(convRateLimitKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-        const refusal = messageRateLimitRefusal({ scope: 'conversation', resetInMs: convInfo.resetIn });
+      // Les deux budgets d'envoi, dépensés par leur unité unique — qui les REND
+      // si la réponse est celle d'un rejeu (`message-send-budget.ts`, #21945).
+      const sendBudget = await spendMessageSendBudget({
+        limiter: this.rateLimiter,
+        actorKey: userId || participantId,
+        conversationId: validated.conversationId,
+      });
+      if (sendBudget.refusal) {
+        const refusal = messageRateLimitRefusal(sendBudget.refusal);
         if (callback) callback(refusal.ack);
         socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
@@ -417,6 +411,9 @@ export class MessageHandler {
       // ligne relue nomme un AUTRE message sur un hit de dédup (#17058).
       this._sendResponse(callback, response, socket, validated.clientMessageId);
 
+      // Le rejeu rend son jeton : la ligne existait déjà (#21945).
+      await giveBackMessageSendBudgetOnReplay(sendBudget, response);
+
       // Broadcaster le message si succès — SAUF sur un dedup idempotent
       // (même clientMessageId renvoyé). Le message existe déjà et a déjà été
       // broadcasté au premier envoi ; re-broadcaster `message:new` duplique la
@@ -480,21 +477,15 @@ export class MessageHandler {
 
       const { participantId, userId, isAnonymous } = userContext;
 
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-      if (!rateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-        const refusal = messageRateLimitRefusal({ scope: 'account', resetInMs: info.resetIn });
-        if (callback) callback(refusal.ack);
-        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
-        return;
-      }
-
-      // Per-conversation burst guard (mirrors handleMessageSend logic)
-      const convRateLimitKeyWA = `${userId || participantId}:${validated.conversationId}`;
-      const convRateLimitAllowedWA = await this.rateLimiter.checkLimit(convRateLimitKeyWA, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-      if (!convRateLimitAllowedWA) {
-        const convInfoWA = this.rateLimiter.getRateLimitInfo(convRateLimitKeyWA, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-        const refusal = messageRateLimitRefusal({ scope: 'conversation', resetInMs: convInfoWA.resetIn });
+      // Les deux budgets, par la MÊME unité que `handleMessageSend` (#21945) :
+      // les deux transports en portaient la paire de gardes COPIÉE.
+      const sendBudget = await spendMessageSendBudget({
+        limiter: this.rateLimiter,
+        actorKey: userId || participantId,
+        conversationId: validated.conversationId,
+      });
+      if (sendBudget.refusal) {
+        const refusal = messageRateLimitRefusal(sendBudget.refusal);
         if (callback) callback(refusal.ack);
         socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
@@ -625,6 +616,9 @@ export class MessageHandler {
       // callback and leave iOS / web waiting indefinitely → spurious
       // retry. Mirror the order used by `handleMessageSend` above.
       this._sendResponse(callback, response, socket, validated.clientMessageId);
+
+      // Idem transport texte : un rejeu rend son jeton (#21945).
+      await giveBackMessageSendBudgetOnReplay(sendBudget, response);
 
       if (response.success && response.data && !(response.data as { isDuplicate?: boolean }).isDuplicate) {
         const message = response.data as unknown as import('@meeshy/shared/types/index').Message;

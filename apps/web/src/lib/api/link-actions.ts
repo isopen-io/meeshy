@@ -176,6 +176,7 @@ export async function performCreateShareLink({
     expiresAt: shareLink.expiresAt,
     createdAt: now.toISOString(),
     conversationTitle,
+    conversationId: result.data.conversationId,
     inactiveReason: shareLink.isActive ? null : 'REVOKED',
     description: shareLink.description,
     policy: {

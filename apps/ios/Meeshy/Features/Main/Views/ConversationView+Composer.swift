@@ -34,7 +34,7 @@ extension ConversationView {
             foldMemoryKey: viewModel.conversationId
         )
         .modifier(ConversationComposerPickers(
-            composerState: $composerState, accentColor: accentColor,
+            composerState: $composerState, accentColor: accentColor, peer: liveConversation, filePicker: router.pendingFilePicker,
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
             onLocation: { handleLocationSelection($0) }, onContact: { handleContactSelection($0) },
             onPhotos: { handlePhotoSelection($0) },

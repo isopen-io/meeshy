@@ -1,5 +1,9 @@
 package me.meeshy.ui.component.message
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +36,8 @@ import me.meeshy.sdk.model.MentionCandidate
 import me.meeshy.ui.R
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -42,8 +48,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * mention — the universal composer's `topSlot` (comments, mood replies), the chat. It shows
  * what the [MentionAutocompleteState] serves, in its order (local contacts first, then the server's),
  * and a tap hands the person to [onSelect], which inserts the handle. Neutral input-assistance
- * chrome, like the keyboard's suggestion bar; rows are capped in height and scroll. Nothing is drawn
- * while no mention is in progress or nobody matches.
+ * chrome, like the keyboard's suggestion bar; rows are capped in height and scroll. The list unfolds
+ * from the composer when a mention starts matching and folds back into it when nobody matches.
  */
 @Composable
 public fun MeeshyMentionSuggestions(
@@ -55,50 +61,57 @@ public fun MeeshyMentionSuggestions(
     avatarSize: Dp = 32.dp,
     rowPadding: PaddingValues = PaddingValues(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
 ) {
-    if (!mention.isActive || mention.suggestions.isEmpty()) return
     val title = stringResource(R.string.mention_suggestions_title)
     val action = stringResource(R.string.mention_suggestion_action)
-    Surface(
-        color = MeeshyTheme.tokens.backgroundSecondary,
-        shape = shape,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { paneTitle = title },
-    ) {
-        LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
-            items(mention.suggestions, key = { it.id }) { candidate ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .clickable(onClickLabel = action, role = Role.Button) { onSelect(candidate) }
-                        .padding(rowPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-                ) {
-                    MeeshyAvatar(
-                        name = candidate.displayName,
-                        size = avatarSize,
-                        containerColor = accentColor,
-                        imageUrl = candidate.avatarURL,
-                        presence = rememberPresence(candidate.id),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = candidate.displayName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MeeshyTheme.tokens.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+    MeeshyAnimatedVisibility(
+        value = mention.suggestions.takeIf { mention.isActive && it.isNotEmpty() },
+        modifier = modifier,
+        enter = expandVertically(MeeshyMotion.springDefault(), expandFrom = Alignment.Bottom) + fadeIn(MeeshyMotion.springFast()),
+        exit = shrinkVertically(MeeshyMotion.springFast(), shrinkTowards = Alignment.Bottom) + fadeOut(MeeshyMotion.springFast()),
+        label = "mentionSuggestions",
+    ) { suggestions ->
+        Surface(
+            color = MeeshyTheme.tokens.backgroundSecondary,
+            shape = shape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { paneTitle = title },
+        ) {
+            LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                items(suggestions, key = { it.id }) { candidate ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .clickable(onClickLabel = action, role = Role.Button) { onSelect(candidate) }
+                            .padding(rowPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                    ) {
+                        MeeshyAvatar(
+                            name = candidate.displayName,
+                            size = avatarSize,
+                            containerColor = accentColor,
+                            imageUrl = candidate.avatarURL,
+                            presence = rememberPresence(candidate.id),
                         )
-                        Text(
-                            text = "@${candidate.username}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MeeshyTheme.tokens.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = candidate.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MeeshyTheme.tokens.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "@${candidate.username}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MeeshyTheme.tokens.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

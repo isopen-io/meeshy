@@ -125,8 +125,8 @@
       "firstScreen": 135
     },
     "communities": {
-      "total": 21,
-      "firstScreen": 21
+      "total": 33,
+      "firstScreen": 33
     },
     "communities-new": {
       "total": 15,
@@ -173,8 +173,8 @@
       "firstScreen": 45
     },
     "links-affiliate": {
-      "total": 37,
-      "firstScreen": 37
+      "total": 41,
+      "firstScreen": 41
     },
     "links-affiliate-new": {
       "total": 27,
@@ -410,6 +410,18 @@
     "u-username": "route paramétrée sans identifiant de fixture désigné"
   },
   "releves": {
+    "communities": {
+      "de": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "a": {
+        "total": 33,
+        "firstScreen": 33
+      },
+      "motif": "Chaque carte dit la description de sa communauté sous son nom, comme VibrantCommunityCard de CommunityListScreen.swift:295-300 : c'est du contenu qui la fait reconnaître, coupé à sa dernière proposition (communityCardBlurb) et borné à deux lignes",
+      "issue": 21932
+    },
     "calls": {
       "de": {
         "total": 47,
@@ -448,14 +460,14 @@
     },
     "links-affiliate": {
       "de": {
-        "total": 35,
-        "firstScreen": 35
-      },
-      "a": {
         "total": 37,
         "firstScreen": 37
       },
-      "motif": "« Inviter quelqu’un » envoie l’invitation par e-mail depuis le parrainage, comme le bouton d’AffiliateView sur iOS",
+      "a": {
+        "total": 41,
+        "firstScreen": 41
+      },
+      "motif": "Les filleuls et les liens se rangent sous leur titre compté, « Mes filleuls 2 » puis « Mes liens 2 », comme les MeeshySectionHeader d’AffiliateView sur iOS ; « Inviter quelqu’un » envoie l’invitation par e-mail depuis le parrainage",
       "issue": 21955
     },
     "links-affiliate-new": {

@@ -14,6 +14,8 @@ import { BOUNDED_JOURNAL_CLASS } from './call-journal-fold';
 import { appQueryClient } from '@/lib/api/query-client';
 import { callTranscriptQueryKey } from '@/lib/calls/call-transcript';
 
+import { CallDetailTranscriptSection } from '@/routes/call-detail-parts';
+
 import { CallTranscriptLines, CallTranscriptPanel } from './call-transcript-panel';
 
 /**
@@ -255,20 +257,34 @@ describe('#19687 — sous la carte du fil, le journal ENTIER tient dans une zone
 });
 
 describe('la fiche ne montre pas de transcription vide (#21935)', () => {
-  const quiet = { id: 't-call-q', title: 'Transcription de l’appel' };
+  const section = (html: string) =>
+    renderToStaticMarkup(
+      <CallDetailTranscriptSection id="t-call-q" title="Transcription de l’appel">
+        <div dangerouslySetInnerHTML={{ __html: html }} />
+      </CallDetailTranscriptSection>,
+    );
 
-  test('en chargement, rien : ni titre, ni « Chargement… »', async () => {
-    await loadCallControlsCatalog('fr');
-    expect(renderToStaticMarkup(<CallTranscriptPanel callId="call-q-pending" language="fr" quiet={quiet} />)).toBe('');
+  test('la section est cachée tant qu’elle ne tient ni phrase, ni note, ni erreur', () => {
+    expect(section('')).toContain('class="call-transcript-section"');
+    const sheet = readFileSync(new URL('../styles/call-dial.css', import.meta.url), 'utf8');
+    expect(sheet).toMatch(/\.call-transcript-section \{\s*display: none;/);
+    expect(sheet).toContain(".call-transcript-section:has([data-call-transcript='error'], [data-call-transcript-line], [data-call-transcript-note]) {\n  display: grid;");
   });
 
-  test('sans phrase ni note, rien non plus', async () => {
-    await loadCallControlsCatalog('fr');
-    appQueryClient.setQueryData(callTranscriptQueryKey('call-q-empty'), null);
-    expect(renderToStaticMarkup(<CallTranscriptPanel callId="call-q-empty" language="fr" quiet={quiet} />)).toBe('');
+  test('le titre de section est posé par la fiche, aligné sur les autres titres', () => {
+    expect(section('')).toMatch(/<section aria-labelledby="t-call-q"[^>]*><h3 id="t-call-q" class="px-4 pt-3 text-caption font-semibold"[^>]*>Transcription de l’appel<\/h3>/);
   });
 
-  test('avec du contenu, le titre de section est rendu par le panneau, aligné sur les autres titres', async () => {
+  test('un moteur sans :has() montre la section plutôt que de cacher une transcription pleine', () => {
+    const sheet = readFileSync(new URL('../styles/call-dial.css', import.meta.url), 'utf8');
+    expect(sheet).toMatch(/@supports not selector\(:has\(\*\)\) \{\s*\.call-transcript-section \{\s*display: grid;/);
+  });
+
+  test('les phrases s’alignent sur le titre de la section, pas sur le bord de la carte', () => {
+    expect(section('')).toMatch(/<\/h3><div class="px-4"><div><\/div><\/div><\/section>/);
+  });
+
+  test('les marqueurs qui la révèlent sont ceux que le panneau rend', async () => {
     await loadCallControlsCatalog('fr');
     appQueryClient.setQueryData(callTranscriptQueryKey('call-q-full'), {
       callId: 'call-q-full',
@@ -276,7 +292,7 @@ describe('la fiche ne montre pas de transcription vide (#21935)', () => {
       segments: [{ id: 's1', speakerId: 'u-awa', speakerDisplayName: 'Awa', capturedAtMs: 4000, text: 'Bonjour', language: 'fr', translations: [] }],
       captures: [],
     });
-    const html = renderToStaticMarkup(<CallTranscriptPanel callId="call-q-full" language="fr" quiet={quiet} />);
-    expect(html).toMatch(/<section aria-labelledby="t-call-q"[^>]*><h3 id="t-call-q" class="px-4 pt-3 text-caption font-semibold"[^>]*>Transcription de l’appel<\/h3>/);
+    expect(renderToStaticMarkup(<CallTranscriptPanel callId="call-q-full" language="fr" />)).toContain('data-call-transcript-line=');
+    expect(renderToStaticMarkup(<CallTranscriptPanel callId="call-q-pending" language="fr" />)).toContain('data-call-transcript="loading"');
   });
 });

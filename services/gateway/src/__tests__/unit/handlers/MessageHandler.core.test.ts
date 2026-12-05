@@ -21,11 +21,11 @@ const mockCheckLimit: any = jest.fn(async () => true);
 const mockGetRateLimitInfo: any = jest.fn(() => ({ resetIn: 5000 }));
 
 jest.mock('../../../utils/socket-rate-limiter.js', () => ({
+  ...(jest.requireActual('../../../utils/socket-rate-limiter.js') as Record<string, unknown>), // sinon tout budget NEUF reste `undefined` (#21945)
   getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
+    checkLimit: (...a: any[]) => mockCheckLimit(...a), getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
+    spend: async (...a: any[]) => { const i = mockGetRateLimitInfo(...a) ?? {}; return { allowed: Boolean(await mockCheckLimit(...a)), window: i.resetTime ?? 1, resetInMs: i.resetIn ?? 0 }; }, giveBack: async () => undefined,
   }),
-  SOCKET_RATE_LIMITS: { MESSAGE_SEND: 'message:send' },
 }));
 
 const mockValidateSocketEvent: any = jest.fn(() => ({ success: true, data: {} }));

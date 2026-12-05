@@ -157,10 +157,10 @@ extension UniversalComposerBar {
                 .transition(.opacity)
             }
 
-            // Composer row — either the recording bar (full-width pill, iMessage-style)
+            // Composer row — either the recording plate (#21961)
             // or the regular layout: [ (+) attach ]  [ text field ]  [ mic / send ]
             if effectiveIsRecording {
-                recordingBar
+                recordingPlate
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.smPlus)
                     .transition(

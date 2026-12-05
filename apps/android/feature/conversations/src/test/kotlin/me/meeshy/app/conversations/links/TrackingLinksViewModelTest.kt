@@ -101,7 +101,7 @@ class TrackingLinksViewModelTest {
         advanceUntilIdle()
 
         val sheet = vm.state.value.createSheet
-        assertThat(sheet?.error).isNotNull()
+        assertThat(sheet?.failed).isTrue()
         assertThat(sheet?.isCreating).isFalse()
     }
 
