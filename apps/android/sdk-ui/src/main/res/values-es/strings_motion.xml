@@ -19,7 +19,9 @@
     <string name="motion_global_source">Lo lee el teléfono. Nunca dónde estás.</string>
     <string name="motion_global_who">Solo a las personas de tu Sangre a las que lo abras, una a una.</string>
     <string name="motion_global_withdraw">Desactívalo aquí: se deja de compartir al instante, para todos.</string>
-    <string name="motion_global_unavailable">Este teléfono aún no puede leer tu modo de desplazamiento: no comparte nada.</string>
+    <string name="motion_global_unavailable">Sin los servicios de Google Play, este teléfono no lee tu desplazamiento: no se comparte nada.</string>
+    <string name="motion_global_permission">Permite que Meeshy lea tu actividad física: sin ello, no se comparte nada.</string>
+    <string name="motion_global_permission_action">Permitir</string>
     <string name="motion_call_warning_title">Puede que %1$s esté al volante</string>
     <string name="motion_call_warning_body">Su teléfono indica un trayecto en coche, sin saber quién va al volante.</string>
     <string name="motion_call_anyway">Llamar de todos modos</string>

@@ -79,6 +79,8 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     case healthUnwell = "health.unwell"
     case healthActivity = "health.activity"
     case presenceCallAvailability = "presence.callAvailability"
+    case safetySos = "safety.sos"
+    case safetySosEscalation = "safety.sos.escalation"
     case acquaintanceAuto = "acquaintance.auto"
 
     /// `isRelationFeature` : une feature qu'un serveur plus récent ajoute n'est
@@ -97,11 +99,11 @@ public enum RelationFeature: String, CaseIterable, Sendable {
              .presenceCallAvailability: return .friend
         case .presenceDetailed, .gameSparksGlory, .notifyNewContent, .relayCommentersOnMyPosts,
              .audienceClose, .listeningCategory, .talkie, .together, .deviceBattery,
-             .deviceUnreachable, .deviceSleep: return .close
+             .deviceUnreachable, .deviceSleep, .safetySosEscalation: return .close
         case .relayMyCommentsElsewhere, .audienceBlood, .listeningTitle,
              .locationLive, .locationHistory, .locationProximity, .deviceBatteryPull,
              .safetyInactivity, .deviceCall, .healthFall, .deviceMotion, .healthUnwell,
-             .healthActivity: return .blood
+             .healthActivity, .safetySos: return .blood
         case .dmDirect, .dmReadReceipts, .dmTyping, .presenceDnd, .audienceAcquaintances: return .acquaintance
         case .acquaintanceAuto, .dmRequest, .callRing: return .public
         case .viewsIdentity: return .community

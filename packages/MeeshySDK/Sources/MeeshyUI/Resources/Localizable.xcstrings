@@ -2325,6 +2325,54 @@
         }
       }
     },
+    "media.audio.position": {
+      "comment": "Nom accessible de la forme d'onde d'un lecteur audio : sa valeur dit la position (« 0:05 sur 0:09 »).",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موضع التشغيل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabeposition"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback position"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posición de reproducción"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position de lecture"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posizione di riproduzione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posição de reprodução"
+          }
+        }
+      }
+    },
     "media.code.copy.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -26243,19 +26291,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-transcribe"
+            "value": "Retranscribe"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volver a transcribir"
+            "value": "Retranscribir"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "new",
-            "value": "Re-transcrire"
+            "value": "Retranscrire"
           }
         },
         "it": {
@@ -26267,7 +26315,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcrever de novo"
+            "value": "Retranscrever"
           }
         }
       }

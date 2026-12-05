@@ -120,7 +120,7 @@ internal fun MediaViewerContent(
         }
     }
 
-    val page = pages[pagerState.currentPage.coerceIn(0, pages.lastIndex)]
+    val page = pages[pagerState.settledPage.coerceIn(0, pages.lastIndex)]
     val exits = ImageViewerExits.offered(
         isExportable = page.kind == GalleryPageKind.IMAGE && page.url != null,
         canSave = onImageSaved != null && GalleryImageSaver.isSupported,
@@ -142,11 +142,12 @@ internal fun MediaViewerContent(
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = !zoomed,
+            flingBehavior = rememberPagerSwipeCommitFling(pagerState),
             key = { pages[it].id },
             modifier = Modifier.fillMaxSize(),
         ) { index ->
             val item = pages[index]
-            val active = index == pagerState.currentPage
+            val active = index == pagerState.settledPage
             when (item.kind) {
                 GalleryPageKind.IMAGE -> ZoomableImagePage(
                     url = item.url.orEmpty(),
@@ -201,7 +202,7 @@ internal fun MediaViewerContent(
                 )
                 MediaFilmstrip(
                     pages = pages,
-                    current = pagerState.currentPage,
+                    current = pagerState.settledPage,
                     accent = accent,
                     onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
                 )

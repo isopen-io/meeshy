@@ -262,7 +262,6 @@
     <string name="stories_composer_filter_fade">Desvanecer</string>
     <string name="stories_composer_filter_vivid">Vívido</string>
     <string name="stories_composer_filter_warm">Cálido</string>
-    <string name="stories_composer_media_pending">Sin conexión</string>
     <string name="stories_composer_outline">Contorno de texto</string>
     <string name="stories_composer_remove_media">Quitar</string>
     <string name="stories_composer_size">Tamaño de texto</string>

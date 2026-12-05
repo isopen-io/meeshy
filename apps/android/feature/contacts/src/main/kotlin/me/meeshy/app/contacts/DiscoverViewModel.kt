@@ -24,9 +24,14 @@ import me.meeshy.sdk.friend.FriendRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.friend.SuggestionsRepository
 import me.meeshy.sdk.friend.UserRelationshipResolver
+import me.meeshy.sdk.game.ReferralLinkProviding
 import me.meeshy.sdk.model.friend.ConnectAction
 import me.meeshy.sdk.model.friend.DiscoverSearch
 import me.meeshy.sdk.model.friend.DiscoverSearchAction
+import me.meeshy.sdk.model.friend.EmailAddressVerdict
+import me.meeshy.sdk.model.friend.EmailInvitationRefusal
+import me.meeshy.sdk.model.friend.InviteAddressRules
+import me.meeshy.sdk.model.friend.PhoneNumberVerdict
 import me.meeshy.sdk.model.friend.FriendSuggestion
 import me.meeshy.sdk.model.friend.FriendSuggestionReason
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
@@ -60,7 +65,21 @@ data class DiscoverUiState(
     val isSendingInvite: Boolean = false,
     val isRefreshing: Boolean = false,
     val phoneText: String = "",
+    /** L'adresse du compte courant quand elle est connue : on ne s'invite pas soi-même. */
+    val ownEmail: String? = null,
+    /** Le lien de parrainage du compte, s'il en a un ; `null` : le SMS porte le lien de téléchargement. */
+    val smsInviteLink: String? = null,
 ) {
+    val emailVerdict: EmailAddressVerdict
+        get() = InviteAddressRules.email(emailText, ownEmail)
+
+    /** Envoyer n'est permis que pour une adresse valide, et une seule fois à la fois. */
+    val canSendEmail: Boolean
+        get() = emailVerdict == EmailAddressVerdict.VALID && !isSendingInvite
+
+    val canSendSms: Boolean
+        get() = InviteAddressRules.phone(phoneText) == PhoneNumberVerdict.VALID
+
     /** True when the trimmed query is long enough that a network search is in play. */
     val isSearchActive: Boolean
         get() = DiscoverSearch.action(query) is DiscoverSearchAction.Search
@@ -97,9 +116,10 @@ class DiscoverViewModel @Inject constructor(
     private val friendshipCache: FriendshipCache,
     private val blockCache: BlockCache,
     private val controller: ConnectionActionController,
-    sessionRepository: SessionRepository,
+    private val sessionRepository: SessionRepository,
     private val toasts: FeedbackToastCenter,
     private val strings: DiscoverStrings,
+    private val referralLinks: ReferralLinkProviding,
 ) : ViewModel() {
 
     // Block state now resolves live off the shared `BlockCache` (hydrated by the
@@ -115,6 +135,7 @@ class DiscoverViewModel @Inject constructor(
 
     private var searchJob: Job? = null
     private var suggestionsJob: Job? = null
+    private var smsLinkJob: Job? = null
 
     init {
         observeFriendshipCache()
@@ -269,15 +290,21 @@ class DiscoverViewModel @Inject constructor(
 
     /** Port of iOS `DiscoverViewModel.sendEmailInvitation` — invite by email. */
     fun onEmailTextChanged(text: String) {
-        _state.update { it.copy(emailText = text) }
+        _state.update { it.copy(emailText = text, ownEmail = sessionRepository.currentUser.value?.email) }
     }
 
+    /**
+     * N'envoie qu'une adresse VALIDE (rognée, bien formée, pas celle du compte) et jamais deux fois à la fois. Un
+     * refus dit SA cause ([EmailInvitationRefusal]) et laisse l'adresse dans le champ pour la corriger.
+     */
     fun sendEmailInvitation() {
-        val email = _state.value.emailText.trim()
-        if (email.isEmpty() || _state.value.isSendingInvite) return
+        _state.update { it.copy(ownEmail = sessionRepository.currentUser.value?.email) }
+        val current = _state.value
+        if (!current.canSendEmail) return
+        val email = current.emailText.trim()
         _state.update { it.copy(isSendingInvite = true) }
         viewModelScope.launch {
-            when (friendRepository.sendEmailInvitation(email)) {
+            when (val result = friendRepository.sendEmailInvitation(email)) {
                 is NetworkResult.Success -> {
                     _state.update { it.copy(isSendingInvite = false, emailText = "") }
                     toasts.show(strings.inviteSent(email), FeedbackToastKind.SUCCESS)
@@ -285,7 +312,8 @@ class DiscoverViewModel @Inject constructor(
                 }
                 is NetworkResult.Failure -> {
                     _state.update { it.copy(isSendingInvite = false) }
-                    toasts.show(strings.inviteFailed(), FeedbackToastKind.ERROR)
+                    val refusal = EmailInvitationRefusal.of(result.error.httpStatus, result.error.code)
+                    toasts.show(strings.inviteRefused(refusal), FeedbackToastKind.ERROR)
                     _effects.emit(DiscoverEffect.Failure)
                 }
             }
@@ -300,6 +328,25 @@ class DiscoverViewModel @Inject constructor(
      */
     fun onPhoneTextChanged(text: String) {
         _state.update { it.copy(phoneText = text) }
+        loadSmsInviteLink()
+    }
+
+    /**
+     * Le lien de parrainage d'un jeton qui EXISTE déjà (cache d'abord) : lu une fois, au premier caractère tapé ;
+     * rien n'est jamais créé ici. Une panne laisse `null` : le SMS porte alors le lien de téléchargement.
+     */
+    private fun loadSmsInviteLink() {
+        if (_state.value.smsInviteLink != null || smsLinkJob != null) return
+        smsLinkJob = viewModelScope.launch {
+            val link = try {
+                referralLinks.existingLink()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            _state.update { it.copy(smsInviteLink = link?.takeIf { value -> value.isNotBlank() }) }
+        }
     }
 
     private fun observeFriendshipCache() {

@@ -2942,3 +2942,39 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : 24 suites CacheStore, relais, Redis, séparation du cache et gestionnaire Socket.IO, 649/649 ; `tsc`
   passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration : pas d'audit adversarial.
 - Prochain lot : #21670 (limiteurs pris en mémoire), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 05 h 13 UTC : au retour de Redis, les verrous pris en mémoire repassent dans Redis (#21670)
+
+- Reprise : aucune PR de la routine ouverte (#21684 fusionnée). #19682, #18351 et #19385 (via #19419) attendent
+  toujours une décision du porteur : lot pris, #21670, qu'aucune branche n'écrivait.
+- Lot : à l'événement `ready` d'ioredis, `CacheStore` recopie dans Redis chaque clé de sa mémoire (prise par `setnx`
+  ou `set` pendant la coupure) avec son échéance RESTANTE, en `SET … PX … NX`. Une clé qu'une autre passerelle a
+  posée entre-temps n'est jamais remplacée et la copie mémoire reste (le verrou local reste pris) ; une clé recopiée
+  quitte la mémoire, Redis redevenant la seule source ; une clé expirée n'est pas recopiée.
+- Choix par consommateur (critère de fin de l'issue) : aucun `setnx` strict. Les 30 consommateurs relevés sont des
+  dédoublonnages d'envoi, des fenêtres d'annonce et des verrous de balayage courts : un envoi par processus pendant
+  la coupure est acceptable (une seule passerelle aujourd'hui), le doublon APRÈS le retour ne l'est pas, et c'est lui
+  que la recopie ferme pour tous à la fois, sans toucher aux appelants. Lever sous disjoncteur ouvert aurait tu les
+  envois de toute la coupure (le défaut d'avant #21502).
+- Reste : une valeur écrite par `set` pendant la coupure ne remplace pas une valeur PLUS ANCIENNE que Redis gardait
+  (le `NX` la retient) — `get` sert alors celle de Redis, comme avant ; c'est le terrain de #21504.
+- Gates (arbre fusionné avec `dev` e3296e5ef) : 2 témoins rouges sur le code d'avant (vrai `redis-server`, deux stores
+  sur la même URL comme deux passerelles) ; 149 suites CacheStore, Redis, verrous, batterie, position, limiteurs et
+  relais, 1 798/1 798 ; `tsc` passerelle 0. Un témoin de #21502 (mock sans stockage) précise que sa recopie a échoué.
+- Prochain lot : #21504 (lecture stricte au retour), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 07 h 13 UTC : une lecture stricte ne sert plus qu'un verrou vivant (#21504)
+
+- Reprise : aucune PR de la routine ouverte (#21703 fusionnée). #19682, #18351 et #19385 (via #19419) attendent
+  toujours une décision du porteur : lot pris, #21504, qu'aucune branche n'écrivait.
+- Décision : la mémoire du processus distingue un VERROU (pris par `setnx`) d'une VALEUR (posée par `set`).
+  `getStrict` ne lit la mémoire que pour un verrou encore vivant : c'est ce que `setnx` refuse aussi, et ce que
+  `batteryLockHeld` doit voir. Une valeur que Redis revenu ne connaît pas ne décide plus rien. Au retour de Redis,
+  une valeur que le `NX` de la recopie (#21670) refuse est oubliée : Redis en a une que toutes les passerelles
+  lisent, et la copie locale ressuscitait le jour où l'autre passerelle la retirait. Un verrou refusé reste pris,
+  comme avant. Sans Redis configuré, la mémoire fait toujours foi pour tout.
+- Témoins : 2 rouges sur le code d'avant (lecture stricte d'une valeur de la coupure ; valeur refusée qui
+  ressuscitait, vrai `redis-server`), 1 garde verte (verrou refusé toujours pris quand l'autre libère le sien).
+- Gates (arbre fusionné avec `dev` 90a9ea873) : 172 suites CacheStore, batterie, verrous et gardes racine,
+  1 767/1 767 ; `tsc` passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.

@@ -114,16 +114,16 @@ describe('ListHeader — la bande épinglée prend la place du titre', () => {
     expect(titleSlot?.className).toContain('relative');
   });
 
-  test('le lien Ma Légende est rendu dans les DEUX états', () => {
+  test('aucune porte Ma Légende dans l’en-tête : l’échelle flottante la porte déjà', () => {
     for (const pinned of [false, true]) {
       const el = mount(pinned);
-      expect(el.querySelector('a[aria-label^="Ma Légende"]')).not.toBeNull();
+      expect(el.querySelector('a[aria-label^="Ma Légende"]')).toBeNull();
+      expect(el.querySelector('a[href="/progression"]')).toBeNull();
       act(() => {
         root!.unmount();
       });
       container?.remove();
     }
-    // laisse un montage derrière pour `afterEach`
     mount(false);
   });
 
@@ -142,7 +142,7 @@ describe('ListHeader — la bande épinglée prend la place du titre', () => {
 });
 
 describe('ListHeader — les deux boutons d’en-tête (#5652, réaccordés #6080)', () => {
-  test('« Créer un lien de partage » et « Nouvelle conversation » sont rendus, à côté de Progression', () => {
+  test('« Créer un lien de partage » et « Nouvelle conversation » sont rendus', () => {
     const el = mount(false);
     expect(el.querySelector('button[aria-label="Créer un lien de partage"]')).not.toBeNull();
     expect(el.querySelector('a[aria-label="Nouvelle conversation"]')).not.toBeNull();
@@ -163,7 +163,7 @@ describe('ListHeader — « Chats », la carte et les amis (#21315)', () => {
     expect(mount(false).querySelector('h1')?.textContent).toBe('Chats');
   });
 
-  test('cinq portes de 44, dans l’ordre : carte, amis, partage, nouvelle conversation, Progression', () => {
+  test('quatre portes de 44, dans l’ordre d’iOS : carte, amis, partage, nouvelle conversation', () => {
     const el = mount(false);
     const doors = [...el.querySelectorAll('header > a, header > button')];
     expect(doors.map((door) => (door.hasAttribute('data-friends-door') ? 'Amis' : door.getAttribute('aria-label')))).toEqual([
@@ -171,16 +171,52 @@ describe('ListHeader — « Chats », la carte et les amis (#21315)', () => {
       'Amis',
       'Créer un lien de partage',
       'Nouvelle conversation',
-      'Ma Légende — badges, niveau et Flamme',
     ]);
     expect(doors).toHaveLength(LIST_HEADER_DOORS);
-    doors.forEach((door) => expect(door.className).toContain('size-11'));
+    doors.forEach((door) => {
+      const box = (door.hasAttribute('data-list-share') ? door.getAttribute('style') ?? '' : '').replace(/\s/g, '');
+      expect(door.className.includes('size-11') || (box.includes('--kit-btn-d:40px') && box.includes('--kit-btn-slack:2px') && door.className.includes('mx-0.5'))).toBe(true);
+    });
   });
 
   test('la carte mène aux positions partagées, les amis à la vue Amis', () => {
     const el = mount(false);
     expect(el.querySelector('a[data-list-map]')?.getAttribute('href')).toBe('/positions');
     expect(el.querySelector('a[data-friends-door]')?.getAttribute('href')).toBe('/discover');
+  });
+});
+
+describe('ListHeader — les portes sont du verre du kit (#21704)', () => {
+  test('carte, amis, partage et nouvelle conversation rendent un disque de verre du kit, aucun disque teinté à la main', () => {
+    const el = mount(false);
+    const doors = [...el.querySelectorAll('header > a, header > button')];
+    expect(doors).toHaveLength(4);
+    doors.forEach((door) => {
+      expect(door.matches('.kit-btn') || door.querySelector('.kit-btn') !== null).toBe(true);
+      expect(door.outerHTML).not.toContain('var(--color-ios-brand) 14%');
+    });
+  });
+
+  test('les quatre disques prennent le ton carte du kit, lisible sur le fond uni de la liste (#21704)', () => {
+    const el = mount(false);
+    const doors = [...el.querySelectorAll('header > a, header > button')];
+    doors.forEach((door) => {
+      const disc = door.matches('[data-glass-tone]') ? door : door.querySelector('[data-glass-tone]');
+      expect(disc?.getAttribute('data-glass-tint')).toBe('card');
+    });
+  });
+
+  test('la pastille des demandes des amis passe par le badge du disque', () => {
+    const el = mount(false);
+    const door = el.querySelector('a[data-friends-door]') as HTMLElement;
+    expect(door.querySelector('.kit-btn')).not.toBeNull();
+  });
+});
+
+describe('ListHeader — le lien de partage montre son résultat (#21704)', () => {
+  test('aucune région sr-only privée : l’issue part sur la pastille visible de l’écran', () => {
+    const el = mount(false);
+    expect(el.querySelector('header [role="status"]')).toBeNull();
   });
 });
 

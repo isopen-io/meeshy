@@ -1,4 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
@@ -161,5 +164,38 @@ describe('le disque du Bring répond à l’appui comme les autres disques d’e
     store.getState().sent(sent);
     const node = await mount(slot({ deps: scripted({}).deps, store }));
     expect(node.querySelector<HTMLElement>(DISC)?.getAttribute('style') ?? '').toMatch(/background:\s*var\(--color-error\)/);
+  });
+});
+
+describe('le Bring se sent, naît en pop et rebondit quand ça sonne, comme iOS', () => {
+  test('toucher vibre moyen', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability({ remainingToday: 0 }));
+    const node = await mount(slot({ deps: scripted({}).deps }));
+    await click(node.querySelector<HTMLButtonElement>(BUTTON));
+    installHapticsDriver(null);
+    expect(cues).toEqual(['medium']);
+  });
+
+  test('passer à « ça sonne » fait rebondir le disque', async () => {
+    appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability());
+    const store = createBringStore();
+    const node = await mount(slot({ deps: scripted({}).deps, store }));
+    const disc = node.querySelector<HTMLElement>(`${BUTTON} [data-chrome-disc]`);
+    if (disc === null) throw new Error('disque absent');
+    const played: Keyframe[][] = [];
+    const inherited = disc.animate.bind(disc);
+    disc.animate = (keyframes, options) => (played.push(keyframes as Keyframe[]), inherited(keyframes, options));
+    await act(async () => {
+      store.getState().sent(sent);
+    });
+    expect(played[0]?.map((frame) => frame.transform)).toEqual(['scale(0.92)', 'scale(1.06)', 'scale(1)']);
+  });
+
+  test('le bouton naît en pop sur la courbe de morphose, en fondu sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\[data-thread-bring\]\s*\{\s*animation:\s*thread-chrome-pop var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(css).toMatch(/@keyframes thread-chrome-pop/);
   });
 });

@@ -46,7 +46,14 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Proposition détaillée (2026-11-08) : six à huit « Ambiances » en LUT, pavé 2D sous le pouce dans la miniature, protection des teints de peau, looks réversibles ; planche de rendus à valider par Jacques avant code. Voir `/mnt/project-files/frames/08-sota-camera-optimisations.md` § R6.
 
 ## OPUS-3 — Tickets caméra et appel ouverts qui demandent un fil dédié
-- Statut : à faire (un fil par ticket)
+- Statut : fait (#21710) — bilan par ticket du 2026-12-05, sans code (tout ce qui se codait sans iPhone est déjà sur `dev`) :
+  - #16482, #16504, #16506 : fermés. Code fusionné par #16507 (puis #21488) : `CameraPhotoTuning.swift`, `CameraWarmKeeper.swift`, `CameraModel.swift:214` (`configure(filming:)`), `ComposerTakeAspect.swift:15`, `CameraModel+Video.swift:121` ; témoins `CameraShutterSotaTests`, `CameraWarmOpeningTests`, `CameraLandscapeTakeTests`. Leur recette sur iPhone réel est regroupée dans #16505 (ouvert). Décision encore à prendre par Jacques : photo paysage « ajustée » par défaut dans une scène 9:16 (`ComposerTakeAspect.sceneFit`).
+  - #9778 : ouvert. Mesure sur iPhone 16 Pro Max (20 bascules, phases « camera switch » de `ComposerCameraPreparedInputs.swift:59-79`) avant de viser la phase qui dépasse ; la piste touche `CameraModel` (autre fil).
+  - #9777 : ouvert. Décision de Jacques : réserve des textes du cadre dans l'aperçu seulement, ou chrome déplacé ; puis recette visuelle #9755.
+  - #11305 : ouvert pour la seule mesure d'énergie (10 min d'appel avec flou, look et effet de visage) ; LensPainter et palier 25/15 ms déjà sur `dev` (`VideoFilterPipeline.swift:402-405`, `CallBackgroundBlur.swift:61-64`).
+  - #9174 : ouvert. Non reproduit ; le suspect `presentedSheetHeight` n'existe plus ; reproduction sur iPhone réel (prise photo et vidéo dans la scène, console `devicectl`).
+  - #11043 : hors de ce lot, non relu.
+- Reste : les recettes sur iPhone réel, lancées depuis le Mac par `apps/ios/scripts/recette-iphone/recette.sh` (#21767 ; mode d'emploi dans `apps/ios/CLAUDE.md`). `verifier` d'abord. Puis `bascule` pour #9778 (automatique), `attributegraph` pour #9174 (2 installations neuves ; « non reproduit » deux fois ferme le ticket), `energie` pour #11305 (10 min sous `xctrace`), `photo` pour #16505 et `cadres` pour #9777 (listes guidées ; #9777 attend encore la décision de Jacques). Chaque passe rend `apps/ios/test-results/recette/<date>-<recette>/rapport.md` à coller dans l'issue.
 - Signalé par : audit, le 2026-11-06
 - Constat et liens : #16506 photo en paysage ou inclinée enregistrée de travers ; #16504 viseur qui rouvre sur une session chaude sans armer le micro ; #16482 armement et déclenchement rapides ; #9778 bascule vers l'arrière en moins de 400 ms ; #9777 contrôles posés sur un cadre lisibles sans cacher son texte ; #11305 lens dans l'échelle de dégradation en appel ; #9174 cycle AttributeGraph au second toucher du viseur en scène ; #11043 PiP d'appel avec les deux flux.
 - Pourquoi la routine ne les fait pas : session caméra, WebRTC ou recette sur iPhone réel.

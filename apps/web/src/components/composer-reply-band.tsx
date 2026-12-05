@@ -1,12 +1,14 @@
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
-import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
+import type { ReplyBandMedia, ReplyToPreview } from '@/lib/view/use-reply-preview';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { QUOTE_GLYPH } from './quote-glyphs';
+import { QuoteAudioPreview, QuoteOpenZone } from './quote-media';
 
 /** `MeeshyControlSize.large` — la vignette de la bande (`composerReplyAttachmentPreview`, iOS). */
 const REPLY_BAND_THUMB_PX = 40;
+const REPLY_BAND_TARGET_PX = 44;
 
 /**
  * LA BANDE DE RÉPONSE DU COMPOSEUR (#18392), miroir `composerReplyBannerBody`
@@ -26,6 +28,7 @@ export function ComposerReplyBand({
   readonly onCancel: (() => void) | undefined;
 }) {
   const media = replyTo.media;
+  const open = replyTo.open;
   const ink = 'var(--color-ios-ink-2)';
   return (
     <div
@@ -53,23 +56,24 @@ export function ComposerReplyBand({
             </span>
           ) : null}
         </span>
-        {media !== undefined && media.thumbnailSrc !== null ? (
-          <span
-            data-composer-reply-thumb={media.kind}
-            aria-hidden
-            className="relative block shrink-0 overflow-hidden rounded-media"
-            style={{
-              width: REPLY_BAND_THUMB_PX,
-              height: REPLY_BAND_THUMB_PX,
-              ...(media.placeholderSrc === null
-                ? { backgroundColor: 'var(--color-media-backdrop)' }
-                : { backgroundImage: `url("${media.placeholderSrc}")`, backgroundSize: 'cover' }),
-            }}
+        {media === undefined || media.thumbnailSrc === null ? null : open !== undefined && open.media.kind !== 'audio' ? (
+          <QuoteOpenZone
+            media={open.media}
+            quote={open.quote}
+            languages={open.languages}
+            label={translate(language, 'composer.reply.openMedia')}
+            marks={{ 'data-composer-reply-thumb': media.kind }}
+            className="-m-0.5 grid shrink-0 place-items-center rounded-media"
+            style={{ width: REPLY_BAND_TARGET_PX, height: REPLY_BAND_TARGET_PX }}
           >
-            <img src={media.thumbnailSrc} alt="" decoding="async" className="size-full object-cover" />
-            {media.timebased ? <Glyph name="fillPlay" size={14} className="absolute inset-0 m-auto text-on-media" /> : null}
+            <ReplyBandThumb src={media.thumbnailSrc} media={media} />
+          </QuoteOpenZone>
+        ) : (
+          <span data-composer-reply-thumb={media.kind} aria-hidden className="block shrink-0">
+            <ReplyBandThumb src={media.thumbnailSrc} media={media} />
           </span>
-        ) : null}
+        )}
+        {open?.audio == null ? null : <QuoteAudioPreview media={open.media} track={open.audio} citingId="composer-reply" isMine={false} />}
       </span>
       <button
         type="button"
@@ -80,5 +84,24 @@ export function ComposerReplyBand({
         <Glyph name="x" size={14} style={{ color: ink }} />
       </button>
     </div>
+  );
+}
+
+function ReplyBandThumb({ src, media }: { readonly src: string; readonly media: ReplyBandMedia }) {
+  return (
+    <span
+      data-composer-reply-frame=""
+      className="relative block overflow-hidden rounded-media"
+      style={{
+        width: REPLY_BAND_THUMB_PX,
+        height: REPLY_BAND_THUMB_PX,
+        ...(media.placeholderSrc === null
+          ? { backgroundColor: 'var(--color-media-backdrop)' }
+          : { backgroundImage: `url("${media.placeholderSrc}")`, backgroundSize: 'cover' }),
+      }}
+    >
+      <img src={src} alt="" decoding="async" className="size-full object-cover" />
+      {media.timebased ? <Glyph name="fillPlay" size={14} className="absolute inset-0 m-auto text-on-media" /> : null}
+    </span>
   );
 }

@@ -66,7 +66,7 @@ export function keyboardSeekTarget(params: {
   }
 }
 
-const readsRightToLeft = (element: Element): boolean => getComputedStyle(element).direction === 'rtl';
+export const readsRightToLeft = (element: Element): boolean => getComputedStyle(element).direction === 'rtl';
 
 /** La fraction visée sur une piste DANS SON SENS DE LECTURE : en RTL, le début est à droite. */
 export function seekFractionIn(element: Element, clientX: number): number {

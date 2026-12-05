@@ -191,7 +191,7 @@ const ar = {
   'starred.messages.notStarrable': 'لا يمكن إضافة هذه الرسالة إلى المفضلة',
   'settings.tools.starred': 'الرسائل المفضّلة',
   'starred.messages.title': 'الرسائل المفضلة',
-  'starred.messages.back': 'العودة إلى الإعدادات',
+  'starred.messages.remove_all': 'إزالة الكل',
   'starred.messages.loading': 'جارٍ تحميل رسائلك المفضلة',
   'starred.messages.empty.title': 'لا توجد رسائل مفضّلة',
   'starred.messages.empty.subtitle': 'اضغط مطوّلًا على رسالة واختر «إضافة إلى المفضّلة» لتجدها هنا.',
@@ -501,6 +501,7 @@ const ar = {
   'settings.theme.sync_error': 'المظهر غير متزامن',
   'common.cancel': 'إلغاء',
   'common.close': 'إغلاق',
+  'common.create': 'إنشاء',
 
   'media.video.play': 'تشغيل الفيديو',
   'media.video.pause': 'إيقاف مؤقت',
