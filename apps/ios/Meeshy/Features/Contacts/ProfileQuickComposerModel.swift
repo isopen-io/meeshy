@@ -51,11 +51,11 @@ final class ProfileQuickComposerModel: ObservableObject {
     @Published private(set) var isSending = false
 
     let userId: String
-    private let writesARequest: (String) async -> Bool?
+    private let writesARequest: @MainActor (String) async -> Bool?
     private let dispatcher: () -> ShareDispatching
 
     init(userId: String,
-         writesARequest: @escaping (String) async -> Bool? = { await LiveProfileAcquaintance().writesARequest(to: $0) },
+         writesARequest: @escaping @MainActor (String) async -> Bool? = { await LiveProfileAcquaintance().writesARequest(to: $0) },
          dispatcher: @escaping () -> ShareDispatching = { LiveShareDispatcher() }) {
         self.userId = userId
         self.writesARequest = writesARequest

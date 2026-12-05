@@ -61,7 +61,7 @@ struct KernelSettingsView: View {
 /// Saisie et confirmation d'un nouveau code (changement, code de catégorie).
 struct KernelNewCodeSheet: View {
     let title: String
-    let save: (String) async -> Bool
+    let save: @MainActor (String) async -> Bool
     @State private var first: String?
     @State private var warning: String?
     @State private var rejection = 0

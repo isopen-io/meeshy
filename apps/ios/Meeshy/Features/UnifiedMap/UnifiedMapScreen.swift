@@ -186,19 +186,21 @@ struct UnifiedMapStageView: View {
 
     /// Ma fiche : ce que je partage et avec qui, ce qui part avec, et les réglages sous le pouce.
     private var selfCard: some View {
-        UnifiedMapSelfCard(
-            model: selfModel, userId: myId ?? "", face: myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title),
-            faces: UnifiedMapPersonFace.viewerFaces(
-                ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyState,
-                presence: { PresenceManager.shared.knownPresenceState(for: $0) }),
-            handlers: UnifiedMapSelfHandlers(
-                onManage: { openSharing() },
-                onViewer: { viewerId in
-                    actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
-                },
-                onStopAll: { stopSharingWithEveryone() },
-                onSettings: { actions.sheet = .settings },
-                onClose: { selfIsOpen = false }))
+        LivePresence {
+            UnifiedMapSelfCard(
+                model: selfModel, userId: myId ?? "", face: myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title),
+                faces: UnifiedMapPersonFace.viewerFaces(
+                    ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyState,
+                    presence: { PresenceManager.shared.knownPresenceState(for: $0) }),
+                handlers: UnifiedMapSelfHandlers(
+                    onManage: { openSharing() },
+                    onViewer: { viewerId in
+                        actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
+                    },
+                    onStopAll: { stopSharingWithEveryone() },
+                    onSettings: { actions.sheet = .settings },
+                    onClose: { selfIsOpen = false }))
+        }
     }
 
     private var cards: some View {

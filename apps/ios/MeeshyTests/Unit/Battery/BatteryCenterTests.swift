@@ -31,7 +31,7 @@ final class BatteryCenterTests: XCTestCase {
             pullRequests: Empty().eraseToAnyPublisher(),
             connected: Empty().eraseToAnyPublisher()
         )
-        return Rig(sut: sut, store: store, announcer: feed, reporter: reporter)
+        return Rig(sut: sut, store: store, feed: feed, reporter: reporter)
     }
 
     private func state(_ userId: String = "peer", level: Int = 20, phase: BatteryServedPhase = .low) -> BatteryReaderState {

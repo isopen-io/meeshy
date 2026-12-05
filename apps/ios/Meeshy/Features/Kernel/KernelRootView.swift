@@ -65,7 +65,7 @@ struct KernelUnavailableView: View {
                 MeeshyButton(String(localized: "kernel.retry", defaultValue: "Réessayer"), kind: .outline, action: retry)
             }
         }
-        .padding(24)
+        .padding(MeeshySpacing.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
