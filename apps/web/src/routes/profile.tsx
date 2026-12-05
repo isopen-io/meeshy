@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
@@ -62,6 +62,8 @@ import {
   type PrismRank,
 } from '@/routes/profile-sections';
 import { VitrineEntry } from '@/routes/profile-vitrine-entry';
+import type { VitrinePreviewSheet as VitrinePreviewSheetType } from '@/routes/profile-vitrine-preview';
+import { preloadable } from '@/lib/view/preloadable';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
 /**
@@ -101,7 +103,8 @@ const actionDeps = appProfileActionDeps;
 const MeDeviceSections = lazy(() => import('@/components/me-device-sections').then((m) => ({ default: m.MeDeviceSections })));
 
 /* « VOIR COMME » (#18878) — ma Vitrine telle que chaque cercle la voit : son propre chunk, chargé à l'ouverture de la feuille. */
-const VitrinePreviewSheet = lazy(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
+const VITRINE_PREVIEW = preloadable<ComponentProps<typeof VitrinePreviewSheetType>>(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
+const prepareVitrine = (): void => void VITRINE_PREVIEW.preload().catch(() => undefined);
 
 const FIELD_LABELS = {
   displayName: 'profile.display_name',
@@ -324,7 +327,7 @@ export default function ProfileScreen() {
             />
           )}
           {profile === undefined ? null : <MembershipLine language={language} createdAt={profile.createdAt} now={new Date()} />}
-          {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} />}
+          {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} onPrepare={prepareVitrine} />}
           <ProfileTabs language={language} tabs={MY_PROFILE_TABS} active={tab} onChange={selectTab} idBase={tabBase} />
           <ProfileTabPanel idBase={tabBase} tab={tab}>
             {tab === 'posts' ? (
@@ -402,7 +405,7 @@ export default function ProfileScreen() {
       {retouch.layer}
       {vitrineOpen && profile !== undefined ? (
         <Suspense fallback={null}>
-          <VitrinePreviewSheet language={language} profile={profile} onClose={closeVitrine} />
+          <VITRINE_PREVIEW.Component language={language} profile={profile} onClose={closeVitrine} />
         </Suspense>
       ) : null}
       {decorSide === null || !decorReady ? null : (

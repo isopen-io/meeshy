@@ -151,6 +151,24 @@ for (const [surface, render] of Object.entries(surfaces)) {
         expect(document.querySelector('[data-media-viewer]') === null).toBe(true);
       });
     }
+
+    test('le doigt posé prépare la visionneuse et le bouton répond à l’appui', async () => {
+      const el = mountNow(render('kwame-mensah'));
+      await settle();
+      const open = el.querySelector('[data-profile-open-image="banner"]') as HTMLButtonElement | null;
+      expect(open?.classList.contains('btn-press-fade')).toBe(true);
+      act(() => {
+        open?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      });
+      await settle(4);
+      act(() => open?.click());
+      expect(document.querySelector('[data-media-viewer]') !== null).toBe(true);
+      act(() => {
+        document.querySelector('[data-media-viewer]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      await viewerLeaves();
+      await settle();
+    });
   });
 }
 
