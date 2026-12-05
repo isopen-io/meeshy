@@ -26,6 +26,6 @@ internal object CommunityPostArrival {
         if (placeholder < 0) return list.copy(posts = listOf(post) + list.posts)
         val local = list.posts[placeholder]
         val reconciled = post.copy(isLikedByMe = local.isLikedByMe, isBookmarkedByMe = local.isBookmarkedByMe)
-        return list.copy(posts = list.posts.mapIndexed { index, it -> if (index == placeholder) reconciled else it })
+        return list.copy(posts = list.posts.mapIndexed { index, held -> if (index == placeholder) reconciled else held })
     }
 }
