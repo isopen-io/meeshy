@@ -112,6 +112,7 @@ struct UnifiedMapStageView: View {
         ZStack {
             UnifiedMapCanvas(patches: model.densityPatches, cellSize: model.cellSize,
                              densityOpacity: mounted.densityOpacity, pins: model.publicationPins,
+                             zonePins: model.zonePins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
                              onFrameSettled: { model.frameChanged($0) }, onTouch: { touched($0) })
             UnifiedMapPeoplePins(
@@ -326,6 +327,8 @@ struct UnifiedMapStageView: View {
             model.touchedMap(at: point)
         case .stack(let ids):
             model.touchedCluster(ids: ids)
+        case .zone(let point):
+            model.touchedZonePin(at: point)
         case .publication(let id):
             model.touched(.publication)
             openPublication(id)
