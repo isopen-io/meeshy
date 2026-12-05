@@ -71,13 +71,13 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
     expect(html.match(/border-radius:18px/g)?.length).toBe(3);
   });
 
-  test('l’en-tête porte le titre d’iOS et un retour NOMMÉ vers la liste, cible 44', () => {
+  test('l’en-tête porte le titre d’iOS au bord de tête, sans retour qui doublerait le disque des Conversations', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
     expect(html).toMatch(/<h1[^>]*>Feed<\/h1>/);
     expect(html).not.toContain('Meeshy Feed');
-    expect(html).toContain('aria-label="Revenir aux conversations"');
-    expect(html).toContain('size-11');
-    expect(html).toContain('href="/chats"');
+    expect(html).not.toContain('Revenir aux conversations');
+    expect(html).not.toContain('href="/chats"');
+    expect(html.indexOf('<a ')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
   });
 
   /** `FeedView.swift` : la première action de l'en-tête, `play.rectangle.on.

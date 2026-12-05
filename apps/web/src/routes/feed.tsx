@@ -144,14 +144,6 @@ export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; re
   const language = currentInterfaceLanguage();
   return (
     <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: FEED_HEADER_HEIGHT }}>
-      <Link
-        to="list"
-        aria-label={translate(language, 'pending.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
-      </Link>
       <RailTitleSlot title="Feed" pinned={pinned} railProps={railProps} />
       {/* AMIS (#21315) — la même porte que sur Chats, avec la pastille des
           demandes reçues. Aucune porte « carte » ici : la carte des
