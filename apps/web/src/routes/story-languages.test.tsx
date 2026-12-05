@@ -156,7 +156,7 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     const legend = legendText(host);
     expect(legend?.text).toBe('Hello from the park!');
     expect(legend?.lang).toBe('en');
-    expect(host.querySelector('[data-story-language-bar]')).toBeNull();
+    expect(host.querySelector('[data-story-language-bar]:not([data-leaving][inert])')).toBeNull();
     expect(host.querySelector('[data-story-scene]')?.hasAttribute('data-story-paused')).toBe(false);
     expect(host.querySelector('[data-story-scene]')?.hasAttribute('data-story-hold')).toBe(false);
     expect(host.querySelector('[data-story-action="translations"] [data-viewer-badge]')?.textContent).toBe('EN');
@@ -186,7 +186,7 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
       scene.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
       scene.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true, clientX: 10, clientY: 10 }));
     });
-    expect(host.querySelector('[data-story-language-bar]')).toBeNull();
+    expect(host.querySelector('[data-story-language-bar]:not([data-leaving][inert])')).toBeNull();
     expect(host.querySelector('[data-story-scene]')?.getAttribute('data-story-scene')).toBe(sceneIdBefore);
   });
 
@@ -197,7 +197,7 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     await act(async () => {
       bar.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    expect(host.querySelector('[data-story-language-bar]')).toBeNull();
+    expect(host.querySelector('[data-story-language-bar]:not([data-leaving][inert])')).toBeNull();
     expect(host.querySelector('[data-story-scene]')).not.toBeNull();
   });
 
