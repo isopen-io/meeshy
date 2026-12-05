@@ -6,6 +6,7 @@ import { LiveAnnouncement } from '@/components/live-announcement';
 import { VisitorVitrine } from '@/components/vitrine-preview';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { MeeshyBadge } from '@/components/kit/meeshy-badge';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
@@ -31,6 +32,7 @@ import { safeNextPath } from '@/lib/session-guard';
 import { inCommonDigestFrom } from '@/lib/profile/in-common';
 import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf, type RelationActionItem } from '@/lib/profile/relation-face';
 import type { ProfileActionKind } from '@/lib/profile/relation';
+import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
@@ -285,6 +287,20 @@ export function UserProfileView({ username }: { readonly username: string }) {
   }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
 
+  const relationPill =
+    served === null || isSelf || !signedIn || relation.kind === 'blocked' ? null : (
+      <MeeshyBadge
+        content={{ label: relationLevelLabel(language, served.level) }}
+        leading={{ glyph: <span aria-hidden="true">{relationLevelIcon(served.level)}</span> }}
+        surface="outline"
+        tint={relationLevelTint(served.level)}
+        size={22}
+        label={relationLevelLabel(language, served.level)}
+        className="tap-target-22"
+        onPress={() => selectFace('actions')}
+      />
+    );
+
   const onSignIn = useCallback(() => navigate(visitorSignInHref(window.location)), []);
   const onCallFailed = useCallback((message: string) => announce(message, 'error'), [announce]);
   const onPostsAnnounce = useCallback((text: string) => announce(text), [announce]);
@@ -313,6 +329,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
               accent={accent}
               presence={presence}
               mood={mood}
+              relationPill={relationPill}
               game={
                 /* LE JEU SUR LA BANNIÈRE (#10092) — niveau et rang ; sur celle d'un autre, ce que SA visibilité autorise, rien sinon. */
                 relation.kind === 'blocked' ? null : isSelf ? (

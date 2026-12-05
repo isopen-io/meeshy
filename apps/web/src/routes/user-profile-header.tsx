@@ -61,6 +61,7 @@ export const ProfileHero = memo(function ProfileHero({
   presence,
   mood,
   game,
+  relationPill = null,
 }: {
   readonly profile: PublicProfile;
   readonly name: string;
@@ -70,6 +71,7 @@ export const ProfileHero = memo(function ProfileHero({
    * `useProfileController`. Absente : aucune pastille. */
   readonly mood?: string | undefined;
   readonly game?: ReactNode;
+  readonly relationPill?: ReactNode;
 }) {
   const images = useMemo(() => ({ avatar: profile.avatar, banner: profile.banner }), [profile.avatar, profile.banner]);
   const { open, viewer } = useProfileImageViewer({ ownerId: profile.id, images });
@@ -148,6 +150,11 @@ export const ProfileHero = memo(function ProfileHero({
             </span>
           )}
         </p>
+        {relationPill === null ? null : (
+          <span data-profile-relation-pill="" className="pt-1.5">
+            {relationPill}
+          </span>
+        )}
         <MembershipLine language={currentInterfaceLanguage()} createdAt={profile.createdAt} now={new Date()} className="text-center" />
         {profile.bio === null ? null : (
           <p className="max-w-prose whitespace-pre-wrap pt-1.5 text-body" style={{ color: INK }}>

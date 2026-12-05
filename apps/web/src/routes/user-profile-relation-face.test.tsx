@@ -74,7 +74,7 @@ const verdictOf = ({ granted, targetMinor = 'adult' }: { readonly granted: Relat
     targetMinor,
   });
 
-async function mountActions(verdict: ProfileCircleView | null): Promise<HTMLDivElement> {
+async function mountActions(verdict: ProfileCircleView | null, face: 'vitrine' | 'actions' = 'actions'): Promise<HTMLDivElement> {
   sessionStore.getState().establish({ user: { id: VIEWER, username: 'lecteur', displayName: 'Lecteur' }, token: 't', sessionToken: 's', expiresIn: 3600 });
   if (verdict !== null) appQueryClient.setQueryData(profileCircleQueryKey('kwame-mensah', VIEWER), verdict);
   const container = document.createElement('div');
@@ -90,6 +90,7 @@ async function mountActions(verdict: ProfileCircleView | null): Promise<HTMLDivE
   });
   await settle();
   await settle();
+  if (face === 'vitrine') return container;
   act(() => container.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
   await facesSettled();
   await settle();
@@ -132,5 +133,22 @@ describe('chaque face est nommée', () => {
     const panel = el.querySelector('[role="tabpanel"][data-profile-face]');
     expect(panel?.getAttribute('data-profile-face')).toBe('actions');
     expect(panel?.getAttribute('aria-label')).toBe('Actions');
+  });
+});
+
+describe('la pilule de relation dit le cercle commun dans le héros (planche, loi 3)', () => {
+  test('servie, elle nomme le niveau sur la face d’arrivée et mène à la face Actions', async () => {
+    const el = await mountActions(verdictOf({ granted: 'FRIEND' }), 'vitrine');
+    const pill = el.querySelector<HTMLButtonElement>('[data-user-hero] [data-profile-relation-pill] button');
+    expect(pill?.getAttribute('aria-label')).toBe('Ami');
+    act(() => pill?.click());
+    await facesSettled();
+    await settle();
+    expect(el.querySelector('[data-profile-face-tab="actions"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('sans verdict servi, le héros ne dit rien du cercle', async () => {
+    const el = await mountActions(null, 'vitrine');
+    expect(el.querySelector('[data-profile-relation-pill]')).toBeNull();
   });
 });
