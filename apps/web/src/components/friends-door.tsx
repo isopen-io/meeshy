@@ -81,7 +81,7 @@ export function FriendsDoor({ language, plain = false }: { readonly language: In
       {plain ? (
         <Glyph name="users" size={22} />
       ) : (
-        <MeeshyGlassButtonFace size={40} glyph={<Glyph name="users" size={16} />} glyphTint="var(--color-ios-brand)" tone="theme" />
+        <MeeshyGlassButtonFace size={40} glyph={<Glyph name="users" size={16} />} glyphTint="var(--color-ios-brand)" tone="theme" tint="card" />
       )}
       <UnreadCornerBadge count={friendsAttentionCount(attention)} ink="var(--color-on-status)" pose="door" />
       {attention.play ? <PlayCornerBadge /> : null}

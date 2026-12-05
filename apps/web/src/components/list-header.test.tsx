@@ -197,6 +197,15 @@ describe('ListHeader — les portes sont du verre du kit (#21704)', () => {
     });
   });
 
+  test('les quatre disques prennent le ton carte du kit, lisible sur le fond uni de la liste (#21704)', () => {
+    const el = mount(false);
+    const doors = [...el.querySelectorAll('header > a, header > button')];
+    doors.forEach((door) => {
+      const disc = door.matches('[data-glass-tone]') ? door : door.querySelector('[data-glass-tone]');
+      expect(disc?.getAttribute('data-glass-tint')).toBe('card');
+    });
+  });
+
   test('la pastille des demandes des amis passe par le badge du disque', () => {
     const el = mount(false);
     const door = el.querySelector('a[data-friends-door]') as HTMLElement;

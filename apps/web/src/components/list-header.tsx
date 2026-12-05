@@ -94,7 +94,7 @@ export function ListHeader({
         className={DOOR_PRESS_CLASS}
         style={DOOR_STYLE}
       >
-        <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<GlyphSvg glyph={LENS_PREVIEW_GLYPHS.mapPin} size={16} />} glyphTint={BRAND} tone="theme" />
+        <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<GlyphSvg glyph={LENS_PREVIEW_GLYPHS.mapPin} size={16} />} glyphTint={BRAND} tone="theme" tint="card" />
       </Link>
       <FriendsDoor language={language} />
       <MeeshyGlassButton
@@ -104,12 +104,13 @@ export function ListHeader({
         size={DOOR_DISC}
         glyphTint={BRAND}
         tone="theme"
+        tint="card"
         haptic="light"
         className="mx-0.5 shrink-0"
         data={{ 'data-list-share': '' }}
       />
       <Link to="conversationsNew" aria-label={translate(language, 'list.header.new')} className={DOOR_PRESS_CLASS} style={DOOR_STYLE}>
-        <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<Glyph name="plus" size={16} />} glyphTint={BRAND} tone="theme" />
+        <MeeshyGlassButtonFace size={DOOR_DISC} glyph={<Glyph name="plus" size={16} />} glyphTint={BRAND} tone="theme" tint="card" />
       </Link>
 
       {shareSheetOpen ? (
