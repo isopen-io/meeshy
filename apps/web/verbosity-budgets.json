@@ -173,8 +173,8 @@
       "firstScreen": 45
     },
     "links-affiliate": {
-      "total": 35,
-      "firstScreen": 35
+      "total": 37,
+      "firstScreen": 37
     },
     "links-affiliate-new": {
       "total": 27,
@@ -448,15 +448,15 @@
     },
     "links-affiliate": {
       "de": {
-        "total": 33,
-        "firstScreen": 33
-      },
-      "a": {
         "total": 35,
         "firstScreen": 35
       },
-      "motif": "Chaque lien de parrainage montre sa date de création",
-      "issue": 17641
+      "a": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "motif": "« Inviter quelqu’un » envoie l’invitation par e-mail depuis le parrainage, comme le bouton d’AffiliateView sur iOS",
+      "issue": 21955
     },
     "links-affiliate-new": {
       "de": {

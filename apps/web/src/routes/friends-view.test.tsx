@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -11,6 +12,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMyFriendsCatalog } from '@/lib/i18n-my-friends-catalog';
 import { createRouter, navigate } from '@/lib/router';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { typeInto } from '@/test-support/act-mount';
 
 /**
@@ -78,7 +80,8 @@ describe('la vue Amis est une liste, sans onglets', () => {
     expect(container.querySelector('[role="tab"]')).toBeNull();
     expect(container.querySelector('h1')?.textContent).toBe('Amis');
     expect(sections()).toEqual(['received', 'suggestions', 'sent']);
-    expect([...container.querySelectorAll('[data-friends-section] h2')].map((h) => h.textContent)).toEqual(['À répondre', 'Suggestions', 'En attente']);
+    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-title]')].map((h) => h.textContent)).toEqual(['À répondre', 'Suggestions', 'En attente']);
+    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-count]')].map((h) => h.textContent)).toEqual(['3', '1']);
     const search = container.querySelector('[data-discover-search]');
     expect(search).not.toBeNull();
     expect(search?.compareDocumentPosition(section('received') as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -115,6 +118,72 @@ describe('la vue Amis est une liste, sans onglets', () => {
   });
 });
 
+describe('les lignes entrent en montée décalée, comme iOS', () => {
+  test('les listes de demandes et de suggestions portent l’entrée en montée, sur les jetons du kit', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    for (const selector of ['[data-request-list="received"]', '[data-suggestion-list]', '[data-request-list="sent"]']) {
+      expect(container.querySelector(selector)?.hasAttribute('data-discover-rise')).toBe(true);
+    }
+    const css = readFileSync(new URL('../styles/discover-rows.css', import.meta.url), 'utf8');
+    expect(css).toContain('[data-discover-rise] > li');
+    expect(css).toContain('var(--motion-rise-duration) var(--motion-rise)');
+    expect(css).toContain('var(--motion-rise-step)');
+    expect(css).toContain('prefers-reduced-motion: reduce');
+  });
+
+  test('une ligne ajoutée plus tard (page suivante) monte tout de suite, et le pied de pagination ne monte pas', () => {
+    const css = readFileSync(new URL('../styles/discover-rows.css', import.meta.url), 'utf8');
+    expect(css).toContain('var(--discover-row-rank, 0)');
+    expect(css).not.toContain('var(--discover-row-rank, 6)');
+    expect(css).toContain('[data-discover-rise] > li:not([data-pagination-footer])');
+  });
+});
+
+describe('une ligne retirée se replie et rend le focus à sa voisine', () => {
+  test('refuser une demande : la ligne sort en repli, inerte, et le focus passe à la demande suivante', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    const [first, second] = rows('received', '[data-request]');
+    const reject = first?.querySelector<HTMLButtonElement>('[data-request-reject]');
+    reject?.focus();
+    await act(async () => reject?.click());
+    const leaving = section('received')?.querySelector(`[data-request="${first?.getAttribute('data-request')}"]`);
+    if (leaving !== null && leaving !== undefined) expect(leaving.hasAttribute('data-row-exiting')).toBe(true);
+    expect(second?.contains(document.activeElement)).toBe(true);
+  });
+
+  test('écarter la dernière suggestion rend le focus au titre de sa section, faute de voisine', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    for (const id of ['u-selma', 'u-tiago']) {
+      await act(async () => (section('suggestions')?.querySelector(`[data-suggestion="${id}"] [data-suggestion-dismiss]`) as HTMLButtonElement).click());
+      await attendre(() => container.querySelector(`[data-suggestion="${id}"]`) === null);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+    }
+    const dismiss = section('suggestions')?.querySelector<HTMLButtonElement>('[data-suggestion="u-nora"] [data-suggestion-dismiss]');
+    dismiss?.focus();
+    await act(async () => dismiss?.click());
+    expect(document.activeElement?.closest('[data-friends-section]')).not.toBeNull();
+    expect(document.activeElement?.closest('[data-suggestion]') ?? null).toBeNull();
+  });
+});
+
+describe('la recherche reste sous l’en-tête quand la liste défile, comme iOS', () => {
+  test('le champ vit dans un bloc collant du cadre qui défile, au-dessus des résultats et des sections', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    const sticky = container.querySelector<HTMLElement>('[data-discover-search-sticky]');
+    expect(sticky?.className).toContain('sticky');
+    expect(sticky?.style.top).toBe('0px');
+    expect(sticky?.querySelector('[data-discover-search]')).not.toBeNull();
+    expect(sticky?.parentElement?.getAttribute('data-discover-panel')).toBe('friends');
+    expect(sticky?.querySelector('[data-friends-section]')).toBeNull();
+  });
+});
+
 describe('les gestes de la section « Suggestions »', () => {
   test('« Ajouter » : la personne reste à sa place, « En attente », sans doublon dans la section du bas', async () => {
     await ouvrir('/discover');
@@ -127,6 +196,21 @@ describe('les gestes de la section « Suggestions »', () => {
     expect(section('suggestions')?.querySelector('[data-suggestion="u-selma"]')?.textContent).toContain('En attente');
     expect(rows('sent', '[data-request]')).toHaveLength(1);
     expect(section('sent')?.textContent).not.toContain('Selma Okoye');
+  });
+
+  test('« Ajouter » se sent au geste, avant la réponse du réseau', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      await ouvrir('/discover');
+      await attendre(() => sections().length === 3);
+      act(() => {
+        (section('suggestions')?.querySelector('[data-suggestion="u-tiago"] [data-connection="none"]') as HTMLButtonElement).click();
+      });
+      expect(cues).toContain('success');
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 
   test('écarter retire la ligne ; la dernière écartée, la section disparaît', async () => {
@@ -203,6 +287,24 @@ describe('les adresses d’avant restent servies', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Bloqués');
     expect(container.querySelector('[data-discover-back]')?.getAttribute('href')).toBe('/discover');
     expect(sections()).toEqual([]);
+  });
+
+  test('« Personnes bloquées » se range derrière ⋯ de l’en-tête, comme le menu d’iOS, et ouvre les bloqués', async () => {
+    await ouvrir('/discover');
+    const more = container.querySelector<HTMLButtonElement>('header [data-friends-more] button');
+    expect(more?.getAttribute('aria-label')).toBe('Plus');
+    expect(more?.getAttribute('aria-haspopup')).toBe('menu');
+    expect(more?.hasAttribute('data-kit-btn-glass')).toBe(true);
+    expect(document.querySelector('[data-friends-list="blocked"]')).toBeNull();
+    await act(async () => more?.click());
+    const menu = document.querySelector<HTMLElement>('[role="menu"][data-friends-more-menu]');
+    expect(menu?.hasAttribute('data-layer-motion')).toBe(true);
+    const item = menu?.querySelector<HTMLAnchorElement>('a[role="menuitem"][data-friends-list="blocked"]');
+    expect(item?.textContent).toBe('Personnes bloquées');
+    expect(item?.getAttribute('href')).toBe('/discover?onglet=blocked');
+    await act(async () => item?.click());
+    await attendre(() => container.querySelector('[data-blocked]') !== null);
+    expect(container.querySelector('h1')?.textContent).toBe('Bloqués');
   });
 
   test('`?onglet=circles` ouvre les cercles', async () => {

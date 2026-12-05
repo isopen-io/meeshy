@@ -1,3 +1,5 @@
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import '@/styles/link-page-motion.css';
 import { useId, useState } from 'react';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
@@ -52,7 +54,7 @@ export const INVITE_CARD_STYLE = {
  * claire, celle que mesurent les gates (`contrast.mjs` ne lit que la couleur). */
 export const INVITE_ACTION_BACKGROUND = 'linear-gradient(135deg, var(--ios-indigo-600), color-mix(in srgb, var(--ios-purple-600) 75%, var(--color-media-backdrop)))';
 export const INVITE_ACTION_FLOOR = 'var(--ios-indigo-600)';
-export const INVITE_OUTLINE_BUTTON = `flex items-center justify-center gap-2 rounded-field px-4 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`;
+export const INVITE_OUTLINE_BUTTON = `btn-press flex items-center justify-center gap-2 rounded-field px-4 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`;
 export const INVITE_OUTLINE_STYLE = {
   minHeight: 46,
   backgroundColor: 'var(--color-ios-card)',
@@ -377,12 +379,17 @@ export function InvitationFigures({ language, invitation }: { readonly language:
             className="btn-press min-h-11 shrink-0 rounded-chip px-3 text-title font-semibold"
             style={{ color: 'var(--color-ios-brand)' }}
           >
-            <MoreLabel language={language} context={translateInvite(language, 'invite.stats.spoken')} />
+            <span className="inline-flex items-center gap-1">
+              <MoreLabel language={language} context={translateInvite(language, 'invite.stats.spoken')} />
+              <span aria-hidden="true" data-invite-figures-chevron className="link-chevron inline-grid">
+                <Glyph name="caretDown" size={14} />
+              </span>
+            </span>
           </button>
         )}
       </div>
-      {shares.length === 0 || !opened ? null : (
-        <div id={sharesId} className="grid gap-3 rounded-hero p-4 md:p-5" style={INVITE_CARD_STYLE}>
+      {shares.length === 0 ? null : (
+        <div id={sharesId} hidden={!opened} data-open={opened ? '' : undefined} className="link-reveal grid gap-3 rounded-hero p-4 md:p-5" style={INVITE_CARD_STYLE}>
           <LanguageShareBar language={language} shares={shares} compose={(name, percent) => translateInvite(language, 'invite.stats.share', { language: name, percent })} />
         </div>
       )}
@@ -478,8 +485,8 @@ export function RightsCard({ language, invitation, now }: { readonly language: I
 export function InvitationPending({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div aria-busy="true" data-invite-pending className="grid w-full gap-4">
-      <span aria-hidden="true" className="block h-16 rounded-hero" style={{ backgroundColor: 'var(--color-ios-card)' }} />
-      <span aria-hidden="true" className="block h-72 rounded-[28px]" style={{ backgroundColor: 'var(--color-ios-card)' }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 64, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 288, cut: 0 }} />
       <p className="text-center text-body" style={{ color: INK_2 }}>
         {translateInvite(language, 'invite.loading')}
       </p>

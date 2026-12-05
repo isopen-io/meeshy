@@ -355,3 +355,45 @@ Le SHA jugé **précède** le correctif. C'est la règle du cliquet des verdicts
 qui a avancé, mais un verdict dont le SHA est trop vieux pour une RÉPARATION
 arrivée entre-temps. **Un verdict porte sur un SHA, et la question « de quand
 est ce SHA ? » se pose avant « que dit ce verdict ? ».**
+
+### Le troisième rouge — `Tests · web` — est de `dev`, et le CONTRÔLE a failli être tautologique
+
+`Tests · web` rend **38 741 verts et 2 rouges** en CI. Les deux tombés
+(`thread-avatar-door` « un visiteur sans compte », et un `(unnamed)` tracé à
+`establishGuest` → zustand `setState` → React) portent sur l'état de session
+d'un INVITÉ. Aucun n'est dans le diff de ce cycle. **Issue : #22024.**
+
+Ce qui mérite d'être écrit n'est pas la conclusion mais la façon dont le
+premier contrôle était FAUX.
+
+J'ai d'abord comparé « ma branche » à « `origin/dev` nu » : résultat
+**identique à l'octet** — 38 788 verts, 1 rouge, le même témoin. Pendant un
+instant cela a ressemblé à une exonération propre. **C'était une tautologie :**
+`dev` CONTENAIT déjà mon lot, fusionné une heure plus tôt, donc les deux arbres
+ne différaient que par un fichier Markdown et l'identité des résultats était
+garantie quoi que fasse mon changement.
+
+> **Un contrôle qui ne peut pas distinguer les deux hypothèses n'est pas une
+> preuve, c'est un vert qui ne pose aucune question** — et c'est le sens le plus
+> dangereux du tableau des faux rouges du `CLAUDE.md` racine. La question à
+> poser à tout contrôle est : *qu'est-ce qui, dans cet arbre, DIFFÈRE de ce que
+> je teste ?* Ici : rien.
+
+Le contrôle valide est `f20bcff5c` — `dev` au commit qui PRÉCÈDE la fusion,
+vérifié sans `chromiumCandidates` :
+
+| arbre | pass | fail | témoin tombé |
+|---|---|---|---|
+| `f20bcff5c` (dev **avant**) | **38 782** | 1 | `Accepter le lien…` |
+| `dev` **après** | 38 788 | 1 | le même |
+| branche (dev + 1 `.md`) | 38 788 | 1 | le même |
+
+**L'écart est exactement 6** — les six témoins ajoutés par #21936 — et le compte
+d'échecs comme l'identité du tombé ne bougent pas. La fuite précède le lot.
+C'est cette arithmétique, et non le vert, qui tranche : un contrôle utile
+produit un ÉCART qu'on peut expliquer.
+
+Et la victime change avec le runtime : la CI (bun 1.3.14) fait tomber deux
+témoins, le conteneur (bun 1.4.4) un troisième, tous de la même famille. Un
+correctif jugé sur le seul témoin qu'on a vu rougir déplacerait la victime sans
+fermer la fuite.

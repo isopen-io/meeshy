@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/dialog-exit';
 import { placePopover, placePopoverVertical } from '@/lib/view/popover';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 
@@ -69,8 +70,9 @@ export function NotificationRowMenu({
   ];
   const [box, setBox] = useState<{ top: number; right: number; width: number }>({ top: 0, right: 0, width: MENU_WIDTH });
 
-  const { open, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({
+  const { open, leaving, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({
     itemCount: items.length,
+    exitMs: LAYER_MOTION_MS,
     onScroll: () => setOpen(false),
     onResize: () => setOpen(false),
   });
@@ -114,7 +116,7 @@ export function NotificationRowMenu({
         <Glyph name="dotsThreeVertical" size={18} />
       </button>
 
-      {open && typeof document !== 'undefined'
+      {(open || leaving) && typeof document !== 'undefined'
         ? createPortal(
             <div
               ref={menuRef}
@@ -122,7 +124,7 @@ export function NotificationRowMenu({
               aria-label={label}
               onKeyDown={onMenuKeyDown}
               className="fixed z-30 overflow-hidden rounded-card py-1 shadow-cast"
-              style={{ top: box.top, right: box.right, width: box.width, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' }}
+              {...layerMotion(leaving, { top: box.top, right: box.right, width: box.width, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' })}
             >
               {items.map((item, index) => (
                 <button
