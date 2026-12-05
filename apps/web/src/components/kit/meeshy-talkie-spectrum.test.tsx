@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -69,5 +71,35 @@ describe('le spectre du talkie suit le son joué à l’instant (#21693)', () =>
     expect(markup).toContain('<canvas');
     expect(markup).toContain('aria-hidden="true"');
     expect(markup).toContain('data-voice-spectrum');
+  });
+
+  test('en lecture, l’avancement qui déplace le niveau de pose ne remet pas la houle à zéro', () => {
+    const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+    const prototype = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const original = prototype.getContext;
+    const context = { setTransform: () => undefined, clearRect: () => undefined, beginPath: () => undefined, roundRect: () => undefined, fill: () => undefined, fillRect: () => undefined, fillStyle: '', globalAlpha: 1 };
+    prototype.getContext = () => context;
+    const cancelled: number[] = [];
+    const originalCancel = globalThis.cancelAnimationFrame;
+    globalThis.cancelAnimationFrame = (handle: number) => {
+      cancelled.push(handle);
+    };
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const reading = { level: () => 0.7 };
+    try {
+      act(() => root.render(<MeeshyTalkieSpectrum reading={reading} playing restLevel={0.5} />));
+      act(() => root.render(<MeeshyTalkieSpectrum reading={reading} playing restLevel={0.6} />));
+      act(() => root.render(<MeeshyTalkieSpectrum reading={reading} playing restLevel={0.7} />));
+      expect(cancelled).toEqual([]);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      prototype.getContext = original;
+      globalThis.cancelAnimationFrame = originalCancel;
+      delete globals.IS_REACT_ACT_ENVIRONMENT;
+    }
   });
 });

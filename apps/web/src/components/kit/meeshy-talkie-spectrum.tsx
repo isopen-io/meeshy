@@ -107,6 +107,7 @@ export type MeeshyTalkieSpectrumProps = {
 export const MeeshyTalkieSpectrum = memo(function MeeshyTalkieSpectrum({ reading, playing, restLevel, bar = MEESHY_SPECTRUM_BAR, className, data }: MeeshyTalkieSpectrumProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const state = useRef({ smoothed: restLevel });
+  const rest = playing ? null : restLevel;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -129,13 +130,13 @@ export const MeeshyTalkieSpectrum = memo(function MeeshyTalkieSpectrum({ reading
     scheme?.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const observer = typeof ResizeObserver === 'function' && !playing ? new ResizeObserver(repaint) : null;
     observer?.observe(canvas);
-    const stop = startSpectrumLoop({ reading, playing, rest: restLevel, reduced, state: state.current, draw, ...frameScheduler(reduced) });
+    const stop = startSpectrumLoop({ reading, playing, rest: rest ?? 0, reduced, state: state.current, draw, ...frameScheduler(reduced) });
     return () => {
       stop();
       observer?.disconnect();
       scheme?.disconnect();
     };
-  }, [reading, playing, restLevel, bar]);
+  }, [reading, playing, rest, bar]);
 
   return <canvas ref={canvasRef} aria-hidden="true" className={className === undefined ? 'block size-full' : `block size-full ${className}`} {...data} />;
 });
