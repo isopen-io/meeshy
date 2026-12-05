@@ -161,8 +161,11 @@ class RouteManifestRatchetTest {
          * trois défis de la semaine et en choisit un en un geste, sur Android).
          * 161 : plus les cinq routes des sondages (#12638 : créer, lire, voter, retirer son vote, clore), servies
          * avant leur écran Android ; #21277 les portera.
+         * 180 : plus les dix-huit routes du coffre My Kernel (`/me/kernel/…`) et `GET /me/media-library` (#21480 :
+         * coffre chiffré de bout en bout et source « Scènes » du sélecteur), servies par la passerelle et portées
+         * par iOS d'abord ; Android les portera avec son coffre.
          */
-        const val TO_PORT_CEILING = 161
+        const val TO_PORT_CEILING = 180
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

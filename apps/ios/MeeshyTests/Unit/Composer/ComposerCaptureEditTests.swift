@@ -22,7 +22,7 @@ final class ComposerCaptureEditTests: XCTestCase {
         XCTAssertTrue(session.isRenderingLook, "le rendu court : « Terminé » attend, et le dit")
         await ComposerCaptureTakesTests.waitUntil { remis != nil }
         guard case .photo(let image, let octets) = remis else { return XCTFail("une photo") }
-        let natif = ComposerLookPainter.canvas(for: CGSize(width: 300, height: 400))
+        let natif = ComposerLookPainter.canvas(for: CGSize(width: 300, height: 400), aspect: 0.75)
         XCTAssertEqual(image.size.width * image.scale, natif.width, "la définition de la source, jamais réduite")
         XCTAssertEqual(image.size.height * image.scale, natif.height)
         let lu = try XCTUnwrap(octets.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
@@ -356,12 +356,13 @@ final class ComposerCaptureEditTests: XCTestCase {
         XCTAssertFalse(ComposerCropPreset.allCases.contains { $0.label.isEmpty })
     }
 
-    func test_editing_opensOnTheProportionsOfTheViewfinder_andCropsFreelyOrByPreset() {
+    func test_editing_opensOnTheTakesOwnFormat_andCropsFreelyOrByPreset() {
         let session = ComposerCaptureSession(stage: .armed, gallery: MockComposerGallery())
         XCTAssertNil(session.editAspect)
         session.canvasAspect = 0.46
         session.beginEditing(photo: UIImage(cgImage: ComposerCapturePhaseTests.photo(width: 300, height: 400)))
-        XCTAssertEqual(try XCTUnwrap(session.editAspect), 0.46, accuracy: 0.0001, "on retouche ce qu'on a cadré")
+        XCTAssertEqual(try XCTUnwrap(session.editAspect), 0.75, accuracy: 0.0001,
+                       "la photo s'ouvre à son format : l'écran ne la rogne plus (OPUS-12)")
         session.setEditAspect(0.01)
         XCTAssertEqual(try XCTUnwrap(session.editAspect), ComposerEditScene.aspectRange.lowerBound, accuracy: 0.0001)
         ComposerCropFlow.apply(.original, to: session)

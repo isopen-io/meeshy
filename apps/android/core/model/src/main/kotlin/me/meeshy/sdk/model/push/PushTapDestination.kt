@@ -94,6 +94,13 @@ public sealed interface PushTapDestination {
         private const val CIRCLE_SIGNAL = "circle_signal"
         private const val CIRCLE_SIGNAL_CLEARED = "circle_signal_cleared"
 
+        /**
+         * « Dispo pour un appel » (#18743) : sa fiche quand aucune conversation directe n'est connue (l'hôte du toucher
+         * préfère le direct, `CallAvailabilityTapRoute`) ; sa fin n'ouvre rien.
+         */
+        private const val CALL_AVAILABILITY = "call_availability"
+        private const val CALL_AVAILABILITY_ENDED = "call_availability_ended"
+
         /** `BLOOD_PROXIMITY_NOTIFICATION_TYPE` de `packages/shared/types/blood-location.ts`. */
         private const val BLOOD_PROXIMITY = "blood_proximity"
 
@@ -111,6 +118,8 @@ public sealed interface PushTapDestination {
                 type == BLOOD_PROXIMITY -> (payload.userId ?: payload.senderId)?.let(::PersonMap) ?: Notifications
                 type == CIRCLE_SIGNAL -> payload.userId?.trim()?.takeIf { it.isNotEmpty() }?.let(::Profile) ?: Notifications
                 type == CIRCLE_SIGNAL_CLEARED -> None
+                type == CALL_AVAILABILITY -> payload.userId?.trim()?.takeIf { it.isNotEmpty() }?.let(::Profile) ?: Notifications
+                type == CALL_AVAILABILITY_ENDED -> None
                 type in COMMUNITY_TYPES && payload.communityId != null -> Community(payload.communityId)
                 type in CONVERSATION_TYPES -> conversation ?: postId?.let { content(payload, type, it) } ?: None
                 type in RELATION_TYPES -> payload.senderId?.let(::Profile) ?: Notifications

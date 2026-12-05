@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "map_publications_mode_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publications_mode_density",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publications_mode_pins",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publications_mode_list",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publication_kind_post",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publication_kind_reel",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publication_kind_story",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publication_open_post",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publication_open_reel",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publication_open_story",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publications_list_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_publications_stacked",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_self_pin",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_self_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_self_viewers_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_self_viewers_empty",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_self_share",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_self_settings",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_self_viewer_until",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_people",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_precision",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_duration",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_one_hour",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_eight_hours",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_send",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_stop",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_empty",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_denied",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_unavailable",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_refused",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_stop_pending",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_replace_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_replace_message",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_replace_confirm",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_replace_keep",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_zone_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_zone_open",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

@@ -12,6 +12,7 @@ import {
 } from '@/lib/view/sync-pill-announcements';
 
 import { BatteryGlyph } from './battery-glyph';
+import { CallAvailabilityGlyph } from './call-availability-glyph';
 import { FallGlyph } from './fall-glyph';
 import { InactivityGlyph } from './inactivity-glyph';
 import { LocalTimeGlyph } from './local-time-glyph';
@@ -88,5 +89,6 @@ function PillAnnouncementIconOf({ icon }: { readonly icon: PillAnnouncement['ico
   if (icon.kind === 'clock') return <LocalTimeGlyph size={16} />;
   if (icon.kind === 'sleep') return <SleepGlyph awake={icon.awake} size={16} />;
   if (icon.kind === 'unwell') return <UnwellGlyph size={16} />;
+  if (icon.kind === 'callAvailability') return <CallAvailabilityGlyph size={16} />;
   return <BatteryGlyph level={icon.level ?? 0} tone={icon.level === null ? 'off' : 'low'} charging={icon.charging} width={18} ink="currentColor" />;
 }

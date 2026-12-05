@@ -4,6 +4,7 @@ import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment, Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
 import { createActMounter } from '@/test-support/act-mount';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Bubble } from './bubble';
@@ -170,6 +171,7 @@ const shownMasks = (scope: Element | null | undefined): readonly Element[] =>
 
 const closeViewer = async () => {
   await mounter.click(document.body.querySelector<HTMLButtonElement>('[data-media-viewer] [data-viewer-exit="close"]'));
+  await viewerLeaves();
   await mounter.settle();
 };
 

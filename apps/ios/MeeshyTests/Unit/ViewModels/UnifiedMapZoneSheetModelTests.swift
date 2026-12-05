@@ -109,15 +109,18 @@ final class UnifiedMapZoneSheetModelTests: XCTestCase {
 
     // MARK: - Les zones, pour qui ne voit pas la carte
 
-    func test_zones_listsTypedPaintedCellsDensestFirstAndSkipsMasked() {
+    func test_zones_listsPaintedCellsDensestFirst_countlessCellLast() {
         let sparse = UnifiedMapDensityCell(latitude: 1, longitude: 0, counts: [.post: 3], total: 3)
         let dense = UnifiedMapDensityCell(latitude: 2, longitude: 0, counts: [.reel: 30], total: 30)
         let masked = UnifiedMapDensityCell(latitude: 3, longitude: 0, counts: nil, total: 1)
         let off = UnifiedMapDensityCell(latitude: 4, longitude: 0, counts: [.story: 50], total: 50)
 
-        let zones = UnifiedMapZoneSheetModel.zones([sparse, masked, dense, off], cellSize: .city, enabled: [.post, .reel])
+        let zones = UnifiedMapZoneSheetModel.zones([sparse, masked, dense, off], cellSize: .city,
+                                                   enabled: Set(PublicationKind.allCases))
+        let filtered = UnifiedMapZoneSheetModel.zones([sparse, masked, dense, off], cellSize: .city, enabled: [.post, .reel])
 
-        XCTAssertEqual(zones.map(\.cell.latitude), [2, 1])
+        XCTAssertEqual(zones.map(\.cell.latitude), [4, 2, 1, 3], "une zone servie sans compte s'ouvre aussi (#21598)")
+        XCTAssertEqual(filtered.map(\.cell.latitude), [2, 1])
         XCTAssertEqual(zones.first?.cellSize, .city)
     }
 

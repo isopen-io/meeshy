@@ -71,6 +71,8 @@ data class CreatePostRequest(
     val discoverabilityPrecision: DiscoverabilityPrecision? = null,
     /** `true` : le post naît commentaires fermés (#16541) ; absent = le défaut du serveur (ouverts). */
     val commentsDisabled: Boolean? = null,
+    /** La communauté où la publication est posée (#21456) ; absente hors d'une communauté, la clé ne part pas. */
+    val communityId: String? = null,
 )
 
 /** Le modèle vit dans :core:model ; ces alias gardent les imports historiques valides. */
@@ -293,6 +295,19 @@ interface PostApi {
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int? = null,
     ): ApiResponse<List<ApiPost>>
+
+    /**
+     * La même page que [getNearby], gardée en JSON : la carte y lit `geoPoint` et `geoPrecision`, le point que l'auteur a
+     * consenti à rendre trouvable, que [ApiPost] ne porte pas (#21570).
+     */
+    @GET("social/posts")
+    suspend fun getNearbyServed(
+        @Query("scope") scope: String = "nearby",
+        @Query("lat") lat: Double,
+        @Query("lng") lng: Double,
+        @Query("radiusKm") radiusKm: Double,
+        @Query("limit") limit: Int? = null,
+    ): ApiResponse<List<JsonObject>>
 
     /**
      * La recherche générale des publications (#14620) : posts, réels et stories dont le texte

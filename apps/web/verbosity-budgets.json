@@ -105,7 +105,7 @@
       "firstScreen": 29
     },
     "c-conversation": {
-      "total": 136,
+      "total": 137,
       "firstScreen": 104
     },
     "calls": {
@@ -153,7 +153,7 @@
       "firstScreen": 91
     },
     "feed": {
-      "total": 357,
+      "total": 360,
       "firstScreen": 29
     },
     "forgot-password": {
@@ -205,7 +205,7 @@
       "firstScreen": 48
     },
     "me": {
-      "total": 524,
+      "total": 548,
       "firstScreen": 56
     },
     "me-bookmarks": {
@@ -557,14 +557,14 @@
     "c-conversation": {
       "de": {
         "total": 136,
-        "firstScreen": 103
-      },
-      "a": {
-        "total": 136,
         "firstScreen": 104
       },
-      "motif": "La citation d'un média coule nom et libellé sur une ligne au lieu de trois étages : un mot de plus du fil entre dans le premier écran, le total ne bouge pas",
-      "issue": 18392
+      "a": {
+        "total": 137,
+        "firstScreen": 104
+      },
+      "motif": "Le vocal dit son avancement par un pourcentage à 12 h de l'anneau du bouton lecture (« 0 % », deux signes que le relevé compte pour deux mots) et son temps sur l'onde ; la vitesse, elle, ne vient plus qu'avec l'écoute : un mot de plus, un repère et le geste qui ouvre le plein écran, pas de la prose. Relèvement précédent (#18392, 103 → 104 au premier écran) : la citation d'un média coule nom et libellé sur une ligne au lieu de trois étages",
+      "issue": 21529
     },
     "me-progression-ligue": {
       "de": {
@@ -628,15 +628,15 @@
     },
     "me": {
       "de": {
-        "total": 272,
-        "firstScreen": 56
-      },
-      "a": {
         "total": 524,
         "firstScreen": 56
       },
-      "motif": "La section « Je ne me sens pas bien » (#18749, +122, hors du premier écran) : l’accord à une donnée de santé (art. 9 RGPD) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (un état, jamais un symptôme), à qui (mes Sangs, présents et à venir), combien de temps, que le serveur le voit (pas de bout en bout), qu’en urgence on appelle le 112 et comment le retirer — puis le geste « Je ne me sens pas bien ». Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Partager mes pas du jour » (#18750, +130, hors du premier écran) : un accord PROPRE à une donnée de santé par inférence (art. 9 RGPD, analyse de conformité du 2026-11-30 § 2.3 et § 3.1) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (pas et distance du jour, arrondis, jamais un trajet), à qui (tous mes Sangs, présents et à venir, chacun excluable), combien de temps (la journée), que le serveur les voit, que le téléphone les compte et non le navigateur, et comment l’arrêter. Le replier sous un (i) ferait donner un consentement sans l’avoir lu",
-      "issue": 18750
+      "a": {
+        "total": 548,
+        "firstScreen": 56
+      },
+      "motif": "La section « Je ne me sens pas bien » (#18749, +122, hors du premier écran) : l’accord à une donnée de santé (art. 9 RGPD) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (un état, jamais un symptôme), à qui (mes Sangs, présents et à venir), combien de temps, que le serveur le voit (pas de bout en bout), qu’en urgence on appelle le 112 et comment le retirer — puis le geste « Je ne me sens pas bien ». Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Partager mes pas du jour » (#18750, +130, hors du premier écran) : un accord PROPRE à une donnée de santé par inférence (art. 9 RGPD, analyse de conformité du 2026-11-30 § 2.3 et § 3.1) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (pas et distance du jour, arrondis, jamais un trajet), à qui (tous mes Sangs, présents et à venir, chacun excluable), combien de temps (la journée), que le serveur les voit, que le téléphone les compte et non le navigateur, et comment l’arrêter. Le replier sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Dispo pour un appel » (#18743, +24, hors du premier écran) : la phrase courte que la spécification exige à côté du geste — qui la voit (mes Amis), que chacun s’en exclut depuis sa fiche et qu’elle s’éteint seule — puis les deux choix d’un tap « 1 heure » et « Ce soir ». La replier sous un (i) ferait poser un statut visible sans savoir à qui",
+      "issue": 18743
     },
     "settings": {
       "de": {
@@ -724,6 +724,7 @@
     },
     "chats": {"de": {"total": 274, "firstScreen": 100}, "a": {"total": 312, "firstScreen": 100}, "motif": "La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21316},
     "share": {"de": {"total": 297, "firstScreen": 105}, "a": {"total": 312, "firstScreen": 105}, "motif": "Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21316},
-    "discover": {"de": {"total": 38, "firstScreen": 38}, "a": {"total": 119, "firstScreen": 56}, "motif": "/discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21317}
+    "discover": {"de": {"total": 38, "firstScreen": 38}, "a": {"total": 119, "firstScreen": 56}, "motif": "/discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21317},
+    "feed": {"de": {"total": 357, "firstScreen": 29}, "a": {"total": 360, "firstScreen": 29}, "motif": "Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas", "issue": 21529}
   }
 }

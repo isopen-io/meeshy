@@ -351,6 +351,7 @@ struct ConversationHeaderTagsRow: View {
             if showsEngagement, let peer = LocalTimePeer.direct(in: conversation) {
                 UnwellHeaderLine(userId: peer.userId)
                 DailyActivityHeaderLine(userId: peer.userId, name: peer.name)
+                CallAvailabilityHeaderLine(userId: peer.userId)
                 LocalTimeHeaderLine(peer: peer)
                 SleepHeaderLine(userId: peer.userId)
                 MotionHeaderLine(userId: peer.userId)

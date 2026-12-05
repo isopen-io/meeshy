@@ -101,6 +101,7 @@ extension CreatePostPayload {
             mediaObjectIds: mediaObjectIds,
             allowSoundExtraction: allowSoundExtraction,
             commentsDisabled: commentsDisabled,
+            communityId: communityId,
             uploadedMedia: acquis
         )
     }

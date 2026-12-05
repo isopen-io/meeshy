@@ -315,6 +315,22 @@ describe('FeedPostCard — l’agencement choisi par l’auteur (#6514)', () => 
   });
 });
 
+describe('FeedPostCard — un son prend la mesure de son lecteur (#21529)', () => {
+  const boxOf = (html: string): string => /<div[^>]*data-feed-media[= ][^>]*>/.exec(html)?.[0] ?? '';
+
+  test('une publication à un son ne pose aucun rapport de boîte : le lecteur ne flotte pas dans une surface vide', () => {
+    const html = renderToStaticMarkup(<FeedPostCard model={modelOf(basePost({ media: [{ id: 'son', mimeType: 'audio/mpeg', fileUrl: 'a.mp3', duration: 20_000 }] }))} />);
+    expect(boxOf(html)).toContain('data-feed-layout="carousel"');
+    expect(boxOf(html)).not.toContain('aspect-ratio');
+    expect(boxOf(html)).toContain('height:96px');
+  });
+
+  test('un lot qui mêle photo et son garde le rapport de sa page : la carte ne saute pas d’une page à l’autre', () => {
+    const html = renderToStaticMarkup(<FeedPostCard model={modelOf(basePost({ media: [{ id: 'son', mimeType: 'audio/mpeg', fileUrl: 'a.mp3', order: 0 }, { id: 'photo', mimeType: 'image/jpeg', fileUrl: '1.jpg', order: 1 }] }))} />);
+    expect(boxOf(html)).toContain('aspect-ratio');
+  });
+});
+
 describe('FeedPostCard — le RÉEL, affiche immobile plein cadre', () => {
   test('un média vidéo se rend en repli (`fillPlay`), jamais en `<video>` — la lecture reste hors tranche', () => {
     const html = renderToStaticMarkup(

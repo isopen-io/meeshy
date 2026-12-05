@@ -124,6 +124,16 @@ describe('MiniAudioPlayer (#9256)', () => {
     expect(container.querySelector('[data-mini-audio-toggle]')?.getAttribute('aria-label')).toBe('Lire l’audio');
   });
 
+  test('une piste qui ne se lit pas : le bouton le dit et propose de réessayer (#21529)', async () => {
+    mount(<MiniAudioPlayer carried={carried()} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+    await act(async () => {
+      audio()?.dispatchEvent(new Event('error'));
+    });
+    expect(container.querySelector('[data-kit-play-ring]')?.getAttribute('data-phase')).toBe('failed');
+    expect(container.querySelector('[data-mini-audio-toggle]')?.getAttribute('aria-label')).toBe('Lecture impossible — Réessayer');
+  });
+
   test('fermer le lecteur arrête la lecture', async () => {
     let closed = 0;
     mount(

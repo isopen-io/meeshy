@@ -1,6 +1,6 @@
 # Problèmes signalés pour un fil dédié (caméra et appels, iOS)
 
-Les deux routines horaires (Sonnet) ne corrigent pas ces problèmes : elles les documentent ici en détail et passent au point suivant. Jacques les fait traiter par des fils dédiés (Opus) dans le projet « Outil camera et appels vidéo ». Le fil qui corrige met le statut à `fait (#PR)`.
+Les deux routines horaires (Sonnet) ne corrigent pas ces problèmes : elles les documentent ici en détail et passent au point suivant. Jacques les fait traiter par des fils dédiés (Opus) dans le projet « Outil camera et appels vidéo ». Le fil qui corrige met le statut à `fait (#21486)`.
 
 Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraInputInstaller`), le pipeline vidéo (`VideoFilterPipeline`), la signalisation ou WebRTC (`CallManager`, `WebRTCService`), les budgets de chauffe, demande une recette sur iPhone réel, attend une décision produit, ou dépasse une PR lisible (plus de ~300 lignes hors tests).
 
@@ -8,7 +8,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 
 ```
 ## OPUS-<n> — <titre en une phrase, du point de vue de l'utilisateur>
-- Statut : à faire | décision attendue | en cours (#PR) | fait (#PR)
+- Statut : à faire | décision attendue | en cours (#PR) | fait (#21486)
 - Signalé par : routine caméra | routine appels | audit, le AAAA-MM-JJ
 - Point d'origine : CAM-x / APP-x / ticket #n
 - Constat : ce que voit l'utilisateur, et ce que dit le code (fichier:ligne, extrait court).
@@ -22,7 +22,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 ---
 
 ## OPUS-1 — La photo du viseur sort en définition vidéo
-- Statut : à faire
+- Statut : fait (#21488), avec OPUS-12 : définition native (plafond 12 Mpx) et format 4:3 en photo. Reste sur iPhone réel : délai toucher → flash sur iPhone 12 et récent, `thermalState` ≤ fair sur 10 min de viseur (trames 1920×1440), aperçu et photo de même teinte (#16505). La stabilisation reste à OPUS-10.
 - Signalé par : audit, le 2026-11-06
 - Point d'origine : audit B1 ; recoupe #16482, #16504, #16505, #16506
 - Constat : `apps/ios/Meeshy/Features/Main/Components/CameraModel.swift` règle la session en `.high` (format vidéo 1080p, ~243) et `takePhoto` prend la photo avec `AVCapturePhotoSettings()` nu (~511) : ni `maxPhotoDimensions`, ni `photoQualityPrioritization`, ni capture réactive / zéro décalage (iOS 17), ni stabilisation vidéo explicite.
@@ -143,7 +143,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : `/mnt/project-files/frames/09-audit-bogues-capture-camera.md` § S1, #9684 (aucune prise ne se perd).
 
 ## OPUS-12 — « Enregistrer l'original » met dans Photos une copie réduite à 2560 px, débruitée et rognée en 16:9
-- Statut : à faire
+- Statut : fait (#21488) : Photos reçoit les octets natifs de la prise, la copie bornée ne sert qu'à la retouche et à l'envoi ; armé en photo, l'objectif prend un format 4:3 (`CameraCaptureFormatRule`), une vidéo revient au 16:9 avant son premier segment ; en retouche, une photo s'ouvre à ses propres proportions. Reste sur iPhone réel : 4032×3024 dans Photos, délai toucher → photo suivante, coût de la bascule 4:3 → 16:9 à l'appui long en mode photo (après une vidéo, les photos du même armement restent en 16:9 jusqu'au réarmement), bascule avant/arrière < 400 ms (#9778) avec le format posé, zoom gardé, looks à cadre rendus sur une toile 3:4, `thermalState` ≤ fair sur 10 min.
 - Décision : Jacques, le 2026-11-08 : l'original enregistré à la définition native et en 4:3 en photo ; la version bornée ne sert qu'à l'envoi. Plein écran : la prise garde son format, le viseur remplit l'écran, les boutons se posent dessus ; la photo n'est plus rognée aux proportions de l'écran.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § F1 ; recoupe OPUS-1
@@ -178,7 +178,9 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #16506, OPUS-3.
 
 ## OPUS-15 — Au viseur, le lissage est figé à 0,4 et le Teint naturel n'existe pas
-- Statut : à faire
+- Statut : fait (#21486) — reste à vérifier sur iPhone réel : régler le lissage à 80 % en appel puis photographier au viseur avec « Lissage de peau » (même force, même teint) ; mesurer dans Instruments le coût du Teint naturel au viseur quand un look est actif (une passe Metal sur la zone du visage et le suivi du visage, comme en appel).
+- Fait : un seul réglage de peau (`SkinRetouchSetting`, `Features/Call/Services/SkinRetouchSetting.swift`), gardé dans `UserDefaults` : le pipeline de l'appel naît avec lui, le curseur de l'appel l'écrit, le viseur le lit à chaque image par la même décision que l'appel (`SkinRetouchRule.plan` → `CallSkinRetouchPlan.make`) et la même retouche (`CallSkinRetoucher`, étage `.face` du peintre unique) : aperçu, photo et vidéo. La force se règle aussi au viseur : curseur « Force du lissage » dans le réglage de la bande quand « Lissage de peau » est choisi (`ComposerSkinSmoothingRow`). Tests : `SkinRetouchSettingTests`.
+- Contre-indication technique documentée : le Teint naturel ne se peint au viseur que quand un look est déjà peint (filtre, cadre, effet ou réglage). Une prise sans look reste intacte (octets d'origine, carte de gain HDR, aperçu système sans passe Metal) : la peindre pour le seul Teint naturel coûterait le HDR (voir OPUS-17) et le budget GPU de l'aperçu nu. Le curseur vit dans le réglage de la bande (hauteur fixe, #21475) et non dans la miniature « Lissage » : la bande n'a pas de place pour un curseur par case.
 - Décision : Jacques, le 2026-11-08 : un seul réglage de peau (force du lissage + Teint naturel) pour l'appel et le viseur, sauf contre-indication technique à documenter ici.
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § I2

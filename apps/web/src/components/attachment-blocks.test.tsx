@@ -264,10 +264,27 @@ describe('Attachments — le vocal, la piste suit le TEXTE servi (#5805, cycle 1
     expect(html).toContain('>0:12<');
   });
 
-  test('consommation : 4 000 / 12 000 ⇒ barre à 33.3 % (arrondi au dixième)', () => {
+  test('consommation : 4 000 / 12 000 ⇒ l’anneau du bouton lecture dit 33.3 %, et aucune barre ne le redit', () => {
     const html = renderOne(voiceDe, { languages: ['fr'] });
-    expect(html).toContain('data-consumption');
-    expect(html).toContain('width:33.3%');
+    expect(html).toContain('data-consumption="33.3"');
+    expect(html.match(/data-consumption/g)?.length).toBe(1);
+    expect(html).not.toContain('width:33.3%');
+    expect(html).toMatch(/data-kit-play-ring-arc[^>]*stroke-dashoffset:66\.6/);
+  });
+
+  test('le pourcentage, à 12 h au-dessus du bouton, ouvre le plein écran ; plus de flèche à part', () => {
+    const html = renderOne(voiceDe, { languages: ['fr'] });
+    expect(html.match(/data-voice-expand/g)?.length).toBe(1);
+    expect(html).toMatch(/<button[^>]*data-kit-play-ring-percent[^>]*aria-label="Ouvrir en plein écran"[^>]*data-voice-expand/);
+    expect(html.indexOf('data-voice-expand')).toBeLessThan(html.indexOf('data-voice-play'));
+  });
+
+  test('le temps se lit une fois, à contour, au centre de l’onde, et la piste dit « position sur durée »', () => {
+    const html = renderOne(voiceEn, { languages: ['fr'] });
+    expect(html.match(/data-voice-time/g)?.length).toBe(1);
+    expect(html).toMatch(/data-voice-wave[\s\S]*kit-wave-counter[^>]*data-voice-time/);
+    expect(html).toMatch(/role="slider"[^>]*aria-valuetext="0:00 \/ 0:12"/);
+    expect(html).toMatch(/role="progressbar"[^>]*aria-valuenow="0"/);
   });
 
   test('consommation null : aucune barre', () => {
@@ -281,7 +298,7 @@ describe('Attachments — le vocal, la piste suit le TEXTE servi (#5805, cycle 1
       currentUserConsumption: { lastPlayPositionMs: 1_000, listenedComplete: true, lastWatchPositionMs: null, watchedComplete: false },
     };
     const html = renderOne(complete, { languages: ['fr'] });
-    expect(html).toContain('width:100%');
+    expect(html).toContain('data-consumption="100"');
   });
 
   test('position < 1 % : aucune barre', () => {
@@ -595,7 +612,95 @@ describe('Attachments — le vocal RAPPORTE sa consommation (#7225)', () => {
 
     const bar = container.querySelector('[data-consumption]') as HTMLElement | null;
     expect(bar).not.toBeNull();
-    expect(bar?.style.width).toBe('50%');
+    expect(bar?.getAttribute('data-consumption')).toBe('50');
+  });
+
+  const mountVoice = (): HTMLAudioElement => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<Attachments attachments={[attachmentOf(MEDIA_VOICE_EN_WITNESS_ID)]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />);
+    });
+    const audio = container.querySelector('audio')!;
+    audio.play = () => {
+      audio.dispatchEvent(new Event('play'));
+      return Promise.resolve();
+    };
+    audio.pause = () => {
+      audio.dispatchEvent(new Event('pause'));
+    };
+    return audio;
+  };
+
+  test('#21529 — au repos, avant tout chargement, l’onde répond : la durée déclarée borne le curseur et le geste déplace le compteur', async () => {
+    mountVoice();
+    const wave = container.querySelector('[data-voice-wave]') as HTMLElement;
+    expect(wave.getAttribute('aria-valuemax')).toBe('12');
+    wave.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 44, right: 200, bottom: 44, x: 0, y: 0, toJSON: () => ({}) });
+    wave.setPointerCapture = () => undefined;
+    await act(async () => {
+      wave.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 100, pointerId: 1 }));
+    });
+    expect(wave.getAttribute('aria-valuenow')).toBe('6');
+    expect(container.querySelector('[data-voice-time]')?.textContent).toBe('0:06');
+    const bars = [...wave.children].filter((bar) => !bar.hasAttribute('data-voice-time')) as HTMLElement[];
+    expect(bars[0]?.style.opacity).toBe('1');
+    expect(bars[bars.length - 1]?.style.opacity).toBe('0.45');
+  });
+
+  test('#21529 — au repos, les flèches parcourent la piste sur sa durée déclarée', async () => {
+    mountVoice();
+    const wave = container.querySelector('[data-voice-wave]') as HTMLElement;
+    await act(async () => {
+      wave.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(wave.getAttribute('aria-valuenow')).toBe('5');
+  });
+
+  test('#21529 — en fin d’écoute, la vitesse reste à sa place, comme chez les autres lecteurs', async () => {
+    const audio = mountVoice();
+    Object.defineProperty(audio, 'duration', { value: 12, configurable: true });
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('resting');
+    await act(async () => {
+      (container.querySelector('[data-voice-play]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    Object.defineProperty(audio, 'currentTime', { value: 12, configurable: true, writable: true });
+    await act(async () => {
+      audio.dispatchEvent(new Event('timeupdate'));
+      audio.dispatchEvent(new Event('ended'));
+    });
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('shown');
+  });
+
+  test('#21529 — un vocal qui ne se lit pas : l’anneau cesse d’afficher lecture, la ligne « Lecture impossible » reste sous la pièce', async () => {
+    const audio = mountVoice();
+    await act(async () => {
+      audio.dispatchEvent(new Event('error'));
+    });
+    expect(container.querySelector('[data-kit-play-ring]')?.getAttribute('data-phase')).toBe('failed');
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('retry');
+    expect(container.querySelector('[data-voice-play]')?.getAttribute('aria-label')).toBe('Lecture impossible — Réessayer');
+    expect(container.querySelector('[data-audio-status="error"]')?.textContent).toContain('Lecture impossible');
+  });
+
+  test('#21529 — un vocal qui ne se lit pas n’offre qu’UN bouton « Réessayer » au clavier et au lecteur d’écran : la ligne écrite reste touchable et relance', async () => {
+    const audio = mountVoice();
+    await act(async () => {
+      audio.dispatchEvent(new Event('error'));
+    });
+    const named = [...container.querySelectorAll('button')].filter((button) => button.getAttribute('aria-hidden') !== 'true' && button.tabIndex !== -1 && (button.getAttribute('aria-label') ?? button.textContent ?? '').includes('Lecture impossible'));
+    expect(named.length).toBe(1);
+    expect(named[0]?.hasAttribute('data-voice-play')).toBe(true);
+    const loads: number[] = [];
+    audio.load = () => {
+      loads.push(1);
+    };
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-audio-status="error"] button')?.click();
+    });
+    expect(loads.length).toBe(1);
   });
 
   test('#7911 — en lecture, le mot prononcé passe en GRAS à l’encre primaire ; à la pause, le texte redevient uniforme', async () => {
@@ -618,10 +723,12 @@ describe('Attachments — le vocal RAPPORTE sa consommation (#7225)', () => {
     Object.defineProperty(audio, 'duration', { value: 12, configurable: true });
     Object.defineProperty(audio, 'currentTime', { value: 11.9, configurable: true, writable: true });
 
+    expect(container.querySelector('[data-audio-speed]')).toBeNull();
     await act(async () => {
       (container.querySelector('button[aria-label="Lire l’audio"]') as HTMLButtonElement).click();
       await new Promise((resolve) => setTimeout(resolve, 40));
     });
+    expect(container.querySelector('[data-audio-speed]')).not.toBeNull();
 
     const active = [...container.querySelectorAll<HTMLElement>('[data-karaoke="active"]')];
     expect(active).toHaveLength(1);

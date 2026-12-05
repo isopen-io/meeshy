@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
@@ -7,13 +7,43 @@ import type { FeedCardMedia } from '@/lib/feed/card-model';
 import { isMediaAbsent, noteMediaAbsent } from '@/lib/api/media-absent';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useElectedVideoSrc } from '@/lib/media/served-video';
 
+import { CompactAudioPlayer } from './compact-audio-player';
 import { ServedPicture } from './served-picture';
+
+const FeedAudioViewer = lazy(() => import('./comment-media-viewer'));
 
 /** #12316 — la colonne du fil ne dépasse pas 640 px ; en dessous, elle prend la largeur de l'écran. */
 export const FEED_MEDIA_SIZES = '(max-width: 640px) 100vw, 640px';
+
+function FeedAudioSurface({ media }: { readonly media: FeedCardMedia }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const language = currentInterfaceLanguage();
+  const pieces = useMemo(
+    () => [{ id: media.id, mimeType: media.mimeType ?? 'audio/mpeg', fileUrl: media.src, ...(media.durationMs === undefined ? {} : { duration: media.durationMs }) }],
+    [media.id, media.mimeType, media.src, media.durationMs],
+  );
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      <CompactAudioPlayer
+        src={media.src}
+        label={translate(language, 'feed.post.media.audio')}
+        waveId={media.src}
+        language={language}
+        durationSeconds={(media.durationMs ?? 0) / 1000}
+        className="max-w-xs"
+        onExpand={() => setIsOpen(true)}
+        handOffId={media.id}
+      />
+      {isOpen ? (
+        <Suspense fallback={null}>
+          <FeedAudioViewer media={pieces} startIndex={0} commentId={media.id} onClose={() => setIsOpen(false)} />
+        </Suspense>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * LA SURFACE D'UN MÉDIA — image (ThumbHash peint AVANT toute requête, puis
@@ -83,29 +113,7 @@ export function FeedMediaSurface({ media, playable = false }: { readonly media: 
     );
   }
 
-  if (playable && media.kind === 'audio') {
-    const language = currentInterfaceLanguage();
-    return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-        <GlyphSvg glyph={FEED_GLYPHS.waveform} size={72} style={{ color: 'var(--color-on-media-3)' }} />
-        {/* LE SON SE LIT (#9693) — il était monté `sr-only`, sans contrôle ni
-            geste : un glyphe d'onde au-dessus d'un lecteur muet. Le lecteur
-            natif, comme celui d'un son de commentaire (`comment-media.tsx`),
-            entre au coordinateur : un seul média joue à la fois.
-            `preload="none"` — une page de fil peut porter plusieurs sons ;
-            aucun n'ouvre de connexion avant que le lecteur ne le demande. */}
-        <audio
-          key={media.src}
-          ref={coordinateNativeMedia}
-          src={media.src}
-          controls
-          preload="none"
-          aria-label={translate(language, 'feed.post.media.audio')}
-          className="w-full max-w-xs"
-        />
-      </div>
-    );
-  }
+  if (playable && media.kind === 'audio') return <FeedAudioSurface key={media.src} media={media} />;
 
   if (media.kind === 'video' || media.kind === 'audio') {
     const language = currentInterfaceLanguage();

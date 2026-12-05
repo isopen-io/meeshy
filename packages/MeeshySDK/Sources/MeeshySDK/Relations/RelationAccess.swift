@@ -78,6 +78,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     case deviceMotion = "device.motion"
     case healthUnwell = "health.unwell"
     case healthActivity = "health.activity"
+    case presenceCallAvailability = "presence.callAvailability"
     case acquaintanceAuto = "acquaintance.auto"
 
     /// `isRelationFeature` : une feature qu'un serveur plus récent ajoute n'est
@@ -92,7 +93,8 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// automatique CRÉE le premier lien : sa seule garde est l'âge déclaré.
     public var minimumLevel: RelationLevel {
         switch self {
-        case .presenceOnline, .gameBasic, .bring, .locationTemporary, .deviceLocalTime: return .friend
+        case .presenceOnline, .gameBasic, .bring, .locationTemporary, .deviceLocalTime,
+             .presenceCallAvailability: return .friend
         case .presenceDetailed, .gameSparksGlory, .notifyNewContent, .relayCommentersOnMyPosts,
              .audienceClose, .listeningCategory, .talkie, .together, .deviceBattery,
              .deviceUnreachable, .deviceSleep: return .close
@@ -113,7 +115,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
         case .bring, .talkie, .listeningCategory, .listeningTitle,
              .locationLive, .locationTemporary, .locationHistory, .locationProximity,
              .deviceBattery, .deviceBatteryPull, .deviceUnreachable, .safetyInactivity, .deviceCall, .healthFall,
-             .deviceSleep, .deviceMotion, .healthUnwell, .healthActivity: return true
+             .deviceSleep, .deviceMotion, .healthUnwell, .healthActivity, .presenceCallAvailability: return true
         default: return false
         }
     }
@@ -133,9 +135,11 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// stocké ouvre — c'est le cas du sommeil déduit (`device.sleep`, #18740), au Proche comme au Sang, derrière son
     /// accord global (la garde légale que seul le serveur juge) — et du mode de déplacement (`device.motion`, #18742),
     /// ouvert à un Sang à la fois, jamais par défaut ni verrouillé. Le serveur résout ; le miroir sert à ne pas proposer
-    /// ce qu'il refusera.
+    /// ce qu'il refusera. « Dispo pour un appel » (`presence.callAvailability`, #18743) est ouvert dès Ami : le geste de la
+    /// pose vaut accord, chacun s'exclut par personne.
     public var emitterConsentDefaultLevel: RelationLevel? {
         switch self {
+        case .presenceCallAvailability: return .friend
         case .listeningCategory, .deviceBattery, .deviceUnreachable: return .close
         case .listeningTitle, .locationLive, .locationHistory, .locationProximity,
              .deviceBatteryPull, .safetyInactivity, .deviceCall, .healthFall, .healthUnwell,
