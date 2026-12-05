@@ -34,7 +34,7 @@ import {
   CommunityRefused,
   CommunityRowsSkeleton,
 } from '@/routes/communities-parts';
-import { CommunityInviteButton, CommunityMembersLink, CommunitySettingsLink } from '@/routes/community-members-parts';
+import { CommunityActionTiles, CommunityStats } from '@/routes/community-detail-parts';
 import { CommunityMembershipAction, type MembershipFailure, type MembershipGesture } from '@/routes/community-membership';
 import { CommunityDetailPages, CommunityDetailTabs, type CommunityDetailTab } from '@/routes/community-tabs';
 import { href, navigate } from '@/routes/route-table';
@@ -196,9 +196,14 @@ export default function CommunityScreen() {
             <CommunityHero language={language} community={community} />
             <div className="mx-auto grid max-w-xl gap-5 px-4 pb-24 pt-5">
               {online ? null : <CommunitiesOfflineNotice language={language} />}
-              <CommunityMembersLink language={language} communityId={community.id} count={community.memberCount} />
-              {canEditSettingsOf(community, viewerId) ? <CommunitySettingsLink language={language} communityId={community.id} /> : null}
-              {canInviteOf(community) ? <CommunityInviteButton language={language} onOpen={() => setInviting(true)} /> : null}
+              <CommunityStats language={language} community={community} />
+              <CommunityActionTiles
+                language={language}
+                communityId={community.id}
+                onInvite={canInviteOf(community) ? () => setInviting(true) : null}
+                onAddConversation={null}
+                canEditSettings={canEditSettingsOf(community, viewerId)}
+              />
               {inviteStatus === null ? null : (
                 <p role="status" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }} data-community-invite-status>
                   {inviteStatus}

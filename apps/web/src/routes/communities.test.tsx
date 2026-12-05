@@ -138,10 +138,9 @@ describe('le détail', () => {
     expect(sansPhoto).not.toContain('harbor_41.png');
   });
 
-  test('« N en ligne » s’écrit sous la description, sans nommer personne (#18014)', () => {
+  test('« N en ligne » ne flotte plus sous la description : la carte des compteurs le porte (#18014, #21932)', () => {
     const html = plain(renderToStaticMarkup(<CommunityHero language="fr" community={community({ onlineMemberCount: 3 })} />));
-    expect(html).toContain('3 en ligne');
-    expect(html).toContain('data-community-online');
+    expect(html).not.toContain('data-community-online');
   });
 
   test('rien ne s’écrit quand personne n’est en ligne, ou quand la passerelle se tait', () => {

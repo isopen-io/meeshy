@@ -5,7 +5,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { loadCommunitySettingsCatalog } from '@/lib/i18n-community-settings-catalog';
 
-import { CommunitySettingsLink } from './community-members-parts';
+import { CommunityActionTiles } from './community-detail-parts';
 import { SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton } from './community-settings-parts';
 
 /**
@@ -50,7 +50,7 @@ describe('les réglages d’une communauté', () => {
   });
 
   test('l’entrée « Réglages » du détail mène à l’écran des réglages', () => {
-    const html = renderToStaticMarkup(<CommunitySettingsLink language="fr" communityId="m-club" />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={null} canEditSettings />);
     expect(html).toContain('href="/communities/m-club/settings"');
     expect(html).toContain('Réglages');
   });

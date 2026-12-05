@@ -5,7 +5,8 @@ import type { CommunityMember } from '@/lib/api/community-members';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 
-import { CommunityMembersLink, MemberRow, MemberSection, MembersEmpty, MembersLoadError } from './community-members-parts';
+import { CommunityActionTiles } from './community-detail-parts';
+import { MemberRow, MemberSection, MembersEmpty, MembersLoadError } from './community-members-parts';
 
 /**
  * LES MEMBRES DESSINÉS (#6375) — le rôle de chaque ligne, la présence telle que
@@ -105,7 +106,7 @@ describe('l’écran Membres', () => {
   });
 
   test('le détail mène aux membres de SA communauté', () => {
-    const html = renderToStaticMarkup(<CommunityMembersLink language="fr" communityId="m-deploiement" />);
+    const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-deploiement" onInvite={null} onAddConversation={null} canEditSettings={false} />);
     expect(html).toContain('href="/communities/m-deploiement/members"');
     expect(html).toContain('Membres');
   });

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { RingedAvatar } from '@/components/peer-avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
-import { GroupedSection, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { ROW_MENU_GLYPHS } from '@/components/glyphs-row-menu';
 import type { CommunityMember, CommunityMemberRole, MemberGestures } from '@/lib/api/community-members';
@@ -10,7 +10,6 @@ import { communityAccent } from '@/lib/communities/view';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
-import { Link } from '@/routes/route-table';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
@@ -213,76 +212,5 @@ export function MembersLoadError({ language, onRetry }: { readonly language: Int
         {translateMembership(language, 'community.members.retry')}
       </button>
     </div>
-  );
-}
-
-/**
- * « Membres », sous les compteurs du détail — miroir de l'action
- * `community.detail.action.members` d'iOS, offerte à tout lecteur qui voit la
- * communauté.
- */
-export function CommunityMembersLink({ language, communityId, count }: { readonly language: InterfaceLanguage; readonly communityId: string; readonly count?: number }) {
-  return (
-    <Link
-      to="communityMembers"
-      params={{ community: communityId }}
-      data-community-members-link
-      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
-    >
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-        <Glyph name="users" size={18} />
-      </span>
-      <span className="flex-1 text-body font-semibold">{translateMembership(language, 'community.members.open')}</span>
-      {count === undefined ? null : (
-        <span data-community-members-count className="text-body tabular-nums" style={{ color: INK_2 }}>
-          {new Intl.NumberFormat(language).format(count)}
-        </span>
-      )}
-      <span aria-hidden="true" style={{ color: INK_2 }}>
-        <GlyphSvg glyph={ROW_MENU_GLYPHS.caretRight} size={14} className="rtl:-scale-x-100" />
-      </span>
-    </Link>
-  );
-}
-
-/** « Réglages » (#6377) : au créateur seul, comme la passerelle (`canEditSettingsOf`). */
-export function CommunitySettingsLink({ language, communityId }: { readonly language: InterfaceLanguage; readonly communityId: string }) {
-  return (
-    <Link
-      to="communitySettings"
-      params={{ community: communityId }}
-      data-community-settings-link
-      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
-    >
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-        <Glyph name="key" size={18} />
-      </span>
-      <span className="flex-1">
-        <span className="text-body font-semibold">{translateMembership(language, 'community.settings.open')}</span>
-      </span>
-      <span aria-hidden="true" style={{ color: INK_2 }}>
-        <GlyphSvg glyph={ROW_MENU_GLYPHS.caretRight} size={14} className="rtl:-scale-x-100" />
-      </span>
-    </Link>
-  );
-}
-
-/** « Inviter » (#6376) : ouvre la feuille d'invitation, chargée à la demande (`community-invite.tsx`). */
-export function CommunityInviteButton({ language, onOpen }: { readonly language: InterfaceLanguage; readonly onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-community-invite-open
-      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
-    >
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-        <Glyph name="plus" size={18} />
-      </span>
-      <span className="flex-1 text-body font-semibold">{translateMembership(language, 'community.invite.open')}</span>
-    </button>
   );
 }

@@ -362,7 +362,6 @@ export function CommunityHero({ language, community }: { readonly language: Inte
                 {community.description}
               </p>
             )}
-            <CommunityOnline language={language} count={community.onlineMemberCount} />
           </div>
           <span
             data-community-privacy
