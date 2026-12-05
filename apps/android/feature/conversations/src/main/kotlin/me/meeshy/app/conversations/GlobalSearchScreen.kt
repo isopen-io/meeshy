@@ -143,7 +143,7 @@ fun GlobalSearchScreen(
                                 },
                                 onUserTapped = viewModel::onUserTapped,
                             )
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = state.isRevalidating,
                                 modifier = Modifier.align(Alignment.TopCenter),
                                 enter = meeshyEnter(reduce, fadeIn(MeeshyMotion.springDefault()) + slideInVertically(MeeshyMotion.springDefault())),
