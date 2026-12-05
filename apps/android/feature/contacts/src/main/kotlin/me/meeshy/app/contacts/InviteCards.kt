@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +49,7 @@ import me.meeshy.sdk.model.friend.EmailAddressVerdict
 import me.meeshy.sdk.model.friend.InviteAddressRules
 import me.meeshy.sdk.model.friend.PhoneNumberVerdict
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
@@ -79,7 +77,7 @@ internal fun EmailInviteCard(
         verdict == EmailAddressVerdict.OWN_ADDRESS -> stringResource(R.string.contacts_invite_email_own)
         else -> stringResource(R.string.contacts_invite_email_incomplete)
     }
-    InviteCard(Icons.Filled.Email, stringResource(R.string.contacts_discover_email_title)) {
+    InviteCard(MeeshyIcons.MailFilled, stringResource(R.string.contacts_discover_email_title)) {
         InviteField(
             value = emailText,
             onValueChange = onEmailChanged,
@@ -107,7 +105,7 @@ internal fun EmailInviteCard(
 internal fun SmsInviteCard(phoneText: String, onPhoneChanged: (String) -> Unit, onSend: () -> Unit) {
     var focusLeft by remember { mutableStateOf(false) }
     val valid = InviteAddressRules.phone(phoneText) == PhoneNumberVerdict.VALID
-    InviteCard(Icons.Filled.Sms, stringResource(R.string.contacts_discover_sms_title)) {
+    InviteCard(MeeshyIcons.TextBubble, stringResource(R.string.contacts_discover_sms_title)) {
         InviteField(
             value = phoneText,
             onValueChange = onPhoneChanged,
