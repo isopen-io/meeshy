@@ -2,12 +2,15 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Panneau de traduction secondaire inline du détail d'un post : séparateur
-/// coloré par langue, drapeau + nom, texte traduit. Extrait de
-/// `PostDetailView.textZone`.
+/// Panneau de traduction secondaire inline d'un post, au détail comme sur la
+/// carte du fil : séparateur coloré par langue, NOM de la langue, texte
+/// traduit. Le drapeau n'y figure pas : la puce active de l'en-tête le montre
+/// déjà (#21859).
 struct PostDetailSecondaryTranslationPanel: View {
     let content: String
     let code: String
+    var textFont: Font = .subheadline
+    var horizontalInset: CGFloat = MeeshySpacing.lg
     var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -21,15 +24,12 @@ struct PostDetailSecondaryTranslationPanel: View {
             }
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 if let display {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Text(display.flag).font(.caption)
-                        Text(display.name)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(langColor)
-                    }
+                    Text(display.name)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(langColor)
                 }
                 Text(content)
-                    .font(.subheadline)
+                    .font(textFont)
                     .foregroundStyle(theme.textPrimary.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -39,7 +39,7 @@ struct PostDetailSecondaryTranslationPanel: View {
             .background(langColor.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
         }
-        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.horizontal, horizontalInset)
         .padding(.top, MeeshySpacing.xsPlus)
         .transition(.opacity.combined(with: .move(edge: .top)))
         .accessibilityElement(children: .combine)

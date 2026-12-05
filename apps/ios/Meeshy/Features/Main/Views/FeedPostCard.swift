@@ -449,41 +449,10 @@ struct FeedPostCard: View {
                         }
                     }
 
-                    // Inline secondary translation panel
                     if let content = secondaryContent, let code = secondaryLangCode {
-                        let langColor = Color(hex: LanguageDisplay.colorHex(for: code))
-                        let display = LanguageDisplay.from(code: code)
-
-                        VStack(spacing: 0) {
-                            HStack(spacing: MeeshySpacing.xsPlus) {
-                                Rectangle().fill(langColor.opacity(0.4)).frame(height: 1)
-                                Circle().fill(langColor).frame(width: 4, height: 4)
-                                Rectangle().fill(langColor.opacity(0.4)).frame(height: 1)
-                            }
-
-                            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                                if let display {
-                                    HStack(spacing: MeeshySpacing.xs) {
-                                        Text(display.flag).font(.caption)
-                                        Text(display.name)
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(langColor)
-                                    }
-                                }
-                                Text(content)
-                                    .font(.footnote)
-                                    .foregroundStyle(theme.textPrimary.opacity(0.8))
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(.vertical, MeeshySpacing.sm)
-                            .padding(.horizontal, MeeshySpacing.smPlus)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(langColor.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-                        }
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(String(format: String(localized: "a11y.feed.post.translation", defaultValue: "Traduction : %@", bundle: .main), content))
+                        PostDetailSecondaryTranslationPanel(
+                            content: content, code: code, textFont: .footnote, horizontalInset: 0
+                        )
                     }
 
                 }
