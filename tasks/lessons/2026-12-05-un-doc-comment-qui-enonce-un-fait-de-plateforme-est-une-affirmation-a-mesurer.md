@@ -1,8 +1,6 @@
-# Un doc-comment qui énonce un fait de plateforme est une AFFIRMATION, et elle se mesure avant d'être poussée
+## Un doc-comment qui énonce un fait de plateforme est une AFFIRMATION, et elle se mesure avant d'être poussée (2026-12-05, #21721, cycle 234)
 
-**Date** : 2026-12-05 · **Cycle** : 234 · **Issue** : #21721 · **Branche** : `claude/exciting-planck-gyg0fl`
-
-## Ce que j'ai écrit, et qui était faux
+### Ce que j'ai écrit, et qui était faux
 
 Premier commit du lot, dans un helper de `src/test-support/` destiné à être
 appelé par des dizaines de fichiers de témoins :
@@ -28,7 +26,7 @@ window.rAF voit le marqueur posé sur globalThis.rAF : true
 conséquence pratique l'était aussi : elle recommandait d'écrire deux lignes dont
 la seconde est la première.
 
-## Pourquoi cette erreur-là coûte plus qu'une autre
+### Pourquoi cette erreur-là coûte plus qu'une autre
 
 Je n'ai pas écrit un faux dans un calcul — ç'aurait rougi. J'ai écrit un faux
 dans un **doc-comment d'un module partagé**, c'est-à-dire à l'endroit exact où
@@ -45,7 +43,7 @@ happy-dom — et je l'ai violée dans le COMMENTAIRE d'à côté, douze lignes p
 haut, dans le même lot. La règle était sous mes yeux appliquée à un artefact et
 pas à l'autre.
 
-## La règle
+### La règle
 
 > **Avant de pousser une phrase qui énonce un comportement de la plateforme —
 > identité de deux objets, appartenance d'une propriété, ordre d'exécution,
@@ -60,7 +58,7 @@ mesure et un commentaire qui devine, dans le même commit, ne sont pas deux
 niveaux de rigueur — c'est une seule affirmation dont la moitié n'est pas
 gardée.
 
-## Ce qui a attrapé l'erreur, et ce qui ne l'aurait pas attrapée
+### Ce qui a attrapé l'erreur, et ce qui ne l'aurait pas attrapée
 
 Ce ne sont ni les témoins (9/9 verts avec la phrase fausse), ni `tsc`, ni la
 relecture du diff. C'est d'avoir dû décider, pour le cliquet, si
@@ -75,7 +73,7 @@ fichier, la phrase serait encore dans `dev`.
 > était fausse ? » Si la réponse est « rien », elle n'est pas gardée, et elle
 > doit être mesurée à la main.
 
-## Deux défauts du même cycle, trouvés par la méthode d'#21718
+### Deux défauts du même cycle, trouvés par la méthode d'#21718
 
 Cycle 233 énonçait : les faux négatifs se cherchent en MUTANT le cliquet, les
 faux positifs en OUVRANT ce qu'il accuse. Appliqué tel quel, le second a rendu
@@ -95,3 +93,43 @@ posée — parce que c'est l'unité qui se répare d'un seul `rendre`.
 > **L'unité de compte d'un cliquet est une décision de conception, pas un détail
 > d'implémentation.** Deux règles du même script qui comptent dans deux unités
 > rendent un total qui ne veut rien dire, et c'est le total que le plafond gèle.
+
+### Et le plus cher de ce cycle : les deux erreurs de procédure étaient DÉJÀ dans l'index
+
+Ce fichier a été refusé par la CI à sa première poussée, parce qu'il naissait avec
+un titre `#` et neuf sous-titres `## ` au lieu d'une première ligne `## ` et d'un
+seul titre de ce niveau. La carte `tasks/lessons.md` portait déjà l'entrée :
+
+> **Un fichier de journal neuf doit naître à la forme que son cliquet exige.**
+> […] Les sous-sections s'écrivent en `### `, et le lien dans la carte fait
+> partie du lot (cycle 230, #21498)
+
+Et la même carte portait déjà celle de l'autre erreur du jour — avoir dispatché
+la CI autour d'une poussée, ce qui a annulé un run et produit un faux rouge
+`Verdict CI` sur une tête périmée :
+
+> **Un verdict agrégé en `if: always()` ne distingue pas « n'a pas réussi » de
+> « n'a pas eu lieu ».** […] Règles : pousser tout puis dispatcher UNE fois
+> (cycle 230, #21538)
+
+**Les deux erreurs de ce cycle qui ont coûté du temps étaient écrites, par le
+même cycle 230, et je ne les avais pas lues.** Le `CLAUDE.md` le demande
+pourtant en propres termes — « au démarrage d'une session, grep `tasks/lessons/`
+pour son domaine (`ls tasks/lessons | grep <mot>`), jamais tout lire ». J'ai lu
+le journal du cycle PRÉCÉDENT (233), ce qui donne l'état du chantier, et sauté
+l'index des leçons, qui donne les pièges du MÉTIER.
+
+> **Reprendre une routine, ce sont DEUX lectures et pas une** : le dernier
+> journal dit *où en est le travail*, l'index des leçons dit *comment on se
+> trompe ici*. Le premier se lit en entier, le second se grep — et les mots à
+> grep sont ceux des artefacts qu'on va produire, pas ceux du sujet : ici
+> `journal`, `cliquet`, `dispatch`, `CI`, et non `prototype` ou `global`. Les
+> deux entrées manquées se trouvaient par `ls tasks/lessons | grep -E
+> "journal|verdict"`, en une commande, avant d'écrire la première ligne.
+
+Noté aussi, parce que c'est le mécanisme et non l'inattention : **une garde de
+FORME de journal ne tourne dans aucune suite qu'on rejoue en développant.** Elle
+vit dans la voie de parité de la passerelle. En local j'avais la suite entière
+du web verte, deux fois, sous deux runners — et rien de tout cela ne lit
+`tasks/lessons/`. Un document ne ressemble pas à quelque chose qui peut rougir,
+ce qui est exactement ce que le cycle 230 avait déjà écrit.
