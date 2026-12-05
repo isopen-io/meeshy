@@ -1,5 +1,9 @@
 package me.meeshy.app.chat.piece
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,13 +29,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -44,11 +51,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import me.meeshy.app.chat.reactionSettleMillis
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.ui.component.EmojiQuickStrip
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.staggeredAppear
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
@@ -81,11 +96,19 @@ internal fun MessagePieceOverlay(
     val pager = rememberPagerState(initialPage = model.startIndex) { model.pages.size }
     val index = pager.currentPage.coerceIn(0, model.pages.lastIndex)
     val actions = remember(model, index) { model.actionsFor(index) }
+    val reduce = LocalReduceMotion.current
+    val scope = rememberCoroutineScope()
+    val veil = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) { veil.animateTo(1f, MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce)) }
+    val pieceShown = remember { MutableTransitionState(false).apply { targetState = true } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MeeshyMediaChromeColors.ScrimStrong)
+                .drawBehind {
+                    val scrim = MeeshyMediaChromeColors.ScrimStrong
+                    drawRect(scrim.copy(alpha = scrim.alpha * veil.value))
+                }
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onDismiss)
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -100,19 +123,29 @@ internal fun MessagePieceOverlay(
                     accentColor = accent,
                     onReact = { emoji ->
                         onReact(model.pages[index].attachmentId, emoji)
-                        onDismiss()
+                        scope.launch {
+                            delay(reactionSettleMillis(reduce))
+                            onDismiss()
+                        }
                     },
                     modifier = Modifier.clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
                 )
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 160.dp)) {
-                val stageWidth = maxWidth.coerceAtMost(440.dp)
-                val stageHeight = maxHeight
-                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), pageSpacing = MeeshySpacing.md) { page ->
-                    val piece = model.pages[page]
-                    val fitted = MessagePieceTarget.fittedSize(piece.ratio, stageWidth.value, stageHeight.value)
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        PiecePageView(piece, page, model.pages.size, accent, Modifier.size(fitted.width.dp, fitted.height.dp))
+            AnimatedVisibility(
+                visibleState = pieceShown,
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                enter = meeshyPopIn(reduce),
+                label = "piece",
+            ) {
+                BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 160.dp)) {
+                    val stageWidth = maxWidth.coerceAtMost(440.dp)
+                    val stageHeight = maxHeight
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), pageSpacing = MeeshySpacing.md) { page ->
+                        val piece = model.pages[page]
+                        val fitted = MessagePieceTarget.fittedSize(piece.ratio, stageWidth.value, stageHeight.value)
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            PiecePageView(piece, page, model.pages.size, accent, Modifier.size(fitted.width.dp, fitted.height.dp))
+                        }
                     }
                 }
             }
@@ -122,10 +155,11 @@ internal fun MessagePieceOverlay(
                     .fillMaxWidth(0.8f)
                     .clip(RoundedCornerShape(MeeshyRadius.lg))
                     .background(MeeshyTheme.tokens.backgroundPrimary)
-                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
+                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+                    .then(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())),
             ) {
-                actions.forEach { action ->
-                    PieceActionRow(action, accent) {
+                actions.forEachIndexed { row, action ->
+                    PieceActionRow(action, accent, Modifier.staggeredAppear(row)) {
                         haptics.light()
                         when (action) {
                             MessagePieceTarget.Action.REPLY -> { onReply(); onDismiss() }
@@ -193,7 +227,7 @@ private fun PositionChip(text: String) {
 }
 
 @Composable
-private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, onClick: () -> Unit) {
+private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, modifier: Modifier, onClick: () -> Unit) {
     val label = when (action) {
         MessagePieceTarget.Action.REPLY -> stringResource(R.string.chat_action_reply)
         MessagePieceTarget.Action.FORWARD -> stringResource(R.string.chat_action_forward)
@@ -204,7 +238,7 @@ private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, onC
     }
     val tint = if (action == MessagePieceTarget.Action.DELETE) MeeshyTheme.tokens.error else accent
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)

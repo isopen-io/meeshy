@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.bubble
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -63,29 +64,49 @@ class ArrivalGreetingInviteTest {
         compose.onAllNodesWithTag(ARRIVAL_GREETING_INVITE_TAG).assertCountEquals(0)
     }
 
-    @Test
-    fun `la phrase des arrivees groupees met son invite en gras`() {
-        val line = arrivalsLine("Tom et Awa ont rejoint la conversation — dis-leur salut", accent)
-        assertThat(line.text).isEqualTo("Tom et Awa ont rejoint la conversation — dis-leur salut")
-        val bold = line.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
-        assertThat(line.text.substring(bold.start, bold.end)).isEqualTo("dis-leur salut")
+    private fun arrivals(onSayHi: (() -> Unit)?) = compose.setContent {
+        MeeshyTheme {
+            SystemNoticeLine(
+                content = BubbleContent(
+                    messageId = "m1",
+                    text = "Tom et Awa ont rejoint la conversation — dis-leur salut",
+                    isOutgoing = false,
+                    isTranslated = false,
+                    originalText = null,
+                    senderName = null,
+                    showSenderName = false,
+                    isEdited = false,
+                    isDeleted = false,
+                    createdAtIso = null,
+                    isSystem = true,
+                    isArrivalsNotice = true,
+                ),
+                callbacks = BubbleCallbacks(onSayHi = onSayHi),
+                accentColor = accent,
+            )
+        }
     }
 
     @Test
-    fun `l invite des arrivees groupees prend la couleur de la conversation`() {
-        val line = arrivalsLine("Tom et Awa ont rejoint la conversation — dis-leur salut", accent)
-        val invite = line.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
-        assertThat(invite.item.color).isEqualTo(accent)
+    fun `les arrivees groupees se saluent par leur invite seule, jamais par la phrase`() {
+        var greeted = 0
+        arrivals { greeted++ }
+        compose.onNodeWithText("Tom et Awa ont rejoint la conversation").performClick()
+        assertThat(greeted).isEqualTo(0)
+        compose.onNodeWithTag(ARRIVAL_GREETING_INVITE_TAG).assertTextEquals("dis-leur salut").performClick()
+        assertThat(greeted).isEqualTo(1)
+    }
+
+    @Test
+    fun `sans droit d ecrire les arrivees groupees ne gardent que leur phrase`() {
+        arrivals(onSayHi = null)
+        compose.onNodeWithText("Tom et Awa ont rejoint la conversation").assertExists()
+        compose.onAllNodesWithTag(ARRIVAL_GREETING_INVITE_TAG).assertCountEquals(0)
     }
 
     @Test
     fun `l invite d une arrivee prend la couleur de la conversation`() {
         assertThat(arrivalGreetingInviteStyle(accent).color).isEqualTo(accent)
         assertThat(arrivalGreetingInviteStyle(accent).fontWeight).isEqualTo(FontWeight.Bold)
-    }
-
-    @Test
-    fun `une phrase sans invite reste sans gras`() {
-        assertThat(arrivalsLine("Tom a rejoint la conversation", accent).spanStyles).isEmpty()
     }
 }

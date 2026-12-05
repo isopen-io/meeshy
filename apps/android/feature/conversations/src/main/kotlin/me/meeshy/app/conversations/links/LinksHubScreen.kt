@@ -2,10 +2,7 @@ package me.meeshy.app.conversations.links
 
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,13 +14,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.links.LinksHubEntry
 import me.meeshy.sdk.model.links.LinksHubFigures
 import me.meeshy.sdk.model.links.LinksHubSummary
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonHaptic
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyTicket
 import me.meeshy.ui.component.kit.MeeshyTicketSize
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -96,11 +96,17 @@ private fun HubCard(
     val openCard = { haptics.light(); onOpen() }
     val createCard = { haptics.medium(); onCreate() }
 
-    val createButton: (@Composable () -> Unit)? = if (entry.canCreate) {
+    val createButton: (@Composable () -> Unit)? = if (entry.canCreate && createLabel != null) {
         {
-            IconButton(onClick = createCard) {
-                Icon(MeeshyIcons.AddCircleFilled, contentDescription = createLabel, tint = accent, modifier = Modifier.size(28.dp))
-            }
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Add,
+                label = createLabel,
+                onClick = createCard,
+                kind = MeeshyGlassButtonKind.Soft,
+                size = MeeshyGlassButtonSize.S36,
+                tint = accent,
+                haptic = MeeshyGlassButtonHaptic.None,
+            )
         }
     } else {
         null

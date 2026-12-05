@@ -520,12 +520,17 @@ const COMPTE = {
  * clé absente, `null` (colonne chargée et vide) sert `null`. Une route ne peut
  * donc pas DÉCLARER un fuseau qu'elle n'a pas lu — et ce gel de trente clés
  * tient toujours.
+ *
+ * `city` et `cityCircle` (#19389) ne viennent pas du cache d'auth : la lecture
+ * de soi les relit avec le décor de profil, et les sert à leur propriétaire.
  */
 const CLES_ME_NU = [
   'autoTranslateEnabled',
   'avatar',
   'banner',
   'bio',
+  'city',
+  'cityCircle',
   'createdAt',
   'customDestinationLanguage',
   'deactivatedAt',
@@ -587,7 +592,7 @@ async function monterMoi(): Promise<{ app: FastifyInstance; prisma: any }> {
 }
 
 describe('GET /me — sans paramètre, rien ne bouge', () => {
-  it('sert exactement les trente-deux clés (#19201 : `profileAccentColor` s\'ajoute)', async () => {
+  it('sert exactement les trente-quatre clés (#19201 : `profileAccentColor` ; #19389 : `city` et `cityCircle`, relues avec le décor)', async () => {
     const { app } = await monterMoi();
 
     const user = (await app.inject({ method: 'GET', url: '/me' })).json().data.user;

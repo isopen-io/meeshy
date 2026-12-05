@@ -324,6 +324,7 @@ internal fun ChatMessageRow(
         isOutgoing = bubble.isOutgoing,
         createdAtIso = bubble.createdAtIso,
         resistance = swipeResistance,
+        accentColor = accentColor,
         hiddenForOverlay = hiddenForOverlay,
         onReply = onSwipeReply.takeUnless { selecting },
         onForward = onSwipeForward.takeUnless { selecting },

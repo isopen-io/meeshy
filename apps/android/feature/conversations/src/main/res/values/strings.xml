@@ -43,7 +43,6 @@
     <string name="global_search_hint">Search everywhere…</string>
     <string name="new_conversation_error_blocked">You can\'t start a conversation with this user.</string>
     <string name="links_community_detail_created_at">Created on</string>
-    <string name="links_community_detail_full_link">Full link</string>
     <string name="links_community_detail_identifier">Identifier</string>
     <string name="links_community_detail_informations">INFORMATION</string>
     <string name="links_community_detail_members">Members</string>
