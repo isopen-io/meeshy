@@ -4,6 +4,7 @@ import { Avatar, avatarPhotoEvents } from '@/components/avatar';
 import '@/styles/avatar.css';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { COMMUNITIES_GLYPHS, type CommunitiesGlyphName } from '@/components/glyphs-communities';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
@@ -596,10 +597,11 @@ export function SubmitButton({ language, submitting, disabled }: { readonly lang
       data-community-submit
       disabled={disabled}
       aria-disabled={disabled}
+      aria-busy={submitting}
       className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled ? 0.55 : 1 }}
     >
-      <ScreenGlyph name="plusCircle" size={18} />
+      {submitting ? <MeeshyProgressRing progress={null} label={null} diameter={18} tint={{ solid: 'currentColor' }} /> : <ScreenGlyph name="plusCircle" size={18} />}
       {translate(language, submitting ? 'community.create.inprogress' : 'community.create.button')}
     </button>
   );

@@ -136,18 +136,25 @@ export function SettingsSaveButton({
       className={`${PRESS_FEEDBACK} ms-auto grid shrink-0 place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ minHeight: 44, minWidth: 44, color: disabled ? 'var(--color-ios-ink-3)' : BRAND, outlineColor: BRAND }}
     >
-      {translateCommunitySettings(language, saving ? 'community.settings.saving' : 'community.settings.save')}
+      <span className="flex items-center gap-1.5">
+        {saving ? <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: BRAND }} /> : null}
+        {translateCommunitySettings(language, saving ? 'community.settings.saving' : 'community.settings.save')}
+      </span>
     </button>
   );
 }
 
+const DIMMABLE_TRANSITION = 'transform 100ms ease-out, opacity var(--motion-reduced-duration) var(--motion-reduced)';
+
 export function SettingsDangerZone({
   language,
   disabled,
+  deleting,
   onDelete,
 }: {
   readonly language: InterfaceLanguage;
   readonly disabled: boolean;
+  readonly deleting: boolean;
   readonly onDelete: () => void;
 }) {
   return (
@@ -157,12 +164,13 @@ export function SettingsDangerZone({
         data-community-settings-delete
         disabled={disabled}
         aria-disabled={disabled}
+        aria-busy={deleting}
         onClick={onDelete}
         className={`${PRESS_FEEDBACK} flex items-center gap-3 px-3.5 text-start text-body font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2`}
-        style={{ minHeight: 52, color: ERROR_INK, outlineColor: ERROR_INK, opacity: disabled ? 0.55 : 1 }}
+        style={{ minHeight: 52, color: ERROR_INK, outlineColor: ERROR_INK, opacity: disabled && !deleting ? 0.55 : 1, transition: DIMMABLE_TRANSITION }}
       >
-        <span aria-hidden="true">
-          <Glyph name="x" size={18} />
+        <span aria-hidden="true" className="grid place-items-center" style={{ width: 18, height: 18 }}>
+          {deleting ? <MeeshyProgressRing progress={null} label={null} diameter={18} tint={{ solid: ERROR_INK }} /> : <Glyph name="x" size={18} />}
         </span>
         <span className="flex-1">{translateCommunitySettings(language, 'community.settings.delete.label')}</span>
       </button>

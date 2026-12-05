@@ -45,10 +45,23 @@ describe('les réglages d’une communauté', () => {
     const html = renderToStaticMarkup(<SettingsSaveButton language="fr" saving disabled />);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Enregistrement…');
+    expect(html).toContain('data-kit-progress-ring');
+    expect(renderToStaticMarkup(<SettingsSaveButton language="fr" saving={false} disabled={false} />)).not.toContain('data-kit-progress-ring');
+  });
+
+  test('pendant la suppression, « Supprimer » le dit : occupé, l’anneau à la place de la croix, à pleine encre', () => {
+    const html = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled deleting onDelete={noop} />);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('data-kit-progress-ring');
+    expect(html).toContain('opacity:1');
+    const idle = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled deleting={false} onDelete={noop} />);
+    expect(idle).not.toContain('data-kit-progress-ring');
+    expect(idle).toContain('opacity:0.55');
+    expect(idle).toContain('transition:transform 100ms ease-out, opacity var(--motion-reduced-duration) var(--motion-reduced)');
   });
 
   test('la zone dangereuse est une section nommée, et « Supprimer » n’est pas un envoi', () => {
-    const html = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled={false} onDelete={noop} />);
+    const html = renderToStaticMarkup(<SettingsDangerZone language="fr" disabled={false} deleting={false} onDelete={noop} />);
     expect(html).toContain('aria-labelledby="community-settings-danger"');
     expect(html).toContain('Zone dangereuse');
     expect(html).toContain('type="button"');

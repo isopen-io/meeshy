@@ -25,8 +25,10 @@ import {
   type UpdateSettingsOutcome,
 } from '@/lib/api/community-settings';
 import { apiDeps } from '@/lib/api/deps';
+import { attachmentSrc } from '@/lib/api/media-url';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
+import { swapPreviewForServed } from '@/lib/communities/served-image';
 import { findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCommunitySettings, type CommunitySettingsCatalogKey } from '@/lib/i18n-community-settings-catalog';
@@ -171,14 +173,19 @@ export default function CommunitySettingsScreen() {
     uploads.current = { ...uploads.current, [kind]: controller };
     setPreviews((current) => ({ ...current, [kind]: preview }));
     setNotice(null);
-    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal }).finally(() => URL.revokeObjectURL(preview));
-    if (controller.signal.aborted) return;
-    setPreviews((current) => withoutKind(current, kind));
+    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal });
     if (outcome.status === 'uploaded') {
-      setImages((current) => ({ ...current, [kind]: outcome.url }));
-      setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
+      const apply = () => {
+        setPreviews((current) => withoutKind(current, kind));
+        setImages((current) => ({ ...current, [kind]: outcome.url }));
+        setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
+      };
+      await swapPreviewForServed({ src: attachmentSrc(outcome.url), preview, signal: controller.signal, apply });
       return;
     }
+    URL.revokeObjectURL(preview);
+    if (controller.signal.aborted) return;
+    setPreviews((current) => withoutKind(current, kind));
     if (outcome.status === 'cancelled') return;
     setNotice(
       outcome.status === 'offline'
@@ -317,7 +324,7 @@ export default function CommunitySettingsScreen() {
             <PrivacyToggle language={language} isPrivate={draft.isPrivate} onToggle={(isPrivate) => edit({ isPrivate })} />
           </GroupedSection>
         </form>
-        <SettingsDangerZone language={language} disabled={busy || !online} onDelete={() => setConfirmingDelete(true)} />
+        <SettingsDangerZone language={language} disabled={busy || !online} deleting={deleting} onDelete={() => setConfirmingDelete(true)} />
       </>
     );
 

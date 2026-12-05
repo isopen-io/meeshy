@@ -219,6 +219,12 @@ describe('la création', () => {
     const html = renderToStaticMarkup(<SubmitButton language="fr" submitting disabled />);
     expect(html).toContain('Création…');
     expect(html).toMatch(/<button[^>]*disabled/);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('data-kit-progress-ring');
+    expect(html).toContain('type="submit"');
+    const idle = renderToStaticMarkup(<SubmitButton language="fr" submitting={false} disabled={false} />);
+    expect(idle).not.toContain('data-kit-progress-ring');
+    expect(idle).toContain('aria-busy="false"');
   });
 });
 
