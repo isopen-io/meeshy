@@ -83,7 +83,9 @@ private struct KernelMemoryPlayer: View {
                 let asset = AVURLAsset(url: URL(string: "kernel-memory://item")!)
                 asset.resourceLoader.setDelegate(loader, queue: .main)
                 self.loader = loader
-                player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+                let item = AVPlayerItem(asset: asset)
+                MediaPolicyMonitor.shared.adopt(item, role: .watched)
+                player = AVPlayer(playerItem: item)
             }
             .onDisappear {
                 player?.pause()

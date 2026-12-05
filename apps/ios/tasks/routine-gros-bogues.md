@@ -204,7 +204,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #9684.
 
 ## OPUS-17 — Le HDR de la photo disparaît dès qu'on peint un filtre, un cadre ou un texte
-- Statut : à faire
+- Statut : fait (#21680) : le look se peint toujours sur la base SDR, puis le noyau `meeshyPhotoHeadroom` rend à la photo (avant le cadre et le texte, qui restent au blanc de référence) le gain de luminance de sa carte ; la photo part avec la base SDR d'avant et une carte de gain calculée par Core Image (`.hdrImage`), EXIF compris (`ComposerPhotoRender.painted`, « Terminé », ⬇︎ et galerie du viseur). Reste sur iPhone réel : photo avec filtre et cadre HDR dans Photos sur écran HDR, cadre et texte non éblouissants, coût relevé dans le journal (« HDR photo painted in N ms »).
 - Signalé par : audit, le 2026-11-08
 - Point d'origine : audit 09 § F2
 - Constat : sans look, la prise garde sa carte de gain (`PhotoCaptureProcessor.swift:119-131`). Avec un look, un cadre ou un texte, la prise est décodée sans carte de gain (`Features/Composer/ComposerCaptureSession+Takes.swift:275-282`) et peinte en RGBA8 (`Features/Composer/ComposerLookPainter.swift:251-259`) : la photo sort SDR. La vidéo, elle, garde HLG/PQ (`ComposerLookVideoExporter.swift:100-107`).
@@ -226,7 +226,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Liens : #4080, #9347.
 
 ## OPUS-19 — Au viseur, l'état parle à cinq endroits à la fois au lieu d'une seule ligne
-- Statut : décision attendue
+- Statut : fait (#21673), selon l'option recommandée (grand compte au centre, puce du chrono dans la rangée haute, chrono de la miniature retiré, alerte thermique et astuce dans une capsule sous la rangée haute ; choix réversible si Jacques tranche autrement). Reste à vérifier sur iPhone réel : une seule ligne d'état dans le scénario de reproduction, capsule hors de l'encoche en plein écran et lisible sous un cadre clair, chrono non tronqué en Dynamic Type XXL.
 - Signalé par : routine caméra, le 2026-11-08
 - Point d'origine : CAM-9 (doc 08 § R4)
 - Constat : les messages d'état du viseur vivent à cinq endroits, sur deux couches du montage, et peuvent s'afficher ensemble. (1) Le chrono de prise est une puce dans la rangée haute, à droite de la croix (`ComposerSceneCameraBar.swift:164`, `:187`, `chronoChip` `:475`, règle `ComposerCaptureTopRow.showsChrono` `:82`). (2) Il se répète sur la miniature choisie (`ComposerLookStrip.swift:332`, `chosenOverlay`, posé `:314` et `:464`). (3) Le retardateur est un grand chiffre de 96 pt au centre du viseur (`ComposerCaptureCountdown`, `ComposerSceneCameraBar.swift:595`, monté `ComposerCaptureViews.swift:598`), une forme voulue par CAM-4. (4) L'alerte thermique est peinte sur la couche IMAGE (`ComposerCaptureViews.swift:95-97`, règle `ComposerFramePacing.swift:100`), pas sur celle des commandes. (5) L'astuce de geste est sous le déclencheur (`ComposerCaptureBottomRow.swift:222`, `:238`).

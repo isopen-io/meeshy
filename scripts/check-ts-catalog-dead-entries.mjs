@@ -644,7 +644,14 @@ const PENDING_CLIENT_ENTRIES = {
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
 // `.byIdMembersByMemberIdRole` ont leur appelant web (l'écran Membres d'une communauté).
 // 269 -> 268 (2026-12-05) : une entrée a gagné son appelant hors test, mesuré par la CI de dev
-// (run 47461163410, tête 57e85e2b46).
+// (run 47461163410, tête 57e85e2b46) — et, en parallèle, par la CI de ce lot (run 47455865650,
+// job « Gardes du dépôt », « AMÉLIORATION NON ENREGISTRÉE ») plus un relevé local. Les deux
+// mesures se confirment. ATTRIBUTION, relevée en rejouant `deadEntries` sur un worktree de
+// `cc3e02d08` — la tête qui a posé 269 : `posts.nearbyDensity` et `users.byIdInCommon` ont gagné
+// leur appelant web (la carte appelle la densité des publications proches et les relations en
+// commun). Les SEIZE entrées `me.kernel*` du même intervalle, plus `me.deviceActivity`,
+// `me.deviceMotion` et `me.mediaLibrary`, n'entrent pas dans ce compte : toutes couvertes par
+// `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
 const BASELINE_DEAD_ENTRIES = 268;
 
 export const readWorld = (root) => {

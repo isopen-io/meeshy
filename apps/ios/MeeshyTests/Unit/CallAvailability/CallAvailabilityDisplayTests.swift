@@ -5,6 +5,7 @@ import MeeshySDK
 /// Ce qui se montre de « Dispo pour un appel » (#18743), en fonctions pures : rien sans statut ni passé `until`, l'heure
 /// de fin au format et dans le fuseau du LECTEUR, « minuit » quand la fin tombe à minuit chez lui, et la fenêtre
 /// provisoire que la pose montre avant l'accusé (« 1 heure », « ce soir » jusqu'à minuit local, jamais plus de 12 h).
+@MainActor
 final class CallAvailabilityDisplayTests: XCTestCase {
 
     private let paris = TimeZone(identifier: "Europe/Paris")!
