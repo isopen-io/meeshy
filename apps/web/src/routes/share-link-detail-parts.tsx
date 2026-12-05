@@ -3,6 +3,7 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { Avatar } from '@/components/avatar';
 import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { MeeshyMeter } from '@/components/kit/meeshy-meter';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
@@ -224,6 +225,32 @@ export function ShareLinkEntries({ language, link }: { readonly language: Interf
         endCaption={remaining === 0 ? translateInvite(language, 'linkDetail.entries.full') : translateInvite(language, 'linkDetail.entries.left', { count: format.format(remaining) })}
       />
     </section>
+  );
+}
+
+/** Le pied de fiche d'iOS : dès qu'une entrée est comptée, le compteur se remet à zéro, après confirmation. */
+export function ShareLinkResetUses({
+  language,
+  link,
+  disabled,
+  onPress,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly link: MyShareLink;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}) {
+  if (link.currentUses <= 0) return null;
+  return (
+    <MeeshyButton
+      kind="outline"
+      width="fill"
+      title={translateInvite(language, 'linkDetail.reset.action')}
+      glyph={<LinksGlyph name="clockCounterClockwise" size={18} />}
+      disabled={disabled}
+      onPress={onPress}
+      data={{ 'data-share-link-reset': '' }}
+    />
   );
 }
 

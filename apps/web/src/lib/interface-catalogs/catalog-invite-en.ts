@@ -216,6 +216,9 @@ const en = {
   'linkDetail.entries.share': '{percent} of quota',
   'linkDetail.entries.left': 'Places left: {count}',
   'linkDetail.entries.full': 'Full',
+  'linkDetail.reset.action': 'Reset the counter',
+  'linkDetail.reset.body': 'People who already joined stay. Only the counter starts again from zero.',
+  'linkDetail.reset.done': 'Counter reset',
 } satisfies InviteCatalog;
 
 export default en;

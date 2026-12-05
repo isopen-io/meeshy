@@ -216,6 +216,9 @@ const pt = {
   'linkDetail.entries.share': '{percent} da cota',
   'linkDetail.entries.left': 'Vagas restantes: {count}',
   'linkDetail.entries.full': 'Lotado',
+  'linkDetail.reset.action': 'Zerar o contador',
+  'linkDetail.reset.body': 'Quem já entrou continua. Só o contador volta a zero.',
+  'linkDetail.reset.done': 'Contador zerado',
 } satisfies InviteCatalog;
 
 export default pt;

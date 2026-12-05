@@ -216,6 +216,9 @@ const de = {
   'linkDetail.entries.share': '{percent} des Kontingents',
   'linkDetail.entries.left': 'Freie Plätze: {count}',
   'linkDetail.entries.full': 'Voll',
+  'linkDetail.reset.action': 'Zähler auf null setzen',
+  'linkDetail.reset.body': 'Wer schon beigetreten ist, bleibt. Nur der Zähler beginnt wieder bei null.',
+  'linkDetail.reset.done': 'Zähler auf null gesetzt',
 } satisfies InviteCatalog;
 
 export default de;

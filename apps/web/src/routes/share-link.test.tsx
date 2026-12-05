@@ -12,7 +12,7 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals, ShareLinkEntries } from './share-link-detail-parts';
+import { arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from './share-link-detail-parts';
 import { EditLinkForm } from './share-link-edit';
 
 /**
@@ -165,6 +165,18 @@ describe('les entrées d’un lien plafonné', () => {
 
   test('plafonné : la configuration ne redit pas le remplissage', () => {
     expect(renderToStaticMarkup(<ConfigurationCard language="fr" link={link({ currentUses: 12, maxUses: 50 })} policy={POLICY} />)).not.toContain('data-share-link-config="uses"');
+  });
+});
+
+describe('remettre le compteur à zéro', () => {
+  test('dès qu’une entrée est comptée, le pied de fiche l’offre', () => {
+    const html = renderToStaticMarkup(<ShareLinkResetUses language="fr" link={link({ currentUses: 3 })} disabled={false} onPress={noop} />);
+    expect(plain(html)).toContain('Remettre le compteur à zéro');
+    expect(html).toContain('data-share-link-reset');
+  });
+
+  test('un compteur à zéro n’a rien à remettre', () => {
+    expect(renderToStaticMarkup(<ShareLinkResetUses language="fr" link={link({ currentUses: 0 })} disabled={false} onPress={noop} />)).toBe('');
   });
 });
 

@@ -216,6 +216,9 @@ const ar = {
   'linkDetail.entries.share': '{percent} من الحصة',
   'linkDetail.entries.left': 'الأماكن المتبقية: {count}',
   'linkDetail.entries.full': 'مكتمل',
+  'linkDetail.reset.action': 'إعادة العداد إلى الصفر',
+  'linkDetail.reset.body': 'يبقى من دخل بالفعل. يعود العداد وحده إلى الصفر.',
+  'linkDetail.reset.done': 'تمت إعادة العداد إلى الصفر',
 } satisfies InviteCatalog;
 
 export default ar;

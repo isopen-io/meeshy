@@ -223,6 +223,9 @@ const fr = {
   'linkDetail.entries.share': '{percent} du quota',
   'linkDetail.entries.left': 'Places restantes : {count}',
   'linkDetail.entries.full': 'Complet',
+  'linkDetail.reset.action': 'Remettre le compteur à zéro',
+  'linkDetail.reset.body': 'Les personnes déjà entrées restent. Seul le compteur repart de zéro.',
+  'linkDetail.reset.done': 'Compteur remis à zéro',
 } as const;
 
 export default fr;

@@ -216,6 +216,9 @@ const it = {
   'linkDetail.entries.share': '{percent} della quota',
   'linkDetail.entries.left': 'Posti rimasti: {count}',
   'linkDetail.entries.full': 'Completo',
+  'linkDetail.reset.action': 'Azzera il contatore',
+  'linkDetail.reset.body': 'Chi è già entrato resta. Solo il contatore riparte da zero.',
+  'linkDetail.reset.done': 'Contatore azzerato',
 } satisfies InviteCatalog;
 
 export default it;

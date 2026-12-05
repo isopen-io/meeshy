@@ -9,6 +9,7 @@ import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import {
   performDeleteShareLink,
+  performResetShareLinkUses,
   performSetShareLinkActive,
   performUpdateShareLink,
   type LinkActionDeps,
@@ -33,7 +34,7 @@ import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, navigate } from '@/routes/route-table';
 import { LinkConfiguration, useShareLinkEditing } from '@/routes/share-link-configuration';
-import { ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals, ShareLinkEntries } from '@/routes/share-link-detail-parts';
+import { ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from '@/routes/share-link-detail-parts';
 
 /**
  * **LA PAGE DU CRÉATEUR D'UN LIEN D'INVITATION** (#7797, maquette validée) —
@@ -146,6 +147,21 @@ export default function ShareLinkScreen() {
     [announce, deps, language],
   );
 
+  const [resetting, setResetting] = useState(false);
+  const resetUses = useCallback(
+    (current: MyShareLink) => {
+      setResetting(false);
+      void performResetShareLinkUses({ link: current, deps }).then((outcome) => {
+        if (outcome === 'done') {
+          announce(translateInvite(language, 'linkDetail.reset.done'), 'neutral');
+          return;
+        }
+        announce(translateInvite(language, outcome === 'offline' ? 'linkDetail.announce.offline' : 'linkDetail.announce.saveFailed'), 'error');
+      });
+    },
+    [announce, deps, language],
+  );
+
   const editing = useShareLinkEditing();
   const [showingCode, setShowingCode] = useState(false);
   const [showingMore, setShowingMore] = useState(false);
@@ -205,6 +221,7 @@ export default function ShareLinkScreen() {
                   onToggleActive={() => toggle(link)}
                   onDelete={() => setConfirming(true)}
                 />
+                <ShareLinkResetUses language={language} link={link} disabled={!online} onPress={() => setResetting(true)} />
               </div>
               {/* **UNE SEULE CONFIRMATION, PARTOUT** (revue-correction #6149,
                   défaut majeur 2, issue #7858) — `ConfirmDelete` était la
@@ -229,6 +246,18 @@ export default function ShareLinkScreen() {
                     />
                   </div>
                 </Sheet>
+              ) : null}
+              {resetting ? (
+                <ConfirmDialog
+                  name="resetShareLinkUses"
+                  title={translateInvite(language, 'linkDetail.reset.action')}
+                  body={translateInvite(language, 'linkDetail.reset.body')}
+                  cancelLabel={translateInvite(language, 'linkDetail.delete.cancel')}
+                  confirmLabel={translateInvite(language, 'linkDetail.reset.action')}
+                  tone="default"
+                  onConfirm={() => resetUses(link)}
+                  onCancel={() => setResetting(false)}
+                />
               ) : null}
               {confirming ? (
                 <ConfirmDialog
