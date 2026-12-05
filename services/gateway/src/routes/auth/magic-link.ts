@@ -29,6 +29,7 @@ import {
 } from '../../services/auth/session-jwt';
 import { depreciee, dateDeRetrait } from '../../utils/deprecation';
 import { handleGetMe, meRouteSharedOptions } from '../me/get-me';
+import { loadOwnCity, ownCityJsonSchemaProperties } from '../me/own-city';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { verifyEmailResponseSchema } from '@meeshy/shared/types';
 import { getRequestContext } from '../../services/GeoIPService';
@@ -128,7 +129,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             data: {
               type: 'object',
               properties: {
-                user: userSchema,
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownCityJsonSchemaProperties } },
                 token: { type: 'string', description: 'New JWT token' },
                 sessionToken: { type: 'string', description: 'Same session token (rotated forward in TTL)' },
                 expiresIn: { type: 'number', description: 'JWT expiration in seconds' }
@@ -371,9 +372,10 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       }
 
       const permissions = authService.getUserPermissions(user as any);
+      const city = await loadOwnCity(context.prisma, user.id);
 
       sendSuccess(reply, {
-        user: formatUserResponse(user, permissions),
+        user: { ...formatUserResponse(user, permissions), ...city },
         token: newToken,
         sessionToken: sessionToken ?? undefined,
         expiresIn: 24 * 60 * 60
