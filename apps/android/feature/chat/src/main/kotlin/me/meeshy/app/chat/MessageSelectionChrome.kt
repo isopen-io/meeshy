@@ -1,10 +1,7 @@
 package me.meeshy.app.chat
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,16 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -42,14 +38,20 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerBottomClearance
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
 /** La largeur que la coche prend à gauche de la rangée (iOS `selectionCircleDiameter` × 1,8). */
 private val SELECTION_GUTTER = 36.dp
 private val SELECTION_CIRCLE = 22.dp
-private const val SELECTION_SLIDE_MS = 200
 
 /**
  * Le cadre d'une rangée en mode sélection (#13294, iOS `BubbleSwipeContainer`) : la coche entre à
@@ -72,7 +74,7 @@ internal fun SelectableRowFrame(
     val reduceMotion = LocalReduceMotion.current
     val gutter = animateDpAsState(
         targetValue = if (selecting) SELECTION_GUTTER else 0.dp,
-        animationSpec = tween(if (reduceMotion) 0 else SELECTION_SLIDE_MS),
+        animationSpec = meeshySpec(reduceMotion, MeeshyMotion.springDefault()),
         label = "selection-gutter",
     )
     val label = stringResource(R.string.chat_selection_toggle_message)
@@ -121,9 +123,10 @@ private fun SelectionCircle(
     accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val reduce = LocalReduceMotion.current
     val pop = animateFloatAsState(
         targetValue = if (selected) 1f else 0.92f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
         label = "selection-pop",
     )
     Box(
@@ -224,33 +227,38 @@ private fun SelectionActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
-        TextButton(onClick = onCancel) {
-            Text(stringResource(R.string.chat_delete_confirm_cancel), color = accentColor, maxLines = 1, softWrap = false)
-        }
+        val hasSelection = count > 0
+        MeeshyButton(
+            title = stringResource(R.string.chat_delete_confirm_cancel),
+            onClick = onCancel,
+            kind = MeeshyButtonKind.Text,
+            size = MeeshyButtonSize.S36,
+            tint = accentColor,
+        )
         if (offer.offersDelete) {
-            IconButton(onClick = onDelete, enabled = count > 0) {
-                Icon(
-                    MeeshyIcons.Delete,
-                    contentDescription = stringResource(R.string.chat_action_delete_for_me),
-                    tint = MeeshyPalette.Error,
-                )
-            }
+            SelectionGlassAction(MeeshyIcons.Delete, stringResource(R.string.chat_action_delete_for_me), MeeshyPalette.Error, hasSelection, onDelete)
         }
         Spacer(Modifier.weight(1f))
         if (offer.copy) {
-            IconButton(onClick = onCopy, enabled = count > 0) {
-                Icon(MeeshyIcons.Copy, contentDescription = stringResource(R.string.chat_action_copy), tint = accentColor)
-            }
+            SelectionGlassAction(MeeshyIcons.Copy, stringResource(R.string.chat_action_copy), accentColor, hasSelection, onCopy)
         }
         if (offer.star) {
-            IconButton(onClick = onStar, enabled = count > 0) {
-                Icon(MeeshyIcons.Star, contentDescription = stringResource(R.string.chat_action_star), tint = accentColor)
-            }
+            SelectionGlassAction(MeeshyIcons.Star, stringResource(R.string.chat_action_star), accentColor, hasSelection, onStar)
         }
         if (offer.forward) {
-            IconButton(onClick = onForward, enabled = count > 0) {
-                Icon(MeeshyIcons.ForwardMessage, contentDescription = stringResource(R.string.chat_action_forward), tint = accentColor)
-            }
+            SelectionGlassAction(MeeshyIcons.ForwardMessage, stringResource(R.string.chat_action_forward), accentColor, hasSelection, onForward)
         }
     }
+}
+
+@Composable
+private fun SelectionGlassAction(icon: ImageVector, label: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
+    MeeshyGlassButton(
+        icon = icon,
+        label = label,
+        onClick = onClick,
+        size = MeeshyGlassButtonSize.S36,
+        tint = tint,
+        enabled = enabled,
+    )
 }
