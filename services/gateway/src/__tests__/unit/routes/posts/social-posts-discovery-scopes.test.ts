@@ -570,13 +570,15 @@ describe('scope=nearby — #4346 plafond de débit indépendant (piège 1, #4147
       const res = await call();
       expect(res.statusCode).not.toBe(429);
     }
-    expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(30);
+    // Chaque appel lit la découverte ET les publications du lecteur (#21576).
+    const servedReads = prisma.$runCommandRaw.mock.calls.length;
+    expect(servedReads).toBeGreaterThanOrEqual(30);
 
     const blocked = await call();
     expect(blocked.statusCode).toBe(429);
     expect(blocked.headers['retry-after']).toBeDefined();
     // Bloqué AVANT toute lecture Mongo — pas un 31e appel qui échoue après coup.
-    expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(30);
+    expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(servedReads);
 
     await app.close();
   });

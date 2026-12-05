@@ -5,7 +5,7 @@ import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
 import { confirmKernelDestroy, kernelDestroyFailureOf, type KernelDestroyFailure } from '@/lib/api/kernel-destroy';
 import { sessionStore } from '@/lib/api/session';
-import { translate } from '@/lib/i18n-catalog';
+import { translateKernelDestroy } from '@/lib/i18n-kernel-destroy';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { forgetEmailLinkSecret } from '@/lib/links/email-link-secret';
 import { useEmailLinkSearch } from '@/lib/links/email-link-search';
@@ -71,9 +71,9 @@ function KernelDestroyConfirmation({ token, language, deps }: { readonly token: 
 
   if (state.phase === 'done') {
     return (
-      <LinkPage glyph="check" tone="success" title={translate(language, 'kernelDestroy.done.title')} body={<LinkText>{translate(language, 'kernelDestroy.done.body')}</LinkText>}>
+      <LinkPage glyph="check" tone="success" title={translateKernelDestroy(language, 'kernelDestroy.done.title')} body={<LinkText>{translateKernelDestroy(language, 'kernelDestroy.done.body')}</LinkText>}>
         <ActionLink to="home" tone="primary">
-          {translate(language, 'kernelDestroy.home')}
+          {translateKernelDestroy(language, 'kernelDestroy.home')}
         </ActionLink>
       </LinkPage>
     );
@@ -89,12 +89,12 @@ function KernelDestroyConfirmation({ token, language, deps }: { readonly token: 
 
   const busy = state.phase === 'destroying';
   return (
-    <LinkPage glyph="warningCircle" tone="danger" title={translate(language, 'kernelDestroy.title')} body={<LinkText>{translate(language, 'kernelDestroy.body')}</LinkText>} busy={busy}>
+    <LinkPage glyph="warningCircle" tone="danger" title={translateKernelDestroy(language, 'kernelDestroy.title')} body={<LinkText>{translateKernelDestroy(language, 'kernelDestroy.body')}</LinkText>} busy={busy}>
       <ActionButton tone="danger" disabled={busy} onClick={() => void destroy()} data={{ 'data-kernel-destroy': 'confirm' }}>
-        {translate(language, 'kernelDestroy.confirm')}
+        {translateKernelDestroy(language, 'kernelDestroy.confirm')}
       </ActionButton>
       <ActionLink to="home" tone="secondary">
-        {translate(language, 'kernelDestroy.keep')}
+        {translateKernelDestroy(language, 'kernelDestroy.keep')}
       </ActionLink>
     </LinkPage>
   );
@@ -108,9 +108,9 @@ const REFUSAL_COPY = {
 
 function KernelDestroyRefused({ language, failure }: { readonly language: InterfaceLanguage; readonly failure: keyof typeof REFUSAL_COPY }) {
   return (
-    <LinkPage glyph="warningCircle" tone="danger" title={translate(language, 'kernelDestroy.failed.title')} body={<LinkText>{translate(language, REFUSAL_COPY[failure])}</LinkText>}>
+    <LinkPage glyph="warningCircle" tone="danger" title={translateKernelDestroy(language, 'kernelDestroy.failed.title')} body={<LinkText>{translateKernelDestroy(language, REFUSAL_COPY[failure])}</LinkText>}>
       <ActionLink to="home" tone="secondary">
-        {translate(language, 'kernelDestroy.home')}
+        {translateKernelDestroy(language, 'kernelDestroy.home')}
       </ActionLink>
     </LinkPage>
   );

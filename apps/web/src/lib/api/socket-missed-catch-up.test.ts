@@ -954,6 +954,7 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
     ['hors-disque/relations/inactivity', 'inactivity-live.ts — `GET /relations/inactivity` à chaque socket accrochée ; clé HORS DISQUE (#16984)'],
     ['hors-disque/relations/sleep', 'sleep-live.ts — `GET /relations/sleep` à chaque socket accrochée ; clé HORS DISQUE (#16984), le sommeil pouvant révéler une donnée de santé (#18740)'],
     ['hors-disque/relations/unwell', 'unwell-live.ts — `GET /relations/unwell` à chaque socket accrochée ; clé HORS DISQUE (#16984), « je ne me sens pas bien » étant une donnée de santé (#18749)'],
+    ['relations/call-availability', 'call-availability-live.ts — `GET /relations/call-availability` à chaque socket accrochée ; l’expiration, qui n’émet rien, se filtre à chaque lecture (#18743)'],
     ['hors-disque/relations/activity', 'steps-live.ts — `GET /relations/activity` à chaque socket accrochée ; clé HORS DISQUE (#16984), les pas du jour étant une donnée de santé par inférence (#18750)'],
     ['admin/ops/metrics', 'use-host-metrics.ts — SONDÉE (`refetchInterval`), jamais servie par un cache qu’une coupure périme'],
   ]);

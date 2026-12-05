@@ -14,6 +14,7 @@ import Fastify from 'fastify';
 import healthFallMeRoutes from '../../../../routes/me/health-fall';
 import healthUnwellMeRoutes from '../../../../routes/me/health-unwell';
 import deviceActivityMeRoutes from '../../../../routes/me/device-activity';
+import callAvailabilityMeRoutes from '../../../../routes/me/call-availability';
 
 const USER = '6900000000000000000000e1';
 const HEALTH_WORDS = /fall|unwell|malaise|chute|health|sant|activit|step|pas:/i;
@@ -44,6 +45,7 @@ async function appli() {
   await app.register(healthFallMeRoutes, { prefix: '/api/v1/me' });
   await app.register(healthUnwellMeRoutes, { prefix: '/api/v1/me' });
   await app.register(deviceActivityMeRoutes, { prefix: '/api/v1/me' });
+  await app.register(callAvailabilityMeRoutes, { prefix: '/api/v1/me' });
   await app.ready();
   return { app, keys };
 }
@@ -57,6 +59,9 @@ describe('F2 — le limiteur d\'une route de santé ne nomme ni la santé ni le 
     ['GET', '/api/v1/me/health/fall/settings', undefined],
     ['POST', '/api/v1/me/device/activity', { day: '2026-12-04', steps: 6400, timezone: 'UTC' }],
     ['GET', '/api/v1/me/device/activity/settings', undefined],
+    ['PUT', '/api/v1/me/call-availability', { until: 'hour', timezone: 'UTC' }],
+    ['DELETE', '/api/v1/me/call-availability', undefined],
+    ['GET', '/api/v1/me/call-availability', undefined],
   ] as const)('%s %s', async (method, url, payload) => {
     const { app, keys } = await appli();
     await app.inject({ method, url, ...(payload ? { payload } : {}) });

@@ -28,13 +28,13 @@ nonisolated enum UnifiedMapDensityLayout {
         return tintsInOrder.map { UnifiedMapDensityPatch(tint: $0, cells: cellsByTint[$0] ?? []) }
     }
 
-    /// La zone qu'un toucher ouvre. Une cellule sous le seuil se voit en neutre mais ne s'ouvre pas (sa feuille dirait
-    /// le type et le compte que le masque tait) ; une cellule que les types allumés ne peignent pas non plus.
+    /// La zone qu'un toucher ouvre : toute cellule peinte, y compris une cellule servie sans compte (#21598) — sa
+    /// feuille liste ses publications sans dire de nombre. Une cellule que les types allumés ne peignent pas ne s'ouvre
+    /// pas.
     static func hit(_ point: UnifiedMapPoint, cells: [UnifiedMapDensityCell], cellSize: NearbyDensityCellSize,
                     enabled: Set<PublicationKind>) -> UnifiedMapDensityCell? {
         cells.first { cell in
-            cell.counts != nil
-                && UnifiedMapDensity.paint(cell, enabled: enabled, peak: 0) != nil
+            UnifiedMapDensity.paint(cell, enabled: enabled, peak: 0) != nil
                 && contains(point, cell: cell, cellSize: cellSize)
         }
     }

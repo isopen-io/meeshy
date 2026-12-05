@@ -282,7 +282,23 @@ cd services/gateway && bun run test:coverage                   # 740/740 suites 
 **`bun.lock` ne se committe que depuis le bun épinglé par la CI** (#20026). Un
 bun plus récent (1.4.x des conteneurs de session) réécrit `bun.lock` de
 `lockfileVersion` 1 en 3 sans changer une dépendance, et la CI comme les images
-Docker ne le relisent plus. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
+Docker ne le relisent plus. **Mesuré deux fois le 2026-12-04** : une session l'a
+réécrit en format 3 et Docker a rendu « Unknown lockfile version » (`597086f606`).
+
+**Et quand un lot DOIT committer `bun.lock`, voici comment obtenir le bun épinglé**
+(#21512) : `bun.sh` est refusé par le proxy sortant des conteneurs, mais le
+binaire est sur npm —
+
+```bash
+npm pack @oven/bun-linux-x64@1.3.14          # la version de BUN_VERSION, jamais « latest »
+tar xzf oven-bun-linux-x64-1.3.14.tgz -C /tmp/bunpin
+/tmp/bunpin/package/bin/bun --version        # vérifier AVANT d'installer
+/tmp/bunpin/package/bin/bun install --ignore-scripts
+node scripts/check-bun-lockfile-parity.mjs   # le gate dit si le format a tenu
+```
+
+Sans cette voie, l'interdit ci-dessus n'est pas praticable, et c'est ainsi qu'on
+finit par committer un lockfile de format 3. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
 que le hook de fin de session réclame de committer se restaure, il ne se pousse
 pas. `node scripts/check-bun-lockfile-parity.mjs` (job `quality`) le refuse, et
 exige le même `BUN_VERSION` dans tous les workflows et Dockerfiles ; monter bun
@@ -306,6 +322,18 @@ préparé » :
 > d'abord à l'ARBRE, pas au lot.** La CI construit `shared` et génère le client
 > elle-même, donc elle ne voit jamais ces trois-là : un rouge local que la CI
 > ne reproduit pas est un rouge d'arbre jusqu'à preuve du contraire.
+
+> **ET CE TABLEAU SE LIT DANS LES DEUX SENS : un VERT local que la CI contredit
+> est le même artefact périmé** (mesuré le 2026-12-04). Un témoin de `apps/web`
+> rendait 19 verts chez nous et tombait en CI, parce que l'ensemble qu'il
+> compare vient de `@meeshy/shared` et que `dist` précédait la fusion de `dev`
+> qui l'avait enrichi. Ce sens-là est le pire des deux : **un rouge pose une
+> question, un vert n'en pose aucune** — et un chiffre de suite mesuré sur un
+> `dist` périmé part dans un corps de PR sans que rien ne demande à être
+> vérifié. Les trois commandes ci-dessus ne sont donc pas un remède à un
+> symptôme : ce sont les **préconditions d'une mesure**, à rejouer après CHAQUE
+> fusion de `dev` et avant de citer un chiffre. L'ordre est : `fetch` → `merge`
+> → `bun run build` dans `packages/shared` → `prisma generate` → les suites.
 
 **Et la quatrième ligne n'est pas un ARTEFACT : c'est un BINAIRE SYSTÈME absent**
 (mesuré le 2026-11-28). **SIX suites** rendent **17 rouges** dans un conteneur

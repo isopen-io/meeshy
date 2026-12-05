@@ -59,7 +59,7 @@ import { videoSoundExtractionAllowed } from './posts/soundEligibility';
 import { orchestrateSoundCapture, type SoundCaptureVerdict } from './posts/soundCaptureVerdict';
 import { normalizeLanguageCode, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace, type SharedPlace } from './location/sharedPlace';
-import { quantizeCoordinate, resolveDiscoverabilityPrecision, type DiscoverabilityPrecision } from './location/geoDiscoverability';
+import { editedPlaceGeo, placedPostPrecision, quantizeCoordinate, type DiscoverabilityPrecision } from './location/geoDiscoverability';
 import { isAdult } from '@meeshy/shared/utils/age';
 import { attachmentTranscriptionFromMobile } from './posts/mobile-transcription';
 import { parseAttachmentTranscription } from '@meeshy/shared/utils/attachment-validators';
@@ -176,7 +176,7 @@ export class PostService {
      * Opt-in EXPLICITE requis pour obtenir la précision `EXACT` (#3637) —
      * un geste séparé du simple choix dans l'énumération. Sans lui (ou pour
      * un auteur dont la majorité n'est pas vérifiée), `EXACT` retombe sur
-     * `NEIGHBORHOOD` : voir `resolveDiscoverabilityPrecision`.
+     * `NEIGHBORHOOD` : voir `placedPostPrecision`.
      */
     discoverabilityPrecisionConfirmed?: unknown;
   }, userId: string) {
@@ -196,14 +196,13 @@ export class PostService {
     // CLAIR dans `metadata.location`, décision assumée — cf. sharedPlace.ts.
     const sharedPlace = parseSharedPlace(data.location);
 
-    // Découvrabilité géographique — champ SÉPARÉ de `metadata.location`
-    // (badge d'affichage, inchangé ci-dessus) : deux opt-in indépendants,
-    // l'un n'implique jamais l'autre. Le client n'envoie JAMAIS geoPoint/
+    // Position sur la carte — champ SÉPARÉ de `metadata.location` (badge
+    // d'affichage, inchangé ci-dessus). Le client n'envoie JAMAIS geoPoint/
     // geoPrecision bruts : ils sont TOUJOURS calculés ici, à partir de la
-    // même coordonnée exacte que `sharedPlace`, et seulement quand
-    // `discoverabilityPrecision` est présent ET que la coordonnée est
-    // valide. Absent (ou coordonnée invalide) => les deux champs restent
-    // `null` (spec §2, geoDiscoverability.ts).
+    // même coordonnée exacte que `sharedPlace`. Une publication qui porte un
+    // lieu valide est placée sur la carte ; `discoverabilityPrecision` ne
+    // choisit que la taille de la cellule, le quartier à défaut (#21576).
+    // Sans lieu (ou coordonnée invalide) => les deux champs restent `null`.
     //
     // EXACT est réservé à un opt-in explicite et à un auteur majeur VÉRIFIÉ
     // (#3637) — la vérification d'âge ne coûte une requête que sur ce chemin
@@ -217,7 +216,7 @@ export class PostService {
       discoverabilityAuthorIsAdult = isAdult(author?.birthDate ?? null);
     }
     const resolvedPrecision = sharedPlace
-      ? resolveDiscoverabilityPrecision(data.discoverabilityPrecision, {
+      ? placedPostPrecision(data.discoverabilityPrecision, {
           confirmed: data.discoverabilityPrecisionConfirmed === true,
           isAdult: discoverabilityAuthorIsAdult,
         })
@@ -949,6 +948,7 @@ export class PostService {
         baseMetadata['location'] = locationUpdate as unknown as Record<string, unknown>;
       }
       updateData.metadata = baseMetadata;
+      Object.assign(updateData, editedPlaceGeo(locationUpdate === null ? null : parseSharedPlace(locationUpdate), post.geoPrecision));
     }
 
     // Only remove media that actually belongs to this post — an id pointing at

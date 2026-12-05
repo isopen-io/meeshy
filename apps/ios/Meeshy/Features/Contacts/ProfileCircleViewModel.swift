@@ -180,6 +180,12 @@ final class ProfileCircleViewModel: ObservableObject {
         effectiveToolLevel >= RelationFeature.healthActivity.minimumLevel
     }
 
+    /// « Lui montrer quand je suis dispo pour un appel » (#18743) : dès Ami (`presence.callAvailability`), coché par
+    /// défaut, retirable, jamais verrouillé.
+    var offersCallAvailability: Bool {
+        effectiveToolLevel >= RelationFeature.presenceCallAvailability.minimumLevel
+    }
+
     private var effectiveToolLevel: RelationLevel {
         max(shownLevel ?? .public, toolLevel ?? .public)
     }
