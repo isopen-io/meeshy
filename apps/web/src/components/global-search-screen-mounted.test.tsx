@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { appQueryClient } from '@/lib/api/query-client';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadGlobalSearchCatalog } from '@/lib/i18n-global-search-catalog';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
@@ -94,9 +95,11 @@ describe('les recherches récentes', () => {
     const host = await mounter.mount(screen('', null));
     await mounter.click(host.querySelector<HTMLButtonElement>('[aria-label="Retirer de l’historique, lina"]'));
     expect(readRecentSearches(ME)).toEqual(['deploiement']);
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 700)));
     expect(host.querySelectorAll('[data-search-recent-query]').length).toBe(1);
     await mounter.click(host.querySelector<HTMLButtonElement>('[data-search-recent-clear]'));
     expect(readRecentSearches(ME)).toEqual([]);
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 700)));
     expect(host.querySelector('[data-search-state="hint"]')).not.toBeNull();
   });
 
@@ -207,5 +210,55 @@ describe('affiner une requête garde les résultats et signale la relecture', ()
     expect(pill(host)?.querySelector('[role="status"]')?.textContent).toBe('Recherche en cours');
     expect(host.querySelector('[data-search-state="loading"]')).toBeNull();
     appQueryClient.clear();
+  });
+});
+
+describe('une recherche récente oubliée se replie, comme une rangée iOS', () => {
+  const restorers: (() => void)[] = [];
+  afterEach(() => {
+    installHapticsDriver(null);
+    restorers.splice(0).reverse().forEach((restore) => restore());
+  });
+  const animated = () => {
+    const proto = HTMLElement.prototype;
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('no-preference'), media: query, addEventListener: noop, removeEventListener: noop })) as unknown as typeof window.matchMedia;
+    proto.animate = function () {
+      return { finished: new Promise<void>(noop), cancel: noop } as unknown as Animation;
+    } as typeof proto.animate;
+    restorers.push(() => {
+      window.matchMedia = realMatchMedia;
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
+    });
+  };
+  const recordCues = (): HapticCue[] => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    return cues;
+  };
+
+  test('retirer une entrée : sa rangée sort en se repliant, avec un retour haptique léger', async () => {
+    animated();
+    const cues = recordCues();
+    writeRecentSearches(ME, ['lina', 'deploiement']);
+    const host = await mounter.mount(screen('', null));
+    await mounter.click(host.querySelector<HTMLButtonElement>('[aria-label="Retirer de l’historique, lina"]'));
+    const rows = [...host.querySelectorAll('[data-search-recent] li')];
+    expect(rows.length).toBe(2);
+    expect(rows[0]?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('tout effacer : la section se replie, et la phrase d’aide n’arrive qu’après', async () => {
+    animated();
+    const cues = recordCues();
+    writeRecentSearches(ME, ['lina']);
+    const host = await mounter.mount(screen('', null));
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-search-recent-clear]'));
+    expect(host.querySelector('[data-search-recent]')?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(host.querySelector('[data-search-state="hint"]')).toBeNull();
+    expect(cues).toEqual(['light']);
   });
 });

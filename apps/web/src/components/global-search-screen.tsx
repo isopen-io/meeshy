@@ -13,6 +13,8 @@ import { globalSearchText, useGlobalSearchCatalog, type GlobalSearchCatalogKey }
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { forgetRecentSearch, readRecentSearches, rememberRecentSearch, writeRecentSearches } from '@/lib/search/recent-searches';
 import { layerMotion } from '@/lib/view/dialog-exit';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
+import { impact } from '@/lib/view/haptics';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
 import { useMinute } from '@/lib/view/use-minute';
@@ -92,6 +94,46 @@ function PeopleTab({ language, query }: { readonly language: InterfaceLanguage; 
   );
 }
 
+function RecentEntry({
+  language,
+  entry,
+  onPick,
+  onForget,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly entry: string;
+  readonly onPick: (query: string) => void;
+  readonly onForget: (query: string) => void;
+}) {
+  const rowRef = useRef<HTMLLIElement | null>(null);
+  useExitMotion(rowRef);
+  return (
+    <li ref={rowRef} className="flex items-center gap-1">
+      <button
+        type="button"
+        data-search-recent-query
+        onClick={() => onPick(entry)}
+        className="btn-press flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-chip px-2 text-start text-body focus-visible:outline-2"
+        style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <span aria-hidden="true" className="grid shrink-0 place-items-center" style={{ color: 'var(--color-ios-ink-2)' }}>
+          <Glyph name="clock" size={16} />
+        </span>
+        <span className="truncate">{entry}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onForget(entry)}
+        aria-label={`${globalSearchText(language, 'search.recent.remove')}, ${entry}`}
+        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+        style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Glyph name="x" size={12} />
+      </button>
+    </li>
+  );
+}
+
 function RecentSearches({
   language,
   recent,
@@ -105,8 +147,10 @@ function RecentSearches({
   readonly onForget: (query: string) => void;
   readonly onClear: () => void;
 }) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  useExitMotion(sectionRef);
   return (
-    <section data-search-recent aria-labelledby="global-search-recent-title" className="grid gap-1 px-3 py-2">
+    <section ref={sectionRef} data-search-recent aria-labelledby="global-search-recent-title" className="grid gap-1 px-3 py-2">
       <div className="flex items-center justify-between gap-2 px-1">
         <h2 id="global-search-recent-title" className="text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
           {globalSearchText(language, 'search.recent')}
@@ -122,31 +166,11 @@ function RecentSearches({
         </button>
       </div>
       <ul className="grid">
-        {recent.map((entry) => (
-          <li key={entry} className="flex items-center gap-1">
-            <button
-              type="button"
-              data-search-recent-query
-              onClick={() => onPick(entry)}
-              className="btn-press flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-chip px-2 text-start text-body focus-visible:outline-2"
-              style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
-            >
-              <span aria-hidden="true" className="grid shrink-0 place-items-center" style={{ color: 'var(--color-ios-ink-2)' }}>
-                <Glyph name="clock" size={16} />
-              </span>
-              <span className="truncate">{entry}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onForget(entry)}
-              aria-label={`${globalSearchText(language, 'search.recent.remove')}, ${entry}`}
-              className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-              style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
-            >
-              <Glyph name="x" size={12} />
-            </button>
-          </li>
-        ))}
+        <ExitPresence scope="recent">
+          {recent.map((entry) => (
+            <RecentEntry key={entry} language={language} entry={entry} onPick={onPick} onForget={onForget} />
+          ))}
+        </ExitPresence>
       </ul>
     </section>
   );
@@ -179,6 +203,14 @@ export default function GlobalSearchScreen({
   const keep = (next: readonly string[]) => {
     setRecent(next);
     writeRecentSearches(viewerId, next);
+  };
+  const forget = (entry: string) => {
+    impact('light');
+    keep(forgetRecentSearch(recent, entry));
+  };
+  const clearRecent = () => {
+    impact('light');
+    keep([]);
   };
   const remember = () => keep(rememberRecentSearch(recent, query));
   const rememberOnOpen = (event: MouseEvent<HTMLDivElement>) => {
@@ -252,12 +284,17 @@ export default function GlobalSearchScreen({
         />
       </div>
       <div id={panelId} role="tabpanel" onClickCapture={rememberOnOpen} className="scrollbar-none flex flex-1 flex-col gap-2 overflow-y-auto pb-safe">
-        {short && recent.length > 0 ? (
-          <RecentSearches language={language} recent={recent} onPick={setQuery} onForget={(entry) => keep(forgetRecentSearch(recent, entry))} onClear={() => keep([])} />
-        ) : short ? (
-          <p data-search-state="hint" className="px-6 py-8 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-            {globalSearchText(language, 'search.hint')}
-          </p>
+        {short ? (
+          <ExitPresence
+            scope="recent-section"
+            fallback={
+              <p data-search-state="hint" className="px-6 py-8 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+                {globalSearchText(language, 'search.hint')}
+              </p>
+            }
+          >
+            {recent.length > 0 ? <RecentSearches key="recent" language={language} recent={recent} onPick={setQuery} onForget={forget} onClear={clearRecent} /> : null}
+          </ExitPresence>
         ) : tab === 'messages' ? (
           <MessagesTab language={language} query={query} />
         ) : tab === 'posts' ? (
