@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { resolveStoryActionRailPlan, type StoryActionRailInputs } from '@/lib/stories/action-rail';
 import { GLYPHS } from '@/components/glyphs';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -79,6 +80,32 @@ describe('le rail rend la loi, et rien qu’elle', () => {
   test('la story d’AUTRUI rend ses boutons dans l’ordre d’iOS — le son en tête', async () => {
     const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS });
     expect(actions(host)).toEqual(['sound', 'react', 'reply', 'forward', 'repost', 'comments', 'translations']);
+  });
+
+  test('« Composer » se pose au rail de la story d’autrui, juste après « Republier », avec le crayon de la visionneuse (#9953)', async () => {
+    const calls: string[] = [];
+    const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: { ...TOUS, compose: () => calls.push('compose') } });
+    const rendus = actions(host);
+    expect(rendus.indexOf('compose')).toBe(rendus.indexOf('repost') + 1);
+    const button = host.querySelector<HTMLButtonElement>('[data-story-action="compose"]');
+    expect(button?.getAttribute('aria-label')).toBe('Créer avec ce média');
+    expect(button?.querySelector('svg path')?.getAttribute('d')).toBe(/d="([^"]+)"/.exec(THREAD_MENU_GLYPHS.notePencil.body)?.[1]);
+    await act(async () => button?.click());
+    expect(calls).toEqual(['compose']);
+  });
+
+  test('chaque bouton du rail joue un retour haptique léger, comme iOS', async () => {
+    const cues: HapticCue[] = [];
+    const calls: string[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: { ...TOUS, forward: () => calls.push('forward') } });
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-story-action="forward"]')?.click());
+      expect(calls).toEqual(['forward']);
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 
   test('« Envoyer » et « Partager » ne portent pas le même dessin : sur MA story les deux sont là (#8884)', async () => {

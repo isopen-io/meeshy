@@ -161,3 +161,18 @@ describe('/story/:id — la session plein écran', () => {
     expect(header()?.getAttribute('data-chrome-yields')).toBe('hidden');
   });
 });
+
+describe('/story/st-amie-2 — « Composer » au rail de la story d’autrui à média', () => {
+  test('le rail le pose juste après « Republier », le menu ne le répète pas', async () => {
+    const host = await mountAt('/story/st-amie-2');
+    const rail = actions(host);
+    expect(rail.indexOf('compose')).toBe(rail.indexOf('repost') + 1);
+    const items = await openMenu(host);
+    expect(items).not.toContain('compose');
+  });
+
+  test('ma story n’offre pas « Composer »', async () => {
+    const host = await mountAt('/story/st-mienne');
+    expect(actions(host)).not.toContain('compose');
+  });
+});

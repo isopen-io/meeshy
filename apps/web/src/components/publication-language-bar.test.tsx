@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -166,5 +167,13 @@ describe('PublicationLanguageBar — le verre et le ressort des disques voisins'
     expect(bar?.style.getPropertyValue('--layer-scale')).toBe('0.85');
     const leaving = await monter({ leaving: true });
     expect(leaving.querySelector('[data-story-language-bar]')?.hasAttribute('data-leaving')).toBe(true);
+  });
+
+  test('l’entrée d’une couche lit le ressort du kit (`--motion-morph`), la sortie garde son élan court, et rien ne bouge sous « Réduire les animations »', () => {
+    const sheet = readFileSync(new URL('../styles/sheet-motion.css', import.meta.url), 'utf8');
+    expect(sheet).toMatch(/--layer-pop-in:\s*var\(--motion-morph\b/);
+    const motionBlock = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/.exec(sheet)?.[1] ?? '';
+    expect(motionBlock).toMatch(/\[data-layer-motion\] \{\s*animation: layer-in [^;]*var\(--layer-pop-in\)/);
+    expect(motionBlock).toMatch(/\[data-layer-motion\]\[data-leaving\] \{[^}]*animation-timing-function: var\(--layer-pop-out\)/);
   });
 });

@@ -51,6 +51,7 @@ import {
   groupForPlayback,
   nextPosition,
   playedStoryScene,
+  positionCrossesAuthor,
   previousPosition,
   resolvePlayablePosition,
   resolvePosition,
@@ -76,6 +77,8 @@ import { useStoryKeyboardShortcuts } from '@/lib/view/use-story-keyboard-shortcu
 import { useStoryOwnerRail } from '@/lib/view/use-story-owner-rail';
 import { useStorySend } from '@/lib/view/use-story-send';
 import { useStoryGroupCube } from '@/lib/view/use-story-group-cube';
+import { storyComposeDoor } from '@/lib/view/story-compose-door';
+import { useStoryOpening } from '@/lib/view/use-story-opening';
 import { chromeYields } from '@/lib/view/chrome-yields';
 import { sceneYieldOf, yieldingScene } from '@/lib/view/scene-yields';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -264,6 +267,7 @@ export default function StoryScreen() {
   const playedScene = useMemo(() => (currentStory === undefined ? null : playedStoryScene(currentStory)), [currentStory]);
   const sceneDocument = playedScene?.document ?? null;
   const firstScene = sceneDocument?.scenes[0];
+  const openingRef = useStoryOpening({ storyId: currentStory?.id, opening: firstScene?.opening });
 
   /* LE CHOIX DE LANGUE DU LECTEUR (#7114, `use-story-language.ts`) — UNE
      seule valeur remise à TOUT ce qui rend un texte. `canRequestTranslation:
@@ -413,12 +417,15 @@ export default function StoryScreen() {
     slideCount: group?.stories.length,
     elapsedMs: () => elapsedRef.current + (paused ? 0 : performance.now() - startTsRef.current),
   });
+  const cubeCommitRef = useRef<(direction: 'previous' | 'next') => boolean>(() => false);
   const userAdvance = useCallback(
     (direction: 'previous' | 'next') => {
+      const crosses = playablePosition !== null && playablePosition !== 'close' && positionCrossesAuthor(scopedGroups, playablePosition, direction, Date.now());
+      if (crosses && cubeCommitRef.current(direction)) return;
       storyTelemetry.noteTap(direction);
       advance(direction);
     },
-    [storyTelemetry, advance],
+    [storyTelemetry, advance, playablePosition, scopedGroups],
   );
   const dismissByUser = useCallback(() => {
     storyTelemetry.noteExit();
@@ -543,6 +550,7 @@ export default function StoryScreen() {
       setCurrentId(storyId);
     },
   });
+  cubeCommitRef.current = cube.commit;
   const sceneRef = useCallback((element: HTMLDivElement | null) => {
     observeScene(element);
     cube.faceRef(element);
@@ -627,6 +635,10 @@ export default function StoryScreen() {
      `use-story-action-rail.ts` (§ budget, #7114) ; ce lecteur BRANCHE ce
      qu'il sait FAIRE, comme `commentsHost`/`ownerRail` ci-dessus.
      `translations.available` = `language.offersTranslations`. */
+  const composeHandlers = useMemo(() => {
+    const compose = storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
+    return compose === undefined ? {} : { compose: () => void compose() };
+  }, [currentStory, announce, interfaceLanguage]);
   const rail = useStoryActionRail({
     story: currentStory,
     isOwnStory: group?.isMine === true,
@@ -639,6 +651,7 @@ export default function StoryScreen() {
     ownerHandlers: ownerRailHandlers,
     forwardHandlers: storySend.handlers,
     repostHandlers: storyRepost.handlers,
+    composeHandlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
 
@@ -787,7 +800,7 @@ export default function StoryScreen() {
             className="pointer-events-none absolute start-0 top-0 block w-px"
             style={{ height: 'var(--safe-top, 0px)' }}
           />
-          <div data-story-scene-yield="" className="absolute inset-0" {...scene}>
+          <div data-story-scene-yield="" ref={openingRef} className="absolute inset-0" {...scene}>
           {sceneDocument !== null ? (
             <Suspense fallback={null}>
               <StorySceneLayer

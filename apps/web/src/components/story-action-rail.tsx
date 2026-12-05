@@ -16,6 +16,7 @@ import {
 } from '@/lib/stories/action-rail';
 import { GLYPH_SIZE } from '@/components/ui-chrome';
 import { percent, ringAppearance } from '@/lib/stories/save-progress';
+import { impact } from '@/lib/view/haptics';
 import type { StorySaveJobView } from '@/lib/stories/save-store';
 
 import { VIEWER_GLASS, ViewerActionRail, type ViewerAction, type ViewerProbe } from './viewer-chrome';
@@ -105,6 +106,7 @@ const GLYPH_OF: Partial<Readonly<Record<StoryActionRailButton, RailGlyphs>>> = {
   reply: { idle: THREAD_STATES_GLYPHS.arrowBendUpLeft },
   forward: { idle: FEED_GLYPHS.paperPlaneTilt },
   repost: { idle: FEED_GLYPHS.arrowsClockwise },
+  compose: { idle: THREAD_MENU_GLYPHS.notePencil },
   views: { idle: GLYPHS.eye },
   imager: { idle: THREAD_MENU_GLYPHS.magicWand },
   share: { idle: FEED_GLYPHS.shareNetwork },
@@ -127,6 +129,7 @@ type StoryActionLabelKey = Extract<
   | 'story.action.reply'
   | 'story.action.forward'
   | 'story.action.repost'
+  | 'media.viewer.compose'
   | 'story.action.views'
   | 'media.viewer.imager'
   | 'story.action.share'
@@ -145,6 +148,7 @@ const LABEL_OF: Readonly<Record<StoryActionRailButton, StoryActionLabelKey>> = {
   reply: 'story.action.reply',
   forward: 'story.action.forward',
   repost: 'story.action.repost',
+  compose: 'media.viewer.compose',
   views: 'story.action.views',
   imager: 'media.viewer.imager',
   share: 'story.action.share',
@@ -405,8 +409,10 @@ export function StoryActionRail({
       action,
       label: translate(language, LABEL_OF[action]),
       glyph: <GlyphSvg glyph={glyph} size={GLYPH_SIZE.lg} />,
-      /* Non-null : le filtre ci-dessus EST la garde. */
-      onPress: handlers[action] as () => void,
+      onPress: () => {
+        impact('light');
+        handlers[action]?.();
+      },
       pressed: isPressed,
       count: counts?.[action],
       badge: badges?.[action],
