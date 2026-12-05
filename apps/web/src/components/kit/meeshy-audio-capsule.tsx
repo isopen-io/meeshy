@@ -51,6 +51,7 @@ export const MeeshyAudioCapsule = memo(function MeeshyAudioCapsule({ media, isPl
     rtlRef.current = rtlRef.current ?? isRightToLeft(node);
     node.style.transform = capsuleFillTransform(fractionOf(live), rtlRef.current);
   };
+  const firstTransform = useRef(capsuleFillTransform(fractionOf(0), false)).current;
   useLayoutEffect(() => paint(0), []);
   useMediaFrames({ media: clock, playing: isPlaying, revision: `${restingFraction}:${progress}`, write: paint });
   return (
@@ -65,7 +66,7 @@ export const MeeshyAudioCapsule = memo(function MeeshyAudioCapsule({ media, isPl
         ref={fillRef}
         data-audio-capsule-fill=""
         className="absolute inset-0 rounded-full"
-        style={{ backgroundColor: tint, transform: capsuleFillTransform(fractionOf(0), false) }}
+        style={{ backgroundColor: tint, transform: firstTransform }}
       />
     </span>
   );

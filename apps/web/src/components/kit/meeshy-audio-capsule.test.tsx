@@ -68,6 +68,27 @@ describe('la capsule d’un son envoyé se remplit avec l’avancement (#21693)'
     expect(fill(host)?.style.transform).toBe('translateX(75%)');
   });
 
+  test('en RTL, un nouvel avancement servi par l’hôte ne la fait jamais repartir de la gauche', async () => {
+    const host = await render(
+      <div dir="rtl">
+        <MeeshyAudioCapsule media={clock(20, 80)} isPlaying={false} progress={0.25} restingFraction={0} />
+      </div>,
+    );
+    const node = fill(host);
+    const seen: string[] = [];
+    const observer = new MutationObserver((records) => records.forEach((record) => seen.push(record.oldValue ?? '')));
+    if (node !== null) observer.observe(node, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
+    await render(
+      <div dir="rtl">
+        <MeeshyAudioCapsule media={clock(40, 80)} isPlaying={false} progress={0.5} restingFraction={0} />
+      </div>,
+    );
+    observer.takeRecords().forEach((record) => seen.push(record.oldValue ?? ''));
+    observer.disconnect();
+    expect(seen.filter((style) => style.includes('translateX(-'))).toEqual([]);
+    expect(node?.style.transform).toBe('translateX(50%)');
+  });
+
   test('sa teinte suit celle que pose l’hôte, sinon l’accent de la conversation', async () => {
     const host = await render(<MeeshyAudioCapsule media={clock(0, 80)} isPlaying={false} progress={0} restingFraction={0.25} />);
     const tint = fill(host)?.style.backgroundColor ?? '';
