@@ -832,7 +832,7 @@ emit({
  *
  * `lock`, `users`, `magnifyingGlass`, `caretLeft` et `warningCircle` restent au SOCLE.
  */
-const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right', 'clock'];
+const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right', 'clock', 'arrows-left-right', 'shield'];
 
 emit({
   ids: COMMUNITIES,

@@ -147,14 +147,19 @@ export function canAddConversationsTo(community: CommunitySummary, viewerId: str
  * Ce que la feuille « Ajouter une conversation » propose (#21932) : les
  * conversations que le lecteur administre (rôle servi `creator` ou `admin`,
  * la seconde moitié de la règle de la passerelle), hors tête-à-tête et hors
- * celles déjà rattachées à une communauté — les déplacer d'une autre exigerait
- * une confirmation que le web n'a pas encore.
+ * celles déjà dans cette communauté. Celle d'une autre communauté est
+ * proposée, son déplacement confirmé par la feuille ; la passerelle exige
+ * d'administrer la source comme la cible.
  */
-export function addableConversationsOf(conversations: readonly Conversation[]): readonly Conversation[] {
+export function addableConversationsOf(conversations: readonly Conversation[], communityId: string): readonly Conversation[] {
   return conversations.filter(
     (conversation) =>
       ADMINISTERS_CONVERSATION.has(conversation.currentUserRole ?? '') &&
       conversation.type !== 'direct' &&
-      (conversation.communityId ?? '') === '',
+      conversation.communityId !== communityId,
   );
+}
+
+export function belongsToAnotherCommunity(conversation: Conversation, communityId: string): boolean {
+  return (conversation.communityId ?? '') !== '' && conversation.communityId !== communityId;
 }

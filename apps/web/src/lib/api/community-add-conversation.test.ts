@@ -108,7 +108,7 @@ describe('ajouter une conversation à une communauté', () => {
 });
 
 describe('ce que la feuille propose', () => {
-  test('les conversations que le lecteur administre, hors celles déjà rattachées à une communauté', () => {
+  test('les conversations que le lecteur administre, hors celles déjà rattachées à cette communauté', () => {
     const offered = addableConversationsOf(
       [
         conversation({ id: 'a', currentUserRole: 'admin' }),
@@ -119,8 +119,9 @@ describe('ce que la feuille propose', () => {
         conversation({ id: 'f', currentUserRole: 'admin', communityId: 'c2' }),
         conversation({ id: 'g', currentUserRole: 'admin', type: 'direct' }),
       ],
+      'c1',
     ).map((row) => row.id);
-    expect(offered).toEqual(['a', 'b']);
+    expect(offered).toEqual(['a', 'b', 'f']);
   });
 
   test('seul qui administre la communauté (rôle servi ou créateur) ajoute une conversation', () => {

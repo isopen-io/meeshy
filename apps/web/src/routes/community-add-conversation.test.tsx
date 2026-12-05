@@ -77,8 +77,8 @@ async function mountSheet({ online = true, answer, listed = true, more = false, 
     queryClient.setQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY, {
       pages: [
         {
-          conversations: [conversation('a'), conversation('b', { currentUserRole: 'member' }), conversation('c', { communityId: 'c9' })],
-          pagination: { limit: 30, offset: 0, total: 3, hasMore: more },
+          conversations: [conversation('a'), conversation('b', { currentUserRole: 'member' }), conversation('c', { communityId: 'c9', memberCount: 12 }), conversation('d', { communityId: 'c1' })],
+          pagination: { limit: 30, offset: 0, total: 4, hasMore: more },
           cursorPagination: { limit: 30, hasMore: more, nextCursor: more ? 'cursor-2' : null },
         },
       ],
@@ -113,10 +113,56 @@ async function mountSheet({ online = true, answer, listed = true, more = false, 
 const offered = () => [...document.querySelectorAll<HTMLElement>('[data-community-add-conversation-candidate]')].map((row) => row.getAttribute('data-community-add-conversation-candidate'));
 
 describe('CommunityAddConversationSheet', () => {
-  test('propose seulement les conversations que le lecteur administre et qui n’ont pas de communauté', async () => {
+  test('propose les conversations que le lecteur administre, hors celles déjà dans cette communauté', async () => {
     await mountSheet({ answer: { ok: true, data: null } });
     expect(document.body.textContent).toContain('Ajouter une conversation');
-    expect(offered()).toEqual(['a']);
+    expect(offered()).toEqual(['a', 'c']);
+  });
+
+  test('chaque ligne dit son nombre de membres, et celle d’une autre communauté le dit en ambre', async () => {
+    await mountSheet({ answer: { ok: true, data: null } });
+    const row = (id: string) => document.querySelector<HTMLElement>(`[data-community-add-conversation-candidate="${id}"]`);
+    expect(row('a')?.querySelector('[data-community-add-conversation-members]')?.textContent).toBe('3');
+    expect(row('a')?.querySelector('[data-community-add-conversation-elsewhere]')).toBeNull();
+    const elsewhere = row('c')?.querySelector<HTMLElement>('[data-community-add-conversation-elsewhere]');
+    expect(elsewhere?.textContent).toBe('Autre communauté');
+    expect(elsewhere?.style.color).toBe('var(--color-warning)');
+    expect(row('c')?.querySelector('[data-community-add-conversation-members]')?.textContent).toBe('12');
+  });
+
+  test('déplacer depuis une autre communauté se confirme d’abord, puis part', async () => {
+    const { sent, events, rows, release } = await mountSheet({ answer: { ok: true, data: null } });
+    await mounter.click(document.querySelector<HTMLElement>('[data-community-add-conversation-candidate="c"]'));
+    const dialog = document.querySelector<HTMLElement>('[data-confirm-dialog="community-conversation-move"]');
+    expect(dialog?.textContent).toContain('Déplacer cette conversation ?');
+    expect(sent.filter((request) => request.method !== 'GET')).toHaveLength(0);
+    expect(events).toEqual([]);
+    await mounter.click(dialog?.querySelector<HTMLElement>('[data-confirm="confirm"]') ?? null);
+    expect(events).toEqual(['fermée']);
+    expect(rows()).toEqual(['c']);
+    expect(sent.find((request) => request.method !== 'GET')?.path).toBe('/api/v1/communities/c1/conversations/c');
+    release();
+    await mounter.settle();
+    expect(events).toEqual(['fermée', 'Conversation ajoutée.']);
+  });
+
+  test('renoncer au déplacement ne fait rien partir', async () => {
+    const { sent, events } = await mountSheet({ answer: { ok: true, data: null } });
+    await mounter.click(document.querySelector<HTMLElement>('[data-community-add-conversation-candidate="c"]'));
+    await mounter.click(document.querySelector<HTMLElement>('[data-confirm-dialog="community-conversation-move"] [data-confirm="cancel"]'));
+    await mounter.settle();
+    expect(sent.filter((request) => request.method !== 'GET')).toHaveLength(0);
+    expect(events).toEqual([]);
+  });
+
+  test('le déplacement refusé (non administrateur de la source) se dit, et la ligne repart', async () => {
+    const { events, rows, release } = await mountSheet({ answer: { ok: false, status: 403, error: 'non' } });
+    await mounter.click(document.querySelector<HTMLElement>('[data-community-add-conversation-candidate="c"]'));
+    await mounter.click(document.querySelector<HTMLElement>('[data-confirm-dialog="community-conversation-move"] [data-confirm="confirm"]'));
+    release();
+    await mounter.settle();
+    expect(events).toEqual(['fermée', 'erreur : Vous ne pouvez pas ajouter cette conversation.']);
+    expect(rows()).toEqual([]);
   });
 
   test('chaque conversation proposée est une cible d’au moins 44 px', async () => {
@@ -164,6 +210,7 @@ describe('CommunityAddConversationSheet', () => {
     await mounter.settle();
     const retry = document.querySelector<HTMLElement>('[data-community-add-conversation-retry]');
     expect(retry?.textContent).toContain('Réessayer');
+    expect(retry?.closest('[role="alert"]')?.querySelector('p')?.textContent).toBe('Vos conversations n’ont pas pu être chargées.');
     const before = reads.length;
     await mounter.click(retry);
     expect(reads.length).toBeGreaterThan(before);
