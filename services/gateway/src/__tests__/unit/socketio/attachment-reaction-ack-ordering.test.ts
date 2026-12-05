@@ -41,10 +41,17 @@ jest.mock('../../../socketio/utils/participant-resolver', () => ({
   }),
 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  ...(jest.requireActual('../../../utils/socket-rate-limiter.js') as object),
-  getSocketRateLimiter: () => ({ checkLimit: async () => true }),
-}));
+// #22036 — cette suite appliquait DÉJÀ `requireActual` + surcharge ciblée, et
+// elle est tombée quand même : `requireActual` garde les exports du MODULE, pas
+// la forme de l'objet qu'une surcharge rend. Le double était partiel d'un cran
+// plus bas, là où la règle ne regardait plus. Détail dans le helper.
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: () => true },
+  });
+});
 
 function harness(options: { readonly summaryThrows?: boolean; readonly emitThrows?: boolean } = {}) {
   const deps = {

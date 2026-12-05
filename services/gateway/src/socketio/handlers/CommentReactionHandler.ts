@@ -32,6 +32,7 @@ import {
 } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
 import { admitCommentThread } from '../../services/posts/commentThreadGate.js';
 import { blockedIdsAroundViewer } from '../../services/ContactDirectoryService.js';
 import { createSeparatedRoomsResolver, type SeparatedRoomsResolver } from '../separatedRooms.js';
@@ -44,6 +45,21 @@ const COMMENT_REACTION_RATE_LIMIT = {
   maxRequests: 30,
   windowMs: 60_000,
   keyPrefix: 'socket:comment:reaction',
+} as const;
+
+/**
+ * #22036 — L'ALLOCATION DE REJEU : combien de fois par minute un geste qui ne
+ * change RIEN dans la base peut être rendu gratuit. Même rôle et même
+ * dimensionnement que `REACTION_ADD_REPLAY` (3 × l'enveloppe du seau qu'elle
+ * dispense) ; détail de l'arbitrage dans `socketio/utils/reaction-budget.ts`.
+ *
+ * UN SEUL seau, parce que le budget qu'elle dispense en est un seul : ici
+ * l'ajout et le retrait partagent `COMMENT_REACTION_RATE_LIMIT`.
+ */
+const COMMENT_REACTION_REPLAY_ALLOWANCE = {
+  maxRequests: 90,
+  windowMs: 60_000,
+  keyPrefix: 'socket:comment:reaction-replay',
 } as const;
 
 /** Resynchroniser un commentaire est une lecture : elle ne consomme pas le seau des réactions (#18100). */
@@ -424,7 +440,16 @@ export class CommentReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, COMMENT_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: COMMENT_REACTION_RATE_LIMIT,
+        replayAllowance: COMMENT_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-add rate limit exceeded', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -512,6 +537,12 @@ export class CommentReactionHandler {
         // post-room socket and re-notifies the author for a reaction that never
         // changed state. Mirrors ReactionHandler.handleReactionAdd's `unchanged`
         // guard and this handler's own already-absent guard on remove.
+        // #22036 — et le jeton se rend : rien n'a été écrit. L'agrégation
+        // au-dessus, elle, a bien eu lieu — elle compose le `data` de l'accusé,
+        // qu'un accusé nu fait rejeter au décodeur iOS — donc ce que le rendu
+        // dispense n'est pas une lecture gâchée, c'est une lecture que le
+        // client REÇOIT. Borné par l'allocation de rejeu.
+        await budget.rendre();
         return;
       }
 
@@ -586,7 +617,16 @@ export class CommentReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, COMMENT_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: COMMENT_REACTION_RATE_LIMIT,
+        replayAllowance: COMMENT_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-remove rate limit exceeded', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -648,6 +688,10 @@ export class CommentReactionHandler {
         // branche n'est donc atteignable que par un lecteur NON séparé, et une
         // seconde lecture du blocage y serait morte autant que coûteuse. Le
         // bit disparaît au même endroit que l'admission, pas après elle.
+        //
+        // #22036 — et le jeton se rend : rien n'a été retiré, donc rien n'a été
+        // écrit. Borné par l'allocation de rejeu.
+        await budget.rendre();
         if (callback) callback({ success: true });
         return;
       }

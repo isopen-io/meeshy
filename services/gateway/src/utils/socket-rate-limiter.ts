@@ -290,6 +290,42 @@ export const SOCKET_RATE_LIMITS = {
     keyPrefix: 'socket:reaction:remove'
   },
   /**
+   * #22036 — LES ALLOCATIONS DE REJEU DES RÉACTIONS : combien de fois, par
+   * compte et par minute, un geste de réaction qui ne change RIEN dans la base
+   * peut être rendu gratuit.
+   *
+   * Même rôle que `MESSAGE_SEND_REPLAY` (#21945) et même raison de ne pas s'en
+   * passer : un rendu inconditionnel ferait d'un no-op une suite de lectures
+   * gratuite et sans plafond. Le rendu s'arrête avec l'allocation ; au-delà, un
+   * no-op paie comme tout geste.
+   *
+   * Dimensionnées sur l'enveloppe LÉGITIME du seau qu'elles dispensent — ses 30
+   * gestes, chacun rejoué trois fois, et les trois causes sont celles que les
+   * gardes d'idempotence énumèrent déjà sur place : un double-fire d'interface
+   * optimiste, un réessai socket après un accusé perdu, un second appareil qui
+   * répète la même tape. Pas une de plus.
+   *
+   * CE QU'ELLES OUVRENT, et le dire fait partie du lot : le plafond du chemin
+   * de réaction passe, par compte et par minute, de **30 à 120** — 30 gestes
+   * écrivants plus 90 no-op dispensés. Un plafond quadruplé sur des lectures,
+   * borné, par compte, et sous le limiteur global de 300 req/min par IP. C'est
+   * la même forme que le 20 → 80 de #21945.
+   *
+   * Un seau par SENS, comme les budgets qu'elles dispensent : saturer les
+   * rejeux d'ajout ne doit pas fermer le rendu d'un retrait, qui est l'autre
+   * moitié du double-tap.
+   */
+  REACTION_ADD_REPLAY: {
+    maxRequests: 90,
+    windowMs: 60000,
+    keyPrefix: 'socket:reaction:add-replay'
+  },
+  REACTION_REMOVE_REPLAY: {
+    maxRequests: 90,
+    windowMs: 60000,
+    keyPrefix: 'socket:reaction:remove-replay'
+  },
+  /**
    * Read-only, triggered on conversation open AND on every socket reconnect
    * (one demand per mounted bubble). Must not be blocked by the stricter
    * REACTION_ADD write limit or users can't view reactions after hitting the

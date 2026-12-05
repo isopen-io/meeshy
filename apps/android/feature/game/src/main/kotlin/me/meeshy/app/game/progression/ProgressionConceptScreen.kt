@@ -41,6 +41,7 @@ import me.meeshy.app.game.gestures.GameGesturesViewModel
 import me.meeshy.app.game.gestures.conceptHasGestures
 import me.meeshy.feature.game.R
 import me.meeshy.app.game.pages.GameHiddenCard
+import me.meeshy.app.game.pages.GameRulesDoor
 import me.meeshy.app.game.pages.rememberGameHidden
 import me.meeshy.sdk.model.game.pages.GamePage
 import me.meeshy.sdk.model.game.pages.GamePageLinks
@@ -154,7 +155,7 @@ fun ProgressionConceptScreen(
                 use = stringResource(ConceptCopy.use(concept)),
             )
             if (onOpenRules != null) {
-                ConceptLink(stringResource(R.string.game_door_rules), leading = MeeshyIcons.Info) { onOpenRules(concept) }
+                GameRulesDoor(onOpen = { onOpenRules(concept) })
             }
             val tips = ConceptCopy.tips(concept)
             if (tips.isNotEmpty()) {

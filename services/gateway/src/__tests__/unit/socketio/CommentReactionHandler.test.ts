@@ -49,16 +49,14 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 const mockCheckLimit = jest.fn<() => Promise<boolean>>();
+// #22036 — double de module ENTIER : vraie table des budgets + port complet.
 jest.mock('../../../utils/socket-rate-limiter', () => {
-  return {
-    SocketRateLimiter: jest.fn().mockImplementation(() => ({
-      checkLimit: mockCheckLimit,
-      destroy: jest.fn(),
-    })),
-    SOCKET_RATE_LIMITS: {
-      MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    },
-  };
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => mockCheckLimit(...(a as [])) },
+    instance: { checkLimit: mockCheckLimit },
+  });
 });
 
 // Import after mocks

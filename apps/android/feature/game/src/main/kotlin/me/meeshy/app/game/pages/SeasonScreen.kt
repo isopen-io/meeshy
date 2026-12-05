@@ -67,9 +67,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * Aucune saison ouverte est une VALEUR, pas une panne : la prochaine commence bientôt.
  */
 @Composable
-fun SeasonScreen(onBack: () -> Unit, gestures: GameGesturesViewModel = hiltViewModel()) {
+fun SeasonScreen(onBack: () -> Unit, onOpenRules: (() -> Unit)? = null, gestures: GameGesturesViewModel = hiltViewModel()) {
     val state by gestures.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_season_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_season_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         SeasonContent(game, state, gestures)
     }
 }
