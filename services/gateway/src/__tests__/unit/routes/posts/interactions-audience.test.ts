@@ -67,6 +67,7 @@ jest.mock('../../../../utils/withMutationLog', () => ({
 
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
 import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
+import { noBlockUserDelegate, ownReactionDelegate } from '../../../helpers/separation-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -91,7 +92,11 @@ function makePrisma(opts: { post?: unknown; isFriend?: boolean; isDirectContact?
     postImpression: { create: jest.fn<any>(), createMany: jest.fn<any>() },
     friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(opts.isFriend ? { id: 'fr-1' } : null) },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    user: { findMany: usableAccountsFindMany() },
+    /* #21501 — la porte du retrait lit la séparation (FERMÉE sur l'échec) : sans
+       `findFirst`, elle LÈVE, donc répond « séparé », donc refuse. Le `findMany`
+       de ce fichier GAGNE : c'est lui qui décide des comptes utilisables. */
+    user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() },
+    postReaction: ownReactionDelegate(),
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
     participant: {
       findMany: jest.fn<any>().mockResolvedValue(opts.isDirectContact ? [{ conversationId: 'conv-1' }] : []),
@@ -245,12 +250,18 @@ function makeRedirectPrisma(byId: Record<string, unknown | null>) {
         Promise.resolve(byId[where.id] ?? null)),
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+      /* Les SOURCES d'une republication, que lit la loi des auteurs PORTÉS
+         (#20721 bis) — atteinte par la porte du retrait depuis #21501. Sans ce
+         sélecteur, la loi LÈVE et son fail-closed répond « séparé ». */
+      findMany: jest.fn<any>().mockImplementation(({ where }: { where: { id: { in: readonly string[] } } }) =>
+        Promise.resolve(where.id.in.map((id) => byId[id]).filter(Boolean))),
     },
     postComment: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     postImpression: { create: jest.fn<any>(), createMany: jest.fn<any>() },
     friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    user: { findMany: usableAccountsFindMany() },
+    user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() },
+    postReaction: ownReactionDelegate(),
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
     participant: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
   } as any;

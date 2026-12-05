@@ -13,6 +13,8 @@ import { doUsersShareCommunity, isCommunityReadableBy } from './communityVisibil
 import { doUsersShareDirectConversation } from './directContactVisibility';
 import { verdictFor } from './referenceAccess';
 import { NOT_DELETED } from './softDelete';
+import { isBlockedWithContentAuthors } from './contentAuthorBlock';
+import { hasOwnPostReaction, undoRefusedBySeparation } from './reactionUndoGate';
 import { amitieAcceptee } from '../friendship';
 import { isBlockedWithAny } from '../../utils/blocking';
 import { postCircleAudienceFeature } from '@meeshy/shared/utils/relation-levels';
@@ -407,6 +409,39 @@ export async function loadPostAcl(
  * privé. Résoudre le post DEPUIS le commentaire ferme cet écart : l'id d'URL
  * n'est jamais cru, il n'est plus qu'un segment de chemin.
  */
+/**
+ * LE RETRAIT D'UNE RÉACTION SUR UNE PUBLICATION, QUAND IL N'Y A RIEN À DÉFAIRE
+ * (#21501) — jumeau au niveau POST de ce que #21495 a fermé au niveau
+ * COMMENTAIRE, et la règle est la MÊME unité (`reactionUndoGate.ts`).
+ *
+ * `canUserInteractWithPost` ne lit aucun blocage, et c'est voulu : la décision
+ * du porteur garde permis le retrait d'une réaction RÉELLEMENT posée. Mais
+ * `unlikePost` ne rend `null` que pour une publication ABSENTE — sans aucune
+ * réaction de l'acteur il rend la publication entière, et la route servait sa
+ * carte `reactionSummary`. Un lecteur que le blocage écarte obtenait donc, par
+ * cette seule porte, la confirmation de son existence et son compte exact par
+ * emoji.
+ *
+ * La loi interrogée est celle des auteurs du contenu PORTÉ
+ * (`isBlockedWithContentAuthors`, #14242) : l'auteur, ceux de la source et de
+ * la racine d'une republication, et l'auteur d'ORIGINE d'un contenu copié — la
+ * même que les portes de republication, de citation et de partage. Jamais une
+ * quatrième réécriture.
+ *
+ * Elle vit ICI pour que `routes/posts/interactions.ts` l'atteigne par l'import
+ * qu'il a déjà : ce fichier est à une ligne de son plafond de taille, et le
+ * budget a donc décidé de la forme — ce qui est son office.
+ */
+export const postUndoRefusedBySeparation = (
+  prisma: PostAclPrisma & Pick<PrismaClient, 'postReaction'>,
+  postId: string,
+  viewerId: string,
+): Promise<boolean> =>
+  undoRefusedBySeparation({
+    separated: () => isBlockedWithContentAuthors(prisma, { actorId: viewerId, postId }),
+    hasOwnReaction: () => hasOwnPostReaction(prisma, postId, viewerId),
+  });
+
 export async function loadCommentPostAcl(
   prisma: PostAclPrisma,
   commentId: string,

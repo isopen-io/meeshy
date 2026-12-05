@@ -17,7 +17,7 @@ import {
   createSharedWriteRateLimitPreHandler,
   hardenedRateLimitConfig,
 } from './socialRateLimit';
-import { resolveInteractionTarget } from '../../services/posts/postVisibility';
+import { postUndoRefusedBySeparation, resolveInteractionTarget } from '../../services/posts/postVisibility';
 import { mayRepostSource } from '../../services/posts/moderationHold';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate';
 import { refuseDailyGesture } from '../../utils/daily-gesture-refusal';
@@ -311,7 +311,7 @@ export function registerInteractionRoutes(
       // redirection repost simple → racine que la pose (`resolveInteractionTarget`),
       // pour que ni l'ACL ni la cible ne dépendent du sens du geste.
       const target = await resolveInteractionTarget(prisma, postId, authContext.registeredUser.id);
-      if (!target) {
+      if (!target || (await postUndoRefusedBySeparation(prisma, target.id, authContext.registeredUser.id))) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
       const targetPostId = target.id;

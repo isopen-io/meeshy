@@ -43,6 +43,7 @@ jest.mock('../../../../services/MediaService', () => ({
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -75,6 +76,12 @@ async function buildApp(): Promise<FastifyInstance> {
   // `post.findFirst`) : ce harnais porte sur le plafond, pas le droit de
   // voir (déjà couvert par interactions-audience.test.ts).
   const prisma = {
+      /* #21501 — la porte du RETRAIT lit la séparation, et sa loi est FERMÉE sur
+         l'échec : un double sans délégué `user` la fait LEVER, donc répondre
+         « séparé », donc refuser. Aucun blocage ici. */
+      user: noBlockUserDelegate(),
+      postReaction: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'pr-1' }) },
+
     post: {
       update: jest.fn<any>().mockResolvedValue({}),
       findFirst: jest.fn<any>().mockResolvedValue({
@@ -149,6 +156,12 @@ describe('DELETE /posts/:postId/like — plafond #4147 critère 4 (le retrait ce
     }
     const app = Fastify({ logger: false });
     const prisma = {
+      /* #21501 — la porte du RETRAIT lit la séparation, et sa loi est FERMÉE sur
+         l'échec : un double sans délégué `user` la fait LEVER, donc répondre
+         « séparé », donc refuser. Aucun blocage ici. */
+      user: noBlockUserDelegate(),
+      postReaction: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'pr-1' }) },
+
       post: {
         update: jest.fn<any>().mockResolvedValue({}),
         findFirst: jest.fn<any>().mockResolvedValue({ authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [] }),

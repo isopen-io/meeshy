@@ -71,6 +71,7 @@ import {
   type CommentThreadAcl,
 } from './postVisibility';
 import { threadContentAuthorsSeparatedFrom } from './separatedCommentAuthors';
+import { hasOwnCommentReaction, undoRefusedBySeparation } from './reactionUndoGate';
 
 export type CommentThreadGateMode = 'read' | 'interact' | 'interact-undo';
 
@@ -87,25 +88,12 @@ export async function admitCommentThread(
     : await canUserInteractWithThread(prisma, thread, viewerId);
   if (!audience) return null;
   if (viewerId === undefined) return thread;
-  if (!(await threadContentAuthorsSeparatedFrom(prisma, thread, viewerId))) return thread;
-  if (mode !== 'interact-undo') return null;
-  return (await hasOwnReaction(prisma, commentId, viewerId)) ? thread : null;
-}
-
-/**
- * Ce lecteur a-t-il quelque chose à défaire sur ce commentaire ?
- *
- * Interrogée UNIQUEMENT quand la séparation est établie et que le geste est un
- * retrait : c'est le seul cas où la réponse change un verdict. Fermée sur
- * l'échec — une lecture qui ne conclut pas répond « rien à défaire », donc
- * refuse, parce qu'un retrait refusé se rejoue et qu'une confirmation
- * d'existence servie ne se reprend pas.
- */
-async function hasOwnReaction(prisma: PrismaClient, commentId: string, viewerId: string): Promise<boolean> {
-  try {
-    const own = await prisma.commentReaction.findFirst({ where: { commentId, userId: viewerId }, select: { id: true } });
-    return own !== null;
-  } catch {
-    return false;
+  const separated = () => threadContentAuthorsSeparatedFrom(prisma, thread, viewerId);
+  if (mode === 'interact-undo') {
+    /* La règle « défaire ce qu'on n'a jamais posé n'est pas défaire » a UN site
+       (`reactionUndoGate.ts`), partagé avec son jumeau du niveau POST (#21501) :
+       les deux niveaux ont des lois et des tables différentes, et la même règle. */
+    return (await undoRefusedBySeparation({ separated, hasOwnReaction: () => hasOwnCommentReaction(prisma, commentId, viewerId) })) ? null : thread;
   }
+  return (await separated()) ? null : thread;
 }

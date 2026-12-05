@@ -33,6 +33,7 @@ import Fastify from 'fastify';
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
 import { ConflictError } from '../../../../errors/custom-errors';
 import { REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 import {
   makePreValidationAuth,
   buildApp,
@@ -341,6 +342,12 @@ describe('POST /posts/:id/like — broadcastPostLiked rejects (line 97)', () => 
 
     const app = Fastify({ logger: false });
     const prisma = {
+      /* #21501 — la porte du RETRAIT lit la séparation, et sa loi est FERMÉE sur
+         l'échec : un double sans délégué `user` la fait LEVER, donc répondre
+         « séparé », donc refuser. Aucun blocage ici. */
+      user: noBlockUserDelegate(),
+      postReaction: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'pr-1' }) },
+
       postImpression: { create: jest.fn<any>().mockResolvedValue({}), createMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
       // Audience déclarée PUBLIC (cf. `interactions-audience.test.ts`).
       post: {
@@ -381,6 +388,12 @@ describe('POST /posts/:id/like — createPostLikeNotification rejects (line 113)
 
     const app = Fastify({ logger: false });
     const prisma = {
+      /* #21501 — la porte du RETRAIT lit la séparation, et sa loi est FERMÉE sur
+         l'échec : un double sans délégué `user` la fait LEVER, donc répondre
+         « séparé », donc refuser. Aucun blocage ici. */
+      user: noBlockUserDelegate(),
+      postReaction: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'pr-1' }) },
+
       postImpression: { create: jest.fn<any>().mockResolvedValue({}), createMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
       // Audience déclarée PUBLIC (cf. `interactions-audience.test.ts`).
       post: {
@@ -414,6 +427,12 @@ describe('DELETE /posts/:id/like — broadcastPostUnliked rejects (line 185)', (
 
     const app = Fastify({ logger: false });
     const prisma = {
+      /* #21501 — la porte du RETRAIT lit la séparation, et sa loi est FERMÉE sur
+         l'échec : un double sans délégué `user` la fait LEVER, donc répondre
+         « séparé », donc refuser. Aucun blocage ici. */
+      user: noBlockUserDelegate(),
+      postReaction: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'pr-1' }) },
+
       postImpression: { create: jest.fn<any>().mockResolvedValue({}), createMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
       // Audience déclarée PUBLIC (cf. `interactions-audience.test.ts`).
       post: {
