@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.game.R
 import me.meeshy.sdk.model.game.rules.GameRulesBook
+import me.meeshy.sdk.model.game.rules.GlossaryKey
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -35,8 +36,10 @@ class GameRulesScreenComposeTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun show(focused: GameRulesSection?, focusedRule: Int? = null) {
-        compose.setContent { MeeshyTheme { GameRulesScreen(onBack = {}, focused = focused, focusedRule = focusedRule) } }
+    private fun show(focused: GameRulesSection?, focusedRule: Int? = null, focusedConcept: GlossaryKey? = null) {
+        compose.setContent {
+            MeeshyTheme { GameRulesScreen(onBack = {}, focused = focused, focusedRule = focusedRule, focusedConcept = focusedConcept) }
+        }
         compose.waitForIdle()
     }
 
@@ -115,6 +118,15 @@ class GameRulesScreenComposeTest {
         show(focused = null, focusedRule = 8)
         val rule = compose.onNodeWithTag(rulesRuleTag(8))
         compose.waitUntil(timeoutMillis = 5_000) { rule.isDisplayed() }
+        compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
+    }
+
+    @Test
+    fun `opened at a concept, the book scrolls down to its glossary entry`() {
+        val last = GameRulesBook.glossary.last()
+        show(focused = null, focusedConcept = last)
+        val entry = compose.onNodeWithTag(rulesConceptTag(last))
+        compose.waitUntil(timeoutMillis = 5_000) { entry.isDisplayed() }
         compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
     }
 
