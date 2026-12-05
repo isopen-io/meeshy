@@ -74,9 +74,10 @@ const sourcesOfTree = () =>
  * portée et l'aperçu des commentaires de la carte du fil, les flèches du carrousel, la feuille des commentaires, l'humeur
  * et les états d'erreur du fil répondent par le kit, et le fondu d'une image du fil prend la durée nommée : 788 et 15
  * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15. Au #21807 encore,
- * les comptes, la permission de l'appareil et « Plus » répondent à l'appui : 765 sur l'arbre fusionné avec dev (791c9f5479).
+ * les comptes, la permission de l'appareil et « Plus » répondent à l'appui : 765 sur l'arbre fusionné avec dev (791c9f5479). Au #21932, la rangée « Ajouter » de la communauté, les actions des
+ * liens et les décisions de demande d'adhésion répondent à l'appui : 761 sur l'arbre fusionné avec dev (f036a6f101).
  */
-const PLAFOND = { mute: 765, durations: 15 } as const;
+const PLAFOND = { mute: 761, durations: 15 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

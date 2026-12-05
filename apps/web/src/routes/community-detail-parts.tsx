@@ -43,7 +43,9 @@ function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: s
       <span aria-hidden="true" style={{ color: BRAND }}>
         {icon}
       </span>
-      <span className="line-clamp-2 break-words hyphens-auto text-caption font-semibold leading-tight">{label}</span>
+      <span className="line-clamp-2 break-words text-caption font-semibold leading-tight" style={{ hyphens: 'auto' }}>
+        {label}
+      </span>
     </>
   );
 }
@@ -64,7 +66,7 @@ export function CommunityActionTiles({
   readonly membership?: TileMembership;
 }) {
   return (
-    <div data-community-tiles className="grid auto-cols-fr grid-flow-col gap-3">
+    <div data-community-tiles className="grid grid-flow-col gap-3" style={{ gridAutoColumns: '1fr' }}>
       <Link to="communityMembers" params={{ community: communityId }} data-community-tile="members" data-community-members-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
         <TileFace icon={<Glyph name="users" size={20} />} label={translateMembership(language, 'community.members.open')} />
       </Link>
@@ -158,7 +160,7 @@ export function CommunityStats({ language, community }: { readonly language: Int
     <div data-community-stats className="grid rounded-card px-3.5" style={SECTION_CARD_STYLE}>
       <div className="flex items-stretch">
         <Stat icon={<Glyph name="users" size={16} />} value={count(community.memberCount)} label={translateMembership(language, 'community.members.open')} marker="data-community-members-count" />
-        <span aria-hidden="true" className="my-3 w-px" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 30%, transparent)' }} />
+        <span aria-hidden="true" className="my-2.5 w-px" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 30%, transparent)' }} />
         <Stat
           icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.chatCircle} size={16} />}
           value={count(community.conversationCount)}

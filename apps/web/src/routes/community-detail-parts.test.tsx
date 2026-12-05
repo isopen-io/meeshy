@@ -62,7 +62,7 @@ describe('la rangée de tuiles du détail', () => {
 
   test('quatre tuiles à 320 px : le libellé se coupe par la césure de sa langue, jamais contre les bords', () => {
     const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
-    expect(html.match(/break-words hyphens-auto/g)?.length).toBe(4);
+    expect(html.match(/break-words[^"]*" style="hyphens:auto"/g)?.length).toBe(4);
   });
 
   test('la tuile Membres ne redit pas le compte : la carte des compteurs le porte', () => {
