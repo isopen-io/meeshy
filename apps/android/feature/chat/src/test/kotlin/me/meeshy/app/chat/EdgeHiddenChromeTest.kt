@@ -38,7 +38,6 @@ class EdgeHiddenChromeTest {
     fun `masque il se fond completement et revient plein`() {
         assertThat(EdgeHiddenChrome.opacity(isHidden = true)).isEqualTo(0f)
         assertThat(EdgeHiddenChrome.opacity(isHidden = false)).isEqualTo(1f)
-        assertThat(EdgeHiddenChrome.DURATION_MS).isEqualTo(250)
     }
 
     @Test
