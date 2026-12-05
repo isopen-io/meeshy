@@ -20,7 +20,6 @@ import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 export function authorLabel(group: StoryPlaybackGroup): string {
   const a = group.author;
   if (a === undefined) return '';
-  if (group.isMine) return 'Votre story';
   const fullName = [a.firstName, a.lastName].filter((part) => part !== undefined && part !== '').join(' ');
   return a.displayName ?? (fullName !== '' ? fullName : (a.username ?? ''));
 }
