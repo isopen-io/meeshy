@@ -11,6 +11,8 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { localAwarePreload } from '@/lib/media/local-media';
 import { useLoudnessLevel } from '@/lib/media/loudness-level';
+import { spectrumRestLevel } from '@/lib/talkie/talkie-spectrum';
+import { useSpectrumReading } from '@/lib/talkie/use-spectrum-reading';
 import { RecentMediaScopeContext, messagesRecentMediaScope, useRememberSeenAttachment } from '@/lib/media/recent-media-scope';
 import { coqueCourante } from '@/lib/native-shell';
 import { attachmentOpenReport } from '@/lib/view/attachment-open-report';
@@ -46,8 +48,10 @@ import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
+import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
 import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
-import { VoiceFileName, VoiceKindHeading, VoiceRail, VoiceTranscribeZone } from './voice-bubble-parts';
+import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
+import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 
@@ -243,14 +247,15 @@ function VoiceAttachment({
     [bind],
   );
   const trackSrc = track.url === '' ? '' : attachmentSrc(track.url);
+  const presentation = audioPresentationOf(attachment);
   useRememberSeenAttachment({ element: audioElement, attachmentId: attachment.id, src: trackSrc, active: true });
   /* #12285 — le vocal se lit au niveau perçu de la cible (−16 LUFS), l'original seulement. */
-  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc });
+  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc, wantsAnalyser: presentation.track === 'spectrum' });
   const playingElement = carried?.element ?? audioElement;
   const activeSegment = useKaraokeIndex(playingElement, segments, status === 'playing');
 
-  const waves = waveformOf(attachment);
-  const presentation = audioPresentationOf(attachment);
+  const waves = useMemo(() => waveformOf(attachment), [attachment]);
+  const spectrum = useSpectrumReading({ element: playingElement, samples: waves });
   // `duration` voyage en MILLISECONDES sur la charge du dépôt ; un audio pas
   // encore servi (#15111) prend celle que l'élément lit sur ses octets locaux.
   const seconds = attachment.duration !== undefined ? Math.round(attachment.duration / 1000) : Math.round(duration);
@@ -406,7 +411,9 @@ function VoiceAttachment({
           }}
         >
           {presentation.track === 'progress' ? (
-            <VoiceRail />
+            <MeeshyAudioCapsule media={playingElement} isPlaying={isPlaying} progress={progress} restingFraction={restingFraction} fallbackDuration={seconds} height={12} />
+          ) : presentation.track === 'spectrum' ? (
+            <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying} restLevel={spectrumRestLevel({ samples: waves, fraction: restingFraction })} data={{ 'data-voice-spectrum': '' }} />
           ) : (
             waves.map((h, i) => (
               <span
@@ -420,9 +427,14 @@ function VoiceAttachment({
               />
             ))
           )}
-          <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
+          {presentation.track === 'progress' ? null : (
+            <AudioWaveCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} seconds={position} data={VOICE_TIME_DATA} />
+          )}
         </span>
-        <AudioSpeedSlot shown={audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
+        {presentation.track === 'progress' ? (
+          <AudioRemainingCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} restingFraction={restingFraction} data={VOICE_TIME_DATA} className="self-center" />
+        ) : null}
+        <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}

@@ -9,8 +9,8 @@ import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
 /**
  * LES PIÈCES DE LA BULLE AUDIO — le nom du fichier (tronqué au milieu, masqué
  * pour un vocal enregistré), le titre d'un audio qui n'est pas un vocal
- * (#21179 : fichier, talkie, messagerie), le rail neutre d'un fichier audio
- * (l'anneau dit seul l'avancement, #21529), et la zone « Transcrire », qui
+ * (#21179 : fichier, talkie, messagerie ; son glyphe dit la nature comme iOS,
+ * #21693), et la zone « Transcrire », qui
  * demande la transcription à la demande (`useAudioOnDemand`) avec son état en
  * cours et son échec. Extraites de `attachment-blocks.tsx` pour le garder
  * sous budget.
@@ -30,9 +30,14 @@ const HEADING_TITLE = {
   voicemail: 'media.audio.kind.voicemail',
 } as const satisfies Record<AudioHeading, string>;
 
+const HEADING_GLYPH = {
+  file: LENS_PREVIEW_GLYPHS.musicNote,
+  talkie: LENS_PREVIEW_GLYPHS.broadcast,
+  voicemail: LENS_PREVIEW_GLYPHS.voicemail,
+} as const satisfies Record<AudioHeading, unknown>;
+
 function HeadingGlyph({ heading }: { readonly heading: AudioHeading }) {
-  if (heading === 'file') return <GlyphSvg glyph={LENS_PREVIEW_GLYPHS.musicNote} size={13} />;
-  return <Glyph name={heading === 'talkie' ? 'microphone' : 'phone'} size={13} />;
+  return <GlyphSvg glyph={HEADING_GLYPH[heading]} size={13} />;
 }
 
 export function VoiceKindHeading({
@@ -59,10 +64,6 @@ export function VoiceKindHeading({
       )}
     </div>
   );
-}
-
-export function VoiceRail() {
-  return <span data-voice-progress aria-hidden="true" className="block h-1 w-full rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }} />;
 }
 
 export function VoiceTranscribeZone({
