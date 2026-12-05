@@ -104,7 +104,8 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 187 le 2026-12-04 : `kernel:state` (#21480, PR #21482), iOS lit l'état du coffre My Kernel.
 // 189 le 2026-12-04 : `activity:updated` et `activity:cleared` (#18750), iOS lit les pas du jour d'un Sang.
 // 191 le 2026-12-04 : `call-availability:updated` et `call-availability:cleared` (#18743), iOS lit « dispo pour un appel ».
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 191;
+// 193 le 2026-12-05 : `poll:voted` et `poll:closed` (#12640), iOS lit les résultats d'un sondage en direct.
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 193;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

@@ -197,6 +197,9 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case phoneCallStarted = "phone-call:started"
     case phoneReachable = "phone:reachable"
     case phoneUnreachable = "phone:unreachable"
+    /// Les décomptes d'un sondage (#12638) — iOS les lit depuis #12640.
+    case pollClosed = "poll:closed"
+    case pollVoted = "poll:voted"
     case postBookmarked = "post:bookmarked"
     case postCreated = "post:created"
     case postDeleted = "post:deleted"

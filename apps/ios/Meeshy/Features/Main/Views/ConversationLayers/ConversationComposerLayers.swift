@@ -69,6 +69,7 @@ struct ConversationComposerPickers: ViewModifier {
     let onLocation: (SharedPlace) -> Void
     let onContact: (CNContact) -> Void
     let onPhotos: ([PhotosPickerItem]) -> Void
+    let poll: PollComposeContext
     /// La porte demandée depuis une ligne d'ami (`Router.pendingComposerDoor`), ouverte une fois la
     /// conversation posée, et seulement par la conversation qu'elle vise.
     let door: ConversationComposerDoorRequest?
@@ -101,6 +102,9 @@ struct ConversationComposerPickers: ViewModifier {
                     },
                     onCancel: { composerState.showContactPicker = false }
                 )
+            }
+            .sheet(isPresented: $composerState.showPollComposer) {
+                PollComposeSheet(context: poll, accentColor: accentColor)
             }
             .sheet(isPresented: $composerState.showSourcesSheet) {
                 SourcesSheet { urls in onFileImport(.success(urls)) }

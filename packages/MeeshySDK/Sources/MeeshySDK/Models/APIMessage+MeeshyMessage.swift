@@ -11,16 +11,7 @@ extension APIMessage {
         currentUserDisplayName: String? = nil,
         preferredLanguages: [String] = []
     ) -> MeeshyMessage {
-        let msgType: MeeshyMessage.MessageType = {
-            switch messageType?.lowercased() {
-            case "image": return .image
-            case "file": return .file
-            case "audio": return .audio
-            case "video": return .video
-            case "location": return .location
-            default: return .text
-            }
-        }()
+        let msgType = MeeshyMessage.MessageType.served(messageType)
 
         let msgSource: MeeshyMessage.MessageSource = {
             switch messageSource?.lowercased() {
