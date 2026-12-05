@@ -18,7 +18,8 @@ struct KernelAddView: View {
         NavigationStack {
             List {
                 Section {
-                    PhotosPicker(selection: $photoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos])) {
+                    PhotosPicker(selection: $photoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]),
+                                 preferredItemEncoding: .current) {
                         Label(String(localized: "kernel.add.photos", defaultValue: "Depuis la pellicule"), systemImage: "photo.on.rectangle")
                     }
                     Button { importing = true } label: {
@@ -64,10 +65,13 @@ struct KernelAddView: View {
 
     private func load(_ items: [PhotosPickerItem]) async {
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-            let type = item.supportedContentTypes.first ?? .data
+            let declared = item.supportedContentTypes.first
+            guard let staged = await ComposerPhotoLibraryStaging.file(for: item, declaredType: declared) else { continue }
+            defer { PickedMediaStaging.discard(staged) }
+            guard let data = try? Data(contentsOf: staged, options: .mappedIfSafe) else { continue }
+            let type = UTType(filenameExtension: staged.pathExtension) ?? declared ?? .data
             let mime = type.preferredMIMEType ?? "application/octet-stream"
-            let name = "\(UUID().uuidString.prefix(8)).\(type.preferredFilenameExtension ?? "bin")"
+            let name = "\(UUID().uuidString.prefix(8)).\(staged.pathExtension)"
             pending.append(KernelIncoming(data: data, name: name, mimeType: mime, category: KernelCategory.inferred(fromMimeType: mime),
                                           thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: "camera-roll"))
         }

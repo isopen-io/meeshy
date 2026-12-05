@@ -98,7 +98,7 @@ struct ProfileQuickComposer: View {
 
     private func importPhotos(_ items: [PhotosPickerItem]) async {
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            guard let data = try? await PickedMedia.loadImageData(item) else { continue }
             let type = item.supportedContentTypes.first ?? .jpeg
             if let piece = ProfileQuickPieceImport.piece(data: data, type: type) { model.add(piece) }
         }

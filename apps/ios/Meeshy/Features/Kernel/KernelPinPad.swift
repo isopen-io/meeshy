@@ -42,7 +42,7 @@ struct KernelPinPad: View {
             }
             .font(.footnote)
         }
-        .padding(24)
+        .padding(MeeshySpacing.xxl)
         .modifier(KernelShake(amount: shake))
         .adaptiveOnChange(of: rejection) { _, _ in
             code = ""
@@ -79,7 +79,7 @@ struct KernelPinPad: View {
         MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $code, role: .current)
             .submitLabel(.go)
             .onSubmit(submit)
-            .padding(12)
+            .padding(MeeshySpacing.md)
             .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
     }
 

@@ -234,7 +234,8 @@ final class ComposerCaptureLockZoomFlashTests: XCTestCase {
         let bas = try source("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("ComposerCaptureHold.showsLock"))
         XCTAssertTrue(bas.contains("ComposerCaptureZoomBar("), "les crans, montés par la barre qui morphe (#9753)")
-        XCTAssertTrue(bas.contains("ComposerSceneCameraCopy.lockHint"), "la phrase du bas dit le cadenas")
+        let etat = try source("Meeshy/Features/Composer/ComposerCaptureStatusLine.swift")
+        XCTAssertTrue(etat.contains("ComposerSceneCameraCopy.lockHint"), "la phrase du viseur dit le cadenas")
         let bande = try source("Meeshy/Features/Composer/ComposerLookStrip.swift")
         XCTAssertTrue(bande.contains("session.releaseStaleHold()"),
                       "un appui long dont la levée s'est perdue se clôt sur la miniature choisie")

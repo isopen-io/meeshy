@@ -23,7 +23,7 @@ struct KernelHomeView: View {
         }
         .navigationTitle(String(localized: "kernel.title", defaultValue: "My Kernel"))
         .toolbar {
-            ToolbarItemGroup(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button { adding = true } label: { Image(systemName: "plus") }
                     .accessibilityLabel(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"))
                 Menu {
@@ -104,7 +104,7 @@ struct KernelCategoryView: View {
             Button { touch(entry) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.manifest.name).lineLimit(1)
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(entry.manifest.plainSize), countStyle: .file))
+                    Text(MediaFormat.bytes(Int64(entry.manifest.plainSize)))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -139,8 +139,8 @@ struct KernelSealedTile: View {
                     .overlay(Image(systemName: KernelCategoryLabel.icon(entry.row.category)).foregroundStyle(.secondary))
             }
             if let ms = entry.manifest.durationMs {
-                Text(Duration.milliseconds(ms).formatted(.time(pattern: .minuteSecond)))
-                    .font(.caption2.monospacedDigit()).padding(4).foregroundStyle(.white)
+                Text(MediaFormat.duration(Double(ms) / 1000))
+                    .font(.caption2.monospacedDigit()).padding(MeeshySpacing.xs).foregroundStyle(.white)
             }
         }
         .frame(minWidth: 104, minHeight: 104)
