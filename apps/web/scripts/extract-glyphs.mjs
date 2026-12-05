@@ -776,7 +776,7 @@ emit({
  * `caretLeft` (retour du sous-menu), `check` (l'entrée courante) et `users`
  * (Gérer les membres, `person.3.fill`) restent au SOCLE. Chargé avec la liste, jamais dans le socle.
  */
-const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out'];
+const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out', 'envelope-simple'];
 
 emit({
   ids: ROW_MENU,

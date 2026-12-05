@@ -113,7 +113,13 @@ const BUTTON_SIZE = 34;
  */
 const isRowMenuGlyph = (glyph: RowActionGlyphName): glyph is RowActionGlyphName & RowMenuGlyphName => glyph in ROW_MENU_GLYPHS;
 
+const ENVELOPE_BADGE = {
+  viewBox: ROW_MENU_GLYPHS.envelopeSimple.viewBox,
+  body: `${ROW_MENU_GLYPHS.envelopeSimple.body}<circle cx="212" cy="56" r="36"/>`,
+} as const;
+
 export function RowActionGlyph({ glyph, size }: { readonly glyph: RowActionGlyphName; readonly size: number }) {
+  if (glyph === 'envelopeBadge') return <GlyphSvg glyph={ENVELOPE_BADGE} size={size} />;
   if (glyph === 'videoCamera' || glyph === 'trash') return <GlyphSvg glyph={CALLS_GLYPHS[glyph]} size={size} />;
   if (isRowMenuGlyph(glyph)) return <GlyphSvg glyph={ROW_MENU_GLYPHS[glyph]} size={size} />;
   return <Glyph name={glyph} size={size} />;
