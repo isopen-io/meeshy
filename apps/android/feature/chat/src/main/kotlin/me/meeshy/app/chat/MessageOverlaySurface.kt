@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -29,7 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,25 +53,25 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -96,12 +99,15 @@ private val MENU_RADIUS = 22.dp
 private val DIVIDER_INSET = 52.dp
 private const val EMOJI_SCALE = 1.5f
 
+/** Au-dessus du fil, de l'en-tête et de la barre de saisie, comme la surcouche iOS. */
+private const val OVERLAY_Z = 100f
+
 /**
  * La surcouche d'appui long sur un message, miroir de iOS `MessageOverlayMenu` (#21925) : un voile sur tout l'écran,
  * la barre de réactions, la bulle mise en avant à la place de sa cellule et le menu d'actions compact collé dessous.
  * La géométrie vient de la loi pure [MessageOverlayLayout] ; le glissement vertical, de [MessageOverlayDragLaw]
- * (vers le haut : « Plus… », vers le bas : fermer). Le retour système ferme (la fenêtre est focalisable, donc modale
- * pour TalkBack). Colle Compose, couverte par `MessageOverlayMenuTest`.
+ * (vers le haut : « Plus… », vers le bas : fermer). Le retour système ferme ; TalkBack parcourt la surcouche en
+ * premier. Colle Compose, couverte par `MessageOverlayMenuTest`.
  */
 @Composable
 internal fun MessageOverlaySurface(
@@ -116,10 +122,15 @@ internal fun MessageOverlaySurface(
 ) {
     val density = LocalDensity.current
     val window = LocalView.current.rootView
-    val insets = WindowInsets.systemBars
-    val screen = IntSize(window.width, window.height)
-    val safeTop = insets.getTop(density) / density.density
-    val safeBottom = insets.getBottom(density) / density.density
+    val composeInsets = WindowInsets.systemBars
+    val bars = ViewCompat.getRootWindowInsets(window)?.getInsets(WindowInsetsCompat.Type.systemBars())
+    val barTopPx = maxOf(bars?.top ?: 0, composeInsets.getTop(density))
+    val barBottomPx = maxOf(bars?.bottom ?: 0, composeInsets.getBottom(density))
+    // La surcouche se pose dans la fenêtre de l'écran (bord à bord) : une fenêtre à part (Popup, Dialog) est bornée à
+    // la zone visible sous Android 9 et ne couvre pas les barres système. Le cadre source est en coordonnées de
+    // fenêtre ; on le ramène à l'origine de la surcouche.
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    BackHandler(onBack = onDismiss)
     val reduceMotion = LocalReduceMotion.current
     val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val drag = remember { Animatable(0f) }
@@ -127,14 +138,16 @@ internal fun MessageOverlaySurface(
     LaunchedEffect(Unit) { progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 520f)) }
     val dark = isSystemInDarkTheme()
 
-    Popup(
-        popupPositionProvider = WindowOriginProvider,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true, clippingEnabled = false),
+    Box(
+        Modifier
+            .fillMaxSize()
+            .zIndex(OVERLAY_Z)
+            .onGloballyPositioned { origin = it.positionInWindow() }
+            .semantics { isTraversalGroup = true; traversalIndex = -1f },
     ) {
         SubcomposeLayout(
             Modifier
-                .requiredSize(with(density) { screen.width.toDp() }, with(density) { screen.height.toDp() })
+                .fillMaxSize()
                 .clusterDrag(
                     onDrag = { scope.launch { drag.snapTo(MessageOverlayDragLaw.displayOffset(it)) } },
                     onRelease = { outcome ->
@@ -147,6 +160,8 @@ internal fun MessageOverlaySurface(
                 ),
         ) { constraints ->
             val px = density.density
+            val safeTop = maxOf(0f, barTopPx - origin.y) / px
+            val safeBottom = maxOf(0f, barBottomPx - (window.height - origin.y - constraints.maxHeight)) / px
             val widthDp = constraints.maxWidth / px
             val heightDp = constraints.maxHeight / px
             val showsBar = emojiBar != null
@@ -160,8 +175,16 @@ internal fun MessageOverlaySurface(
                 subcompose("bar") { Box(Modifier.testTag(MessageOverlayTags.EMOJI_BAR)) { bar() } }
                     .single().measure(Constraints(maxWidth = barWidthPx))
             }
-            val source = sourceFrame?.let { OverlayRect(it.left / px, it.top / px, it.width / px, it.height / px) }
+            val frame = sourceFrame?.let {
+                OverlayRect((it.left - origin.x) / px, (it.top - origin.y) / px, it.width / px, it.height / px)
+            }
                 ?: centeredSource(widthDp, heightDp)
+            val heroWidthPx = (frame.width * px).roundToInt()
+            // La bulle est MESURÉE (iOS `measuredPreviewHeight`) : la cellule du fil peut avoir une autre forme
+            // (rangée plate du Script, carte) que la bulle mise en avant.
+            val probe = subcompose("hero") { Box(Modifier.testTag(MessageOverlayTags.HERO)) { hero() } }
+                .single().measure(Constraints.fixedWidth(heroWidthPx))
+            val source = frame.copy(height = probe.height / px)
             val cluster = MessageOverlayLayout.compute(
                 bubble = source,
                 screenWidth = widthDp,
@@ -172,17 +195,30 @@ internal fun MessageOverlaySurface(
                 isOutgoing = isOutgoing,
                 showsEmojiBar = showsBar,
             )
-            val heroPlaceable = subcompose("hero") {
-                HeroViewport(cluster = cluster, sourceWidthPx = (source.width * px).roundToInt(), content = hero)
-            }.single().measure(Constraints())
+            val viewport = if (cluster.scrollsInternally) {
+                subcompose("viewport") { HeroViewport(cluster = cluster, sourceWidthPx = heroWidthPx, content = hero) }
+                    .single().measure(Constraints())
+            } else {
+                null
+            }
             val veilPlaceable = subcompose("veil") { Veil(accentColor = accentColor, dark = dark, onDismiss = onDismiss) }
                 .single().measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
 
             layout(constraints.maxWidth, constraints.maxHeight) {
                 veilPlaceable.placeWithLayer(0, 0) { alpha = progress.value }
                 val heroTop = cluster.preview.top * px
-                heroPlaceable.placeWithLayer((cluster.preview.left * px).roundToInt(), 0) {
-                    translationY = lerp(source.top * px, heroTop, progress.value) + drag.value
+                val heroLeft = (cluster.preview.left * px).roundToInt()
+                if (viewport != null) {
+                    viewport.placeWithLayer(heroLeft, 0) {
+                        translationY = lerp(source.top * px, heroTop, progress.value) + drag.value
+                    }
+                } else {
+                    probe.placeWithLayer(heroLeft, 0) {
+                        translationY = lerp(source.top * px, heroTop, progress.value) + drag.value
+                        scaleX = cluster.scale
+                        scaleY = cluster.scale
+                        transformOrigin = TransformOrigin(0f, 0f)
+                    }
                 }
                 val menuTop = (cluster.actionMenu.y * px) - menuPlaceable.height / 2f
                 menuPlaceable.placeWithLayer(((cluster.actionMenu.x * px) - menuPlaceable.width / 2f).roundToInt(), 0) {
@@ -227,7 +263,6 @@ private fun HeroViewport(cluster: MessageOverlayCluster, sourceWidthPx: Int, con
     val scale = cluster.scale
     Box(
         Modifier
-            .testTag(MessageOverlayTags.HERO)
             .size(cluster.preview.width.dp, cluster.preview.height.dp)
             .clipToBounds()
             .verticalScroll(rememberScrollState(), enabled = cluster.scrollsInternally),
@@ -401,12 +436,3 @@ private fun Modifier.clusterDrag(onDrag: (Float) -> Unit, onRelease: (MessageOve
             },
         )
     }
-
-private object WindowOriginProvider : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset = IntOffset.Zero
-}

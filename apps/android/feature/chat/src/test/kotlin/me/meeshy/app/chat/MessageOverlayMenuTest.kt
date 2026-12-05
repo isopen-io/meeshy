@@ -2,7 +2,14 @@ package me.meeshy.app.chat
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -69,10 +76,15 @@ class MessageOverlayMenuTest {
         val events = Events()
         compose.setContent {
             val density = androidx.compose.ui.platform.LocalDensity.current.density
+            // Le cadre source arrive en coordonnées de FENÊTRE (`boundsInWindow`) : la racine du test n'est pas à
+            // l'origine de la fenêtre, la surcouche doit l'y ramener.
+            var windowOrigin by remember { mutableStateOf<Offset?>(null) }
             MeeshyTheme {
+                Box(Modifier.fillMaxSize().onGloballyPositioned { windowOrigin = it.positionInWindow() }) {
+                val o = windowOrigin ?: return@Box
                 MessageActionsSheet(
                     bubble = bubble(),
-                    sourceFrame = Rect(frameDp.left * density, frameDp.top * density, frameDp.right * density, frameDp.bottom * density),
+                    sourceFrame = Rect(frameDp.left * density + o.x, frameDp.top * density + o.y, frameDp.right * density + o.x, frameDp.bottom * density + o.y),
                     hero = { Box(Modifier.size(frameDp.width.dp, frameDp.height.dp)) },
                     canEdit = false,
                     canDeleteForEveryone = false,
@@ -97,6 +109,7 @@ class MessageOverlayMenuTest {
                     onDismiss = { events.dismissed++ },
                     signalClearance = ConversationClearance.CLEAR,
                 )
+                }
             }
         }
         compose.waitForIdle()
