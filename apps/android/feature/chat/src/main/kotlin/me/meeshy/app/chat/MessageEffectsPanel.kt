@@ -2,13 +2,10 @@ package me.meeshy.app.chat
 
 import me.meeshy.ui.icons.MeeshyIcons
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,13 @@ import me.meeshy.sdk.model.MessageEffectSection
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageEffectsEditor
 import me.meeshy.sdk.model.MessageEffectsPickerPresenter
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -70,6 +74,7 @@ internal fun MessageEffectsPanel(
 ) {
     val rows = MessageEffectsPickerPresenter.panel(effects).filter { it.section in sections }
     val shape = RoundedCornerShape(MeeshyRadius.lg)
+    val reduce = LocalReduceMotion.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -94,8 +99,8 @@ internal fun MessageEffectsPanel(
                 if (index == 0) {
                     AnimatedVisibility(
                         visible = MessageEffectsEditor.hasPanelEffect(effects),
-                        enter = fadeIn(),
-                        exit = fadeOut(),
+                        enter = meeshyPopIn(reduce),
+                        exit = meeshyPopOut(reduce),
                     ) {
                         val haptics = rememberMeeshyHaptics()
                         Text(
@@ -145,10 +150,11 @@ private fun PanelEffectChip(
     onClick: () -> Unit,
 ) {
     val haptics = rememberMeeshyHaptics()
+    val reduce = LocalReduceMotion.current
     val stateLabel = stringResource(if (isActive) R.string.chat_effects_active else R.string.chat_effects_inactive)
     val background by animateColorAsState(
         targetValue = if (isActive) accentColor else accentColor.copy(alpha = MeeshyOpacity.subtle),
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
         label = "effectChipBackground",
     )
     val content = if (isActive) Color.White else accentColor
@@ -157,10 +163,11 @@ private fun PanelEffectChip(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
         modifier = Modifier
             .heightIn(min = 48.dp)
+            .pressable()
             .clip(CircleShape)
             .background(background)
             .border(1.dp, accentColor.copy(alpha = MeeshyOpacity.medium), CircleShape)
-            .clickable(role = Role.Button) {
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
                 haptics.light()
                 onClick()
             }
