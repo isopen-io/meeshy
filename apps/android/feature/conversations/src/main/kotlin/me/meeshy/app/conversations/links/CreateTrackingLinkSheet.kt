@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,12 +23,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -36,6 +39,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -83,10 +92,11 @@ internal fun CreateTrackingLinkSheet(sheet: TrackingCreateSheet, accent: Color, 
                 placeholder = stringResource(R.string.links_tracking_create_field_name_placeholder),
             )
             UtmToggle(expanded = showUtm, onToggle = { showUtm = !showUtm })
+            val reduce = LocalReduceMotion.current
             AnimatedVisibility(
                 visible = showUtm,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
                     LinkField(
@@ -111,13 +121,14 @@ internal fun CreateTrackingLinkSheet(sheet: TrackingCreateSheet, accent: Color, 
                 { value -> viewModel.editForm { it.copy(customToken = value) } }, accent,
                 placeholder = stringResource(R.string.links_tracking_create_token_placeholder), lowercase = true,
             )
-            sheet.error?.let { LinkFormError(it) }
+            val haptics = rememberMeeshyHaptics()
+            LaunchedEffect(sheet.failed) { if (sheet.failed) haptics.error() }
+            AnimatedLinkFormError(stringResource(R.string.links_tracking_create_error).takeIf { sheet.failed })
             LinkPrimaryButton(
                 text = stringResource(R.string.links_tracking_create_button),
                 enabled = form.isValid,
                 isLoading = sheet.isCreating,
                 accent = accent,
-                inProgressDescription = stringResource(R.string.links_tracking_create_in_progress),
                 onClick = viewModel::create,
             )
         }
@@ -127,6 +138,11 @@ internal fun CreateTrackingLinkSheet(sheet: TrackingCreateSheet, accent: Color, 
 @Composable
 private fun UtmToggle(expanded: Boolean, onToggle: () -> Unit) {
     val state = stringResource(if (expanded) R.string.links_section_expanded else R.string.links_section_collapsed)
+    val chevron by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = meeshySpec(LocalReduceMotion.current, MeeshyMotion.springFast()),
+        label = "utm-chevron",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -142,9 +158,10 @@ private fun UtmToggle(expanded: Boolean, onToggle: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         Icon(
-            if (expanded) MeeshyIcons.ChevronUp else MeeshyIcons.ChevronDown,
+            MeeshyIcons.ChevronDown,
             contentDescription = null,
             tint = MeeshyTheme.tokens.textMuted,
+            modifier = Modifier.rotate(chevron),
         )
     }
 }

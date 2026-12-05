@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -14,7 +13,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,6 +31,10 @@ import me.meeshy.sdk.model.ShareLinkDateFormat
 import me.meeshy.sdk.model.ShareLinkEditDraft
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.chrome.MeeshyCard
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -53,13 +55,14 @@ internal fun ShareLinkConfigurationCard(link: MyShareLink, onEdit: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ShareLinkSectionTitle(stringResource(R.string.shareLink_detail_configuration))
-                TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(
-                        stringResource(R.string.shareLink_detail_edit),
-                        fontWeight = FontWeight.Bold,
-                        color = MeeshyPalette.Indigo400,
-                    )
-                }
+                MeeshyButton(
+                    title = stringResource(R.string.shareLink_detail_edit),
+                    onClick = onEdit,
+                    kind = MeeshyButtonKind.Tinted,
+                    tint = MeeshyPalette.Indigo400,
+                    size = MeeshyButtonSize.S36,
+                    width = MeeshyButtonWidth.Fit,
+                )
             }
 
             Subtitle(stringResource(R.string.share_link_section_permissions))

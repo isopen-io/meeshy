@@ -1,21 +1,22 @@
 package me.meeshy.app.conversations
 
 import me.meeshy.sdk.model.displayedAvatar
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,21 +31,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
+import java.util.Locale
+import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.totalUnreadCount
 import me.meeshy.sdk.theme.displayTitle
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.MeeshyUnreadBadge
+import me.meeshy.ui.component.kit.MeeshyMedallion
+import me.meeshy.ui.component.kit.MeeshyMedallionFill
+import me.meeshy.ui.component.kit.MeeshyMedallionKind
+import me.meeshy.ui.component.kit.MeeshyMedallionSize
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.motion.staggeredAppear
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.theme.MeeshyPalette
@@ -122,12 +137,19 @@ fun DashboardScreen(
             UnreadCard(unreadTotal = dashboardUnreadTotal(state.conversations))
 
             SectionTitle(stringResource(R.string.dashboard_recent))
-            dashboardRecents(state.conversations).forEach { conversation ->
+            val previewLabels = lastMessagePreviewLabels()
+            val nowMillis = remember { System.currentTimeMillis() }
+            val preferredLanguages = remember(state.currentUser) {
+                state.currentUser?.let { ReaderPrism.resolve(it, Locale.getDefault()) }.orEmpty()
+            }
+            dashboardRecents(state.conversations).forEachIndexed { index, conversation ->
                 RecentConversationRow(
                     conversation = conversation,
                     title = conversation.displayTitle(state.currentUserId),
                     avatarUrl = conversation.displayedAvatar(state.currentUserId),
+                    preview = dashboardRecentPreview(conversation, state.currentUserId, preferredLanguages, previewLabels, nowMillis),
                     onClick = { onOpenConversation(conversation.id) },
+                    modifier = Modifier.staggeredAppear(index),
                 )
             }
 
@@ -137,24 +159,28 @@ fun DashboardScreen(
                 tint = MeeshyPalette.Indigo500,
                 label = stringResource(R.string.dashboard_action_new_conversation),
                 onClick = onNewConversation,
+                modifier = Modifier.staggeredAppear(0),
             )
             QuickActionRow(
                 icon = Icons.Filled.ManageSearch,
                 tint = MeeshyPalette.Info,
                 label = stringResource(R.string.dashboard_action_search),
                 onClick = onGlobalSearch,
+                modifier = Modifier.staggeredAppear(1),
             )
             QuickActionRow(
                 icon = Icons.Filled.AddLink,
                 tint = MeeshyPalette.Success,
                 label = stringResource(R.string.dashboard_action_share_links),
                 onClick = onShareLinks,
+                modifier = Modifier.staggeredAppear(2),
             )
             QuickActionRow(
                 icon = Icons.Filled.People,
                 tint = MeeshyPalette.Warning,
                 label = stringResource(R.string.dashboard_action_contacts),
                 onClick = onContacts,
+                modifier = Modifier.staggeredAppear(3),
             )
             Spacer(Modifier.padding(bottom = MeeshySpacing.xl))
         }
@@ -173,6 +199,7 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun UnreadCard(unreadTotal: Int) {
+    val reduce = LocalReduceMotion.current
     MeeshyGlassSurface(
         shape = RoundedCornerShape(MeeshyRadius.lg),
         modifier = Modifier.fillMaxWidth(),
@@ -181,27 +208,32 @@ private fun UnreadCard(unreadTotal: Int) {
             modifier = Modifier.padding(MeeshySpacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(if (unreadTotal > 0) MeeshyPalette.Error else MeeshyPalette.Success),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MarkChatUnread,
-                    contentDescription = null,
-                    tint = MeeshyPalette.White,
-                )
-            }
+            MeeshyMedallion(
+                icon = Icons.Filled.MarkChatUnread,
+                kind = if (unreadTotal > 0) MeeshyMedallionKind.Err else MeeshyMedallionKind.Ok,
+                fill = MeeshyMedallionFill.Solid,
+                size = MeeshyMedallionSize.S44,
+            )
             Spacer(Modifier.width(MeeshySpacing.md))
             Column {
-                Text(
-                    text = unreadTotal.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                )
+                AnimatedContent(
+                    targetState = unreadTotal,
+                    transitionSpec = {
+                        meeshyContentTransform(
+                            reduce,
+                            (slideInVertically(MeeshyMotion.springFast()) + fadeIn(MeeshyMotion.springFast())) togetherWith
+                                fadeOut(MeeshyMotion.springFast()),
+                        )
+                    },
+                    label = "dashboard-unread-total",
+                ) { total ->
+                    Text(
+                        text = total.toString(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MeeshyTheme.tokens.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.dashboard_unread),
                     style = MaterialTheme.typography.bodySmall,
@@ -213,14 +245,26 @@ private fun UnreadCard(unreadTotal: Int) {
 }
 
 @Composable
-private fun RecentConversationRow(conversation: ApiConversation, title: String, avatarUrl: String?, onClick: () -> Unit) {
+private fun RecentConversationRow(
+    conversation: ApiConversation,
+    title: String,
+    avatarUrl: String?,
+    preview: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     MeeshyGlassSurface(
         shape = RoundedCornerShape(MeeshyRadius.lg),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(bottom = MeeshySpacing.sm)
+            .pressable()
             .clip(RoundedCornerShape(MeeshyRadius.lg))
-            .clickable(onClick = onClick),
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.conversations_row_opens_conversation),
+                onClick = onClick,
+            ),
     ) {
         Row(
             modifier = Modifier.padding(MeeshySpacing.md),
@@ -235,8 +279,7 @@ private fun RecentConversationRow(conversation: ApiConversation, title: String, 
                     color = MeeshyTheme.tokens.textPrimary,
                     maxLines = 1,
                 )
-                val preview = conversation.lastMessage?.content.orEmpty()
-                if (preview.isNotBlank()) {
+                if (preview != null) {
                     Text(
                         text = preview,
                         style = MaterialTheme.typography.bodySmall,
@@ -245,20 +288,7 @@ private fun RecentConversationRow(conversation: ApiConversation, title: String, 
                     )
                 }
             }
-            if (conversation.unreadCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MeeshyPalette.Error)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = conversation.unreadCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MeeshyPalette.White,
-                    )
-                }
-            }
+            MeeshyUnreadBadge(count = conversation.unreadCount, isDark = MeeshyTheme.isDark)
         }
     }
 }
@@ -269,29 +299,23 @@ private fun QuickActionRow(
     tint: Color,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     MeeshyGlassSurface(
         shape = RoundedCornerShape(MeeshyRadius.lg),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(bottom = MeeshySpacing.sm)
+            .pressable()
             .clip(RoundedCornerShape(MeeshyRadius.lg))
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(MeeshySpacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(tint),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(imageVector = icon, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(20.dp))
-            }
+            MeeshyMedallion(icon = icon, tint = tint, size = MeeshyMedallionSize.S36, fill = MeeshyMedallionFill.Solid)
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
