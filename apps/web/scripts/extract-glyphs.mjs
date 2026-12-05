@@ -725,6 +725,20 @@ const SETTINGS = [
   /* LES MESSAGES FAVORIS (#7286) — la PREMIERE rangee « Outils », miroir du
      `star.fill` d'iOS (`SettingsView.swift`, teinte `warning`). */
   'star-fill',
+  /* L'ANALYTIQUE (#21807) — la section « Données » de la Confidentialite,
+     miroir du `chart.bar.fill` d'iOS (`PrivacySettingsView.swift`). */
+  'chart-bar',
+  /* LES RECEPTIONS PAR TYPE (#21807) — Conversations, Contacts et groupes,
+     Fil social, miroirs des symboles de `NotificationSettingsView.swift`. */
+  'chats',
+  'arrow-bend-up-left',
+  'at',
+  'battery-low',
+  'device-mobile-slash',
+  'sign-in',
+  'heart',
+  'arrows-clockwise',
+  'thumbs-up',
 ];
 
 emit({

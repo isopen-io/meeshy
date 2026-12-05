@@ -183,6 +183,36 @@ final class AudioBubbleRouterTests: XCTestCase {
         XCTAssertFalse(router.reserveTranscriptionHeight)
     }
 
+    /// #21938 — un squelette dure AU PLUS la fenêtre nominale : le router sait
+    /// ce qu'il lui reste et le retire de lui-même, sans attendre qu'un parent
+    /// le reconstruise.
+    func test_reserveTranscriptionRemaining_freshAudio_isBoundedByTheNominalWindow() throws {
+        let coord = ConversationAudioCoordinator(engine: MockAudioPlaybackEngine())
+        let router = makeRouter(attachmentId: "a1", coordinator: coord, createdAt: Date().addingTimeInterval(-10), transcription: nil)
+        let remaining = try XCTUnwrap(router.reserveTranscriptionRemaining)
+        XCTAssertGreaterThan(remaining, 0)
+        XCTAssertLessThanOrEqual(remaining, AudioTranscriptionPending.nominalTimeout - 10)
+    }
+
+    func test_reserveTranscriptionRemaining_oldAudio_isNil() {
+        let coord = ConversationAudioCoordinator(engine: MockAudioPlaybackEngine())
+        let router = makeRouter(attachmentId: "a1", coordinator: coord, createdAt: Date().addingTimeInterval(-3_600), transcription: nil)
+        XCTAssertNil(router.reserveTranscriptionRemaining)
+    }
+
+    func test_router_dropsTheReservationWhenItsWindowCloses() throws {
+        let source = try String(contentsOf: Self.routerSource, encoding: .utf8)
+        XCTAssertTrue(source.contains("Task.sleep(for: .seconds(remaining))"), "le squelette tombe à la fin de la fenêtre")
+        XCTAssertTrue(source.contains("reserveTranscriptionHeight && !reservationExpired"))
+    }
+
+    private static var routerSource: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views/Bubble/AudioBubbleRouter.swift")
+    }
+
     // MARK: - #4956 — autoRevealTranscription forwarding
 
     /// The router forwards `autoRevealTranscription` verbatim to
