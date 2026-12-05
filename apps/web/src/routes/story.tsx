@@ -39,6 +39,7 @@ import { authorLabel, storyViewerIdentity } from './story-identity';
 import { ProgressBars, StoryMediaLayer } from './story-parts';
 import { useStoryCommentSettings } from './story-comment-settings';
 import { useStoryActs } from './story-acts';
+import { STORY_NOTICE_MS, StoryAnnouncement } from './story-announcement';
 import { useStoryRemoval } from './story-removal';
 import { StoryUnavailable } from './story-unavailable';
 import { useStoryScrub } from './use-story-scrub';
@@ -487,7 +488,7 @@ export default function StoryScreen() {
    * grammaire d'issues (`usePostGesture` → `reels.tsx`) : une région
    * `role="status"` unique, la dernière annonce gagnant (`useLiveAnnouncer`).
    */
-  const { text: announcement, announce } = useLiveAnnouncer();
+  const { text: announcement, announce } = useLiveAnnouncer(STORY_NOTICE_MS);
 
   /**
    * **LE PLAN AUTEUR** (#7116) — « Vues », « Partager », « Enregistrer ».
@@ -736,9 +737,7 @@ export default function StoryScreen() {
           événement). Elle vit à la RACINE, hors du bloc conditionnel de la
           scène : une région live démontée entre l'annonce et sa lecture n'est
           jamais annoncée, et le corpus change sous elle à chaque avance. */}
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <StoryAnnouncement text={announcement} />
 
       {loading ? (
         <div className="grid flex-1 place-items-center" role="status">
