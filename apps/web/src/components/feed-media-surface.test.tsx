@@ -169,3 +169,11 @@ describe('FeedMediaSurface — le texte alternatif porte la langue dans laquelle
     expect(html).not.toContain('lang=');
   });
 });
+
+describe('FeedMediaSurface — l’image arrive sur sa vignette au rythme des jetons', () => {
+  test('le fondu lit la durée et la courbe des jetons, pas une durée Tailwind', () => {
+    const html = renderToStaticMarkup(<FeedMediaSurface media={media({ placeholder: 'data:image/png;base64,AAAA' })} />);
+    expect(html).not.toContain('duration-300');
+    expect(html).toContain('transition:opacity var(--motion-reduced-duration) var(--motion-reduced)');
+  });
+});

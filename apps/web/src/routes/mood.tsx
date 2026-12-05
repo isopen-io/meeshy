@@ -14,6 +14,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { moodPageView } from '@/lib/mood/page-view';
 import { cachedDirectWith, performMoodReply, type MoodReplyPorts } from '@/lib/mood/reply';
 import { useDecorDesigns } from '@/lib/profile-decor/use-decor-designs';
+import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useParams } from '@/lib/router';
 import { useReadingSession } from '@/lib/view/reading-telemetry';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
@@ -45,12 +46,9 @@ function PublicationFallback() {
   );
 }
 
-const closeMood = () => {
-  if (window.history.length > 1) {
-    window.history.back();
-    return;
-  }
-  navigate(href('list'), true);
+export const closeMood = (): void => {
+  if (reelsExitOf(currentHistory()) === 'back') window.history.back();
+  else navigate(href('list'), true);
 };
 
 export default function MoodScreen() {

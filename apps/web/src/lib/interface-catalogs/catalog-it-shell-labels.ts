@@ -237,7 +237,6 @@ const itShellLabels = {
   'story.viewer.error.body': 'Impossibile caricare questa storia. Riprova o chiudi.',
   'story.viewer.offline.body': 'Questa storia comparirà quando tornerà la connessione.',
   'story.viewer.position': 'Storia {index} di {total}',
-  'feed.backToFeed': 'Torna al feed',
   'post.detail.title': 'Pubblicazione',
   'post.detail.error': 'Impossibile caricare la pubblicazione',
   'post.detail.error.body': 'Riprova tra un momento.',
@@ -246,8 +245,6 @@ const itShellLabels = {
   'hashtag.loading': 'Caricamento delle pubblicazioni',
   'hashtag.error': 'Impossibile caricare questo hashtag',
   'hashtag.empty.title': 'Niente sotto #{tag}',
-  'hashtag.loadMore': 'Carica altro',
-  'hashtag.loadingMore': 'Caricamento…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default itShellLabels;

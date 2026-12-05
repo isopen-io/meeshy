@@ -1,4 +1,5 @@
 import { useListingScrollTelemetry } from '@/lib/telemetry/listing-scroll';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { useListingSessionId } from '@/lib/telemetry/listing-session';
@@ -7,6 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { FeedPostCard } from '@/components/feed-post-card';
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
@@ -27,11 +29,22 @@ import { useOnline } from '@/lib/net/online';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { PullIndicator } from '@/components/pull-indicator';
+import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
+import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
+import { useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
+import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
+import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
+import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
+import { returnToOrigin } from '@/lib/view/header-back';
+import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { Link } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * **LES PUBLICATIONS ENREGISTRÉES** (#7286) — `/me/bookmarks`, miroir réduit
@@ -86,8 +99,10 @@ export function BookmarksHeader() {
   return (
     <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: HEADER_HEIGHT }}>
       <Link
-        to="settings"
-        aria-label={translate(language, 'bookmarks.back')}
+        to="profile"
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(language, 'reels.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
@@ -142,27 +157,17 @@ export function BookmarksEmpty() {
  * hors-ligne dit autre chose que la panne, et la reprise reste offerte dans
  * les deux cas (c'est le geste qui suit un retour de réseau que le navigateur
  * n'a pas encore signalé). */
-export function BookmarksError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
+export function BookmarksError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
   const language = currentInterfaceLanguage();
   return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'bookmarks.error.title' : 'feed.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, online ? 'bookmarks.error.body' : 'bookmarks.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'feed.retry')}
-      </button>
+    <li role="alert" className="grid flex-1 content-center">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'bookmarks.error.title' : 'feed.offline.title')}
+        message={translate(language, online ? 'bookmarks.error.body' : 'bookmarks.offline.body')}
+        primary={{ title: translate(language, 'feed.retry'), perform: onRetry, isPending }}
+        announces={false}
+      />
     </li>
   );
 }
@@ -174,10 +179,9 @@ const FILTER_LABEL = {
 } as const;
 
 /**
- * LE SÉLECTEUR DE NATURE — `Picker(.segmented)` d'iOS, rendu en groupe de
- * boutons plutôt qu'en `<select>` : trois facettes se montrent, elles ne se
- * déplient pas, et `aria-pressed` dit l'état de chacune là où un `<select>`
- * ne dirait que la valeur courante.
+ * LE SÉLECTEUR DE NATURE — `Picker(.segmented)` d'iOS, rendu par le segmenté
+ * du kit : la capsule glisse, les flèches et le doigt la déplacent, et chaque
+ * facette s'annonce cochée ou non.
  *
  * L'hôte décide s'il le MONTRE (`offersBookmarkFilter`) : proposer « Réels »
  * sur une liste sans réel n'offrirait qu'un moyen de vider l'écran.
@@ -191,33 +195,14 @@ export function BookmarksFilterPicker({
 }) {
   const language = currentInterfaceLanguage();
   return (
-    <div
-      role="group"
-      aria-label={translate(language, 'bookmarks.filter.a11y')}
-      className="flex gap-1 rounded-chip p-1"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)' }}
-    >
-      {BOOKMARK_FILTERS.map((facette) => {
-        const active = facette === value;
-        return (
-          <button
-            key={facette}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(facette)}
-            className="flex-1 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{
-              minHeight: 44,
-              outlineColor: 'var(--color-ios-brand)',
-              color: active ? 'var(--color-ios-surface)' : 'var(--color-ios-ink)',
-              backgroundColor: active ? 'var(--color-ios-brand)' : 'transparent',
-            }}
-          >
-            {translate(language, FILTER_LABEL[facette])}
-          </button>
-        );
-      })}
-    </div>
+    <MeeshySegmented
+      label={translate(language, 'bookmarks.filter.a11y')}
+      value={value}
+      onChange={onChange}
+      role="choice"
+      tone="theme"
+      options={BOOKMARK_FILTERS.map((id) => ({ id, title: translate(language, FILTER_LABEL[id]) }))}
+    />
   );
 }
 
@@ -231,11 +216,21 @@ export default function BookmarksScreen() {
   const [filter, setFilter] = useState<BookmarkFilter>('all');
 
   const corpus = useInfiniteQuery(bookmarkedPostsQuery(apiDeps));
-  const { announcement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const comments = useCommentsSheetHost(null);
+  const sceneGallery = useSceneGallery();
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   const posts = corpus.data ?? [];
   const listingSessionId = useListingSessionId();
   useListingScrollTelemetry({ frame, surface: 'bookmarks', listingSessionId, loaded: posts.length });
+  const { registerScene } = useFeedAutoplayRoot(frame);
+  const pull = usePullToRefresh({
+    root: frame,
+    onRefresh: async () => {
+      await corpus.refetch({ throwOnError: true });
+    },
+    threshold: PULL_THRESHOLD,
+  });
   /** CACHE D'ABORD (§ Instant App Principles) : le squelette n'existe que pour
    * un cache VIDE. `corpus.data` servi, même périmé, se peint sur-le-champ et
    * la revalidation reste silencieuse. */
@@ -264,19 +259,19 @@ export default function BookmarksScreen() {
   });
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <BookmarksHeader />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
+      <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
         ref={frame}
         id="contenu"
         className="scrollbar-none overscroll-contain flex flex-1 flex-col gap-3 overflow-y-auto px-3 pb-safe"
+        style={pullTransform(pull.phase, pull.offsetPx)}
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(language, 'bookmarks.loading') } : {})}
       >
         {corpus.data === undefined && corpus.isError ? (
-          <BookmarksError online={online} onRetry={() => void corpus.refetch()} />
+          <BookmarksError online={online} onRetry={() => void corpus.refetch()} isPending={corpus.isFetching} />
         ) : loading ? (
           <li>
             <FeedSkeleton count={2} />
@@ -286,12 +281,12 @@ export default function BookmarksScreen() {
         ) : (
           <>
             {offersBookmarkFilter(posts) ? (
-              <li className="shrink-0 pt-1">
+              <li className="shrink-0 pt-1" style={READING_COLUMN_STYLE}>
                 <BookmarksFilterPicker value={applied} onChange={setFilter} />
               </li>
             ) : null}
             {models.map((model, index) => (
-              <li key={model.id}>
+              <li key={model.id} style={READING_COLUMN_STYLE}>
                 <FeedPostCard
                   model={model}
                   listing={listingAt({ position: index, fallbackSource: 'bookmarks', listingSessionId })}
@@ -303,6 +298,8 @@ export default function BookmarksScreen() {
                   onRepost={onRepost}
                   menu={menu}
                   preferredLanguages={readerLanguages}
+                  onOpenScene={sceneGallery.onOpenScene}
+                  registerScene={registerScene}
                 />
               </li>
             ))}
@@ -317,6 +314,8 @@ export default function BookmarksScreen() {
           </>
         )}
       </ul>
+      <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={readerLanguages} onClose={sceneGallery.close} />
+      <CommentsSheetPortal host={comments} presentation="list" commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
       {repostConfirm}
     </div>
   );
