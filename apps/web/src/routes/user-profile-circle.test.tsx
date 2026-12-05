@@ -104,13 +104,25 @@ describe('la ligne du cercle', () => {
       <ProfileCircleRowView language="fr" name="Ada" link={link({ eligibleFor: 'CLOSE' })} pendingLevel={pending} raisable now={NOW} onRaise={noop} onLower={noop} />
     );
     const host = await mount(at(null));
-    expect(host.querySelector('[data-profile-circle-raise]')?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(host.querySelector('[data-profile-circle-raise]')?.hasAttribute('data-layer-motion')).toBe(false);
     await rerender(host, at('CLOSE'));
     const mention = host.querySelector('[data-profile-circle-pending]');
     expect(mention?.hasAttribute('data-layer-motion')).toBe(true);
     const leaving = host.querySelector('[data-profile-circle-raise]');
     expect(leaving?.hasAttribute('data-leaving')).toBe(true);
     expect(leaving?.hasAttribute('inert')).toBe(true);
+  });
+
+  test('au premier rendu, ni le bouton ni la mention ne rebondissent : le rebond confirme un geste, pas l’ouverture (#21806)', async () => {
+    const raise = await mount(
+      <ProfileCircleRowView language="fr" name="Ada" link={link({ eligibleFor: 'CLOSE' })} pendingLevel={null} raisable now={NOW} onRaise={noop} onLower={noop} />,
+    );
+    expect(raise.querySelector('[data-profile-circle-raise]')?.hasAttribute('data-layer-motion')).toBe(false);
+    const pending = await mount(
+      <ProfileCircleRowView language="fr" name="Ada" link={link({ eligibleFor: 'CLOSE' })} pendingLevel="CLOSE" raisable now={NOW} onRaise={noop} onLower={noop} />,
+    );
+    expect(pending.querySelector('[data-profile-circle-pending]')?.hasAttribute('data-layer-motion')).toBe(false);
+    expect(pending.querySelector('[data-profile-circle-pending]')?.getAttribute('style') ?? '').toContain('color');
   });
 
   test('en mouvement réduit, le bouton cède sa place à la mention sur-le-champ', async () => {

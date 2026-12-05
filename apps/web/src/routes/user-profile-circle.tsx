@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { RelationLevel, RelationRequestLevel } from '@meeshy/shared/types/relation';
-import { memo, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { apiDeps } from '@/lib/api/deps';
@@ -126,6 +126,17 @@ type CircleRaise = { readonly target: RelationRequestLevel; readonly wording: Wo
 
 const RAISE_FADE = { '--layer-scale': '1', '--layer-shift': '0 0' } as CSSProperties;
 
+const GONE = Symbol('gone');
+
+/** Ce qui était déjà là au premier rendu, tant qu'il n'a pas changé : il se peint sans rebond, l'ouverture n'étant pas un geste. */
+function useFirstShown<T>(value: T | null): T | null {
+  const first = useRef<T | null | typeof GONE>(value);
+  useEffect(() => {
+    if (first.current !== value) first.current = GONE;
+  }, [value]);
+  return first.current === GONE ? null : first.current;
+}
+
 function CircleTrailing({
   language,
   pendingLevel,
@@ -141,10 +152,14 @@ function CircleTrailing({
 }) {
   const shown = useLayerPresence(pendingLevel === null ? raise : null);
   const held = shown.value;
+  const firstPending = useFirstShown(pendingLevel);
+  const firstRaise = useFirstShown(held?.target ?? null);
+  const pendingMotion = (style: CSSProperties) => (pendingLevel !== null && pendingLevel === firstPending ? { style } : layerMotion(false, style));
+  const raiseMotion = (style: CSSProperties) => (!shown.leaving && held !== null && held.target === firstRaise ? { style } : layerMotion(shown.leaving, style));
   return (
     <span className="grid shrink-0 items-center justify-items-end [&>*]:[grid-area:1/1]">
       {pendingLevel === null ? null : (
-        <span data-profile-circle-pending={pendingLevel} className="text-end text-caption font-semibold" {...layerMotion(false, { color: INK_2 })}>
+        <span data-profile-circle-pending={pendingLevel} className="text-end text-caption font-semibold" {...pendingMotion({ color: INK_2 })}>
           {translateCircles(language, 'circles.pending', { level: relationLevelLabel(language, pendingLevel) })}
         </span>
       )}
@@ -155,7 +170,7 @@ function CircleTrailing({
           aria-label={translateCircles(language, held.wording.detail, { name })}
           onClick={() => onRaise(held.target)}
           className={`btn-press grid place-items-center rounded-chip px-3 text-caption font-semibold text-ios-on-brand ${FOCUS}`}
-          {...layerMotion(shown.leaving, { minHeight: 44, backgroundColor: BRAND_FILL, outlineColor: BRAND, ...RAISE_FADE })}
+          {...raiseMotion({ minHeight: 44, backgroundColor: BRAND_FILL, outlineColor: BRAND, ...RAISE_FADE })}
         >
           {translateCircles(language, held.wording.label)}
         </button>
