@@ -200,9 +200,17 @@ ol > li:has([data-elected='true']) ~ li {
     transform: none;
   }
 }
+@keyframes thread-row-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .thread-row-arrival {
-    animation: none;
+    animation-name: thread-row-fade;
   }
 }
 
@@ -264,7 +272,7 @@ ol > li:has([data-elected='true']) ~ li {
     opacity: 0;
   }
   .thread-row-returning {
-    animation: none;
+    animation-name: thread-row-fade;
   }
 }
 
