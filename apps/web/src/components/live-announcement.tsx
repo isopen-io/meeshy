@@ -1,3 +1,8 @@
+import '@/styles/kit-motion.css';
+import '@/styles/live-announcement.css';
+import { useMemo } from 'react';
+
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
@@ -29,6 +34,10 @@ import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
  * **ELLE EST POSÉE `absolute`** : son hôte doit donc être `relative`. Au repos
  * (texte vide) elle retombe en `sr-only` — jamais une bande vide qui mangerait
  * le bas de l'écran.
+ *
+ * **ELLE CONFIRME UN GESTE, DONC ELLE REBONDIT** (`FeedbackToastView.swift:97-133`) :
+ * elle entre en grandissant depuis son bas sur le ressort `morph` du kit, et part
+ * en fondu, restée montée le temps de sa sortie (`useLayerPresence`).
  */
 
 /**
@@ -60,8 +69,11 @@ const MARKERS = {
 
 export type AnnouncementMarker = keyof typeof MARKERS;
 
+/** La sortie de la pastille : le fondu court du kit (`--motion-reduced-duration`), la pastille reste montée jusqu'au bout. */
+const ANNOUNCE_EXIT_MS = 160;
+
 const VISIBLE_CLASS =
-  'pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
+  'live-announce pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
 
 /**
  * **L'ENCRE DIT LA NATURE : un refus ne se lit pas comme une réussite** — et
@@ -98,17 +110,23 @@ export function LiveAnnouncement({
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
 }) {
-  const silent = text === '';
+  const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
+  const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
+  const held = presence.value;
+  if (held === null) {
+    return <p role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only" />;
+  }
   return (
     <p
       role="status"
       aria-live="polite"
       {...MARKERS[marker]}
-      {...(silent ? {} : { 'data-announce-tone': tone })}
-      className={silent ? 'sr-only' : VISIBLE_CLASS}
-      style={silent ? undefined : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)', ...TONE_STYLE[tone] }}
+      data-announce-tone={held.tone}
+      {...(presence.leaving ? { 'data-leaving': '' } : {})}
+      className={VISIBLE_CLASS}
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)', ...TONE_STYLE[held.tone] }}
     >
-      {text}
+      {held.text}
     </p>
   );
 }

@@ -507,6 +507,7 @@ const pt = {
   'settings.theme.sync_error': 'Tema não sincronizado',
   'common.cancel': 'Cancelar',
   'common.close': 'Fechar',
+  'common.create': 'Criar',
 
   'media.video.play': 'Reproduzir vídeo',
   'media.video.pause': 'Pausar',

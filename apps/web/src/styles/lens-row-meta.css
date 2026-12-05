@@ -79,3 +79,7 @@
     user-select: none;
   }
 }
+
+.lens-row-meta[data-meta-always] {
+  opacity: 1;
+}

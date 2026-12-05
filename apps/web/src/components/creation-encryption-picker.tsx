@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 import type { CreationEncryptionMode, CreationEncryptionOffer } from '@meeshy/shared/utils/conversation-creation-encryption';
 import { CREATION_ENCRYPTION_KEY, CREATION_INFO_KEY, CREATION_UNAVAILABILITY_KEY } from '@/lib/conversation-new/encryption';
@@ -62,6 +62,7 @@ function LoadedPicker({
   const language = currentInterfaceLanguage();
   const baseId = useId();
   const info = useInfoHint();
+  const [open, setOpen] = useState(false);
 
   const t = (key: ConversationEncryptionCatalogKey): string => translateConversationEncryption(language, key);
   const name = `${baseId}-mode`;
@@ -73,7 +74,7 @@ function LoadedPicker({
   return (
     <div className="px-4 pt-3" data-creation-encryption-block>
       <div className="flex items-center gap-1">
-        <details data-creation-encryption-disclosure className="min-w-0 flex-1">
+        <details data-creation-encryption-disclosure className="min-w-0 flex-1" onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary
             className="flex cursor-pointer items-center text-caption font-semibold"
             style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
@@ -132,7 +133,7 @@ function LoadedPicker({
         {moreKey === null ? null : <InfoHintButton hint={hint} state={info} />}
       </div>
       {moreKey === null ? null : <InfoHintText hint={hint} state={info} />}
-      {currentKey === null ? null : (
+      {currentKey === null || open ? null : (
         <p data-creation-encryption-current className="px-1 text-caption" style={{ color: MUTED }}>
           {t(currentKey)}
         </p>

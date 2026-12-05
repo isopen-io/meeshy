@@ -262,7 +262,6 @@
     <string name="stories_composer_filter_fade">Fondu</string>
     <string name="stories_composer_filter_vivid">Vif</string>
     <string name="stories_composer_filter_warm">Chaud</string>
-    <string name="stories_composer_media_pending">Hors ligne</string>
     <string name="stories_composer_outline">Contour du texte</string>
     <string name="stories_composer_remove_media">Retirer</string>
     <string name="stories_composer_size">Taille du texte</string>

@@ -93,6 +93,7 @@ function mount(conversation: Conversation, peerBlocked?: boolean) {
 const openMenu = () => act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click());
 const entry = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find((b) => b.textContent === label);
 const labels = () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].map((b) => b.textContent);
+const moreOptions = () => act(() => entry('Plus d’options')?.click());
 
 describe('LensRow — le favori et les entrées d’iOS', () => {
   test('l’emoji favori se voit à côté du nom, nommé pour le lecteur d’écran', () => {
@@ -112,15 +113,18 @@ describe('LensRow — le favori et les entrées d’iOS', () => {
       'Détails',
       'Mode de lecture',
       'Renommer',
-      'Inviter',
       'Gérer les membres',
       'Favori',
       'Déplacer vers…',
-      'Archiver',
+      'Plus d’options',
       'Quitter',
       'Supprimer',
       'Rendre obsolète',
     ]);
+    moreOptions();
+    expect(labels().slice(1)).toEqual(['Inviter', 'Archiver']);
+    moreOptions();
+    expect(labels()).toContain('Détails');
     act(() => entry('Détails')?.click());
     openMenu();
     act(() => entry('Renommer')?.click());
@@ -137,6 +141,7 @@ describe('LensRow — le favori et les entrées d’iOS', () => {
   test('« Inviter » ouvre la fiche sur l’ajout, « Gérer les membres » sur les membres — pas sur sa tête comme « Détails » (revue #11211)', () => {
     const { intents, details } = mount(group);
     openMenu();
+    moreOptions();
     act(() => entry('Inviter')?.click());
     openMenu();
     act(() => entry('Gérer les membres')?.click());
@@ -151,8 +156,9 @@ describe('LensRow — le favori et les entrées d’iOS', () => {
     mount({ ...group, currentUserRole: 'member' } as unknown as Conversation);
     openMenu();
     expect(labels()).not.toContain('Renommer');
-    expect(labels()).not.toContain('Inviter');
     expect(labels()).toContain('Quitter');
+    moreOptions();
+    expect(labels()).not.toContain('Inviter');
   });
 
   test('« Quitter » demande le départ (#11211)', () => {
@@ -170,6 +176,7 @@ describe('LensRow — le favori et les entrées d’iOS', () => {
     expect(labels()).not.toContain('Renommer');
     act(() => entry('Détails')?.click());
     openMenu();
+    moreOptions();
     act(() => entry('Bloquer')?.click());
     expect(details).toEqual(['c-amina']);
     expect(intents).toEqual([['c-amina', { kind: 'block', intent: 'block' }]]);
@@ -178,6 +185,7 @@ describe('LensRow — le favori et les entrées d’iOS', () => {
   test('un pair déjà bloqué : « Débloquer »', () => {
     const { intents } = mount(direct, true);
     openMenu();
+    moreOptions();
     act(() => entry('Débloquer')?.click());
     expect(intents).toEqual([['c-amina', { kind: 'block', intent: 'unblock' }]]);
   });

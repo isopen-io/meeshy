@@ -97,3 +97,12 @@ describe('rowMenuItems — supprimer depuis la ligne (#7285)', () => {
     }
   });
 });
+
+describe('rowMenuItems — le glyphe de « Lu » bascule avec l’état, comme iOS (#21704)', () => {
+  test('non lue ⇒ enveloppe ouverte ; lue ⇒ enveloppe fermée à pastille', () => {
+    const unread = rowMenuItems({ flags: { isPinned: false, isMuted: false, isArchived: false }, unread: true, language: 'fr' });
+    expect(unread.find((i) => i.id === 'read')?.glyph).toBe('envelopeOpen');
+    const read = rowMenuItems({ flags: { isPinned: false, isMuted: false, isArchived: false }, unread: false, language: 'fr' });
+    expect(read.find((i) => i.id === 'read')?.glyph).toBe('envelopeBadge');
+  });
+});
