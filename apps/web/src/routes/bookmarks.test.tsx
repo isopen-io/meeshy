@@ -32,11 +32,11 @@ afterAll(async () => {
 const post = (id: string, type: 'POST' | 'REEL'): FeedPost => ({ id, type, createdAt: '2026-09-21T10:00:00.000Z' });
 
 describe('l’en-tête', () => {
-  test('porte le titre d’iOS et un retour NOMMÉ vers le profil, cible 44', () => {
+  test('porte le titre d’iOS et un retour NOMMÉ « Retour », cible 44', () => {
     const html = renderToStaticMarkup(<BookmarksHeader />);
     expect(html).toContain('Enregistrés');
     expect(html).toContain('href="/me"');
-    expect(html).toContain('aria-label="Retour au profil"');
+    expect(html).toContain('aria-label="Retour"');
     expect(html).toContain('size-11');
   });
 });
