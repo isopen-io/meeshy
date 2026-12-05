@@ -86,6 +86,19 @@ describe('MeeshyStateBlock — ce qu’on lit et ce qu’on touche', () => {
     expect(plays).toBe(0);
   });
 
+  test('une sortie porte ses attributs de données et se désactive sans être en attente', () => {
+    let plays = 0;
+    const container = mount(
+      <MeeshyStateBlock kind="denied" title="Bloqué" primary={{ title: 'Débloquer', disabled: true, data: { 'data-gesture': 'unblock' }, perform: () => (plays += 1) }} secondary={{ title: 'Signaler', data: { 'data-gesture': 'report' }, perform: () => {} }} />,
+    );
+    const unblock = container.querySelector('[data-gesture="unblock"]') as HTMLButtonElement;
+    expect(unblock.getAttribute('aria-disabled')).toBe('true');
+    expect(unblock.getAttribute('aria-busy')).not.toBe('true');
+    act(() => unblock.click());
+    expect(plays).toBe(0);
+    expect(container.querySelector('[data-gesture="report"]')?.textContent).toBe('Signaler');
+  });
+
   test('un bloc qui ne peut pas se résoudre ne dessine rien', () => {
     expect(mount(<MeeshyStateBlock kind="error" title="Erreur" />).querySelector('[data-kit-state-block]')).toBeNull();
   });
