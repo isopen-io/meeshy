@@ -134,7 +134,6 @@
     <string name="chat_media_skip_forward">Avanzar 5 segundos</string>
     <string name="chat_menu_e2ee_notice">Cifrada de extremo a extremo: la traducción y la transcripción por el servidor no están disponibles en esta conversación.</string>
     <string name="chat_message_placeholder">Mensaje</string>
-    <string name="chat_offline">Sin conexión</string>
     <string name="chat_pinned_message">Mensaje fijado</string>
     <string name="chat_pinned_sheet_title">Mensajes fijados</string>
     <string name="chat_pinned_title">Mensaje fijado</string>
