@@ -1,11 +1,14 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import me.meeshy.feature.chat.R
@@ -17,6 +20,7 @@ import me.meeshy.ui.component.kit.MeeshyBadgeSurface
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 
@@ -61,6 +65,8 @@ internal fun LazyListState.isNearBottomPx(thresholdPx: Float): Boolean =
         thresholdPx,
     )
 
+private val PillOrigin = TransformOrigin(1f, 1f)
+
 /**
  * The scroll-to-bottom affordance: the kit's glass button, badged, that pops in when the reader has
  * scrolled away, with a live count and a compact preview of the newest unread message
@@ -86,15 +92,28 @@ internal fun ScrollToBottomControl(
         exit = meeshyPopOut(reduce),
     ) {
         Column(horizontalAlignment = Alignment.End) {
-            when (content) {
-                is ScrollControlContent.Typing ->
-                    TypingPill(label = content.label, accentColor = accentColor, onClick = onClick)
-                is ScrollControlContent.Unread ->
-                    content.preview?.let { preview ->
-                        UnreadPreviewPill(preview = preview, accentColor = accentColor, onClick = onClick)
-                    }
-                is ScrollControlContent.Offline -> OfflinePill(onClick = onClick)
-                else -> Unit
+            AnimatedContent(
+                targetState = content,
+                contentKey = { it::class },
+                transitionSpec = {
+                    meeshyContentTransform(
+                        reduce,
+                        meeshyPopIn(reduce, transformOrigin = PillOrigin) togetherWith meeshyPopOut(reduce, transformOrigin = PillOrigin),
+                    )
+                },
+                contentAlignment = Alignment.BottomEnd,
+                label = "scrollPill",
+            ) { shown ->
+                when (shown) {
+                    is ScrollControlContent.Typing ->
+                        TypingPill(label = shown.label, accentColor = accentColor, onClick = onClick)
+                    is ScrollControlContent.Unread ->
+                        shown.preview?.let { preview ->
+                            UnreadPreviewPill(preview = preview, accentColor = accentColor, onClick = onClick)
+                        }
+                    is ScrollControlContent.Offline -> OfflinePill(onClick = onClick)
+                    else -> Unit
+                }
             }
             val badgeCount = (content as? ScrollControlContent.Unread)?.count ?: 0
             MeeshyGlassButton(

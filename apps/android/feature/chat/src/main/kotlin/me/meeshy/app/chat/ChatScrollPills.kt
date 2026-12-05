@@ -1,8 +1,11 @@
 package me.meeshy.app.chat
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -12,118 +15,84 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 import me.meeshy.app.chat.audio.UnreadAudioButton
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UnreadPreviewPill(
     preview: UnreadPreview,
     accentColor: Color,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(MeeshyRadius.pill),
-        color = MeeshyTheme.tokens.backgroundSecondary,
-        modifier = Modifier
-            .padding(bottom = MeeshySpacing.sm)
-            .widthIn(max = 220.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = MeeshySpacing.md,
-                vertical = MeeshySpacing.xs,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        ) {
-            unreadPreviewIcon(preview.kind)?.let { icon ->
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f, fill = false)) {
-                preview.senderName?.let { name ->
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = unreadPreviewLabel(preview),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MeeshyTheme.tokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            preview.audioAttachmentId?.let { UnreadAudioButton(attachmentId = it, accentColor = accentColor) }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TypingPill(label: TypingLabel, accentColor: Color, onClick: () -> Unit) {
-    val text = typingLabelText(label) ?: return
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(MeeshyRadius.pill),
-        color = MeeshyTheme.tokens.backgroundSecondary,
-        modifier = Modifier
-            .padding(bottom = MeeshySpacing.sm)
-            .widthIn(max = 220.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = MeeshySpacing.md,
-                vertical = MeeshySpacing.xs,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        ) {
+    ScrollGlassPill(onClick = onClick) {
+        unreadPreviewIcon(preview.kind)?.let { icon ->
             Icon(
-                imageVector = Icons.Filled.Edit,
+                imageVector = icon,
                 contentDescription = null,
                 tint = accentColor,
                 modifier = Modifier.size(16.dp),
             )
+        }
+        Column(modifier = Modifier.weight(1f, fill = false)) {
+            preview.senderName?.let { name ->
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
-                text = text,
+                text = unreadPreviewLabel(preview),
                 style = MaterialTheme.typography.labelSmall,
-                color = accentColor,
+                color = MeeshyTheme.tokens.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        preview.audioAttachmentId?.let { UnreadAudioButton(attachmentId = it, accentColor = accentColor) }
+    }
+}
+
+@Composable
+internal fun TypingPill(label: TypingLabel, accentColor: Color, onClick: () -> Unit) {
+    val text = typingLabelText(label) ?: return
+    ScrollGlassPill(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Filled.Edit,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -132,39 +101,42 @@ internal fun TypingPill(label: TypingLabel, accentColor: Color, onClick: () -> U
  * accent-tinted) pill, since the offline state signals connectivity, not conversation
  * identity. Mirrors [TypingPill]'s structure.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OfflinePill(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
+    ScrollGlassPill(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Filled.WifiOff,
+            contentDescription = null,
+            tint = MeeshyTheme.tokens.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = stringResource(R.string.chat_offline),
+            style = MaterialTheme.typography.labelSmall,
+            color = MeeshyTheme.tokens.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ScrollGlassPill(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    MeeshyGlass(
         shape = RoundedCornerShape(MeeshyRadius.pill),
-        color = MeeshyTheme.tokens.backgroundSecondary,
+        interactionSource = source,
         modifier = Modifier
             .padding(bottom = MeeshySpacing.sm)
-            .widthIn(max = 220.dp),
+            .widthIn(max = 220.dp)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = MeeshySpacing.md,
-                vertical = MeeshySpacing.xs,
-            ),
+            modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.WifiOff,
-                contentDescription = null,
-                tint = MeeshyTheme.tokens.textSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = stringResource(R.string.chat_offline),
-                style = MaterialTheme.typography.labelSmall,
-                color = MeeshyTheme.tokens.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            content = content,
+        )
     }
 }
 
