@@ -42,12 +42,19 @@ beforeAll(async () => {
 describe('le supplément de la rangée magnifiée suit la langue du lecteur', () => {
   test('anglais : « 3 members » et une date lisible, ni « membres » ni AAAA-MM-JJ', () => {
     const html = row('en');
-    expect(html).toContain('· 3 members');
+    expect(html).toContain('>3 members<');
     expect(html).not.toContain('membres');
-    expect(html).toContain('<span>Oct 14, 2026</span>');
+    expect(html).toContain('Oct 14, 2026');
+  });
+
+  test('la date ne se dit qu’une fois : à droite, avec l’heure, visible au repos (#21704)', () => {
+    const html = row('en');
+    expect(html.split('Oct 14, 2026').length - 1).toBe(1);
+    expect(html).not.toContain('<span>Oct 14, 2026</span>');
+    expect(html).toMatch(/data-meta-always=""[^>]*>[\s\S]*Oct 14, 2026/u);
   });
 
   test('français : « 3 membres »', () => {
-    expect(row('fr')).toContain('· 3 membres');
+    expect(row('fr')).toContain('>3 membres<');
   });
 });

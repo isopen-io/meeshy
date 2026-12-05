@@ -29,7 +29,7 @@ import {
   type RowSubmenuChoice,
 } from '@/lib/view/row-actions';
 import { useRowRoving } from '@/lib/view/row-roving';
-import { memberCountLabel, rowDateLabel } from '@/lib/view/row-extra';
+import { memberCountLabel, rowTimestampLabel } from '@/lib/view/row-extra';
 import { readingModeScopeOf } from '@/lib/reading-mode/scope';
 import { readingModeStore } from '@/lib/reading-mode/store';
 import { useLongPress } from '@/lib/view/long-press';
@@ -827,8 +827,7 @@ function LensRowImpl({
                 color: 'var(--color-ios-ink-3)',
               }}
             >
-              <span>{rowDateLabel(at, labelLanguage)}</span>
-              {group ? <span>· {memberCountLabel(conversation.memberCount, labelLanguage)}</span> : null}
+              {group ? <span>{memberCountLabel(conversation.memberCount, labelLanguage)}</span> : null}
             </span>
             {/*
               L'HEURE (#5694, écarts 1 et 8) — `LentilleMetrics.Time.size` = 12
@@ -847,11 +846,17 @@ function LensRowImpl({
               Opacité seule : la place reste réservée, le lecteur d'écran lit
               toujours les deux.
             */}
-            <span className="lens-row-meta inline-flex shrink-0 items-center gap-2">
+            <span className="lens-row-meta inline-flex shrink-0 items-center gap-2" {...(status.magnified ? { 'data-meta-always': '' } : {})}>
               {status.magnified ? null : <ConversationStreakMark snapshot={engagement} now={now} />}
               {at === undefined ? null : (
                 <span style={{ opacity: chromeFade }}>
-                  <LensTime at={at} />
+                  {status.magnified ? (
+                    <time dateTime={new Date(at).toISOString()} className="shrink-0 tabular-nums font-bold text-time" style={{ color: 'var(--color-ios-ink-3)' }}>
+                      {rowTimestampLabel(at, labelLanguage)}
+                    </time>
+                  ) : (
+                    <LensTime at={at} />
+                  )}
                 </span>
               )}
             </span>
