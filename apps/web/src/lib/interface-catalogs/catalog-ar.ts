@@ -502,6 +502,7 @@ const ar = {
   'settings.theme.sync_error': 'المظهر غير متزامن',
   'common.cancel': 'إلغاء',
   'common.close': 'إغلاق',
+  'common.create': 'إنشاء',
 
   'media.video.play': 'تشغيل الفيديو',
   'media.video.pause': 'إيقاف مؤقت',

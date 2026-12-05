@@ -146,7 +146,6 @@
     <string name="chat_media_skip_forward">التقدّم 5 ثوانٍ</string>
     <string name="chat_menu_e2ee_notice">مشفّرة من طرف إلى طرف: الترجمة والنسخ عبر الخادم غير متاحين في هذه المحادثة.</string>
     <string name="chat_message_placeholder">رسالة</string>
-    <string name="chat_offline">غير متصل</string>
     <string name="chat_pinned_message">رسالة مثبّتة</string>
     <string name="chat_pinned_sheet_title">الرسائل المثبّتة</string>
     <string name="chat_pinned_title">رسالة مثبّتة</string>

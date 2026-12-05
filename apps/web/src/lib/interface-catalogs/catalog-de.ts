@@ -504,6 +504,7 @@ const de = {
   'settings.theme.sync_error': 'Design nicht synchronisiert',
   'common.cancel': 'Abbrechen',
   'common.close': 'Schließen',
+  'common.create': 'Erstellen',
 
   'media.video.play': 'Video abspielen',
   'media.video.pause': 'Pausieren',

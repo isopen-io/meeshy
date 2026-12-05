@@ -501,6 +501,7 @@ const fr = {
   'settings.theme.sync_error': 'Thème non synchronisé',
   'common.cancel': 'Annuler',
   'common.close': 'Fermer',
+  'common.create': 'Créer',
 
   'media.video.play': 'Lire la vidéo',
   'media.video.pause': 'Pause',
