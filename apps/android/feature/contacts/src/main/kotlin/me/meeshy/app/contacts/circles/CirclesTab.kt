@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,7 +116,8 @@ private fun CirclesRailAndList(
     viewModel: CirclesViewModel,
     onOpen: (RelationLink) -> Unit,
 ) {
-    val rail = rememberSectionRail(CirclesRail.sections(state), isSearching = false)
+    val list = rememberLazyListState()
+    val rail = rememberSectionRail(CirclesRail.sections(state), isSearching = false, list = list)
     Column(modifier = Modifier.fillMaxSize()) {
         SectionRailRow(rail = rail, title = { key -> circlesSectionTitle(key, state) }, modifier = Modifier.padding(top = 4.dp))
         PullToRefreshBox(
@@ -122,7 +125,7 @@ private fun CirclesRailAndList(
             onRefresh = { viewModel.load(forceNetwork = true) },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            CirclesList(state = state, rail = rail.state, viewModel = viewModel, onOpen = onOpen)
+            CirclesList(state = state, rail = rail.state, list = list, viewModel = viewModel, onOpen = onOpen)
         }
     }
 }
@@ -139,10 +142,11 @@ private fun circlesSectionTitle(key: String, state: CirclesUiState): String {
 private fun CirclesList(
     state: CirclesUiState,
     rail: SectionRailState<String>,
+    list: LazyListState,
     viewModel: CirclesViewModel,
     onOpen: (RelationLink) -> Unit,
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
         item(key = "banner") { Banner(state = state, onRetry = { viewModel.load(forceNetwork = true) }) }
         if (rail.showsHeadContent) {
             item(key = "intro") { CirclesIntro() }

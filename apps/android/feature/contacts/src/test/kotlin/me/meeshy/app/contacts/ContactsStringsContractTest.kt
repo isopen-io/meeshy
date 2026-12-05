@@ -100,13 +100,18 @@ class ContactsStringsContractTest {
 
     @Test
     fun `the iOS wording is served in the active language`() {
-        assertThat(generated("values")["contacts_filter_offline"]).isEqualTo("Offline")
-        assertThat(generated("values-fr")["contacts_filter_offline"]).isEqualTo("Hors ligne")
-        assertThat(generated("values-es")["contacts_filter_offline"]).isEqualTo("Sin conexión")
-        assertThat(generated("values-it")["contacts_filter_offline"]).isEqualTo("Non in linea")
-        assertThat(generated("values-ar")["contacts_filter_offline"]).isEqualTo("غير متصل")
         assertThat(generated("values")["contacts_list_empty"]).isEqualTo("No contacts")
         assertThat(generated("values-fr")["contacts_list_empty"]).isEqualTo("Aucun contact")
         assertThat(generated("values-de")["contacts_list_empty"]).isEqualTo("Keine Kontakte")
+    }
+
+    @Test
+    fun `a label whose iOS key was retired keeps its wording by hand in every language`() {
+        assertThat(generated("values")).doesNotContainKey("contacts_filter_offline")
+        assertThat(handWritten("values")["contacts_filter_offline"]).isEqualTo("Offline")
+        assertThat(handWritten("values-fr")["contacts_filter_offline"]).isEqualTo("Hors ligne")
+        assertThat(handWritten("values-es")["contacts_filter_offline"]).isEqualTo("Sin conexión")
+        assertThat(handWritten("values-it")["contacts_filter_offline"]).isEqualTo("Non in linea")
+        assertThat(handWritten("values-ar")["contacts_filter_offline"]).isEqualTo("غير متصل")
     }
 }

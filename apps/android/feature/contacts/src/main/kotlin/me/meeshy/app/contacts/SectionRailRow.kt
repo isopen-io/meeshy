@@ -1,15 +1,18 @@
 package me.meeshy.app.contacts
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.rail.RailChoice
 import me.meeshy.sdk.model.rail.RailSection
@@ -34,16 +37,28 @@ internal class SectionRailHost(
  * `rememberSaveable` : gardée au retour dans la vue (son entrée de pile la conserve), remise à « Tout » à une
  * nouvelle ouverture, qui crée une entrée neuve (loi 10). Une section qui se vide rend la main à « Tout » ; une
  * recherche ne touche pas la sélection (loi 9).
+ *
+ * Toucher une puce remonte [list] en tête : la liste paresseuse garde sinon la ligne qu'elle montrait, et « Tout »
+ * rendu après « En attente » laisserait les tuiles et « À répondre » au-dessus de l'écran — la liste d'iOS, elle,
+ * repart du haut.
  */
 @Composable
-internal fun rememberSectionRail(sections: List<RailSection<String>>, isSearching: Boolean): SectionRailHost {
+internal fun rememberSectionRail(
+    sections: List<RailSection<String>>,
+    isSearching: Boolean,
+    list: LazyListState? = null,
+): SectionRailHost {
     var saved by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val selected: RailChoice<String> = saved?.let { RailChoice.Section(it) } ?: RailChoice.All
     val settled = SectionRail.settle(sections, selected, isSearching)
     LaunchedEffect(settled) { saved = settled.keyOrNull() }
     return SectionRailHost(
         state = SectionRail.resolve(sections, selected, isSearching),
-        onSelect = { choice -> saved = choice.keyOrNull() },
+        onSelect = { choice ->
+            saved = choice.keyOrNull()
+            list?.let { scope.launch { it.scrollToItem(0) } }
+        },
     )
 }
 
