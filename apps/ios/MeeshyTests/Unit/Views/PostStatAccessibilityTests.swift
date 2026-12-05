@@ -126,6 +126,17 @@ final class PostStatAccessibilityTests: XCTestCase {
         XCTAssertEqual(try label(link, 12, in: "fr"), "Voir les 12 commentaires")
     }
 
+    // MARK: - Le lien visible ne redit pas le compteur de la bulle (#21859, feed-01)
+
+    func test_viewCommentsLinkText_neverWritesTheCount() throws {
+        let link: (Int, Bundle, Locale) -> String = { _, bundle, locale in
+            PostStatAccessibility.viewCommentsLinkText(bundle: bundle, locale: locale)
+        }
+        XCTAssertEqual(try label(link, 12, in: "en"), "View comments")
+        XCTAssertEqual(try label(link, 12, in: "fr"), "Voir les commentaires")
+        XCTAssertFalse(try label(link, 12, in: "fr").contains("12"))
+    }
+
     // MARK: - Chaque compteur nomme sa propre sémantique (pas de confusion)
 
     func test_labels_areDistinctPerStatType() {

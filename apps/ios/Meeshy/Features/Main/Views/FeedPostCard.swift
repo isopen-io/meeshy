@@ -679,13 +679,7 @@ struct FeedPostCard: View {
                     shareCount: displayShareCount ?? post.shareCount,
                     isShareInFlight: isShareInFlight,
                     onLike: onLike,
-                    onOpenCommentsTap: {
-                        if let onOpenComments {
-                            onOpenComments()
-                        } else {
-                            showCommentsSheet = true
-                        }
-                    },
+                    onOpenCommentsTap: { openCommentsSheet() },
                     onRepost: onRepost,
                     onQuote: onQuote,
                     onBookmark: onBookmark,

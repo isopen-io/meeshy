@@ -17,7 +17,7 @@ extension FeedPostCard {
     /// les médias de TOUS ceux que la carte connaît.
     var commentsPreview: some View {
         Button {
-            showCommentsSheet = true
+            openCommentsSheet()
             HapticFeedback.light()
         } label: {
             VStack(alignment: .leading, spacing: 0) {
@@ -56,7 +56,7 @@ extension FeedPostCard {
                             }
                         }
 
-                        Text(PostStatAccessibility.viewCommentsLabel(post.servedCommentTotal))
+                        Text(PostStatAccessibility.viewCommentsLinkText())
                             .font(.footnote.weight(.semibold))
                             .foregroundColor(theme.accentText(accentColor))
 
@@ -75,6 +75,17 @@ extension FeedPostCard {
         .buttonStyle(PlainButtonStyle())
         .accessibilityLabel(PostStatAccessibility.viewCommentsLabel(post.servedCommentTotal))
         .accessibilityHint(String(localized: "feed.post.view_comments.hint", defaultValue: "Ouvre la liste des commentaires", bundle: .main))
+    }
+
+    /// Ouvre les commentaires par le chemin de l'hôte quand il en fournit un (la
+    /// feuille du profil), sinon par la feuille de la carte : la bulle de la
+    /// rangée et l'aperçu passent par ici (#21859).
+    func openCommentsSheet() {
+        if let onOpenComments {
+            onOpenComments()
+        } else {
+            showCommentsSheet = true
+        }
     }
 
     /// Ouvre la feuille des commentaires, en réponse à `comment` quand il est
