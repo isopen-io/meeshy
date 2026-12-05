@@ -5,8 +5,9 @@ import Testing
 
 /// **Le compteur de la bulle vocale dit la durée au repos et la décompte en
 /// lecture** (#18421, directives porteur du 2026-11-14) ; **le pourcentage a
-/// quitté ce texte pour midi, sur l'anneau de la commande** (#21526, directive
-/// du 2026-12-04). La loi des libellés est pure ; les vues la composent.
+/// quitté ce texte pour la commande** (#21526, directive du 2026-12-04), et se
+/// pose en petit sous son anneau (#21749, directive du 2026-12-05). La loi des
+/// libellés est pure ; les vues la composent.
 @Suite("AudioWaveformChips")
 struct AudioWaveformChipsTests {
 
@@ -117,7 +118,7 @@ struct AudioWaveformChipsTests {
         #expect(!counter.contains(".meeshyGlass("), "un texte contouré, pas une puce")
     }
 
-    @Test("aucun compteur de temps lu, et le pourcentage n'est écrit qu'une fois : à midi")
+    @Test("aucun compteur de temps lu, et le pourcentage n'est écrit qu'une fois : sous l'anneau")
     func counter_hasNoElapsedCounterNorPercent() throws {
         let chips = try source("Sources/MeeshyUI/Media/AudioWaveformChips.swift")
         #expect(!chips.contains("progressLabel("))
@@ -125,11 +126,17 @@ struct AudioWaveformChipsTests {
         #expect(AudioWaveformChipLaw.label(total: 60, elapsed: 12, fraction: 0.2, locale: en)?.contains("%") == false)
     }
 
-    @Test("le pourcentage est à midi sur la commande, et c'est lui qui ouvre le plein écran")
-    func playControl_carriesThePercentAtNoon() throws {
+    @Test("le pourcentage est en petit SOUS l'anneau, hors du cercle, et c'est lui qui ouvre le plein écran (#21749)")
+    func playControl_carriesThePercentUnderTheRing() throws {
         let control = try source("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")
         #expect(control.contains("AudioProgressPercentBadge("))
-        #expect(control.contains("recipe.percentAnchor"))
+        #expect(!control.contains("percentAnchor"), "plus d'ancre à midi : le pourcentage ne chevauche plus l'anneau")
+        #expect(!control.contains(".overlay { percentBadge }"), "le pourcentage n'est plus posé sur le disque")
+        #expect(control.contains("topInset: CGFloat(recipe.percentTouchTopInset)"), "la cible remonte jusqu'au cadre du bouton, sans y entrer")
+        #expect(control.contains(".frame(width: CGFloat(recipe.discDiameter))"), "la cible large ne change pas la colonne du disque")
+        #expect(control.contains(".alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }"),
+                "le disque reste au centre de l'onde, ce qui est dessous ne le remonte pas")
+        #expect(control.contains("sizeLabel(below: percentIsShown)"), "dans un transfert : le pourcentage, puis la taille")
         #expect(control.contains("progress: playbackFraction, label: nil"), "l'anneau de lecture est décoratif : le bouton parle")
         #expect(control.contains("AudioProgressRingRecipe.showsRing(voice: voice, showsPlaybackRing: showsPlaybackRing)"),
                 "un seul anneau à la fois, et celui de la lecture seulement si la forme le veut (#21694)")
@@ -139,7 +146,8 @@ struct AudioWaveformChipsTests {
         #expect(badge.contains("\"media.audio.open.fullscreen\""))
         #expect(badge.contains("lecture \\(playbackPercent)%"), "le nom accessible dit toujours la lecture")
         #expect(badge.contains(".frame(minWidth: AudioProgressRingRecipe.percentTouchMinWidth)"), "petit à l'œil, large au doigt")
-        #expect(badge.contains(".padding(.top, AudioProgressRingRecipe.percentTouchTopInset)"))
+        #expect(badge.contains(".padding(.top, topInset)"))
+        #expect(badge.contains("size: AudioProgressRingRecipe.percentFontSize"), "en petit : la plus petite taille du système")
         #expect(badge.contains(".dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)"))
         let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")
         #expect(player.contains("onOpenFullscreen: openFullscreen"))

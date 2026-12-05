@@ -137,7 +137,7 @@ nonisolated public struct AudioKindPresentation: Equatable, Sendable {
     }
 
     /// Ce qui entoure la piste, par forme.
-    /// - `showsPlaybackRing` : l'anneau de LECTURE autour du bouton et son pourcentage à midi. Le spectre n'a pas
+    /// - `showsPlaybackRing` : l'anneau de LECTURE autour du bouton et son pourcentage sous l'anneau. Le spectre n'a pas
     ///   d'axe de temps (son abscisse est la fréquence) : il les garde, seul marqueur d'avancement et chemin vers
     ///   le plein écran. La capsule les perd : son remplissage dit déjà l'avancement. L'anneau et le pourcentage
     ///   d'un TRANSFERT restent dans toutes les formes.
