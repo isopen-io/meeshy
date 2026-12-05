@@ -856,7 +856,7 @@ function LensRowImpl({
               {at === undefined ? null : (
                 <span style={{ opacity: chromeFade }}>
                   {status.magnified ? (
-                    <time dateTime={new Date(at).toISOString()} className="shrink-0 tabular-nums font-bold text-time" style={{ color: 'var(--color-ios-ink-3)' }}>
+                    <time data-time data-time-full dateTime={new Date(at).toISOString()} className="shrink-0 tabular-nums font-bold text-time" style={{ color: 'var(--color-ios-ink-3)' }}>
                       {rowTimestampLabel(at, labelLanguage)}
                     </time>
                   ) : (

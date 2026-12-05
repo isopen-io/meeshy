@@ -456,13 +456,19 @@ check((await unreadBadge(SUBJECT)) === '2', `avant action, le badge de non-lus a
  * avant ce lot. Le témoin refuse explicitement la forme horaire : c'est
  * elle, et elle seule, que la régression rétablirait.
  */
-const timeLabel = await page.$eval(`${await mountedRow(SUBJECT)} [data-time]`, (el) => el.textContent ?? '');
+const timeLabel = await page.$eval(`${await mountedRow(SUBJECT)} [data-time]:not([data-time-full])`, (el) => el.textContent ?? '').catch(() => null);
+const fullTimeLabel = timeLabel === null ? await page.$eval(`${await mountedRow(SUBJECT)} [data-time-full]`, (el) => el.textContent ?? '') : null;
 check(
-  !/^\d{1,2}:\d{2}$/.test(timeLabel.trim()),
+  timeLabel !== null || /\d{4}.*\d{1,2}:\d{2}/u.test(fullTimeLabel ?? ''),
+  `magnifiée, la rangée dit la date et l'heure à droite, comme LentilleFocusCard.fullTimestamp (#21704) (« ${fullTimeLabel} »)`,
+);
+
+check(
+  timeLabel === null || !/^\d{1,2}:\d{2}$/.test(timeLabel.trim()),
   `l'heure de la rangée est RELATIVE, pas une horloge HH:MM (« ${timeLabel} »)`,
 );
 check(
-  /^(maintenant|\d+\s?(s|min|h|j|sem|mois)|\d{1,2} [^ ]+\.?( \d{4})?)$/.test(timeLabel.trim()),
+  timeLabel === null || /^(maintenant|\d+\s?(s|min|h|j|sem|mois)|\d{1,2} [^ ]+\.?( \d{4})?)$/.test(timeLabel.trim()),
   `l'heure suit l'échelle de RelativeTimeFormatter.shortString (« ${timeLabel} »)`,
 );
 
