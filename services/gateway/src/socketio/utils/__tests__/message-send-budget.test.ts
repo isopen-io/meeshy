@@ -8,7 +8,11 @@
  * VALEUR n'atteste une clause que si son double la LIT »).
  */
 import { SOCKET_RATE_LIMITS, SocketRateLimiter } from '../../../utils/socket-rate-limiter';
-import { spendMessageSendBudget } from '../message-send-budget';
+import {
+  giveBackMessageSendBudgetOnReplay,
+  spendMessageSendBudget,
+  type UndoableMessageSendBudget,
+} from '../message-send-budget';
 
 const ACTOR = 'user_a';
 const CONVERSATION = 'conv_1';
@@ -151,5 +155,34 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
 
     expect(limiter.getRateLimitInfo(`${ACTOR}:conv_x`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION).count).toBe(0);
     expect(limiter.getRateLimitInfo(`${ACTOR}:conv_y`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION).count).toBe(0);
+  });
+});
+
+describe('giveBackMessageSendBudgetOnReplay — le rendu ne remonte jamais (#21945)', () => {
+  const replay = { success: true, data: { isDuplicate: true } };
+
+  it('un rendu qui LÈVE est avalé : l\'appelant a déjà accusé le message', async () => {
+    const budget: UndoableMessageSendBudget = {
+      refusal: null,
+      rendre: async () => {
+        throw new Error('magasin indisponible');
+      },
+    };
+
+    await expect(giveBackMessageSendBudgetOnReplay(budget, replay)).resolves.toBeUndefined();
+  });
+
+  it('un rendu qui passe est bien appelé — l\'avalement ne masque pas l\'absence d\'appel', async () => {
+    let called = 0;
+    const budget: UndoableMessageSendBudget = {
+      refusal: null,
+      rendre: async () => {
+        called += 1;
+      },
+    };
+
+    await giveBackMessageSendBudgetOnReplay(budget, replay);
+
+    expect(called).toBe(1);
   });
 });

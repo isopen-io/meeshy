@@ -181,5 +181,14 @@ export async function giveBackMessageSendBudgetOnReplay(
 ): Promise<void> {
   if (!response.success) return;
   if (!(response.data as { isDuplicate?: boolean } | undefined)?.isDuplicate) return;
-  await budget.rendre();
+
+  // UN RENDU NE REMONTE JAMAIS. Il est appelé APRÈS l'accusé, donc une levée
+  // atteindrait le `catch` du transport et ferait partir un SECOND accusé —
+  // « Failed to send message » — sur un message que le serveur vient de servir
+  // avec succès. Un jeton non rendu est une imprécision de budget ; un envoi
+  // livré annoncé comme échoué est une bulle rouge sous un message délivré.
+  // Même arbitrage que `givenBackOnFailure` (#20740), qui avale pour la même
+  // raison. Sans portée aujourd'hui (le magasin est une `Map`), avec portée dès
+  // #21946 (Redis).
+  await budget.rendre().catch(() => undefined);
 }
