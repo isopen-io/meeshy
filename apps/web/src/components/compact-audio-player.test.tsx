@@ -136,4 +136,52 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
     const { container } = await player({ tint: 'var(--ios-on-media)', counterStroke: 'var(--color-media-backdrop)' });
     expect((container.querySelector('[data-kit-wave-counter]') as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--color-media-backdrop)');
   });
+  test('un fichier qui ne se lit pas : le bouton le dit et propose de réessayer, puis recharge avant de relire (#21529)', async () => {
+    const { container, audio, calls } = await player();
+    const toggle = (): HTMLButtonElement => container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement;
+    const ring = (): HTMLElement => container.querySelector('[data-kit-play-ring]') as HTMLElement;
+    await act(async () => {
+      audio.dispatchEvent(new Event('error'));
+    });
+    expect(ring().getAttribute('data-phase')).toBe('failed');
+    expect(toggle().getAttribute('aria-label')).toBe('Lecture impossible — Réessayer');
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('retry');
+    const loads: number[] = [];
+    audio.load = () => {
+      loads.push(calls.plays);
+      audio.dispatchEvent(new Event('loadstart'));
+    };
+    await act(async () => {
+      toggle().click();
+      await Promise.resolve();
+    });
+    expect(loads).toEqual([0]);
+    expect(calls.plays).toBe(1);
+    expect(ring().hasAttribute('data-phase')).toBe(false);
+  });
+
+  test('une lecture refusée par le fichier, pas par le navigateur, passe en échec ; une interruption, non (#21529)', async () => {
+    const { container, audio } = await player();
+    const toggle = (): HTMLButtonElement => container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement;
+    const ring = (): HTMLElement => container.querySelector('[data-kit-play-ring]') as HTMLElement;
+    const reject = (name: string) => {
+      audio.play = () => Promise.reject(Object.assign(new Error(name), { name }));
+    };
+    for (const name of ['AbortError', 'NotAllowedError']) {
+      reject(name);
+      await act(async () => {
+        toggle().click();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(ring().hasAttribute('data-phase')).toBe(false);
+    }
+    reject('NotSupportedError');
+    await act(async () => {
+      toggle().click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(ring().getAttribute('data-phase')).toBe('failed');
+  });
 });

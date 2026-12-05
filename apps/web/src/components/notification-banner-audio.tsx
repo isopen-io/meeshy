@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { attachmentSrc } from '@/lib/api/media-url';
+import { translate } from '@/lib/i18n-catalog';
 import { translateNotificationRow } from '@/lib/i18n-notification-row-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { BannerAudio } from '@/lib/notifications/content-detail';
@@ -62,6 +63,7 @@ export function BannerAudioPlayer({
   };
   const playback = useMediaPlayback({ attachmentId: `notification:${audioKey}`, tracksTime: true });
   const playing = playback.status === 'playing';
+  const failed = playback.status === 'error';
   const duration = playback.duration > 0 ? playback.duration : (audio.durationMs ?? 0) / 1000;
   const fraction = duration > 0 ? Math.min(1, playback.position / duration) : playback.progress;
   const [media, setMedia] = useState<HTMLMediaElement | null>(null);
@@ -116,10 +118,10 @@ export function BannerAudioPlayer({
         isPlaying={playing}
         progress={fraction}
         fallbackDuration={duration}
-        phase={playback.buffering && playing ? 'buffering' : 'ready'}
+        phase={failed ? 'failed' : playback.buffering && playing ? 'buffering' : 'ready'}
         size="compact"
         tint={accent}
-        toggleLabel={playing ? words.pause : words.play}
+        toggleLabel={failed ? translate(language, 'media.playback.failed') : playing ? words.pause : words.play}
         progressLabel={words.position}
         onToggle={playback.toggle}
         toggleData={TOGGLE_DATA}
