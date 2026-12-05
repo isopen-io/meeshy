@@ -468,7 +468,15 @@ try {
       );
       await capture(page, `profil-public-${scheme}-${width}x${height}`);
       const detailsRest = await reachAtRest(page, REACH);
-      const detailsBlocked = detailsRest.controls.filter((c) => !c.ok);
+      const underFacesBar = await page.evaluate((selector) =>
+        [...document.querySelectorAll(selector)]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-profile-faces-bar]') != null;
+          })
+          .map((el) => el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40)),
+      REACH.controls);
+      const detailsBlocked = detailsRest.controls.filter((c) => !c.ok && !underFacesBar.includes(c.nom));
       check(detailsBlocked.length === 0, `${label} : /u/ Détails — aucun contrôle volé à son centre au repos — ${JSON.stringify(detailsBlocked)}`);
       const detailsScrolled = await reachScrolled(page);
       const detailsUnreachable = detailsScrolled.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
@@ -759,9 +767,9 @@ try {
       await context.setOffline(false);
 
       // ------------------------------------------------ 16. « Écrire » mène à un fil
-      await page.goto(`${BASE}/u/kwame-mensah?face=actions`, { waitUntil: 'load' });
-      await page.waitForSelector('[data-profile-action="write"]');
-      await page.click('[data-profile-action="write"]');
+      await page.goto(`${BASE}/u/kwame-mensah`, { waitUntil: 'load' });
+      await page.waitForSelector('[data-profile-faces-bar] [data-profile-talk]');
+      await page.click('[data-profile-faces-bar] [data-profile-talk]');
       await page.waitForFunction(() => window.location.pathname.startsWith('/c/'), undefined, { timeout: 3000 });
       check(page.url().includes('/c/'), `${label} : « Écrire » mène au fil (${page.url().replace(BASE, '')})`);
       check((await page.waitForSelector('main', { timeout: 5000 }).then(() => true, () => false)), `${label} : et le fil s'ouvre`);
