@@ -214,12 +214,11 @@ export function FeedPostMenu({
       >
         <span
           aria-hidden
-          className="grid place-items-center rounded-chip"
+          className={overlay ? 'glass-call grid place-items-center rounded-full' : 'grid place-items-center rounded-chip'}
           style={{
             width: DISC_SIZE,
             height: DISC_SIZE,
             color: overlay ? 'var(--color-on-media)' : 'var(--color-ios-ink-3)',
-            backgroundColor: overlay ? 'var(--color-scrim-soft)' : 'transparent',
           }}
         >
           <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={20} />
