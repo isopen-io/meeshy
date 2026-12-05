@@ -74,7 +74,7 @@ class ChatOpeningFromCacheTest {
 
     private val team = ApiConversation(id = "c1", type = "group", title = "Talkie Team", serverMemberCount = 3)
 
-    private fun window(vararg texts: String) =
+    private fun thread(vararg texts: String) =
         texts.mapIndexed { i, text -> LocalMessage(ApiMessage(id = "m$i", conversationId = "c1", senderId = "u2", content = text)) }
 
     @Test
@@ -110,7 +110,7 @@ class ChatOpeningFromCacheTest {
     fun `the last window shown paints the bubbles at construction`() {
         val memory = ConversationOpeningMemory().apply {
             rememberConversations(listOf(team))
-            rememberWindow("c1", window("Bonjour", "Ça va ?"))
+            rememberWindow("c1", thread("Bonjour", "Ça va ?"))
         }
 
         val vm = viewModel(stream = MutableSharedFlow(), memory = memory)
@@ -123,7 +123,7 @@ class ChatOpeningFromCacheTest {
     fun `a message hidden for me stays hidden in the painted window`() {
         val memory = ConversationOpeningMemory().apply {
             rememberConversations(listOf(team))
-            rememberWindow("c1", window("Bonjour", "secret"))
+            rememberWindow("c1", thread("Bonjour", "secret"))
         }
 
         val vm = viewModel(
@@ -139,7 +139,7 @@ class ChatOpeningFromCacheTest {
     fun `an end-to-end thread never paints a remembered window`() {
         val memory = ConversationOpeningMemory().apply {
             rememberConversations(listOf(team.copy(encryptionMode = "e2ee")))
-            rememberWindow("c1", window("scellé"))
+            rememberWindow("c1", thread("scellé"))
         }
 
         val vm = viewModel(stream = MutableSharedFlow(), memory = memory)
@@ -151,7 +151,7 @@ class ChatOpeningFromCacheTest {
     @Test
     fun `the window the stream serves is remembered for the next opening`() = runTest(dispatcher) {
         val memory = ConversationOpeningMemory()
-        viewModel(stream = flowOf(CacheResult.Fresh(window("Salut"), ageMillis = 0)), memory = memory)
+        viewModel(stream = flowOf(CacheResult.Fresh(thread("Salut"), ageMillis = 0)), memory = memory)
         advanceUntilIdle()
 
         assertThat(memory.window("c1")?.map { it.message.content }).containsExactly("Salut")
