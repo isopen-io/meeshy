@@ -52,7 +52,7 @@ struct PollResultsSheet: View {
     let accentColor: String
     let isDark: Bool
     @ObservedObject var store: ConversationPollStore
-    let loadVoterNames: () async -> [String: String]
+    let loadVoterNames: @MainActor () async -> [String: String]
 
     @State private var voterNames: [String: String] = [:]
     @State private var confirmsClose = false
