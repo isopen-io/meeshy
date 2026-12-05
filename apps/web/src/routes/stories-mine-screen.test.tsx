@@ -25,7 +25,7 @@ import { StoriesMineView, type RemoveStory } from './stories-mine';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => {
-  ensureHappyDomRegistered();
+  ensureHappyDomRegistered({ url: 'http://localhost/' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
 });
@@ -89,8 +89,16 @@ const SETTLED_STATE = '[data-my-stories-list], [data-my-stories-empty], [data-my
 const rows = (host: HTMLElement): readonly string[] =>
   [...host.querySelectorAll('[data-my-stories-list] li[data-my-story]')].map((li) => li.getAttribute('data-my-story') ?? '');
 
+const menuOf = async (host: HTMLElement, postId: string): Promise<void> => {
+  await mounter.click(host.querySelector<HTMLButtonElement>(`li[data-my-story="${postId}"] [data-my-story-menu] [data-viewer-menu-button]`));
+};
+
+const deleteEntryOf = (host: HTMLElement, postId: string): HTMLButtonElement | null =>
+  host.querySelector<HTMLButtonElement>(`li[data-my-story="${postId}"] [data-viewer-menu-item="delete"]`);
+
 async function confirmDeleteOf(host: HTMLElement, postId: string): Promise<void> {
-  await mounter.click(host.querySelector<HTMLButtonElement>(`li[data-my-story="${postId}"] [data-my-story-delete]`));
+  await menuOf(host, postId);
+  await mounter.click(deleteEntryOf(host, postId));
   await mounter.click(host.querySelector<HTMLButtonElement>('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]'));
 }
 
@@ -124,7 +132,9 @@ describe('StoriesMineView — supprimer, optimiste', () => {
     const gateway = deferredRemove();
     const host = await mountScreen(gateway.remove);
 
-    await mounter.click(host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-my-story-delete]'));
+    await menuOf(host, 'st-mienne');
+    expect(deleteEntryOf(host, 'st-mienne')?.getAttribute('data-destructive')).toBe('true');
+    await mounter.click(deleteEntryOf(host, 'st-mienne'));
     expect(host.querySelectorAll('[data-confirm-dialog="my-story-delete"]').length).toBe(1);
     expect(gateway.calls).toEqual([]);
 
@@ -200,9 +210,9 @@ describe('StoriesMineView — hors ligne, l’écran le dit AVANT le geste', () 
     const host = await mountScreen(gateway.remove);
 
     expect(host.querySelector('[data-my-stories-offline]')?.textContent).toContain('Hors ligne');
-    const button = host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-my-story-delete]');
-    expect(button?.disabled).toBe(true);
-    await mounter.click(button ?? null);
+    await menuOf(host, 'st-mienne');
+    expect(deleteEntryOf(host, 'st-mienne')).toBeNull();
+    expect(host.querySelector('li[data-my-story="st-mienne"] [data-viewer-menu-item="edit"]')).not.toBeNull();
     expect(host.querySelectorAll('[data-confirm-dialog="my-story-delete"]').length).toBe(0);
     expect(gateway.calls).toEqual([]);
   });
@@ -215,6 +225,19 @@ describe('StoriesMineView — hors ligne, l’écran le dit AVANT le geste', () 
     });
     await mounter.settle();
     expect(host.querySelectorAll('[data-my-stories-offline]').length).toBe(0);
-    expect(host.querySelector<HTMLButtonElement>('[data-my-story-delete]')?.disabled).toBe(false);
+    await menuOf(host, 'st-mienne');
+    expect(deleteEntryOf(host, 'st-mienne')).not.toBeNull();
+  });
+});
+
+describe('StoriesMineView — le « … » de la vignette', () => {
+  test('« Modifier » rouvre la story dans le studio', async () => {
+    window.history.replaceState(null, '', '/stories/mine');
+    const host = await mountScreen();
+    await menuOf(host, 'st-mienne');
+    const edit = host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-viewer-menu-item="edit"]');
+    expect(edit?.textContent).toContain('Modifier');
+    await mounter.click(edit);
+    expect(window.location.pathname).toBe('/posts/st-mienne/edit');
   });
 });

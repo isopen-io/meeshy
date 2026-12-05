@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { STORIES_MINE_GLYPHS } from '@/components/glyphs-stories-mine';
 import { LiveAnnouncement } from '@/components/live-announcement';
+import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
 import { BUTTON, GLYPH_SIZE } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
@@ -20,7 +21,7 @@ import { useOnline } from '@/lib/net/online';
 import { myActiveStories, myStoryDateLabel, myStoryThumbnail, type MyStoryThumbnail } from '@/lib/view/my-stories';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
-import { Link } from '@/routes/route-table';
+import { Link, href, navigate } from '@/routes/route-table';
 
 import { StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
 
@@ -122,43 +123,46 @@ export function MyStoryCard({
      `VStack { vignette, bande, date }` sous UN rectangle arrondi rempli qui
      rogne la vignette — jamais une vignette arrondie seule, avec une bande et
      une date posées à côté, sur le fond de la page. */
-  return (
-    <li
-      data-my-story={story.id}
-      className="flex flex-col overflow-hidden rounded-card"
-      style={{ backgroundColor: 'var(--color-ios-card)' }}
-    >
-      {/* `?scope=mine` (revue de #6149, défaut majeur 3) — mesuré au
-          navigateur : sans lui, le lecteur poursuivait sur les stories
-          D'AUTRES auteurs une fois mon groupe épuisé. Miroir
-          `StoryViewerRequest(singleGroup: true)` (`StoryTrayView.swift:75`) :
-          `scopeToSingleGroup` (`lib/stories/playback.ts`) referme le lecteur
-          en fin de MON groupe. */}
-      <Link
-        to="story"
-        params={{ post: story.id }}
-        search={{ scope: 'mine' }}
-        aria-label={dateLabel}
-        data-my-story-open
-        className="block focus-visible:outline-2 focus-visible:-outline-offset-2"
-        style={{ aspectRatio: '9 / 16', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <ThumbnailImage thumbnail={thumbnail} />
-      </Link>
+  const reactionCount = story.reactionCount ?? 0;
+  const commentCount = story.commentCount ?? 0;
 
-      <div className="flex items-center justify-between px-1" data-my-story-actions>
+  return (
+    <li data-my-story={story.id} className="flex flex-col rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      <div className="relative">
         <Link
           to="story"
           params={{ post: story.id }}
           search={{ scope: 'mine' }}
-          aria-label={translate(language, 'storiesMine.action.open')}
-          data-my-story-open-action
-          className="grid place-items-center rounded-chip focus-visible:outline-2"
-          style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+          aria-label={dateLabel}
+          data-my-story-open
+          className="block overflow-hidden rounded-t-card focus-visible:outline-2 focus-visible:-outline-offset-2"
+          style={{ aspectRatio: '9 / 16', outlineColor: 'var(--color-ios-brand)' }}
         >
-          <Glyph name="fillPlay" size={GLYPH_SIZE.lg} />
+          <ThumbnailImage thumbnail={thumbnail} />
         </Link>
+        <div data-my-story-menu className="absolute end-1 top-1" style={{ colorScheme: 'dark', color: 'var(--color-on-media)' }}>
+          <ViewerMenu
+            label={translate(language, 'feed.post.more_options')}
+            items={[
+              {
+                key: 'edit',
+                label: translate(language, 'storiesMine.action.edit'),
+                glyph: <GlyphSvg glyph={STORIES_MINE_GLYPHS.pencilSimple} size={18} />,
+                onSelect: () => navigate(href('postEdit', { post: story.id })),
+              },
+              {
+                key: 'delete',
+                label: translate(language, 'storiesMine.action.delete'),
+                glyph: <GlyphSvg glyph={STORIES_MINE_GLYPHS.trash} size={18} />,
+                onSelect: deleteDisabled ? undefined : () => onRequestDelete(story.id),
+                destructive: true,
+              },
+            ]}
+          />
+        </div>
+      </div>
 
+      <div className="flex items-center gap-1 px-1" data-my-story-actions>
         <button
           type="button"
           onClick={() => onOpenViews(story.id)}
@@ -170,29 +174,18 @@ export function MyStoryCard({
           <Glyph name="eye" size={GLYPH_SIZE.lg} />
           {viewCount > 0 ? <span className="text-check">{viewCount}</span> : null}
         </button>
-
-        <Link
-          to="postEdit"
-          params={{ post: story.id }}
-          aria-label={translate(language, 'storiesMine.action.edit')}
-          data-my-story-edit
-          className="grid place-items-center rounded-chip focus-visible:outline-2"
-          style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <GlyphSvg glyph={STORIES_MINE_GLYPHS.pencilSimple} size={GLYPH_SIZE.lg} />
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => onRequestDelete(story.id)}
-          disabled={deleteDisabled}
-          aria-label={translate(language, 'storiesMine.action.delete')}
-          data-my-story-delete
-          className="grid place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-40"
-          style={{ minWidth: 44, minHeight: 44, color: 'var(--color-error)', outlineColor: 'var(--color-error)' }}
-        >
-          <GlyphSvg glyph={STORIES_MINE_GLYPHS.trash} size={GLYPH_SIZE.lg} />
-        </button>
+        {reactionCount > 0 ? (
+          <span data-my-story-reactions className="flex items-center gap-1 px-1 text-check" style={{ color: 'var(--color-ios-ink-2)' }}>
+            <GlyphSvg glyph={STORIES_MINE_GLYPHS.heart} size={GLYPH_SIZE.md} />
+            <span>{reactionCount}</span>
+          </span>
+        ) : null}
+        {commentCount > 0 ? (
+          <span data-my-story-comments className="flex items-center gap-1 px-1 text-check" style={{ color: 'var(--color-ios-ink-2)' }}>
+            <GlyphSvg glyph={STORIES_MINE_GLYPHS.chatCircle} size={GLYPH_SIZE.md} />
+            <span>{commentCount}</span>
+          </span>
+        ) : null}
       </div>
 
       <span data-my-story-date className="truncate px-2 pb-2 text-check" style={{ color: 'var(--color-ios-ink-2)' }}>

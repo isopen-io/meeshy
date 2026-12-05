@@ -35,20 +35,42 @@ describe('MyStoryCard — la carte rend ce qu’iOS rend', () => {
     expect(html).toContain('aria-label="il y a 2 jours"');
   });
 
-  /**
-   * **`?scope=mine` (revue de #6149, défaut majeur 3)** — sans lui, le
-   * lecteur ouvert depuis « Mes stories » continuait sur les stories D'AUTRES
-   * auteurs une fois mon groupe épuisé (mesuré au navigateur,
-   * `18-after-playback.png`). Les DEUX portes (vignette et bouton « Ouvrir »)
-   * le portent : ce sont les deux liens de `MyStoryCard.swift:666-676`.
-   */
-  test('les DEUX portes vers la story portent `?scope=mine` — jamais la navigation inter-auteurs', () => {
+  test('la vignette est la SEULE porte vers la story, et elle porte `?scope=mine` — jamais un bouton « Ouvrir » qui la répète', () => {
     const html = renderToStaticMarkup(
       <ul>
         <MyStoryCard story={story({ id: 's1' })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
       </ul>,
     );
-    expect(html.match(/href="\/story\/s1\?scope=mine"/g)).toHaveLength(2);
+    expect(html.match(/href="\/story\/s1\?scope=mine"/g)).toHaveLength(1);
+    expect(html).not.toContain('aria-label="Ouvrir"');
+  });
+
+  test('au repos, la carte ne montre ni « Modifier » ni la poubelle : ils vivent derrière le « … » posé sur la vignette', () => {
+    const html = renderToStaticMarkup(
+      <ul>
+        <MyStoryCard story={story({ id: 's1' })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
+      </ul>,
+    );
+    expect(html).not.toContain('aria-label="Modifier"');
+    expect(html).not.toContain('aria-label="Supprimer"');
+    expect(html).toMatch(/data-my-story-menu[\s\S]*?aria-haspopup="menu"/);
+  });
+
+  test('la bande porte les compteurs servis — réactions et commentaires — et ne dessine pas un compteur absent', () => {
+    const html = renderToStaticMarkup(
+      <ul>
+        <MyStoryCard story={story({ id: 's1', reactionCount: 5, commentCount: 2 })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
+      </ul>,
+    );
+    expect(html).toMatch(/data-my-story-reactions[^>]*>[\s\S]*?>5</);
+    expect(html).toMatch(/data-my-story-comments[^>]*>[\s\S]*?>2</);
+    const bare = renderToStaticMarkup(
+      <ul>
+        <MyStoryCard story={story({ id: 's1' })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
+      </ul>,
+    );
+    expect(bare).not.toContain('data-my-story-reactions');
+    expect(bare).not.toContain('data-my-story-comments');
   });
 
   test('« Vues » porte le compte quand il est positif', () => {
@@ -71,33 +93,6 @@ describe('MyStoryCard — la carte rend ce qu’iOS rend', () => {
     expect(html).not.toContain('>0<');
   });
 
-  test('« Supprimer » est un BOUTON, pas un geste caché, avec une cible de 44 px', () => {
-    const html = renderToStaticMarkup(
-      <ul>
-        <MyStoryCard story={story({ id: 's1' })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
-      </ul>,
-    );
-    expect(html).toMatch(/<button[^>]*data-my-story-delete[^>]*min-height:\s*44px/);
-  });
-
-  test('« Modifier » rouvre la story dans le STUDIO (#9317) — un lien vers `/posts/:id/edit`, cible de 44 px', () => {
-    const html = renderToStaticMarkup(
-      <ul>
-        <MyStoryCard story={story({ id: 's1' })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled={false} />
-      </ul>,
-    );
-    expect(html).toMatch(/<a aria-label="Modifier"[^>]*data-my-story-edit[^>]*min-height:\s*44px[^>]*href="\/posts\/s1\/edit"/);
-  });
-
-  test('un bouton Supprimer désactivé le porte réellement', () => {
-    const html = renderToStaticMarkup(
-      <ul>
-        <MyStoryCard story={story({ id: 's1' })} language="fr" now={NOW} onOpenViews={noop} onRequestDelete={noop} deleteDisabled />
-      </ul>,
-    );
-    expect(html).toMatch(/<button[^>]*data-my-story-delete[^>]*disabled/);
-  });
-
   test('rendu en anglais, la vignette et les actions parlent anglais', async () => {
     await loadInterfaceCatalog('en');
     const html = renderToStaticMarkup(
@@ -106,8 +101,7 @@ describe('MyStoryCard — la carte rend ce qu’iOS rend', () => {
       </ul>,
     );
     expect(html).toContain('aria-label="2 days ago"');
-    expect(html).toContain('aria-label="Open"');
-    expect(html).toContain('aria-label="Delete"');
+    expect(html).toContain('aria-label="More options"');
     expect(html).toContain('aria-label="3 views"');
   });
 });
