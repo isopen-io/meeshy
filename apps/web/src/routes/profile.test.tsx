@@ -104,6 +104,19 @@ describe('la bannière et l’avatar', () => {
     expect(html).not.toContain('<img');
   });
 
+  test('pendant l’envoi, chaque voile tourne un anneau sous sa croix d’annulation (#21806)', () => {
+    const html = renderToStaticMarkup(
+      <ProfileHero language="fr" profile={profileOf()} editing pending={{ avatar: 'blob:a', banner: 'blob:b' }} onPick={noop} onCancelUpload={noop} />,
+    );
+    for (const [kind, diameter] of [['avatar', 40], ['banner', 44]] as const) {
+      const veil = html.slice(html.indexOf(`data-profile-upload-veil="${kind}"`));
+      const ring = veil.slice(veil.indexOf('data-kit-progress-ring'), veil.indexOf('data-profile-cancel-upload'));
+      expect(ring).toContain('aria-hidden="true"');
+      expect(ring).toContain(`width:${diameter}px`);
+      expect(veil.indexOf('data-kit-progress-ring')).toBeLessThan(veil.indexOf(`data-profile-cancel-upload="${kind}"`));
+    }
+  });
+
   test('une bannière et une photo servies se peignent', () => {
     const html = renderToStaticMarkup(
       <ProfileHero

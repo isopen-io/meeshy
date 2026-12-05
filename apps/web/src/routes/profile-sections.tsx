@@ -33,6 +33,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { NAME_MIN_LENGTH } from '@/lib/identity-bounds';
 import { draftIssues, type ProfileDraft } from '@/lib/view/profile-draft';
 import { Link } from '@/routes/route-table';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 
 /**
@@ -206,9 +207,11 @@ function UploadVeil({
 }) {
   return (
     <span
-      className={`absolute inset-0 grid place-items-center ${round ? 'rounded-chip' : ''}`}
-      style={{ backgroundColor: 'var(--color-scrim)' }}
+      data-profile-upload-veil={kind}
+      className={`absolute inset-0 grid place-items-center [&>*]:[grid-area:1/1] ${round ? 'rounded-chip' : ''}`}
+      style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}
     >
+      <MeeshyProgressRing progress={null} label={null} diameter={round ? 40 : 44} tint={{ solid: 'currentColor' }} />
       <button
         type="button"
         data-profile-cancel-upload={kind}
