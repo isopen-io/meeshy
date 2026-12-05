@@ -11,7 +11,10 @@ export function FeedCommentsPreview({ model, onComment }: { readonly model: Feed
   const count = Math.max(model.stats.commentCount, preview.length);
   return (
     <div data-feed-comments-preview="" className="flex flex-col gap-1.5 px-3 pb-2">
-      <ul className="flex flex-col gap-1.5">
+      <ul
+        className={`flex flex-col gap-1.5 ${onComment === undefined ? '' : `${PRESS_FEEDBACK} cursor-pointer`}`}
+        {...(onComment === undefined ? {} : { onClick: () => onComment(model.id) })}
+      >
         {preview.map((line) => (
           <li key={line.id} data-feed-comment-preview-line="" className="flex min-w-0 items-start gap-2">
             <PeerAvatar

@@ -83,6 +83,18 @@ describe('sous la rangée d’actions, les premiers commentaires, comme iOS', ()
     expect(opened).toEqual(['p1']);
   });
 
+  test('toucher une ligne visible ouvre les commentaires, une fois, sans ajouter de cible clavier', () => {
+    const opened: string[] = [];
+    const host = mount(post({ comments: [comment('c1', 'Hi'), comment('c2', 'Yo')] } as Partial<FeedPost>), ['fr'], (id) => opened.push(id));
+    const line = host.querySelector<HTMLElement>('[data-feed-comment-preview-line] p');
+    act(() => line?.click());
+    expect(opened).toEqual(['p1']);
+    const list = host.querySelector('[data-feed-comments-preview] ul');
+    expect(list?.getAttribute('role')).toBeNull();
+    expect(list?.hasAttribute('tabindex')).toBe(false);
+    expect(host.querySelectorAll('[data-feed-comments-preview] button').length).toBe(1);
+  });
+
   test('rien quand la liste est vide ou les commentaires fermés', () => {
     expect(mount(post({ comments: [] } as Partial<FeedPost>), ['fr'], () => undefined).querySelector('[data-feed-comments-preview]')).toBeNull();
     act(() => root?.unmount());
