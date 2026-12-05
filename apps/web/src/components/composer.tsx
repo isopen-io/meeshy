@@ -896,6 +896,8 @@ export const Composer = memo(function Composer({
               la garde qu'il faut rendre. */}
           <MeeshyGlassButton
             size={44}
+            tone="theme"
+            tint="card"
             glyphTint="var(--composer-icon)"
             haptic="light"
             activation={{ expanded: panelOpen }}

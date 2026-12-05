@@ -77,6 +77,11 @@ describe('le « + » du composeur est un disque de verre du kit qui pivote', () 
     expect(attachButton(el)?.getAttribute('aria-label')).toBe('Fermer le menu des pièces jointes');
     expect(el.querySelector('[data-composer-attach-glyph]')?.hasAttribute('data-open')).toBe(true);
   });
+
+  test('le disque suit le schéma clair ou sombre, comme le champ et la barre d’emojis voisins', async () => {
+    const { el } = await composer();
+    expect(attachButton(el)?.getAttribute('data-glass-tone')).toBe('theme');
+  });
 });
 
 describe('le champ du composeur lit l’accent et ne relayoute pas au focus', () => {
