@@ -98,6 +98,7 @@ export function FeedPostMenu({
   menu,
   onShare,
   onGesture,
+  bookmarkInRail = false,
 }: {
   readonly postId: string;
   readonly authorId: string | undefined;
@@ -127,6 +128,7 @@ export function FeedPostMenu({
   readonly menu: PostMenuHost;
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
+  readonly bookmarkInRail?: boolean;
 }) {
   const [reporting, setReporting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -150,6 +152,7 @@ export function FeedPostMenu({
     canSaveScene: sceneExport?.scene !== undefined && labelsLoaded,
     canImage: imageRequest !== null && labelsLoaded,
     canToggleComments: menu.onToggleComments !== undefined,
+    bookmarkInRail,
   });
 
   const [box, setBox] = useState<{ top: number; right: number; width: number }>({ top: 0, right: 0, width: MENU_WIDTH });
@@ -277,6 +280,7 @@ export function ModelPostMenu({
   menu,
   onShare,
   onGesture,
+  bookmarkInRail = false,
 }: {
   readonly model: FeedCardModel;
   readonly isDetail: boolean;
@@ -284,6 +288,7 @@ export function ModelPostMenu({
   readonly menu: PostMenuHost;
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
+  readonly bookmarkInRail?: boolean;
 }) {
   return (
     <FeedPostMenu
@@ -303,6 +308,7 @@ export function ModelPostMenu({
       menu={menu}
       onShare={onShare}
       onGesture={onGesture}
+      bookmarkInRail={bookmarkInRail}
     />
   );
 }

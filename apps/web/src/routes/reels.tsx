@@ -163,7 +163,7 @@ export function ReelsMoreMenu({
   readonly onShare: (postId: string) => void;
   readonly onGesture: (postId: string, kind: PostToggleKind) => void;
 }) {
-  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} />;
+  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} bookmarkInRail />;
 }
 
 /** Le démarrage à froid SEUL — jamais sur un rafraîchissement de fond. */
