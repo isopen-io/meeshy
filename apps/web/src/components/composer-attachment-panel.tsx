@@ -6,6 +6,7 @@ import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 import { Glyph, GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { developShots } from '@/lib/media/develop-shots';
+import { impact } from '@/lib/view/haptics';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { mayAttach } from '@/lib/send/attachments';
@@ -108,7 +109,7 @@ function FileSource({
   readonly children: ReactNode;
 }) {
   return (
-    <label data-composer-source={id} className="flex flex-col items-center gap-1.5" style={{ width: TILE_SIZE + 8 }}>
+    <label data-composer-source={id} className="btn-press flex flex-col items-center gap-1.5" style={{ width: TILE_SIZE + 8 }}>
       <Tile label={label} color={color}>
         {children}
       </Tile>
@@ -119,6 +120,7 @@ function FileSource({
         {...(multiple === true ? { multiple: true } : {})}
         className="sr-only"
         aria-label={action}
+        onClick={() => impact('light')}
         onChange={(e) => {
           onPick(e.currentTarget.files);
           e.currentTarget.value = '';
@@ -149,8 +151,11 @@ function GestureSource({
     <button
       data-composer-source={id}
       type="button"
-      onClick={onTrigger}
-      className="flex flex-col items-center gap-1.5"
+      onClick={() => {
+        impact('light');
+        onTrigger();
+      }}
+      className="btn-press flex flex-col items-center gap-1.5"
       style={{ width: TILE_SIZE + 8 }}
       aria-label={action}
     >

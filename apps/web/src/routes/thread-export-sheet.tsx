@@ -23,7 +23,9 @@ import { messageCardFileName, type CardMediaAuthor, type MessageCardSubject, typ
 import { CARD_LINKS, randomTemplateId, templateIdOf, templateOf, type CardLinkId, type CardPaletteId, type CardTypefaceId, type MessageCardTemplateId } from '@/lib/export/message-card-templates';
 import { createThumbnailCache } from '@/lib/export/message-card-thumbnails';
 import { readTemplateUsage, recordTemplateUse } from '@/lib/export/message-card-usage';
+import { translate } from '@/lib/i18n-catalog';
 import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
@@ -692,28 +694,28 @@ export function MessageExportSheet({
         {output === 'video' && plan !== null ? <ScrollRow language={language} speed={speed} durationS={plan.duration} onSpeed={setSpeed} /> : null}
 
         <div className="relative grid shrink-0 grid-cols-2 gap-2 px-3 pb-3 pt-2">
-          <button
-            type="button"
-            data-export-save=""
+          <MeeshyButton
+            kind="accent"
+            shape="capsule"
+            width="fill"
+            title={translateExportCard(language, 'export.card.save')}
+            glyph={<Glyph name="downloadSimple" size={18} />}
+            isPending={saving}
+            pendingLabel={translate(language, 'media_hub.loading')}
+            disabled={!ready}
+            onPress={() => void send('save')}
+            data={{ 'data-export-save': '' }}
+          />
+          <MeeshyButton
+            kind="glass"
+            shape="capsule"
+            width="fill"
+            title={translateExportCard(language, 'export.card.share')}
+            glyph={<GlyphSvg glyph={EXPORT_CARD_GLYPHS.export} size={18} />}
             disabled={!ready || saving}
-            onClick={() => void send('save')}
-            className="glass-prominent glass-accent inline-flex items-center justify-center gap-2 rounded-full text-body font-bold transition-transform active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
-            style={{ minHeight: 50, color: 'var(--color-ios-on-brand)' }}
-          >
-            <Glyph name="downloadSimple" size={18} />
-            {translateExportCard(language, 'export.card.save')}
-          </button>
-          <button
-            type="button"
-            data-export-share=""
-            disabled={!ready || saving}
-            onClick={() => void send('share')}
-            className="glass-prominent inline-flex items-center justify-center gap-2 rounded-full text-body font-bold transition-transform active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
-            style={{ minHeight: 50, color: 'var(--color-ios-ink)' }}
-          >
-            <GlyphSvg glyph={EXPORT_CARD_GLYPHS.export} size={18} />
-            {translateExportCard(language, 'export.card.share')}
-          </button>
+            onPress={() => void send('share')}
+            data={{ 'data-export-share': '' }}
+          />
         </div>
 
         {galleryOpen ? (

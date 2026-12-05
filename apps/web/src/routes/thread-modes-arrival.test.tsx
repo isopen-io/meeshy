@@ -269,9 +269,12 @@ describe('la feuille qui joue l’arrivée', () => {
     expect(points).toEqual([0.22, 1, 0.36, 1]);
   });
 
-  test('« Réduire les animations » coupe l’animation dans la feuille aussi', () => {
+  test('« Réduire les animations » garde un fondu seul, dont la fin arrive toujours', () => {
     const reduced = sheet.slice(sheet.indexOf('@media (prefers-reduced-motion: reduce)', sheet.indexOf('@keyframes thread-row-arrive')));
-    expect(ruleOf('.thread-row-arrival', reduced)).toContain('animation: none');
+    expect(ruleOf('.thread-row-arrival', reduced)).toContain('animation-name: thread-row-fade');
+    const start = sheet.indexOf('@keyframes thread-row-fade');
+    const keyframes = sheet.slice(start, sheet.indexOf('\n}\n', start));
+    expect(new Set([...keyframes.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]))).toEqual(new Set(['opacity']));
   });
 
   test('n’anime que opacity et transform — jamais la géométrie que le virtualiseur mesure', () => {

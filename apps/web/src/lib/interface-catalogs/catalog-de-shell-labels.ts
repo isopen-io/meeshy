@@ -101,6 +101,7 @@ const deShellLabels = {
   'settings.media_download.videos': 'Videos',
 
   'composer.reply.cancel': 'Antwort abbrechen',
+  'composer.reply.openMedia': 'Zitiertes Medium ansehen',
   'composer.attach.open': 'Anhangsmenü öffnen',
   'composer.attach.close': 'Anhangsmenü schließen',
   'composer.field.placeholder': 'Nachricht…',

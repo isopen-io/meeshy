@@ -3604,3 +3604,28 @@ socket jusqu'au client.
 1. #21714 (une docstring et un témoin), #21677, #21536, #21715, #21469, #21466, #21467, #21628.
 2. Puis #21459, #21460, #21140, et la liste du cycle 100.
 3. **À dire au porteur** : la file de travail du traducteur (garde de la route audio) est presque soldée. Le cœur de la routine, les appels traduits (sous-titres, audio traduit en direct), attend des lots plus gros. Le cycle 107 devrait en rouvrir un depuis le milestone « Appels de groupe et appels traduits ».
+
+## Cycle 107 — 2026-12-05
+
+- **Base** : `origin/dev` @ `30eb35bb3`, puis `6c315b3a1` fusionnée dans la branche avant la PR.
+- **Preuve CI de #21676** : le run 47485573686 a rendu les cinq jobs « Traducteur · » **verts et non sautés**. #21676 est prouvée.
+- **`dev`** : rouge sur « Web · gardes navigateur (Playwright) · tranche 4 » seulement (run 47484406051), étranger à la routine.
+- **Branche** : `claude/determined-volta-p33mtr`.
+- **Objectif** : **#16933**. Le débordement de la voie rapide des sous-titres d'appel se lit sur `GET /metrics` du traducteur.
+- **Relevé** : `translator_pool_rejections_total{pool}` et `translator_queue_depth{pool}` étaient déjà exportés (#3649). Le dépôt ne contient aucun collecteur Prometheus ni règle d'alerte : l'alerte est renvoyée à **#21768** (`sre-infra`).
+- **Livré** (traducteur seulement) :
+  - `translator_caption_fast_lane_overflow_total`, compteur sans étiquette, pré-créé à 0 dans le registre de `/metrics` (`utils/translator_metrics.py`, `count_caption_overflow()`).
+  - `_enqueue_live_caption` l'incrémente au même site que `stats['caption_fast_lane_overflow']`, avant d'enfiler. Aucune clé de `get_stats()` ni aucune série ne change.
+- **Tests** :
+  - Commits : rouge `f45189694` (5 échecs sur 13), vert `a999fda8e`, témoin de la QA `cdd6b73d9`.
+  - Rejoué par l'orchestrateur après fusion de `dev` : `59 passed` sur `test_translator_metrics.py`, `test_call_caption_fast_lane*.py` et `test_fast_lane_quota*.py` (venv réduit, Python 3.13, FastAPI 0.128.0).
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 8 mutations. M2 (compter après l'enfilage) survivait quand la file régulière lève : `/health` et `/metrics` divergeaient. Le témoin `cdd6b73d9` la tue.
+  - Suite élargie (64 fichiers) : la liste des rouges est identique sur la branche et sur `origin/dev`. Ce sont des rouges du venv réduit. Les deux rouges de `test_shutdown_report_bounded_after_cancel.py` sont dans cette liste, et le job « Traducteur · tests Python » de `dev` est vert.
+- **Limites** : la série n'est lue par aucun collecteur tant que #21768 n'est pas livrée.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #16933 n'est pas fusionnée, lire son run `ci.yml` en `workflow_dispatch`. Les jobs « Traducteur · » doivent être verts et non sautés. Fusionner alors la PR.
+1. Le cœur de la routine : **#16615** (voix traduite pendant l'appel). Son critère de fin est une spec validée par le porteur. Un cycle peut en livrer le brouillon : l'état actuel du pipeline sous-titres, les options TTS en flux sous licence gratuite (#9227), les mesures de latence à poser, et la découpe en issues.
+2. Ensuite #21714, #21677, #21536, #21715, #21469, #21466, #21467 et #21628, puis #16681 (mesure d'usage de l'ancien préfixe `call-`).

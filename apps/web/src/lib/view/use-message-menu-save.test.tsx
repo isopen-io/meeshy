@@ -153,7 +153,7 @@ const actionsOf = (api: () => MenuApi): readonly string[] => (api().menuData?.it
 describe('« Enregistrer » au menu d’un message (#10599)', () => {
   test('une photo seule : l’entrée est offerte, en fin du groupe principal (#11210)', () => {
     const { api } = mount(messageWith([piece('a-1')]));
-    expect(actionsOf(api).slice(0, 4)).toEqual(['reply', 'forward', 'save', 'select']);
+    expect(actionsOf(api).slice(0, 5)).toEqual(['reply', 'select', 'export', 'forward', 'save']);
   });
 
   test('le menu la dit « Enregistrer » et la remet à son hôte', () => {

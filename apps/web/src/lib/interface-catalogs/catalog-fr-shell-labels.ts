@@ -109,6 +109,7 @@ const frShellLabels = {
   'settings.media_download.videos': 'Vidéos',
 
   'composer.reply.cancel': 'Annuler la réponse',
+  'composer.reply.openMedia': 'Voir le média cité',
   'composer.attach.open': 'Ouvrir le menu des pièces jointes',
   'composer.attach.close': 'Fermer le menu des pièces jointes',
   'composer.field.placeholder': 'Message…',
