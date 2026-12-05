@@ -379,10 +379,8 @@
           "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.list.filter.offline",
           "androidName": "chat_offline",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "androidName": "chat_pinned_count",

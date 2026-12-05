@@ -35,9 +35,7 @@
     <string name="contacts_discover_sms_title">Convidar por SMS</string>
     <string name="contacts_discover_sms_unavailable">SMS indisponível</string>
     <string name="contacts_discover_view_profile">Ver o perfil</string>
-    <string name="contacts_filter_all">Todos</string>
-    <string name="contacts_filter_offline">Offline</string>
-    <string name="contacts_filter_online">Online</string>
+    <string name="contacts_invite_sms_message">Junte-se a mim no Meeshy: %1$s</string>
     <string name="contacts_list_empty">Nenhum contato</string>
     <string name="contacts_list_filtered_empty">Nenhum resultado</string>
     <string name="contacts_list_retry">Tentar novamente</string>
@@ -52,7 +50,6 @@
     <string name="contacts_search_hint">Buscar um contato</string>
     <string name="contacts_tab_blocked">Bloqueados</string>
     <string name="contacts_tab_calls">Chamadas</string>
-    <string name="contacts_tab_contacts">Contatos</string>
     <string name="contacts_tab_discover">Descobrir</string>
     <string name="contacts_tab_keypad">Teclado</string>
     <string name="contacts_tab_requests">Pedidos</string>
