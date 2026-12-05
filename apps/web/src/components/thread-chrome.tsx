@@ -7,6 +7,7 @@ import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { TypingDots } from './typing-dots';
+import { attachmentSrc } from '@/lib/api/media-url';
 import type { TypingEntry } from '@/lib/api/typing-store';
 import { initialsOf } from '@/lib/view/conversation';
 import { interfaceTypingFormatter, typingAnnouncement } from '@/lib/view/typing-roster';
@@ -175,7 +176,7 @@ function UnreadAttachmentColumn({ piece }: { readonly piece: UnreadAttachmentPre
   if (piece.thumbnailUrl !== null) {
     return (
       <img
-        src={piece.thumbnailUrl}
+        src={attachmentSrc(piece.thumbnailUrl)}
         alt=""
         loading="lazy"
         decoding="async"

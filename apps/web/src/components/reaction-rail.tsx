@@ -34,16 +34,22 @@ const reducedMotion = (): boolean =>
   typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const confirmPick = (tile: HTMLElement, done: () => void): void => {
+  if (tile.dataset.picking !== undefined) return;
   impact('light');
   if (reducedMotion() || typeof tile.animate !== 'function') {
     done();
     return;
   }
+  tile.dataset.picking = '';
+  const settle = (): void => {
+    delete tile.dataset.picking;
+    done();
+  };
   const bounce = tile.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], {
     duration: MEESHY_MOTION_REBOUND.durationMs,
     easing: 'ease-out',
   });
-  bounce.finished.then(done, done);
+  bounce.finished.then(settle, settle);
 };
 
 const PLUS_GLYPH = {

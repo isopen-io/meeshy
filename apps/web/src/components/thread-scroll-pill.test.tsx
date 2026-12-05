@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { attachmentSrc } from '@/lib/api/media-url';
 import type { TypingEntry } from '@/lib/api/typing-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { UnreadAttachmentPreview } from '@/lib/view/unread-below';
@@ -36,6 +37,13 @@ describe('la pastille de retour en bas compose comme iOS', () => {
     expect(button.querySelector('img')?.getAttribute('src')).toBe('https://cdn.meeshy.me/thumb.jpg');
     expect(button.textContent).toContain('Photo');
     expect(button.querySelector('[data-scroll-caret]')).not.toBeNull();
+  });
+
+  test('la miniature passe par la résolution unique des médias, jamais l’URL brute du message', () => {
+    const relative = '/api/v1/attachments/file/2026/12/photo.jpg';
+    const button = pill({ unreadCount: 1, attachment: { kind: 'image', thumbnailUrl: relative } });
+    expect(button.querySelector('img')?.getAttribute('src')).toBe(attachmentSrc(relative));
+    expect(attachmentSrc(relative)).not.toBe(relative);
   });
 
   test('un vocal montre l’anneau de lecture du kit, en décor, sans miniature ni second bouton', () => {

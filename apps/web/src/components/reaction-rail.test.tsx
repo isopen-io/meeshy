@@ -49,4 +49,16 @@ describe('le rail de réactions confirme le geste', () => {
     });
     expect(picked).toEqual(['🔥']);
   });
+
+  test('deux touchers pendant le rebond ne rendent la réaction qu’une fois', async () => {
+    const picked: string[] = [];
+    const host = await rail((emoji) => picked.push(emoji));
+    const tile = host.querySelector<HTMLButtonElement>('[aria-label="🔥"]');
+    tile?.click();
+    tile?.click();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    expect(picked).toEqual(['🔥']);
+  });
 });
