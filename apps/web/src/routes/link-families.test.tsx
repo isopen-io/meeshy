@@ -11,7 +11,7 @@ import { compile, match } from '@/lib/router';
 import { AffiliateTokenRow, ReferralList } from './affiliate-links';
 import { CommunityLinkOpenRow, JoinLinkActiveRow, communityInfoRows, communityLinkActions } from './community-link';
 import { CommunityLinkRow } from './community-links';
-import { BreakdownCard, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
+import { BreakdownCard, DetailActions, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
 import { RecentClicks, utmRows } from './my-tracking-link';
 import { TrackingLinkRow } from './my-tracking-links';
 import { ROUTES } from './route-table';
@@ -195,6 +195,14 @@ describe('les liens communauté', () => {
     const actions = communityLinkActions('fr', { copied: false, onCopy: noop, onCode: noop, onShare: noop });
     expect(actions.map((action) => action.name)).toEqual(['copy', 'qr', 'share']);
     expect(actions.map((action) => action.label)).toEqual(['Copier', 'QR', 'Partager']);
+  });
+
+  test('la barre de la fiche est la grille d’actions du kit : chaque action répond au toucher et garde son nom', () => {
+    const html = renderToStaticMarkup(<DetailActions actions={communityLinkActions('fr', { copied: false, onCopy: noop, onCode: noop, onShare: noop })} />);
+    expect(html).toContain('data-kit-action-grid');
+    expect(html.match(/data-kit-action-hit/gu)?.length).toBe(3);
+    for (const name of ['copy', 'qr', 'share']) expect(html).toContain(`data-detail-action="${name}"`);
+    expect(html).toContain('Copier');
   });
 
   test('la communauté s’ouvre par sa ligne : rôle du lecteur · membres ›', () => {

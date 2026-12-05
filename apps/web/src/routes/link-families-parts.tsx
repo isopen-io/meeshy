@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
+import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { PRESS_FEEDBACK, PRESS_FEEDBACK_WITHIN } from '@/lib/view/press-feedback';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SECTION_TITLE_CLASS, SHARE_TINT, SKELETON_TINT, STRETCHED, tinted } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
 
@@ -125,7 +127,7 @@ export function LinkFamilyCard({
 }) {
   const spec = LINK_FAMILIES[family];
   return (
-    <div data-links-family={family} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: 80 }}>
+    <div data-links-family={family} className={`${PRESS_FEEDBACK_WITHIN} relative flex items-center gap-1 rounded-card ps-3.5 pe-1`} style={{ ...CARD_STYLE, minHeight: 80 }}>
       <Link
         to={spec.open}
         data-links-family-open
@@ -157,7 +159,7 @@ export function LinkFamilyCard({
           to={spec.create.to}
           aria-label={spec.create.label(language)}
           data-links-family-create
-          className={`${CHROME_ACTION_HIT_CLASS} z-[1] focus-visible:outline-2`}
+          className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} z-[1] focus-visible:outline-2`}
           style={{ color: spec.tint, outlineColor: BRAND }}
         >
           <LinksGlyph name="plusCircle" size={26} />
@@ -287,15 +289,19 @@ export function FamilyRow({
     </>
   );
   return (
-    <li data-family-row={rowId} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
+    <li data-family-row={rowId} className={`${PRESS_FEEDBACK_WITHIN} relative flex items-center gap-1 rounded-card ps-3.5 pe-1`} style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
       {target === null ? (
         <div role="group" aria-label={label} className="flex min-w-0 flex-1 items-center gap-3 py-3">
           {body}
         </div>
-      ) : (
-        <RowLink target={target} label={label}>
+      ) : target.to === 'myTrackingLink' ? (
+        <Link to="myTrackingLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
           {body}
-        </RowLink>
+        </Link>
+      ) : (
+        <Link to="communityLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
+          {body}
+        </Link>
       )}
       {actions}
       {target === null ? null : (
@@ -308,18 +314,6 @@ export function FamilyRow({
 }
 
 const ROW_LINK_CLASS = `flex min-w-0 flex-1 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 ${STRETCHED}`;
-
-function RowLink({ target, label, children }: { readonly target: RowTarget; readonly label: string; readonly children: ReactNode }) {
-  return target.to === 'myTrackingLink' ? (
-    <Link to="myTrackingLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
-      {children}
-    </Link>
-  ) : (
-    <Link to="communityLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
-      {children}
-    </Link>
-  );
-}
 
 /** Un geste de ligne : 44 px, nommé, au-dessus du lien étiré. */
 export function RowAction({
@@ -341,7 +335,7 @@ export function RowAction({
       data-row-action={name}
       aria-label={label}
       onClick={onClick}
-      className={`${CHROME_ACTION_HIT_CLASS} z-[1] focus-visible:outline-2`}
+      className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} z-[1] focus-visible:outline-2`}
       style={{ color: tint, outlineColor: BRAND }}
     >
       {children}
@@ -409,7 +403,7 @@ export function RowMore({ label, items }: { readonly label: string; readonly ite
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((current) => !current)}
-        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2`}
+        className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2`}
         style={{ color: INK_2, outlineColor: BRAND }}
       >
         <Glyph name="dotsThreeVertical" size={18} />
@@ -425,7 +419,7 @@ export function RowMore({ label, items }: { readonly label: string; readonly ite
                 setOpen(false);
                 item.onSelect();
               }}
-              className="flex items-center gap-3 px-3.5 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`${PRESS_FEEDBACK} flex items-center gap-3 px-3.5 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2`}
               style={{ minHeight: 44, color: item.tint, outlineColor: BRAND }}
             >
               <span aria-hidden="true">{item.glyph}</span>
@@ -483,7 +477,7 @@ export function FamilyEmpty({
         <Link
           to={cta.to}
           data-family-empty-create
-          className="flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={`${PRESS_FEEDBACK} flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
         >
           <LinksGlyph name="plusCircle" size={18} />
@@ -562,28 +556,23 @@ export type DetailAction = {
   readonly disabled?: boolean;
 };
 
-/** Miroir des `actionsBar` : des tuiles égales, chacune nommée par son mot. */
+/** Miroir des `actionsBar` : `MeeshyActionGrid` + `MeeshyLabeledAction` du kit, l'action nommée par son mot et répondant au toucher. */
 export function DetailActions({ actions }: { readonly actions: readonly DetailAction[] }) {
   return (
-    <div data-detail-actions className={`grid gap-2.5 ${actions.length >= 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
-      {actions.map((action) => (
-        <button
-          key={action.name}
-          type="button"
-          data-detail-action={action.name}
-          onClick={action.onClick}
-          disabled={action.disabled === true}
-          className="grid min-w-0 justify-items-center gap-1.5 rounded-card px-1 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-          style={{ ...CARD_STYLE, minHeight: 72, outlineColor: BRAND }}
-        >
-          <span aria-hidden="true" style={{ color: action.tint }}>
-            {action.glyph}
-          </span>
-          <span className="max-w-full truncate text-chip font-semibold" style={{ color: INK }}>
-            {action.label}
-          </span>
-        </button>
-      ))}
+    <div data-detail-actions>
+      <MeeshyActionGrid columns={actions.length >= 4 ? 4 : 3}>
+        {actions.map((action) => (
+          <DetailLabeledAction key={action.name} action={action} />
+        ))}
+      </MeeshyActionGrid>
+    </div>
+  );
+}
+
+function DetailLabeledAction({ action, size }: { readonly action: DetailAction; readonly size?: Parameters<typeof MeeshyLabeledAction>[0]['size'] }) {
+  return (
+    <div data-detail-action={action.name} className="contents">
+      <MeeshyLabeledAction title={action.label} glyph={action.glyph} tint={action.tint} onPress={action.onClick} disabled={action.disabled === true} size={size} />
     </div>
   );
 }
@@ -719,7 +708,7 @@ export function FamilyRefused({
       </p>
       <Link
         to={back.to}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         {back.label}
