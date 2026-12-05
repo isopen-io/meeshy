@@ -111,7 +111,7 @@ export function ProfilePostsPanel({
     <div data-profile-posts ref={postsRef} className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ProfileStatsBand language={language} stats={stats} filter={filter} onFilter={onFilter} />
       {posts.isError ? (
-        <ProfilePostsError language={language} onRetry={() => void posts.refetch()} />
+        <ProfilePostsError language={language} retrying={posts.isFetching} onRetry={() => void posts.refetch()} />
       ) : posts.isPending ? (
         <span
           aria-busy="true"

@@ -1,3 +1,4 @@
+import '@/styles/profile-faces.css';
 import { useId } from 'react';
 
 import type { RelationLevel } from '@meeshy/shared/types/relation';
@@ -82,7 +83,9 @@ export function VitrineCapabilities({
           </Heading>
           <div className="grid gap-2">
             {locked.map((row) => (
-              <LockedRow key={row.key} language={language} row={row} />
+              <div key={row.key} data-vitrine-locked-row={row.key}>
+                <LockedRow language={language} row={row} />
+              </div>
             ))}
           </div>
         </section>
