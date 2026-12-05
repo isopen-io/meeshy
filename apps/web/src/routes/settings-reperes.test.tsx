@@ -231,6 +231,13 @@ describe('apparence : les langues de traduction disent le Prisme', () => {
     const host = await mount(<AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />);
     expect(atRest(host.querySelector('[data-settings-content-languages]'))).toContain('Tout le contenu se lit dans votre langue, traduit automatiquement.');
   });
+
+  test('la rangée vise la section des langues du profil, pas le haut du profil', async () => {
+    const host = await mount(<AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />);
+    const href = host.querySelector('[data-settings-content-languages]')?.getAttribute('href') ?? '';
+    expect(new URL(href, 'http://localhost').pathname).toBe('/me');
+    expect(new URL(href, 'http://localhost').searchParams.get('section')).toBe('langues');
+  });
 });
 
 describe('notifications et données', () => {

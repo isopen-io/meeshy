@@ -13,6 +13,8 @@ export const PRIVACY_PANEL = 'confidentialite';
 export const E2EE_DEVICES_PANEL = 'appareils-chiffres';
 export const VOICE_PANEL = 'voix';
 export const MEDIA_PANEL = 'medias';
+/** La section des langues du profil, que « Langues de traduction » vise (`/me?section=langues`). */
+export const PROFILE_LANGUAGES_SECTION = 'langues';
 export const PACKS_SEGMENT_PARAM = 'type';
 export const PACKS_SHOP_SEGMENT = 'boutique';
 

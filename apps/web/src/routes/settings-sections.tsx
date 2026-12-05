@@ -18,6 +18,9 @@ import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-b
 import { appInstitutionalHref } from '@/lib/institutional-href';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
+import { PROFILE_LANGUAGES_SECTION } from '@/lib/settings/panels';
+import { SECTION_FOCUS_PARAM } from '@/lib/view/use-setting-focus';
+import { PROFILE_TAB_PARAM } from '@/lib/profile/tabs';
 import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
 import { isVoiceRightsCatalogLoaded, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { initialsOf } from '@/lib/view/conversation';
@@ -376,7 +379,7 @@ export function AppearanceSection({
           ))}
         </select>
       </div>
-      <Link to="profile" data-settings-content-languages {...ROW_LINK}>
+      <Link to="profile" search={{ [PROFILE_TAB_PARAM]: 'details', [SECTION_FOCUS_PARAM]: PROFILE_LANGUAGES_SECTION }} data-settings-content-languages {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-400)">
           <Glyph name="translate" size={15} />
         </RowIcon>
