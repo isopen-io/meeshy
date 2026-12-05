@@ -6,6 +6,7 @@ import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { BackGlyph, GLYPH_SIZE, SCREEN_HEADER_HEIGHT } from '@/components/ui-chrome';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -41,6 +42,8 @@ export function StoriesHeader({
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: SCREEN_HEADER_HEIGHT }}>
       <Link
         to="list"
+        replace
+        onClick={returnToOrigin}
         aria-label={translate(language, 'pending.back')}
         className={CHROME_ACTION_HIT_CLASS}
         style={{ color: 'var(--color-ios-brand)' }}
