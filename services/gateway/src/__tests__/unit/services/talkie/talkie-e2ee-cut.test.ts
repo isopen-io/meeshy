@@ -27,6 +27,7 @@ function memoryCache() {
     store,
     get: async (key: string) => store.get(key) ?? null,
     set: async (key: string, value: string) => { store.set(key, value); return true; },
+    setStrict: async (key: string, value: string) => { store.set(key, value); },
     isAvailable: () => true,
   };
 }
@@ -96,9 +97,9 @@ describe('#14490 — le passage en E2EE d’un tête-à-tête coupe sa voix en c
       ...t.cutDeps,
       cache: {
         get: t.cache.get,
-        set: async (key: string, value: string) => {
+        setStrict: async (key: string, value: string) => {
           if (key.endsWith(`${ALICE}:${BOB}`)) throw new Error('redis down');
-          return t.cache.set(key, value);
+          return t.cache.setStrict(key, value);
         },
       },
     };
