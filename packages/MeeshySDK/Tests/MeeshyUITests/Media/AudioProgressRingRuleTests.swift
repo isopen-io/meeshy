@@ -158,11 +158,30 @@ final class AudioProgressRingRuleTests: XCTestCase {
         }
     }
 
-    func test_percentAnchor_sitsAtNoonOnTheDiscEdge_outsideItsFrame() {
-        let recipe = AudioProgressRingRecipe.resolve(discDiameter: 36)
-        let anchor = recipe.percentAnchor
-        XCTAssertEqual(anchor.x, 0, accuracy: 0.0001)
-        XCTAssertEqual(anchor.y, -18, accuracy: 0.0001)
+    func test_percentTop_sitsUnderTheRing_neverInsideItsCircle() {
+        for disc in [18.0, 20, 26, 36, 40, 44, 60] {
+            let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
+            XCTAssertEqual(recipe.percentTop, disc / 2 + recipe.overhang + AudioProgressRingRecipe.percentGap,
+                           accuracy: 0.0001, "disque de \(disc)")
+            XCTAssertGreaterThan(recipe.percentTop - Double(AudioOutlineRule.width), recipe.ringDiameter / 2,
+                                 "disque de \(disc) : le contour du pourcentage reste hors du cercle de l'anneau")
+        }
+        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 36).percentTop, 24, accuracy: 0.0001)
+        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 40).percentTop, 26, accuracy: 0.0001)
+    }
+
+    func test_percentTouchTopInset_reachesTheDiscFrame_neverEntersIt() {
+        for disc in [18.0, 20, 26, 36, 40, 44, 60] {
+            let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
+            XCTAssertGreaterThan(recipe.percentTouchTopInset, 0, "disque de \(disc)")
+            XCTAssertEqual(recipe.percentTop - recipe.percentTouchTopInset, disc / 2, accuracy: 0.0001,
+                           "disque de \(disc) : la cible monte jusqu'au cadre du bouton, sans y entrer")
+        }
+    }
+
+    func test_percentFont_isTheSmallestOfTheDesignSystem() {
+        XCTAssertEqual(AudioProgressRingRecipe.percentFontSize, MeeshyFont.microSize)
+        XCTAssertLessThan(AudioProgressRingRecipe.percentFontSize, MeeshyFont.captionSize)
     }
 
     // MARK: - L'anneau inscrit
@@ -206,10 +225,11 @@ final class AudioProgressRingRuleTests: XCTestCase {
 
     func test_percentTouchTarget_isAsWideAsATapTarget_andReachesUpwardOnly() {
         XCTAssertEqual(AudioProgressRingRecipe.percentTouchMinWidth, MeeshyControlSize.tapTarget)
-        XCTAssertGreaterThan(AudioProgressRingRecipe.percentTouchTopInset, 0)
-        XCTAssertLessThanOrEqual(AudioProgressRingRecipe.percentTouchTopInset, AudioWaveformStripLayout.flatRowPadding,
-                                 "la cible monte dans la marge de la rangée, pas chez le voisin du dessus")
         for disc in [36.0, 40] {
+            let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
+            XCTAssertGreaterThan(recipe.percentTouchTopInset, 0)
+            XCTAssertLessThanOrEqual(recipe.percentTouchTopInset, Double(AudioWaveformStripLayout.flatRowPadding),
+                                     "la cible monte dans le débord de l'anneau, sous le bouton, jamais dans le bouton")
             let beyondDisc = (Double(AudioProgressRingRecipe.percentTouchMinWidth) - disc) / 2
             XCTAssertLessThan(beyondDisc, 8, "la cible ne rejoint pas la nappe de frottement, à 8 pt du disque au plus près")
         }

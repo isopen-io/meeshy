@@ -62,6 +62,16 @@ struct AudioTranscriptionCTASourceGuardTests {
         #expect(!source.contains("\"arrow.clockwise\""))
     }
 
+    @Test("aucun trait entre l'onde et la transcription, ni sous Transcrire, ni pendant l'attente (#21749)")
+    func test_noDividerBetweenWaveformAndTranscription() throws {
+        #expect(!(try transcriptionSource()).contains("slotDivider"))
+        let player = try String(contentsOf: Self.packageRoot
+            .appendingPathComponent("Sources/MeeshyUI/Media/AudioPlayerView.swift"), encoding: .utf8)
+        let drawn = player.components(separatedBy: "\n")
+            .filter { $0.trimmingCharacters(in: .whitespaces) == "slotDivider" }
+        #expect(drawn.count == 2, "seuls la réponse citée et le pied gardent leur trait")
+    }
+
     @Test("le bouton de transcription est aligné à droite et lit la loi du libellé")
     func test_trailingAlignedAndLabelLaw() throws {
         let source = try transcriptionSource()

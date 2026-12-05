@@ -957,6 +957,8 @@ export type {
   FallSnapshot,
   FallState,
 } from './fall-detection.js';
+export { SOS_ACK_KINDS, SOS_ALERT_PUSH_TYPE, SOS_CONFIG, SOS_ENDED_PUSH_TYPE, SOS_ENDED_REASONS, SOS_VIAS } from './sos.js';
+export type * from './sos.js';
 export * from './phone-reachability-constants.js';
 export type {
   PhoneReachabilityAnnouncement,

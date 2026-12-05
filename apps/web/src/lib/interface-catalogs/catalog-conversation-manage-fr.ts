@@ -80,6 +80,8 @@ const fr = {
   'conversationManage.obsolete.requestSender': 'Seul le destinataire de la demande peut supprimer cette conversation.',
   'conversationManage.header.created_on': 'Créé le {date}',
   'conversationManage.header.muted': 'Notifications désactivées',
+  'conversationManage.pinned.title': 'Messages épinglés',
+  'conversationManage.pinned.see_all': 'Voir les {count} messages épinglés',
 } as const;
 
 export default fr;

@@ -76,6 +76,8 @@ const de = {
   'conversationManage.obsolete.requestSender': 'Nur die Person, die die Anfrage erhalten hat, kann diese Unterhaltung löschen.',
   'conversationManage.header.created_on': 'Erstellt am {date}',
   'conversationManage.header.muted': 'Benachrichtigungen aus',
+  'conversationManage.pinned.title': 'Angeheftete Nachrichten',
+  'conversationManage.pinned.see_all': 'Alle {count} angehefteten Nachrichten ansehen',
 } satisfies ConversationManageCatalog;
 
 export default de;

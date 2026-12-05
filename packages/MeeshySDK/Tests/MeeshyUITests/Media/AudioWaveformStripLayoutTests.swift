@@ -3,7 +3,7 @@ import Testing
 @testable import MeeshyUI
 
 /// **L'onde se lit grande, le compteur se pose en son centre** (#18526, puis
-/// #21526 : la bande de la puce a disparu, le pourcentage est à midi sur l'anneau).
+/// #21526 : la bande de la puce a disparu, le pourcentage s'écrit sous l'anneau, #21749).
 @Suite("AudioWaveformStripLayout")
 struct AudioWaveformStripLayoutTests {
 

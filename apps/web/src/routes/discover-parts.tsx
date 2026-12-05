@@ -16,12 +16,14 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
+import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { Link } from '@/routes/route-table';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 
 /**
- * **LES PIÈCES DE LA VUE AMIS** (#6363, #21317) — l'en-tête et ses deux liens,
- * les sections, l'invitation, la recherche et son geste
+ * **LES PIÈCES DE LA VUE AMIS** (#6363, #21317) — l'en-tête et son lien, les
+ * tuiles « Mon réseau » (#21589), les sections, l'invitation, la recherche et son geste
  * (`ConnectionActionView`), les lignes de demandes, de suggestions et de
  * bloqués (confirmation).
  *
@@ -85,16 +87,17 @@ export function DiscoverGlyph({ name, size }: { readonly name: DiscoverGlyphName
 }
 
 const VIEW_TITLE = { friends: 'friends.title', blocked: 'discover.tab.blocked', circles: 'discover.tab.circles' } as const;
-const OTHER_LISTS = ['circles', 'blocked'] as const;
+const OTHER_LISTS = ['blocked'] as const;
 
 /**
- * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et les deux
- * listes qui ne sont pas des sections : « Cercles » et « Bloqués ». Elles
- * s'ouvrent par un lien (leur adresse `?onglet=` d'avant reste la leur), sans
- * barre d'onglets. Depuis l'une d'elles, le retour ramène à la vue Amis.
+ * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et le lien vers
+ * la liste qui n'est ni une section ni une tuile : « Bloqués ». « Cercles »
+ * s'ouvre par sa tuile « Mon réseau » (#21589), à son adresse d'avant
+ * (`?onglet=circles`). Depuis une liste à part ou « Mes amis » (`title`), le
+ * retour ramène à la vue Amis.
  */
-export function DiscoverHeader({ language, view = 'friends' }: { readonly language: InterfaceLanguage; readonly view?: FriendsView }) {
-  const nested = view !== 'friends';
+export function DiscoverHeader({ language, view = 'friends', title }: { readonly language: InterfaceLanguage; readonly view?: FriendsView; readonly title?: string }) {
+  const nested = view !== 'friends' || title !== undefined;
   return (
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: DISCOVER_HEADER_HEIGHT }}>
       <Link
@@ -109,7 +112,7 @@ export function DiscoverHeader({ language, view = 'friends' }: { readonly langua
         </ChromeActionDisc>
       </Link>
       <h1 data-friends-title className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: INK }}>
-        {translate(language, VIEW_TITLE[view])}
+        {title ?? translate(language, VIEW_TITLE[view])}
       </h1>
       {nested ? null : (
         <div data-friends-lists className="flex shrink-0 items-center">
@@ -130,6 +133,49 @@ export function DiscoverHeader({ language, view = 'friends' }: { readonly langua
         </div>
       )}
     </header>
+  );
+}
+
+/** Ce qu'une tuile « Mon réseau » ouvre : « Mes amis », ou « Mes cercles » à son adresse d'avant. */
+export type FriendsNetworkDoor = 'friends' | 'circles';
+
+const NETWORK_DOORS: readonly { readonly door: FriendsNetworkDoor; readonly title: 'friends.title' | 'discover.tab.circles'; readonly glyph: DiscoverGlyphName }[] = [
+  { door: 'friends', title: 'friends.title', glyph: 'userCheck' },
+  { door: 'circles', title: 'discover.tab.circles', glyph: 'circlesThree' },
+];
+
+/**
+ * **LES TUILES « MON RÉSEAU »** (#21589) — miroir de `FriendsNetworkTiles`
+ * (`apps/ios/Meeshy/Features/Contacts/FriendsPanelSheet.swift`), en tête de la
+ * vue Amis : Amis ouvre « Mes amis », Cercles « Mes cercles ». Le web n'a pas
+ * la tuile Carnet : aucun carnet d'adresses dans un navigateur (D-62). La grille
+ * d'actions du kit (K02) : un seul arrêt de tabulation, les flèches passent
+ * d'une tuile à l'autre, inversées en RTL. `heading` est déjà traduit par l'hôte.
+ */
+export function FriendsNetworkTiles({
+  language,
+  heading,
+  onOpen,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly heading: string;
+  readonly onOpen: (door: FriendsNetworkDoor) => void;
+}) {
+  return (
+    <section data-friends-network className="grid gap-2 px-4">
+      <MeeshySectionHeader title={heading} level={2} />
+      <MeeshyActionGrid columns={{ fixed: NETWORK_DOORS.length }}>
+        {NETWORK_DOORS.map(({ door, title, glyph }) => (
+          <MeeshyLabeledAction
+            key={door}
+            title={translate(language, title)}
+            glyph={<DiscoverGlyph name={glyph} size={24} />}
+            tint={BRAND}
+            onPress={() => onOpen(door)}
+          />
+        ))}
+      </MeeshyActionGrid>
+    </section>
   );
 }
 
@@ -650,18 +696,25 @@ export function InviteCard({
  * `DiscoverTab.searchBar` — la loupe, le champ, « effacer » dès qu'il y a une
  * saisie. Posé dans `Field`, le champ commun (bord de focus, icône), comme la
  * recherche des communautés ; un `type="search"` natif aurait ajouté la croix
- * du navigateur à côté de la nôtre — deux « effacer » pour un geste.
+ * du navigateur à côté de la nôtre — deux « effacer » pour un geste. La saisie
+ * s'écoute en `onInput`, la convention des champs texte du dépôt
+ * (`test-support/react-events-probe.test.tsx`) : c'est elle qu'un témoin monté
+ * peut rejouer.
  */
 export function DiscoverSearchField({
   language,
   value,
   onChange,
+  label,
 }: {
   readonly language: InterfaceLanguage;
   readonly value: string;
   readonly onChange: (value: string) => void;
+  /** Le nom du champ, déjà traduit ; absent, celui de la recherche de personnes. */
+  readonly label?: string;
 }) {
   const [focused, setFocused] = useState(false);
+  const name = label ?? translate(language, 'discover.search.label');
   return (
     <Field id="discover-search" icon="magnifyingGlass" tint={BRAND} focused={focused}>
       {({ id, describedBy }) => (
@@ -677,10 +730,10 @@ export function DiscoverSearchField({
             spellCheck={false}
             data-discover-search
             aria-describedby={describedBy}
-            aria-label={translate(language, 'discover.search.label')}
-            placeholder={translate(language, 'discover.search.label')}
+            aria-label={name}
+            placeholder={name}
             value={value}
-            onChange={(event) => onChange(event.currentTarget.value)}
+            onInput={(event) => onChange(event.currentTarget.value)}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             className="w-0 min-w-0 flex-1 bg-transparent text-body outline-none"
