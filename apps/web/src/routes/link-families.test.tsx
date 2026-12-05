@@ -212,6 +212,12 @@ describe('les liens communauté', () => {
     expect(renderToStaticMarkup(<JoinLinkActiveRow language="fr" link={community({ joinLinkPaused: true })} onToggle={noop} />)).toContain('aria-checked="false"');
   });
 
+  test('la rangée « Actif » posée sur la carte claire s’écrit à l’encre du thème, jamais à l’encre blanche des médias', () => {
+    const html = renderToStaticMarkup(<JoinLinkActiveRow language="fr" link={community({ joinLinkPaused: false })} onToggle={noop} />);
+    expect(html).toContain('--color-ios-card');
+    expect(html).not.toContain('--kit-row-ink:var(--color-on-media)');
+  });
+
   test('une passerelle qui ne sert pas l’état n’offre aucune bascule', () => {
     expect(renderToStaticMarkup(<JoinLinkActiveRow language="fr" link={community({ joinLinkPaused: null })} onToggle={noop} />)).toBe('');
   });

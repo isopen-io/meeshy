@@ -102,6 +102,7 @@ export function JoinLinkActiveRow({ language, link, onToggle }: { readonly langu
         title={statusLabel(language, true)}
         leading={<LinksGlyph name={link.joinLinkPaused ? 'pauseCircle' : 'playCircle'} size={18} />}
         accessory={{ type: 'toggle', isOn: !link.joinLinkPaused }}
+        tone="theme"
         data={{ 'data-community-link-active': '' }}
         onAction={onToggle}
       />
