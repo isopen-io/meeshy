@@ -68,6 +68,7 @@ type DataExportPageProps = {
 };
 
 export function DataExportPage(props: DataExportPageProps) {
+  if (!props.signedIn) return <SignedOutPage language={props.language} />;
   return (
     <SettingsLinkFrame language={props.language} title={translate(props.language, 'settings.export_data')}>
       <DataExportStates {...props} />
@@ -75,10 +76,8 @@ export function DataExportPage(props: DataExportPageProps) {
   );
 }
 
-function DataExportStates({ signedIn, online, language, deps }: DataExportPageProps) {
+function DataExportStates({ online, language, deps }: DataExportPageProps) {
   const [state, setState] = useState<ExportState>({ phase: 'idle' });
-
-  if (!signedIn) return <SignedOutPage language={language} />;
 
   async function runExport() {
     setState({ phase: 'exporting' });
@@ -134,6 +133,7 @@ function DataExportStates({ signedIn, online, language, deps }: DataExportPagePr
       glyph="archive"
       tone="brand"
       title={translate(language, 'dataExport.title')}
+      restatesFrame
       busy={exporting}
       body={
         <>
