@@ -27,6 +27,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationView+ErrorBanner.swift",
         views + "ConversationLayers/ConversationBodyStage.swift",
         views + "ConversationLayers/ConversationComposerLayers.swift",
+        views + "ConversationView+ComposerBanners.swift",
     ]
 
     /// Verre du kit, et aucun ressort local ; une courbe nommée par un jeton de
@@ -119,5 +120,19 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertFalse(banner.contains("showOptions ? 72 : 56"))
         let row = try source(Self.views + "ConversationView+MessageRow.swift")
         XCTAssertFalse(row.contains("showOptions ? 140 : 100"), "le bandeau de résultats se pose sous la bande mesurée")
+    }
+
+    func test_composerBanners_closeWithKitButtons_andTheEditPencilNoLongerRepeatsTheTitle() throws {
+        let banners = try source(Self.views + "ConversationView+ComposerBanners.swift")
+        XCTAssertEqual(banners.components(separatedBy: "MeeshyGlassButton(").count - 1, 2,
+                       "les ✕ des bandeaux réponse et édition sont des boutons de verre du kit")
+        XCTAssertTrue(banners.contains("conversation.view.composer.cancel_reply"))
+        XCTAssertTrue(banners.contains("conversation.view.composer.cancel_edit"))
+        XCTAssertFalse(banners.contains("Image(systemName: \"pencil\")"),
+                       "le crayon redisait le titre « Modifier le message »")
+        XCTAssertTrue(banners.contains("editingOriginalContent"), "le texte original reste la référence de l'édition")
+        XCTAssertTrue(banners.contains("conversation.view.composer.editing_in_progress"))
+        XCTAssertTrue(banners.contains(".ignoresSafeArea(edges: .bottom)"),
+                      "le verre des zones mineur / fermée / bloquée descend sous l'indicateur d'accueil")
     }
 }
