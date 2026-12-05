@@ -18,8 +18,9 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  * rouge (la forme iOS, et la seule qui tienne AA dans les deux schémas — même
  * raison que `ConfirmDialog`), confirmée avant de partir.
  *
- * La pièce est PURE (l'état de la confirmation mis à part) : `pending` grise le
- * geste le temps de la réponse, `failure` dit un refus sous le bouton, dans
+ * La pièce est PURE (l'état de la confirmation mis à part) : `pending` nomme le
+ * geste en vol et ne grise que lui (l'adhésion optimiste laisse « Quitter »
+ * actif, comme iOS), `failure` dit un refus sous le bouton, dans
  * la langue. Hors ligne, le geste reste visible mais inerte, et dit pourquoi.
  *
  * Une communauté qui valide chaque entrée (#19868) offre « Demander à
@@ -31,6 +32,8 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  * langue, à partir de laquelle une nouvelle demande est possible (`retryAt`,
  * servi par la passerelle) : un ÉTAT encore, jusqu'à cette date.
  */
+
+export type MembershipGesture = 'join' | 'leave';
 
 export type MembershipFailure = 'join' | 'refused' | 'cooldown' | 'linkPaused' | 'leave' | 'offline';
 
@@ -81,7 +84,7 @@ export function CommunityMembershipAction({
 }: {
   readonly language: InterfaceLanguage;
   readonly action: MembershipAction;
-  readonly pending: boolean;
+  readonly pending: MembershipGesture | null;
   readonly online: boolean;
   readonly failure: MembershipFailure | null;
   readonly retryAt?: string | null;
@@ -92,7 +95,10 @@ export function CommunityMembershipAction({
 }) {
   const [confirming, setConfirming] = useState(false);
   if (action === 'none') return null;
-  const inert = pending || !online;
+  const joining = pending === 'join';
+  const leaving = pending === 'leave';
+  const joinInert = joining || !online;
+  const leaveInert = leaving || !online;
   const shownFailure = online ? failure : 'offline';
 
   return (
@@ -101,12 +107,12 @@ export function CommunityMembershipAction({
         <button
           type="button"
           data-community-join
-          disabled={inert}
-          aria-disabled={inert}
-          aria-busy={pending}
+          disabled={joinInert}
+          aria-disabled={joinInert}
+          aria-busy={joining}
           onClick={onJoin}
           className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ ...JOIN_STYLE, opacity: inert ? 0.55 : 1 }}
+          style={{ ...JOIN_STYLE, opacity: joinInert ? 0.55 : 1 }}
         >
           <GlyphSvg glyph={COMMUNITIES_GLYPHS.plusCircle} size={18} />
           {translateMembership(language, action === 'join' ? 'community.membership.join' : 'community.membership.request')}
@@ -137,12 +143,12 @@ export function CommunityMembershipAction({
         <button
           type="button"
           data-community-leave
-          disabled={inert}
-          aria-disabled={inert}
-          aria-busy={pending}
+          disabled={leaveInert}
+          aria-disabled={leaveInert}
+          aria-busy={leaving}
           onClick={() => setConfirming(true)}
           className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-chip text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ ...LEAVE_STYLE, opacity: inert ? 0.55 : 1 }}
+          style={{ ...LEAVE_STYLE, opacity: leaveInert ? 0.55 : 1 }}
         >
           <GlyphSvg glyph={ROW_MENU_GLYPHS.signOut} size={18} className="rtl:-scale-x-100" />
           {translateMembership(language, 'community.membership.leave')}

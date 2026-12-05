@@ -35,7 +35,7 @@ import {
   CommunityRowsSkeleton,
 } from '@/routes/communities-parts';
 import { CommunityInviteButton, CommunityMembersLink, CommunitySettingsLink } from '@/routes/community-members-parts';
-import { CommunityMembershipAction, type MembershipFailure } from '@/routes/community-membership';
+import { CommunityMembershipAction, type MembershipFailure, type MembershipGesture } from '@/routes/community-membership';
 import { CommunityDetailTabs, communityPanelId, communityTabId, type CommunityDetailTab } from '@/routes/community-tabs';
 import { href, navigate } from '@/routes/route-table';
 
@@ -93,7 +93,7 @@ export default function CommunityScreen() {
   const online = useOnline();
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated');
   const viewerId = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user.id : null));
-  const [membershipPending, setMembershipPending] = useState(false);
+  const [membershipPending, setMembershipPending] = useState<MembershipGesture | null>(null);
   const [membershipFailure, setMembershipFailure] = useState<MembershipFailure | null>(null);
   const [inviting, setInviting] = useState(false);
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
@@ -133,17 +133,17 @@ export default function CommunityScreen() {
 
   const actionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine };
   const changeMembership = async (gesture: 'join' | 'leave') => {
-    if (community === undefined || membershipPending) return;
-    setMembershipPending(true);
+    if (community === undefined || membershipPending !== null) return;
+    setMembershipPending(gesture);
     setMembershipFailure(null);
     if (gesture === 'join') {
       const outcome = await performJoinCommunity({ community, deps: actionDeps, ...(throughLink ? { via: 'link' as const } : {}) });
-      setMembershipPending(false);
+      setMembershipPending(null);
       if (outcome.status !== 'joined' && outcome.status !== 'requested') setMembershipFailure(JOIN_FAILURE[outcome.status]);
       return;
     }
     const outcome = await performLeaveCommunity({ community, deps: actionDeps });
-    setMembershipPending(false);
+    setMembershipPending(null);
     if (outcome.status === 'left') {
       navigate(href('communities'), true);
       return;

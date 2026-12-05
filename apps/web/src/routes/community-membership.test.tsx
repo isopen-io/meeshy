@@ -15,7 +15,7 @@ import { CommunityMembershipAction } from './community-membership';
  */
 
 const noop = () => undefined;
-const base = { pending: false, online: true, failure: null, community: { isPrivate: true }, onJoin: noop, onLeave: noop } as const;
+const base = { pending: null, online: true, failure: null, community: { isPrivate: true }, onJoin: noop, onLeave: noop } as const;
 
 describe('CommunityMembershipAction', () => {
   beforeAll(async () => {
@@ -43,7 +43,21 @@ describe('CommunityMembershipAction', () => {
   });
 
   test('pendant la réponse, le geste est inerte et le dit', () => {
-    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} pending />);
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} pending="join" />);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain(' disabled="');
+  });
+
+  test('l’adhésion optimiste en vol laisse « Quitter » actif : la confirmation ne ressemble pas à son contraire désactivé', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} pending="join" />);
+    expect(html).toContain('data-community-leave');
+    expect(html).toContain('aria-busy="false"');
+    expect(html).toContain('aria-disabled="false"');
+    expect(html).not.toContain(' disabled="');
+  });
+
+  test('pendant un départ en vol, « Quitter » est inerte et le dit', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} pending="leave" />);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain(' disabled="');
   });
