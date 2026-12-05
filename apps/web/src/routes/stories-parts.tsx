@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
-import { BackGlyph, SCREEN_HEADER_HEIGHT } from '@/components/ui-chrome';
+import { BUTTON, BackGlyph, SCREEN_HEADER_HEIGHT } from '@/components/ui-chrome';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
@@ -66,10 +66,15 @@ export function StoriesLoading({ language }: { readonly language: InterfaceLangu
   );
 }
 
-export function StoriesLoadError({ language }: { readonly language: InterfaceLanguage }) {
+export function StoriesLoadError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
   return (
-    <p role="alert" className="py-8 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-      {translate(language, 'stories.error')}
-    </p>
+    <div className="grid justify-items-center gap-3 py-8">
+      <p role="alert" className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+        {translate(language, 'stories.error')}
+      </p>
+      <button type="button" onClick={onRetry} className={`${BUTTON.secondary} px-5`} style={{ minHeight: 44 }}>
+        {translate(language, 'common.retry')}
+      </button>
+    </div>
   );
 }

@@ -46,7 +46,7 @@ describe('routes/stories.tsx — le catalogue d’interface, pas le français en
     const html = [
       renderToStaticMarkup(<StoriesHeader language="en" title="Stories" />),
       renderToStaticMarkup(<StoriesLoading language="en" />),
-      renderToStaticMarkup(<StoriesLoadError language="en" />),
+      renderToStaticMarkup(<StoriesLoadError language="en" onRetry={() => undefined} />),
       renderToStaticMarkup(<StoriesEmpty language="en" />),
       renderToStaticMarkup(<StoryRow language="en" group={group({ stories: [group().stories[0]!, group().stories[0]!] })} />),
     ].join('\n');
@@ -76,5 +76,15 @@ describe('routes/stories.tsx — le catalogue d’interface, pas le français en
     expect(
       renderToStaticMarkup(<StoryRow language="fr" group={group({ stories: [group().stories[0]!, group().stories[0]!, group().stories[0]!] })} />),
     ).toContain('3 stories<');
+  });
+});
+
+describe('StoriesLoadError — une erreur offre de réessayer, comme le lecteur', () => {
+  test('« Réessayer » se pose sous le texte, en cible de 44 px', async () => {
+    await loadInterfaceCatalog('fr');
+    const html = renderToStaticMarkup(<StoriesLoadError language="fr" onRetry={() => undefined} />);
+    expect(html).toContain('Les stories n&#x27;ont pas pu être chargées.');
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>Réessayer<\/button>/);
+    expect(html).toContain('min-height:44px');
   });
 });

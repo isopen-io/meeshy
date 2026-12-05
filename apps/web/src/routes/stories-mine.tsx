@@ -342,7 +342,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
         {chargement ? (
           <StoriesLoading language={language} />
         ) : tray.isError && tray.data === undefined ? (
-          <StoriesLoadError language={language} />
+          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} />
         ) : mine.length === 0 ? (
           <MyStoriesEmpty language={language} />
         ) : (

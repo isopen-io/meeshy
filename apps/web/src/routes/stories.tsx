@@ -162,7 +162,7 @@ export default function StoriesScreen() {
         {chargement ? (
           <StoriesLoading language={language} />
         ) : tray.isError ? (
-          <StoriesLoadError language={language} />
+          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} />
         ) : montres.length === 0 ? (
           <StoriesEmpty language={language} />
         ) : (
