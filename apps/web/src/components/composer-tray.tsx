@@ -280,7 +280,7 @@ function RecordingBar({
               : () => warning()
           }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-200"
+          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
           style={{ backgroundColor: 'var(--recording-fill)', opacity: canSend ? 1 : 0.4 }}
           aria-label={translate(language, 'composer.recording.stop')}
           title={canSend ? translate(language, 'composer.recording.stop.hint') : holdOn}
@@ -299,7 +299,7 @@ function RecordingBar({
               : () => warning()
           }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-200"
+          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
           style={{
             background: 'var(--send-accent-fill)',
             opacity: canSend ? 1 : 0.4,
@@ -391,7 +391,7 @@ function PreviewTile({
           style={{ backgroundColor: 'rgb(0 0 0 / 0.35)' }}
         >
           <span
-            className="block origin-left transition-transform duration-200 ease-linear rtl:origin-right"
+            className="block origin-left transition-transform duration-[var(--motion-rise-duration)] ease-linear rtl:origin-right"
             style={{ height: 4, width: '100%', transform: `scaleX(${progress})`, backgroundColor: 'var(--accent)' }}
           />
         </span>

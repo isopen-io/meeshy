@@ -112,7 +112,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
         id={bodyId}
         data-composer-fold-body=""
         onFocus={reopenOnTyping}
-        className="min-w-0 flex-1 transition-opacity duration-200"
+        className="min-w-0 flex-1 transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
         <ComposerFoldContext.Provider value={folded ? null : { bodyId, foldRef, onFold: () => choose(true) }}>{children}</ComposerFoldContext.Provider>

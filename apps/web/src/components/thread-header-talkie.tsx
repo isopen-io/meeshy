@@ -143,7 +143,7 @@ export function ThreadHeaderTalkie({
             <span
               data-talkie-gradient=""
               aria-hidden="true"
-              className="absolute inset-0 -z-10 transition-opacity duration-150"
+              className="absolute inset-0 -z-10 transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
               style={{ background: `linear-gradient(135deg, var(--accent), ${secondary})`, opacity: pressed ? 1 : 0 }}
             />
             <GlyphSvg glyph={FEED_GLYPHS.waveform} size={13} />

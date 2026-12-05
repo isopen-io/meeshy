@@ -505,14 +505,14 @@ export function Flags({
             <span className="flex flex-col items-center gap-px">
               <span
                 data-flag-glyph
-                className="transition-transform duration-200"
+                className="transition-transform duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
                 style={{ fontSize: 11, transform: isActive ? 'scale(1.1)' : 'none' }}
               >
                 {flag(code)}
               </span>
               <span
                 data-flag-mark
-                className="block rounded-full transition-opacity duration-200"
+                className="block rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
                 style={{
                   width: 10,
                   height: 1.5,
