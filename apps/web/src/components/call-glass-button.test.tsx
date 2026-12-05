@@ -105,7 +105,7 @@ describe('CallButton', () => {
     render(false);
     expect(played).toHaveLength(0);
     render(true);
-    expect(played).toEqual([MEESHY_MOTION_REBOUND.scales.map((scale) => ({ transform: `scale(${scale})` }))]);
+    expect(played).toEqual([MEESHY_MOTION_REBOUND.scales.map((scale) => ({ scale: String(scale) }))]);
     act(() => root.unmount());
     host.remove();
   });

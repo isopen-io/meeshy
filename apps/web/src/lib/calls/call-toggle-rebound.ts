@@ -1,4 +1,4 @@
-import { MEESHY_MOTION_REBOUND } from '@/components/kit/meeshy-motion';
+import { MEESHY_MOTION_REBOUND, meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 
 /**
  * LE REBOND D'UNE BASCULE D'APPEL (#21935) — Micro, Caméra, Sous-titres,
@@ -10,7 +10,7 @@ export type ReboundHost = { readonly animate?: (keyframes: Keyframe[], options: 
 export function playToggleRebound(disc: ReboundHost | null, reduced: boolean): void {
   if (disc === null || reduced || typeof disc.animate !== 'function') return;
   disc.animate(
-    MEESHY_MOTION_REBOUND.scales.map((scale) => ({ transform: `scale(${scale})` })),
-    { duration: MEESHY_MOTION_REBOUND.durationMs, easing: 'ease-out' },
+    MEESHY_MOTION_REBOUND.scales.map((scale) => ({ scale: String(scale) })),
+    { duration: MEESHY_MOTION_REBOUND.durationMs, easing: meeshyMotionRecipe('morph', false).easing },
   );
 }
