@@ -162,3 +162,14 @@ describe('tirer pour rafraîchir, comme le Fil et comme iOS', () => {
     expect(el.querySelector('[data-pull-ring]')).not.toBeNull();
   });
 });
+
+describe('un réel enregistré s’ouvre dans la suite des enregistrés', () => {
+  test('le lien du réel dit qu’il part des Enregistrements', () => {
+    const reel = BOOKMARKED_POSTS.find((post) => post.type === 'REEL') as FeedPost;
+    appQueryClient.setQueryData(BOOKMARKS_QUERY_KEY, corpusOf([reel]));
+    const el = mountNow();
+    const href = el.querySelector('a[data-feed-reel-open]')?.getAttribute('href') ?? '';
+    expect(href).toContain(`seed=${reel.id}`);
+    expect(href).toContain('from=bookmarks');
+  });
+});

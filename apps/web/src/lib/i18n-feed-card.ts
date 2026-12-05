@@ -36,7 +36,9 @@ const pluralCategory = (language: InterfaceLanguage, count: number): Intl.LDMLPl
 export function translateFeedCardCount(language: InterfaceLanguage, key: FeedCardCountKey, count: number): string {
   const category = pluralCategory(language, count);
   const catalog = CATALOGS[language];
-  const extra = category === 'one' || category === 'other' ? undefined : catalog[`${key}.${category}`];
-  const template = extra ?? catalog[count === 1 ? `${key}.one` : `${key}.other`];
+  const extraKey: FeedCardPluralExtra | null = category === 'one' || category === 'other' ? null : `${key}.${category}`;
+  const extra = extraKey === null ? undefined : catalog[extraKey];
+  const baseKey: FeedCardKey = count === 1 ? `${key}.one` : `${key}.other`;
+  const template = extra ?? catalog[baseKey];
   return template.replace(/\{count\}/g, String(count));
 }

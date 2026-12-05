@@ -15,6 +15,8 @@ import { ViewerTopBar } from '@/components/viewer-chrome';
 import { cachedCardSeed } from '@/lib/api/card-caches';
 import { apiDeps } from '@/lib/api/deps';
 import { feedQuery } from '@/lib/api/feed';
+import { bookmarkedPostsQuery } from '@/lib/api/bookmarked-posts';
+import { OPENED_FROM_PARAM } from '@/lib/view/content-open';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { postQueryOptions } from '@/lib/api/publication-detail';
@@ -260,8 +262,10 @@ export default function ReelsScreen() {
   /* Le Flux est OBSERVÉ, jamais rechargé d'ici : ses réels ouvrent le lecteur,
      et ses bascules (aimer, enregistrer) s'y reflètent. */
   const queryClient = useQueryClient();
+  const fromBookmarks = search.get(OPENED_FROM_PARAM) === 'bookmarks';
   const feed = useInfiniteQuery({ ...feedQuery(apiDeps), enabled: false });
-  const feedPosts = feed.data ?? EMPTY_POSTS;
+  const bookmarks = useInfiniteQuery({ ...bookmarkedPostsQuery(apiDeps), enabled: fromBookmarks && !visitor });
+  const feedPosts = (fromBookmarks ? bookmarks.data : feed.data) ?? EMPTY_POSTS;
   const [entryIds] = useState(() => entryReelIds({ ...(seed !== undefined ? { seedId: seed } : {}), feedPosts }));
   /* LA GRAINE EST CONNUE DE TOUTE CAISSE QUI LA PEINT (#7384) — le Flux, un
      hashtag, un profil, les enregistrées, la fiche : la MÊME recherche que la
@@ -276,7 +280,9 @@ export default function ReelsScreen() {
     enabled: seed !== undefined,
     retry: false,
   });
-  const reels = useInfiniteQuery({ ...reelsQuery(apiDeps, seed), enabled: !visitor });
+  const reelsFeed = useInfiniteQuery({ ...reelsQuery(apiDeps, seed), enabled: !visitor && !fromBookmarks });
+  const reels = fromBookmarks ? bookmarks : reelsFeed;
+  const served = useMemo(() => (fromBookmarks ? reels.data?.filter((post) => post.type === 'REEL') : reels.data), [fromBookmarks, reels.data]);
 
   const known = useMemo(
     () => new Map([...feedPosts, ...(seedPost.data !== undefined ? [seedPost.data] : [])].map((post) => [post.id, post] as const)),
@@ -294,12 +300,12 @@ export default function ReelsScreen() {
         holdReelThread({
           heldIds: held.current.ids,
           activeId: held.current.activeId,
-          composed: composeReelThread({ entryIds, known, served: reels.data ?? EMPTY_POSTS }),
+          composed: composeReelThread({ entryIds, known, served: served ?? EMPTY_POSTS }),
           ...(seed !== undefined ? { entryId: seed } : {}),
         }),
         hiddenIds,
       ),
-    [entryIds, known, reels.data, seed, hiddenIds],
+    [entryIds, known, served, seed, hiddenIds],
   );
   /* UN MODÈLE PAR PUBLICATION, GARDÉ tant que la publication, la langue et la
      minute ne changent pas (#9277) : une page de réels de plus ne recompose
@@ -405,10 +411,10 @@ export default function ReelsScreen() {
   }, [active, count, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const seedPending = seed !== undefined && !known.has(seed) && seedPost.fetchStatus === 'fetching';
-  const coldOffline = !visitor && count === 0 && reels.data === undefined && reels.fetchStatus === 'paused';
+  const coldOffline = !visitor && count === 0 && served === undefined && reels.fetchStatus === 'paused';
   const seedRefused = isContentRefusal(seedPost.error);
-  const failed = visitor ? count === 0 && seedPost.isError && !seedRefused : count === 0 && reels.data === undefined && reels.isError;
-  const loading = seedPending || (!visitor && count === 0 && reels.data === undefined && !reels.isError && !coldOffline);
+  const failed = visitor ? count === 0 && seedPost.isError && !seedRefused : count === 0 && served === undefined && reels.isError;
+  const loading = seedPending || (!visitor && count === 0 && served === undefined && !reels.isError && !coldOffline);
   const invitation = useVisitorInvitation({
     kind: 'reel',
     state: reelVisitorState({ count, hasSeed: seed !== undefined, seedRefused }),
