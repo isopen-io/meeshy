@@ -246,21 +246,11 @@ struct PhonebookListView: View {
     }
 
     private func invite(_ contact: DirectoryContact) {
-        guard MFMessageComposeViewController.canSendText() else {
-            FeedbackToastManager.shared.showError(
-                String(localized: "contacts.phonebook.sms-unavailable", defaultValue: "Cet appareil ne peut pas envoyer de SMS", bundle: .main)
-            )
-            return
-        }
-        guard let phoneNumber = contact.invitablePhoneNumber else {
-            FeedbackToastManager.shared.showError(
-                String(localized: "contacts.phonebook.invite-no-number", defaultValue: "Ce contact n'a pas de numéro", bundle: .main)
-            )
-            return
-        }
+        // Les gardes (SMS, numéro) sont celles de « Mes amis » ; le texte porte le lien de parrainage.
+        guard let draft = PhonebookInvitation.prepare(for: contact) else { return }
         Task {
             let message = await viewModel.invitationMessage(for: contact)
-            invitationTarget = PhonebookInvitation(phoneNumber: phoneNumber, message: message)
+            invitationTarget = PhonebookInvitation(phoneNumber: draft.phoneNumber, message: message)
         }
     }
 }
@@ -271,4 +261,25 @@ struct PhonebookInvitation: Identifiable {
     let phoneNumber: String
     let message: String
     var id: String { phoneNumber }
+
+    /// L'invitation par SMS d'un contact hors Meeshy. `nil`, et un message le dit, quand l'appareil
+    /// n'envoie pas de SMS ou que le contact n'a pas de numéro. Partagée par le carnet et « Mes amis ».
+    static func prepare(for contact: DirectoryContact) -> PhonebookInvitation? {
+        guard MFMessageComposeViewController.canSendText() else {
+            FeedbackToastManager.shared.showError(
+                String(localized: "contacts.phonebook.sms-unavailable", defaultValue: "Cet appareil ne peut pas envoyer de SMS", bundle: .main)
+            )
+            return nil
+        }
+        guard let phoneNumber = contact.invitablePhoneNumber else {
+            FeedbackToastManager.shared.showError(
+                String(localized: "contacts.phonebook.invite-no-number", defaultValue: "Ce contact n'a pas de numéro", bundle: .main)
+            )
+            return nil
+        }
+        return PhonebookInvitation(
+            phoneNumber: phoneNumber,
+            message: PhonebookViewModel.invitationMessage(name: contact.resolvedName)
+        )
+    }
 }

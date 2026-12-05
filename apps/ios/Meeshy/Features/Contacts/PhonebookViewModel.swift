@@ -93,12 +93,16 @@ final class PhonebookViewModel: ObservableObject {
             return
         }
 
-        visibleContacts = result.filter { contact in
-            contact.resolvedName.lowercased().contains(query)
-                || contact.matchedUser?.username.lowercased().contains(query) == true
-                || contact.emails.contains { $0.contains(query) }
-                || contact.phoneNumbers.contains { $0.contains(query) }
-        }
+        visibleContacts = result.filter { Self.matches($0, query: query) }
+    }
+
+    /// Un contact répond à une requête déjà normalisée (sans blancs, en minuscules) : par son nom,
+    /// son pseudo Meeshy, un e-mail ou un numéro. Partagée avec « Mes amis ».
+    nonisolated static func matches(_ contact: DirectoryContact, query: String) -> Bool {
+        contact.resolvedName.lowercased().contains(query)
+            || contact.matchedUser?.username.lowercased().contains(query) == true
+            || contact.emails.contains { $0.contains(query) }
+            || contact.phoneNumbers.contains { $0.contains(query) }
     }
 
     /// « Sur Meeshy » d'abord, « À inviter » ensuite (#21317) — l'ordre servi est gardé dans chaque groupe.
