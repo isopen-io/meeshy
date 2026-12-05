@@ -46,6 +46,7 @@ import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.composer.ComposerCapability
+import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
 import me.meeshy.sdk.model.composer.ComposerSendAlignment
@@ -100,6 +101,9 @@ internal fun ChatComposer(
     /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même, une fois ; [onVoiceAutoStarted] le dit. */
     voiceAutoStart: Boolean = false,
     onVoiceAutoStarted: () -> Unit = {},
+    /** #22022 — l'appareil photo ou la feuille des pièces jointes s'ouvre de lui-même, une fois ; [onAutoLaunchConsumed] le dit. */
+    autoLaunch: ComposerLaunch? = null,
+    onAutoLaunchConsumed: () -> Unit = {},
     onStageCapturedUris: (suspend (List<Uri>) -> Unit)? = null,
     selfAuthor: me.meeshy.sdk.model.composer.look.ComposerLookPerson? = null,
     secondaryColor: Color = MeeshyPalette.Indigo600,
@@ -326,6 +330,21 @@ internal fun ChatComposer(
         configuration.offers(ComposerCapability.VOICE)
     val canCapture = affordances.canSendImages || affordances.canSendVideos
     val interact = hostCallbacks.onAnyInteraction
+    val reportLaunchConsumed by rememberUpdatedState(onAutoLaunchConsumed)
+    LaunchedEffect(autoLaunch) {
+        when (autoLaunch ?: return@LaunchedEffect) {
+            ComposerLaunch.Camera -> if (canCapture && configuration.offers(ComposerCapability.CAMERA)) {
+                minimized = false
+                cameraChooserOpen = true
+            }
+            ComposerLaunch.Attachments -> if (ladderTiles.isNotEmpty() && !affordances.isReadOnly) {
+                minimized = false
+                focusManager.clearFocus()
+                if (!dock.attachmentPanelOpen) dock.toggleAttachmentPanel()
+            }
+        }
+        reportLaunchConsumed()
+    }
     fun sendFromKeyboard() {
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
         interact()
