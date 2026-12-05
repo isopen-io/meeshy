@@ -92,7 +92,7 @@ describe('PublicationImageSheet — « Imager » une publication dans l’atelie
     const { painted } = await mountSheet(requestOf(SCENE), () => pending.promise);
     expect(painted.at(-1)?.reply.text).toBe('Mon réel');
     expect(document.body.textContent).toContain('Chargement des médias');
-    expect(document.querySelector<HTMLButtonElement>('[data-export-save]')?.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('[data-export-save]')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   test('une œuvre composée arrive avec son RENDU comme média de la carte, en tête', async () => {
@@ -110,7 +110,7 @@ describe('PublicationImageSheet — « Imager » une publication dans l’atelie
       return null;
     });
     expect(renders).toBe(0);
-    expect(document.querySelector<HTMLButtonElement>('[data-export-save]')?.disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>('[data-export-save]')?.getAttribute('aria-disabled')).toBeNull();
   });
 
   test('un rendu impossible se DIT, la carte reste celle du texte', async () => {
