@@ -4,7 +4,6 @@ import { InfoAlone } from '@/components/info-hint';
 import { useStore } from 'zustand';
 
 import { PeerAvatar } from '@/components/peer-avatar';
-import { BUTTON } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import { useStoryTray } from '@/lib/api/query';
@@ -14,7 +13,7 @@ import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
-import { groupStoriesByAuthor, storyAuthorLabel, storyAuthorPresenceKey, type StoryTrayGroup } from '@/lib/view/story-tray';
+import { groupStoriesByAuthor, storyAuthorLabel, storyAuthorName, storyAuthorPresenceKey, type StoryTrayGroup } from '@/lib/view/story-tray';
 import { useSearch } from '@/lib/router';
 import { openLinkProps, useImpressionRef } from '@/lib/view/reading-telemetry';
 import { Link } from '@/routes/route-table';
@@ -24,7 +23,7 @@ import { Link } from '@/routes/route-table';
    propre chunk. RÉ-EXPORTÉE ici : ce fichier reste l'adresse historique de
    ces trois pièces (`stories-i18n.test.tsx` les importe encore d'ici), et
    `StoriesScreen` plus bas les consomme depuis ce même import. */
-import { StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
+import { StoriesCreateAction, StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
 
 export { StoriesHeader, StoriesLoading, StoriesLoadError };
 
@@ -65,12 +64,6 @@ export function StoriesEmpty({ language }: { readonly language: InterfaceLanguag
       <InfoAlone
         hint={{ label: translate(language, 'stories.empty.question'), text: translate(language, 'stories.empty.subtitle'), glyph: SETTINGS_GLYPHS.info }}
       />
-      <Link
-        to="storyCompose"
-        className={BUTTON.primary}
-      >
-        {translate(language, 'stories.create')}
-      </Link>
     </div>
   );
 }
@@ -78,17 +71,30 @@ export function StoriesEmpty({ language }: { readonly language: InterfaceLanguag
 const storiesCountLabel = (language: InterfaceLanguage, count: number): string =>
   translate(language, count === 1 ? 'stories.count.one' : 'stories.count.other', { count: String(count) });
 
+const ROW_CLASS = 'btn-press-fade flex w-full items-center gap-3 rounded-card px-3 py-2.5';
+const ROW_STYLE = { backgroundColor: 'var(--color-ios-card)' } as const;
+
 export function StoryRow({ language, group }: { readonly language: InterfaceLanguage; readonly group: StoryTrayGroup }) {
+  const body = <StoryRowBody language={language} group={group} />;
+  if (group.isMine) {
+    return (
+      <Link to="storiesMine" className={ROW_CLASS} style={ROW_STYLE}>
+        {body}
+      </Link>
+    );
+  }
+  return (
+    <Link to="story" params={{ post: group.entryStoryId }} {...openLinkProps(group.entryStoryId, 'story_rail')} className={ROW_CLASS} style={ROW_STYLE}>
+      {body}
+    </Link>
+  );
+}
+
+function StoryRowBody({ language, group }: { readonly language: InterfaceLanguage; readonly group: StoryTrayGroup }) {
   const label = storyAuthorLabel(group, language);
   const photo = participantAvatarOf(group.author);
   return (
-    <Link
-      to="story"
-      params={{ post: group.entryStoryId }}
-      {...(group.isMine ? {} : openLinkProps(group.entryStoryId, 'story_rail'))}
-      className="flex w-full items-center gap-3 rounded-card px-3 py-2.5"
-      style={{ backgroundColor: 'var(--color-ios-card)' }}
-    >
+    <>
       <span
         className="grid shrink-0 place-items-center rounded-chip"
         style={{
@@ -101,7 +107,7 @@ export function StoryRow({ language, group }: { readonly language: InterfaceLang
         <PeerAvatar
           presenceKey={storyAuthorPresenceKey(group)}
           ringRef={servedRingOf(group.author)}
-          initials={initialsOf(label)}
+          initials={initialsOf(storyAuthorName(group))}
           color={'var(--color-ios-brand)'}
           size={44}
           {...(photo === undefined ? {} : { src: photo })}
@@ -115,7 +121,7 @@ export function StoryRow({ language, group }: { readonly language: InterfaceLang
           {storiesCountLabel(language, group.stories.length)}
         </span>
       </span>
-    </Link>
+    </>
   );
 }
 
@@ -129,10 +135,8 @@ export function StoryRowItem({ language, group }: { readonly language: Interface
   );
 }
 
-export default function StoriesScreen() {
+export function StoriesView({ filtreAuteur }: { readonly filtreAuteur: string | undefined }) {
   const language = currentInterfaceLanguage();
-  const [search] = useSearch();
-  const filtreAuteur = search.get('author') ?? undefined;
   const session = useStore(sessionStore, (s) => s.session);
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
   const tray = useStoryTray();
@@ -156,13 +160,13 @@ export default function StoriesScreen() {
 
   return (
     <main className="flex h-dvh flex-col overflow-hidden pt-safe">
-      <StoriesHeader language={language} title={title} />
+      <StoriesHeader language={language} title={title} action={<StoriesCreateAction language={language} />} />
 
       <div className="scrollbar-none flex-1 overflow-y-auto px-4 pb-safe">
         {chargement ? (
           <StoriesLoading language={language} />
-        ) : tray.isError ? (
-          <StoriesLoadError language={language} />
+        ) : tray.isError && tray.data === undefined ? (
+          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} retrying={tray.isFetching} />
         ) : montres.length === 0 ? (
           <StoriesEmpty language={language} />
         ) : (
@@ -175,4 +179,9 @@ export default function StoriesScreen() {
       </div>
     </main>
   );
+}
+
+export default function StoriesScreen() {
+  const [search] = useSearch();
+  return <StoriesView filtreAuteur={search.get('author') ?? undefined} />;
 }

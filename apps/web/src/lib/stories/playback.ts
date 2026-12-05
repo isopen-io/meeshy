@@ -443,6 +443,16 @@ export function previousPosition(
   return { groupIndex: position.groupIndex - 1, storyIndex: previousGroup.stories.length - 1 };
 }
 
+export function positionCrossesAuthor(
+  groups: readonly StoryPlaybackGroup[],
+  position: StoryPlaybackPosition,
+  direction: 'next' | 'previous',
+  now: number,
+): boolean {
+  const target = direction === 'next' ? nextPosition(groups, position, now) : previousPosition(groups, position);
+  return target !== null && target !== 'close' && target.groupIndex !== position.groupIndex;
+}
+
 /**
  * **LE GLISSÉ CHANGE D'AUTEUR** (#11198, miroir `landOnNextGroup` iOS) — le
  * cube passe au groupe VOISIN depuis n'importe quelle story du groupe

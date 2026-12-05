@@ -13,6 +13,10 @@ const frContentRemoval = {
   'moderation.remove.failed': 'Le retrait a été refusé : le contenu est revenu.',
   'moderation.remove.notification.reason': 'Motif : {reason}',
   'moderation.remove.reason.count': '{count} sur {max}',
+  'moderation.makePrivate.action': 'Rendre privée',
+  'moderation.makePrivate.reason.label': 'Motif',
+  'moderation.makePrivate.done': 'Story rendue privée',
+  'moderation.makePrivate.failed': 'La story n’a pas pu être rendue privée.',
 } as const;
 
 export default frContentRemoval;

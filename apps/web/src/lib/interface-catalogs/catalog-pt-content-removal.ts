@@ -8,6 +8,10 @@ const ptContentRemoval = {
   'moderation.remove.failed': 'A remoção foi recusada: o conteúdo voltou.',
   'moderation.remove.notification.reason': 'Motivo: {reason}',
   'moderation.remove.reason.count': '{count} de {max}',
+  'moderation.makePrivate.action': 'Tornar privada',
+  'moderation.makePrivate.reason.label': 'Motivo',
+  'moderation.makePrivate.done': 'Story tornada privada',
+  'moderation.makePrivate.failed': 'Não foi possível tornar a story privada.',
 };
 
 export default ptContentRemoval;

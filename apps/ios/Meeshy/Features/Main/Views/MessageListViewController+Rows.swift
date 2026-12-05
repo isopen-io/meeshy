@@ -370,6 +370,7 @@ extension MessageListViewController {
             BubbleSwipeContainer(
                 isMine: message.isMe,
                 messageCreatedAt: message.createdAt,
+                accentHex: self.accentColor,
                 isHiddenForOverlay: message.id == self.overlaidMessageId,
                 resistance: parts.inputs.hasTimebasedMedia ? .resistant : .normal,
                 uniformFlatDirection: self.readingMode.usesFlatRow,

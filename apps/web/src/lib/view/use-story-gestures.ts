@@ -3,6 +3,7 @@ import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { VIEWER_TAP_SLOP_PX, type ViewerSwipeBinding } from '@/components/viewer-chrome-gestures';
 import { HOLD_THRESHOLD_MS, classifyTapZone, decideTouchDown, decideTouchUp, isDoubleTap, isDrag } from '@/lib/stories/gesture';
 import { screenGestureYields } from '@/lib/view/shortcut-scope';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LES GESTES DU LECTEUR DE STORY** (§ 5.0 de la spécification #7114) —
@@ -134,6 +135,7 @@ export function useStoryGestures(params: {
       const now = performance.now();
       if (isDoubleTap(now - lastCenterTapRef.current)) {
         lastCenterTapRef.current = -Infinity;
+        impact('medium');
         if (paused) resume();
         else pause();
       } else {

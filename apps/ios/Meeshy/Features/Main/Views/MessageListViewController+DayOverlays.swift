@@ -9,6 +9,7 @@ extension MessageListViewController {
 
     func configureStickyDayOverlay() {
         stickyDayState.isDark = isDark
+        stickyDayState.accentHex = accentColor
         let host = UIHostingController(
             rootView: MessageDayStickyOverlay(state: stickyDayState)
         )

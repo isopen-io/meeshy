@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -141,5 +142,35 @@ describe('SceneScrubBar — le slider (#7879)', () => {
   test('la barre RÉCLAME son geste : le lecteur de story le lui cède', () => {
     const { slider } = mountBar();
     expect(slider.hasAttribute('data-claims-gesture')).toBe(true);
+  });
+});
+
+describe('SceneScrubBar — la capsule reste ronde au repos', () => {
+  const CSS = readFileSync(new URL('../styles/scene-scrub.css', import.meta.url).pathname, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const blockOf = (selector: string): string => {
+    const start = CSS.indexOf(`${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return CSS.slice(start, CSS.indexOf('}', start));
+  };
+
+  test('au repos, une piste de 3 au rayon plein ; la couche de 10 attend la saisie, révélée en opacité et en échelle', () => {
+    const rest = blockOf('.scene-scrub-track');
+    expect(rest).toContain('height: 3px');
+    expect(rest).toContain('border-radius: 9999px');
+    expect(rest).not.toContain('scaleY');
+    const wide = blockOf('.scene-scrub-track[data-scene-scrub-wide]');
+    expect(wide).toContain('height: 10px');
+    expect(wide).toContain('opacity: 0');
+    expect(wide).toMatch(/transition:[^;]*transform[^;]*opacity|transition:[^;]*opacity[^;]*transform/);
+    expect(wide).not.toMatch(/transition:[^;]*(?:height|width|border-radius)/);
+  });
+
+  test('la couche de 10 suit la même progression que la piste de repos', () => {
+    const { slider, painter } = mountBar();
+    act(() => painter.current?.(0.4));
+    const fills = [...slider.querySelectorAll<HTMLElement>('.scene-scrub-fill')];
+    expect(fills).toHaveLength(2);
+    expect(fills.map((el) => el.style.transform)).toEqual(['scaleX(0.4)', 'scaleX(0.4)']);
+    expect(slider.querySelectorAll('[data-scene-scrub-fill]')).toHaveLength(1);
   });
 });

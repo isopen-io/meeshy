@@ -60,7 +60,7 @@ final class MessageDayStickyOverlayTests: XCTestCase {
             "gestion d'avant le 13/08 au soir)."
         )
         XCTAssertTrue(
-            source.contains("MessageDaySeparator(label: label, isDark: state.isDark)"),
+            source.contains("MessageDaySeparator(label: label, isDark: state.isDark, accentHex: state.accentHex)"),
             "La pill sticky rend le MÊME séparateur que les tuiles de jour du " +
             "flux — une seule écriture de « Aujourd'hui / Hier / Lundi 9 mai »."
         )

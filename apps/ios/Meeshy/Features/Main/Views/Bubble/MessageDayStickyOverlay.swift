@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import MeeshyUI
 
 /// Placement vertical de la pill sticky de jour dans le viewport de la liste.
 ///
@@ -88,6 +89,8 @@ final class MessageDayStickyState: ObservableObject {
     nonisolated deinit {}
     @Published var label: String? = nil
     @Published var isDark: Bool = false
+    /// L'accent de la conversation, que la pill porte comme les tuiles du flux.
+    @Published var accentHex: String = MeeshyColors.brandPrimaryHex
     /// True quand le header de conversation est DÉPLIÉ (tap sur l'avatar ou
     /// l'icône de conversation). Déplié, le header descend jusque dans la
     /// bande de la pill — et l'utilisateur vient de demander à voir les
@@ -110,15 +113,15 @@ struct MessageDayStickyOverlay: View {
     var body: some View {
         Group {
             if let label = state.label, !state.isHeaderExpanded, !state.isSuppressed {
-                MessageDaySeparator(label: label, isDark: state.isDark)
+                MessageDaySeparator(label: label, isDark: state.isDark, accentHex: state.accentHex)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             } else {
                 Color.clear.frame(height: 0)
             }
         }
-        .animation(.easeInOut(duration: 0.18), value: state.label)
-        .animation(.easeInOut(duration: 0.18), value: state.isHeaderExpanded)
-        .animation(.easeInOut(duration: 0.18), value: state.isSuppressed)
+        .meeshyMotion(.rise, value: state.label)
+        .meeshyMotion(.rise, value: state.isHeaderExpanded)
+        .meeshyMotion(.rise, value: state.isSuppressed)
         .allowsHitTesting(false)
     }
 }
