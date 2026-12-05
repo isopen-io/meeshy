@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import '@/styles/kit-motion.css';
+import '@/styles/conversation-new.css';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -36,7 +38,7 @@ import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { GroupComposer } from '@/routes/conversation-new-group';
+import { GroupComposer, GroupCreateButton } from '@/routes/conversation-new-group';
 import { Link, href, navigate } from '@/routes/route-table';
 
 /**
@@ -103,6 +105,12 @@ type Mode = 'direct' | 'group';
 export default function ConversationNewScreen() {
   const [mode, setMode] = useState<Mode>('direct');
   const [query, setQuery] = useState('');
+  const searchField = useRef<HTMLInputElement | null>(null);
+  const groupFormId = useId();
+  const clearQuery = () => {
+    setQuery('');
+    searchField.current?.focus();
+  };
   const [debounced, setDebounced] = useState('');
   const [creationFailure, setCreationFailure] = useState<string | null>(null);
   const [draft, setDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
@@ -218,6 +226,8 @@ export default function ConversationNewScreen() {
     },
   });
 
+  const openingId = create.isPending ? create.variables?.participantId : undefined;
+
   /** UN TAP NE FAIT PAS LA MÊME CHOSE DANS LES DEUX MODES — ouvrir, ou cocher. */
   const pick = (participantId: string) => {
     if (mode === 'direct') {
@@ -278,23 +288,41 @@ export default function ConversationNewScreen() {
         >
           <Glyph name="x" size={18} />
         </Link>
-        <h1 className="flex-1 truncate text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+        <h1 className="flex-1 truncate text-center text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
           {translate(currentInterfaceLanguage(), 'newConversation.title.direct')}
         </h1>
+        {mode === 'group' ? (
+          <GroupCreateButton formId={groupFormId} busy={createGroup.isPending} online={online} />
+        ) : (
+          <span aria-hidden="true" className="size-11 shrink-0" />
+        )}
       </header>
 
       <div className="shrink-0 px-4 pb-2">
         <div className="flex items-center gap-2 rounded-[14px] px-4" style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)' }}>
           <Glyph name="magnifyingGlass" size={18} style={{ color: 'var(--color-ios-ink-3)' }} />
           <input
+            ref={searchField}
             type="search"
             value={query}
             onInput={(e) => setQuery(e.currentTarget.value)}
             placeholder={translate(currentInterfaceLanguage(), 'newConversation.search.placeholder')}
             aria-label={translate(currentInterfaceLanguage(), 'newConversation.search.label')}
-            className="w-full bg-transparent py-2 text-body outline-none"
+            className="w-full bg-transparent py-2 text-body outline-none [&::-webkit-search-cancel-button]:appearance-none"
             style={{ color: 'var(--color-ios-ink)' }}
           />
+          {query === '' ? null : (
+            <button
+              type="button"
+              data-new-search-clear
+              onClick={clearQuery}
+              aria-label={translate(currentInterfaceLanguage(), 'list.search.clear')}
+              className="-me-3 grid size-11 shrink-0 place-items-center rounded-full"
+              style={{ color: 'var(--color-ios-ink-3)' }}
+            >
+              <Glyph name="x" size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -310,9 +338,9 @@ export default function ConversationNewScreen() {
         <CreationEncryptionPicker offer={encryptionOffer} selected={encryptionMode} onSelect={setPickedEncryption} />
         {mode === 'group' ? (
           <GroupComposer
+            formId={groupFormId}
             draft={draft}
             chosen={chosen}
-            busy={createGroup.isPending}
             online={online}
             refusedField={groupField}
             refusalMessage={groupMessage}
@@ -331,6 +359,7 @@ export default function ConversationNewScreen() {
           filtering={query.trim() !== ''}
           typedEnough={typedEnough}
           disabled={mode === 'direct' && create.isPending}
+          openingId={openingId}
           selection={mode === 'group' ? draft.participantIds : null}
           onPick={pick}
           onRetry={() => void accepted.refetch()}
@@ -344,6 +373,7 @@ export default function ConversationNewScreen() {
             term={trimmed}
             online={online}
             disabled={mode === 'direct' && create.isPending}
+            openingId={openingId}
             selection={mode === 'group' ? draft.participantIds : null}
             onPick={pick}
             onRetry={() => void results.refetch()}
@@ -418,6 +448,7 @@ function FriendsSection(props: {
   readonly filtering: boolean;
   readonly typedEnough: boolean;
   readonly disabled: boolean;
+  readonly openingId: string | undefined;
   readonly selection: readonly string[] | null;
   readonly onPick: (participantId: string) => void;
   readonly onRetry: () => void;
@@ -470,6 +501,7 @@ function FriendsSection(props: {
             key={person.id}
             person={person}
             disabled={props.disabled}
+            opening={props.openingId === person.id}
             {...(props.selection === null ? {} : { selected: props.selection.includes(person.id) })}
             onPick={props.onPick}
           />
@@ -487,6 +519,7 @@ function OthersSection(props: {
   readonly term: string;
   readonly online: boolean;
   readonly disabled: boolean;
+  readonly openingId: string | undefined;
   readonly selection: readonly string[] | null;
   readonly onPick: (participantId: string) => void;
   readonly onRetry: () => void;
@@ -533,6 +566,7 @@ function OthersSection(props: {
               key={person.id}
               person={person}
               disabled={props.disabled}
+              opening={props.openingId === person.id}
               {...(props.selection === null ? {} : { selected: props.selection.includes(person.id) })}
               onPick={props.onPick}
             />
@@ -553,6 +587,7 @@ function OthersSection(props: {
 function PersonRow(props: {
   readonly person: PersonSummary;
   readonly disabled: boolean;
+  readonly opening: boolean;
   readonly selected?: boolean;
   readonly onPick: (participantId: string) => void;
 }) {
@@ -570,8 +605,9 @@ function PersonRow(props: {
         disabled={props.disabled}
         data-person={props.person.id}
         {...(choosing ? { 'aria-pressed': props.selected } : {})}
+        {...(props.opening ? { 'aria-busy': true } : {})}
         onClick={() => props.onPick(props.person.id)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-start disabled:opacity-50"
+        className={`flex w-full items-center gap-3 px-4 py-3 text-start ${props.opening ? '' : 'disabled:opacity-50'}`}
         style={{ minHeight: 44 }}
       >
         <PeerAvatar
@@ -591,11 +627,19 @@ function PersonRow(props: {
             className="grid size-6 shrink-0 place-items-center rounded-full"
             style={{
               border: props.selected === true ? 'none' : '1px solid color-mix(in srgb, var(--color-ios-ink-3) 50%, transparent)',
-              backgroundColor: props.selected === true ? 'var(--color-ios-brand)' : 'transparent',
               color: 'var(--color-ios-on-brand)',
             }}
           >
-            {props.selected === true ? <Glyph name="check" size={12} /> : null}
+            {props.selected === true ? (
+              <span data-person-check className="new-person-check grid size-6 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-ios-brand)' }}>
+                <Glyph name="check" size={12} />
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+        {props.opening ? (
+          <span data-person-opening aria-hidden="true" className="grid size-6 shrink-0 place-items-center">
+            <span className="new-person-spinner" />
           </span>
         ) : null}
       </button>

@@ -219,7 +219,6 @@ const frShellLabels = {
   'newConversation.group.name': 'Nom du groupe',
   'newConversation.group.name.placeholder': 'Équipe déploiement',
   'newConversation.group.creating': 'Création du groupe…',
-  'newConversation.group.create': 'Créer le groupe',
   'newConversation.group.offline': 'Hors ligne — le groupe se créera quand le réseau sera revenu.',
   'newConversation.group.chosen.one': '{count} personne',
   'newConversation.group.chosen.other': '{count} personnes',

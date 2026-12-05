@@ -211,7 +211,6 @@ const ptShellLabels = {
   'newConversation.group.name': 'Nome do grupo',
   'newConversation.group.name.placeholder': 'Equipe de implantação',
   'newConversation.group.creating': 'Criando o grupo…',
-  'newConversation.group.create': 'Criar o grupo',
   'newConversation.group.offline': 'Offline — o grupo será criado quando a rede voltar.',
   'newConversation.group.chosen.one': '{count} pessoa',
   'newConversation.group.chosen.other': '{count} pessoas',

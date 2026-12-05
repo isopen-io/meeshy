@@ -211,7 +211,6 @@ const arShellLabels = {
   'newConversation.group.name': 'اسم المجموعة',
   'newConversation.group.name.placeholder': 'فريق النشر',
   'newConversation.group.creating': 'جارٍ إنشاء المجموعة…',
-  'newConversation.group.create': 'إنشاء المجموعة',
   'newConversation.group.offline': 'غير متصل — ستُنشأ المجموعة عند عودة الشبكة.',
   'newConversation.group.chosen.one': '{count} شخص',
   'newConversation.group.chosen.other': '{count} أشخاص',

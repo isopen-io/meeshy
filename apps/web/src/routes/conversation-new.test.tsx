@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { appQueryClient } from '@/lib/api/query-client';
@@ -303,7 +303,7 @@ describe('un refus se pose sous son champ, et RIEN ne part', () => {
     await click(groupToggle(el));
     await submitGroup(el);
 
-    expect(text(submit(el))).toBe('Créer le groupe');
+    expect(text(submit(el))).toBe('Créer');
     expect(submit(el)?.disabled).toBe(false);
   });
 });
@@ -338,5 +338,80 @@ describe('la photo des personnes (#6975)', () => {
     const chip = chosen(el);
     expect(chip).not.toBeNull();
     expect(chip?.querySelector('.avatar-root img')).not.toBeNull();
+  });
+});
+
+/**
+ * **LA BARRE D'iOS** (`NewConversationView.swift:128-178`, #21704) — (X), le titre CENTRÉ, puis « Créer » en fin de
+ * barre en mode groupe ; une réserve de 44 en mode direct. Le bouton plein-largeur, posé dans la zone défilante
+ * au-dessus des amis, sortait de l'écran dès qu'on descendait cocher quelqu'un.
+ */
+describe('la barre de la feuille (#21704)', () => {
+  test('en direct, le titre est centré entre (X) et une réserve de 44', async () => {
+    const el = await mount();
+    const header = el.querySelector('header') as HTMLElement;
+    expect(header.querySelector('h1')?.className).toContain('text-center');
+    expect(header.lastElementChild?.getAttribute('aria-hidden')).toBe('true');
+    expect(header.lastElementChild?.className).toContain('size-11');
+    expect(submit(el)).toBeNull();
+  });
+
+  test('en groupe, « Créer » vit en fin de barre et soumet le composeur ; le formulaire ne porte plus de bouton', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    const header = el.querySelector('header') as HTMLElement;
+    const button = header.querySelector<HTMLButtonElement>('button[data-group-submit]');
+    expect(button).not.toBeNull();
+    expect(button?.type).toBe('submit');
+    expect(button?.getAttribute('form')).toBe(composer(el)?.id ?? 'absent');
+    expect(button?.className).toContain('min-h-11');
+    expect(text(button)).toBe('Créer');
+    expect(composer(el)?.querySelector('[data-group-submit]')).toBeNull();
+  });
+});
+
+describe('le champ de recherche s’efface d’un geste (#21704)', () => {
+  test('une requête fait paraître « Effacer », 44 px, qui vide le champ et y rend le focus', async () => {
+    const el = await mount();
+    const field = el.querySelector<HTMLInputElement>('input[type="search"]') as HTMLInputElement;
+    expect(el.querySelector('button[data-new-search-clear]')).toBeNull();
+    typeInto(field, 'am');
+    await settle();
+    const clear = el.querySelector<HTMLButtonElement>('button[data-new-search-clear]');
+    expect(clear?.getAttribute('aria-label')).toBe('Effacer');
+    expect(clear?.className).toContain('size-11');
+    await click(clear);
+    expect(field.value).toBe('');
+    expect(document.activeElement).toBe(field);
+    expect(field.className).toContain('[&::-webkit-search-cancel-button]:appearance-none');
+  });
+});
+
+describe('cocher une personne confirme le geste (#21704)', () => {
+  test('le rond coché porte le rebond, jamais le rond vide', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    const row = firstPerson(el);
+    expect(row?.querySelector('[data-person-check]')).toBeNull();
+    await click(row);
+    expect(firstPerson(el)?.querySelector('[data-person-check]')).not.toBeNull();
+  });
+});
+
+describe('en direct, la rangée qui s’ouvre le dit (#21704)', () => {
+  test('la rangée touchée porte l’attente ; les autres seules s’estompent', async () => {
+    const el = await mount();
+    const row = firstPerson(el) as HTMLButtonElement;
+    const id = row.getAttribute('data-person');
+    notifyManager.setScheduler((callback) => callback());
+    act(() => {
+      row.click();
+    });
+    notifyManager.setScheduler((callback) => setTimeout(callback, 0));
+    const opening = el.querySelector<HTMLButtonElement>(`[data-person="${id}"]`);
+    expect(opening?.getAttribute('aria-busy')).toBe('true');
+    expect(opening?.querySelector('[data-person-opening]')).not.toBeNull();
+    expect(opening?.className).not.toContain('opacity-50');
+    await settle();
   });
 });

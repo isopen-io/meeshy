@@ -503,6 +503,7 @@ const en = {
   'settings.theme.sync_error': 'Theme not synced',
   'common.cancel': 'Cancel',
   'common.close': 'Close',
+  'common.create': 'Create',
 
   'media.video.play': 'Play video',
   'media.video.pause': 'Pause',

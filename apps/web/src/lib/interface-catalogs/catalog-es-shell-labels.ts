@@ -211,7 +211,6 @@ const esShellLabels = {
   'newConversation.group.name': 'Nombre del grupo',
   'newConversation.group.name.placeholder': 'Equipo de despliegue',
   'newConversation.group.creating': 'Creando el grupo…',
-  'newConversation.group.create': 'Crear el grupo',
   'newConversation.group.offline': 'Sin conexión: el grupo se creará cuando vuelva la red.',
   'newConversation.group.chosen.one': '{count} persona',
   'newConversation.group.chosen.other': '{count} personas',
