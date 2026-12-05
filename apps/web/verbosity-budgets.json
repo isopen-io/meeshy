@@ -109,8 +109,8 @@
       "firstScreen": 104
     },
     "calls": {
-      "total": 47,
-      "firstScreen": 47
+      "total": 48,
+      "firstScreen": 48
     },
     "calls-keypad": {
       "total": 21,
@@ -410,6 +410,18 @@
     "u-username": "route paramétrée sans identifiant de fixture désigné"
   },
   "releves": {
+    "calls": {
+      "de": {
+        "total": 47,
+        "firstScreen": 47
+      },
+      "a": {
+        "total": 48,
+        "firstScreen": 48
+      },
+      "motif": "Le filtre Vidéo se lit par son mot, comme CallsTab.swift:89 (calls.filter.video) : l'icône seule ne se distinguait pas de la caméra de rappel des lignes",
+      "issue": 21935
+    },
     "conversations-new": {
       "de": {
         "total": 21,

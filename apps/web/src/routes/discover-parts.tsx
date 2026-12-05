@@ -1,6 +1,6 @@
 import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { memo, useId, useState, type ReactNode } from 'react';
+import { memo, useId, useRef, useState, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -10,15 +10,21 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import { personAccentOf } from '@/lib/discover/person-look';
-import { DISCOVER_TAB_PARAM, personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
+import { personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
+import { useExitMotion } from '@/lib/view/exit-presence';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
+import { MeeshyPersonRowSkeleton } from '@/components/kit/meeshy-person-row';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
+import { PopOn } from '@/components/toggle-pop';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { Link } from '@/routes/route-table';
+import { DiscoverMoreMenu } from '@/routes/discover-more-menu';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 
 /**
@@ -51,6 +57,15 @@ export const DISCOVER_HEADER_HEIGHT = 64;
 export const DISCOVER_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - DISCOVER_HEADER_HEIGHT;
 export const PERSON_ROW_HEIGHT = 72;
 
+/** La ligne qui sort de sa liste se replie (`ExitPresence` de l'hôte) : la prise à poser sur sa racine. */
+function useRowExit(): (element: HTMLElement | null) => void {
+  const ref = useRef<HTMLElement | null>(null);
+  useExitMotion(ref);
+  return (element) => {
+    ref.current = element;
+  };
+}
+
 /** La carte de verre d'une ligne : marge de liste, rayon de carte. */
 const GLASS_ROW = 'mx-3 rounded-card';
 /** La hauteur d'en-tête (bannière) d'une ligne de suggestion. */
@@ -65,7 +80,6 @@ const INK = 'var(--color-ios-ink)';
 const INK_2 = 'var(--friend-ink-2, var(--color-ios-ink-2))';
 const BRAND = 'var(--color-ios-brand)';
 const BRAND_FILL = 'var(--ios-indigo-600)';
-const BRAND_INK = 'text-[color:var(--ios-indigo-400)] light:text-[color:var(--ios-indigo-600)]';
 const EDGE = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 const FIELD_FILL = 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
@@ -87,11 +101,11 @@ export function DiscoverGlyph({ name, size }: { readonly name: DiscoverGlyphName
 }
 
 const VIEW_TITLE = { friends: 'friends.title', blocked: 'discover.tab.blocked', circles: 'discover.tab.circles' } as const;
-const OTHER_LISTS = ['blocked'] as const;
 
 /**
- * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et le lien vers
- * la liste qui n'est ni une section ni une tuile : « Bloqués ». « Cercles »
+ * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et ⋯ qui
+ * range la liste qui n'est ni une section ni une tuile : « Bloqués »
+ * (`DiscoverMoreMenu`, comme le menu de `FriendsPanelSheet`). « Cercles »
  * s'ouvre par sa tuile « Mon réseau » (#21589), à son adresse d'avant
  * (`?onglet=circles`). Depuis une liste à part ou « Mes amis » (`title`), le
  * retour ramène à la vue Amis.
@@ -114,24 +128,7 @@ export function DiscoverHeader({ language, view = 'friends', title }: { readonly
       <h1 data-friends-title className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: INK }}>
         {title ?? translate(language, VIEW_TITLE[view])}
       </h1>
-      {nested ? null : (
-        <div data-friends-lists className="flex shrink-0 items-center">
-          {OTHER_LISTS.map((list) => (
-            <Link
-              key={list}
-              to="discover"
-              search={{ [DISCOVER_TAB_PARAM]: list }}
-              data-friends-list={list}
-              className={`btn-press grid shrink-0 place-items-center rounded-chip px-1 ${FOCUS}`}
-              style={{ minHeight: 44, outlineColor: BRAND }}
-            >
-              <span className={`flex h-[30px] items-center whitespace-nowrap rounded-chip px-2.5 text-caption font-semibold ${BRAND_INK}`} style={{ backgroundColor: FIELD_FILL }}>
-                {translate(language, VIEW_TITLE[list])}
-              </span>
-            </Link>
-          ))}
-        </div>
-      )}
+      {nested ? null : <DiscoverMoreMenu language={language} />}
     </header>
   );
 }
@@ -179,33 +176,35 @@ export function FriendsNetworkTiles({
   );
 }
 
-/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions », « En attente ». */
+/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions », « En attente » — l'en-tête du kit, compté comme `FriendsSectionList` (iOS) ; les suggestions ne comptent pas. */
 export function FriendsSection({
   name,
   title,
+  count,
   children,
 }: {
   readonly name: 'received' | 'suggestions' | 'sent';
   readonly title: string;
+  readonly count?: number | undefined;
   readonly children: ReactNode;
 }) {
   const id = `friends-section-${name}`;
   return (
     <section data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
-      <h2 id={id} className="px-5 pt-4 pb-1 text-caption font-semibold uppercase" style={{ color: INK_2 }}>
-        {title}
-      </h2>
+      <div id={id} tabIndex={-1} data-friends-section-heading className="px-5 pt-4 pb-1 outline-none">
+        <MeeshySectionHeader title={title} count={count} level={2} />
+      </div>
       {children}
     </section>
   );
 }
 
-export function PersonAvatar({ person, name, color }: { readonly person: PersonSummary | null; readonly name: string; readonly color?: string }) {
+export function PersonAvatar({ person, name, color, openProfile = true }: { readonly person: PersonSummary | null; readonly name: string; readonly color?: string; readonly openProfile?: boolean }) {
   const avatar = person?.avatar ?? null;
   /* L'AVATAR OUVRE LE PROFIL (#6396) — le critère de fin nommait précisément
      ces lignes : « les lignes de la découverte, des demandes et des bloqués
      l'ouvrent ». Les quatre listes de cet écran passent par ici. */
-  const handle = person?.username !== undefined && person.username !== '' ? person.username : undefined;
+  const handle = openProfile && person?.username !== undefined && person.username !== '' ? person.username : undefined;
   /* SON CONTOUR ÉQUIPÉ (#10946) — servi avec la personne (#10945) : découverte, demandes d'ami, bloqués. */
   const ring = useRingDesign(person?.ring ?? null);
   return (
@@ -221,19 +220,68 @@ export function PersonAvatar({ person, name, color }: { readonly person: PersonS
   );
 }
 
-export function PersonText({ person, name, className, children }: { readonly person: PersonSummary | null; readonly name: string; readonly className?: string; readonly children?: ReactNode }) {
+export function PersonText({
+  person,
+  name,
+  className,
+  hideHandle = false,
+  children,
+}: {
+  readonly person: PersonSummary | null;
+  readonly name: string;
+  readonly className?: string;
+  readonly hideHandle?: boolean;
+  readonly children?: ReactNode;
+}) {
   return (
     <span className={className === undefined ? 'grid min-w-0 flex-1 gap-0.5' : `grid min-w-0 flex-1 gap-0.5 ${className}`}>
       <span data-person-name className="truncate text-body font-semibold" style={{ color: INK }}>
         {name}
       </span>
-      {person === null || person.username === '' ? null : (
+      {hideHandle || person === null || person.username === '' ? null : (
         <span data-person-handle className="truncate text-caption font-medium" style={{ color: INK_2 }}>
           @{person.username}
         </span>
       )}
       {children}
     </span>
+  );
+}
+
+/**
+ * **TOUTE L'IDENTITÉ OUVRE LE PROFIL** (#21983) — miroir de `FriendSuggestionRow`
+ * et `DiscoverTab` (iOS) : avatar, nom et ligne secondaire sont UN bouton. L'avatar
+ * n'y est plus un lien à lui seul (un seul arrêt de tabulation), et les gestes de
+ * la ligne restent hors du bouton — jamais un bouton dans un bouton.
+ */
+export function PersonIdentity({
+  person,
+  name,
+  secondary,
+  onOpenProfile,
+  className,
+  children,
+}: {
+  readonly person: PersonSummary;
+  readonly name: string;
+  readonly secondary: string | null;
+  readonly onOpenProfile: (username: string) => void;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const label = [name, secondary ?? (person.username === '' ? null : `@${person.username}`)].filter((part): part is string => part !== null).join(', ');
+  return (
+    <button
+      type="button"
+      data-person-open
+      aria-label={label}
+      disabled={person.username === ''}
+      onClick={() => onOpenProfile(person.username)}
+      className={`btn-press flex min-w-0 flex-1 rounded-tile text-start ${INSET_FOCUS}${className === undefined ? '' : ` ${className}`}`}
+      style={{ minHeight: 44, outlineColor: BRAND }}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -269,7 +317,7 @@ export function RespondButtons({
         data-request-reject
         aria-label={translate(language, 'discover.connection.rejectLabel', { name })}
         onClick={onReject}
-        className={`grid size-11 place-items-center rounded-full ${FOCUS}`}
+        className={`btn-press grid size-11 place-items-center rounded-full ${FOCUS}`}
         style={{ color: INK_2, backgroundColor: FIELD_FILL, outlineColor: BRAND }}
       >
         <Glyph name="x" size={16} />
@@ -279,7 +327,7 @@ export function RespondButtons({
         data-request-accept
         aria-label={translate(language, 'discover.connection.acceptLabel', { name })}
         onClick={onAccept}
-        className={`grid size-11 place-items-center rounded-full text-ios-on-brand ${FOCUS}`}
+        className={`btn-press grid size-11 place-items-center rounded-full text-ios-on-brand ${FOCUS}`}
         style={{
           backgroundImage:
             'linear-gradient(135deg, color-mix(in srgb, var(--color-success) 78%, var(--color-media-backdrop)), color-mix(in srgb, var(--color-success) 58%, var(--color-media-backdrop)))',
@@ -299,8 +347,23 @@ export type ConnectionHandlers = {
   readonly onReject: (request: FriendRequestRecord) => void;
 };
 
-/** `ConnectionActionView` — le geste qu'une ligne de recherche offre, selon ce que la personne EST pour le lecteur. */
-export function ConnectionAction({
+/** `ConnectionActionView` — le geste qu'une ligne de recherche offre, selon ce que la personne EST pour le lecteur. La bascule rebondit (ressort `morph` du kit). */
+export function ConnectionAction(props: {
+  readonly language: InterfaceLanguage;
+  readonly person: PersonSummary;
+  readonly name: string;
+  readonly relationship: Relationship;
+  readonly handlers: ConnectionHandlers;
+}) {
+  if (props.relationship.kind === 'self') return null;
+  return (
+    <PopOn value={props.relationship.kind} className="flex shrink-0">
+      <ConnectionActionFace {...props} />
+    </PopOn>
+  );
+}
+
+function ConnectionActionFace({
   language,
   person,
   name,
@@ -338,7 +401,7 @@ export function ConnectionAction({
           data-connection="pendingSent"
           aria-label={translate(language, 'discover.connection.cancelLabel', { name })}
           onClick={() => handlers.onCancel(relationship.request)}
-          className={`grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
           <span
@@ -357,7 +420,7 @@ export function ConnectionAction({
           data-connection="none"
           aria-label={translate(language, 'discover.connection.addLabel', { name })}
           onClick={() => handlers.onAdd(person)}
-          className={`grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
           <span className="flex h-[30px] items-center gap-1 rounded-chip px-3 text-caption font-semibold text-ios-on-brand" style={{ backgroundColor: BRAND_FILL }}>
@@ -375,17 +438,21 @@ export const PersonResultRow = memo(function PersonResultRow({
   person,
   relationship,
   handlers,
+  onOpenProfile,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: PersonSummary;
   readonly relationship: Relationship;
   readonly handlers: ConnectionHandlers;
+  readonly onOpenProfile: (username: string) => void;
 }) {
   const name = personNameOf(person, translate(language, 'discover.unknown'));
   return (
     <li data-person={person.id} data-relationship={relationship.kind} className="flex items-center gap-3.5 py-2.5" style={{ minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={person} name={name} />
-      <PersonText person={person} name={name} />
+      <PersonIdentity person={person} name={name} secondary={null} onOpenProfile={onOpenProfile} className="items-center gap-3.5">
+        <PersonAvatar person={person} name={name} openProfile={false} />
+        <PersonText person={person} name={name} />
+      </PersonIdentity>
       <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
     </li>
   );
@@ -405,6 +472,8 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
   handlers,
   onMessage,
   onDismiss,
+  onOpenProfile,
+  writingId,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: PersonSummary;
@@ -415,11 +484,16 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
   readonly handlers: ConnectionHandlers;
   readonly onMessage: (person: PersonSummary) => void;
   readonly onDismiss: (person: PersonSummary) => void;
+  readonly onOpenProfile: (username: string) => void;
+  /** La personne dont la conversation est en train de s'ouvrir — son « Écrire » est occupé. */
+  readonly writingId: string | null;
 }) {
   const name = personNameOf(person, translate(language, 'discover.unknown'));
   const accent = personAccentOf({ id: person.id, name, served: look?.accentColor });
+  const rowRef = useRowExit();
   return (
     <FriendGlass
+      rowRef={rowRef}
       accent={accent}
       banner={look === undefined ? undefined : { photo: look.bannerUrl, decor: look.profileDecor, height: SUGGESTION_ROW_BANNER_HEIGHT }}
       data-suggestion={person.id}
@@ -427,15 +501,17 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
       className={`${GLASS_ROW} grid gap-1 px-3 pb-1.5 ${look === undefined ? 'pt-2.5' : 'pt-3.5'}`}
     >
       <span className="flex items-start gap-3">
-        <PersonAvatar person={person} name={name} color={accent} />
-        <PersonText person={person} name={name} {...(look === undefined ? {} : { className: 'pt-[34px]' })}>
-          {look === undefined ? null : <PersonMarks language={language} languages={look.languages} countryCode={look.countryCode} />}
-          {reason === null ? null : (
-            <span data-suggestion-reason className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
-              {reason}
-            </span>
-          )}
-        </PersonText>
+        <PersonIdentity person={person} name={name} secondary={reason} onOpenProfile={onOpenProfile} className="items-start gap-3">
+          <PersonAvatar person={person} name={name} color={accent} openProfile={false} />
+          <PersonText person={person} name={name} hideHandle={reason !== null} {...(look === undefined ? {} : { className: 'pt-[34px]' })}>
+            {reason === null ? null : (
+              <span data-suggestion-reason className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
+                {reason}
+              </span>
+            )}
+            {look === undefined ? null : <PersonMarks language={language} languages={look.languages} countryCode={look.countryCode} />}
+          </PersonText>
+        </PersonIdentity>
         <button
           type="button"
           data-suggestion-dismiss
@@ -449,23 +525,17 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           </span>
         </button>
       </span>
-      <span className="flex items-center gap-2 ps-14">
+      <span className="flex items-center justify-end gap-2">
+        <MeeshyGlassButton
+          label={translate(language, 'friends.suggestions.messageLabel', { name })}
+          glyph={<DiscoverGlyph name="chatCircle" size={20} />}
+          size={40}
+          glyphTint={BRAND}
+          busy={writingId === person.id}
+          data={{ 'data-suggestion-message': '' }}
+          onPress={() => onMessage(person)}
+        />
         <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
-        <button
-          type="button"
-          data-suggestion-message
-          aria-label={translate(language, 'friends.suggestions.messageLabel', { name })}
-          onClick={() => onMessage(person)}
-          className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
-          style={{ minHeight: 44, outlineColor: BRAND }}
-        >
-          <span
-            className={`flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold ${BRAND_INK}`}
-            style={{ boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--ios-indigo-600) 35%, transparent)' }}
-          >
-            {translate(language, 'friends.suggestions.message')}
-          </span>
-        </button>
       </span>
     </FriendGlass>
   );
@@ -490,8 +560,9 @@ export const ReceivedRequestRow = memo(function ReceivedRequestRow({
 }) {
   const name = personNameOf(request.sender, translate(language, 'discover.unknown'));
   const accent = requestAccentOf(request.sender, name);
+  const rowRef = useRowExit();
   return (
-    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={request.sender} name={name} color={accent} />
       <PersonText person={request.sender} name={name}>
         {request.message === null || request.message === undefined ? null : (
@@ -529,8 +600,9 @@ export const SentRequestRow = memo(function SentRequestRow({
 }) {
   const name = personNameOf(request.receiver, translate(language, 'discover.unknown'));
   const accent = requestAccentOf(request.receiver, name);
+  const rowRef = useRowExit();
   return (
-    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={request.receiver} name={name} color={accent} />
       <PersonText person={request.receiver} name={name}>
         <span className="flex min-w-0 items-center gap-1.5">
@@ -550,7 +622,7 @@ export const SentRequestRow = memo(function SentRequestRow({
         data-request-cancel
         aria-label={translate(language, 'discover.connection.cancelLabel', { name })}
         onClick={() => onCancel(request)}
-        className={`grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+        className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
         style={{ minHeight: 44, outlineColor: BRAND }}
       >
         <span
@@ -575,8 +647,9 @@ export const BlockedPersonRow = memo(function BlockedPersonRow({
   readonly onUnblock: (person: PersonSummary) => void;
 }) {
   const name = personNameOf(person, translate(language, 'discover.unknown'));
+  const rowRef = useRowExit();
   return (
-    <li data-blocked={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
+    <li ref={rowRef} data-blocked={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={person} name={name} />
       <PersonText person={person} name={name} />
       <button
@@ -584,7 +657,7 @@ export const BlockedPersonRow = memo(function BlockedPersonRow({
         data-unblock
         aria-label={translate(language, 'discover.blocked.unblockLabel', { name })}
         onClick={() => onUnblock(person)}
-        className={`grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+        className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
         style={{ minHeight: 44, outlineColor: BRAND }}
       >
         <span
@@ -671,7 +744,7 @@ export function InviteCard({
           data-discover-invite-send
           disabled={email.trim() === '' || status === 'sending'}
           aria-label={translate(language, 'discover.invite.sendLabel')}
-          className={`grid shrink-0 place-items-center rounded-chip px-4 text-caption font-semibold text-ios-on-brand disabled:opacity-60 ${FOCUS}`}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip px-4 text-caption font-semibold text-ios-on-brand disabled:opacity-60 ${FOCUS}`}
           style={{ minHeight: 44, backgroundColor: BRAND_FILL, outlineColor: BRAND }}
         >
           {translate(language, status === 'sending' ? 'discover.invite.sending' : 'discover.invite.send')}
@@ -745,7 +818,7 @@ export function DiscoverSearchField({
               data-discover-search-clear
               aria-label={translate(language, 'discover.search.clear')}
               onClick={() => onChange('')}
-              className="-me-3 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+              className="btn-press -me-3 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
               style={{ color: INK_2, outlineColor: BRAND }}
             >
               <Glyph name="x" size={14} />
@@ -788,28 +861,26 @@ export function DiscoverEmpty({
   );
 }
 
-/** Erreur À CACHE VIDE — sur un cache non vide, la liste reste. */
-export function DiscoverError({ language, online, onRetry }: { readonly language: InterfaceLanguage; readonly online: boolean; readonly onRetry: () => void }) {
+/** Erreur À CACHE VIDE — sur un cache non vide, la liste reste. Le bloc d'état du kit, comme « Mes amis ». */
+export function DiscoverError({
+  language,
+  online,
+  retrying = false,
+  onRetry,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly online: boolean;
+  readonly retrying?: boolean;
+  readonly onRetry: () => void;
+}) {
   return (
-    <div role="alert" data-discover-error className="grid flex-1 content-center justify-items-center gap-3 px-6 py-10 text-center">
-      <span style={{ color: TONE_INK.error }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: INK }}>
-        {translate(language, online ? 'discover.error.title' : 'discover.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {translate(language, online ? 'discover.error.body' : 'discover.offline.body')}
-      </p>
-      <button
-        type="button"
-        data-discover-retry
-        onClick={onRetry}
-        className={`grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand ${FOCUS}`}
-        style={{ backgroundColor: BRAND_FILL, minHeight: 44, outlineColor: BRAND }}
-      >
-        {translate(language, 'discover.retry')}
-      </button>
+    <div data-discover-error className="grid flex-1 content-center px-6 py-10">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'discover.error.title' : 'discover.offline.title')}
+        message={translate(language, online ? 'discover.error.body' : 'discover.offline.body')}
+        primary={{ title: translate(language, 'discover.retry'), perform: onRetry, isPending: retrying, data: { 'data-discover-retry': '' } }}
+      />
     </div>
   );
 }
@@ -843,13 +914,7 @@ export function DiscoverSkeleton() {
   return (
     <div aria-hidden="true" data-discover-skeleton className="flex flex-col">
       {SKELETON_ROWS.map((i) => (
-        <div key={i} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
-          <div className="shrink-0 rounded-full" style={{ width: 44, height: 44, backgroundColor: 'var(--color-edge)' }} />
-          <div className="flex flex-1 flex-col gap-2">
-            <div className="rounded-chip" style={{ width: '55%', height: 12, backgroundColor: 'var(--color-edge)' }} />
-            <div className="rounded-chip" style={{ width: '35%', height: 10, backgroundColor: 'var(--color-edge)' }} />
-          </div>
-        </div>
+        <MeeshyPersonRowSkeleton key={i} />
       ))}
     </div>
   );
