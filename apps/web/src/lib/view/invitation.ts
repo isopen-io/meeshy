@@ -152,11 +152,11 @@ export async function partagerLien(
 export const RETOUR_INVITATION: Readonly<Record<ResultatInvitation, InvitationFeedbackKey | null>> = {
   partage: null,
   annule: null,
-  copie: 'list.quick.invite.copied',
+  copie: 'conversation.details.share.copied',
   indisponible: 'list.quick.invite.unavailable',
 };
 
-type InvitationFeedbackKey = 'list.quick.invite.copied' | 'list.quick.invite.unavailable';
+type InvitationFeedbackKey = 'conversation.details.share.copied' | 'list.quick.invite.unavailable';
 
 /** Un retour à dire : `keep` le garde à l'écran jusqu'au geste suivant (un lien à copier à la main), sinon il s'efface. */
 export type InvitationFeedback = { readonly text: string; readonly keep: boolean };
@@ -209,7 +209,7 @@ export async function partagerInvitationParrainee(params: {
  */
 export function retourInvitationParrainee(issue: IssueInvitationParrainee, language: InterfaceLanguage): InvitationFeedback | null {
   if (issue.resultat === 'lien-indisponible') return { text: translate(language, 'list.quick.invite.linkMissing'), keep: false };
-  if (issue.resultat === 'indisponible') return { text: translate(language, 'list.quick.invite.copyManually', { link: issue.lien }), keep: true };
+  if (issue.resultat === 'indisponible') return { text: translate(language, 'conversation.details.share.unavailable', { url: issue.lien }), keep: true };
   const key = RETOUR_INVITATION[issue.resultat];
   return key === null ? null : { text: translate(language, key), keep: false };
 }

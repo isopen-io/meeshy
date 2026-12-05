@@ -73,7 +73,7 @@ describe('RETOUR_INVITATION', () => {
     expect(RETOUR_INVITATION.annule).toBeNull();
     // Rien n'a bougé à l'écran : sans un mot, « c'est fait » et « rien ne
     // s'est passé » sont indiscernables.
-    expect(RETOUR_INVITATION.copie).toBe('list.quick.invite.copied');
+    expect(RETOUR_INVITATION.copie).toBe('conversation.details.share.copied');
     expect(RETOUR_INVITATION.indisponible).toBe('list.quick.invite.unavailable');
   });
 });
