@@ -1,5 +1,5 @@
 import { Glyph } from '@/components/glyph';
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 
 import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
 import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
@@ -10,6 +10,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { MoodPageView } from '@/lib/mood/page-view';
 import type { MoodReplyOutcome } from '@/lib/mood/reply';
 import type { RainScheduler } from '@/lib/mood/rain-dom';
+import { layerMotion } from '@/lib/view/layer-presence';
 import { initialsOf } from '@/lib/view/conversation';
 import { href } from '@/routes/route-table';
 
@@ -64,10 +65,12 @@ function Backdrop({ banner, accent }: { readonly banner: MoodPageBanner; readonl
   );
 }
 
+const REPLY_LINE_MOTION = { '--layer-shift': '0 4px', '--layer-scale': '1' } as CSSProperties;
+
 function ReplyStatus({ state, language }: { readonly state: MoodReplyState; readonly language: InterfaceLanguage }) {
   if (state.status === 'sent') {
     return (
-      <p data-mood-reply-status="sent" className="text-center text-caption text-on-media">
+      <p data-mood-reply-status="sent" className="text-center text-caption text-on-media" {...layerMotion(false, REPLY_LINE_MOTION)}>
         {moodComposeText(language, 'mood.page.reply.sent')} ·{' '}
         <a href={href('thread', { conversation: state.conversationId })} className="font-semibold underline">
           {moodComposeText(language, 'mood.page.reply.open')}
@@ -77,7 +80,12 @@ function ReplyStatus({ state, language }: { readonly state: MoodReplyState; read
   }
   if (state.status === 'failed' || state.status === 'offline') {
     return (
-      <p data-mood-reply-status={state.status} className="text-center text-caption text-on-media">
+      <p
+        data-mood-reply-status={state.status}
+        {...(state.status === 'failed' ? { role: 'alert' } : {})}
+        className="text-center text-caption text-on-media"
+        {...layerMotion(false, REPLY_LINE_MOTION)}
+      >
         {moodComposeText(language, state.status === 'failed' ? 'mood.page.reply.failed' : 'mood.page.reply.offline')}
       </p>
     );
@@ -112,7 +120,9 @@ function ReplyField({
 
   return (
     <div className="grid gap-2">
-      <ReplyStatus state={state} language={language} />
+      <div data-mood-reply-live role="status" aria-live="polite">
+        <ReplyStatus key={state.status} state={state} language={language} />
+      </div>
       <form data-mood-reply onSubmit={submit} className="glass flex items-center gap-2 rounded-full p-1.5 ps-4">
         <input
           data-mood-reply-input
@@ -132,7 +142,8 @@ function ReplyField({
         <button
           type="submit"
           data-mood-reply-send
-          disabled={text.trim() === '' || state.status === 'sending'}
+          disabled={text.trim() === '' && state.status !== 'sending'}
+          aria-busy={state.status === 'sending' ? true : undefined}
           aria-label={moodComposeText(language, 'mood.page.reply.send')}
           className="grid size-11 shrink-0 place-items-center rounded-full text-ios-on-brand transition-opacity disabled:opacity-40"
           style={{ backgroundColor: 'var(--color-ios-brand)' }}
