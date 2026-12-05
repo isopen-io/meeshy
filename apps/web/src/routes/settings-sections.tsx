@@ -8,7 +8,6 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { InfoHintScope, InfoNoted, type InfoHint } from '@/components/info-hint';
-import { IosSwitch } from '@/components/ios-switch';
 import {
   GroupedSection,
   RowIcon,
@@ -30,6 +29,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import type { DevicePushRow } from '@/lib/push/use-device-push';
 import { Link } from '@/routes/route-table';
 import { MediaDownloadRows } from '@/routes/settings-media-download';
+import { SettingsSwitch } from '@/routes/settings-switch';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
 
 /**
@@ -288,20 +288,7 @@ function LocalToggleRow({
         <IconOf icon={icon} size={15} />
       </RowIcon>
       <RowText label={name} caption={caption} captionId={captionId} note={note} noteId={noteId} />
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label={name}
-        aria-describedby={`${captionId} ${noteId}`}
-        data-setting={setting}
-        {...(disabled ? { disabled: true } : {})}
-        onClick={() => onToggle(!enabled)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-        style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(disabled ? { opacity: 0.5 } : {}) }}
-      >
-        <IosSwitch checked={enabled} />
-      </button>
+      <SettingsSwitch name={name} checked={enabled} disabled={disabled} describedBy={`${captionId} ${noteId}`} setting={setting} onToggle={onToggle} />
     </div>
   );
 }
@@ -400,20 +387,7 @@ function ToggleRow({
         <IconOf icon={spec.icon} size={15} />
       </RowIcon>
       <RowText label={label} {...(spec.caption === undefined ? {} : { caption: translate(language, spec.caption), captionId })} {...(note === undefined ? {} : { note, noteId })} />
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        {...(describedBy === '' ? {} : { 'aria-describedby': describedBy })}
-        data-setting={spec.key}
-        disabled={disabled}
-        onClick={() => onToggle(spec.key, !checked)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-        style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--color-ios-brand)', opacity: disabled ? 0.5 : 1 }}
-      >
-        <IosSwitch checked={checked} />
-      </button>
+      <SettingsSwitch name={label} checked={checked} disabled={disabled} describedBy={describedBy} setting={spec.key} onToggle={(value) => onToggle(spec.key, value)} />
     </div>
   );
 }

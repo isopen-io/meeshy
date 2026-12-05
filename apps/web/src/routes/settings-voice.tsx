@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { Glyph } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
-import { IosSwitch } from '@/components/ios-switch';
+import { SettingsSwitch } from '@/routes/settings-switch';
 import { useVoiceRightsCatalog } from '@/components/voice-consent-notice';
 import { consentsQueryOptions, type GrantedConsents } from '@/lib/api/consents';
 import { apiDeps } from '@/lib/api/deps';
@@ -74,20 +74,7 @@ function RightRow({
           {t(language, `voiceRights.caption.${right}`)}
         </span>
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        aria-describedby={captionId}
-        data-setting={right}
-        disabled={disabled}
-        onClick={() => onToggle(right, !checked)}
-        className="btn-press grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-        style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--color-ios-brand)', opacity: disabled ? 0.5 : 1 }}
-      >
-        <IosSwitch checked={checked} />
-      </button>
+      <SettingsSwitch name={label} checked={checked} disabled={disabled} describedBy={captionId} setting={right} onToggle={(value) => onToggle(right, value)} />
     </div>
   );
 }
