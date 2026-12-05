@@ -114,7 +114,7 @@ struct AudioWaveformTotalDuration: View, Equatable {
             Text(text)
                 .meeshyScaledFont(isCompact ? MeeshyFont.captionSize : MeeshyFont.smallSize, weight: .semibold)
                 .monospacedDigit()
-                .foregroundColor(isDark ? .white.opacity(0.6) : .black.opacity(0.5))
+                .foregroundStyle(isDark ? Color.white.opacity(0.6) : Color.black.opacity(0.5))
                 .lineLimit(1)
                 .fixedSize()
                 .accessibilityHidden(true)

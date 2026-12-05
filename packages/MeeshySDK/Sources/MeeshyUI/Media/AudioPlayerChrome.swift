@@ -49,6 +49,11 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     /// pas QUELLE note le demande (le talkie) : l'app le décide et passe
     /// `progressOnly` au lecteur (SDK Purity).
     public let showsOnlyProgress: Bool
+    /// Le fond et le bord de la carte (`playerBackground`). Distinct de
+    /// `showsCardBackground`, qui garde la MISE EN PAGE de la carte (ses
+    /// marges) : dans une bulle, le cadre de la bulle suffit (#21889), mais
+    /// le contenu garde ses marges. L'app décide via `framed`.
+    public let drawsFrame: Bool
 
     /// Le bloc de transcription (texte, attente ou « Transcrire ») est rendu.
     public var rendersTranscription: Bool { !showsOnlyProgress }
@@ -71,7 +76,24 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
             flatTranscriptionLineLimit: flatTranscriptionLineLimit,
             flatTranscriptionFollowsPlayback: flatTranscriptionFollowsPlayback,
             transcriptionWordLimit: transcriptionWordLimit,
-            showsOnlyProgress: true
+            showsOnlyProgress: true,
+            drawsFrame: drawsFrame
+        )
+    }
+
+    /// La même tenue sans cadre à elle : ni fond, ni bord ; ses marges restent.
+    public func unframed() -> AudioPlayerChromePlan {
+        AudioPlayerChromePlan(
+            showsCardBackground: showsCardBackground,
+            showsRightChips: showsRightChips,
+            showsLanguageStrip: showsLanguageStrip,
+            showsTranscribeCTA: showsTranscribeCTA,
+            rendersFlatTranscription: rendersFlatTranscription,
+            flatTranscriptionLineLimit: flatTranscriptionLineLimit,
+            flatTranscriptionFollowsPlayback: flatTranscriptionFollowsPlayback,
+            transcriptionWordLimit: transcriptionWordLimit,
+            showsOnlyProgress: showsOnlyProgress,
+            drawsFrame: false
         )
     }
 
@@ -94,7 +116,8 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         flatTranscriptionLineLimit: Int?,
         flatTranscriptionFollowsPlayback: Bool = false,
         transcriptionWordLimit: Int? = nil,
-        showsOnlyProgress: Bool = false
+        showsOnlyProgress: Bool = false,
+        drawsFrame: Bool? = nil
     ) {
         self.showsCardBackground = showsCardBackground
         self.showsRightChips = showsRightChips
@@ -105,6 +128,7 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         self.flatTranscriptionFollowsPlayback = flatTranscriptionFollowsPlayback
         self.transcriptionWordLimit = transcriptionWordLimit
         self.showsOnlyProgress = showsOnlyProgress
+        self.drawsFrame = drawsFrame ?? showsCardBackground
     }
 
     public static func plan(for chrome: AudioPlayerChrome) -> AudioPlayerChromePlan {
