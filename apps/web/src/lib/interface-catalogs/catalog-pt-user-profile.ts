@@ -32,7 +32,6 @@ const ptUserProfile = {
   'userProfile.posts.loaded': 'Publicações adicionadas: {count}',
   'userProfile.posts.loadedNone': 'Não há mais publicações a mostrar',
   'userProfile.posts.loading': 'A carregar…',
-  'userProfile.posts.publish': 'Publicar algo',
   'userProfile.stat.posts': 'Publicações',
   'userProfile.stat.reels': 'Reels',
   'userProfile.stat.stories': 'Stories',

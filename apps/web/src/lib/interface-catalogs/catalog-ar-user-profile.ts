@@ -32,7 +32,6 @@ const arUserProfile = {
   'userProfile.posts.loaded': 'المنشورات المضافة: {count}',
   'userProfile.posts.loadedNone': 'لا مزيد من المنشورات للعرض',
   'userProfile.posts.loading': 'جارٍ التحميل…',
-  'userProfile.posts.publish': 'انشر شيئًا',
   'userProfile.stat.posts': 'منشورات',
   'userProfile.stat.reels': 'ريلز',
   'userProfile.stat.stories': 'قصص',

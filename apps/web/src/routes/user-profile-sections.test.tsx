@@ -183,11 +183,11 @@ describe('ProfilePostsEmpty — le vide d’un FILTRE n’est pas le vide d’un
     expect(empty('posts').textContent).toContain('Aucun poste');
   });
 
-  test('sur son propre profil, le vide mène au studio : « Publier quelque chose » (#21806)', () => {
+  test('sur son propre profil, le vide mène au studio : « Nouvelle publication » (#21806)', () => {
     const own = parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter="all" own onClear={() => undefined} />));
     const publish = own.querySelector('a[data-profile-posts-publish]');
     expect(publish?.getAttribute('href')).toBe('/posts/new');
-    expect(publish?.textContent).toBe('Publier quelque chose');
+    expect(publish?.textContent).toBe('Nouvelle publication');
     expect(empty('all').querySelector('[data-profile-posts-publish]')).toBeNull();
     expect(parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter="reels" own onClear={() => undefined} />)).querySelector('[data-profile-posts-publish]')).toBeNull();
   });

@@ -32,7 +32,6 @@ const deUserProfile = {
   'userProfile.posts.loaded': 'Hinzugefügte Beiträge: {count}',
   'userProfile.posts.loadedNone': 'Keine weiteren Beiträge vorhanden',
   'userProfile.posts.loading': 'Wird geladen…',
-  'userProfile.posts.publish': 'Etwas veröffentlichen',
   'userProfile.stat.posts': 'Beiträge',
   'userProfile.stat.reels': 'Reels',
   'userProfile.stat.stories': 'Storys',

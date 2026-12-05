@@ -39,7 +39,6 @@ const frUserProfile = {
   'userProfile.posts.loaded': 'Publications ajoutées : {count}',
   'userProfile.posts.loadedNone': 'Aucune publication de plus à afficher',
   'userProfile.posts.loading': 'Chargement…',
-  'userProfile.posts.publish': 'Publier quelque chose',
   'userProfile.stat.posts': 'Publications',
   'userProfile.stat.reels': 'Réels',
   'userProfile.stat.stories': 'Stories',

@@ -151,7 +151,7 @@ export function ProfilePostsEmpty({
           <span aria-hidden="true">
             <Glyph name="plus" size={16} />
           </span>
-          {translate(language, 'userProfile.posts.publish')}
+          {translate(language, 'story.studio.title.post')}
         </Link>
       ) : null}
     </div>

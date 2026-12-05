@@ -32,7 +32,6 @@ const enUserProfile = {
   'userProfile.posts.loaded': 'Posts added: {count}',
   'userProfile.posts.loadedNone': 'No further posts to show',
   'userProfile.posts.loading': 'Loading…',
-  'userProfile.posts.publish': 'Post something',
   'userProfile.stat.posts': 'Posts',
   'userProfile.stat.reels': 'Reels',
   'userProfile.stat.stories': 'Stories',
