@@ -127,6 +127,7 @@ const pt = {
   'feed.post.action.bookmark': 'Salvar',
   'feed.post.action.share': 'Enviar',
   'feed.post.media.video': 'Vídeo',
+  'feed.post.media.image': 'Foto',
   'feed.post.media.audio': 'Áudio',
   'feed.post.media.previous': 'Mídia anterior',
   'feed.post.media.next': 'Próxima mídia',

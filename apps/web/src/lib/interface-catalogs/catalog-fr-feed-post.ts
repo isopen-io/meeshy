@@ -17,6 +17,7 @@ const frFeedPost = {
   'feed.post.action.bookmark': 'Enregistrer',
   'feed.post.action.share': 'Envoyer',
   'feed.post.media.video': 'Vidéo',
+  'feed.post.media.image': 'Photo',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Média précédent',
   'feed.post.media.next': 'Média suivant',

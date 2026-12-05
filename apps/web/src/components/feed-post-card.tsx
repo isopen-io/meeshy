@@ -15,6 +15,7 @@ import { PostContentLinkCard } from './content-link-cards';
 import { PersonName } from './person-name';
 import { FeedCarouselChrome, FeedCarouselDots } from './feed-carousel-chrome';
 import { FeedMediaMosaic } from './feed-media-mosaic';
+import { useFeedMediaViewer } from './feed-media-viewer';
 import { FeedMediaSurface } from './feed-media-surface';
 import { FeedSceneCarousel } from './feed-scene-carousel';
 import { FeedSceneMosaic } from './feed-scene-mosaic';
@@ -90,13 +91,14 @@ function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly
   };
   const current = media[clamped];
   const language = currentInterfaceLanguage();
+  const { open, viewer } = useFeedMediaViewer(media);
   if (current === undefined) return null;
   const isSoundOnly = current.caption === undefined && media.every((piece) => piece.kind === 'audio');
 
   return (
     <div>
       <div className="relative overflow-hidden" style={{ borderRadius: 12, ...(isSoundOnly ? { height: SOUND_PAGE_PX } : { aspectRatio: `1 / ${current.ratio}` }) }} data-feed-media data-feed-layout="carousel">
-        <FeedMediaSurface media={current} playable />
+        <FeedMediaSurface media={current} playable onOpen={() => open(clamped)} />
         {current.caption !== undefined ? (
           /* MARQUÉE comme celle de la mosaïque (#6864) — et c'est ici que ça
              compte le plus : le carrousel est le layout PAR DÉFAUT, donc le
@@ -131,6 +133,7 @@ function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly
         />
       </div>
       <FeedCarouselDots page={clamped} count={media.length} accent={accent} />
+      {viewer}
     </div>
   );
 }

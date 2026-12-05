@@ -123,6 +123,7 @@ const de = {
   'feed.post.action.bookmark': 'Speichern',
   'feed.post.action.share': 'Senden',
   'feed.post.media.video': 'Video',
+  'feed.post.media.image': 'Foto',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Vorheriges Medium',
   'feed.post.media.next': 'Nächstes Medium',

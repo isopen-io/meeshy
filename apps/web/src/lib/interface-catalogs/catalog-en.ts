@@ -123,6 +123,7 @@ const en = {
   'feed.post.action.bookmark': 'Save',
   'feed.post.action.share': 'Send',
   'feed.post.media.video': 'Video',
+  'feed.post.media.image': 'Photo',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Previous media',
   'feed.post.media.next': 'Next media',
