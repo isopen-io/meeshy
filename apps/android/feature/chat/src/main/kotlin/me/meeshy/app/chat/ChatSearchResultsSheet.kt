@@ -1,5 +1,10 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,11 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,8 +44,14 @@ import me.meeshy.sdk.model.MessageTextParser
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.search.ConversationSearchResult
 import me.meeshy.sdk.model.search.SearchMatchType
+import me.meeshy.sdk.model.search.SearchResultsPanel
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.VeiledTextBars
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.theme.MeeshySpacing
@@ -84,7 +93,13 @@ internal fun ChatSearchResultsSheet(
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last -> if (last >= state.results.size - LOAD_MORE_THRESHOLD) onLoadMore() }
     }
-    Column(modifier.fillMaxWidth().heightIn(max = PANEL_MAX_HEIGHT)) {
+    val reduce = LocalReduceMotion.current
+    Column(
+        modifier
+            .fillMaxWidth()
+            .heightIn(max = PANEL_MAX_HEIGHT)
+            .then(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())),
+    ) {
         if (state.isOffline) {
             Text(
                 text = stringResource(R.string.chat_search_offline),
@@ -93,37 +108,63 @@ internal fun ChatSearchResultsSheet(
                 modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
             )
         }
-        when {
-            state.failed -> Row(
-                Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(R.string.chat_search_failed), color = tokens.textSecondary)
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_search_retry), color = accentColor) }
-            }
-            state.isSearching && state.results.isEmpty() -> Box(Modifier.fillMaxWidth().padding(MeeshySpacing.lg), Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(RESULT_AVATAR_SIZE / 2), color = accentColor, strokeWidth = 2.dp)
-            }
-            state.showsEmpty -> Text(
-                text = stringResource(R.string.chat_search_no_results),
-                color = tokens.textSecondary,
-                modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
-            )
-            else -> LazyColumn(state = listState) {
-                items(state.results, key = ConversationSearchResult::id, contentType = { it.matchType }) { result ->
-                    ChatSearchResultRow(result, state.query, accentColor) { onSelect(result.id) }
+        val panel = SearchResultsPanel.of(
+            failed = state.failed,
+            isSearching = state.isSearching,
+            hasResults = state.results.isNotEmpty(),
+            showsEmpty = state.showsEmpty,
+        )
+        AnimatedContent(
+            targetState = panel,
+            transitionSpec = {
+                meeshyContentTransform(reduce, fadeIn(MeeshyMotion.springFast()) togetherWith fadeOut(MeeshyMotion.springFast()))
+            },
+            label = "searchPanel",
+        ) { shown ->
+            when (shown) {
+                SearchResultsPanel.Failed -> Row(
+                    Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.chat_search_failed), color = tokens.textSecondary)
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_search_retry), color = accentColor) }
                 }
-                if (state.isSearching) {
-                    item(key = "loading", contentType = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(MeeshySpacing.md), Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(RESULT_AVATAR_SIZE / 2), color = accentColor, strokeWidth = 2.dp)
+                SearchResultsPanel.Searching -> Box(Modifier.fillMaxWidth().padding(MeeshySpacing.lg), Alignment.Center) {
+                    SearchSpinner(accentColor)
+                }
+                SearchResultsPanel.Empty -> Text(
+                    text = stringResource(R.string.chat_search_no_results),
+                    color = tokens.textSecondary,
+                    modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
+                )
+                SearchResultsPanel.Results -> LazyColumn(state = listState) {
+                    items(state.results, key = ConversationSearchResult::id, contentType = { it.matchType }) { result ->
+                        ChatSearchResultRow(result, state.query, accentColor) { onSelect(result.id) }
+                    }
+                    if (state.isSearching) {
+                        item(key = "loading", contentType = "loading") {
+                            Box(Modifier.fillMaxWidth().padding(MeeshySpacing.md), Alignment.Center) {
+                                SearchSpinner(accentColor)
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SearchSpinner(accentColor: Color) {
+    MeeshyProgressRing(
+        progress = null,
+        label = null,
+        diameter = RESULT_AVATAR_SIZE / 2,
+        sweeps = true,
+        tint = MeeshyProgressRingTint.Solid(accentColor),
+        showsPercent = false,
+    )
 }
 
 @Composable
