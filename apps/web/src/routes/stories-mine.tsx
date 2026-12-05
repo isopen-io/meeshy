@@ -89,12 +89,10 @@ function ThumbnailImage({ thumbnail }: { readonly thumbnail: MyStoryThumbnail })
 }
 
 /**
- * **LA BANDE À TROIS ACTIONS** (#6149) — Ouvrir (`fillPlay`, socle) · Vues
- * (`eye`, socle, compte affiché SEULEMENT si `> 0` — jamais de « 0 »
- * décoratif, `MyStoryActionBar.swift:69`) · Supprimer (`trash`, jeu propre à
- * cet écran). Trois actions tiennent dans la bande sans menu « ⋯ » : un menu
- * de trois lignes ajouterait un geste (dimension 7) là où iOS en dispensait
- * l'auteur d'un tap de plus sur les trois qui comptent le plus.
+ * **LA CARTE D'iOS** (`MyStoryCard.swift`, `MyStoryCardPresentation.swift`) —
+ * la vignette est la seule porte vers la story ; Modifier et Supprimer vivent
+ * derrière le « … » posé sur elle ; la bande ne porte que des compteurs
+ * (vues, réactions, commentaires), un compteur nul n'étant jamais dessiné.
  */
 export function MyStoryCard({
   story,
