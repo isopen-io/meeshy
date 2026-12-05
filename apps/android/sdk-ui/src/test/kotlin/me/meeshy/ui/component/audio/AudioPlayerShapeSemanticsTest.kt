@@ -1,5 +1,8 @@
 package me.meeshy.ui.component.audio
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,11 +64,16 @@ class AudioPlayerShapeSemanticsTest {
 
     @Test
     fun `seul le fichier a une capsule`() {
-        listOf(AudioPresentation.VOICE, AudioPresentation.VOICEMAIL, AudioPresentation.TALKIE).forEach { presentation ->
-            compose.setContent { PlayerUnderTest(AudioPlayerState(durationSeconds = 30.0, presentation = presentation), recorded) }
+        var presentation by mutableStateOf(AudioPresentation.VOICE)
+        compose.setContent { PlayerUnderTest(AudioPlayerState(durationSeconds = 30.0, presentation = presentation), recorded) }
+        listOf(AudioPresentation.VOICE, AudioPresentation.VOICEMAIL, AudioPresentation.TALKIE).forEach {
+            presentation = it
             compose.waitForIdle()
             compose.onAllNodesWithTag(AUDIO_FILE_CAPSULE_CLOCK_TAG).assertCountEquals(0)
         }
+        presentation = AudioPresentation.FILE
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(AUDIO_FILE_CAPSULE_CLOCK_TAG).assertCountEquals(1)
     }
 
     @Test
