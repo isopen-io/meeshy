@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "androidName": "poll_tile",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_question",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_question_placeholder",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_options",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_option",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_add_option",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_remove_option",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_multiple",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_anonymous",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_sending",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_duplicate",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_refused",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_compose_offline",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_loading",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_unavailable",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_multiple",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_single",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_anonymous",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_closed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_voters",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_percent",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_option_summary",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_option_mine",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_vote_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_vote_offline",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_vote_closed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_view_results",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_live",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_empty",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_results_close",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}
