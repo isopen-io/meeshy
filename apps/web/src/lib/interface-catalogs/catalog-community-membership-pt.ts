@@ -69,6 +69,7 @@ const ptCommunityMembership = {
   'community.conversations.add.done': 'Conversa adicionada.',
   'community.conversations.add.failed': 'Não foi possível adicionar. Tente novamente.',
   'community.conversations.add.refused': 'Não pode adicionar esta conversa.',
+  'community.conversations.add.search': 'Pesquisar uma conversa',
   'community.create.members.title': 'Adicionar membros',
   'community.create.members.search': 'Pesquisar',
   'community.create.members.remove': 'Remover {name}',

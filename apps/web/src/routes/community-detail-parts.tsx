@@ -4,7 +4,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { CommunitySummary } from '@/lib/api/communities';
-import { translateMembership, type CommunityMembershipCatalogKey } from '@/lib/i18n-community-membership-catalog';
+import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { CommunityOnline } from '@/routes/communities-parts';
@@ -48,25 +48,24 @@ export function CommunityActionTiles({
   readonly onAddConversation: (() => void) | null;
   readonly canEditSettings: boolean;
 }) {
-  const t = (key: CommunityMembershipCatalogKey) => translateMembership(language, key);
   return (
     <div data-community-tiles className="grid auto-cols-fr grid-flow-col gap-3">
       <Link to="communityMembers" params={{ community: communityId }} data-community-tile="members" data-community-members-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-        <TileFace icon={<Glyph name="users" size={20} />} label={t('community.members.open')} />
+        <TileFace icon={<Glyph name="users" size={20} />} label={translateMembership(language, 'community.members.open')} />
       </Link>
       {onInvite === null ? null : (
         <button type="button" onClick={onInvite} data-community-tile="invite" data-community-invite-open className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-          <TileFace icon={<Glyph name="userPlus" size={20} />} label={t('community.invite.open')} />
+          <TileFace icon={<Glyph name="userPlus" size={20} />} label={translateMembership(language, 'community.invite.open')} />
         </button>
       )}
       {onAddConversation === null ? null : (
         <button type="button" onClick={onAddConversation} data-community-tile="add-conversation" data-community-add-conversation-open className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-          <TileFace icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.chatsCircle} size={20} />} label={t('community.conversations.add')} />
+          <TileFace icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.chatsCircle} size={20} />} label={translateMembership(language, 'community.conversations.add')} />
         </button>
       )}
       {canEditSettings ? (
         <Link to="communitySettings" params={{ community: communityId }} data-community-tile="settings" data-community-settings-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-          <TileFace icon={<Glyph name="key" size={20} />} label={t('community.settings.open')} />
+          <TileFace icon={<Glyph name="key" size={20} />} label={translateMembership(language, 'community.settings.open')} />
         </Link>
       ) : null}
     </div>

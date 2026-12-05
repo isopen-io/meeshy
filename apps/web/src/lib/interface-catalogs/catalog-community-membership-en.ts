@@ -69,6 +69,7 @@ const enCommunityMembership = {
   'community.conversations.add.done': 'Conversation added.',
   'community.conversations.add.failed': 'Couldn’t add it. Try again.',
   'community.conversations.add.refused': 'You can’t add this conversation.',
+  'community.conversations.add.search': 'Search conversations',
   'community.create.members.title': 'Add members',
   'community.create.members.search': 'Search',
   'community.create.members.remove': 'Remove {name}',

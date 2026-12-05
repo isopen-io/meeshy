@@ -67,6 +67,7 @@ const frCommunityMembership = {
   'community.conversations.add.done': 'Conversation ajoutée.',
   'community.conversations.add.failed': 'Ajout impossible. Réessayez.',
   'community.conversations.add.refused': 'Vous ne pouvez pas ajouter cette conversation.',
+  'community.conversations.add.search': 'Rechercher une conversation',
   'community.create.members.title': 'Ajouter des membres',
   'community.create.members.search': 'Rechercher',
   'community.create.members.remove': 'Retirer {name}',

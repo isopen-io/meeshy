@@ -150,7 +150,7 @@ export function canAddConversationsTo(community: CommunitySummary, viewerId: str
  * celles déjà rattachées à une communauté — les déplacer d'une autre exigerait
  * une confirmation que le web n'a pas encore.
  */
-export function addableConversationsOf(conversations: readonly Conversation[], communityId: string): readonly Conversation[] {
+export function addableConversationsOf(conversations: readonly Conversation[]): readonly Conversation[] {
   return conversations.filter(
     (conversation) =>
       ADMINISTERS_CONVERSATION.has(conversation.currentUserRole ?? '') &&

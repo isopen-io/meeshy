@@ -69,6 +69,7 @@ const arCommunityMembership = {
   'community.conversations.add.done': 'تمت إضافة المحادثة.',
   'community.conversations.add.failed': 'تعذّرت الإضافة. حاول مرة أخرى.',
   'community.conversations.add.refused': 'لا يمكنك إضافة هذه المحادثة.',
+  'community.conversations.add.search': 'ابحث عن محادثة',
   'community.create.members.title': 'إضافة أعضاء',
   'community.create.members.search': 'بحث',
   'community.create.members.remove': 'إزالة {name}',

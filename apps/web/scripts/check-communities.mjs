@@ -455,6 +455,24 @@ try {
       await page.waitForSelector('[data-community-invite-status]');
       check((await textOf(page, '[data-community-invite-status]')) === '1 personne a rejoint la communauté.', `${label} : l'invitation se dit, la feuille se ferme`);
       check((await page.$('[data-community-invite]')) === null, `${label} : la feuille est fermée après l'envoi`);
+      // AJOUTER UNE CONVERSATION (#21932) : le créateur l'ouvre par sa tuile, la feuille liste les
+      // conversations qu'il administre, s'atteint à 44 px, tient AA, et le bilan se dit au détail.
+      const addTile = await reachAtRest(page, { controls: '[data-community-tile]', texts: '[data-community-tile] .font-semibold' });
+      const addTileBlocked = addTile.controls.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
+      check(addTile.controls.length >= 3 && addTileBlocked.length === 0, `${label} : chaque tuile du détail s'atteint, 44 au moins — ${JSON.stringify(addTileBlocked)}`);
+      const tileInk = await contrastOf(page, '[data-community-tile="add-conversation"] .font-semibold');
+      check(tileInk !== null && tileInk >= WCAG_AA, `${label} : la tuile « Ajouter une conversation » tient AA — ${tileInk}`);
+      await page.click('[data-community-add-conversation-open]');
+      await page.waitForSelector('[data-community-add-conversation-candidate]');
+      const addRest = await reachAtRest(page, { controls: '[data-community-add-conversation] button', texts: '[data-community-add-conversation] .text-body' });
+      const addBlocked = addRest.controls.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
+      check(addRest.controls.length >= 2 && addBlocked.length === 0, `${label} : chaque contrôle de la feuille « Ajouter une conversation » s'atteint, 44 au moins — ${JSON.stringify(addBlocked)}`);
+      const addInk = await contrastOf(page, '[data-community-add-conversation-candidate] .text-body');
+      check(addInk !== null && addInk >= WCAG_AA, `${label} : chaque conversation proposée tient AA — ${addInk}`);
+      await capture(page, `communaute-ajouter-conversation-${slug}`);
+      await page.click('[data-community-add-conversation-candidate]');
+      await page.waitForFunction(() => document.querySelector('[data-community-invite-status]')?.textContent === 'Conversation ajoutée.');
+      check((await page.$('[data-community-add-conversation]')) === null, `${label} : la feuille se ferme au geste, l'ajout se dit au détail`);
       // LES RÉGLAGES (#6377) : le créateur y entre depuis le détail, le formulaire est rempli
       // depuis le cache, « Enregistrer » n'agit qu'une fois quelque chose changé, le nouveau nom
       // se lit au retour ; supprimer se confirme en nommant la communauté et ramène à la liste,

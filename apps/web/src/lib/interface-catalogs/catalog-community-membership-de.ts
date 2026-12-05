@@ -69,6 +69,7 @@ const deCommunityMembership = {
   'community.conversations.add.done': 'Unterhaltung hinzugefügt.',
   'community.conversations.add.failed': 'Hinzufügen fehlgeschlagen. Versuche es erneut.',
   'community.conversations.add.refused': 'Du kannst diese Unterhaltung nicht hinzufügen.',
+  'community.conversations.add.search': 'Unterhaltung suchen',
   'community.create.members.title': 'Mitglieder hinzufügen',
   'community.create.members.search': 'Suchen',
   'community.create.members.remove': '{name} entfernen',

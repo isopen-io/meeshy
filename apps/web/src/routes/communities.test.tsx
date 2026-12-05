@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { CommunityConversation, CommunitySummary } from '@/lib/api/communities';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { communityCardBlurb } from '@/lib/communities/card-blurb';
 import { compile, match } from '@/lib/router';
 
@@ -13,6 +14,7 @@ import {
   CommunitiesSearchEmpty,
   CommunityCard,
   CommunityConversationRow,
+  CommunityConversationsEmpty,
   CommunityHero,
   CommunityPreviewCard,
   CommunityRefused,
@@ -153,6 +155,15 @@ describe('le détail', () => {
   test('une conversation ouvre son fil ; sans titre elle se nomme par son identifiant', () => {
     expect(renderToStaticMarkup(<CommunityConversationRow language="fr" conversation={conversation()} />)).toContain('href="/c/c-general"');
     expect(renderToStaticMarkup(<CommunityConversationRow language="fr" conversation={conversation({ title: null })} />)).toContain('general');
+  });
+
+  test('l’état vide des conversations offre, à qui l’administre, d’en ajouter une — une cible de 44 px', async () => {
+    await loadCommunityMembershipCatalog('fr');
+    const offered = renderToStaticMarkup(<CommunityConversationsEmpty language="fr" onAdd={noop} />);
+    expect(offered).toContain('data-community-conversations-add');
+    expect(offered).toContain('Ajouter une conversation');
+    expect(offered).toContain('min-height:44px');
+    expect(renderToStaticMarkup(<CommunityConversationsEmpty language="fr" />)).not.toContain('<button');
   });
 
   test('le refus ne dit pas si la communauté existe, et ramène à la liste', () => {

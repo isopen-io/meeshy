@@ -15,7 +15,7 @@ import { performJoinCommunity, performLeaveCommunity } from '@/lib/api/community
 import { canEditSettingsOf } from '@/lib/api/community-settings';
 import { sessionStore } from '@/lib/api/session';
 import { takeInviteStatus } from '@/lib/communities/invite-status';
-import { arrivesThroughLink, canInviteOf, canPublishIn, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
+import { arrivesThroughLink, canAddConversationsTo, canInviteOf, canPublishIn, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -62,6 +62,11 @@ import { href, navigate } from '@/routes/route-table';
  *
  * **« Réglages »** (#6377) mène, au créateur seul, à `community-settings.tsx`.
  *
+ * **« Ajouter une conversation »** (#21932) ouvre, à l'administrateur et au
+ * créateur, la feuille `community-add-conversation.tsx` — par sa tuile et par
+ * l'état vide de l'onglet Conversations, comme `AddChannelSheet` d'iOS. Son
+ * bilan se dit dans la même zone d'état que celui d'une invitation.
+ *
  * **Deux onglets, Conversations et Publications** (#6379), comme le
  * `Picker(.segmented)` d'iOS. L'onglet Publications (`community-posts.tsx`) est
  * chargé à la demande : la même carte que le Flux, servie par la passerelle
@@ -81,6 +86,7 @@ import { href, navigate } from '@/routes/route-table';
  */
 
 const CommunityInviteSheet = lazy(() => import('@/routes/community-invite'));
+const CommunityAddConversationSheet = lazy(() => import('@/routes/community-add-conversation'));
 const CommunityPostsPanel = lazy(() => import('@/routes/community-posts'));
 
 const JOIN_FAILURE = { refused: 'refused', cooldown: 'cooldown', linkPaused: 'linkPaused', offline: 'offline', error: 'join' } as const satisfies Readonly<Record<string, MembershipFailure>>;
@@ -96,6 +102,7 @@ export default function CommunityScreen() {
   const [membershipPending, setMembershipPending] = useState<MembershipGesture | null>(null);
   const [membershipFailure, setMembershipFailure] = useState<MembershipFailure | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [addingConversation, setAddingConversation] = useState(false);
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
   const [inviteStatus, setInviteStatus] = useState<string | null>(() => takeInviteStatus(communityId));
   const [search] = useSearch();
@@ -152,6 +159,7 @@ export default function CommunityScreen() {
   };
 
   const membershipAction = community === undefined ? 'none' : membershipActionOf(community, viewerId);
+  const addConversation = community !== undefined && canAddConversationsTo(community, viewerId) ? () => setAddingConversation(true) : null;
   const refused = detail.error instanceof ApiError && (detail.error.status === 403 || detail.error.status === 404);
 
   const conversationBody =
@@ -162,7 +170,7 @@ export default function CommunityScreen() {
         <CommunityRowsSkeleton />
       )
     ) : rows.length === 0 ? (
-      <CommunityConversationsEmpty language={language} />
+      <CommunityConversationsEmpty language={language} {...(addConversation === null ? {} : { onAdd: addConversation })} />
     ) : (
       <ul>
         {rows.map((conversation, index) => (
@@ -201,7 +209,7 @@ export default function CommunityScreen() {
                 language={language}
                 communityId={community.id}
                 onInvite={canInviteOf(community) ? () => setInviting(true) : null}
-                onAddConversation={null}
+                onAddConversation={addConversation}
                 canEditSettings={canEditSettingsOf(community, viewerId)}
               />
               {inviteStatus === null ? null : (
@@ -243,6 +251,17 @@ export default function CommunityScreen() {
             deps={actionDeps}
             language={language}
             onClose={() => setInviting(false)}
+            onDone={setInviteStatus}
+          />
+        </Suspense>
+      ) : null}
+      {addingConversation && community !== undefined ? (
+        <Suspense fallback={null}>
+          <CommunityAddConversationSheet
+            community={community}
+            deps={actionDeps}
+            language={language}
+            onClose={() => setAddingConversation(false)}
             onDone={setInviteStatus}
           />
         </Suspense>

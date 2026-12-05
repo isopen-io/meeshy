@@ -119,7 +119,6 @@ describe('ce que la feuille propose', () => {
         conversation({ id: 'f', currentUserRole: 'admin', communityId: 'c2' }),
         conversation({ id: 'g', currentUserRole: 'admin', type: 'direct' }),
       ],
-      'c1',
     ).map((row) => row.id);
     expect(offered).toEqual(['a', 'b']);
   });

@@ -16,6 +16,7 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import { communityAccent, compactCount, conversationTitleOf } from '@/lib/communities/view';
 import { initialsOf } from '@/lib/view/conversation';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { returnToOrigin } from '@/lib/view/header-back';
@@ -432,11 +433,26 @@ export function CommunityConversationRow({
   );
 }
 
-export function CommunityConversationsEmpty({ language }: { readonly language: InterfaceLanguage }) {
+/** Vide : la phrase, et, pour qui administre la communauté, le geste qui le remplit (miroir de l'état vide d'iOS). */
+export function CommunityConversationsEmpty({ language, onAdd }: { readonly language: InterfaceLanguage; readonly onAdd?: (() => void) | undefined }) {
   return (
-    <p data-community-conversations-empty className="px-3.5 py-4 text-caption" style={{ color: INK_2 }}>
-      {translate(language, 'community.detail.channels.empty')}
-    </p>
+    <div data-community-conversations-empty className="grid justify-items-center gap-3 px-3.5 py-4">
+      <p className="text-caption" style={{ color: INK_2 }}>
+        {translate(language, 'community.detail.channels.empty')}
+      </p>
+      {onAdd === undefined ? null : (
+        <button
+          type="button"
+          onClick={onAdd}
+          data-community-conversations-add
+          className={`${PRESS_FEEDBACK} flex items-center gap-1.5 rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+          style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
+        >
+          <ScreenGlyph name="plusCircle" size={16} />
+          {translateMembership(language, 'community.conversations.add')}
+        </button>
+      )}
+    </div>
   );
 }
 

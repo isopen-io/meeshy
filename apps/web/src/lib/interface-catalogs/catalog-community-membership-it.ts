@@ -69,6 +69,7 @@ const itCommunityMembership = {
   'community.conversations.add.done': 'Conversazione aggiunta.',
   'community.conversations.add.failed': 'Impossibile aggiungerla. Riprova.',
   'community.conversations.add.refused': 'Non puoi aggiungere questa conversazione.',
+  'community.conversations.add.search': 'Cerca una conversazione',
   'community.create.members.title': 'Aggiungi membri',
   'community.create.members.search': 'Cerca',
   'community.create.members.remove': 'Rimuovi {name}',
