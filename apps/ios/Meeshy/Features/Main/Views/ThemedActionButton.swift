@@ -26,7 +26,7 @@ struct ThemedActionButton: View {
     @State private var isGlowing = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
-    private var reduceMotion: Bool { systemReduceMotion || userForcedReduceMotion }
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion) }
 
     private var iconSize: CGFloat { round(size * 0.39) }
 
@@ -45,11 +45,16 @@ struct ThemedActionButton: View {
                         )
                     )
                     .frame(width: size, height: size)
-                    .shadow(
-                        color: Color(hex: color).opacity(isGlowing ? 0.65 : 0.45),
-                        radius: isGlowing ? MeeshyShadow.strong.radius : MeeshyShadow.medium.radius,
-                        y: 4
-                    )
+                    .shadow(color: Color(hex: color).opacity(0.45), radius: MeeshyShadow.medium.radius, y: 4)
+
+                // #21692 — le halo du kit : un anneau qui s'éloigne et s'efface au jeton `pulse`,
+                // à la place d'une ombre re-rastérisée à chaque image ; immobile et absent sous réduction.
+                Circle()
+                    .stroke(Color(hex: color), lineWidth: 2)
+                    .frame(width: size, height: size)
+                    .scaleEffect(isGlowing ? 1.3 : 1)
+                    .opacity(isGlowing ? 0 : (isGlowEnabled && !reduceMotion ? 0.5 : 0))
+                    .accessibilityHidden(true)
 
                 Image(systemName: icon)
                     .font(MeeshyFont.relative(iconSize, weight: .semibold))
@@ -65,17 +70,9 @@ struct ThemedActionButton: View {
                 }
 
                 if badge > 0 {
-                    Text(NotificationBadge.displayed(badge))
-                        .font(MeeshyFont.relative(MeeshyFont.microSize, weight: NotificationBadge.fontWeight))
-                        .foregroundStyle(Color(hex: color))
-                        .lineLimit(1)
-                        .padding(.horizontal, MeeshySpacing.xs)
-                        .frame(minWidth: 16, minHeight: 16)
-                        .background(Capsule().fill(Color.white))
+                    MeeshyBadge(.count(badge), surface: .solid, kind: .err, size: .s18)
                         .offset(x: size * 0.33, y: -size * 0.33)
-                        // Même règle que le glow : pas de respiration infinie
-                        // sur une pastille que personne ne voit (menu fermé).
-                        .ifTrue(isGlowEnabled) { $0.pulse(intensity: 0.08) }
+                        .accessibilityHidden(true)
                 }
             }
         }
@@ -83,6 +80,7 @@ struct ThemedActionButton: View {
         // par `springFast`, et garde son voile sans échelle sous « Réduire les animations ».
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel(label)
+        .accessibilityValue(MeeshyBadgeCount.spoken(badge).map(String.init) ?? "")
         .accessibilityHint(hint)
         .onAppear { syncGlow() }
         // Le menu s'ouvre/se ferme SANS remonter les boutons (l'échelle reste
@@ -98,7 +96,7 @@ struct ThemedActionButton: View {
             stopGlow()
             return
         }
-        withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {
+        withAnimation(MeeshyMotion.animation(.pulse, reduce: false)) {
             isGlowing = true
         }
     }

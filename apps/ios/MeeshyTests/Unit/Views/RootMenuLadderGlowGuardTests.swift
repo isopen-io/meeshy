@@ -48,4 +48,16 @@ final class RootMenuLadderGlowGuardTests: XCTestCase {
             "l'ouverture/fermeture du menu ne remonte pas les boutons — c'est le changement d'`isGlowEnabled`, pas `onAppear`, qui doit démarrer/arrêter la respiration"
         )
     }
+
+    /// #21692 — la pastille de compte est celle du kit, et le halo bat au jeton
+    /// `pulse` de MeeshyMotion : plus d'ombre qui respire, plus de courbe locale.
+    func test_themedActionButton_usesKitBadge_andKitPulseHalo() throws {
+        let code = AppSourceGuard.stripComments(try source("Meeshy/Features/Main/Views/ThemedActionButton.swift"))
+        XCTAssertTrue(code.contains("MeeshyBadge(.count(badge), surface: .solid, kind: .err, size: .s18)"))
+        XCTAssertTrue(code.contains("withAnimation(MeeshyMotion.animation(.pulse, reduce: false))"), "le halo ne démarre qu’hors réduction (garde de syncGlow)")
+        XCTAssertFalse(code.contains(".easeInOut("), "aucune courbe locale")
+        XCTAssertFalse(code.contains(".pulse(intensity:"), "la pastille ne respire plus en boucle")
+        XCTAssertFalse(code.contains("isGlowing ? MeeshyShadow"), "l'ombre ne se re-rastérise plus à chaque image")
+        XCTAssertTrue(code.contains(".buttonStyle(PressableButtonStyle())"))
+    }
 }

@@ -3,8 +3,8 @@ package me.meeshy.ui.component.audio
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,11 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,17 +33,19 @@ import me.meeshy.sdk.model.AudioPlayerChrome
 import me.meeshy.sdk.model.AudioPlayerChromePlan
 import me.meeshy.sdk.model.media.AudioAvailability
 import me.meeshy.sdk.model.media.AudioPresentation
-import me.meeshy.sdk.model.media.formatLongMediaDuration
+import me.meeshy.sdk.model.media.AudioFileCapsule
+import me.meeshy.sdk.model.media.AudioTrackShape
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
+import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
 import me.meeshy.ui.R
-import me.meeshy.ui.accessibility.meeshyTapTarget
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.boundedScale
@@ -69,9 +70,9 @@ public data class AudioPlayerState(
     val fileSizeBytes: Long = 0L,
     val samples: List<Float> = emptyList(),
     val hasError: Boolean = false,
-    /** Ce que l'audio est (#21179) : le vocal garde l'onde nue, les autres disent leur nature en tête. */
+    /** Ce que l'audio est (#21179) : il fixe la forme de la piste ([AudioTrackShape], #21701). */
     val presentation: AudioPresentation = AudioPresentation.VOICE,
-    /** Le nom d'un fichier audio, montré sous sa nature ; ignoré pour toute autre nature. */
+    /** Le nom d'un fichier audio, porté dans sa capsule ; ignoré pour toute autre nature. */
     val title: String? = null,
 ) {
     val display: AudioProgressDisplay
@@ -92,8 +93,8 @@ public class AudioPlayerActions(
 )
 
 /**
- * Lecteur vocal : bouton rond, onde scrubbable, timecodes, puces vitesse/pourcentage, états de
- * disponibilité. [chrome] suit [AudioPlayerChromePlan] ; [context] fixe l'échelle et le rayon.
+ * Lecteur vocal : bouton rond cerclé de son avancement (pourcentage à midi, qui ouvre le plein écran), onde scrubbable
+ * portant le temps écoulé en son centre et la durée à son bout, puce vitesse, états de disponibilité. [chrome] suit [AudioPlayerChromePlan] ; [context] fixe l'échelle et le rayon.
  * L'accent est celui de la conversation, passé en paramètre.
  */
 @Composable
@@ -123,7 +124,7 @@ public fun AudioPlayerView(
     } else Modifier
     Column(modifier.then(card)) {
         topSlot?.invoke()
-        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, state.title, compact, isDark, accent, plan.showsCardBackground)
+        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, compact, isDark, accent, plan.showsCardBackground)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,20 +145,21 @@ public fun AudioPlayerView(
                 fileSizeBytes = state.fileSizeBytes,
                 onPlayPause = actions.onPlayPause,
                 onDownload = actions.onDownload,
+                progressFraction = state.display.fraction,
+                isLive = state.display.isLive,
+                onFullscreen = actions.onFullscreen,
             )
             PlayerBody(state, compact, isDark, accent, actions, Modifier.weight(1f))
             if (plan.showsRightChips) {
                 AudioPlayerChipsColumn(
                     speed = state.speed,
-                    progressFraction = state.display.fraction,
                     isCompact = compact,
                     isDark = isDark,
                     accent = accent,
                     onCycleSpeed = actions.onCycleSpeed,
-                    onFullscreen = actions.onFullscreen,
                 )
             }
-            if (context.isEditable) ComposerActions(actions, isDark)
+            if (context.isEditable) ComposerActions(actions)
         }
         bottomSlot?.invoke()
         if (languageStrip != null && AudioLanguageStripLaw.isShown(chrome, context, translatedCount = languageStrip.pills.size - 1)) {
@@ -182,31 +184,101 @@ private fun PlayerBody(
     modifier: Modifier,
 ) {
     val display = state.display
+    val shape = AudioTrackShape.of(state.presentation)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)) {
-        AudioPlayerWaveform(
-            samples = state.samples,
-            display = display,
-            isCompact = compact,
-            isDark = isDark,
-            accent = accent,
-            enabled = state.availability == AudioAvailability.Ready,
-            onSeek = actions.onSeek,
-            onScrubbingChange = actions.onScrubbingChange,
-            asBar = !state.presentation.showsWaveform,
-        )
-        val clock: (Double?) -> String? = if (state.presentation.showsWaveform) ::formatMediaDuration else ::formatLongMediaDuration
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Timecode(clock(display.elapsedSeconds).orEmpty(), compact, if (isDark) 0.5f else 0.4f, isDark)
-            Timecode(clock(state.durationSeconds).orEmpty(), compact, if (isDark) 0.3f else 0.25f, isDark)
+        Box(contentAlignment = Alignment.Center) {
+            AudioPlayerWaveform(
+                samples = state.samples,
+                display = display,
+                isCompact = compact,
+                isDark = isDark,
+                accent = accent,
+                enabled = state.availability == AudioAvailability.Ready,
+                onSeek = actions.onSeek,
+                onScrubbingChange = actions.onScrubbingChange,
+                shape = shape,
+            )
+            when (shape) {
+                AudioTrackShape.CAPSULE -> CapsuleOverlay(state, compact, isDark, accent)
+                AudioTrackShape.WAVE, AudioTrackShape.SPECTRUM -> TrackClocks(state, compact, isDark, centered = shape.showsCenteredElapsed)
+            }
         }
         if (state.hasError) AudioPlayerErrorRow(actions.onRetry)
     }
 }
 
+/** L'onde porte le temps écoulé en son centre ; le spectre le pose à son bord de départ, sa barre centrale restant l'instant. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.TrackClocks(
+    state: AudioPlayerState,
+    compact: Boolean,
+    isDark: Boolean,
+    centered: Boolean,
+) {
+    val ink = if (isDark) Color.White else Color.Black
+    val outline = if (isDark) Color.Black else Color.White
+    val fontSize = AudioCounterPlacement.fontSp(compact).sp.boundedScale()
+    AudioOutlinedText(
+        text = formatMediaDuration(state.display.elapsedSeconds).orEmpty(),
+        ink = ink,
+        outline = outline,
+        fontSize = fontSize,
+        modifier = if (centered) Modifier else Modifier.align(Alignment.CenterStart),
+    )
+    AudioOutlinedText(
+        text = formatMediaDuration(state.durationSeconds).orEmpty(),
+        ink = ink.copy(alpha = DURATION_INK_ALPHA),
+        outline = outline,
+        fontSize = fontSize,
+        modifier = Modifier.align(Alignment.CenterEnd),
+    )
+}
+
+/** Dans la capsule d'un fichier : son titre au départ, et l'horodateur qui décompte le temps restant au bout. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.CapsuleOverlay(
+    state: AudioPlayerState,
+    compact: Boolean,
+    isDark: Boolean,
+    accent: Color,
+) {
+    val ink = if (isDark) Color.White else Color.Black
+    val title = state.title ?: stringResource(R.string.audio_player_kind_file)
+    Row(
+        modifier = Modifier
+            .matchParentSize()
+            .padding(horizontal = (AudioFileCapsule.cornerRadiusDp(compact) / 2f).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(imageVector = MeeshyIcons.MusicNote, contentDescription = null, tint = accent, modifier = Modifier.size(if (compact) 12.dp else 14.dp))
+        Text(
+            text = title,
+            fontWeight = FontWeight.Medium,
+            fontSize = AudioFileCapsule.TITLE_FONT_SP.sp.boundedScale(),
+            color = ink.copy(alpha = 0.9f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag(AUDIO_FILE_CAPSULE_TITLE_TAG),
+        )
+        Text(
+            text = AudioFileCapsule.clockLabel(state.durationSeconds, state.display.elapsedSeconds).orEmpty(),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = AudioFileCapsule.CLOCK_FONT_SP.sp.boundedScale(),
+            color = ink.copy(alpha = 0.75f),
+            maxLines = 1,
+            modifier = Modifier.testTag(AUDIO_FILE_CAPSULE_CLOCK_TAG),
+        )
+    }
+}
+
+internal const val AUDIO_FILE_CAPSULE_TITLE_TAG = "audio_file_capsule_title"
+internal const val AUDIO_FILE_CAPSULE_CLOCK_TAG = "audio_file_capsule_clock"
+
 @Composable
 private fun AudioKindHeader(
     presentation: AudioPresentation,
-    title: String?,
     compact: Boolean,
     isDark: Boolean,
     accent: Color,
@@ -225,7 +297,6 @@ private fun AudioKindHeader(
         AudioPresentation.VOICEMAIL, AudioPresentation.VOICE -> MeeshyIcons.Call
     }
     val ink = if (isDark) Color.White else Color.Black
-    val name = title?.takeIf { presentation == AudioPresentation.FILE }
     val side = if (!inCard) 0.dp else if (compact) 10.dp else 14.dp
     Column(
         modifier = Modifier
@@ -245,57 +316,29 @@ private fun AudioKindHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (name != null) {
-            Text(
-                text = name,
-                fontWeight = FontWeight.Medium,
-                fontSize = (if (compact) 13 else 14).sp.boundedScale(),
-                color = ink.copy(alpha = 0.9f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
-@Composable
-private fun Timecode(text: String, compact: Boolean, alpha: Float, isDark: Boolean) {
-    Text(
-        text = text,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = (if (compact) 9 else 10).sp.boundedScale(),
-        color = (if (isDark) Color.White else Color.Black).copy(alpha = alpha),
-        maxLines = 1,
-    )
-}
+private const val DURATION_INK_ALPHA = 0.6f
 
 @Composable
-private fun ComposerActions(actions: AudioPlayerActions, isDark: Boolean) {
-    val haptics = rememberMeeshyHaptics()
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ComposerActions(actions: AudioPlayerActions) {
+    Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), verticalAlignment = Alignment.CenterVertically) {
         actions.onEdit?.let { edit ->
-            Icon(
-                imageVector = MeeshyIcons.Edit,
-                contentDescription = stringResource(R.string.audio_player_edit),
-                tint = (if (isDark) Color.White else Color.Black).copy(alpha = if (isDark) 0.45f else 0.35f),
-                modifier = Modifier
-                    .semantics { role = Role.Button }
-                    .clickable { haptics.light(); edit() }
-                    .meeshyTapTarget()
-                    .size(18.dp),
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Edit,
+                label = stringResource(R.string.audio_player_edit),
+                onClick = edit,
+                size = MeeshyGlassButtonSize.S36,
             )
         }
         actions.onDelete?.let { delete ->
-            Icon(
-                imageVector = MeeshyIcons.CloseCircleFilled,
-                contentDescription = stringResource(R.string.audio_player_delete),
-                tint = MeeshyPalette.Error,
-                modifier = Modifier
-                    .semantics { role = Role.Button }
-                    .clickable { haptics.light(); delete() }
-                    .meeshyTapTarget()
-                    .size(20.dp),
+            MeeshyGlassButton(
+                icon = MeeshyIcons.CloseCircleFilled,
+                label = stringResource(R.string.audio_player_delete),
+                onClick = delete,
+                size = MeeshyGlassButtonSize.S36,
+                kind = MeeshyGlassButtonKind.Destructive,
             )
         }
     }

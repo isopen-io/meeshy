@@ -11,6 +11,8 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { handOffSceneOpening } from '@/lib/view/scene-opening';
 
 import MediaViewer from './media-viewer';
+import { stubReducedMotion } from '../test-support/match-media';
+import type { RendreGlobal } from '../test-support/global-patch';
 
 /**
  * #8598 — UNE SCÈNE QUI A UNE TIMELINE S'OUVRE AVEC SON CURSEUR, ET S'OUVRE
@@ -24,24 +26,22 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 type AnimateCall = { readonly element: Element; readonly keyframes: readonly Keyframe[] };
 const animateCalls: AnimateCall[] = [];
 let reducedMotion = false;
-let originalMatchMedia: typeof window.matchMedia | undefined;
+let rendreMouvement: RendreGlobal | undefined;
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
   await import('./scene-player');
-  originalMatchMedia = window.matchMedia;
   Element.prototype.animate = function animate(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
     animateCalls.push({ element: this, keyframes: Array.isArray(keyframes) ? keyframes : [] });
     return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
   };
-  window.matchMedia = ((query: string) =>
-    ({ matches: reducedMotion && query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+  rendreMouvement = stubReducedMotion(() => reducedMotion);
 });
 
 afterAll(async () => {
-  if (originalMatchMedia !== undefined) window.matchMedia = originalMatchMedia;
+  rendreMouvement?.();
   await act(async () => {});
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();

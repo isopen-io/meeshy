@@ -8,8 +8,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.composer.capture.CaptureZone
+import me.meeshy.sdk.model.game.FlameFormKey
 import me.meeshy.sdk.model.game.PhotoStepEmblem
 import me.meeshy.sdk.model.game.photo.GamePhotoMoment
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -159,5 +161,57 @@ class GamePhotoReferralSessionTest {
         assertThat(requests.single().referral).isNull()
         assertThat(out?.bytes).isEqualTo(byteArrayOf(1))
         assertThat(out?.text).isNull()
+    }
+
+    private val flame = PhotoReferralFlame(FlameFormKey.Brasier, days = 23)
+
+    @Test
+    fun `une Flamme vivante se pose sur le bandeau avec ses jours dans la langue de l interface`() = runTest {
+        val s = fakeSession(moment, composer = composer, referralLinks = FakeReferralLinks(existing = link), flame = flame)
+        s.prepareReferral()
+        s.chooseCard()
+
+        assertThat(s.offersFlameChoice).isTrue()
+        assertThat(s.flameOnCard).isTrue()
+        assertThat(requests.last().referral?.flameForm).isEqualTo(FlameFormKey.Brasier)
+        assertThat(requests.last().referral?.flameLabel).isEqualTo("23 j")
+    }
+
+    @Test
+    fun `Ma Flamme sur la carte la retire d un geste et la carte garde son lien`() = runTest {
+        val s = fakeSession(moment, composer = composer, referralLinks = FakeReferralLinks(existing = link), flame = flame)
+        s.prepareReferral()
+        s.chooseCard()
+
+        s.setFlameOnCard(false)
+        val out = s.prepareShare()
+
+        assertThat(s.flameOnCard).isFalse()
+        assertThat(requests.last().referral?.flameForm).isNull()
+        assertThat(requests.last().referral?.flameLabel).isNull()
+        assertThat(requests.last().referral?.link).isEqualTo(link)
+        assertThat(out?.text).isEqualTo("Rejoins-moi sur Meeshy : $link")
+    }
+
+    @Test
+    fun `sans lien la Flamme part avec le bandeau et son choix disparait`() = runTest {
+        val s = fakeSession(moment, composer = composer, referralLinks = FakeReferralLinks(existing = link), flame = flame)
+        s.prepareReferral()
+        s.chooseCard()
+
+        s.setLinkOnCard(false)
+
+        assertThat(s.offersFlameChoice).isFalse()
+        assertThat(requests.last().referral).isNull()
+    }
+
+    @Test
+    fun `sans Flamme vivante aucun choix de Flamme ne se propose`() = runTest {
+        val s = session(FakeReferralLinks(existing = link))
+        s.prepareReferral()
+        s.chooseCard()
+
+        assertThat(s.offersFlameChoice).isFalse()
+        assertThat(requests.last().referral?.flameForm).isNull()
     }
 }
