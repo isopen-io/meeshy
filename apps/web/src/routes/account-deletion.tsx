@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
 import {
@@ -23,6 +23,7 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { success, warning } from '@/lib/view/haptics';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { forgetEmailLinkSecret } from '@/lib/links/email-link-secret';
 import { useEmailLinkSearch } from '@/lib/links/email-link-search';
 
@@ -235,6 +236,20 @@ const FIELD_STYLE = {
 
 const TYPED_FIELD_STYLE = { ...FIELD_STYLE, border: '1px solid color-mix(in srgb, var(--color-success) 50%, transparent)' } as const;
 
+const REFUSED_FIELD_STYLE = { ...FIELD_STYLE, border: '1px solid var(--color-error)' } as const;
+
+const PASSWORD_FIELD_ID = 'account-deletion-password';
+
+function FailureAlert({ id, text, silenced }: { readonly id: string; readonly text: string | null; readonly silenced: boolean }) {
+  const presence = useLayerPresence(silenced ? null : text);
+  if (silenced || presence.value === null) return null;
+  return (
+    <div {...layerMotion(presence.leaving, INFORM_FADE)}>
+      <LinkAlert id={id}>{presence.value}</LinkAlert>
+    </div>
+  );
+}
+
 /** Le texte de l'invite autour de la phrase, pour que la phrase se lise en chasse fixe là où la LANGUE la place. */
 function aroundPhrase(prompt: string): readonly [string, string] {
   const index = prompt.indexOf(DELETION_CONFIRMATION_PHRASE);
@@ -246,7 +261,16 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
   const [password, setPassword] = useState('');
   const [state, setState] = useState<RequestState>({ phase: 'editing', failure: null });
 
+  const alertId = useId();
   const sending = state.phase === 'sending';
+  const refused = state.phase === 'editing' && state.failure === 'wrong-password';
+  useEffect(() => {
+    if (!refused) return;
+    const field = document.getElementById(PASSWORD_FIELD_ID);
+    if (!(field instanceof HTMLInputElement)) return;
+    field.focus();
+    field.select();
+  }, [state, refused]);
   const typed = isDeletionPhraseTyped(phrase);
   const ready = typed && password !== '' && online && !sending;
 
@@ -287,6 +311,7 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
       glyph="warningCircle"
       tone="danger"
       title={translate(language, 'accountDeletion.request.title')}
+      restatesFrame
       body={<LinkText>{translate(language, 'accountDeletion.request.body')}</LinkText>}
     >
       <form className="grid gap-3 text-start" noValidate onSubmit={(event) => void send(event)}>
@@ -323,15 +348,17 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
           {translate(language, 'accountDeletion.request.password')}
         </label>
         <PasswordInput
-          id="account-deletion-password"
+          id={PASSWORD_FIELD_ID}
           autoComplete="current-password"
           value={password}
           onValue={setPassword}
+          invalid={refused}
+          describedBy={refused ? alertId : undefined}
           className={FIELD_CLASS}
-          style={FIELD_STYLE}
+          style={refused ? REFUSED_FIELD_STYLE : FIELD_STYLE}
         />
         {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
-        {failure === null || (failure === 'offline' && !online) ? null : <LinkAlert>{translate(language, REQUEST_FAILURE_COPY[failure])}</LinkAlert>}
+        <FailureAlert id={alertId} silenced={failure === 'offline' && !online} text={failure === null ? null : translate(language, REQUEST_FAILURE_COPY[failure])} />
         <ActionButton type="submit" tone="danger" disabled={!ready} busy={sending}>
           {translate(language, sending ? 'accountDeletion.working' : 'accountDeletion.request.action')}
         </ActionButton>

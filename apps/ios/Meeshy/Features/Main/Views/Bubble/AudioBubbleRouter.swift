@@ -77,14 +77,13 @@ struct AudioBubbleRouter: View {
     /// `AudioPlayerView` tant que le serveur n'a pas répondu, pour que
     /// l'arrivée de la transcription ne fasse plus sauter la hauteur de la
     /// bulle. Calculée UNE FOIS ici, à la construction du router (jamais
-    /// dans `body` — Zero Unnecessary Re-render, aucune lecture de `Date()`
-    /// répétée), à partir de ce que le router a déjà : la date de la pièce
-    /// jointe et la présence d'une transcription. `let`, pas `@State` : elle
-    /// se recalcule naturellement à chaque reconstruction du router (le
-    /// parent redessine régulièrement pour d'autres raisons), ce qui la
-    /// fait expirer d'elle-même passé `AudioTranscriptionPending.nominalTimeout`
-    /// sans qu'aucun minuteur ne tourne pour elle.
-    let reserveTranscriptionHeight: Bool
+    /// dans `body`), depuis la date SERVIE de la pièce jointe (#21938 : datée
+    /// de « maintenant », toute pièce gardait un squelette sans fin) et la
+    /// présence d'une transcription. Ce qu'il reste de la fenêtre arme un
+    /// minuteur qui retire le squelette à son terme : AU PLUS 90 s.
+    let reserveTranscriptionRemaining: TimeInterval?
+    var reserveTranscriptionHeight: Bool { reserveTranscriptionRemaining != nil }
+    @State private var reservationExpired = false
 
     /// #21889 — un talkie ne dit que son avancement (décompte, pourcentage,
     /// durée totale) et anime son onde sur le son joué. La décision « c'est un
@@ -146,7 +145,7 @@ struct AudioBubbleRouter: View {
         // ACTIVE (le tap "Transcrire" local, `isTranscribing`) reste portée par
         // `AudioPlayerView` lui-même, qui l'additionne à ce booléen : le router
         // n'a que le signal PASSIF, et la règle pure n'en connaît pas d'autre.
-        self.reserveTranscriptionHeight = AudioTranscriptionPending.shouldReserveHeight(
+        self.reserveTranscriptionRemaining = AudioTranscriptionPending.remainingReservation(
             hasTranscription: transcription != nil,
             receivedAt: attachment.createdAt,
             now: Date(),
@@ -186,7 +185,7 @@ struct AudioBubbleRouter: View {
             transcription: transcription,
             translatedAudios: translatedAudios,
             initialTranscriptionLanguage: initialTranscriptionLanguage,
-            reserveTranscriptionHeight: reserveTranscriptionHeight,
+            reserveTranscriptionHeight: reserveTranscriptionHeight && !reservationExpired,
             progressOnly: progressOnly,
             animatesWaveWithLevel: animatesWaveWithLevel,
             autoRevealTranscription: autoRevealTranscription,
@@ -205,6 +204,13 @@ struct AudioBubbleRouter: View {
             isActive = newIsActive
             externalEngine = newIsActive ? coordinator.engineForBubble : nil
         }
+        .task(id: attachmentId) { await expireReservation() }
+    }
+
+    private func expireReservation() async {
+        guard let remaining = reserveTranscriptionRemaining else { return }
+        do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+        reservationExpired = true
     }
 }
 

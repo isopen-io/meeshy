@@ -29,8 +29,7 @@ class EpureCodePinPrincipalTest {
         "conversations_lock_title_verify_master", "conversations_lock_subtitle_create_master",
         "conversations_lock_subtitle_new_master", "conversations_lock_subtitle_change_verify",
         "conversations_lock_subtitle_verify_master", "conversations_lock_subtitle_unlock_all",
-        "conversations_lock_error_master_incorrect", "conversations_change_master_pin",
-        "conversations_remove_master_pin", "dialogs_master_pin_title",
+        "conversations_lock_error_master_incorrect", "dialogs_master_pin_title",
     )
 
     private val forbidden = mapOf(
@@ -73,7 +72,6 @@ class EpureCodePinPrincipalTest {
             "conversations_lock_subtitle_new_master", "conversations_lock_title_confirm_master",
             "conversations_lock_title_create_master", "conversations_lock_title_new_master",
             "conversations_lock_title_remove_master", "conversations_lock_title_verify_master",
-            "conversations_remove_master_pin",
         )
         folders.forEach { folder ->
             val generated = File(resDir, "$folder/strings_generated.xml").readText()
