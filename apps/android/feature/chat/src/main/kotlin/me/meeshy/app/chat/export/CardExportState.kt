@@ -41,7 +41,7 @@ internal class CardExportState(
     var galleryOpen by mutableStateOf(false)
     var rendered by mutableStateOf<CardImage?>(null)
     var failed by mutableStateOf(false)
-    var busy by mutableStateOf(false)
+    var pending by mutableStateOf<CardOutcome?>(null)
     var outcome by mutableStateOf<CardOutcome?>(null)
     var savedDefault by mutableStateOf(CardFormat.readDefault(store))
     var usage by mutableStateOf(CardUsage.read(store))

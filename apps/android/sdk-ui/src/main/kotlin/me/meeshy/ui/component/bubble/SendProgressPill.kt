@@ -2,8 +2,6 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -24,6 +22,8 @@ import kotlinx.coroutines.flow.map
 import me.meeshy.sdk.model.BubbleSendProgress
 import me.meeshy.sdk.model.media.MediaUploadProgress
 import me.meeshy.ui.R
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -83,11 +83,12 @@ internal fun SendProgressPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
     ) {
-        CircularProgressIndicator(
-            progress = { shown / 100f },
-            modifier = Modifier.size(12.dp).clearAndSetSemantics {},
-            color = color,
-            strokeWidth = 1.5.dp,
+        MeeshyProgressRing(
+            progress = shown / 100f,
+            label = null,
+            diameter = 12.dp,
+            tint = MeeshyProgressRingTint.Solid(color),
+            showsPercent = false,
         )
         Text(
             text = stringResource(R.string.bubble_send_progress_percent, shown),

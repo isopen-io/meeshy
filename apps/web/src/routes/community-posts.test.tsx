@@ -9,7 +9,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 
 import CommunityPostsPanel, { CommunityPostsEmpty, CommunityPostsFailure } from './community-posts';
-import { CommunityDetailTabs } from './community-tabs';
+import { CommunityDetailPages, CommunityDetailTabs } from './community-tabs';
 
 /**
  * LES PUBLICATIONS D'UNE COMMUNAUTÉ DESSINÉES (#6379) — deux onglets nommés et
@@ -45,9 +45,23 @@ describe('les onglets du détail d’une communauté', () => {
     expect(html).toMatch(/aria-selected="true"[^>]*data-community-tab="posts"/);
   });
 
-  test('chaque onglet est une cible de 44 px au moins', () => {
+  test('les onglets sont le segmenté du kit, au pouce amorti, pas un segmenté réécrit', () => {
     const html = renderToStaticMarkup(<CommunityDetailTabs language="fr" selected="channels" onSelect={noop} />);
-    expect(html.match(/min-height:44px/g)?.length).toBe(2);
+    expect(html).toContain('class="kit-seg');
+    expect(html).toContain('data-tone="theme"');
+    expect(html.match(/class="kit-seg__face"/g)?.length).toBe(2);
+  });
+
+  test('le panneau change par les pages du kit, nommé par son onglet', () => {
+    const html = renderToStaticMarkup(
+      <CommunityDetailPages language="fr" selected="posts">
+        {(tab) => <p>{tab}</p>}
+      </CommunityDetailPages>,
+    );
+    expect(html).toContain('kit-seg-pages');
+    expect(html).toContain('id="community-panel-posts"');
+    expect(html).toContain('role="tabpanel"');
+    expect(html).toContain('aria-label="Publications"');
   });
 });
 

@@ -34,7 +34,6 @@
     <string name="global_search_hint">ابحث في كل مكان…</string>
     <string name="new_conversation_error_blocked">لا يمكنك بدء محادثة مع هذا المستخدم.</string>
     <string name="links_community_detail_created_at">أُنشئ في</string>
-    <string name="links_community_detail_full_link">الرابط الكامل</string>
     <string name="links_community_detail_identifier">المعرّف</string>
     <string name="links_community_detail_informations">معلومات</string>
     <string name="links_community_detail_members">الأعضاء</string>

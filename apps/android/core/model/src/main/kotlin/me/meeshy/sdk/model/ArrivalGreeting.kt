@@ -37,6 +37,17 @@ object ArrivalGreeting {
         return Split(lead = text.substring(0, at + INVITE_SEPARATOR.length), invite = invite)
     }
 
+    /** La ligne d'arrivées groupées telle qu'elle se rend : sa phrase, sans le tiret, et l'invite détachée à toucher. */
+    data class ArrivalsLine(val sentence: String, val invite: String?)
+
+    /** L'invite ne se montre que si le lecteur peut saluer ([canGreet]) ; sans elle, la phrase seule (iOS `split.sentence`). */
+    fun arrivalsLine(text: String, canGreet: Boolean): ArrivalsLine {
+        val at = text.lastIndexOf(INVITE_SEPARATOR)
+        val split = splitInvite(text)
+        if (split.invite == null) return ArrivalsLine(sentence = text, invite = null)
+        return ArrivalsLine(sentence = text.substring(0, at), invite = split.invite.takeIf { canGreet })
+    }
+
     /** Le pseudo d'un arrivant annoncé seul : un compte, pas soi-même (un visiteur sans compte n'a qu'un `ano_…` technique). */
     fun handleOf(notice: JoinNoticeMetadata, isOwn: Boolean): String? =
         notice.username?.takeIf { !isOwn && !notice.isAnonymous && it.isNotBlank() }

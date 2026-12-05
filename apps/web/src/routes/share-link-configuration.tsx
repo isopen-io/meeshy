@@ -60,7 +60,7 @@ export function LinkConfiguration({
 }) {
   return (
     <>
-      <ConfigurationCard language={language} link={link} policy={policy} />
+      <ConfigurationCard language={language} policy={policy} />
       {editing && policy !== null ? (
         <Sheet title={translateInvite(language, 'linkDetail.edit.title')} presentation="centered" bodyAs="div" onClose={onClose}>
           <EditLinkForm

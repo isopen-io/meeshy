@@ -87,6 +87,7 @@ function conversationOf(input: ConversationPreviewInput): Conversation {
       location: m.location,
       sticker: m.sticker,
       attachmentSummary: m.attachmentSummary,
+      sharedContentSummary: m.sharedContentSummary,
     }).filter(([, value]) => value !== undefined && value !== null),
   );
   return {

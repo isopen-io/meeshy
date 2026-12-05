@@ -59,6 +59,9 @@ struct UniversalComposerBar: View {
     var accentColor: String = MeeshyColors.indigo400Hex
     var secondaryColor: String = MeeshyColors.indigo600Hex
     var maxLength: Int? = nil
+    /// Les lignes que le champ montre, de vide à plein (#21921) : la fiche d'un membre l'ouvre plus haut, la
+    /// conversation garde 1 à 5.
+    var textLineRange: ClosedRange<Int> = 1...5
     var showVoice: Bool = true
     var showLocation: Bool = true
     var showAttachment: Bool = true
@@ -301,6 +304,8 @@ struct UniversalComposerBar: View {
 
     /// Parent can set this to add attachments from outside (e.g. photo picker result)
     var externalAttachments: [ComposerAttachment] = []
+    /// Le retrait d'une pièce de `externalAttachments` : l'hôte la tient, l'hôte la retire (#21921).
+    var onRemoveExternalAttachment: ((String) -> Void)? = nil
 
     // MARK: - Story-aware draft management
 

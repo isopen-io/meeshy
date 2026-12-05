@@ -13,7 +13,11 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.flow.flowOf
+import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
+import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.theme.accentColorPalette
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiTextTranslation
@@ -29,6 +33,7 @@ class ConversationPeekViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val messages: MessageRepository = mockk(relaxed = true)
+    private val conversations: ConversationRepository = mockk(relaxed = true)
     private val session: SessionRepository = mockk(relaxed = true)
     private val workManager: WorkManager = mockk(relaxed = true)
 
@@ -38,16 +43,34 @@ class ConversationPeekViewModelTest {
         every { session.currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me", systemLanguage = "fr"))
         coEvery { messages.recentMessages(any(), any()) } returns emptyList()
         coEvery { messages.isCacheFresh(any()) } returns false
+        every { conversations.conversationStream(any()) } returns flowOf(null)
     }
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None) =
-        ConversationPeekViewModel(messages, session, workManager, ledger)
+        ConversationPeekViewModel(messages, conversations, session, workManager, ledger)
 
     private fun message(id: String, content: String, senderId: String = "peer", translations: List<ApiTextTranslation> = emptyList()) =
         ApiMessage(id = id, conversationId = "c1", senderId = senderId, content = content, originalLanguage = "en", translations = translations)
+
+    @Test
+    fun `l'apercu prend l'accent de la conversation en cache, pas un indigo en dur`() = runTest {
+        val team = ApiConversation(id = "c1", type = "group", title = "Team")
+        every { conversations.conversationStream("c1") } returns flowOf(team)
+
+        val vm = viewModel().also { it.open("c1") }
+
+        assertThat(vm.state.value.accentHex).isEqualTo(team.accentColorPalette().primary)
+    }
+
+    @Test
+    fun `tant que la conversation n'est pas en cache l'apercu n'invente aucun accent`() = runTest {
+        val vm = viewModel().also { it.open("c1") }
+
+        assertThat(vm.state.value.accentHex).isNull()
+    }
 
     @Test
     fun `les derniers messages sont servis au Prisme du lecteur`() = runTest {

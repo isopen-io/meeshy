@@ -33,7 +33,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { resolveStoryMediaCaption } from '@/lib/stories/media-caption';
 import { readerCardFraming } from '@/lib/stories/framing';
 
-import { StoryBottomBar, StoryPrismToggle, StoryTopBar } from './story-chrome';
+import { StoryBottomBar, StoryFullscreenExit, StoryPrismToggle, StoryTopBar } from './story-chrome';
 import { CUBE_FACE_STYLE, StoryCubeFace, StoryCubeShade, storyBackgroundCss, storyCubeNeighbours } from './story-cube-face';
 import { authorLabel, storyViewerIdentity } from './story-identity';
 import { ProgressBars, StoryMediaLayer } from './story-parts';
@@ -63,6 +63,7 @@ import {
   type StoryPlaybackStory,
 } from '@/lib/stories/playback';
 import { resolveStoryPlaybackHold } from '@/lib/stories/playback-hold';
+import { storyChromeHeld, storyReaderPresentation } from '@/lib/stories/reader-session';
 import { withCaptionVeil } from '@/lib/view/caption-veil';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
@@ -318,15 +319,17 @@ export default function StoryScreen() {
   );
 
   const [paused, setPaused] = useState(false);
-  /* Le chrome se MASQUE pendant la pause par APPUI LONG et revient à la
-     reprise (`onChromeVisibilityChange`, `StoryViewerView+Canvas.swift:45-52`)
-     — jamais pendant une pause d'une autre cause (double-tap central), qui
-     laisse l'en-tête lisible. */
+  /* CHROME VISIBLE ⇔ NI PLEIN ÉCRAN, NI PAUSE D'APPUI LONG (#21966,
+     `lib/stories/reader-session.ts`) : `chromeHidden` est la pause par APPUI
+     LONG, levée à la reprise ; une pause d'une autre cause (double tap, onglet
+     caché, appel) laisse l'en-tête lisible. `fullscreen` est la session
+     ouverte en glissant vers le haut : elle survit aux changements de story. */
   const [chromeHidden, setChromeHidden] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [captionUnfoldedFor, setCaptionUnfoldedFor] = useState<string | null>(null);
   const captionExpanded = currentStory !== undefined && captionUnfoldedFor === currentStory.id;
-  const chromeHeld = fullscreen !== chromeHidden;
+  const readerSession = { fullscreen, holdPaused: chromeHidden };
+  const chromeHeld = storyChromeHeld(readerSession);
   const [mediaFailed, setMediaFailed] = useState(false);
   /** Le fil de commentaires, ouvert par « Commentaires » ou par « Répondre »
    * — une seule zone de saisie pour les deux (spécification porteur du
@@ -428,10 +431,14 @@ export default function StoryScreen() {
     elapsedMs: () => elapsedRef.current + (paused ? 0 : performance.now() - startTsRef.current),
   });
   const cubeCommitRef = useRef<(direction: 'previous' | 'next') => boolean>(() => false);
+  const cubeFromTapRef = useRef(false);
   const userAdvance = useCallback(
     (direction: 'previous' | 'next') => {
       const crosses = playablePosition !== null && playablePosition !== 'close' && positionCrossesAuthor(scopedGroups, playablePosition, direction, Date.now());
-      if (crosses && cubeCommitRef.current(direction)) return;
+      if (crosses && cubeCommitRef.current(direction)) {
+        cubeFromTapRef.current = true;
+        return;
+      }
       storyTelemetry.noteTap(direction);
       advance(direction);
     },
@@ -441,10 +448,8 @@ export default function StoryScreen() {
     storyTelemetry.noteExit();
     closeViewer();
   }, [storyTelemetry, closeViewer]);
-  const leaveFullscreen = useCallback(() => {
-    setFullscreen(false);
-    setChromeHidden(false);
-  }, []);
+  const enterFullscreen = useCallback(() => setFullscreen(true), []);
+  const leaveFullscreen = useCallback(() => setFullscreen(false), []);
 
   const pause = useCallback(() => {
     setPaused((was) => {
@@ -559,8 +564,12 @@ export default function StoryScreen() {
     paused,
     pause,
     resume,
+    /* Le cube atterrit d'un GLISSÉ (`swipe_next_author`) ou du toucher de bord
+       qui l'a engagé (`userAdvance`, qui reste un tap) — #21966. */
     onLand: (storyId, direction) => {
-      storyTelemetry.noteTap(direction);
+      if (cubeFromTapRef.current) storyTelemetry.noteTap(direction);
+      else storyTelemetry.noteAuthorSwipe(direction);
+      cubeFromTapRef.current = false;
       setCurrentId(storyId);
     },
   });
@@ -569,7 +578,7 @@ export default function StoryScreen() {
     observeScene(element);
     cube.faceRef(element);
   }, [observeScene, cube.faceRef]);
-  const swipe = useViewerSwipe({ onDismiss: fullscreen ? leaveFullscreen : dismissByUser, horizontal: cube.horizontal, enabled: !(sheetOpen || profilePeekOpen), rtl });
+  const swipe = useViewerSwipe({ onDismiss: fullscreen ? leaveFullscreen : dismissByUser, onUp: enterFullscreen, horizontal: cube.horizontal, enabled: !(sheetOpen || profilePeekOpen), rtl });
   /* LES GESTES (§ 1.3) — EXTRAITS dans `use-story-gestures.ts` (§ budget,
      #7114 ; rationale complète là-bas) : trois bandes, appui posé = pause, le
      relâchement ne reprend pas, le tap suivant reprend sans naviguer ; le
@@ -584,6 +593,7 @@ export default function StoryScreen() {
     resume,
     advance: userAdvance,
     setChromeHidden,
+    onHoldPause: storyTelemetry.noteHoldPause,
     layerOpen: sheetOpen,
     swipe: swipe.handlers,
     dismissLayer: () => {
@@ -627,7 +637,7 @@ export default function StoryScreen() {
 
   /* UNE SURFACE PAR-DESSUS LA STORY LA FAIT BOUCLER (#9821) — commentaires
      (et leur composeur), « Vues », profil, menu « … », feuille d'envoi, barre
-     des langues : la story JOUE, et à sa fin repart à son début au lieu de
+     des langues, et la session PLEIN ÉCRAN (#21966) : la story JOUE, et à sa fin repart à son début au lieu de
      passer à la suivante (le composeur ne change jamais de publication à
      mi-phrase). Seule la pause demandée la fige. */
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -643,7 +653,7 @@ export default function StoryScreen() {
   const commentSettings = useStoryCommentSettings({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
   const storyRepost = useStoryRepost({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
   const engaged = layerOpen || optionsOpen || removal.open || acts.open || storyRepost.open || captionExpanded;
-  const hold = resolveStoryPlaybackHold({ paused, engaged });
+  const hold = resolveStoryPlaybackHold({ paused, engaged, fullscreen });
   holdRef.current = hold;
 
   /* LE RAIL D'ACTIONS, CÔTÉ HÔTE — le GEL et les GESTIONNAIRES vivent dans
@@ -797,12 +807,13 @@ export default function StoryScreen() {
       ) : group !== undefined && identity !== null && currentStory !== undefined && playablePosition !== null && playablePosition !== 'close' ? (
         <div
           ref={sceneRef}
-          className="relative flex flex-1 flex-col overflow-hidden select-none"
+          className="relative flex flex-1 flex-col overflow-clip select-none"
           /* `pan-y` : l'horizontale appartient au cube, jamais au navigateur. */
           style={{ ...CUBE_FACE_STYLE, touchAction: 'pan-y' }}
           data-story-scene={currentStory.id}
           data-story-paused={paused ? 'true' : undefined}
           data-story-hold={hold}
+          data-story-fullscreen={fullscreen ? 'true' : undefined}
           onPointerDown={gestures.onPointerDown}
           onPointerUp={gestures.onPointerUp}
           onPointerMove={gestures.onPointerMove}
@@ -827,7 +838,7 @@ export default function StoryScreen() {
                 framing={readerCardFraming({
                   viewport: sceneSize,
                   safeTop: safeTopSize.height,
-                  presentation: chromeHeld ? 'free' : 'carded',
+                  presentation: storyReaderPresentation(readerSession),
                 })}
                 playing={!paused && !scrub.scrubbing}
                 muted={storySoundMuted}
@@ -869,6 +880,7 @@ export default function StoryScreen() {
           <PlaybackStallIndicator stalled={stalled && !paused} language={interfaceLanguage} />
           </div>
 
+          {fullscreen ? <StoryFullscreenExit language={interfaceLanguage} onExit={leaveFullscreen} /> : null}
           <StoryTopBar
             authorId={group.authorId}
             identity={identity}
@@ -883,10 +895,7 @@ export default function StoryScreen() {
             onRemove={removal.onRemove}
             onMakePrivate={removal.onMakePrivate}
             fullscreen={fullscreen}
-            onToggleFullscreen={() => {
-              setFullscreen((current) => !current);
-              setChromeHidden(false);
-            }}
+            onToggleFullscreen={fullscreen ? leaveFullscreen : enterFullscreen}
             ownStory={group.isMine}
             onReport={acts.onReport}
             onDelete={acts.onDelete}

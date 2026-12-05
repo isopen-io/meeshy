@@ -4,31 +4,33 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import me.meeshy.app.conversations.links.LinkCopyGlyph
+import me.meeshy.app.conversations.links.rememberLinkCopied
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.component.MeeshyPrimaryButton
 import me.meeshy.ui.component.chrome.MeeshyCard
 import me.meeshy.ui.theme.MeeshyPalette
@@ -44,6 +46,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 @Composable
 internal fun CreatedShareLinkSheet(joinUrl: String, onDone: () -> Unit, onCustomize: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val haptics = rememberMeeshyHaptics()
+    var copied by rememberLinkCopied()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDone,
@@ -72,41 +76,26 @@ internal fun CreatedShareLinkSheet(joinUrl: String, onDone: () -> Unit, onCustom
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-                OutlinedButton(
+                MeeshyButton(
+                    title = stringResource(if (copied) R.string.shareLink_a11y_copied else R.string.share_link_created_copy),
                     onClick = {
                         copyToClipboard(context, joinUrl)
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.share_link_created_copied),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        haptics.success()
+                        copied = true
                     },
+                    kind = MeeshyButtonKind.Outline,
+                    width = MeeshyButtonWidth.Fill,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        Icons.Filled.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.share_link_created_copy),
-                        modifier = Modifier.padding(start = MeeshySpacing.xs),
-                    )
-                }
-                OutlinedButton(
+                    glyph = { LinkCopyGlyph(copied = copied, tint = MeeshyTheme.tokens.textPrimary) },
+                )
+                MeeshyButton(
+                    title = stringResource(R.string.share_link_created_share),
                     onClick = { shareLink(context, joinUrl) },
+                    icon = Icons.Filled.Share,
+                    kind = MeeshyButtonKind.Outline,
+                    width = MeeshyButtonWidth.Fill,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        Icons.Filled.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.share_link_created_share),
-                        modifier = Modifier.padding(start = MeeshySpacing.xs),
-                    )
-                }
+                )
             }
             onCustomize?.let {
                 TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) {

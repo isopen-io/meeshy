@@ -885,6 +885,8 @@ const es = {
   'story.action.views': 'Vistas',
   'story.action.share': 'Enviar',
   'story.action.save': 'Guardar',
+  'story.viewer.fullscreen.enter': 'Pantalla completa',
+  'story.viewer.fullscreen.exit': 'Salir de pantalla completa',
   'story.action.comments': 'Comentarios',
   'story.action.translations': 'Traducciones',
   'story.language.bar': 'Idiomas disponibles',

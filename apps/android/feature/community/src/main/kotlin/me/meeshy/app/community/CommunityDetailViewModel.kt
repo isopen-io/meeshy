@@ -31,7 +31,9 @@ import me.meeshy.sdk.model.CommunityMembership
 import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.model.joinDeclinedUntil
 import me.meeshy.sdk.model.toCommunity
+import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.net.toContentFetchFailure
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.theme.displayTitle
@@ -72,6 +74,8 @@ data class CommunityDetailUiState(
     val joinLinkPaused: Boolean = false,
     /** Le lecteur est arrivé par l'adresse partagée (`?via=link`, #20332). */
     val arrivesThroughLink: Boolean = false,
+    /** Un signalement de la communauté est en route (#21976) : le second toucher ne le renvoie pas. */
+    val isReporting: Boolean = false,
 ) {
     /**
      * La pause se dit AVANT le geste, et seulement à qui arrive par le lien : une communauté publique reste
@@ -88,6 +92,15 @@ sealed interface CommunityDetailEffect {
     data object Left : CommunityDetailEffect
     data object Joined : CommunityDetailEffect
     data object ActionFailed : CommunityDetailEffect
+
+    /** Le signalement est parti (#21976). */
+    data object Reported : CommunityDetailEffect
+
+    /** La passerelle ne trouve pas la communauté (404) : « introuvable », sans dire pourquoi (#21973). */
+    data object ReportUnreachable : CommunityDetailEffect
+
+    /** Le signalement n'est pas parti (réseau, serveur, session absente). */
+    data object ReportFailed : CommunityDetailEffect
 }
 
 /**
@@ -102,6 +115,7 @@ class CommunityDetailViewModel @Inject constructor(
     private val repository: CommunityRepository,
     private val session: SessionRepository,
     private val appearanceStore: CommunityAppearanceStore,
+    private val reports: ReportRepository,
 ) : ViewModel() {
 
     val communityId: String = checkNotNull(savedStateHandle[COMMUNITY_ID_ARG])
@@ -216,6 +230,26 @@ class CommunityDetailViewModel @Inject constructor(
                     _effects.send(CommunityDetailEffect.ActionFailed)
                 }
             }
+        }
+    }
+
+    /**
+     * Signaler la communauté (#21976) — une action EN LIGNE, comme tout signalement : l'accusé ou l'erreur se
+     * disent à l'instant, rien ne part plus tard d'une file. Un 404 ne dit que « introuvable ».
+     */
+    fun report(reason: ReportReason, details: String?) {
+        val before = _state.value
+        if (before.isReporting || before.access?.canReport != true) return
+        _state.update { it.copy(isReporting = true) }
+        viewModelScope.launch {
+            val effect = when (val result = reports.reportCommunity(communityId, reason, details)) {
+                is NetworkResult.Success -> CommunityDetailEffect.Reported
+                is NetworkResult.Failure ->
+                    if (result.error.httpStatus == 404) CommunityDetailEffect.ReportUnreachable else CommunityDetailEffect.ReportFailed
+                null -> CommunityDetailEffect.ReportFailed
+            }
+            _state.update { it.copy(isReporting = false) }
+            _effects.send(effect)
         }
     }
 

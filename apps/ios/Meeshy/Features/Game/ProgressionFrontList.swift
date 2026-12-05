@@ -84,10 +84,7 @@ struct ProgressionFrontList: View {
                         : nil,
                     action: onOpenNotebook
                 )
-                ProgressionConceptRow(
-                    title: GameText.doorRules,
-                    symbol: "questionmark.circle", identifier: "game.door.rules", action: { onOpenRules(nil) }
-                )
+                GameRulesDoor(identifier: "game.door.rules", action: { onOpenRules(nil) })
                 ProgressionConceptRow(
                     title: GameText.doorSettings, symbol: "gearshape", identifier: "game.door.settings",
                     action: { onOpenPage(.settings) }

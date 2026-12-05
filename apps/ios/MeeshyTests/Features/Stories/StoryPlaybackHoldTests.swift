@@ -92,6 +92,25 @@ final class StoryPlaybackHoldRuleTests: XCTestCase {
         XCTAssertEqual(StoryPlaybackHold.resolve(StoryPlaybackCauses(interrupted: true, engaged: true)), .pause)
     }
 
+    /// #21966 — la session plein écran fait BOUCLER la story : à sa fin, elle
+    /// repart à son début au lieu d'avancer seule.
+    func test_theFullscreenSession_loopsTheStory() {
+        let hold = StoryPlaybackHold.resolve(StoryPlaybackCauses(fullscreenSession: true))
+        XCTAssertEqual(hold, .loop)
+        XCTAssertEqual(StoryPlaybackHold.endAction(for: hold), .restartInPlace)
+        XCTAssertNil(StoryPlaybackHold.resolve(StoryPlaybackCauses(fullscreenSession: false)),
+                     "hors plein écran, rien ne la retient : elle avance")
+    }
+
+    /// #21966 — pause l'emporte sur boucle : l'appui long en plein écran FIGE,
+    /// et toute autre cause de pause y fige aussi.
+    func test_aPause_inTheFullscreenSession_stillFreezes() {
+        XCTAssertEqual(StoryPlaybackHold.resolve(StoryPlaybackCauses(explicitPause: true, fullscreenSession: true)), .pause)
+        XCTAssertEqual(StoryPlaybackHold.resolve(StoryPlaybackCauses(reacting: true, fullscreenSession: true)), .pause)
+        XCTAssertEqual(StoryPlaybackHold.resolve(StoryPlaybackCauses(interrupted: true, fullscreenSession: true)), .pause)
+        XCTAssertEqual(StoryPlaybackHold.resolve(StoryPlaybackCauses(gestureInFlight: true, fullscreenSession: true)), .pause)
+    }
+
     /// En boucle, la fin de la story la relance ; sinon on avance.
     func test_theEndOfTheStory_restartsOnlyInALoop() {
         XCTAssertEqual(StoryPlaybackHold.endAction(for: .loop), .restartInPlace)
@@ -131,6 +150,8 @@ final class StoryPlaybackHoldWiringTests: XCTestCase {
             XCTAssertTrue(causes.contains(term), "Cause non rangée : \(term)")
         }
         XCTAssertFalse(causes.contains("scenePhase"), "Un aperçu du centre de notifications ne coupe pas la lecture.")
+        XCTAssertTrue(causes.contains("fullscreenSession: isFullscreenStorySession"),
+                      "La session plein écran est une cause de boucle (#21966).")
     }
 
     /// La fin de la story passe par la règle, jamais directement à la suivante.

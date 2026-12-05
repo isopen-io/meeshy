@@ -5,8 +5,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -53,7 +55,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +66,18 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.InviteLinkDefaults
 import me.meeshy.sdk.model.InvitePermission
 import me.meeshy.sdk.model.InviteLinkSummary
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -77,8 +89,7 @@ data class InviteConversationInfo(val name: String, val memberCount: Int, val ty
 private const val SHEET_MAX_WIDTH_DP = 560
 private const val CARD_STROKE_ALPHA = 0.15f
 private const val CHIP_FILL_ALPHA = 0.08f
-private const val SHARE_GRADIENT_END_ALPHA = 0.8f
-private const val EXPAND_MILLIS = 300
+private const val COPIED_POP_SCALE = 0.8f
 
 /** Feuille « Inviter » : le lien se crée dès l'ouverture, `onDismiss` la ferme. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -157,10 +168,11 @@ internal fun InviteFriendsContent(
                 Text(stringResource(R.string.invite_customize), modifier = Modifier.padding(start = MeeshySpacing.xsPlus))
             }
         }
+        val reduce = LocalReduceMotion.current
         AnimatedVisibility(
             visible = state.showOptions,
-            enter = expandVertically(tween(EXPAND_MILLIS)) + fadeIn(tween(EXPAND_MILLIS)),
-            exit = shrinkVertically(tween(EXPAND_MILLIS)) + fadeOut(tween(EXPAND_MILLIS)),
+            enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+            exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
                 InviteFriendsOptionsPanel(draft, texts.defaultLinkName, accent, onEvent)
@@ -289,16 +301,32 @@ private fun InviteLinkChip(state: InviteFriendsUiState, accent: Color, onEvent: 
 
 @Composable
 private fun CopyPill(copied: Boolean, accent: Color) {
-    Text(
-        stringResource(if (copied) R.string.invite_copied else R.string.invite_copy),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (copied) MeeshyTheme.tokens.success else accent)
-            .padding(horizontal = MeeshySpacing.smPlus, vertical = MeeshySpacing.xs),
+    val reduce = LocalReduceMotion.current
+    val fill by animateColorAsState(
+        targetValue = if (copied) MeeshyTheme.tokens.success else accent,
+        animationSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
+        label = "invitePillFill",
     )
+    AnimatedContent(
+        targetState = copied,
+        transitionSpec = {
+            meeshyContentTransform(
+                reduce,
+                (scaleIn(MeeshyMotion.springBouncy(), initialScale = COPIED_POP_SCALE) + fadeIn(MeeshyMotion.springBouncy()))
+                    togetherWith fadeOut(MeeshyMotion.springFast()),
+            )
+        },
+        label = "invitePillLabel",
+        modifier = Modifier.clip(CircleShape).background(fill),
+    ) { isCopied ->
+        Text(
+            stringResource(if (isCopied) R.string.invite_copied else R.string.invite_copy),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MeeshyPalette.White,
+            modifier = Modifier.padding(horizontal = MeeshySpacing.smPlus, vertical = MeeshySpacing.xs),
+        )
+    }
 }
 
 @Composable
@@ -328,33 +356,18 @@ private fun InviteSummaryRow(summary: InviteLinkSummary) {
 
 @Composable
 private fun InviteShareButton(state: InviteFriendsUiState, accent: Color, onShare: () -> Unit) {
-    val shape = RoundedCornerShape(MeeshyRadius.lg)
-    val label = stringResource(R.string.invite_a11y_shareLink)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = SHARE_GRADIENT_END_ALPHA))))
-            .clickable(enabled = state.canShare, onClickLabel = label, role = Role.Button, onClick = onShare)
-            .semantics { if (!state.canShare) disabled() }
-            .padding(vertical = MeeshySpacing.lg),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (state.isCreating && state.joinUrl == null) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-        } else {
-            Icon(MeeshyIcons.ShareFilled, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        }
-        Text(
-            stringResource(R.string.invite_share),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier.padding(start = MeeshySpacing.smPlus),
-        )
-    }
+    MeeshyButton(
+        title = stringResource(R.string.invite_share),
+        onClick = onShare,
+        icon = MeeshyIcons.ShareFilled,
+        kind = MeeshyButtonKind.Accent,
+        size = MeeshyButtonSize.S56,
+        width = MeeshyButtonWidth.Fill,
+        tint = accent,
+        isPending = state.isCreating && state.joinUrl == null,
+        enabled = state.canShare,
+        onClickLabel = stringResource(R.string.invite_a11y_shareLink),
+    )
 }
 
 @Composable

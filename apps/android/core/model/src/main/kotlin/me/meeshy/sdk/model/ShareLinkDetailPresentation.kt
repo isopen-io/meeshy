@@ -25,6 +25,7 @@ public data class ShareLinkDetailPresentation(
     val displayAddress: String = "",
     val groupName: String = displayName,
     val groupAvatarUrl: String? = null,
+    val barTitle: String? = null,
 ) {
     public companion object {
         /** The glyph iOS shows for an uncapped link (`maxUses == nil`). */
@@ -46,6 +47,9 @@ public data class ShareLinkDetailPresentation(
             nowMillis: Long,
         ): ShareLinkDetailPresentation {
             val cap = link.maxUses
+            val groupName = link.conversation?.title?.takeIf { it.isNotBlank() }
+                ?: link.conversationTitle?.takeIf { it.isNotBlank() }
+                ?: link.displayName
             return ShareLinkDetailPresentation(
                 displayName = link.displayName,
                 joinUrl = link.joinUrl(webOrigin),
@@ -61,10 +65,9 @@ public data class ShareLinkDetailPresentation(
                 expiresAtMillis = isoToEpochMillisOrNull(link.expiresAt),
                 address = address(webOrigin, link.linkId),
                 displayAddress = displayAddress(webOrigin, link.linkId),
-                groupName = link.conversation?.title?.takeIf { it.isNotBlank() }
-                    ?: link.conversationTitle?.takeIf { it.isNotBlank() }
-                    ?: link.displayName,
+                groupName = groupName,
                 groupAvatarUrl = link.conversation?.avatar?.takeIf { it.isNotBlank() },
+                barTitle = link.displayName.takeUnless { it == groupName || it == link.linkId },
             )
         }
     }

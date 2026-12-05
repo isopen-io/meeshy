@@ -173,8 +173,8 @@
       "firstScreen": 86
     },
     "links-affiliate": {
-      "total": 38,
-      "firstScreen": 38
+      "total": 41,
+      "firstScreen": 41
     },
     "links-affiliate-new": {
       "total": 27,
@@ -589,6 +589,18 @@
       },
       "motif": "L'avant-épure ne portait pas de porte vers le carnet des règles : « Comment ça marche » (#18426) mène à l'entrée des hauts faits, le repère qui permet de garder l'explication hors de la page",
       "issue": 22003
+    },
+    "links-affiliate": {
+      "de": {
+        "total": 38,
+        "firstScreen": 38
+      },
+      "a": {
+        "total": 41,
+        "firstScreen": 41
+      },
+      "motif": "L’avant-épure ne portait pas les titres comptés « Mes filleuls » et « Mes liens » d’AffiliateView sur iOS : deux repères de section, pas un retour du bavardage",
+      "issue": 21955
     }
   }
 }

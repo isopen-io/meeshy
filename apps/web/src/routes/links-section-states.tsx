@@ -17,6 +17,8 @@ export function LinksSectionStates({
   isError,
   hasData,
   aspect = 2.4,
+  errorTitle,
+  retrying = false,
   onRetry,
   children,
 }: {
@@ -26,6 +28,8 @@ export function LinksSectionStates({
   readonly isError: boolean;
   readonly hasData: boolean;
   readonly aspect?: number;
+  readonly errorTitle?: string;
+  readonly retrying?: boolean;
   readonly onRetry: () => void;
   readonly children: ReactNode;
 }) {
@@ -43,9 +47,9 @@ export function LinksSectionStates({
           <Glyph name="warningCircle" size={20} />
         </span>
         <span className="min-w-0 flex-1 text-caption font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-          {translate(language, 'links.error.title')}
+          {errorTitle ?? translate(language, 'links.error.title')}
         </span>
-        <MeeshyButton kind="outline" size={44} title={translate(language, 'links.retry')} onPress={onRetry} data={{ 'data-links-section-retry': '' }} />
+        <MeeshyButton kind="outline" size={44} title={translate(language, 'links.retry')} isPending={retrying} onPress={onRetry} data={{ 'data-links-section-retry': '' }} />
       </div>
     );
   }

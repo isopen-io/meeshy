@@ -8,6 +8,10 @@ import { readingTelemetry } from '@/lib/view/reading-telemetry';
  * balayage), et la sortie AVANT la fin du groupe (`exit_before_end`), avec la
  * slide où l'on était, le nombre de slides et le temps passé dans la slide.
  * L'avance automatique n'est pas un geste : elle ne part pas d'ici.
+ *
+ * L'appui long qui FIGE émet `hold_pause`, et le cube glissé vers l'auteur
+ * suivant `swipe_next_author` (#21966). Le contrat ne nomme aucun glissé vers
+ * l'auteur précédent : il reste le retour `tap_back` qu'il était.
  */
 export type StoryPlace = {
   readonly storyId: string | undefined;
@@ -28,7 +32,14 @@ export function storyEventOf(action: StoryAction, place: { readonly storyId: str
   };
 }
 
-export function useStoryTelemetry(place: StoryPlace): { readonly noteTap: (direction: 'previous' | 'next') => void; readonly noteExit: () => void } {
+export type StoryTelemetry = {
+  readonly noteTap: (direction: 'previous' | 'next') => void;
+  readonly noteExit: () => void;
+  readonly noteHoldPause: () => void;
+  readonly noteAuthorSwipe: (direction: 'previous' | 'next') => void;
+};
+
+export function useStoryTelemetry(place: StoryPlace): StoryTelemetry {
   const latest = useRef(place);
   latest.current = place;
   return useMemo(() => {
@@ -40,6 +51,8 @@ export function useStoryTelemetry(place: StoryPlace): { readonly noteTap: (direc
     return {
       noteTap: (direction) => emit(direction === 'next' ? 'tap_forward' : 'tap_back'),
       noteExit: () => emit('exit_before_end', (index, count) => index < count - 1),
+      noteHoldPause: () => emit('hold_pause'),
+      noteAuthorSwipe: (direction) => emit(direction === 'next' ? 'swipe_next_author' : 'tap_back'),
     };
   }, []);
 }

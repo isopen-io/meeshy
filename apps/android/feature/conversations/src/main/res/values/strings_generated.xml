@@ -16,7 +16,6 @@
     <string name="context_invite_friends">Invite my friends</string>
     <string name="context_rename">Rename</string>
     <string name="context_report">Report</string>
-    <string name="conversationCard_expired">Link expired</string>
     <string name="conversation_row_avatar_a11y_details">Details of %1$s</string>
     <string name="conversation_row_avatar_a11y_profile">View profile of %1$s</string>
     <string name="conversations_action_archive">Archive</string>
@@ -205,10 +204,10 @@
     <string name="links_section_collapsed">Collapsed</string>
     <string name="links_section_expanded">Expanded</string>
     <string name="links_tracking_create_button">Create the link</string>
+    <string name="links_tracking_create_error">Error while creating</string>
     <string name="links_tracking_create_field_name">Internal name</string>
     <string name="links_tracking_create_field_name_placeholder">e.g. Instagram campaign</string>
     <string name="links_tracking_create_field_url">Destination URL *</string>
-    <string name="links_tracking_create_in_progress">Creating</string>
     <string name="links_tracking_create_token_placeholder">e.g. summer24 (6 chars min)</string>
     <string name="links_tracking_create_token_title">Custom token (optional)</string>
     <string name="links_tracking_create_utm_campaign">Campaign</string>
@@ -234,7 +233,6 @@
     <string name="links_tracking_stats_uniques">Unique</string>
     <string name="links_tracking_title">Tracking links</string>
     <string name="my_share_links_back">Back</string>
-    <string name="my_share_links_copied">Link copied</string>
     <string name="my_share_links_empty_title">No share links</string>
     <string name="my_share_links_expired">Expired</string>
     <string name="my_share_links_expiry_24h">24 hours</string>
@@ -315,7 +313,6 @@
     <string name="share_link_create_choose_group">Choose a group or a community</string>
     <string name="share_link_create_submit">Create and copy the link</string>
     <string name="share_link_create_title">New share link</string>
-    <string name="share_link_created_copied">Link copied</string>
     <string name="share_link_created_copy">Copy link</string>
     <string name="share_link_created_done">Done</string>
     <string name="share_link_created_share">Share</string>
@@ -338,10 +335,6 @@
     <string name="share_link_field_name_placeholder">e.g. Twitter share</string>
     <string name="share_link_field_slug_placeholder">e.g. my-group-2025</string>
     <string name="share_link_limit_uses">Limit uses</string>
-    <plurals name="share_link_max_uses">
-        <item quantity="one">%1$d use maximum</item>
-        <item quantity="other">%1$d uses maximum</item>
-    </plurals>
     <string name="share_link_picker_empty_cta">New conversation</string>
     <string name="share_link_picker_empty_title">No group: create one to share a link.</string>
     <string name="share_link_picker_search">Search for a group…</string>
@@ -361,7 +354,6 @@
     <string name="share_link_type_group">Group</string>
     <string name="share_link_type_public">Public</string>
     <string name="share_link_unlimited">Unlimited</string>
-    <string name="share_link_uses_label">uses</string>
     <string name="sharelinks_detail_language_selected">selected</string>
     <string name="sharelinks_list_retry">Retry</string>
 </resources>

@@ -1,6 +1,5 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,14 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.ArrivalGreeting
@@ -31,8 +26,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * [BubbleContentBuilder] a composé chez le lecteur (capture, arrivées) ou le repli du `content`.
  *
  * - un avis d'arrivée ([BubbleContent.joinNotice]) se rend par [JoinNoticeCard] (BubbleJoinNotice.kt) ;
- * - la ligne d'arrivées groupées ([BubbleContent.isArrivalsNotice]) porte son invite « dis-leur salut » EN GRAS ;
- *   dans l'accent de la conversation ; elle est touchable quand l'hôte pose [BubbleCallbacks.onSayHi], qui écrit les `@mentions` des arrivants (#16338).
+ * - la ligne d'arrivées groupées ([BubbleContent.isArrivalsNotice]) rend sa phrase seule ; quand l'hôte pose
+ *   [BubbleCallbacks.onSayHi], son invite « dis-leur salut » devient une cible à part ([ArrivalGreetingInvite]), la même
+ *   que celle de l'avis individuel, qui écrit les `@mentions` des arrivants (#16338).
  */
 @Composable
 internal fun SystemNoticeLine(
@@ -57,36 +53,36 @@ internal fun SystemNoticeLine(
     val muted = MeeshyTheme.tokens.textMuted
     val clock = remember(content.createdAtIso) { bubbleClockLabel(content.createdAtIso) }
     val sayHi = callbacks.onSayHi?.takeIf { content.isArrivalsNotice }
+    val line = remember(content.text, content.isArrivalsNotice, sayHi != null) {
+        if (content.isArrivalsNotice) {
+            ArrivalGreeting.arrivalsLine(content.text, canGreet = sayHi != null)
+        } else {
+            ArrivalGreeting.ArrivalsLine(sentence = content.text, invite = null)
+        }
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs)
-            .let { base ->
-                if (sayHi == null) base else base.clickable(role = Role.Button, onClick = sayHi)
-            }
-            .semantics(mergeDescendants = true) { contentDescription = content.text },
+            .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
     ) {
-        if (clock != null) {
-            Text(text = clock, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = muted.copy(alpha = muted.alpha * 0.7f))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
+            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = line.sentence },
+        ) {
+            if (clock != null) {
+                Text(text = clock, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = muted.copy(alpha = muted.alpha * 0.7f))
+            }
+            Text(
+                text = line.sentence,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = muted,
+                textAlign = TextAlign.Center,
+            )
         }
-        Text(
-            text = if (content.isArrivalsNotice) arrivalsLine(content.text, accentColor) else AnnotatedString(content.text),
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = muted,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-/** La phrase d'arrivées, son invite finale « dis-leur salut » en GRAS dans l'accent de la conversation (#16338, #16488). */
-internal fun arrivalsLine(text: String, accentColor: Color): AnnotatedString {
-    val split = ArrivalGreeting.splitInvite(text)
-    val invite = split.invite ?: return AnnotatedString(text)
-    return buildAnnotatedString {
-        append(split.lead)
-        withStyle(arrivalGreetingInviteStyle(accentColor)) { append(invite) }
+        val invite = line.invite
+        if (sayHi != null && invite != null) ArrivalGreetingInvite(text = invite, accentColor = accentColor, onTap = sayHi)
     }
 }

@@ -66,6 +66,14 @@ public class ReportRepository @Inject constructor(
     ): NetworkResult<Unit>? =
         deliver(ReportRequestBuilder.forConversation(conversationId, reason, details), null)
 
+    /** Une communauté (#21976) — mêmes gardes que [reportUser] ; comme une conversation, elle n'émet aucun signal. */
+    public suspend fun reportCommunity(
+        communityId: String,
+        reason: ReportReason,
+        details: String?,
+    ): NetworkResult<Unit>? =
+        deliver(ReportRequestBuilder.forCommunity(communityId, reason, details), null)
+
     private suspend fun deliver(request: CreateReportRequest?, signalKind: ReportedSocialKind?): NetworkResult<Unit>? {
         sessionRepository.currentUserId?.takeIf { it.isNotBlank() } ?: return null
         request ?: return null

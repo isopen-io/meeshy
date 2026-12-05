@@ -48,6 +48,8 @@ struct StoryViewerContainer: View {
     var targetCommentId: String? = nil
     var targetParentCommentId: String? = nil
 
+    /// La réponse privée à une story se compose et part SUR PLACE (#21950).
+    @StateObject private var privateReplyDesk = StoryPrivateReplyDesk()
     @State private var timedOut = false
     @State private var reloadAttempts = 0
     /// R4 inc.2b — bloque le rendu de `StoryViewerView` tant que le `postId`
@@ -219,7 +221,7 @@ struct StoryViewerContainer: View {
             groups: scope.groups,
             currentGroupIndex: scope.currentIndex,
             isPresented: $isPresented,
-            onReplyToStory: onReplyToStory,
+            onReplyToStory: privateReplyDesk.handler(allowedBy: onReplyToStory),
             initialStoryIndex: storyIndex,
             startAtFirstUnviewed: startAtFirstUnviewed,
             initialAction: initialAction,
@@ -227,6 +229,7 @@ struct StoryViewerContainer: View {
             targetParentCommentId: targetParentCommentId
         )
         .environment(\.readsPublishedStories, true)
+        .environment(\.storyPrivateReply, privateReplyDesk.link(isPresented: $isPresented))
     }
 
     private var loadingOverlay: some View {
