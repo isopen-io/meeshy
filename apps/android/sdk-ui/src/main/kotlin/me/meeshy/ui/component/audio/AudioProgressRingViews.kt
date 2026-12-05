@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,6 +74,10 @@ public const val AUDIO_PROGRESS_RING_LABEL_TAG: String = "meeshy.audio.progress.
  * toucher ouvre la vue plein écran, sinon il n'est qu'un libellé. [isLabelAnnounced] faux : le toucher reste servi mais le
  * lecteur d'écran ne l'entend pas (l'hôte porte déjà ce geste et cette valeur sur un autre nœud).
  *
+ * [labelBelow] vrai (le lecteur d'une bulle, iOS `AudioPlayerPlayControl`, #21749) : le pourcentage s'écrit en petit, en
+ * texte contouré et sans pastille, SOUS l'anneau, hors de son cercle ([AudioProgressRing.percentBelowTopDp]) ; il ouvre
+ * toujours le plein écran.
+ *
  * [fraction] est lue au DESSIN : l'arc avance sans recomposer le bouton, et le libellé ne change qu'au pourcentage entier.
  * [showsProgress] faux (téléchargement) retire l'anneau et son libellé sans déplacer le bouton ; [visibility], lue au
  * dessin, les estompe avec un bouton qui s'efface (le bouton central d'une vidéo).
@@ -89,6 +95,7 @@ internal fun AudioProgressRingFrame(
     labelInk: Color = MeeshyPalette.White,
     isLabelAnnounced: Boolean = true,
     visibility: () -> Float = { 1f },
+    labelBelow: Boolean = false,
     button: @Composable () -> Unit,
 ) {
     val disc = discDiameter.value
@@ -115,19 +122,23 @@ internal fun AudioProgressRingFrame(
         Modifier
     }
     val labelTap = if (showsProgress && onFullscreen != null) rememberLabelTap(onFullscreen, withHaptic = isLabelAnnounced) else null
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    val label: @Composable () -> Unit = {
         Box(Modifier.height(AudioProgressRing.LABEL_HEIGHT_DP.dp), contentAlignment = Alignment.Center) {
             if (showsProgress) {
                 AudioProgressRingLabel(
                     percent = percent,
                     fill = accent,
-                    ink = labelInk,
+                    ink = if (labelBelow) ink else labelInk,
                     isAnnounced = isLabelAnnounced,
                     tap = labelTap,
+                    outlined = labelBelow,
                     modifier = Modifier.graphicsLayer { alpha = currentVisibility.value().coerceIn(0f, 1f) },
                 )
             }
         }
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!labelBelow) label()
         Box(
             modifier = Modifier
                 .size(AudioProgressRing.diameterDp(disc).dp)
@@ -136,11 +147,15 @@ internal fun AudioProgressRingFrame(
         ) {
             button()
         }
+        if (labelBelow) {
+            Spacer(Modifier.height(AudioProgressRing.BELOW_LABEL_GAP_DP.dp))
+            label()
+        }
     }
 }
 
 /**
- * Le toucher du pourcentage. Le libellé se pose au-dessus de l'anneau ([AudioProgressRing.DISC_TOP_DP]) : il ne couvre
+ * Le toucher du pourcentage. Le libellé se pose au-dessus ([AudioProgressRing.DISC_TOP_DP]) ou au-dessous de l'anneau : il ne couvre
  * jamais le bouton, donc son toucher ne prend jamais celui de lecture/pause. C'est un geste, pas une action de
  * sémantique : quand le libellé n'est pas annoncé, le lecteur d'écran n'y entend aucun bouton de plus.
  */
@@ -172,6 +187,7 @@ private fun AudioProgressRingLabel(
     isAnnounced: Boolean,
     tap: AudioRingLabelTap?,
     modifier: Modifier = Modifier,
+    outlined: Boolean = false,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val shown = remember(percent, locale) { MeeshyProgressRingWords.percentText(percent, locale) }
@@ -208,19 +224,30 @@ private fun AudioProgressRingLabel(
             .heightIn(min = AudioProgressRing.LABEL_HEIGHT_DP.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = shown,
-            color = ink,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = AudioProgressRing.LABEL_FONT_SP.sp.boundedScale(),
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .clearAndSetSemantics { }
-                .background(fill, CircleShape)
-                .padding(horizontal = LabelSidePadding),
-        )
+        if (outlined) {
+            Box(Modifier.clearAndSetSemantics { }) {
+                AudioOutlinedText(
+                    text = shown,
+                    ink = ink,
+                    outline = if (ink.luminance() > OUTLINE_INK_THRESHOLD) Color.Black else Color.White,
+                    fontSize = AudioProgressRing.BELOW_LABEL_FONT_SP.sp.boundedScale(),
+                )
+            }
+        } else {
+            Text(
+                text = shown,
+                color = ink,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = AudioProgressRing.LABEL_FONT_SP.sp.boundedScale(),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clearAndSetSemantics { }
+                    .background(fill, CircleShape)
+                    .padding(horizontal = LabelSidePadding),
+            )
+        }
     }
 }
 
@@ -264,3 +291,5 @@ internal fun AudioOutlinedText(
 }
 
 private val LabelSidePadding: Dp = 5.dp
+
+private const val OUTLINE_INK_THRESHOLD = 0.5f

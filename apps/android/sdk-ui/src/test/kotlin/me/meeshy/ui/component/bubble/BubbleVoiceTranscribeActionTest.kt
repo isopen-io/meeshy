@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -135,5 +137,20 @@ class BubbleVoiceTranscribeActionTest {
         show(long, chrome = AudioPlayerChrome.FlatFocused, fullscreen = true)
 
         compose.onNodeWithText(context.getString(R.string.media_audio_transcription_see_more), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `la carte deplie une longue transcription par un chevron seul, sans Voir plus ecrit`() {
+        val words = (1..80).map { "parole$it" }
+        val long = voiceNote("c").copy(
+            transcriptionText = words.joinToString(" "),
+            transcriptionSegments = words.mapIndexed { i, w -> MessageTranscriptionSegment(text = w, startTime = i.toDouble(), endTime = i + 1.0) },
+        )
+        show(long, chrome = AudioPlayerChrome.Card)
+
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcription_see_more), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.audio_transcription_expand_a11y)).assertHasClickAction().performClick()
+        compose.onNodeWithText(context.getString(R.string.media_audio_transcription_see_less), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.audio_transcription_collapse_a11y)).assertExists()
     }
 }

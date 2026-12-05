@@ -16,10 +16,10 @@ enum class AudioTrackShape {
     ;
 
     /**
-     * Seule l'onde porte le temps écoulé en son centre. Le spectre garde son centre libre (sa barre centrale est
-     * l'instant) et pose le temps à ses bords ; la capsule porte son propre horodateur décroissant.
+     * Seule l'onde porte son compteur (la durée, qui décompte en lecture) en son centre. Le spectre garde son centre
+     * libre (sa barre centrale est l'instant) et pose ce compteur à son bout ; la capsule porte son propre horodateur.
      */
-    val showsCenteredElapsed: Boolean get() = this == WAVE
+    val showsCenteredCounter: Boolean get() = this == WAVE
 
     companion object {
         fun of(presentation: AudioPresentation): AudioTrackShape = when (presentation) {

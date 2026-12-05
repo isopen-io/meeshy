@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -37,10 +38,10 @@ import me.meeshy.sdk.model.media.AudioFileCapsule
 import me.meeshy.sdk.model.media.AudioTrackShape
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.media.PlaybackSpeed
-import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
+import me.meeshy.sdk.model.waveform.AudioWaveformCounter
 import me.meeshy.ui.R
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
@@ -93,8 +94,8 @@ public class AudioPlayerActions(
 )
 
 /**
- * Lecteur vocal : bouton rond cerclé de son avancement (pourcentage à midi, qui ouvre le plein écran), onde scrubbable
- * portant le temps écoulé en son centre et la durée à son bout, puce vitesse, états de disponibilité. [chrome] suit [AudioPlayerChromePlan] ; [context] fixe l'échelle et le rayon.
+ * Lecteur vocal : bouton rond cerclé de son avancement (pourcentage écrit sous l'anneau, qui ouvre le plein écran), onde
+ * scrubbable portant en son centre un compteur unique — la durée au repos, qui décompte en lecture —, puce vitesse, états de disponibilité. [chrome] suit [AudioPlayerChromePlan] ; [context] fixe l'échelle et le rayon.
  * L'accent est celui de la conversation, passé en paramètre.
  */
 @Composable
@@ -125,6 +126,7 @@ public fun AudioPlayerView(
     Column(modifier.then(card)) {
         topSlot?.invoke()
         if (state.presentation.hasHeader) AudioKindHeader(state.presentation, compact, isDark, accent, plan.showsCardBackground)
+        val discCenterPx = with(LocalDensity.current) { AudioPlayerButtonGeometry.discCenterDp(compact).dp.roundToPx() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -132,10 +134,10 @@ public fun AudioPlayerView(
                     horizontal = if (plan.showsCardBackground) (if (compact) 10.dp else 14.dp) else 0.dp,
                     vertical = if (plan.showsCardBackground) (if (compact) 8.dp else 12.dp) else 6.dp,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         ) {
             AudioPlayerButton(
+                modifier = Modifier.alignBy { discCenterPx },
                 availability = state.availability,
                 isPlaying = state.isPlaying,
                 isLoading = state.isLoading,
@@ -149,17 +151,19 @@ public fun AudioPlayerView(
                 isLive = state.display.isLive,
                 onFullscreen = actions.onFullscreen,
             )
-            PlayerBody(state, compact, isDark, accent, actions, Modifier.weight(1f))
+            PlayerBody(state, compact, isDark, accent, actions, Modifier.weight(1f).alignBy { it.measuredHeight / 2 })
             if (plan.showsRightChips) {
-                AudioPlayerChipsColumn(
-                    speed = state.speed,
-                    isCompact = compact,
-                    isDark = isDark,
-                    accent = accent,
-                    onCycleSpeed = actions.onCycleSpeed,
-                )
+                Box(Modifier.alignBy { it.measuredHeight / 2 }) {
+                    AudioPlayerChipsColumn(
+                        speed = state.speed,
+                        isCompact = compact,
+                        isDark = isDark,
+                        accent = accent,
+                        onCycleSpeed = actions.onCycleSpeed,
+                    )
+                }
             }
-            if (context.isEditable) ComposerActions(actions)
+            if (context.isEditable) Box(Modifier.alignBy { it.measuredHeight / 2 }) { ComposerActions(actions) }
         }
         bottomSlot?.invoke()
         if (languageStrip != null && AudioLanguageStripLaw.isShown(chrome, context, translatedCount = languageStrip.pills.size - 1)) {
@@ -200,37 +204,32 @@ private fun PlayerBody(
             )
             when (shape) {
                 AudioTrackShape.CAPSULE -> CapsuleOverlay(state, compact, isDark, accent)
-                AudioTrackShape.WAVE, AudioTrackShape.SPECTRUM -> TrackClocks(state, compact, isDark, centered = shape.showsCenteredElapsed)
+                AudioTrackShape.WAVE, AudioTrackShape.SPECTRUM -> TrackCounter(state, compact, isDark, centered = shape.showsCenteredCounter)
             }
         }
         if (state.hasError) AudioPlayerErrorRow(actions.onRetry)
     }
 }
 
-/** L'onde porte le temps écoulé en son centre ; le spectre le pose à son bord de départ, sa barre centrale restant l'instant. */
+/**
+ * Le compteur UNIQUE de la piste (iOS `AudioWaveformCounter`, [AudioWaveformCounter]) : la durée au repos, qui décompte
+ * en lecture ; jamais le temps lu. L'onde le porte en son centre ; le spectre, dont la barre centrale est l'instant, à son bout.
+ */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.TrackClocks(
+private fun androidx.compose.foundation.layout.BoxScope.TrackCounter(
     state: AudioPlayerState,
     compact: Boolean,
     isDark: Boolean,
     centered: Boolean,
 ) {
-    val ink = if (isDark) Color.White else Color.Black
-    val outline = if (isDark) Color.Black else Color.White
-    val fontSize = AudioCounterPlacement.fontSp(compact).sp.boundedScale()
+    val display = state.display
+    val text = AudioWaveformCounter.label(state.durationSeconds, display.elapsedSeconds, display.fraction) ?: return
     AudioOutlinedText(
-        text = formatMediaDuration(state.display.elapsedSeconds).orEmpty(),
-        ink = ink,
-        outline = outline,
-        fontSize = fontSize,
-        modifier = if (centered) Modifier else Modifier.align(Alignment.CenterStart),
-    )
-    AudioOutlinedText(
-        text = formatMediaDuration(state.durationSeconds).orEmpty(),
-        ink = ink.copy(alpha = DURATION_INK_ALPHA),
-        outline = outline,
-        fontSize = fontSize,
-        modifier = Modifier.align(Alignment.CenterEnd),
+        text = text,
+        ink = if (isDark) Color.White else Color.Black,
+        outline = if (isDark) Color.Black else Color.White,
+        fontSize = AudioCounterPlacement.fontSp(compact).sp.boundedScale(),
+        modifier = if (centered) Modifier else Modifier.align(Alignment.CenterEnd),
     )
 }
 
@@ -293,8 +292,8 @@ private fun AudioKindHeader(
     )
     val icon = when (presentation) {
         AudioPresentation.FILE -> MeeshyIcons.MusicNote
-        AudioPresentation.TALKIE -> MeeshyIcons.Sensors
-        AudioPresentation.VOICEMAIL, AudioPresentation.VOICE -> MeeshyIcons.Call
+        AudioPresentation.TALKIE -> MeeshyIcons.AntennaCell
+        AudioPresentation.VOICEMAIL, AudioPresentation.VOICE -> MeeshyIcons.Voicemail
     }
     val ink = if (isDark) Color.White else Color.Black
     val side = if (!inCard) 0.dp else if (compact) 10.dp else 14.dp
@@ -318,8 +317,6 @@ private fun AudioKindHeader(
         }
     }
 }
-
-private const val DURATION_INK_ALPHA = 0.6f
 
 @Composable
 private fun ComposerActions(actions: AudioPlayerActions) {

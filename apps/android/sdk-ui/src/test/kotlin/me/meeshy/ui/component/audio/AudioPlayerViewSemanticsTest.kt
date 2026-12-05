@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -73,11 +74,11 @@ class AudioPlayerViewSemanticsTest {
     }
 
     @Test
-    fun `le pourcentage se lit au dessus du bouton et jamais deux fois`() {
+    fun `le pourcentage se lit sous le bouton hors de l anneau et jamais deux fois`() {
         show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5))
         val label = compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).fetchSemanticsNode().boundsInRoot
         val button = compose.onNodeWithContentDescription(str(R.string.media_audio_play)).fetchSemanticsNode().boundsInRoot
-        assertThat(label.top).isLessThan(button.top)
+        assertThat(label.top).isAtLeast(button.bottom)
         assertThat(label.center.x).isWithin(1f).of(button.center.x)
         compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(1)
     }
@@ -117,5 +118,33 @@ class AudioPlayerViewSemanticsTest {
         show(AudioPlayerState(durationSeconds = 30.0))
         compose.onNodeWithContentDescription(str(R.string.media_audio_speed_cycle, "1×")).performClick()
         assertThat(recorded.cycles).isEqualTo(1)
+    }
+
+    @Test
+    fun `un vocal a telecharger garde son anneau et son pourcentage sous le bouton`() {
+        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5, availability = me.meeshy.sdk.model.media.AudioAvailability.NeedsDownload))
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(1)
+    }
+
+    @Test
+    fun `au repos l onde ne porte qu un compteur, la duree totale`() {
+        show(AudioPlayerState(durationSeconds = 7.0))
+        compose.onAllNodesWithText("0:07").assertCountEquals(1)
+        compose.onAllNodesWithText("0:00").assertCountEquals(0)
+    }
+
+    @Test
+    fun `en lecture le compteur de l onde decompte et ne dit jamais le temps lu`() {
+        show(AudioPlayerState(durationSeconds = 7.0, isPlaying = true, liveFraction = 4.0 / 7.0, liveElapsedSeconds = 4.0))
+        compose.onAllNodesWithText("0:03").assertCountEquals(1)
+        compose.onAllNodesWithText("0:04").assertCountEquals(0)
+        compose.onAllNodesWithText("0:07").assertCountEquals(0)
+    }
+
+    @Test
+    fun `la messagerie porte le meme compteur unique que le vocal`() {
+        show(AudioPlayerState(durationSeconds = 4.0, presentation = me.meeshy.sdk.model.media.AudioPresentation.VOICEMAIL))
+        compose.onAllNodesWithText("0:04").assertCountEquals(1)
+        compose.onAllNodesWithText("0:00").assertCountEquals(0)
     }
 }

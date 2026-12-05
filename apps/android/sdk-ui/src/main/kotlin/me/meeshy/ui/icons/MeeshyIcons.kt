@@ -224,6 +224,7 @@ import androidx.compose.material.icons.filled.UnfoldMore as FiUnfoldMore
 import androidx.compose.material.icons.filled.Verified as FiVerified
 import androidx.compose.material.icons.filled.VerifiedUser as FiVerifiedUser
 import androidx.compose.material.icons.filled.Videocam as FiVideocam
+import androidx.compose.material.icons.filled.Voicemail as FiVoicemail
 import androidx.compose.material.icons.filled.VideocamOff as FiVideocamOff
 import androidx.compose.material.icons.filled.Visibility as FiVisibility
 import androidx.compose.material.icons.filled.VisibilityOff as FiVisibilityOff
@@ -597,6 +598,7 @@ public object MeeshyIcons {
     public val VerifiedUser: ImageVector get() = Icons.Filled.FiVerifiedUser
     public val Video: ImageVector get() = Icons.Filled.FiVideocam
     public val VideoOff: ImageVector get() = Icons.Filled.FiVideocamOff
+    public val Voicemail: ImageVector get() = Icons.Filled.FiVoicemail
     public val Wallpaper: ImageVector get() = Icons.Filled.FiWallpaper
     public val Warning: ImageVector get() = Icons.Outlined.OuWarning
     public val WarningFilled: ImageVector get() = Icons.Filled.FiWarning

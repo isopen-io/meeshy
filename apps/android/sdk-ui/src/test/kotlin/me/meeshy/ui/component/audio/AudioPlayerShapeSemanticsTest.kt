@@ -90,4 +90,11 @@ class AudioPlayerShapeSemanticsTest {
         compose.onNodeWithContentDescription(str(R.string.audio_player_waveform)).performTouchInput { click(centerLeft) }
         assertThat(recorded.seeks).isNotEmpty()
     }
+
+    @Test
+    fun `le spectre du talkie porte le meme compteur unique, sans temps lu`() {
+        show(AudioPlayerState(durationSeconds = 12.0, presentation = AudioPresentation.TALKIE, samples = List(50) { 0.6f }))
+        compose.onAllNodesWithText("0:12").assertCountEquals(1)
+        compose.onAllNodesWithText("0:00").assertCountEquals(0)
+    }
 }
