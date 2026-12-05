@@ -591,10 +591,12 @@ final class FixedFontSizeGuardTests: XCTestCase {
         let sites = try allSites().map { $0.1 }
         // #9125 — 148 : les glyphes figés de l'ancienne `CameraView` sont
         // partis avec elle ; #10947 — 139 : ceux des deux anciens sélecteurs de
-        // partage aussi ; #15628 — 125 : ceux de la feuille du fil. La borne
-        // garde un classifieur VIVANT, pas un compte.
-        XCTAssertGreaterThan(sites.filter { $0.receiver == .glyph }.count, 60,
-                             "les glyphes sont la population majoritaire (207 au 264i, 125 au #15628, 78 au #17297)")
+        // partage aussi ; #15628 — 125 : ceux de la feuille du fil ; #21859 —
+        // 59 : la lecture vidéo, les flèches du carrousel, le « + » du fil et la
+        // croix des commentaires passent au kit. La borne garde un classifieur
+        // VIVANT, pas un compte.
+        XCTAssertGreaterThan(sites.filter { $0.receiver == .glyph }.count, 45,
+                             "les glyphes sont la population majoritaire (207 au 264i, 125 au #15628, 78 au #17297, 59 au #21859)")
         XCTAssertGreaterThan(sites.filter { $0.receiver == .text }.count, 15,
                              "le texte figé existe (36 au 264i, 20 au #14620) — un 0 ici signerait un classifieur mort")
     }
