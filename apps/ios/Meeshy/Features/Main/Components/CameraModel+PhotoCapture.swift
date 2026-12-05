@@ -24,6 +24,7 @@ extension CameraModel {
         guard !isSwitchingCamera, !isTakingPhoto else { return }
         isTakingPhoto = true
         let angle = horizon.captureAngle
+        let lieu = CameraCaptureLocation.shared.fixForCapture() // OPUS-13 : le lieu, si déjà accordé.
         sessionQueue.perform { [weak self] in
             guard let self else { return }
             let sortie = self.photoOutput
@@ -42,7 +43,8 @@ extension CameraModel {
             let settings = CameraPhotoTuning.settings(
                 flash: flash, supportedFlashModes: sortie.supportedFlashModes,
                 outputMaxPhotoDimensions: CameraPhotoDimensions(sortie.maxPhotoDimensions),
-                formatMaxPhotoDimensions: sortie.sourceMaxPhotoDimensions)
+                formatMaxPhotoDimensions: sortie.sourceMaxPhotoDimensions,
+                metadata: lieu?.photoMetadata ?? [:])
             ComposerCaptureHorizon.apply(angle, to: connection)
             self.photoOutput.capturePhoto(with: settings, delegate: self)
         }

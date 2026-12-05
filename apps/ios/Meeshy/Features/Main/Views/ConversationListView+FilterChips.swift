@@ -12,10 +12,12 @@ import MeeshyUI
 /// entre le rail et la première conversation.
 struct ConversationListFilterChipRow: View {
     @Binding var selectedFilters: Set<ConversationFilter>
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: MeeshySpacing.sm) {
                 ForEach(ConversationFilter.allCases) { filter in
                     ThemedFilterChip(
                         title: filter.displayName,
@@ -23,7 +25,7 @@ struct ConversationListFilterChipRow: View {
                         isSelected: selectedFilters.contains(filter),
                         isCompact: true
                     ) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.rise, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
                             selectedFilters = ConversationFilterComposition.toggling(
                                 filter, in: selectedFilters
                             )

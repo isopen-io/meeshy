@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">Brückenbauer</string>
     <string name="game_rank_polyglotte">Polyglott</string>
     <string name="game_rank_voix">Stimme</string>
+    <string name="game_referral_flame_days">%1$s T</string>
+    <string name="game_referral_flame_toggle">Meine Flamme auf der Karte</string>
     <string name="game_referral_link_toggle">Mein Einladungslink auf der Karte</string>
     <string name="game_referral_share_text">Komm zu mir auf Meeshy: %1$s</string>
     <string name="game_referral_title">Komm zu mir auf Meeshy</string>

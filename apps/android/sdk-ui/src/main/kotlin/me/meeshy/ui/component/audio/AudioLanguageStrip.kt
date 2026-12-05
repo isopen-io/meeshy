@@ -1,8 +1,10 @@
 package me.meeshy.ui.component.audio
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -11,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +32,8 @@ import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.meeshyTapTarget
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -80,6 +85,11 @@ public fun AudioLanguageStrip(
     ) {
         pills.forEach { pill ->
             val ink = if (isDark) Color.White else Color.Black
+            val fill by animateColorAsState(
+                targetValue = if (pill.isSelected) accent else ink.copy(alpha = if (isDark) 0.07f else 0.04f),
+                animationSpec = MeeshyMotion.springFast(),
+                label = "audioLanguagePillFill",
+            )
             Row(
                 modifier = Modifier
                     .semantics {
@@ -88,13 +98,14 @@ public fun AudioLanguageStrip(
                         contentDescription = pill.label
                         testTag = audioLanguagePillTag(pill.code)
                     }
-                    .clickable {
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         haptics.light()
                         onSelect(pill.code)
                     }
                     .meeshyTapTarget()
+                    .pressable()
                     .clip(CircleShape)
-                    .background(if (pill.isSelected) accent else ink.copy(alpha = if (isDark) 0.07f else 0.04f))
+                    .background(fill)
                     .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,

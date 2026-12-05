@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,8 +33,11 @@ import coil.compose.AsyncImage
 import me.meeshy.sdk.model.media.PendingPosterLayer
 import me.meeshy.sdk.model.media.formatMediaDurationMillis
 import me.meeshy.ui.R
-import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.kit.MeeshyGlassButtonFace
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.media.rememberThumbHashPainter
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.icons.MeeshyIcons
@@ -47,7 +49,7 @@ public const val VideoDurationBadgeTestTag: String = "video-duration-badge"
  * Affiche statique d'une vidéo : aucune lecture instanciée. Ordre des couches (miroir de
  * `MeeshyVideoThumbnail`, iOS) : vignette serveur, sinon première image extraite ([extractedFrame]),
  * sinon le thumbHash qui patiente SANS spinner, le dégradé de [placeholderColor] n'étant que le repli
- * d'une pièce sans thumbHash. Badge play circulaire en verre centré et capsule de durée noire translucide
+ * d'une pièce sans thumbHash. Badge play : le disque de verre du kit, centré ; capsule de durée sur le voile des médias,
  * en bas à droite, en mono, tous deux optionnels. Tappable : libellé TalkBack « Lire la vidéo ».
  */
 @Composable
@@ -107,15 +109,13 @@ private fun PosterLayer(url: String?, frame: ImageBitmap?, thumbHash: String?, c
 
 @Composable
 private fun PlayBadge(accent: Color) {
-    MeeshyGlassSurface(
-        modifier = Modifier.size(48.dp).testTag(VideoPlayBadgeTestTag),
-        shape = CircleShape,
+    MeeshyGlassButtonFace(
+        icon = MeeshyIcons.Play,
+        size = MeeshyGlassButtonSize.S44,
+        tone = MeeshyGlassTone.Deep,
         tint = accent,
-    ) {
-        Box(Modifier.fillMaxSize().clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            Icon(MeeshyIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))
-        }
-    }
+        modifier = Modifier.testTag(VideoPlayBadgeTestTag).clearAndSetSemantics { },
+    )
 }
 
 @Composable
@@ -125,11 +125,11 @@ private fun DurationBadge(text: String, modifier: Modifier) {
         style = MaterialTheme.typography.labelSmall,
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.SemiBold,
-        color = Color.White,
+        color = MeeshyMediaChromeColors.OnMedia,
         modifier = modifier
             .padding(MeeshySpacing.xs)
             .clip(RoundedCornerShape(MeeshyRadius.xl))
-            .background(Color.Black.copy(alpha = 0.6f))
+            .background(MeeshyMediaChromeColors.Scrim)
             .padding(horizontal = MeeshySpacing.xs + MeeshySpacing.xxs, vertical = MeeshySpacing.xxs)
             .testTag(VideoDurationBadgeTestTag),
     )
