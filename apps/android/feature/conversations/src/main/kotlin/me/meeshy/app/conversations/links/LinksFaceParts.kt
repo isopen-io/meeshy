@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,8 @@ internal fun LinksProfileTicket(link: LinksProfileLink, actions: LinkActions, on
     val qr = stringResource(R.string.links_face_qr)
     val send = stringResource(R.string.links_face_send)
     val qrOpen = stringResource(R.string.links_face_qr_open_a11y)
+    val copiedWord = stringResource(R.string.shareLink_a11y_copied)
+    var copied by rememberLinkCopied()
     MeeshyTicket(
         title = stringResource(R.string.links_face_profile_tag),
         code = link.shown,
@@ -74,7 +78,18 @@ internal fun LinksProfileTicket(link: LinksProfileLink, actions: LinkActions, on
         stub = {
             MeeshyActionGrid(
                 actions = listOf<@Composable (MeeshyLabeledActionSize) -> Unit>(
-                    { size -> MeeshyLabeledAction(title = copy, icon = MeeshyIcons.Copy, onClick = { actions.copy(link.webLink) }, size = size) },
+                    { size ->
+                        MeeshyLabeledAction(
+                            title = copy,
+                            icon = if (copied) MeeshyIcons.Check else MeeshyIcons.Copy,
+                            onClick = {
+                                actions.copy(link.webLink)
+                                copied = true
+                            },
+                            value = if (copied) copiedWord else null,
+                            size = size,
+                        )
+                    },
                     { size -> MeeshyLabeledAction(title = qr, icon = MeeshyIcons.QrCode, onClick = onShowQr, size = size) },
                     { size -> MeeshyLabeledAction(title = send, icon = MeeshyIcons.Share, onClick = { actions.share(link.webLink) }, size = size) },
                 ),

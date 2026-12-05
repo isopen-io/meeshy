@@ -95,4 +95,29 @@ class MyShareLinkPresentationTest {
     fun isExpired_isFalseForAnUnparseableExpiry() {
         assertThat(link(expiresAt = "not-a-date").isExpired(now)).isFalse()
     }
+
+    @Test
+    fun upcomingExpiry_isTheDeadlineOfALiveLink() {
+        assertThat(link(expiresAt = "2026-07-26T12:00:00Z").upcomingExpiryMillis(now))
+            .isEqualTo(Instant.parse("2026-07-26T12:00:00Z").toEpochMilli())
+    }
+
+    @Test
+    fun upcomingExpiry_isAbsentOnceTheLinkIsExpired_soTheCardSaysExpiredOnlyOnce() {
+        assertThat(link(expiresAt = "2026-07-24T12:00:00Z").upcomingExpiryMillis(now)).isNull()
+    }
+
+    @Test
+    fun upcomingExpiry_followsTheSamePredicateAsIsExpired_atTheBoundary() {
+        val boundary = link(expiresAt = "2026-07-25T12:00:00Z")
+
+        assertThat(boundary.isExpired(now)).isFalse()
+        assertThat(boundary.upcomingExpiryMillis(now)).isEqualTo(now)
+    }
+
+    @Test
+    fun upcomingExpiry_isAbsentWithoutADeadline() {
+        assertThat(link(expiresAt = null).upcomingExpiryMillis(now)).isNull()
+        assertThat(link(expiresAt = "garbage").upcomingExpiryMillis(now)).isNull()
+    }
 }

@@ -43,3 +43,14 @@ public fun MyShareLink.isExpired(nowMillis: Long): Boolean {
     val expiry = runCatching { Instant.parse(raw) }.getOrNull() ?: return false
     return nowMillis > expiry.toEpochMilli()
 }
+
+/**
+ * The deadline a card still has to announce: the expiry instant while the link is live, `null` once [isExpired] says
+ * it has passed (the status line already says « Expired ») or when the link has no readable deadline. Same predicate
+ * as [isExpired], never a second comparison.
+ */
+public fun MyShareLink.upcomingExpiryMillis(nowMillis: Long): Long? {
+    if (isExpired(nowMillis)) return null
+    val raw = expiresAt?.takeIf { it.isNotBlank() } ?: return null
+    return runCatching { Instant.parse(raw) }.getOrNull()?.toEpochMilli()
+}

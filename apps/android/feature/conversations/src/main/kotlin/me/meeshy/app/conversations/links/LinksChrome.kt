@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.annotation.PluralsRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -250,7 +249,6 @@ internal class LinkActions(private val context: Context, private val haptics: Me
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
         haptics.success()
-        Toast.makeText(context, R.string.my_share_links_copied, Toast.LENGTH_SHORT).show()
     }
 
     fun share(text: String) {

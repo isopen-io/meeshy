@@ -59,6 +59,7 @@ fun CommunityLinkDetailScreen(
     val haptics = rememberMeeshyHaptics()
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(COPIED_FEEDBACK_MS); copied = false } }
+    var identifierCopied by rememberLinkCopied()
     LaunchedEffect(joinLink.failed) {
         if (joinLink.failed) {
             haptics.error()
@@ -96,9 +97,9 @@ fun CommunityLinkDetailScreen(
                 LinkActionTile(stringResource(R.string.links_common_share), MeeshyIcons.Share, accent, { actions.share(current.joinUrl) }, Modifier.weight(1f))
                 LinkActionTile(
                     label = stringResource(R.string.links_community_identify),
-                    icon = MeeshyIcons.Document,
-                    color = MeeshyPalette.Indigo500,
-                    onClick = { actions.copy(current.identifier); haptics.light() },
+                    icon = if (identifierCopied) MeeshyIcons.Check else MeeshyIcons.Document,
+                    color = if (identifierCopied) MeeshyTheme.tokens.success else MeeshyPalette.Indigo500,
+                    onClick = { actions.copy(current.identifier); identifierCopied = true },
                     modifier = Modifier.weight(1f),
                 )
             }
