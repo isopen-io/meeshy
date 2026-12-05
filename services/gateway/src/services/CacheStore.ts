@@ -89,7 +89,7 @@ export class RedisCacheStore implements CacheStore {
       this.redis.on('ready', () => {
         logger.info('Redis ready');
         if (this.circuitBreaker.getStats().state !== CircuitState.CLOSED) this.circuitBreaker.reset();
-        void this.replayMemoryIntoRedis();
+        this.replayMemoryIntoRedis().catch((error: Error) => logger.warn('Redis back: memory copy failed', { error: error.message }));
       });
 
       this.redis.on('error', (error) => {
