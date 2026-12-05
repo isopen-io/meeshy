@@ -59,3 +59,31 @@ export function revealRise({ factor, shrinkableHeight }: { readonly factor: numb
 export function revealRestingFactor({ floor, assistiveReveal }: { readonly floor: number; readonly assistiveReveal: boolean }): number {
   return assistiveReveal ? floor : 1;
 }
+
+export type DragOutcome = 'openMore' | 'dismiss' | 'snapBack';
+
+export const DRAG_OPEN_MORE_THRESHOLD = -80;
+export const DRAG_DISMISS_THRESHOLD = 80;
+export const DRAG_PREDICTION_WINDOW_MS = 150;
+const DRAG_PREDICTION_FACTOR = 2;
+const DRAG_OVERSHOOT_DAMPING = 0.3;
+
+export function dragOutcome({ translation, predicted }: { readonly translation: number; readonly predicted: number }): DragOutcome {
+  if (translation <= DRAG_OPEN_MORE_THRESHOLD || (predicted <= DRAG_OPEN_MORE_THRESHOLD * DRAG_PREDICTION_FACTOR && translation < 0)) return 'openMore';
+  if (translation >= DRAG_DISMISS_THRESHOLD || (predicted >= DRAG_DISMISS_THRESHOLD * DRAG_PREDICTION_FACTOR && translation > 0)) return 'dismiss';
+  return 'snapBack';
+}
+
+export function dragDisplayOffset(translation: number): number {
+  if (translation < DRAG_OPEN_MORE_THRESHOLD) return DRAG_OPEN_MORE_THRESHOLD + (translation - DRAG_OPEN_MORE_THRESHOLD) * DRAG_OVERSHOOT_DAMPING;
+  if (translation > DRAG_DISMISS_THRESHOLD) return DRAG_DISMISS_THRESHOLD + (translation - DRAG_DISMISS_THRESHOLD) * DRAG_OVERSHOOT_DAMPING;
+  return translation;
+}
+
+export function dragArmed(translation: number): boolean {
+  return translation <= DRAG_OPEN_MORE_THRESHOLD || translation >= DRAG_DISMISS_THRESHOLD;
+}
+
+export function predictedTranslation({ translation, velocity }: { readonly translation: number; readonly velocity: number }): number {
+  return translation + velocity * DRAG_PREDICTION_WINDOW_MS;
+}

@@ -1,9 +1,7 @@
 import { SharedLocationsMap } from '@/components/shared-locations-map';
-import { Glyph } from '@/components/glyph';
 import { MAP_PERSON_PARAM, MAP_SHARING_PARAM } from '@/lib/shared-locations/map-person';
 import { useOptionalRoute } from '@/lib/router';
-import { Link } from '@/routes/route-table';
-import { translate } from '@/lib/i18n-catalog';
+import { PushedScreenHeader } from '@/routes/pushed-screen-header';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
@@ -15,6 +13,10 @@ import { useCirclesCatalog } from '@/lib/use-circles-catalog';
  * lui donne un titre et un retour vers « Découvrir › Cercles », où l'on choisit à qui
  * on ouvre quoi.
  */
+export function SharedLocationsHeader({ title = '' }: { readonly title?: string }) {
+  return <PushedScreenHeader to="discover" title={title} />;
+}
+
 export default function SharedLocationsScreen() {
   const language = currentInterfaceLanguage();
   const ready = useCirclesCatalog(language);
@@ -24,16 +26,11 @@ export default function SharedLocationsScreen() {
   /* `?share=1` : « Ma position » de mon profil (#21567) — centrée sur moi, la feuille de partage ouverte. */
   const openSharing = search?.get(MAP_SHARING_PARAM) === '1';
   return (
-    <main className="relative flex min-h-dvh flex-col gap-4 px-4 pb-8 pt-safe">
-      <header className="flex shrink-0 items-center gap-2" style={{ height: 64 }}>
-        <Link to="discover" aria-label={translate(language, 'pending.back')} className="grid min-h-[44px] min-w-[44px] place-items-center focus-visible:outline-2 focus-visible:outline-offset-2" style={{ color: 'var(--color-brand)' }}>
-          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
-        </Link>
-        <h1 className="min-w-0 flex-1 truncate text-title font-bold" style={{ color: 'var(--color-ink)' }}>
-          {ready ? translateCircles(language, 'positions.title') : ''}
-        </h1>
-      </header>
-      <SharedLocationsMap key={person} language={language} openSharing={openSharing} {...(person === '' ? {} : { focusUserId: person })} />
+    <main className="relative flex min-h-dvh flex-col gap-4 pb-8 pt-safe">
+      <SharedLocationsHeader title={ready ? translateCircles(language, 'positions.title') : ''} />
+      <div className="px-4">
+        <SharedLocationsMap key={person} language={language} openSharing={openSharing} {...(person === '' ? {} : { focusUserId: person })} />
+      </div>
     </main>
   );
 }

@@ -1,0 +1,115 @@
+[data-composer-reply],
+[data-composer-edit],
+[data-composer-recording],
+[data-pending-tile],
+[data-composer-ephemeral-picker],
+[data-composer-effects-panel],
+[data-format-bar] {
+  animation: composer-reply-in var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@keyframes composer-reply-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes composer-reply-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-composer-source] {
+  animation: composer-reply-in var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
+[data-composer-source]:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+[data-composer-source]:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+[data-composer-source]:nth-child(4) {
+  animation-delay: 120ms;
+}
+
+[data-composer-source]:nth-child(5) {
+  animation-delay: 160ms;
+}
+
+[data-composer-source]:nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+
+[data-composer-unfold-pop] {
+  animation: composer-unfold-pop var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+@keyframes composer-unfold-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-composer-reply],
+  [data-composer-edit],
+  [data-composer-recording],
+  [data-pending-tile],
+  [data-composer-ephemeral-picker],
+  [data-composer-effects-panel],
+  [data-format-bar],
+  [data-composer-source],
+  [data-composer-unfold-pop] {
+    animation-name: composer-reply-fade;
+  }
+}
+
+.composer-capsule:has(textarea:focus-visible) {
+  outline: var(--stroke-focus) solid var(--accent, var(--color-focus));
+  outline-offset: var(--stroke-strong);
+  box-shadow:
+    0 0 0 var(--stroke-strong) var(--color-focus-contra),
+    0 0 8px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.composer-toggle {
+  position: relative;
+  isolation: isolate;
+}
+
+.composer-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--armed-fill);
+  box-shadow: inset 0 0 0 1px var(--armed-ring);
+  opacity: 0;
+  transition: opacity var(--motion-rise-duration) var(--motion-rise);
+}
+
+.composer-toggle[data-armed]::before {
+  opacity: 1;
+}
+
+.composer-armed-label {
+  animation: composer-reply-fade var(--motion-rise-duration) var(--motion-rise) both;
+}

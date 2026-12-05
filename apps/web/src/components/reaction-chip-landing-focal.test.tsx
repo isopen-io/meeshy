@@ -1,0 +1,87 @@
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import { FocalBottomLine } from './focal-bottom-line';
+import { FocusStrip } from './focal-focus-overlays';
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let root: Root | null = null;
+let host: HTMLDivElement | null = null;
+
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadInterfaceCatalog('fr');
+});
+
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  host = null;
+  root = null;
+});
+
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+const mount = (node: ReactNode) => {
+  if (host === null) {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  }
+  act(() => root?.render(node));
+  return host as HTMLDivElement;
+};
+
+const freshGlyphs = (el: HTMLElement) =>
+  Array.from(el.querySelectorAll('[data-reaction-new]')).map((chip) => chip.querySelector('[aria-hidden]')?.textContent);
+
+const bottomLine = (messageId: string, reactions: readonly (readonly [string, number])[]) => (
+  <FocalBottomLine
+    mounts
+    elected={false}
+    messageId={messageId}
+    originalLanguage="fr"
+    naturalServedLanguage="fr"
+    activeLanguage="fr"
+    footerLanguages={[]}
+    reactions={reactions}
+    onReact={() => {}}
+  />
+);
+
+const strip = (messageId: string, reactions: readonly (readonly [string, number])[]) => (
+  <FocusStrip
+    messageId={messageId}
+    servedLanguage="fr"
+    originalLanguage="fr"
+    footerLanguages={[]}
+    active="fr"
+    reactions={reactions}
+    onToggleReaction={() => {}}
+  />
+);
+
+describe('en mode Focal, la capsule nouvelle atterrit comme en mode Bulles', () => {
+  test('ligne basse : rien au premier montage, la réaction qui arrive atterrit', () => {
+    expect(freshGlyphs(mount(bottomLine('m1', [['👍', 2]])))).toEqual([]);
+    expect(freshGlyphs(mount(bottomLine('m1', [['👍', 2], ['🔥', 1]])))).toEqual(['🔥']);
+  });
+
+  test('bande de focus : rien au premier montage, la réaction qui arrive atterrit', () => {
+    expect(freshGlyphs(mount(strip('m1', [['👍', 2]])))).toEqual([]);
+    expect(freshGlyphs(mount(strip('m1', [['👍', 2], ['🔥', 1]])))).toEqual(['🔥']);
+  });
+
+  test('une rangée recyclée pour un autre message ne rejoue pas l’atterrissage', () => {
+    mount(bottomLine('m1', [['👍', 2]]));
+    expect(freshGlyphs(mount(bottomLine('m2', [['👍', 2], ['🔥', 1]])))).toEqual([]);
+  });
+});
