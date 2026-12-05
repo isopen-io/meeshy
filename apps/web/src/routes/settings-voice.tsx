@@ -12,7 +12,10 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { effectiveVoiceRights, performVoiceRightEdit, VOICE_RIGHTS, type VoiceRight, type VoiceRightOutcome } from '@/lib/api/voice-rights';
 import { translateVoiceRights, type VoiceRightsCatalogKey } from '@/lib/i18n-voice-rights-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { SettingsRowsSkeleton } from '@/routes/settings-row-parts';
+import { PANEL_PARAM, VOICE_PANEL } from '@/lib/settings/panels';
+import { Link } from '@/routes/route-table';
+import { loadVoletsPanel } from '@/routes/settings-panel-modules';
+import { Chevron, ROW_CLASS, ROW_STYLE, RowText, SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 
 /**
  * **RÉGLAGES › VOIX** (#16419) — miroir des sections Transcription et Profil
@@ -151,4 +154,20 @@ export function VoiceSection({
     });
   };
   return <VoiceSectionView language={language} view={view} disabled={!online} onToggle={toggle} onRetry={() => void query.refetch()} />;
+}
+
+export function VoiceEntrySection({ language }: { readonly language: InterfaceLanguage }) {
+  if (!useVoiceRightsCatalog(language)) return null;
+  const title = t(language, 'voiceRights.title');
+  return (
+    <GroupedSection id="settings-voice-entry" title={title.toLocaleUpperCase(language)} icon={<Glyph name="microphone" size={12} />}>
+      <Link to="settings" search={{ [PANEL_PARAM]: VOICE_PANEL }} data-settings-voice onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+        <RowIcon tint="var(--ios-indigo-300)">
+          <Glyph name="microphone" size={15} />
+        </RowIcon>
+        <RowText label={title} />
+        <Chevron />
+      </Link>
+    </GroupedSection>
+  );
 }

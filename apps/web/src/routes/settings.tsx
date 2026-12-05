@@ -18,7 +18,7 @@ import {
   setInterfaceLanguage,
   type InterfaceLanguage,
 } from '@/lib/interface-language';
-import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, settingsPanelIn } from '@/lib/settings/panels';
+import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
 import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
@@ -29,7 +29,7 @@ import { SettingsAnnounce } from '@/routes/settings-announce';
 import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { preferenceActionDeps, useSettingsPreferences } from '@/routes/settings-preferences';
 import { SettingsStrata } from '@/routes/settings-strata';
-import { VoiceSection } from '@/routes/settings-voice';
+import { VoiceEntrySection } from '@/routes/settings-voice';
 import {
   AboutSection,
   AccountSection,
@@ -127,6 +127,14 @@ const SettingsPrivacyVolet = lazy(() =>
   }),
 );
 
+const SettingsVoiceVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsVoiceVolet language={language} /> };
+  }),
+);
+
 const PANELS: Readonly<Record<string, ComponentType>> = {
   [SECURITY_PANEL]: SettingsSecurity,
   [E2EE_DEVICES_PANEL]: SettingsE2eeDevices,
@@ -134,6 +142,7 @@ const PANELS: Readonly<Record<string, ComponentType>> = {
   [LICENCES_PANEL]: SettingsLicences,
   [NOTIFICATIONS_PANEL]: SettingsNotificationsVolet,
   [PRIVACY_PANEL]: SettingsPrivacyVolet,
+  [VOICE_PANEL]: SettingsVoiceVolet,
 };
 
 const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto', light: 'light', dark: 'dark' };
@@ -153,7 +162,7 @@ export default function SettingsScreen() {
   const Panel = panel === null ? undefined : PANELS[panel];
   if (Panel === undefined) return <SettingsHome />;
   return (
-    <Suspense fallback={<SettingsPanelFallback language={currentInterfaceLanguage()} />}>
+    <Suspense fallback={<SettingsPanelFallback language={currentInterfaceLanguage()} panel={panel} />}>
       <Panel />
     </Suspense>
   );
@@ -238,7 +247,7 @@ function SettingsHome() {
                   primaryLanguage={sessionUser?.systemLanguage ?? null}
                 />
               ),
-              voice: <VoiceSection language={language} enabled={sessionUser !== null && apiDeps.source !== 'fixtures'} online={online} onNotice={setNotice} />,
+              voice: sessionUser !== null && apiDeps.source !== 'fixtures' ? <VoiceEntrySection language={language} /> : null,
               media: (
                 <MediaSection
                   language={language}

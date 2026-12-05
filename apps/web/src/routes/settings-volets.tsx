@@ -2,6 +2,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { loadEmailNotifications, saveEmailNotifications } from '@/lib/api/email-notifications';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
+import { loadVoiceRightsCatalog, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useDevicePushRow } from '@/lib/push/use-device-push';
@@ -10,6 +11,7 @@ import { SettingsAnnounce } from '@/routes/settings-announce';
 import { CircleNotifySection } from '@/routes/settings-circle-notify';
 import { useEmailNotificationsToggle } from '@/routes/settings-email-toggle';
 import { useSettingsPreferences } from '@/routes/settings-preferences';
+import { VoiceSection } from '@/routes/settings-voice';
 import { PublisherPageSection } from '@/routes/settings-publisher-page';
 import { NotificationsSection, PrivacySection, SettingsContent, SettingsHeaderBar, SettingsOfflineNotice } from '@/routes/settings-sections';
 
@@ -21,7 +23,7 @@ import { NotificationsSection, PrivacySection, SettingsContent, SettingsHeaderBa
  * Un réglage désigné par `?reglage=` y reçoit le focus.
  */
 export const prepareSettingsVolet = async (language: InterfaceLanguage): Promise<void> => {
-  await loadCircleNotifyCatalog(language);
+  await Promise.all([loadCircleNotifyCatalog(language), loadVoiceRightsCatalog(language)]);
 };
 
 export function SettingsNotificationsVolet({ language }: { readonly language: InterfaceLanguage }) {
@@ -70,6 +72,23 @@ export function SettingsPrivacyVolet({ language }: { readonly language: Interfac
           {preferences.online ? null : <SettingsOfflineNotice language={language} />}
           <PrivacySection language={language} view={preferences.view} disabled={!preferences.online} onToggle={preferences.toggle} onRetry={preferences.refetch} />
           <PublisherPageSection language={language} enabled={preferences.enabled} online={preferences.online} onOutcome={preferences.reportOutcome} />
+        </SettingsContent>
+      </main>
+      <SettingsAnnounce text={preferences.notice ?? ''} data="data-settings-notice" />
+    </div>
+  );
+}
+
+export function SettingsVoiceVolet({ language }: { readonly language: InterfaceLanguage }) {
+  const preferences = useSettingsPreferences(language);
+  useSettingFocusFromAddress();
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-volet="voix">
+      <SettingsHeaderBar language={language} back="settings" title={translateVoiceRights(language, 'voiceRights.title')} />
+      <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
+        <SettingsContent>
+          {preferences.online ? null : <SettingsOfflineNotice language={language} />}
+          <VoiceSection language={language} enabled={preferences.sessionUser !== null && apiDeps.source !== 'fixtures'} online={preferences.online} onNotice={preferences.setNotice} />
         </SettingsContent>
       </main>
       <SettingsAnnounce text={preferences.notice ?? ''} data="data-settings-notice" />

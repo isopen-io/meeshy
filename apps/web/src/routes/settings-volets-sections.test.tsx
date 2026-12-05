@@ -11,7 +11,9 @@ import type { ApiResult } from '@/lib/api/http';
 
 import { useEmailNotificationsToggle } from './settings-email-toggle';
 import { MediaSection, NotificationsSection, PrivacySection, SettingsOfflineNotice, type PreferencesView } from './settings-sections';
-import { NOTIFICATIONS_PANEL_SETTINGS, PRIVACY_PANEL_SETTINGS, settingsPanelIn } from '@/lib/settings/panels';
+import { NOTIFICATIONS_PANEL_SETTINGS, PRIVACY_PANEL_SETTINGS, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
+import { loadVoiceRightsCatalog } from '@/lib/i18n-voice-rights-catalog';
+import { VoiceEntrySection } from './settings-voice';
 import { QueryClient } from '@tanstack/react-query';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -205,5 +207,20 @@ describe('hors ligne, la carte des réglages ne redit pas la pastille', () => {
       expect(text).not.toBe('');
       expect(text).not.toContain(offline);
     }
+  });
+});
+
+describe('la voix tient en une rangée sur l’accueil, comme sur iOS', () => {
+  test('une seule rangée vers le volet Voix, aucune bascule', async () => {
+    await loadVoiceRightsCatalog('fr');
+    const host = dom(<VoiceEntrySection language="fr" />);
+    const links = [...host.querySelectorAll('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Voix', '/settings?volet=voix']]);
+    expect(host.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  test('l’adresse d’un droit de la voix ouvre son volet', () => {
+    expect(settingsPanelIn('?reglage=voice-cloning')).toBe(VOICE_PANEL);
+    expect(settingsPanelIn('?volet=voix')).toBe(VOICE_PANEL);
   });
 });

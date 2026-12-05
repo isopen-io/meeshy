@@ -18,7 +18,8 @@ import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-b
 import { appInstitutionalHref } from '@/lib/institutional-href';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
-import { NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL } from '@/lib/settings/panels';
+import { NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
+import { isVoiceRightsCatalogLoaded, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
 import { MediaDownloadRows, type GalleryToggle } from '@/routes/settings-media-download';
@@ -585,10 +586,18 @@ export function SettingsContent({ children }: { readonly children: ReactNode }) 
  * son morceau arrive, l'écran garde son en-tête et son retour, et dessine des
  * cartes squelettes du kit au lieu d'un écran vide.
  */
-export function SettingsPanelFallback({ language }: { readonly language: InterfaceLanguage }) {
+const panelTitle = (language: InterfaceLanguage, panel: string | null): string | undefined => {
+  if (panel === NOTIFICATIONS_PANEL) return translate(language, 'settings.section.notifications');
+  if (panel === PRIVACY_PANEL) return translate(language, 'settings.privacy.title');
+  if (panel === VOICE_PANEL && isVoiceRightsCatalogLoaded(language)) return translateVoiceRights(language, 'voiceRights.title');
+  return undefined;
+};
+
+export function SettingsPanelFallback({ language, panel = null }: { readonly language: InterfaceLanguage; readonly panel?: string | null }) {
+  const title = panelTitle(language, panel);
   return (
     <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-panel-fallback aria-busy="true">
-      <SettingsHeaderBar language={language} back="settings" />
+      <SettingsHeaderBar language={language} back="settings" {...(title === undefined ? {} : { title })} />
       <div className="mx-auto grid w-full max-w-xl gap-4 px-4 pt-2">
         <span className="sr-only">{translate(language, 'settings.loading')}</span>
         {[0, 1, 2].map((index) => (

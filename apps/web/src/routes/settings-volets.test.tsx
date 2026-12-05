@@ -104,4 +104,9 @@ describe('un volet qui se charge ne laisse pas un écran vide', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Réglages');
     expect(host.querySelectorAll('[data-kit-skeleton]').length).toBeGreaterThanOrEqual(2);
   });
+
+  test('le titre du repli est déjà celui du volet qui arrive', () => {
+    expect(dom(<SettingsPanelFallback language="fr" panel="notifications" />).querySelector('h1')?.textContent).toBe('Notifications');
+    expect(dom(<SettingsPanelFallback language="fr" panel="confidentialite" />).querySelector('h1')?.textContent).toBe('Confidentialité');
+  });
 });

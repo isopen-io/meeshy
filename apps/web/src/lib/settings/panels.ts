@@ -11,6 +11,7 @@ export const PANEL_PARAM = 'volet';
 export const NOTIFICATIONS_PANEL = 'notifications';
 export const PRIVACY_PANEL = 'confidentialite';
 export const E2EE_DEVICES_PANEL = 'appareils-chiffres';
+export const VOICE_PANEL = 'voix';
 export const PACKS_SEGMENT_PARAM = 'type';
 export const PACKS_SHOP_SEGMENT = 'boutique';
 
@@ -40,6 +41,7 @@ export const PRIVACY_PANEL_SETTINGS: readonly string[] = [
 const panelForSetting = (key: string | null): string | null => {
   if (key === null) return null;
   if (NOTIFICATIONS_PANEL_SETTINGS.includes(key)) return NOTIFICATIONS_PANEL;
+  if (key.startsWith('voice-')) return VOICE_PANEL;
   return PRIVACY_PANEL_SETTINGS.includes(key) ? PRIVACY_PANEL : null;
 };
 
