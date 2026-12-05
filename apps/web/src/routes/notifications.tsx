@@ -414,11 +414,9 @@ export default function NotificationsScreen() {
       <li>
         <NotificationsSkeleton />
       </li>
-    ) : notifications.length === 0 ? (
-      <NotificationsEmpty language={language} category={category} />
     ) : (
       <>
-        <ExitPresence scope={category}>
+        <ExitPresence scope={category} fallback={<NotificationsEmpty language={language} category={category} />}>
         {notifications.map((notification) => (
           <NotificationRow
             key={notification.id}
@@ -439,13 +437,15 @@ export default function NotificationsScreen() {
           />
         ))}
         </ExitPresence>
-        <LensPaginationFooter
-          state={paginationState}
-          showsAllLoadedHint={showsAllLoadedHint(notifications.length, NOTIFICATIONS_PAGE_SIZE)}
-          exhaustedLabel={translate(language, 'notifications.allLoaded')}
-          onRetry={() => void list.fetchNextPage()}
-          sentinelRef={observeTail}
-        />
+        {notifications.length === 0 ? null : (
+          <LensPaginationFooter
+            state={paginationState}
+            showsAllLoadedHint={showsAllLoadedHint(notifications.length, NOTIFICATIONS_PAGE_SIZE)}
+            exhaustedLabel={translate(language, 'notifications.allLoaded')}
+            onRetry={() => void list.fetchNextPage()}
+            sentinelRef={observeTail}
+          />
+        )}
       </>
     );
 
