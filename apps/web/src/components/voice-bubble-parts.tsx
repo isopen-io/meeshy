@@ -3,7 +3,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { AudioHeading } from '@/lib/view/audio-kind-presentation';
 import type { AudioOnDemandNotice } from '@/lib/view/use-audio-on-demand';
 
-import { Glyph, GlyphSvg } from './glyph';
+import { GlyphSvg } from './glyph';
 import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
 
 /**
