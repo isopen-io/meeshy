@@ -191,7 +191,7 @@ export function FriendsSection({
   const id = `friends-section-${name}`;
   return (
     <section data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
-      <div id={id} tabIndex={-1} data-friends-section-heading className="px-5 pt-4 pb-1 outline-none">
+      <div id={id} tabIndex={-1} data-friends-section-heading className="px-4 pt-4 pb-1 outline-none">
         <MeeshySectionHeader title={title} count={count} level={2} />
       </div>
       {children}

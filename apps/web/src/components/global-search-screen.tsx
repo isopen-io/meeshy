@@ -199,7 +199,7 @@ export default function GlobalSearchScreen({
           data={{ 'data-global-search-close': '' }}
         />
         <label
-          className="glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3 focus-within:outline-2 focus-within:outline-offset-2"
+          className="field-box glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3 focus-within:outline-2 focus-within:outline-offset-2"
           style={{ outlineColor: 'var(--color-ios-brand)' }}
         >
           <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
@@ -228,19 +228,21 @@ export default function GlobalSearchScreen({
           ) : null}
         </label>
       </header>
-      <MeeshySegmented
-        role="tabs"
-        label={globalSearchText(language, 'search.title')}
-        value={tab}
-        onChange={setTab}
-        className="mx-3 mb-2 shrink-0"
-        options={SEARCH_TABS.map((id) => ({
-          id,
-          title: globalSearchText(language, TAB_KEY[id]),
-          controls: panelId,
-          marker: { name: 'data-search-tab', value: id },
-        }))}
-      />
+      <div className="shrink-0 px-3 pb-2">
+        <MeeshySegmented
+          role="tabs"
+          tone="theme"
+          label={globalSearchText(language, 'search.title')}
+          value={tab}
+          onChange={setTab}
+          options={SEARCH_TABS.map((id) => ({
+            id,
+            title: globalSearchText(language, TAB_KEY[id]),
+            controls: panelId,
+            marker: { name: 'data-search-tab', value: id },
+          }))}
+        />
+      </div>
       <div id={panelId} role="tabpanel" onClickCapture={rememberOnOpen} className="scrollbar-none flex flex-1 flex-col gap-2 overflow-y-auto pb-safe">
         {short && recent.length > 0 ? (
           <RecentSearches language={language} recent={recent} onPick={setQuery} onForget={(entry) => keep(forgetRecentSearch(recent, entry))} onClear={() => keep([])} />

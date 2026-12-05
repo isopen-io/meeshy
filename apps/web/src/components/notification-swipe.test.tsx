@@ -97,6 +97,21 @@ describe('NotificationSwipe', () => {
     expect(deleted).toBe(1);
   });
 
+  test('supprimée, la rangée reste hors champ pendant que la liste la replie ; gardée par l’hôte, elle revient', async () => {
+    let deleted = 0;
+    const surface = await monter(() => (deleted += 1));
+    await glisser(surface, [[200, 10], [120, 12]]);
+    await act(async () => sortieFinie());
+    expect(deleted).toBe(1);
+    const content = () => container?.querySelector<HTMLElement>('[data-notification-swipe-content]');
+    expect(content()?.style.opacity).toBe('0');
+    expect(content()?.style.transform).toContain('100%');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(deleted).toBe(1);
+    expect(content()?.hasAttribute('data-notification-swipe-leaving')).toBe(false);
+    expect(content()?.style.opacity).toBe('');
+  });
+
   test('un second glissé pendant la sortie ne l’interrompt pas : la rangée part et n’est supprimée qu’une fois', async () => {
     let deleted = 0;
     const surface = await monter(() => (deleted += 1));

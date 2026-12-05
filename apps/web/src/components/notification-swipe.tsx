@@ -2,6 +2,7 @@ import '@/styles/kit-motion.css';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type TransitionEvent as ReactTransitionEvent } from 'react';
 
 import { impact } from '@/lib/view/haptics';
+import { REORDER_FLIP_DURATION_MS } from '@/lib/view/list-reorder-flip';
 import { GlyphSvg } from '@/components/glyph';
 import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
 import {
@@ -52,6 +53,9 @@ const SPRING_BACK = 'transform var(--motion-morph-duration) var(--motion-morph)'
 
 const LEAVE_FALLBACK_MS = 720;
 
+/** Supprimée, la rangée reste hors champ pendant que la liste la replie (`ExitPresence`) ; encore là après ce délai, l'hôte l'a gardée (suppression refusée) : elle revient. */
+const HOST_KEPT_MS = REORDER_FLIP_DURATION_MS * 2 + 80;
+
 const LEAVE = 'transform var(--motion-rise-duration) var(--motion-rise), opacity var(--motion-rise-duration) var(--motion-rise)';
 
 export function NotificationSwipe({
@@ -68,6 +72,7 @@ export function NotificationSwipe({
   const [dragging, setDragging] = useState(false);
   const [sign, setSign] = useState<1 | -1>(1);
   const [leaving, setLeaving] = useState(false);
+  const [handedOver, setHandedOver] = useState(false);
   const start = useRef<Start | null>(null);
   const engaged = useRef(false);
   const crossed = useRef(false);
@@ -148,22 +153,31 @@ export function NotificationSwipe({
 
   const finish = useCallback(() => {
     onDelete();
-    setLeaving(false);
-    reset();
-  }, [onDelete, reset]);
+    setHandedOver(true);
+  }, [onDelete]);
 
   useEffect(() => {
-    if (!leaving) return undefined;
+    if (!leaving || handedOver) return undefined;
     const timer = setTimeout(finish, LEAVE_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [leaving, finish]);
+  }, [leaving, handedOver, finish]);
+
+  useEffect(() => {
+    if (!handedOver) return undefined;
+    const timer = setTimeout(() => {
+      setHandedOver(false);
+      setLeaving(false);
+      reset();
+    }, HOST_KEPT_MS);
+    return () => clearTimeout(timer);
+  }, [handedOver, reset]);
 
   const onTransitionEnd = useCallback(
     (event: ReactTransitionEvent<HTMLDivElement>) => {
-      if (!leaving || event.target !== event.currentTarget || event.propertyName !== 'transform') return;
+      if (!leaving || handedOver || event.target !== event.currentTarget || event.propertyName !== 'transform') return;
       finish();
     },
-    [leaving, finish],
+    [leaving, handedOver, finish],
   );
 
   const onClickCapture = useCallback((event: { preventDefault: () => void; stopPropagation: () => void }) => {

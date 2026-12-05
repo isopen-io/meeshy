@@ -125,6 +125,11 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
     expect(frame?.style.outlineColor).toBe('var(--color-ios-brand)');
   });
 
+  test('le contre-anneau ne reste pas sur la saisie : le couple de focus vit sur la boîte (#5816)', async () => {
+    const host = await mounter.mount(screen('', null));
+    expect(field(host)?.closest('label')?.classList.contains('field-box')).toBe(true);
+  });
+
   test('le ✕ d’effacement est une cible pressable et focalisable, et rend le focus au champ', async () => {
     const host = await mounter.mount(screen('lina', null));
     const clear = host.querySelector<HTMLButtonElement>('[aria-label="Effacer la recherche"]');
@@ -148,6 +153,11 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
       tabs[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     });
     expect(host.querySelector('[data-search-tab="posts"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('posés sur la surface de l’app, les onglets prennent le ton du thème : lisibles en clair comme en sombre', async () => {
+    const host = await mounter.mount(screen('lina', null));
+    expect(host.querySelector('[role="tablist"].kit-seg')?.getAttribute('data-tone')).toBe('theme');
   });
 
   test('« Effacer » l’historique entier se peint à l’encre d’erreur, comme iOS', async () => {
