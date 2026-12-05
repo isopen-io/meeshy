@@ -78,6 +78,10 @@ describe('Commenter ouvre la feuille au-dessus de la liste, sans quitter l’éc
     expect(el.querySelector(`[data-story-comments-sheet="${post.id}"]`)).not.toBeNull();
     const close = el.querySelector<HTMLButtonElement>('[data-story-comments-close]');
     await act(async () => close?.click());
+    expect(el.querySelector('[data-comments-sheet-motion]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 340));
+    });
     expect(el.querySelector('[data-story-comments-sheet]')).toBeNull();
   });
 

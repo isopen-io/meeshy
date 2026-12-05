@@ -146,7 +146,7 @@ export default function HashtagScreen() {
         )}
       </main>
       <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={readerLanguages} onClose={sceneGallery.close} />
-      <CommentsSheetPortal host={comments} commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
+      <CommentsSheetPortal host={comments} presentation="list" commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
       {repostConfirm}
     </div>
   );

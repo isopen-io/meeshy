@@ -205,3 +205,13 @@
     scale: var(--layer-pop-scale);
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-comments-sheet-motion] {
+    animation: dialog-rise var(--dialog-rise-ms) var(--dialog-motion-curve) both;
+  }
+
+  [data-comments-sheet-motion][data-leaving] {
+    animation: dialog-sink var(--dialog-rise-ms) var(--dialog-motion-curve) forwards;
+  }
+}
