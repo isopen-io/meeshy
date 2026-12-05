@@ -95,6 +95,23 @@ final class RootMenuLadderEntryTests: XCTestCase {
         XCTAssertFalse(try read("RootFloatingChrome.swift").contains("pendingReceivedCount"))
         XCTAssertFalse(try read("RootMenuLadderEntry.swift").contains("pendingFriendRequests"))
         XCTAssertTrue(try read("ConversationListHeaderActions.swift").contains("FriendsHeaderButton(chrome: .glass)"))
+        XCTAssertTrue(try read("FriendsHeaderButton.swift").contains("FriendsAttention.of("))
+    }
+
+    /// Le bouton Amis dit chaque signal à VoiceOver, à la suite des demandes (#21604) ; sans rien à porter, il se tait.
+    func test_friendsHeaderButton_accessibilityValue_saysEachSignalAfterTheRequests() {
+        XCTAssertNil(FriendsHeaderButton.accessibilityValue(.none))
+
+        let invited = FriendsHeaderButton.accessibilityValue(FriendsAttention(requests: 0, duoInvitation: true, play: false))
+        XCTAssertEqual(invited, FriendsHeaderButton.duoInvitationAccessibilityValue)
+
+        let all = FriendsHeaderButton.accessibilityValue(FriendsAttention(requests: 2, duoInvitation: true, play: true))
+        let expected = [
+            FriendsHeaderButton.pendingAccessibilityValue(2),
+            FriendsHeaderButton.duoInvitationAccessibilityValue,
+            FriendsHeaderButton.duoPlayAccessibilityValue,
+        ].compactMap { $0 }.joined(separator: ", ")
+        XCTAssertEqual(all, expected)
     }
 
     // MARK: - Destinations
