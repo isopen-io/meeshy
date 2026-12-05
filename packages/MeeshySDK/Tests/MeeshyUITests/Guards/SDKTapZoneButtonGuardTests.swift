@@ -44,7 +44,6 @@ final class SDKTapZoneButtonGuardTests: XCTestCase {
         "story.text.background.toggle.a11y",
         "story.timeline.step.decrease.a11y",
         "story.timeline.step.increase.a11y",
-        "community.react.a11y",
         "reaction.picker.more.a11y",
         "audio.transcript.show.a11y",
         "audio.transcript.hide.a11y",

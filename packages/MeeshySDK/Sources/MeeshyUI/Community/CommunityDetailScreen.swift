@@ -176,69 +176,23 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     @ViewBuilder
     private func navigationHeader(_ community: MeeshyCommunity) -> some View {
         HStack {
-            Button {
+            MeeshyGlassButton(
+                systemImage: "chevron.backward",
+                label: String(localized: "common.back", bundle: .module),
+                size: .s36,
+                tone: .deep
+            ) {
                 if let onDismiss {
                     onDismiss()
                 } else {
                     dismiss()
                 }
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                    .background(Color.black.opacity(0.35))
-                    .clipShape(Circle())
-                    .meeshyTapTarget()
             }
-            .accessibilityLabel(String(localized: "common.back", bundle: .module))
 
             Spacer()
-
-            if viewModel.isAdmin {
-                Menu {
-                    if viewModel.isCreator {
-                        Button {
-                            showSettings = true
-                        } label: {
-                            Label(String(localized: "community.detail.menu.settings", defaultValue: "Réglages", bundle: .module), systemImage: "gearshape.fill")
-                        }
-                    }
-
-                    if !viewModel.isCreator {
-                        Button(role: .destructive) {
-                            showLeaveConfirm = true
-                        } label: {
-                            Label(String(localized: "community.detail.menu.leave", defaultValue: "Quitter", bundle: .module), systemImage: "rectangle.portrait.and.arrow.right")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                        .background(Color.black.opacity(0.35))
-                        .clipShape(Circle())
-                        .meeshyTapTarget()
-                }
-            } else {
-                Button {
-                    HapticFeedback.light()
-                    // Reagir a la communaute
-                } label: {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                        .background(Color.black.opacity(0.35))
-                        .clipShape(Circle())
-                        .meeshyTapTarget()
-                }
-                .accessibilityLabel(String(localized: "community.react.a11y", bundle: .module))
-            }
         }
-        .padding(.horizontal, MeeshySpacing.lg - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
-        .padding(.top, MeeshySpacing.xs - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.top, MeeshySpacing.xs)
     }
 
     // MARK: - Header (bannière + avatar + infos)
@@ -342,9 +296,9 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     private func statsSection(_ community: MeeshyCommunity) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
             HStack(spacing: 0) {
-                statItem(value: "\(community.memberCount)", label: String(localized: "community.detail.stats.members", defaultValue: "Members", bundle: .module), icon: "person.2.fill")
+                membersStat(community)
                 Divider().frame(height: 30)
-                statItem(value: "\(community.conversationCount)", label: String(localized: "community.detail.stats.channels", defaultValue: "Channels", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
+                statItem(value: "\(community.conversationCount)", label: String(localized: "community.detail.stats.channels", defaultValue: "Conversations", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
             }
             if let online = community.onlineMemberCount, online > 0 {
                 onlineLine(count: online)
@@ -370,6 +324,22 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         .accessibilityElement(children: .combine)
     }
 
+    /// La statistique EST l'entrée vers les membres : la tuile « Membres » qui la
+    /// doublait (même icône, même mot) est partie (#21859).
+    private func membersStat(_ community: MeeshyCommunity) -> some View {
+        let label = String(localized: "community.detail.stats.members", defaultValue: "Membres", bundle: .module)
+        return Button {
+            onOpenMembers?(community.id)
+        } label: {
+            statItem(value: "\(community.memberCount)", label: label, icon: "person.2.fill")
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label), \(community.memberCount)")
+        .accessibilityAddTraits(.isButton)
+    }
+
     private func statItem(value: String, label: String, icon: String) -> some View {
         VStack(spacing: MeeshySpacing.xs) {
             HStack(spacing: MeeshySpacing.xs) {
@@ -393,18 +363,14 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     private func actionsSection(_ community: MeeshyCommunity) -> some View {
         VStack(spacing: MeeshySpacing.md) {
             HStack(spacing: MeeshySpacing.md) {
-                actionButton(icon: "person.2.fill", title: String(localized: "community.detail.action.members", defaultValue: "Membres", bundle: .module)) {
-                    onOpenMembers?(community.id)
-                }
-
                 if viewModel.isMember {
                     actionButton(icon: "person.badge.plus", title: String(localized: "community.detail.action.invite", defaultValue: "Inviter", bundle: .module)) {
                         onInvite?(community.id)
                     }
                 }
 
-                if viewModel.isAdmin {
-                    actionButton(icon: "plus.bubble.fill", title: String(localized: "community.detail.action.channel", defaultValue: "Channel", bundle: .module)) {
+                if viewModel.isAdmin && !viewModel.conversations.isEmpty {
+                    actionButton(icon: "plus.bubble.fill", title: String(localized: "community.detail.action.channel", defaultValue: "Conversation", bundle: .module)) {
                         showAddChannel = true
                     }
                 }
@@ -555,7 +521,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                     icon: "bubble.left.and.bubble.right",
                     title: String(localized: "community.detail.channels.empty.title", defaultValue: "Aucune conversation pour l’instant", bundle: .module),
                     actionLabel: String(localized: "community.detail.channels.empty.action", defaultValue: "Créer une conversation", bundle: .module),
-                    onAction: { showAddChannel = true }
+                    onAction: viewModel.isAdmin ? { showAddChannel = true } : nil
                 )
                 .frame(height: 200)
             } else {

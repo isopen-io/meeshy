@@ -1290,53 +1290,6 @@
         }
       }
     },
-    "community.react.a11y": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الإعجاب بالمجتمع"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Community gefällt mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Like community"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Me gusta la comunidad"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aimer la communauté"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mi piace la community"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Curtir comunidade"
-          }
-        }
-      }
-    },
     "community.settings.color.swatch.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -13542,25 +13495,25 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "قناة"
+            "value": "محادثة"
           }
         },
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Kanal"
+            "state": "translated",
+            "value": "Unterhaltung"
           }
         },
         "en": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Channel"
+            "state": "translated",
+            "value": "Conversation"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversación"
           }
         },
         "fr": {
@@ -13572,13 +13525,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canale"
+            "value": "Conversazione"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canal"
+            "state": "translated",
+            "value": "Conversa"
           }
         }
       }
@@ -13673,53 +13626,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Entrar"
-          }
-        }
-      }
-    },
-    "community.detail.action.members": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الأعضاء"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Mitglieder"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Members"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miembros"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Membres"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Membri"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Membros"
           }
         }
       }
@@ -14382,125 +14288,31 @@
         }
       }
     },
-    "community.detail.menu.leave": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مغادرة"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Verlassen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Leave"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Salir"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Quitter"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esci"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Sair"
-          }
-        }
-      }
-    },
-    "community.detail.menu.settings": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الإعدادات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Einstellungen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Settings"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Ajustes"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Réglages"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impostazioni"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Configurações"
-          }
-        }
-      }
-    },
     "community.detail.stats.channels": {
       "extractionState": "extracted_with_value",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "القنوات"
+            "value": "المحادثات"
           }
         },
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Kanäle"
+            "state": "translated",
+            "value": "Unterhaltungen"
           }
         },
         "en": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Channels"
+            "state": "translated",
+            "value": "Conversations"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canales"
+            "state": "translated",
+            "value": "Conversaciones"
           }
         },
         "fr": {
@@ -14512,13 +14324,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canali"
+            "value": "Conversazioni"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Canais"
+            "state": "translated",
+            "value": "Conversas"
           }
         }
       }

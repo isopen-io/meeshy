@@ -317,7 +317,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                         .padding(2)
                 }
                 .scaleEffect(isSelected ? 1.1 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
+                .meeshyMotion(.morph, value: isSelected)
                 .contentShape(Circle())
         }
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .circle))

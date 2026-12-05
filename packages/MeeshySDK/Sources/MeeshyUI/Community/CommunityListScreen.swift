@@ -7,6 +7,9 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     public var onSelectCommunity: ((MeeshyCommunity) -> Void)?
     public var onCreateCommunity: (() -> Void)?
@@ -72,18 +75,20 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
             backArrowColor: MeeshyColors.indigo500,
             backgroundColor: theme.backgroundPrimary,
             trailing: {
-                Button { onCreateCommunity?() } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .meeshyScaledFont(MeeshyIconSize.xxl)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                if !(viewModel.communities.isEmpty && !viewModel.isLoading) {
+                    Button { onCreateCommunity?() } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .meeshyScaledFont(MeeshyIconSize.xxl)
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
                             )
-                        )
+                    }
+                    .accessibilityLabel(String(localized: "community.list.create.accessibilityLabel", defaultValue: "Créer une communauté", bundle: .module))
                 }
-                .accessibilityLabel(String(localized: "community.list.create.accessibilityLabel", defaultValue: "Créer une communauté", bundle: .module))
             }
         )
         }
@@ -182,7 +187,7 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                     }
                     .equatable()
                     .animation(
-                        .spring(response: 0.4, dampingFraction: 0.7).delay(Double(index) * 0.04),
+                        MeeshyMotion.animation(.rise, reduce: reduceMotion)?.delay(MeeshyMotion.delay(index: index)),
                         value: viewModel.communities.count
                     )
                 }
@@ -210,6 +215,9 @@ private struct VibrantCommunityCard: View, Equatable {
     let community: MeeshyCommunity
     var onTap: () -> Void
     @State private var isPressed = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     // Leaf-cell equality (CLAUDE.md "Leaf Views"): only the community data
     // drives the body — the `onTap` closure and transient `@State` do not.
@@ -232,8 +240,8 @@ private struct VibrantCommunityCard: View, Equatable {
         )
         .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: MeeshyBorder.strong))
         .shadow(color: Color.black.opacity(0.25), radius: 4, y: 2)
-        .rotationEffect(.degrees(isPressed ? -8 : 0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+        .rotationEffect(.degrees(isPressed && !reduceMotion ? -8 : 0))
+        .meeshyMotion(.morph, value: isPressed)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.trailing, MeeshySpacing.smPlus)
         .padding(.top, MeeshySpacing.smPlus)
@@ -256,13 +264,13 @@ private struct VibrantCommunityCard: View, Equatable {
 
     var body: some View {
         Button {
-            withAnimation { isPressed = true }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isPressed = true }
             onTap()
         } label: {
             cardContent
         }
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .roundedRect(cornerRadius: MeeshyRadius.xl)))
-        .settling($isPressed, to: false, after: .milliseconds(150), animation: .default)
+        .settling($isPressed, to: false, after: .milliseconds(150), animation: MeeshyMotion.animation(.morph, reduce: reduceMotion))
     }
 
     private var cardContent: some View {
@@ -321,7 +329,7 @@ private struct VibrantCommunityCard: View, Equatable {
         .frame(height: 180)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
         .shadow(color: Color(hex: accentColor).opacity(0.3), radius: 8, y: 4)
-        .scaleEffect(isPressed ? 0.95 : 1)
-        .animation(.spring(response: 0.25, dampingFraction: 0.65), value: isPressed)
+        .scaleEffect(isPressed && !reduceMotion ? 0.95 : 1)
+        .meeshyMotion(.morph, value: isPressed)
     }
 }
