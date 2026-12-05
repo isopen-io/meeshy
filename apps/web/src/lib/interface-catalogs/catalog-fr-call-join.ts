@@ -32,6 +32,7 @@ const frCallJoin = {
   'keypad.offline.title': 'Hors ligne',
   'keypad.offline.body': 'La recherche reprendra au retour du réseau.',
   'keypad.results': 'Résultats',
+  'keypad.call.named': 'Appeler {name}',
   'keypad.call.audio.named': 'Appel vocal à {name}',
   'keypad.call.video.named': 'Appel vidéo à {name}',
   'keypad.call.failed': 'L’appel n’a pas pu démarrer. Réessayez.',

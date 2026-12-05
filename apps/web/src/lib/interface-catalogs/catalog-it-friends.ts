@@ -5,6 +5,7 @@
  */
 const itFriends = {
   'friends.title': 'Amici',
+  'friends.toolbar.blocked': 'Persone bloccate',
   'friends.door.requests.one': 'Amici, {count} richiesta ricevuta',
   'friends.door.requests.other': 'Amici, {count} richieste ricevute',
   'friends.door.duo.invited': ', un invito in duo',
@@ -15,7 +16,6 @@ const itFriends = {
   'friends.section.suggestions': 'Suggerimenti',
   'friends.suggestions.seeAll': 'Vedi tutto',
   'friends.suggestions.dismissLabel': 'Non suggerire più {name}',
-  'friends.suggestions.message': 'Scrivi',
   'friends.suggestions.messageLabel': 'Scrivi a {name}',
   'friends.reason.inYourContacts': 'Nei tuoi contatti',
   'friends.reason.hasYouInContacts': 'Ti ha nei suoi contatti',

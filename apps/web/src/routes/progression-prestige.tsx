@@ -47,6 +47,7 @@ export default function ProgressionPrestigeScreen() {
   suspendForGameCatalog(currentInterfaceLanguage(), 'progression');
   return (
     <ProgressionPage
+      regle={{ kind: 'concept', key: 'prestige' }}
       titre={gameText('game.prestige.title')}
       teinte={GAME_BRAND}
       compte={(p) => {

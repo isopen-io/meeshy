@@ -190,6 +190,12 @@ export function fixtureCreateShareLink(body: CreateShareLinkBody, now: Date): Ap
  * l'enregistrement (403) : l'état « retour arrière » de la mise à jour
  * optimiste se rejoue ainsi dans un navigateur, sans passerelle.
  */
+export function fixtureResetShareLinkUses(linkId: string): ApiResult<{ readonly linkId: string }> {
+  if (!store.some((link) => link.linkId === linkId)) return { ok: false, status: 404, error: 'Lien de partage non trouvé' };
+  store = store.map((link) => (link.linkId === linkId ? { ...link, currentUses: 0 } : link));
+  return { ok: true, data: { linkId } };
+}
+
 export function fixtureUpdateShareLink(linkId: string, patch: ShareLinkPatch): ApiResult<{ readonly linkId: string }> {
   const current = store.find((link) => link.linkId === linkId);
   if (current === undefined) return { ok: false, status: 404, error: 'Lien de partage non trouvé' };

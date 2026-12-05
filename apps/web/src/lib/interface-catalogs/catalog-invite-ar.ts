@@ -211,6 +211,15 @@ const ar = {
   'world.unavailable': 'الدخول بدون حساب غير متاح حاليًا.',
   'world.error.enter': 'تعذّر الدخول الآن. حاول مرة أخرى.',
   'world.error.offline': 'لا يوجد اتصال. حاول مجددًا عند الاتصال بالإنترنت.',
+  'linkDetail.entries.title': 'الدخول',
+  'linkDetail.entries.spoken': '{count} من {max}',
+  'linkDetail.entries.share': '{percent} من الحصة',
+  'linkDetail.entries.left': 'الأماكن المتبقية: {count}',
+  'linkDetail.entries.full': 'مكتمل',
+  'linkDetail.reset.action': 'إعادة العداد إلى الصفر',
+  'linkDetail.reset.body': 'يبقى من دخل بالفعل. يعود العداد وحده إلى الصفر.',
+  'linkDetail.reset.done': 'تمت إعادة العداد إلى الصفر',
+  'linkDetail.countries.title': 'الوافدون حسب البلد',
 } satisfies InviteCatalog;
 
 export default ar;

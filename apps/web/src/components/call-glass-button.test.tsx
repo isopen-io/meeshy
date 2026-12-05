@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { MEESHY_MOTION_REBOUND } from '@/components/kit/meeshy-motion';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallButton } from './call-glass-button';
@@ -65,5 +68,45 @@ describe('CallButton', () => {
     expect(button?.className).toContain('rounded-full');
     expect(button?.getAttribute('style')).toContain('48px');
     view.done();
+  });
+
+  test('l’appui répond d’un haptique léger, comme CallPressFeedback d’iOS', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = mount(undefined);
+    act(() => view.host.querySelector('button')?.click());
+    expect(view.pressed).toEqual(['press']);
+    expect(cues).toEqual(['light']);
+    installHapticsDriver(null);
+    view.done();
+  });
+
+  test('l’enfoncement est celui d’iOS : 0,88 à l’appui, un ressort au relâchement, jamais sous mouvement réduit', () => {
+    const view = mount('Caméra');
+    expect(view.host.querySelector('button')?.className).toContain('call-button-press');
+    expect(view.host.querySelector('button')?.className).not.toContain('active:scale-95');
+    view.done();
+    const css = readFileSync(new URL('../styles/call-button-press.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\)\s*\{[^@]*\.call-button-press:active:not\(:disabled\)\s*\{\s*scale: 0\.88;\s*transition: none;/);
+    expect(css).toContain('transition: scale var(--motion-morph-duration) var(--motion-morph)');
+  });
+
+  test('une bascule qui change d’état rebondit sur son disque (.92 → 1.06 → 1), et seulement quand elle change', () => {
+    const played: Keyframe[][] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const render = (pressed: boolean) =>
+      act(() => root.render(<CallButton label="Micro" glyph={<svg />} onPress={() => undefined} pressed={pressed} caption="Micro" />));
+    render(false);
+    const disc = host.querySelector<HTMLElement>('button > span');
+    if (disc === null) throw new Error('aucun disque');
+    Object.defineProperty(disc, 'animate', { configurable: true, value: (keyframes: Keyframe[]) => (played.push(keyframes), { finished: Promise.resolve(), cancel: () => undefined }) });
+    render(false);
+    expect(played).toHaveLength(0);
+    render(true);
+    expect(played).toEqual([MEESHY_MOTION_REBOUND.scales.map((scale) => ({ scale: String(scale) }))]);
+    act(() => root.unmount());
+    host.remove();
   });
 });

@@ -135,6 +135,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
     val voicemailAutoStart by (actions.voicemailAutoStart ?: NO_VOICEMAIL_AUTO_START).collectAsStateWithLifecycle()
     val polls = LocalChatPolls.current
     val pollOffered by (polls?.offered ?: NO_POLL_OFFER).collectAsStateWithLifecycle()
+    var composerLaunch by remember { mutableStateOf(actions.takeComposerLaunch()) }
     Column {
         EndToEndPeerWithoutDeviceBannerHost(host.peerWithoutDevice, accentColor)
         MentionSuggestionStrip(
@@ -164,6 +165,8 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onStageVoiceFile = { file -> actions.stageFile(file, "audio/mp4") },
             voiceAutoStart = voicemailAutoStart,
             onVoiceAutoStarted = actions.voicemailAutoStartConsumed,
+            autoLaunch = composerLaunch,
+            onAutoLaunchConsumed = { composerLaunch = null },
             onStageCapturedUris = actions.stageCapturedUris,
             selfAuthor = actions.selfAuthor(),
             effects = state.pendingEffects,
