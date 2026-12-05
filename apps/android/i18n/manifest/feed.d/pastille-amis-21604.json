@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:feed": {
+      "resDir": "feature/feed/src/main/res",
+      "entries": [
+        {
+          "androidName": "feed_header_friends_duo_invited",
+          "status": "android-only"
+        },
+        {
+          "androidName": "feed_header_friends_duo_play",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}
