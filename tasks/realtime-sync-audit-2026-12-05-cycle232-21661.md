@@ -291,3 +291,54 @@ avant elle le sont aussi.
 - `ci.yml` relu par un analyseur YAML : `on` porte bien `push`,
   `pull_request`, `schedule`, `workflow_dispatch` ; 18 jobs inchangés.
 - `journal-one-file-per-entry-guard.test.ts` : **18/18**.
+
+## CORRECTION du 2026-12-05 09:01 UTC — le cron n'a jamais tiré, et la prémisse était fausse
+
+Ce journal annonçait, plus haut, que le verdict planifié tombait à 06:15 UTC.
+**Il n'est jamais tombé**, ni à 06:15 ni à 08:15, et la cause n'est pas dans ce
+lot : **aucun workflow planifié ne tire dans ce dépôt depuis le 2026-11-18**.
+
+| workflow | cron | dernier run planifié | total |
+|---|---|---|---|
+| `revision-drift-check.yml` | `0 * * * *` | 2026-11-18 **18:40:51Z** | 340 |
+| `beta-marker-audit.yml` | `7 * * * *` | 2026-11-18 12:51:45Z | 306 |
+| `translation-benchmark.yml` | `17 2 * * *` | 2026-11-18 10:17:47Z | 45 |
+| `pilotage-pages.yml` | `17 */6 * * *` | 2026-11-18 07:22:32Z | 273 |
+
+Les deux premiers ne se déclenchent QUE par leur cron : aucun run, d'aucun
+événement, depuis dix-sept jours — environ quatre cents exécutions manquantes
+chacun. Écarté par la mesure : la latence d'un cron neuf (trois des quatre sont
+antérieurs de plusieurs mois), le planificateur retardé (≈ 800 créneaux manqués),
+la désactivation après 60 jours d'inactivité (`pushed_at` = l'instant), le fork,
+l'archivage, la mauvaise branche par défaut. Mesure complète, pistes vérifiables
+et ce que le proxy de session refuse de lire : **#21781**. **#21661 est
+RÉOUVERTE** : son critère de fin n°1 n'est pas tenu.
+
+### Ce qui survit du lot, et ce qui ne survit pas
+
+| livré | état |
+|---|---|
+| `scripts/ci/dev-verte.mjs` | **fonctionne**, vérifié sur `dev` et sur `main` — c'est lui qui tient le critère n°2 |
+| `scripts/ci/check-verdict-planifie.mjs` | **fonctionne**, 7/7 mutations, et garde une propriété qui restera vraie |
+| le groupe de concurrence à part | correct, sans effet tant qu'aucun `schedule` ne tire |
+| **le cron, donc le verdict toutes les deux heures** | **INERTE** |
+
+### Ce que ce cycle doit s'écrire à lui-même
+
+Une commande, avant la première ligne, aurait tout dit :
+`gh api 'repos/<dépôt>/actions/runs?event=schedule&per_page=1'` → « le plus
+récent : 2026-11-18 ».
+
+> **Une capacité de plateforme n'est pas une propriété du code qu'on écrit : c'est
+> un fait observable sur l'instance où il tournera.** Ce cycle a exigé des autres
+> qu'une chaîne lue dans le code soit EXERCÉE (#21625), qu'une énumération dise sur
+> quoi elle a été comptée (#21658), qu'un run annulé ne soit pas lu comme un rouge
+> — puis il a déduit sa propre capacité de sa SYNTAXE. La rigueur appliquée aux
+> affirmations des autres ne se transporte pas d'elle-même aux siennes, et l'écart
+> est le plus grand là où l'on est le plus compétent : je savais exactement comment
+> un `schedule:` fonctionne, et c'est ce savoir qui a remplacé la mesure.
+
+Et le piège de forme : j'ai collé « `CI state=active` » comme preuve. C'est une
+mesure VOISINE et VRAIE, qui ressemble à la mesure demandée bien plus qu'une
+absence de mesure ne lui ressemblerait. Détail :
+`tasks/lessons/2026-12-05-une-premisse-de-plateforme-se-verifie-sur-la-plateforme.md`.
