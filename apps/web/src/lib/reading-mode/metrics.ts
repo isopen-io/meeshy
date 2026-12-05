@@ -263,11 +263,11 @@ export const HIDDEN_CHROME_EASE_OUT_MS = 250;
 /**
  * `MessageDayStickyPlacement.topOffset` (`MessageDayStickyOverlay.swift:19`)
  * — « 60 = padding haut du header (8) + rangée de contrôles (~44) + marge
- * (8) — la pill démarre SOUS le header ». `MessageDayStickyOverlay.swift:65`
- * fixe le fondu à `0.18` s.
+ * (8) — la pill démarre SOUS le header ». Son fondu suit le jeton `rise` du
+ * kit (`.meeshyMotion(.rise, …)`, 360 ms dans `MeeshyMotionRecipe.swift`).
  */
 export const DAY_PILL_TOP = 60;
-export const DAY_PILL_FADE_MS = 180;
+export const DAY_PILL_FADE_MS = 360;
 
 /**
  * L'ARITHMÉTIQUE iOS EST REDEVENUE ENTIÈRE (#6213) — et la constante qui
