@@ -132,6 +132,25 @@ sous Vitest — l'un comme l'autre isolent l'environnement par fichier, donc une
 pollution de prototype n'y traverse pas. Le jour où un de ces projets passe à
 `bun test`, le cliquet doit le suivre.
 
+## Une vérification du lot du cycle 232, qui n'est pas encore concluante
+
+Le verdict PLANIFIÉ d'#21661 (`cron: '15 */2 * * *'`) a fusionné dans `dev` à
+05:11 UTC. **Son premier créneau, 06:15, est passé sans qu'aucun run
+`schedule` n'existe** (relevé à 06:22 : `event=schedule` rend 0 run). Le cron
+est bien sur la branche par DÉFAUT, et `dev` est bien la branche par défaut —
+les deux conditions que #21661 nomme sont donc tenues.
+
+Ce n'est **pas** un constat d'échec : GitHub retarde couramment les événements
+planifiés de dix à trente minutes, et un cron fraîchement ajouté saute parfois
+son premier créneau. Ce qui serait un constat, c'est l'absence de run au
+créneau SUIVANT (08:15) — et alors #21661 se rouvre.
+
+> Un lot dont la preuve est un ÉVÉNEMENT que personne ne déclenche ne se prouve
+> pas le jour où il fusionne. Le cycle 232 a prouvé la FORME (self-test, garde,
+> analyseur YAML) ; le FAIT se mesure au premier créneau, et c'est le cycle
+> suivant qui est à la bonne place pour le faire. À reprendre au prochain
+> passage.
+
 ## Suivis ouverts
 
 - **Les 79 fichiers qui écrivent le pas-de-deux à la main** ne sont pas migrés :
