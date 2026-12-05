@@ -14,6 +14,7 @@ import { GLYPH_SIZE } from './ui-chrome';
 import { usePublicationParticipation } from '@/lib/view/publication-participation';
 
 import { VIEWER_GLASS, ViewerActionRail, ViewerBottomBar, ViewerIdentity, type ViewerAction } from './viewer-chrome';
+import { ReelCaption } from './reel-caption';
 import { carrierMediaIdentity } from '@/lib/canvas/carrier';
 import { watchMediaStall } from '@/lib/media/media-stall';
 import { sceneWaitingImage } from '@/lib/canvas/scene-placeholder';
@@ -563,14 +564,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
                 />
               </div>
               {model.text !== undefined ? (
-                <p
-                  data-reel-caption
-                  {...(model.text.language !== '' ? { lang: model.text.language } : {})}
-                  className="text-body"
-                  style={{ color: 'var(--color-on-media)', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
-                >
-                  {model.text.full}
-                </p>
+                <ReelCaption text={model.text} mentions={model.validatedMentions} language={language} expandable className="text-body whitespace-pre-wrap" ink="var(--color-on-media)" />
               ) : null}
             </>
           }
@@ -594,10 +588,6 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
               })}
             />
           }
-          reply={{
-            label: translate(language, 'comments.placeholder'),
-            onReply: props.onComment === undefined ? undefined : () => props.onComment?.(model.id),
-          }}
         />
       </div>
     </article>

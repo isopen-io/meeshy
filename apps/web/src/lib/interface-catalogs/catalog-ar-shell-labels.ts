@@ -237,7 +237,6 @@ const arShellLabels = {
   'story.viewer.error.body': 'تعذّر تحميل هذه القصة. أعد المحاولة أو أغلقها.',
   'story.viewer.offline.body': 'ستظهر هذه القصة عند عودة الاتصال.',
   'story.viewer.position': 'القصة {index} من {total}',
-  'feed.backToFeed': 'العودة إلى الخلاصة',
   'post.detail.title': 'منشور',
   'post.detail.error': 'تعذّر تحميل المنشور',
   'post.detail.error.body': 'أعد المحاولة بعد قليل.',
@@ -246,8 +245,6 @@ const arShellLabels = {
   'hashtag.loading': 'جارٍ تحميل المنشورات',
   'hashtag.error': 'تعذّر تحميل هذا الوسم',
   'hashtag.empty.title': 'لا شيء تحت #{tag}',
-  'hashtag.loadMore': 'تحميل المزيد',
-  'hashtag.loadingMore': 'جارٍ التحميل…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default arShellLabels;

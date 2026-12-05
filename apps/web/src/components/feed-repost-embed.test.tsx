@@ -173,6 +173,8 @@ describe('FeedPostCard — la publication citée d’un repost simple', () => {
       }),
     );
     expect(container.querySelector('[data-feed-repost-embed-more]')?.textContent).toBe('+2');
+    expect(container.querySelector('[data-feed-repost-embed-more]')?.className).toContain('end-2');
+    expect(container.querySelector('[data-feed-repost-embed-more]')?.className).not.toContain('right-2');
   });
 
   /**
