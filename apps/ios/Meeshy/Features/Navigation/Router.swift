@@ -498,6 +498,11 @@ final class Router: ObservableObject {
     /// à false par `ConversationView` à l'ouverture.
     @Published var pendingOpenSearch: Bool = false
 
+    /// « Envoyer un fichier » depuis la fiche d'un autre (#21910) : la directe avec CETTE personne, une fois montée,
+    /// présente son sélecteur de fichiers. Scopée par interlocuteur — une autre conversation ne la consomme pas —,
+    /// et consommée une seule fois (`ProfileFilePickerIntent`).
+    @Published var pendingFilePicker: ProfileFilePickerRequest?
+
     /// Demande d'ouverture du COMPOSEUR de post du flux depuis ailleurs (accès
     /// rapides de la liste de conversations, tableau de bord — 2026-08-21).
     /// Même patron que `pendingOpenSearch`.
@@ -670,6 +675,7 @@ final class Router: ObservableObject {
         guard let opening = pendingLockedOpening else { return }
         pendingLockedOpening = nil
         pendingReplyContext = nil
+        pendingFilePicker = nil
         guard landsOnMessage(in: opening.conversation.id) else { return }
         pendingHighlightMessageId = nil
         pendingHighlightConversationId = nil

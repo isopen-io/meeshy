@@ -12,6 +12,9 @@ public nonisolated enum ProfileSendFileRequest {
     /// L'objet de la notification est l'identifiant de la personne, comme pour `sendMessageToUser`.
     public static let notificationName = Notification.Name("sendFileToUser")
 
+    /// Le temps que la fiche finisse de se fermer avant que l'app ne navigue.
+    public static let dismissDelay: Duration = .milliseconds(300)
+
     /// L'identifiant de la personne lu dans une notification ; `nil` s'il manque ou est vide.
     public static func userId(from notification: Notification) -> String? {
         guard let userId = notification.object as? String, !userId.isEmpty else { return nil }
@@ -57,7 +60,8 @@ extension UserProfileSheet {
     func sendFile() {
         guard offersSendFile, let userId = resolvedUserId else { return }
         dismiss()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        Task { @MainActor in
+            guard await cancellableSleep(for: ProfileSendFileRequest.dismissDelay) else { return }
             NotificationCenter.default.post(name: ProfileSendFileRequest.notificationName, object: userId)
         }
     }
