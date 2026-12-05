@@ -8,8 +8,6 @@ const esContactDiscovery = {
   'settings.privacy.notify_contacts_on_return': 'Anunciar mi regreso',
   'settings.privacy.notify_contacts_on_return.info':
     'Tus amigos y quienes tienen tu número o tu correo ven «estuvo en Meeshy hace poco», como máximo cada 3 horas.',
-  'settings.privacy.notify_contacts_on_return.question': '¿Y si oculto mi estado en línea?',
-  'settings.privacy.notify_contacts_on_return.more': 'Tu regreso nunca se anuncia.',
   'settings.notif.contact_activity': 'Regreso de un contacto',
   'settings.notif.contact_activity.info': 'Una notificación cuando un contacto vuelve a Meeshy.',
   'settings.notif.blood_proximity': 'Alguien de mi Sangre cerca',
@@ -17,8 +15,6 @@ const esContactDiscovery = {
   'settings.notif.bring': 'Recibir Brings',
   'settings.notif.bring.info':
     'Un allegado puede hacer sonar tu teléfono en una emergencia extrema, incluso en silencio.',
-  'settings.notif.bring.question': '¿Qué pasa si lo desactivo?',
-  'settings.notif.bring.more': 'Desactivado, nadie podrá hacerte sonar.',
   'settings.notif.together': 'Recibir invitaciones «juntos»',
   'settings.notif.together.info':
     'Un allegado puede invitarte a ver o escuchar juntos. Desactivado, tus allegados ya no pueden.',

@@ -39,6 +39,10 @@ const it = {
   'settings.privacy.e2ee_devices': 'I miei dispositivi crittografati',
   'settings.notif.messages': 'Messaggi',
   'settings.notif.contacts_groups': 'Contatti e gruppi',
+  'settings.privacy.notify_contacts_on_return.question': 'E se il mio stato online è nascosto?',
+  'settings.privacy.notify_contacts_on_return.more': 'Il tuo ritorno non viene mai annunciato.',
+  'settings.notif.bring.question': 'Cosa succede se lo disattivo?',
+  'settings.notif.bring.more': 'Disattivato, nessuno potrà più farti squillare.',
 } as const satisfies CircleNotifyCatalog;
 
 export default it;

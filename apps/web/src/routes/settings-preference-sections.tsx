@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK } from '@/components/grouped-section';
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { translate } from '@/lib/i18n-catalog';
-import { translateCircleNotify } from '@/lib/i18n-circle-notify-catalog';
+import { translateCircleNotify, type CircleNotifyCatalogKey } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { DevicePushRow } from '@/lib/push/use-device-push';
 import { E2EE_DEVICES_PANEL, PANEL_PARAM } from '@/lib/settings/panels';
@@ -29,6 +30,7 @@ type ToggleSpec = {
   readonly label: SettingsKey;
   readonly caption?: SettingsKey;
   readonly note?: RowNoteKeys;
+  readonly circleNote?: { readonly question: CircleNotifyCatalogKey; readonly text: CircleNotifyCatalogKey };
   readonly icon: IconSpec;
   readonly tint: string;
 };
@@ -52,7 +54,10 @@ function ToggleRow({
   const captionId = useId();
   const noteId = useId();
   const label = name ?? translate(language, spec.label);
-  const note = rowNote(language, spec.note);
+  const note =
+    spec.circleNote === undefined
+      ? rowNote(language, spec.note)
+      : { label: translateCircleNotify(language, spec.circleNote.question), text: translateCircleNotify(language, spec.circleNote.text), glyph: SETTINGS_GLYPHS.info };
   const describedBy = [spec.caption === undefined ? undefined : captionId, note === undefined ? undefined : noteId].filter((id) => id !== undefined).join(' ');
   return (
     <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
@@ -141,7 +146,7 @@ const PRIVACY_TOGGLES = [
     key: 'notifyContactsOnReturn',
     label: 'settings.privacy.notify_contacts_on_return',
     caption: 'settings.privacy.notify_contacts_on_return.info',
-    note: { question: 'settings.privacy.notify_contacts_on_return.question', text: 'settings.privacy.notify_contacts_on_return.more' },
+    circleNote: { question: 'settings.privacy.notify_contacts_on_return.question', text: 'settings.privacy.notify_contacts_on_return.more' },
     icon: { set: 'socle', name: 'users' },
     tint: 'var(--color-success)',
   },
@@ -183,7 +188,7 @@ const NOTIFICATION_MESSAGE_TOGGLES = [
     key: 'bringEnabled',
     label: 'settings.notif.bring',
     caption: 'settings.notif.bring.info',
-    note: { question: 'settings.notif.bring.question', text: 'settings.notif.bring.more' },
+    circleNote: { question: 'settings.notif.bring.question', text: 'settings.notif.bring.more' },
     icon: { set: 'socle', name: 'phone' },
     tint: 'var(--color-error)',
   },

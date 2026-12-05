@@ -39,6 +39,10 @@ const en = {
   'settings.privacy.e2ee_devices': 'My encrypted devices',
   'settings.notif.messages': 'Messages',
   'settings.notif.contacts_groups': 'Contacts and groups',
+  'settings.privacy.notify_contacts_on_return.question': 'What if my online status is hidden?',
+  'settings.privacy.notify_contacts_on_return.more': 'Your return is never announced.',
+  'settings.notif.bring.question': 'What happens if I turn it off?',
+  'settings.notif.bring.more': 'Off, no one can ring you.',
 } as const satisfies CircleNotifyCatalog;
 
 export default en;

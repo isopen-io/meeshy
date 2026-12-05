@@ -38,6 +38,10 @@ const fr = {
   'settings.privacy.e2ee_devices': 'Mes appareils chiffrés',
   'settings.notif.messages': 'Messages',
   'settings.notif.contacts_groups': 'Contacts et groupes',
+  'settings.privacy.notify_contacts_on_return.question': 'Et si mon statut en ligne est masqué ?',
+  'settings.privacy.notify_contacts_on_return.more': 'Votre retour n’est jamais annoncé.',
+  'settings.notif.bring.question': 'Que se passe-t-il si je le coupe ?',
+  'settings.notif.bring.more': 'Coupé, personne ne peut plus vous faire sonner.',
 } as const;
 
 export default fr;

@@ -8,8 +8,6 @@ const ptContactDiscovery = {
   'settings.privacy.notify_contacts_on_return': 'Anunciar meu retorno',
   'settings.privacy.notify_contacts_on_return.info':
     'Seus amigos e quem tem seu número ou e-mail veem “esteve no Meeshy recentemente”, no máximo a cada 3 horas.',
-  'settings.privacy.notify_contacts_on_return.question': 'E se meu status online estiver oculto?',
-  'settings.privacy.notify_contacts_on_return.more': 'Seu retorno nunca é anunciado.',
   'settings.notif.contact_activity': 'Retorno de um contato',
   'settings.notif.contact_activity.info': 'Uma notificação quando um contato volta ao Meeshy.',
   'settings.notif.blood_proximity': 'Alguém do meu Sangue por perto',
@@ -17,8 +15,6 @@ const ptContactDiscovery = {
   'settings.notif.bring': 'Receber Brings',
   'settings.notif.bring.info':
     'Uma pessoa próxima pode fazer seu telefone tocar numa emergência extrema, mesmo no silencioso.',
-  'settings.notif.bring.question': 'O que acontece se eu desativar?',
-  'settings.notif.bring.more': 'Desativado, ninguém poderá fazer você tocar.',
   'settings.notif.together': 'Receber convites «juntos»',
   'settings.notif.together.info':
     'Uma pessoa próxima pode convidar você para assistir ou ouvir juntos. Desligado, ela não pode mais.',

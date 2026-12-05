@@ -39,6 +39,10 @@ const ar = {
   'settings.privacy.e2ee_devices': 'أجهزتي المشفّرة',
   'settings.notif.messages': 'الرسائل',
   'settings.notif.contacts_groups': 'جهات الاتصال والمجموعات',
+  'settings.privacy.notify_contacts_on_return.question': 'وماذا لو كانت حالة اتصالي مخفية؟',
+  'settings.privacy.notify_contacts_on_return.more': 'لا يُعلَن عن عودتك أبدًا.',
+  'settings.notif.bring.question': 'ماذا يحدث إذا أوقفته؟',
+  'settings.notif.bring.more': 'عند الإيقاف، لا يمكن لأحد أن يجعل هاتفك يرنّ.',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;

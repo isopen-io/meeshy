@@ -39,6 +39,10 @@ const de = {
   'settings.privacy.e2ee_devices': 'Meine verschlüsselten Geräte',
   'settings.notif.messages': 'Nachrichten',
   'settings.notif.contacts_groups': 'Kontakte und Gruppen',
+  'settings.privacy.notify_contacts_on_return.question': 'Und wenn mein Online-Status verborgen ist?',
+  'settings.privacy.notify_contacts_on_return.more': 'Deine Rückkehr wird nie angekündigt.',
+  'settings.notif.bring.question': 'Was passiert, wenn ich es ausschalte?',
+  'settings.notif.bring.more': 'Aus: Niemand kann dich mehr klingeln lassen.',
 } as const satisfies CircleNotifyCatalog;
 
 export default de;

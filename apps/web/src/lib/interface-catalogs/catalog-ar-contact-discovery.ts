@@ -8,8 +8,6 @@ const arContactDiscovery = {
   'settings.privacy.notify_contacts_on_return': 'الإعلان عن عودتي',
   'settings.privacy.notify_contacts_on_return.info':
     'يرى أصدقاؤك ومن لديهم رقمك أو بريدك الإلكتروني «كان على Meeshy مؤخرًا»، كل 3 ساعات على الأكثر.',
-  'settings.privacy.notify_contacts_on_return.question': 'وماذا لو كانت حالة اتصالي مخفية؟',
-  'settings.privacy.notify_contacts_on_return.more': 'لا يُعلَن عن عودتك أبدًا.',
   'settings.notif.contact_activity': 'عودة جهة اتصال',
   'settings.notif.contact_activity.info': 'إشعار عند عودة أحد جهات اتصالك إلى Meeshy.',
   'settings.notif.blood_proximity': 'أحد من دمي قريب',
@@ -17,8 +15,6 @@ const arContactDiscovery = {
   'settings.notif.bring': 'تلقي Bring',
   'settings.notif.bring.info':
     'يمكن لأحد المقرّبين أن يجعل هاتفك يرنّ في حالة طوارئ قصوى، حتى في الوضع الصامت.',
-  'settings.notif.bring.question': 'ماذا يحدث إذا أوقفته؟',
-  'settings.notif.bring.more': 'عند الإيقاف، لا يمكن لأحد أن يجعل هاتفك يرنّ.',
   'settings.notif.together': 'تلقي دعوات «معًا»',
   'settings.notif.together.info':
     'يمكن لشخص مقرّب أن يدعوك للمشاهدة أو الاستماع معًا. عند الإيقاف، لن يعود بإمكانه ذلك.',
