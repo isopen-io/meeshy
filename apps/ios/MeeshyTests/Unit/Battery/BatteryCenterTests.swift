@@ -13,16 +13,16 @@ final class BatteryCenterTests: XCTestCase {
     private struct Rig {
         let sut: BatteryCenter
         let store: BatteryStateStore
-        let feed: BatteryAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let reporter: MockBatteryReporter
     }
 
     private func makeSUT(viewer: String = "me", snapshot: [BatteryReaderState] = [], names: [String: String] = ["peer": "Awa"]) -> Rig {
         let store = BatteryStateStore(persistence: MemoryBatteryStatePersistence())
-        let feed = BatteryAnnouncementFeed()
+        let feed = CloseOneAnnouncerSpy()
         let reporter = MockBatteryReporter()
         let sut = BatteryCenter(
-            store: store, feed: feed, reporter: reporter,
+            store: store, announcer: feed, reporter: reporter,
             viewerId: { viewer },
             snapshot: { snapshot },
             displayName: { names[$0] },
@@ -31,7 +31,7 @@ final class BatteryCenterTests: XCTestCase {
             pullRequests: Empty().eraseToAnyPublisher(),
             connected: Empty().eraseToAnyPublisher()
         )
-        return Rig(sut: sut, store: store, feed: feed, reporter: reporter)
+        return Rig(sut: sut, store: store, announcer: feed, reporter: reporter)
     }
 
     private func state(_ userId: String = "peer", level: Int = 20, phase: BatteryServedPhase = .low) -> BatteryReaderState {
@@ -42,23 +42,23 @@ final class BatteryCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(BatteryChanged(userId: "peer", state: state()))
         XCTAssertEqual(rig.store.state(for: "peer")?.level, 20)
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_receiveChanged_withAnnouncement_postsItNamedByThePerson() async {
         let rig = makeSUT()
         let announcement = BatteryAnnouncement(kind: .threshold, level: 18, threshold: 20, at: measuredAt)
         await rig.sut.receive(BatteryChanged(userId: "peer", state: state(level: 18), announcement: announcement))
-        XCTAssertEqual(rig.feed.current.count, 1)
-        XCTAssertTrue(rig.feed.current.first?.label.contains("Awa") == true)
-        XCTAssertEqual(rig.feed.entries.first?.id, "battery.peer")
+        XCTAssertEqual(rig.feed.toasts.count, 1)
+        XCTAssertTrue(rig.feed.toasts.first?.label.contains("Awa") == true)
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .profile)
     }
 
     func test_receiveChanged_unknownName_saysSomeoneClose() async {
         let rig = makeSUT(names: [:])
         let announcement = BatteryAnnouncement(kind: .charging, level: 12, at: measuredAt)
         await rig.sut.receive(BatteryChanged(userId: "peer", state: state(phase: .charging), announcement: announcement))
-        XCTAssertTrue(rig.feed.current.first?.label.contains(BatteryAnnouncementWording.someoneClose) == true)
+        XCTAssertTrue(rig.feed.toasts.first?.label.contains(BatteryAnnouncementWording.someoneClose) == true)
     }
 
     func test_myOwnBattery_isNeverShownToMe() async {
@@ -95,7 +95,6 @@ final class BatteryCenterTests: XCTestCase {
         rig.sut.accountChanged(to: nil)
         XCTAssertEqual(rig.reporter.stopCallCount, 1)
         XCTAssertTrue(rig.store.states.isEmpty)
-        XCTAssertTrue(rig.feed.current.isEmpty)
         rig.sut.accountChanged(to: "me")
         XCTAssertEqual(rig.reporter.startCallCount, 1)
     }
@@ -108,51 +107,15 @@ final class BatteryCenterTests: XCTestCase {
         )
         XCTAssertNotNil(push)
         if let push { rig.sut.announce(push: push) }
-        XCTAssertEqual(rig.feed.current.first?.userId, "peer")
-        XCTAssertEqual(rig.feed.current.first?.kind, .critical)
-        XCTAssertEqual(rig.feed.current.first?.label, "Awa batterie critique · 4 %")
+        XCTAssertEqual(rig.feed.toasts.first?.userId, "peer")
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .profile)
+        XCTAssertEqual(rig.feed.toasts.first?.label, "Awa batterie critique · 4 %")
     }
 
     func test_pushContent_ignoresEveryOtherType() {
         XCTAssertNil(BatteryPushContent(userInfo: ["type": "bring"], title: "t", body: "b"))
         XCTAssertTrue(BatteryCenter.handlesPullPush(["type": "battery_pull"]))
         XCTAssertFalse(BatteryCenter.handlesPullPush(["type": "device_battery"]))
-    }
-}
-
-/// La SyncPill ne garde jamais une annonce de batterie : une par personne, éteinte à son échéance.
-@MainActor
-final class BatteryAnnouncementFeedTests: XCTestCase {
-
-    final class Clock: @unchecked Sendable {
-        var now = Date(timeIntervalSince1970: 1_800_000_000)
-    }
-
-    func test_post_replacesThePreviousAnnouncementOfTheSamePerson() {
-        let feed = BatteryAnnouncementFeed()
-        feed.post(userId: "a", kind: .low, label: "1")
-        feed.post(userId: "b", kind: .low, label: "2")
-        feed.post(userId: "a", kind: .critical, label: "3")
-        XCTAssertEqual(feed.current.map(\.label), ["2", "3"])
-    }
-
-    func test_expireDue_dropsWhatOutlivedItsWindow() {
-        let clock = Clock()
-        let feed = BatteryAnnouncementFeed(now: { clock.now })
-        feed.post(userId: "a", kind: .low, label: "1")
-        clock.now = clock.now.addingTimeInterval(BatteryAnnouncementFeed.lifetime + 1)
-        feed.expireDue()
-        XCTAssertTrue(feed.current.isEmpty)
-        XCTAssertTrue(feed.entries.isEmpty)
-    }
-
-    func test_entry_isAnEventWithoutActivityDots() {
-        let entry = BatteryAnnouncementFeed.entry(for: BatteryPillAnnouncement(
-            userId: "a", kind: .critical, label: "x", expiresAt: Date()
-        ))
-        XCTAssertFalse(entry.showsActivityDots)
-        XCTAssertEqual(entry.dotStyle, .error)
-        XCTAssertNil(entry.source)
     }
 }
 
@@ -215,7 +178,7 @@ final class BatteryPullRequestTests: XCTestCase {
         let reporter = MockBatteryReporter()
         let sut = BatteryCenter(
             store: BatteryStateStore(persistence: MemoryBatteryStatePersistence()),
-            feed: BatteryAnnouncementFeed(), reporter: reporter, pullInbox: inbox,
+            announcer: CloseOneAnnouncerSpy(), reporter: reporter, pullInbox: inbox,
             viewerId: { "me" }, snapshot: { [] }, displayName: { _ in nil },
             changedEvents: Empty().eraseToAnyPublisher(),
             clearedEvents: Empty().eraseToAnyPublisher(),

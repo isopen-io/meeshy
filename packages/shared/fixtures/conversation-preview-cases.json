@@ -5636,6 +5636,540 @@
         ]
       },
       "text": "Alice: 🔥 Disappears after reading"
+    },
+    {
+      "id": "shared-reel",
+      "matrix": "Contenu partagé — un réel reçu se dit « Réel », jamais son adresse",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "🔗 Réel de Rui : https://meeshy.me/reel/66f0a1b2c3d4e5f601234567"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "Réel"
+          }
+        ]
+      },
+      "text": "Alice : ↪ Réel"
+    },
+    {
+      "id": "shared-reels-many",
+      "matrix": "Contenu partagé — plusieurs réels se comptent",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "https://meeshy.me/reel/66f0a1b2c3d4e5f601234567\nhttps://meeshy.me/reel/66f0a1b2c3d4e5f601234568\nhttps://meeshy.me/reel/66f0a1b2c3d4e5f601234569"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "3 réels"
+          }
+        ]
+      },
+      "text": "Alice : ↪ 3 réels"
+    },
+    {
+      "id": "shared-mixed",
+      "matrix": "Contenu partagé — des types mêlés se comptent ensemble",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "🔗 Réel de Rui : https://meeshy.me/reel/66f0a1b2c3d4e5f601234567\n🔗 Story de Rui : https://meeshy.me/story/66f0a1b2c3d4e5f60123456a"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "2 contenus partagés"
+          }
+        ]
+      },
+      "text": "Alice : ↪ 2 contenus partagés"
+    },
+    {
+      "id": "shared-story-with-caption",
+      "matrix": "Contenu partagé — la légende écrite à côté du lien reste",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "Regarde ça\n🔗 Story de Rui : https://meeshy.me/story/66f0a1b2c3d4e5f60123456a"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "Story"
+          },
+          {
+            "kind": "text",
+            "text": "Regarde ça",
+            "language": null
+          }
+        ]
+      },
+      "text": "Alice : ↪ Story · Regarde ça"
+    },
+    {
+      "id": "shared-reel-inline-text",
+      "matrix": "Contenu partagé — le texte autour du lien reste, sans l'adresse",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "Trop drôle https://meeshy.me/reel/66f0a1b2c3d4e5f601234567."
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "Réel"
+          },
+          {
+            "kind": "text",
+            "text": "Trop drôle",
+            "language": null
+          }
+        ]
+      },
+      "text": "Alice : ↪ Réel · Trop drôle"
+    },
+    {
+      "id": "shared-tracked-served",
+      "matrix": "Contenu partagé — un lien suivi se nomme par le compte que sert la passerelle",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "🔗 Réel de Rui : https://meeshy.me/l/aB3xZ9",
+          "sharedContentSummary": {
+            "count": 1,
+            "kinds": {
+              "REEL": 1
+            }
+          }
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "Réel"
+          }
+        ]
+      },
+      "text": "Alice : ↪ Réel"
+    },
+    {
+      "id": "shared-tracked-unserved",
+      "matrix": "Contenu partagé — un lien suivi sans compte servi se dit « Contenu partagé », sans son adresse",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "🔗 Réel de Rui : https://meeshy.me/l/aB3xZ9"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "Contenu partagé"
+          }
+        ]
+      },
+      "text": "Alice : ↪ Contenu partagé"
+    },
+    {
+      "id": "shared-tracked-and-reel",
+      "matrix": "Contenu partagé — un type lu et un type non lu se comptent ensemble",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "🔗 Réel de Rui : https://meeshy.me/l/aB3xZ9\nhttps://meeshy.me/reel/66f0a1b2c3d4e5f601234567"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "2 contenus partagés"
+          }
+        ]
+      },
+      "text": "Alice : ↪ 2 contenus partagés"
+    },
+    {
+      "id": "shared-tracked-bare",
+      "matrix": "Contenu partagé — un lien suivi nu, hors phrase de partage, reste un texte",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "https://meeshy.me/l/aB3xZ9"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": null,
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "text",
+            "text": "https://meeshy.me/l/aB3xZ9",
+            "language": null
+          }
+        ]
+      },
+      "text": "Alice : https://meeshy.me/l/aB3xZ9"
+    },
+    {
+      "id": "shared-mood-mine",
+      "matrix": "Contenu partagé — une humeur que j'envoie",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-me",
+          "senderName": "Moi",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "https://meeshy.me/mood/66f0a1b2c3d4e5f60123456b"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "self",
+          "label": "Vous"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "Humeur"
+          }
+        ]
+      },
+      "text": "Vous : ↪ Humeur"
+    },
+    {
+      "id": "en-shared-reels",
+      "matrix": "Contenu partagé — anglais",
+      "input": {
+        "viewerId": "u-me",
+        "language": "en",
+        "preferredLanguages": [
+          "en",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "en",
+          "content": "https://meeshy.me/reel/66f0a1b2c3d4e5f601234567 https://meeshy.me/reel/66f0a1b2c3d4e5f601234568"
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "forward",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "2 reels"
+          }
+        ]
+      },
+      "text": "Alice: ↪ 2 reels"
+    },
+    {
+      "id": "shared-reel-view-once",
+      "matrix": "Contenu partagé — sous protection, le placeholder ne change pas",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "fr",
+          "content": "🔗 Réel de Rui : https://meeshy.me/reel/66f0a1b2c3d4e5f601234567",
+          "isViewOnce": true,
+          "effectFlags": 4
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "view-once",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "label",
+            "text": "Vue unique"
+          }
+        ]
+      },
+      "text": "Alice : 👁 Vue unique"
+    },
+    {
+      "id": "shared-reel-with-photo",
+      "matrix": "Contenu partagé — avec une pièce jointe, la pièce jointe décide",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "image",
+          "originalLanguage": "fr",
+          "content": "https://meeshy.me/reel/66f0a1b2c3d4e5f601234567",
+          "attachment": {
+            "mimeType": "image/jpeg",
+            "fileSize": 400000
+          }
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "photo",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "text",
+            "text": "https://meeshy.me/reel/66f0a1b2c3d4e5f601234567",
+            "language": null
+          },
+          {
+            "kind": "label",
+            "text": "391 Ko"
+          }
+        ]
+      },
+      "text": "Alice : 📷 https://meeshy.me/reel/66f0a1b2c3d4e5f601234567 · 391 Ko"
     }
   ]
 }
