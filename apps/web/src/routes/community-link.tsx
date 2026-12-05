@@ -2,8 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { LiveAnnouncement } from '@/components/live-announcement';
+import { Sheet } from '@/components/sheet';
 import { performSetCommunityJoinLinkPaused, type CommunityJoinLinkDeps } from '@/lib/api/community-join-link';
+import { performSetCommunityLinkPrivate } from '@/lib/api/community-link-privacy';
 import { communityLinksQueryOptions, communityLinkUrl, findCommunityLink, type CommunityLink } from '@/lib/api/community-links';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -12,21 +15,24 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { LinkFamilyOutcome } from '@/lib/api/link-family-actions';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { copyLinkText } from '@/lib/links/link-copy';
 import { useUrlSharing } from '@/lib/links/use-url-sharing';
+import { portailDuNavigateur } from '@/lib/view/invitation';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
-import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type InfoRow } from '@/routes/link-families-parts';
-import { CopyActionGlyph, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type DetailAction, type InfoRow } from '@/routes/link-families-parts';
+import { CopyActionGlyph, LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { useTapGate } from '@/lib/view/tap-gate';
-import { roleLabel, visibilityLabel } from '@/routes/community-links';
+import { membersLabel, roleLabel, visibilityLabel } from '@/routes/community-links';
 import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
-import { href, navigate } from '@/routes/route-table';
+import { href, Link, navigate } from '@/routes/route-table';
+import { impact, success } from '@/lib/view/haptics';
 
 /**
  * **LE LIEN D'UNE COMMUNAUTÉ** (#6410) — miroir `CommunityLinkDetailView.swift` :
- * carte d'en-tête, rangée d'actions (copier, QR, partager, ouvrir la communauté),
- * puis les informations que l'en-tête ne porte pas déjà : membres, création.
+ * carte d'en-tête, rangée d'actions (copier, QR, partager, modifier), la ligne
+ * « rôle · membres › » qui ouvre la communauté, puis la date de création.
  *
  * **Le lien d'entrée se met en pause** (#20255, passerelle #19661) : quand la
  * liste sert `joinLinkPaused`, l'en-tête dit « Actif » ou « Inactif » et
@@ -42,11 +48,41 @@ import { href, navigate } from '@/routes/route-table';
 
 export function communityInfoRows(language: InterfaceLanguage, link: CommunityLink): readonly InfoRow[] {
   return [
-    ...(link.memberCount === null ? [] : [{ key: 'members', label: translateLinkFamilies(language, 'linkFamilies.community.stats.members'), value: new Intl.NumberFormat(language).format(link.memberCount) }]),
     ...(link.createdAt === null
       ? []
       : [{ key: 'createdAt', label: translate(language, 'links.detail.createdAt'), value: new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(link.createdAt)) }]),
   ];
+}
+
+const canEditCommunity = (link: CommunityLink): boolean => link.role === 'admin' || link.role === 'moderator';
+
+export const communityEditAction = (language: InterfaceLanguage, link: CommunityLink, onEdit: () => void): DetailAction => ({
+  name: 'edit',
+  label: translateLinkFamilies(language, 'linkFamilies.edit'),
+  glyph: <LinksGlyph name="pencilSimple" size={22} />,
+  tint: COMMUNITY_TINT,
+  disabled: !canEditCommunity(link),
+  onClick: onEdit,
+});
+
+/** Miroir de la ligne du billet d'iOS (« Tu l'animes · 342 membres › ») : ouvrir la communauté passe par elle. */
+export function CommunityOpenRow({ language, link }: { readonly language: InterfaceLanguage; readonly link: CommunityLink }) {
+  const facts = [roleLabel(language, link), ...(link.memberCount === null ? [] : [membersLabel(language, link.memberCount)])];
+  return (
+    <Link
+      to="community"
+      params={{ community: link.id }}
+      data-community-open=""
+      onClick={() => impact('light')}
+      className="btn-press-fade flex items-center gap-3 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', outlineColor: COMMUNITY_TINT }}
+    >
+      <span className="min-w-0 flex-1 truncate">{facts.join(' · ')}</span>
+      <span aria-hidden="true" style={{ color: 'var(--color-ios-ink-2)' }}>
+        <LinksGlyph name="caretRight" size={16} />
+      </span>
+    </Link>
+  );
 }
 
 const TOGGLE_FAILURE: Readonly<Record<Exclude<LinkFamilyOutcome, 'done' | 'busy'>, InterfaceCatalogKey>> = {
@@ -80,6 +116,32 @@ export default function CommunityLinkScreen() {
     [admitTap, announce, deps, language],
   );
   const [showingCode, setShowingCode] = useState(false);
+  const [showingMore, setShowingMore] = useState(false);
+  const copyIdentifier = useCallback(
+    (current: CommunityLink) => {
+      setShowingMore(false);
+      void copyLinkText(current.identifier, portailDuNavigateur()).then((outcome) =>
+        outcome === 'copied'
+          ? announce(translateLinkFamilies(language, 'linkFamilies.community.identifierCopied'))
+          : announce(translate(language, 'links.announce.copyFailed'), 'error'),
+      );
+    },
+    [announce, language],
+  );
+  const setPrivate = useCallback(
+    (current: CommunityLink) => {
+      if (!admitTap()) return;
+      void performSetCommunityLinkPrivate({ link: current, isPrivate: !current.isPrivate, deps }).then((outcome) => {
+        if (outcome === 'busy') return;
+        if (outcome === 'done') {
+          success();
+          return;
+        }
+        announce(translate(language, TOGGLE_FAILURE[outcome]), 'error');
+      });
+    },
+    [admitTap, announce, deps, language],
+  );
   const title = translateLinkFamilies(language, 'linkFamilies.community.detailTitle');
 
   const content = (() => {
@@ -94,9 +156,10 @@ export default function CommunityLinkScreen() {
             glyph={<LinksGlyph name="usersThree" size={28} />}
             title={link.name}
             address={url.replace(/^https?:\/\//u, '')}
-            chips={[roleLabel(language, link), visibilityLabel(language, link)]}
+            chips={[visibilityLabel(language, link)]}
             status={link.joinLinkPaused === null ? null : statusLabel(language, !link.joinLinkPaused)}
           />
+          <CommunityOpenRow language={language} link={link} />
           <DetailActions
             actions={[
               {
@@ -108,24 +171,42 @@ export default function CommunityLinkScreen() {
               },
               { name: 'qr', label: translateLinkFamilies(language, 'links.face.profile.code'), glyph: <LinksGlyph name="qrCode" size={22} />, tint: COMMUNITY_TINT, onClick: () => setShowingCode(true) },
               { name: 'share', label: translate(language, 'links.detail.share'), glyph: <LinksGlyph name="export" size={22} />, tint: COMMUNITY_TINT, onClick: () => sharing.share(link.name, url) },
-              {
-                name: 'open',
-                label: translateLinkFamilies(language, 'linkFamilies.community.open'),
-                glyph: <LinksGlyph name="arrowSquareOut" size={22} />,
-                tint: COMMUNITY_TINT,
-                onClick: () => navigate(href('community', { community: link.id })),
-              },
+              communityEditAction(language, link, () => navigate(href('communitySettings', { community: link.id }))),
             ]}
           />
           {link.joinLinkPaused === null ? null : (
             <LinkActiveRow language={language} isActive={!link.joinLinkPaused} tint={COMMUNITY_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.community.pausedHint')} disabled={!online} onToggle={() => toggle(link)} />
           )}
           {showingCode ? <LinksCodeSheet language={language} url={url} label={link.name} onClose={() => setShowingCode(false)} /> : null}
+          {showingMore ? (
+            <Sheet title={link.name} presentation="centered" bodyAs="div" dialogData={{ 'data-links-more-sheet': '' }} onClose={() => setShowingMore(false)}>
+              <div className="px-4 pb-4 pt-1">
+                <MeeshyButton
+                  kind="outline"
+                  width="fill"
+                  title={translateLinkFamilies(language, 'linkFamilies.community.copyIdentifier')}
+                  glyph={<LinksGlyph name="copy" size={18} />}
+                  onPress={() => copyIdentifier(link)}
+                  data={{ 'data-links-more-action': 'copy-identifier' }}
+                />
+              </div>
+            </Sheet>
+          ) : null}
           {infoRows.length === 0 ? null : (
             <FamilySection id="community-info-title" title={translate(language, 'links.detail.info')}>
               <InfoList rows={infoRows} />
             </FamilySection>
           )}
+          <MeeshyButton
+            kind="outline"
+            isDestructive={!link.isPrivate}
+            width="fill"
+            title={translateLinkFamilies(language, link.isPrivate ? 'linkFamilies.community.reopenEntries' : 'linkFamilies.community.closeEntries')}
+            glyph={<LinksGlyph name={link.isPrivate ? 'playCircle' : 'pauseCircle'} size={18} />}
+            disabled={!online}
+            onPress={() => setPrivate(link)}
+            data={{ 'data-community-entries': link.isPrivate ? 'closed' : 'open' }}
+          />
         </>
       );
     }
@@ -136,7 +217,13 @@ export default function CommunityLinkScreen() {
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
-      <LinksHeader language={language} back="communityLinks" backLabel={translateLinkFamilies(language, 'linkFamilies.community.back')} title={title} />
+      <LinksHeader
+        language={language}
+        back="communityLinks"
+        backLabel={translateLinkFamilies(language, 'linkFamilies.community.back')}
+        title={title}
+        more={link === undefined ? undefined : <LinksMoreButton label={translateLinkFamilies(language, 'linkFamilies.more')} onPress={() => setShowingMore(true)} />}
+      />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
           {online ? null : <LinksOfflineNotice language={language} />}

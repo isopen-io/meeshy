@@ -135,7 +135,6 @@ const fr = {
   'linkFamilies.community.empty.subtitle': 'Les communautés que vous gérez apparaîtront ici avec leur lien de partage',
   'linkFamilies.community.empty.create': 'Créer une communauté',
   'linkFamilies.community.back': 'Revenir aux liens communauté',
-  'linkFamilies.community.open': 'Ouvrir la communauté',
   'links.create.title': 'Nouveau lien de partage',
   'links.create.intro': 'Ce lien fait entrer des invités dans une conversation, avec ou sans compte Meeshy.',
   'links.create.section.conversation': 'Conversation',
@@ -213,6 +212,10 @@ const fr = {
   'linkFamilies.tracking.period.week.spoken': '7 derniers jours',
   'linkFamilies.tracking.period.month.spoken': '30 derniers jours',
   'linkFamilies.tracking.period.all.spoken': 'Depuis le premier clic',
+  'linkFamilies.community.copyIdentifier': 'Copier l’identifiant',
+  'linkFamilies.community.identifierCopied': 'Identifiant copié',
+  'linkFamilies.community.closeEntries': 'Fermer les entrées',
+  'linkFamilies.community.reopenEntries': 'Rouvrir les entrées',
 } as const;
 
 export default fr;

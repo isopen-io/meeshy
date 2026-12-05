@@ -127,7 +127,6 @@ const pt = {
   'linkFamilies.community.empty.subtitle': 'As comunidades que você gerencia aparecerão aqui com seu link de compartilhamento',
   'linkFamilies.community.empty.create': 'Criar uma comunidade',
   'linkFamilies.community.back': 'Voltar para os links de comunidade',
-  'linkFamilies.community.open': 'Abrir a comunidade',
   'links.create.title': 'Novo link de compartilhamento',
   'links.create.intro': 'Este link faz convidados entrarem em uma conversa, com ou sem conta Meeshy.',
   'links.create.section.conversation': 'Conversa',
@@ -205,6 +204,10 @@ const pt = {
   'linkFamilies.tracking.period.week.spoken': 'Últimos 7 dias',
   'linkFamilies.tracking.period.month.spoken': 'Últimos 30 dias',
   'linkFamilies.tracking.period.all.spoken': 'Desde o primeiro clique',
+  'linkFamilies.community.copyIdentifier': 'Copiar o identificador',
+  'linkFamilies.community.identifierCopied': 'Identificador copiado',
+  'linkFamilies.community.closeEntries': 'Fechar as entradas',
+  'linkFamilies.community.reopenEntries': 'Reabrir as entradas',
 } satisfies LinkFamiliesCatalog;
 
 export default pt;

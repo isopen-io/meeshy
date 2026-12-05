@@ -487,6 +487,16 @@ try {
         check((await page.$('[data-detail-hero] [data-detail-status]')) === null && (await page.$('[data-links-active-toggle]')) !== null, `${label} : la fiche ${name} dit son état par l'interrupteur, une seule fois`);
         await capture(page, `fiche-${name === 'suivi' ? 'suivi' : 'communaute'}-${slug}`);
       }
+      check(
+        JSON.stringify(await page.$$eval('[data-detail-action]', (els) => els.map((el) => el.getAttribute('data-detail-action')))) === JSON.stringify(['copy', 'qr', 'share', 'edit']) &&
+          (await page.getAttribute('[data-community-open]', 'href')) === '/communities/cm1',
+        `${label} : la fiche communauté pose Modifier dans le billet, et sa ligne rôle-membres ouvre la communauté`,
+      );
+      check((await page.$('[data-community-entries="open"]')) !== null, `${label} : la fiche communauté offre « Fermer les entrées » en pied`);
+      await page.click('[data-links-more]');
+      await page.waitForSelector('[data-links-more-action="copy-identifier"]');
+      check((await page.$$('[data-links-more-sheet] [data-links-more-action]')).length === 1, `${label} : le menu de la fiche communauté ne range que « Copier l'identifiant »`);
+      await page.keyboard.press('Escape');
 
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
       await context.close();

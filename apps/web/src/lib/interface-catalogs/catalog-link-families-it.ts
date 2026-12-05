@@ -127,7 +127,6 @@ const it = {
   'linkFamilies.community.empty.subtitle': 'Le community che gestisci appariranno qui con il loro link di condivisione',
   'linkFamilies.community.empty.create': 'Crea una community',
   'linkFamilies.community.back': 'Torna ai link della community',
-  'linkFamilies.community.open': 'Apri la community',
   'links.create.title': 'Nuovo link di condivisione',
   'links.create.intro': 'Questo link fa entrare gli ospiti in una conversazione, con o senza account Meeshy.',
   'links.create.section.conversation': 'Conversazione',
@@ -205,6 +204,10 @@ const it = {
   'linkFamilies.tracking.period.week.spoken': 'Ultimi 7 giorni',
   'linkFamilies.tracking.period.month.spoken': 'Ultimi 30 giorni',
   'linkFamilies.tracking.period.all.spoken': 'Dal primo clic',
+  'linkFamilies.community.copyIdentifier': 'Copia l’identificatore',
+  'linkFamilies.community.identifierCopied': 'Identificatore copiato',
+  'linkFamilies.community.closeEntries': 'Chiudi gli ingressi',
+  'linkFamilies.community.reopenEntries': 'Riapri gli ingressi',
 } satisfies LinkFamiliesCatalog;
 
 export default it;

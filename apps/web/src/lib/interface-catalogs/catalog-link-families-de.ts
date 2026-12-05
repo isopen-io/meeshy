@@ -127,7 +127,6 @@ const de = {
   'linkFamilies.community.empty.subtitle': 'Communitys, die du verwaltest, erscheinen hier mit ihrem Freigabelink',
   'linkFamilies.community.empty.create': 'Community erstellen',
   'linkFamilies.community.back': 'Zurück zu den Community-Links',
-  'linkFamilies.community.open': 'Community öffnen',
   'links.create.title': 'Neuer Freigabelink',
   'links.create.intro': 'Dieser Link lässt Gäste in eine Unterhaltung, mit oder ohne Meeshy-Konto.',
   'links.create.section.conversation': 'Unterhaltung',
@@ -205,6 +204,10 @@ const de = {
   'linkFamilies.tracking.period.week.spoken': 'Letzte 7 Tage',
   'linkFamilies.tracking.period.month.spoken': 'Letzte 30 Tage',
   'linkFamilies.tracking.period.all.spoken': 'Seit dem ersten Klick',
+  'linkFamilies.community.copyIdentifier': 'Kennung kopieren',
+  'linkFamilies.community.identifierCopied': 'Kennung kopiert',
+  'linkFamilies.community.closeEntries': 'Beitritte schließen',
+  'linkFamilies.community.reopenEntries': 'Beitritte wieder öffnen',
 } satisfies LinkFamiliesCatalog;
 
 export default de;

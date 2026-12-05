@@ -9,7 +9,7 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { compile, match } from '@/lib/router';
 
 import { AffiliateTokenRow, ReferralList } from './affiliate-links';
-import { communityInfoRows } from './community-link';
+import { CommunityOpenRow, communityEditAction, communityInfoRows } from './community-link';
 import { CommunityLinkRow } from './community-links';
 import { BreakdownCard, DetailActions, DetailHero, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
 import { LinkActiveRow } from './links-active-row';
@@ -191,9 +191,23 @@ describe('les liens communauté', () => {
     expect(html).toContain('Modérateur');
   });
 
-  test('le détail ne répète ni l’adresse, ni le rôle, ni la visibilité déjà en en-tête, et pas de date qu’on n’a pas', () => {
-    const rows = communityInfoRows('fr', community());
-    expect(rows.map((row) => row.key)).toEqual(['members']);
+  test('le détail ne répète ni l’adresse, ni le rôle, ni les membres déjà dits, et pas de date qu’on n’a pas', () => {
+    expect(communityInfoRows('fr', community()).map((row) => row.key)).toEqual([]);
+    expect(communityInfoRows('fr', community({ createdAt: '2026-05-10T12:00:00.000Z' })).map((row) => row.key)).toEqual(['createdAt']);
+  });
+
+  test('la quatrième action du billet est « Modifier », qui mène aux réglages de la communauté', () => {
+    const action = communityEditAction('fr', community(), noop);
+    expect(action.name).toBe('edit');
+    expect(action.label).toBe('Modifier');
+    expect(action.disabled).toBe(false);
+  });
+
+  test('sous le billet, une rangée « rôle · membres › » ouvre la communauté', () => {
+    const html = renderToStaticMarkup(<CommunityOpenRow language="fr" link={community()} />);
+    expect(html).toContain('href="/communities/cm1"');
+    expect(html.replace(/<[^>]+>/gu, '')).toContain('Administrateur · 248 membres');
+    expect(html).toContain('min-height:44px');
   });
 });
 

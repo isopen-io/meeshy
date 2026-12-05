@@ -127,7 +127,6 @@ const ar = {
   'linkFamilies.community.empty.subtitle': 'ستظهر هنا المجتمعات التي تديرها مع رابط المشاركة الخاص بها',
   'linkFamilies.community.empty.create': 'إنشاء مجتمع',
   'linkFamilies.community.back': 'العودة إلى روابط المجتمع',
-  'linkFamilies.community.open': 'فتح المجتمع',
   'links.create.title': 'رابط مشاركة جديد',
   'links.create.intro': 'يُدخل هذا الرابط الضيوف إلى محادثة، بحساب Meeshy أو بدونه.',
   'links.create.section.conversation': 'المحادثة',
@@ -205,6 +204,10 @@ const ar = {
   'linkFamilies.tracking.period.week.spoken': 'آخر 7 أيام',
   'linkFamilies.tracking.period.month.spoken': 'آخر 30 يومًا',
   'linkFamilies.tracking.period.all.spoken': 'منذ أول نقرة',
+  'linkFamilies.community.copyIdentifier': 'نسخ المعرّف',
+  'linkFamilies.community.identifierCopied': 'تم نسخ المعرّف',
+  'linkFamilies.community.closeEntries': 'إغلاق الانضمام',
+  'linkFamilies.community.reopenEntries': 'إعادة فتح الانضمام',
 } satisfies LinkFamiliesCatalog;
 
 export default ar;
