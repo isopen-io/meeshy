@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { AUDIO_TRACK_MIN_WIDTH, audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { createMediaCoordinator } from '@/lib/view/media-coordinator';
 import { kitMount } from '@/test-support/kit-mount';
 
@@ -135,5 +136,124 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
   test('posé sur un fond sombre, l’hôte donne la couleur du contour du compteur', async () => {
     const { container } = await player({ tint: 'var(--ios-on-media)', counterStroke: 'var(--color-media-backdrop)' });
     expect((container.querySelector('[data-kit-wave-counter]') as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--color-media-backdrop)');
+  });
+  test('un fichier qui ne se lit pas : le bouton le dit et propose de réessayer, puis recharge avant de relire (#21529)', async () => {
+    const { container, audio, calls } = await player();
+    const toggle = (): HTMLButtonElement => container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement;
+    const ring = (): HTMLElement => container.querySelector('[data-kit-play-ring]') as HTMLElement;
+    await act(async () => {
+      audio.dispatchEvent(new Event('error'));
+    });
+    expect(ring().getAttribute('data-phase')).toBe('failed');
+    expect(toggle().getAttribute('aria-label')).toBe('Lecture impossible — Réessayer');
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('retry');
+    const loads: number[] = [];
+    audio.load = () => {
+      loads.push(calls.plays);
+      audio.dispatchEvent(new Event('loadstart'));
+    };
+    await act(async () => {
+      toggle().click();
+      await Promise.resolve();
+    });
+    expect(loads).toEqual([0]);
+    expect(calls.plays).toBe(1);
+    expect(ring().hasAttribute('data-phase')).toBe(false);
+  });
+
+  test('une lecture refusée par le fichier, pas par le navigateur, passe en échec ; une interruption, non (#21529)', async () => {
+    const { container, audio } = await player();
+    const toggle = (): HTMLButtonElement => container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement;
+    const ring = (): HTMLElement => container.querySelector('[data-kit-play-ring]') as HTMLElement;
+    const reject = (name: string) => {
+      audio.play = () => Promise.reject(Object.assign(new Error(name), { name }));
+    };
+    for (const name of ['AbortError', 'NotAllowedError']) {
+      reject(name);
+      await act(async () => {
+        toggle().click();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(ring().hasAttribute('data-phase')).toBe(false);
+    }
+    reject('NotSupportedError');
+    await act(async () => {
+      toggle().click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(ring().getAttribute('data-phase')).toBe('failed');
+  });
+});
+
+describe('CompactAudioPlayer — la forme suit le type de son (#21693)', () => {
+  test('sans nature, l’onde coloriée et son compteur à contour restent', async () => {
+    const { container } = await player({ durationSeconds: 75 });
+    expect(container.querySelector('[data-compact-audio-wave] .kit-wave-counter')).not.toBeNull();
+    expect(container.querySelector('[data-audio-capsule]')).toBeNull();
+  });
+
+  test('un son envoyé se lit en capsule dans le curseur, avec un seul temps, qui diminue, et la vitesse visible', async () => {
+    const { container } = await player({ durationSeconds: 75, presentation: audioPresentationOf({ audioKind: 'file', originalName: 'cours.mp3' }) });
+    expect(container.querySelector('[data-compact-audio-wave] [data-audio-capsule]')).not.toBeNull();
+    expect(container.querySelector('.kit-wave-counter')).toBeNull();
+    expect(container.querySelector('[data-audio-remaining]')?.textContent).toBe('1:15');
+    expect(container.querySelector('[data-speed-slot]')?.getAttribute('data-speed-slot')).toBe('shown');
+  });
+
+  test('un talkie se lit en spectre dans le curseur', async () => {
+    const { container } = await player({ durationSeconds: 75, presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    expect(container.querySelector('[data-compact-audio-wave] canvas[data-compact-audio-spectrum]')).not.toBeNull();
+    expect(container.querySelector('[data-compact-audio-wave] .kit-wave-counter')).not.toBeNull();
+  });
+
+  test('un son envoyé porte son titre et son nom au-dessus de la rangée', async () => {
+    const { container } = await player({ label: 'cours.mp3', presentation: audioPresentationOf({ audioKind: 'file', originalName: 'cours.mp3' }) });
+    expect(container.querySelector('[data-compact-audio] [data-voice-kind="file"] [data-voice-filename]')?.textContent).toContain('cours.mp3');
+  });
+
+  test('un talkie porte son en-tête ; sans nature, aucun titre', async () => {
+    const talkie = await player({ presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    expect(talkie.container.querySelector('[data-voice-kind="talkie"]')).not.toBeNull();
+    const bare = await player();
+    expect(bare.container.querySelector('[data-voice-kind]')).toBeNull();
+  });
+
+  test('l’enveloppe reste le groupe nommé qui porte la rangée', async () => {
+    const { container } = await player({ presentation: audioPresentationOf({ audioKind: 'file', originalName: 'cours.mp3' }) });
+    const group = container.querySelector('[data-compact-audio]');
+    expect(group?.getAttribute('role')).toBe('group');
+    expect(group?.querySelector('[data-compact-audio-wave]')).not.toBeNull();
+  });
+
+  test('en lecture mais en tampon, le spectre reste posé ; il s’anime dès que le son arrive', async () => {
+    const { container, audio } = await player({ durationSeconds: 75, presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    const state = (): string | null | undefined => container.querySelector('[data-compact-audio-spectrum]')?.getAttribute('data-spectrum');
+    await act(async () => {
+      audio.play();
+      audio.dispatchEvent(new Event('waiting'));
+    });
+    expect(state()).toBe('rest');
+    await act(async () => {
+      audio.dispatchEvent(new Event('playing'));
+    });
+    expect(state()).toBe('live');
+  });
+
+  test('sur le spectre, le temps se pose après les barres, dans le flux ; sur l’onde, il reste au centre', async () => {
+    const talkie = await player({ presentation: audioPresentationOf({ audioKind: 'talkie' }) });
+    const counter = talkie.container.querySelector('[data-compact-audio-wave] [data-kit-wave-counter]');
+    expect(counter?.getAttribute('data-counter-place')).toBe('inline');
+    expect(counter?.previousElementSibling?.matches('canvas[data-compact-audio-spectrum]')).toBe(true);
+    const bare = await player();
+    expect(bare.container.querySelector('[data-kit-wave-counter]')?.getAttribute('data-counter-place')).toBe('center');
+  });
+
+  test('la capsule et le spectre gardent une largeur propre, même à côté d’un nom court ; l’onde n’en a pas besoin', async () => {
+    const minWidth = async (extra: Partial<Parameters<typeof CompactAudioPlayer>[0]>): Promise<string> => ((await player(extra)).container.querySelector('[data-compact-audio-wave]') as HTMLElement).style.minWidth;
+    expect(await minWidth({ label: 'a.mp3', presentation: audioPresentationOf({ audioKind: 'file', originalName: 'a.mp3' }) })).toBe(AUDIO_TRACK_MIN_WIDTH);
+    expect(await minWidth({ presentation: audioPresentationOf({ audioKind: 'talkie' }) })).toBe(AUDIO_TRACK_MIN_WIDTH);
+    expect(await minWidth({})).toBe('');
   });
 });

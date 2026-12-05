@@ -1,5 +1,8 @@
+import '@/styles/kit-motion.css';
+import '@/styles/pull-indicator.css';
+
 import { BrandMark } from './brand-mark';
-import { PULL_SETTLE_MS, type PullPhase } from '@/lib/view/pull-to-refresh';
+import type { PullPhase } from '@/lib/view/pull-to-refresh';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
@@ -12,6 +15,12 @@ export type PullIndicatorProps = {
 };
 
 const INDICATOR_SIZE = 28;
+
+const SETTLE_TRANSITION = {
+  transitionProperty: 'transform, opacity',
+  transitionDuration: 'var(--motion-morph-duration)',
+  transitionTimingFunction: 'var(--motion-morph)',
+} as const;
 const LINE_WIDTH = 3;
 
 function progressOf(phase: PullPhase): number {
@@ -45,8 +54,18 @@ function announcementOf(phase: PullPhase): string {
  * (WCAG 1.4.11), là où `--color-error` mesure 5,74:1 en clair et 6,15:1 en
  * sombre (revue-correction #6195, défaut 6).
  */
-function tintOf(phase: PullPhase): string {
-  return phase.kind === 'completing' && phase.outcome === 'failed' ? 'var(--color-error)' : 'var(--color-ios-brand)';
+const failedOf = (phase: PullPhase): boolean => phase.kind === 'completing' && phase.outcome === 'failed';
+
+/**
+ * LE GESTE SE LIT DANS LA MARQUE (`MeeshyPullIndicator.swift:59-138`) : elle tourne avec le
+ * tirage, s'affirme d'un dépassement au seuil, et un anneau tourne autour d'elle tant que le
+ * travail court. Sous mouvement réduit, ni rotation ni échelle : le fondu seul.
+ */
+function markTransformOf(phase: PullPhase, progress: number, reducedMotion: boolean): string {
+  if (reducedMotion) return 'scale(1)';
+  if (phase.kind === 'pulling') return `rotate(${Math.round(progress * 180)}deg) scale(${0.6 + 0.4 * progress})`;
+  if (phase.kind === 'armed') return 'rotate(180deg) scale(1.04)';
+  return 'rotate(180deg) scale(1)';
 }
 
 /**
@@ -62,6 +81,7 @@ export function PullIndicator({ phase, offsetPx, reducedMotion = false }: PullIn
      doigt PARTI ⇒ la transition, pour que le retour et la teinte d'échec
      s'animent au lieu de claquer. */
   const settles = phase.kind !== 'pulling' && phase.kind !== 'armed';
+  const failed = failedOf(phase);
   return (
     /**
      * ANCRÉ AU HAUT DE LA LISTE, PAS AU HAUT DE L'ÉCRAN (revue-correction
@@ -76,6 +96,7 @@ export function PullIndicator({ phase, offsetPx, reducedMotion = false }: PullIn
     <div className="pointer-events-none relative z-10 grid place-items-center" style={{ height: 0 }}>
       <div
         aria-hidden="true"
+        className="relative grid place-items-center"
         style={{
           opacity: progress,
           /**
@@ -89,14 +110,25 @@ export function PullIndicator({ phase, offsetPx, reducedMotion = false }: PullIn
            * se peint À l'ancre elle-même (`0`), dans la bande que la boîte
            * délimite — jamais 40 px au-dessus.
            */
-          transform: `translateY(${reducedMotion ? 0 : offsetPx - 40}px) scale(${0.6 + 0.4 * progress})`,
-          ...(settles
-            ? { transitionProperty: 'transform, opacity, color', transitionDuration: `${PULL_SETTLE_MS}ms` }
-            : {}),
-          color: tintOf(phase),
+          transform: `translateY(${reducedMotion ? 0 : offsetPx - 40}px)`,
+          ...(settles ? SETTLE_TRANSITION : {}),
         }}
       >
-        <BrandMark size={INDICATOR_SIZE} lineWidth={LINE_WIDTH} />
+        <div
+          data-pull-mark=""
+          className="pull-mark relative grid place-items-center"
+          style={{ transform: markTransformOf(phase, progress, reducedMotion), ...(settles ? SETTLE_TRANSITION : {}) }}
+        >
+          <span className="grid place-items-center" style={{ color: 'var(--color-ios-brand)', opacity: failed ? 0 : 1, ...(settles ? SETTLE_TRANSITION : {}) }}>
+            <BrandMark size={INDICATOR_SIZE} lineWidth={LINE_WIDTH} />
+          </span>
+          {failed ? (
+            <span data-pull-failed="" className="pull-mark-failed absolute inset-0 grid place-items-center" style={{ color: 'var(--color-error)' }}>
+              <BrandMark size={INDICATOR_SIZE} lineWidth={LINE_WIDTH} />
+            </span>
+          ) : null}
+        </div>
+        {phase.kind === 'refreshing' ? <span data-pull-ring="" className="pull-ring" /> : null}
       </div>
       <span role="status" aria-live="polite" className="sr-only">
         {announcementOf(phase)}

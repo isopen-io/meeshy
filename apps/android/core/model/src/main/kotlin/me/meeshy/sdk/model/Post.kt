@@ -199,6 +199,8 @@ data class ApiPost(
     val id: String,
     val type: String? = null,
     val visibility: String? = null,
+    /** La communauté où la publication est posée (`Post.communityId`), `null` hors communauté (iOS `APIPost.communityId`). */
+    val communityId: String? = null,
     val content: String? = null,
     val originalLanguage: String? = null,
     val createdAt: String? = null,

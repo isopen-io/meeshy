@@ -1,20 +1,14 @@
 package me.meeshy.app.chat
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -24,19 +18,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.clickable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +41,13 @@ import me.meeshy.sdk.model.reading.summary.LivingSummary
 import me.meeshy.sdk.model.reading.summary.SummaryEntryAction
 import me.meeshy.sdk.model.reading.summary.SummaryProtections
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.theme.MeeshyFontSize
-import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.motion.bounceOnAppear
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -78,6 +76,7 @@ internal fun LivingSummaryOverlay(
     val binding = readingMode.summary
     val state = host.state
     val haptic = LocalHapticFeedback.current
+    val accent = host.accentColor
     LaunchedEffect(binding) { binding.refreshAgent() }
 
     val viewer by binding.viewer.collectAsStateWithLifecycle()
@@ -141,7 +140,7 @@ internal fun LivingSummaryOverlay(
                 LivingSummarySkeleton()
             } else {
                 var index = 0
-                Reveal(index++) { SummaryHeader(digest.digest) }
+                Reveal(index++) { SummaryHeader(digest.digest, accent) }
                 if (hasProtections) {
                     Reveal(index++) { SummaryProtectionsSection(protections.value) }
                 }
@@ -150,6 +149,7 @@ internal fun LivingSummaryOverlay(
                         FaceRampSection(
                             entries = digest.faceRamp,
                             menu = menu,
+                            accent = accent,
                             onTap = { entry ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val target = SummaryEntryAction.target(entry)
@@ -163,6 +163,7 @@ internal fun LivingSummaryOverlay(
                         EpisodeSection(
                             episodes = digest.digest.episodes,
                             menu = menu,
+                            accent = accent,
                             onTap = { episode ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val target = SummaryEntryAction.target(episode)
@@ -171,14 +172,15 @@ internal fun LivingSummaryOverlay(
                         )
                     }
                 }
-                agent.text?.let { text -> Reveal(index) { AgentPanel(text) } }
+                agent.text?.let { text -> Reveal(index) { AgentPanel(text, accent) } }
             }
         }
         ResumeThreadButton(
+            accent = accent,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomInset + MeeshySpacing.lg),
-            onClick = {
+            onResume = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 showScript()
                 state.firstUnreadMessageId?.let(actions.scrollToMessage)
@@ -194,7 +196,7 @@ internal class SummaryEntryMenu(
 )
 
 /**
- * Une section qui s'installe d'un fondu et d'une montée de 16 dp, décalée de 60 ms par rang — lue
+ * Une section qui s'installe d'un fondu et d'une montée de 16 dp sur le jeton `rise`, décalée par rang — lue
  * au dessin (`graphicsLayer`), sans recomposer. Mouvement réduit : posée d'emblée.
  */
 @Composable
@@ -206,8 +208,8 @@ private fun Reveal(index: Int, content: @Composable () -> Unit) {
             progress.snapTo(1f)
             return@LaunchedEffect
         }
-        delay(index * 60L)
-        progress.animateTo(1f, tween(durationMillis = 320, easing = FastOutSlowInEasing))
+        delay(MeeshyMotion.delayMillis(index).toLong())
+        progress.animateTo(1f, MeeshyMotion.spec(MeeshyMotionToken.Rise, reduceMotion))
     }
     Box(
         Modifier.graphicsLayer {
@@ -218,29 +220,25 @@ private fun Reveal(index: Int, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ResumeThreadButton(modifier: Modifier, onClick: () -> Unit) {
-    val label = stringResource(R.string.summary_resume_thread)
+private fun ResumeThreadButton(accent: Color, modifier: Modifier, onResume: () -> Unit) {
     val a11y = stringResource(R.string.summary_resume_thread_a11y_label)
-    Box(
+    MeeshyButton(
+        title = stringResource(R.string.summary_resume_thread),
+        onClick = onResume,
+        kind = MeeshyButtonKind.Accent,
+        tint = accent,
+        width = MeeshyButtonWidth.Fill,
+        size = MeeshyButtonSize.S50,
         modifier = modifier
             .padding(horizontal = MeeshySpacing.lg)
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(MeeshyPalette.Indigo500)
-            .clickable(onClick = onClick)
-            .semantics {
+            .bounceOnAppear()
+            .clearAndSetSemantics {
                 contentDescription = a11y
                 role = Role.Button
-            }
-            .padding(vertical = MeeshySpacing.md),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = MeeshyPalette.White,
-            fontSize = MeeshyFontSize.body,
-            fontWeight = FontWeight.Bold,
-        )
-    }
+                onClick {
+                    onResume()
+                    true
+                }
+            },
+    )
 }

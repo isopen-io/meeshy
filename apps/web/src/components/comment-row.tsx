@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { RollingCount, TogglePop } from './toggle-pop';
+import { usePopsOn } from '@/lib/view/use-pops';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
+import type { MediaCarrier } from '@/lib/view/media';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CommentBody } from '@/components/comment-body';
 import { CommentMedia } from '@/components/comment-media';
@@ -27,12 +30,14 @@ import { STICKER_SIDE } from '@/lib/reading-mode/metrics';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { commentImageable, commentMenuEntries, type CommentMenuEntry } from '@/lib/view/comment-menu';
 import { commentStickerOf } from '@/lib/view/comment-sticker';
+import { commentPlaceOf, commentQuoteOf } from '@/lib/view/comment-citation';
 import { replyTargetOf, type CommentReplyTarget } from '@/lib/view/comment-reply-target';
 import { initialsOf } from '@/lib/view/conversation';
 import type { MentionSource } from '@/lib/view/mention-source';
 import { useMentionField } from '@/lib/view/use-mention-field';
 import { Flags, PrismPastille } from './message-blocks';
-import { StickerArtwork } from './message-body-blocks';
+import { LocationCard, StickerArtwork } from './message-body-blocks';
+import { CommentQuotedMedia } from './comment-quoted-media';
 import { RichText } from './rich-text';
 
 /**
@@ -232,12 +237,14 @@ function GestureBar({
             du TEXTE lu, et le nom composé dit « J'aime 4 » — exactement ce
             qu'iOS énonce en `accessibilityLabel` + `accessibilityValue`
             (`CommentRowView.swift:288-291`). */}
-        <GlyphSvg
-          glyph={isLiked ? FEED_GLYPHS.heartFill : FEED_GLYPHS.heart}
-          size={16}
-          title={translate(language, isLiked ? 'comments.action.unlike' : 'comments.action.like')}
-        />
-        {likes > 0 ? <span className="text-check">{likes}</span> : null}
+        <TogglePop lit={isLiked} className="grid place-items-center">
+          <GlyphSvg
+            glyph={isLiked ? FEED_GLYPHS.heartFill : FEED_GLYPHS.heart}
+            size={16}
+            title={translate(language, isLiked ? 'comments.action.unlike' : 'comments.action.like')}
+          />
+        </TogglePop>
+        <RollingCount value={likes} className="text-check" />
       </button>
       {/* **« RÉPONDRE » À LA SOURIS ET AU CLAVIER** (#8583) — le glissé est un
           geste de DOIGT ; ce bouton est la même porte pour qui n'en a pas, et
@@ -259,6 +266,7 @@ function GestureBar({
           rouge — le web le posait à découvert, à côté du verbe réversible. */}
       {/* **« IMAGER », L'ICÔNE SEULE** (#16541) — à découvert dans le rail,
           plus dans le « … » ; le libellé vit sur `aria-label` et `title`. */}
+      <span aria-hidden="true" className="flex-1" />
       {onImage === undefined ? null : (
         <button
           type="button"
@@ -476,6 +484,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
      non traduite ne doit rien porter, sans quoi la voix ment). Montrer
      l'original ne se produit QUE sur une rangée traduite : la marque y vaut
      donc aussi, avec la langue de l'original. */
+  const swaps = usePopsOn(displayLanguage);
   const lu = {
     text: prism.text.text,
     language: prism.text.language,
@@ -486,10 +495,22 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
   /* LE STICKER (#9080) — peint par le MÊME rendu que la bulle d'un message ;
      un commentaire-sticker sans texte ne monte pas de paragraphe vide. */
   const sticker = useMemo(() => commentStickerOf(comment), [comment]);
+  const place = useMemo(() => commentPlaceOf(comment), [comment]);
+  const quote = useMemo(() => commentQuoteOf(comment), [comment]);
   /* Les photos et vidéos jointes (#9167) — sans l'image du sticker, qui est
      son premier média (`commentStickerOf`) et qu'il peint déjà. */
   const media = useMemo(() => (sticker === null ? comment.media ?? [] : (comment.media ?? []).slice(1)), [comment.media, sticker]);
   const photo = typeof comment.author.avatar === 'string' && comment.author.avatar !== '' ? comment.author.avatar : undefined;
+  /* CE QUE LE PLEIN ÉCRAN DIT D'UNE PIÈCE (#21530) — la `Served` de la rangée voyage telle quelle, sans seconde descente. */
+  const mediaCarrier = useMemo(
+    (): MediaCarrier => ({
+      sender: name === '' ? null : { displayName: name, avatarUrl: photo ?? null },
+      sentAt: comment.createdAt,
+      caption: prism.text.text.trim() === '' ? null : prism.text,
+      ...(trackingLinks === undefined ? {} : { trackingLinks }),
+    }),
+    [name, photo, comment.createdAt, prism.text, trackingLinks],
+  );
   /* Une rangée EN VOL n'a pas d'adresse chez la passerelle — aucun geste. */
   const actionable = comment.pending !== true ? gestures : undefined;
   const failure = actionable?.failureOf(comment.id);
@@ -675,6 +696,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                  document : poser `lang` partout ferait mentir la voix sur les
                  rangées non traduites. */
               <CommentBody comment={comment} contentLength={lu.text.length}>
+                {quote === null ? null : <CommentQuotedMedia quote={quote} language={language} />}
                 {sticker !== null ? (
                   <div data-comment-sticker className="py-1">
                     <StickerArtwork sticker={sticker.sticker} picture={sticker.picture} side={STICKER_SIDE} senderName={name} />
@@ -682,15 +704,17 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                 ) : null}
                 {(sticker === null && media.length === 0) || lu.text.trim() !== '' ? (
                   <RichText
+                    key={swaps}
                     text={lu.text}
                     trackingLinks={trackingLinks}
-                    className="text-body break-words whitespace-pre-wrap"
+                    className={`text-body break-words whitespace-pre-wrap${swaps === 0 ? '' : ' kit-fade-in'}`}
                     style={COMMENT_TEXT_STYLE}
                     {...(lu.marque ? { lang: lu.language } : {})}
                   />
                 ) : null}
+                {place === null ? null : <LocationCard place={place} accent="var(--accent, var(--color-ios-brand))" language={language} />}
                 {media.length > 0 ? (
-                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} />
+                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} carrier={mediaCarrier} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} />
                 ) : null}
               </CommentBody>
             )}

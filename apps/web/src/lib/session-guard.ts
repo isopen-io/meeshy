@@ -165,6 +165,13 @@ export type RouteKey =
   | 'userProfile'
   | 'userShortcut'
   | 'hashtag'
+  /**
+   * « MES AMIS » (#21589) — PRIVÉE : la liste de MES amis acceptés
+   * (`GET /directory/friend-requests?status=accepted`) n'existe que pour le
+   * lecteur connecté. Publique par défaut, elle peindrait un squelette sans fin
+   * devant un visiteur sans compte.
+   */
+  | 'myFriends'
   | 'notifications'
   | 'profile'
   | 'settings'
@@ -382,6 +389,8 @@ const PRIVATE_ROUTES: ReadonlySet<string> = new Set<RouteKey>([
   /* LE MOT-CLÉ (#7032) — privé, son port étant authentifié ; la vitrine d'une
      personne, elle, est PUBLIQUE (#18878) : voir la raison écrite sur `RouteKey`. */
   'hashtag',
+  /* « MES AMIS » (#21589) — voir la raison écrite sur `RouteKey`. */
+  'myFriends',
   'notifications',
   'profile',
   'settings',

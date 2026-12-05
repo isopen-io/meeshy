@@ -53,10 +53,10 @@ internal object StoryVerticalGestureDecisions {
 }
 
 /**
- * Le chrome du lecteur en session plein écran — iOS `onChromeVisibilityChange`. Au repos il est visible hors plein
- * écran et masqué en plein écran ; le toucher qui fige la story (appui long) inverse l'un et l'autre, donc le plein
- * écran révèle son chrome au toucher et le mode fenêtré le cache pour l'immersion.
+ * Le chrome du lecteur — iOS `StoryReaderChromeLaw` (directive porteur 2026-12-05, #21966) : visible ⇔ ni session plein
+ * écran, ni pause d'APPUI LONG. Aucun geste ne révèle le chrome en plein écran ; [isHeld] ne porte que l'appui long —
+ * le double toucher, une interruption du système et un moment de jeu figent la lecture sans y toucher.
  */
 internal object StoryFullscreenChrome {
-    fun chromeVisible(isFullscreen: Boolean, isHeld: Boolean): Boolean = isFullscreen == isHeld
+    fun chromeVisible(isFullscreen: Boolean, isHeld: Boolean): Boolean = !isFullscreen && !isHeld
 }

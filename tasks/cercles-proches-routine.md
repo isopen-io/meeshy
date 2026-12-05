@@ -2910,3 +2910,134 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `redis-server` ; 192 suites position, relations et cliquets, 3 511/3 511 ; `tsc` passerelle 0. Serveur seul : aucun
   contrat ni client ne change.
 - Prochain lot : #21502 (disjoncteur Redis), sinon l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351).
+
+## 2026-12-05 — réveil de 01 h 13 UTC : disjoncteur Redis ouvert, la passerelle sert sa mémoire (#21502)
+
+- Reprise : aucune PR de la routine ouverte (#21627 fusionnée par Jacques). Lot : #21502, qu'aucune branche n'écrivait.
+- Lot : `viaRedis` (`CacheStore.ts`) lève quand le disjoncteur ouvert n'a pas envoyé la commande ; `get`, `set`,
+  `del`, `keys`, `setnx`, `expire`, `info` et `publish` replient donc sur la mémoire du processus pendant toute la
+  coupure (avant : écritures perdues, `get` à `null`, aucun verrou), `getStrict` lève toujours. L'événement `ready`
+  d'ioredis réarme le disjoncteur sans attendre ses 20 s.
+- Audit adversarial : aucun bloquant, trois points corrigés dans le lot. Un `set` réussi dans Redis efface la copie
+  mémoire (la coupure suivante ne ressert plus une valeur plus ancienne) ; `get` retombe sur la mémoire quand Redis
+  n'a pas la clé (`get` et `setnx` disent la même chose, un verrou pris en mémoire se libère par « get === jeton puis
+  del ») ; `expire` prolonge la copie mémoire. Suivi : #21670 (limiteurs pris en mémoire : un processus seulement,
+  non recopiés dans Redis au retour).
+- Gates (arbre fusionné avec `dev` 18688e2fa) : 8 témoins rouges sur le code d'avant ; 325 suites CacheStore,
+  disjoncteur, verrous et consommateurs de `setnx`, 5 571/5 571 ; `tsc` passerelle 0 ; dette `any` 481/481 ; cliquet
+  des tests jamais chargés vert.
+- Prochain lot : l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351), sinon #21503.
+
+## 2026-12-05 — réveil de 03 h 13 UTC : le relais d'administration de l'agent se reconnecte de lui-même à Redis (#21503)
+
+- Reprise : aucune PR de la routine ouverte (#21671 fusionnée). #19682 attend toujours la décision du porteur, #18351
+  aussi : lot pris, #21503, qu'aucune branche n'écrivait.
+- Lot : `AgentAdminRelay` reprend `redisReconnectDelay` (`CacheStore.ts`) au lieu de `times > 5 ? null : 2000` : il
+  n'abandonne plus après ~10 s de coupure. Redis absent au démarrage, l'abonnement part au premier `ready` au lieu de
+  ne jamais partir ; ensuite `autoResubscribe` d'ioredis le rejoue. Les erreurs de connexion ne journalisent plus une
+  ligne par tentative (un avertissement à la 4e) : `isRedisConnectionError`, site unique partagé avec `CacheStore`.
+- Témoins sur un vrai `redis-server` (`AgentAdminRelay.reconnect-21503.test.ts`) : coupure de 14 s puis retour sur le
+  même port, événement publié après le retour relayé vers `admin:agent` (rouge sur le code d'avant) ; Redis absent au
+  démarrage puis lancé, événement relayé (rouge sur le premier jet).
+- Gates : 24 suites CacheStore, relais, Redis, séparation du cache et gestionnaire Socket.IO, 649/649 ; `tsc`
+  passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration : pas d'audit adversarial.
+- Prochain lot : #21670 (limiteurs pris en mémoire), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 05 h 13 UTC : au retour de Redis, les verrous pris en mémoire repassent dans Redis (#21670)
+
+- Reprise : aucune PR de la routine ouverte (#21684 fusionnée). #19682, #18351 et #19385 (via #19419) attendent
+  toujours une décision du porteur : lot pris, #21670, qu'aucune branche n'écrivait.
+- Lot : à l'événement `ready` d'ioredis, `CacheStore` recopie dans Redis chaque clé de sa mémoire (prise par `setnx`
+  ou `set` pendant la coupure) avec son échéance RESTANTE, en `SET … PX … NX`. Une clé qu'une autre passerelle a
+  posée entre-temps n'est jamais remplacée et la copie mémoire reste (le verrou local reste pris) ; une clé recopiée
+  quitte la mémoire, Redis redevenant la seule source ; une clé expirée n'est pas recopiée.
+- Choix par consommateur (critère de fin de l'issue) : aucun `setnx` strict. Les 30 consommateurs relevés sont des
+  dédoublonnages d'envoi, des fenêtres d'annonce et des verrous de balayage courts : un envoi par processus pendant
+  la coupure est acceptable (une seule passerelle aujourd'hui), le doublon APRÈS le retour ne l'est pas, et c'est lui
+  que la recopie ferme pour tous à la fois, sans toucher aux appelants. Lever sous disjoncteur ouvert aurait tu les
+  envois de toute la coupure (le défaut d'avant #21502).
+- Reste : une valeur écrite par `set` pendant la coupure ne remplace pas une valeur PLUS ANCIENNE que Redis gardait
+  (le `NX` la retient) — `get` sert alors celle de Redis, comme avant ; c'est le terrain de #21504.
+- Gates (arbre fusionné avec `dev` e3296e5ef) : 2 témoins rouges sur le code d'avant (vrai `redis-server`, deux stores
+  sur la même URL comme deux passerelles) ; 149 suites CacheStore, Redis, verrous, batterie, position, limiteurs et
+  relais, 1 798/1 798 ; `tsc` passerelle 0. Un témoin de #21502 (mock sans stockage) précise que sa recopie a échoué.
+- Prochain lot : #21504 (lecture stricte au retour), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 07 h 13 UTC : une lecture stricte ne sert plus qu'un verrou vivant (#21504)
+
+- Reprise : aucune PR de la routine ouverte (#21703 fusionnée). #19682, #18351 et #19385 (via #19419) attendent
+  toujours une décision du porteur : lot pris, #21504, qu'aucune branche n'écrivait.
+- Décision : la mémoire du processus distingue un VERROU (pris par `setnx`) d'une VALEUR (posée par `set`).
+  `getStrict` ne lit la mémoire que pour un verrou encore vivant : c'est ce que `setnx` refuse aussi, et ce que
+  `batteryLockHeld` doit voir. Une valeur que Redis revenu ne connaît pas ne décide plus rien. Au retour de Redis,
+  une valeur que le `NX` de la recopie (#21670) refuse est oubliée : Redis en a une que toutes les passerelles
+  lisent, et la copie locale ressuscitait le jour où l'autre passerelle la retirait. Un verrou refusé reste pris,
+  comme avant. Sans Redis configuré, la mémoire fait toujours foi pour tout.
+- Témoins : 2 rouges sur le code d'avant (lecture stricte d'une valeur de la coupure ; valeur refusée qui
+  ressuscitait, vrai `redis-server`), 1 garde verte (verrou refusé toujours pris quand l'autre libère le sien).
+- Gates (arbre fusionné avec `dev` 90a9ea873) : 172 suites CacheStore, batterie, verrous et gardes racine,
+  1 767/1 767 ; `tsc` passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 11 h 13 UTC : une coupure de talkie que Redis n'a pas écrite le dit (#18033)
+
+- Reprise : aucune PR de la routine ouverte (#21752 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18033 (constat m1 de l'audit de #14490), qu'aucune branche n'écrivait.
+- Lot : `CacheStore.setStrict` écrit dans Redis, ou REJETTE quand Redis est configuré et ne l'a pas prise (échec,
+  délai, disjoncteur ouvert sans commande envoyée). La copie mémoire est gardée malgré le rejet : l'instance qui a
+  reçu le blocage voit la coupure, et le retour de Redis la recopie (#21670). Sans Redis configuré, la mémoire fait
+  foi. `talkieCut` écrit la coupure par `setStrict` ; les quatre appelants (blocage, talkie coupé d'une personne,
+  bascule E2EE, tête-à-tête né chiffré) journalisaient déjà un rejet, qui n'arrivait jamais.
+- Témoins sur le VRAI `CacheStore` (`talkie-cut-strict-18033.test.ts`, ioredis simulé) : Redis injoignable ⇒ la
+  coupure rejette et l'instance la lit ; disjoncteur ouvert ⇒ rejet sans commande ; Redis qui répond ⇒ deux
+  écritures avec durée de vie ; sans Redis ⇒ mémoire. 2 rouges sur le code d'avant.
+- Gates : 57 suites talkie, blocages, chiffrement, création de conversation et CacheStore, 838/838 ; `tsc`
+  passerelle 0 ; dette `any` 481/481. Hors cryptographie, authentification et migration : pas d'audit adversarial.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #18034 (rejugement du talkie sous
+  charge) ou #18462 (script d'index sur base vide).
+
+## 2026-12-05 — réveil de 13 h 13 UTC : les index de la position du Sang se posent sur une base vide (#18462)
+
+- Reprise : aucune PR de la routine ouverte (#21828 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18462, qu'aucune branche n'écrivait.
+- Lot : `2026-11-09-blood-location-indexes.mongodb.js` ne lit plus les index d'une collection absente de
+  `getCollectionNames()` (`NamespaceNotFound` à la bascule du 2026-11-14) ; `createIndex` crée la collection avec son
+  premier index. Le rapport nomme `collectionsCreated`, à blanc comme pour de bon. Sur le constat de l'audit
+  adversarial : un index `expiresAt` de même clé SANS durée de vie n'est plus compté présent (le point ne
+  s'effacerait jamais à 30 jours) ; il est nommé dans `mismatched`, ni remplacé ni doublé.
+- Témoins (`blood-location-indexes-migration.test.ts`, le fichier mongosh exécuté dans `vm`, base simulée où
+  `getIndexes()` lève sur une collection absente) : 4 rouges sur le script d'avant, 5/5 verts.
+- Gates (arbre fusionné avec `dev` 2754bb77f) : 27 suites de migrations, 183/183. Audit adversarial : aucun bloquant.
+- Reste (porteur) : le rejeu sur le staging puis en production, avec sauvegarde vérifiée et feu vert ; l'issue reste
+  ouverte jusque-là.
+- Prochain lot : #18034 (rejugement du talkie sous charge), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 15 h 13 UTC : une voix réveillée se rejuge sans relire ses jetons (#18034)
+
+- Reprise : aucune PR de la routine ouverte (#21873 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18034 (constat m4 de l'audit de #14490), qu'aucune branche n'écrivait.
+- Lot : la porte du talkie reçoit `held`, le canal par lequel une voix réveillée (#17142) a déjà envoyé son push.
+  Son rejugement (toutes les 2 s) et le rejugement au `talkie:join` ne relisent plus les jetons du destinataire :
+  une lecture des jetons lente ou en panne ne coupe plus une voix légitime, et le rejugement perd sa vague de
+  lectures la plus exposée. Toutes les gardes restent rejugées (loi, coupure, chiffrement, présence, appel, Ne pas
+  déranger). Chaque rejugement trace `[TALKIE_REJUDGED]` (identifiants, `delivery`, `tookMs`, issue ; aucun octet de
+  voix) : c'est l'instrument du p99 que l'issue demande de mesurer sur le staging.
+- Témoins (`talkie-rejudge-waking-18034.test.ts`) : 6 rouges sur le code d'avant, 12/12 verts.
+- Reste (issue ouverte) : mesurer le p99 de `[TALKIE_REJUDGED]` sur le staging et ajuster `REJUDGE_TIMEOUT_MS`
+  (2 000 ms) sur la mesure.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 19 h 13 UTC : la revalidation du compte rend à son propriétaire sa ville et son cercle (#19389)
+
+- Reprise : aucune PR de la routine ouverte (#21957 fusionnée par Jacques). #19682, #18351 et #19419 attendent toujours
+  une décision du porteur ; #21977 / #22045 sont tenues par la PR #22049 : lot pris, #19389, qu'aucune branche n'écrivait.
+- Lot : `routes/me/own-city.ts` relit `city` (rognée) et `cityCircle` (`null` si inconnu) ; `GET /me` et l'alias
+  `/auth/me` les relisent dans la MÊME lecture que le décor de profil, seulement quand `?fields=` les laisse passer ;
+  `POST /auth/refresh` les relit pendant que la session glisse. Une panne n'affirme rien (aucune clé). Déclarées dans
+  les schémas de ces routes seulement : `userSchema`, partagé avec les portes qui servent un autre compte, ne bouge pas.
+- Témoins : 6 rouges sur le code d'avant ; une signature invalide ne lit aucune ville. Audit adversarial : aucun
+  bloquant ; ses deux mineurs serveur pris (lecture en parallèle, témoin de signature), le troisième ouvert en #22061.
+- Gates : 268 suites me / auth / schémas de réponse, 3 469/3 469 (1 saut hérité) ; `tsc` passerelle 0 ; dette `any`
+  481/481 ; catalogue TS 268/268.
+- Reste : #22061 — iOS reporte encore la ville locale sur un `null` servi (clé absente et `null` confondus au décodage).
+- Prochain lot : #22061 (iOS), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.

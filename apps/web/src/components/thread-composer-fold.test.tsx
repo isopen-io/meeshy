@@ -3,10 +3,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { readFileSync } from 'node:fs';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import type { SafeStorage } from '@/lib/storage';
 import { composerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer-fold-memory';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { Composer } from './composer';
 import { ThreadComposerChrome } from './thread-composer-chrome';
 
 /**
@@ -45,14 +48,19 @@ function mount(conversationId: string, memory: ComposerFoldMemory) {
   act(() =>
     root.render(
       <ThreadComposerChrome fold={{ conversationId, memory }}>
-        <form data-composer="">
-          <textarea data-field defaultValue="brouillon" />
-        </form>
+        <Composer onSend={() => {}} preferred={['fr']} />
       </ThreadComposerChrome>,
     ),
   );
+  const field = () => container.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
+  act(() => {
+    field().value = 'brouillon';
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => field().blur());
   return {
     container,
+    field,
     folded: () => container.querySelector('[data-composer-unfold]') !== null,
     click: (selector: string) => act(() => container.querySelector<HTMLElement>(selector)!.click()),
     close: () => {
@@ -76,7 +84,7 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     expect(view.folded()).toBe(true);
     expect(view.container.querySelector('[data-composer-unfold]')?.getAttribute('aria-label')).toBe('Afficher la barre de message');
     expect(view.container.querySelector('[data-composer-fold]')).toBeNull();
-    expect(view.container.querySelector<HTMLTextAreaElement>('[data-field]')?.value).toBe('brouillon');
+    expect(view.field().value).toBe('brouillon');
     view.click('[data-composer-unfold]');
     expect(view.folded()).toBe(false);
     view.close();
@@ -109,8 +117,27 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
   test('une saisie qui commence (focus sur le champ, ex. « Répondre ») rouvre la barre', () => {
     const view = mount('c-1', composerFoldMemory(disk()));
     view.click('[data-composer-fold]');
-    act(() => view.container.querySelector<HTMLTextAreaElement>('[data-field]')!.focus());
+    act(() => view.field().focus());
     expect(view.folded()).toBe(false);
+    view.close();
+  });
+
+  test('le ⌄ vit dans le verre, à l’angle de la rangée d’outils, avec une cible de 44 px', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    const fold = view.container.querySelector<HTMLElement>('[data-composer-fold]');
+    expect(fold?.closest('[data-composer-toolbar]')).not.toBeNull();
+    expect(fold?.className).not.toContain('max-[359px]:hidden');
+    expect(fold?.style.width).toBe('44px');
+    expect(fold?.getAttribute('aria-controls')).toBe(view.container.querySelector('[data-composer-fold-body]')?.id ?? null);
+    view.close();
+  });
+
+  test('pendant qu’on compose, le ⌄ se retire ; il revient quand le champ est quitté', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    act(() => view.field().focus());
+    expect(view.container.querySelector('[data-composer-fold]')).toBeNull();
+    act(() => view.field().blur());
+    expect(view.container.querySelector('[data-composer-fold]')).not.toBeNull();
     view.close();
   });
 
@@ -122,5 +149,37 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     expect(container.querySelector('[data-composer-fold]')).toBeNull();
     act(() => root.unmount());
     container.remove();
+  });
+});
+
+describe('la bulle de réouverture est un verre du kit qui rebondit, et le repli se sent', () => {
+  test('la bulle est un disque de verre du kit à 44 px, glyphe teinté par l’accent, qui contrôle le corps', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    view.click('[data-composer-fold]');
+    const bubble = view.container.querySelector<HTMLElement>('[data-composer-unfold]');
+    expect(bubble?.classList.contains('kit-btn')).toBe(true);
+    expect(bubble?.style.background).toBe('');
+    expect(bubble?.getAttribute('aria-expanded')).toBe('false');
+    expect(bubble?.getAttribute('aria-controls')).toBe(view.container.querySelector('[data-composer-fold-body]')?.id ?? null);
+    expect(bubble?.outerHTML).toContain('var(--accent');
+    expect(bubble?.closest('[data-composer-unfold-pop]')).not.toBeNull();
+    view.close();
+  });
+
+  test('replier et rouvrir vibrent léger, une fois chacun', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = mount('c-1', composerFoldMemory(disk()));
+    view.click('[data-composer-fold]');
+    view.click('[data-composer-unfold]');
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light', 'light']);
+    view.close();
+  });
+
+  test('la bulle entre en rebond, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\[data-composer-unfold-pop\]\s*\{\s*animation:\s*composer-unfold-pop var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(css).toMatch(/@keyframes composer-unfold-pop/);
   });
 });

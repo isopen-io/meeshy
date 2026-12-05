@@ -173,3 +173,41 @@ describe('AudioWaveCounter — le temps écoulé, à contour, sur l’onde', () 
     expect((container.querySelector('[data-kit-wave-counter]') as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('');
   });
 });
+
+describe('MeeshyAudioPlayRing — un son qui ne se lit pas le dit sur le bouton (#21529)', () => {
+  test('le glyphe de reprise remplace lecture, le bouton se nomme par l’hôte, le pourcentage s’efface et ne mène plus au plein écran', () => {
+    const container = mount(<MeeshyAudioPlayRing {...common} toggleLabel="Lecture impossible — Réessayer" media={clock(0, 50)} phase="failed" onToggle={() => undefined} onExpand={() => undefined} expandLabel="Ouvrir en plein écran" />);
+    const root = container.querySelector('[data-kit-play-ring]') as HTMLElement;
+    expect(root.getAttribute('data-phase')).toBe('failed');
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('retry');
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.hasAttribute('data-morphs')).toBe(true);
+    expect(container.querySelector('[data-kit-play-ring-toggle]')?.getAttribute('aria-label')).toBe('Lecture impossible — Réessayer');
+    expect(percent(container).tagName).toBe('SPAN');
+    expect(percent(container).getAttribute('aria-hidden')).toBe('true');
+    expect(arc(container).hasAttribute('data-resting')).toBe(true);
+    expect(bar(container).hasAttribute('aria-busy')).toBe(false);
+    const css = readFileSync(new URL('../../styles/kit-audio-play-ring.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.kit-play-ring\[data-phase='failed'\] \.kit-play-ring__percent \{\s*visibility: hidden;/);
+  });
+
+  test('en décor (citation), le glyphe de reprise vaut aussi', () => {
+    const container = mount(<MeeshyAudioPlayRing {...common} media={null} phase="failed" />);
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('retry');
+  });
+
+  test('revenu à la lecture, le bouton reprend son glyphe', () => {
+    const container = mount(<MeeshyAudioPlayRing {...common} media={clock(0, 50)} phase="failed" onToggle={() => undefined} />);
+    render(<MeeshyAudioPlayRing {...common} media={clock(1, 50)} isPlaying phase="ready" onToggle={() => undefined} />);
+    expect(container.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('pause');
+    expect((container.querySelector('[data-kit-play-ring]') as HTMLElement).hasAttribute('data-phase')).toBe(false);
+  });
+});
+
+describe('AudioWaveCounter — posé après le spectre, le compteur n’a plus de bulle à franchir (#21693)', () => {
+  const sheet = readFileSync(new URL('../../styles/kit-audio-play-ring.css', import.meta.url), 'utf8');
+
+  test('en ligne, le contour couleur de carte tombe : il cernerait le temps d’un halo sur la bulle', () => {
+    const inline = sheet.slice(sheet.indexOf('.kit-wave-counter--inline'));
+    expect(inline).toMatch(/^[^}]*-webkit-text-stroke:\s*0/);
+  });
+});

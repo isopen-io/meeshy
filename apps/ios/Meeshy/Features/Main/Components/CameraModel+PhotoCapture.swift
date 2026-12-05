@@ -24,6 +24,7 @@ extension CameraModel {
         guard !isSwitchingCamera, !isTakingPhoto else { return }
         isTakingPhoto = true
         let angle = horizon.captureAngle
+        let lieu = CameraCaptureLocation.shared.fixForCapture() // OPUS-13 : le lieu, si déjà accordé.
         sessionQueue.perform { [weak self] in
             guard let self else { return }
             let sortie = self.photoOutput
@@ -42,7 +43,8 @@ extension CameraModel {
             let settings = CameraPhotoTuning.settings(
                 flash: flash, supportedFlashModes: sortie.supportedFlashModes,
                 outputMaxPhotoDimensions: CameraPhotoDimensions(sortie.maxPhotoDimensions),
-                formatMaxPhotoDimensions: sortie.sourceMaxPhotoDimensions)
+                formatMaxPhotoDimensions: sortie.sourceMaxPhotoDimensions,
+                metadata: lieu?.photoMetadata ?? [:])
             ComposerCaptureHorizon.apply(angle, to: connection)
             self.photoOutput.capturePhoto(with: settings, delegate: self)
         }
@@ -144,9 +146,10 @@ extension CameraModel: AVCapturePhotoCaptureDelegate {
             Task { @MainActor in self.photoWasLost() }
             return
         }
-        // Les octets traités partent TELS QUELS (HEIC/JPEG, EXIF gardé) : `saveImageFile` les
-        // remet à Photos intacts. L'original ne rejoint Photos que si le réglage le demande.
-        let nom = ComposerPhotoEncoding.fileName(for: data, id: UUID().uuidString)
+        // **L'original est l'original** (OPUS-12) : les octets NATIFS de la prise (définition
+        // native, 4:3 en photo, sans réduction ni débruitage) rejoignent Photos tels quels, si
+        // le réglage le demande. La copie traitée et bornée ne sert qu'à la retouche et à l'envoi.
+        let nom = ComposerPhotoEncoding.fileName(for: original, id: UUID().uuidString)
         Task { @MainActor in
             // Un viseur fermé pendant le traitement (`stop()`) ne reçoit plus rien.
             guard self.isTakingPhoto else { return }
@@ -156,7 +159,7 @@ extension CameraModel: AVCapturePhotoCaptureDelegate {
             // l'EXIF de la prise, qu'une `UIImage` ne rend pas.
             self.capturedPhotoData = data
             self.librarySave = self.savesOriginal()
-                ? Task { await CameraModel.saveToPhotoLibrary { await PhotoLibraryManager.shared.saveImageFile(data, fileName: nom) } }
+                ? Task { await CameraModel.saveToPhotoLibrary { await PhotoLibraryManager.shared.saveImageFile(original, fileName: nom) } }
                 : nil
             self.capturedPhotoId = UUID().uuidString
         }

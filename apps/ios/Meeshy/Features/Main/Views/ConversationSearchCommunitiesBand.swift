@@ -108,9 +108,12 @@ struct ConversationSearchCommunitiesBand: View {
                     Button {
                         router.push(.communityList)
                     } label: {
+                        // Le mot qu'on touche gagne une marge invisible (leçon 428) : 44 pt de haut, et la
+                        // moitié de l'écart au ✕ voisin, qui a déjà ses 44 pt.
                         Text(String(localized: "action.see_all", defaultValue: "Voir tout"))
                             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                             .foregroundStyle(MeeshyColors.indigo300)
+                            .meeshyTouchMargin(horizontal: MeeshySpacing.md / 2, vertical: MeeshySpacing.mdPlus)
                     }
                     .accessibilityLabel(String(localized: "accessibility.see_all_communities", defaultValue: "Voir toutes les communautés"))
 

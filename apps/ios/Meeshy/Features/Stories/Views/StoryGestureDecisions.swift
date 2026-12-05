@@ -156,3 +156,24 @@ enum StoryGestureDecisions {
         return .togglePause
     }
 }
+
+/// **Le chrome du lecteur de stories — LA loi, et son seul site** (#21966,
+/// `docs/product/meeshy-reader-modele.md` § « Les deux gestes du lecteur de
+/// stories »).
+///
+/// Chrome visible ⇔ ni session plein écran, ni pause d'appui long.
+///
+/// - **Aucun geste ne révèle le chrome en plein écran.** L'appui long y
+///   rendait le chrome (une bascule inversée) : il n'y fait plus que figer.
+/// - **Seule la pause d'APPUI LONG compte.** Le double tap et les pauses
+///   système (appel, interruption) posent la même pause de lecture sans
+///   toucher au chrome : c'est `isHoldPaused` qui les distingue, pas la pause.
+///
+/// Le lecteur n'écrit `chromeVisible` qu'à partir de cette fonction
+/// (`StoryPauseAndChromeEffects`) : un site qui poserait la visibilité à la
+/// main referait la bascule que cette loi remplace.
+nonisolated enum StoryReaderChromeLaw {
+    static func isVisible(isFullscreenSession: Bool, isHoldPaused: Bool) -> Bool {
+        !isFullscreenSession && !isHoldPaused
+    }
+}

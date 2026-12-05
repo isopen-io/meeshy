@@ -9,8 +9,11 @@ import {
   type AgentAdminEventKind,
 } from '@meeshy/shared/types/socketio-events';
 import { logger } from '../utils/logger';
+import { isRedisConnectionError, redisReconnectDelay } from '../services/CacheStore';
 
-type RedisSubscriber = Pick<Redis, 'connect' | 'subscribe' | 'unsubscribe' | 'quit' | 'on'>;
+const RELAY_RECONNECT_WARN_AFTER = 4;
+
+type RedisSubscriber = Pick<Redis, 'connect' | 'subscribe' | 'unsubscribe' | 'quit' | 'on' | 'once'>;
 
 export function parseAgentAdminEvent(message: string): AgentAdminEventData | null {
   try {
@@ -33,7 +36,10 @@ function createDefaultSubscriber(): RedisSubscriber | null {
     lazyConnect: true,
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,
-    retryStrategy: (times: number) => (times > 5 ? null : 2000),
+    retryStrategy: (times: number) => {
+      if (times === RELAY_RECONNECT_WARN_AFTER) logger.warn('AgentAdminRelay redis unreachable, reconnecting');
+      return redisReconnectDelay(times);
+    },
   });
 }
 
@@ -61,6 +67,7 @@ export class AgentAdminRelay {
     this.subscriber = subscriber;
 
     subscriber.on('error', (error: Error) => {
+      if (isRedisConnectionError(error)) return;
       logger.warn('AgentAdminRelay redis error', { error: error.message });
     });
 
@@ -78,7 +85,22 @@ export class AgentAdminRelay {
     // subscribe() émis avant l'établissement du stream est REJETÉ («Stream
     // isn't writeable») — connect() explicite d'abord, sinon le relay ne
     // démarre jamais (observé à chaque boot en prod).
-    await subscriber.connect();
+    // Redis absent au démarrage (#21503) : ioredis continue de se reconnecter, et l'abonnement part à la première
+    // connexion prête. Ensuite, `autoResubscribe` d'ioredis le rejoue à chaque reconnexion.
+    try {
+      await subscriber.connect();
+    } catch (error) {
+      logger.warn('AgentAdminRelay waiting for redis', { error: error instanceof Error ? error.message : String(error) });
+      subscriber.once('ready', () => {
+        this.subscribe(subscriber).catch((err) => logger.warn('AgentAdminRelay subscribe failed', { err }));
+      });
+      return;
+    }
+    await this.subscribe(subscriber);
+  }
+
+  private async subscribe(subscriber: RedisSubscriber): Promise<void> {
+    if (this.subscriber !== subscriber) return;
     await subscriber.subscribe(AGENT_ADMIN_EVENT_CHANNEL);
     logger.info('AgentAdminRelay subscribed', { channel: AGENT_ADMIN_EVENT_CHANNEL });
   }

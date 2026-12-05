@@ -6,7 +6,7 @@ import MeeshySDK
 ///
 /// - **le Sang** : `unwell:declared` / `unwell:cleared` tiennent l'état cache-first (`UnwellStateStore`), rattrapé par
 ///   l'instantané à chaque socket accrochée ; la levée poussée (`circle_signal_cleared`) le retire aussi, et une
-///   déclaration ANNONCÉE défile dans la SyncPill (`UnwellAnnouncementFeed`) — jamais persistée, jamais un message ;
+///   déclaration ANNONCÉE passe en toast (`CloseOneToast`) — jamais persistée, jamais un message ;
 /// - **la personne qui déclare** : un geste, aucun texte (`POST /me/health/unwell`), posé tout de suite et rendu à
 ///   l'échec ; « Ça va mieux » (`DELETE`) de même. Sa déclaration est tenue EN MÉMOIRE seulement — un instant de malaise
 ///   est une donnée de santé, il ne va pas sur le disque. La passerelle ne la relit pas : après une relance, toucher de
@@ -18,7 +18,7 @@ import MeeshySDK
 final class UnwellCenter: ObservableObject {
 
     let store: UnwellStateStore
-    let feed: UnwellAnnouncementFeed
+    let announcer: CloseOneAnnouncing
 
     @Published private(set) var ownDeclaration: UnwellOwnDeclaration?
 
@@ -38,7 +38,7 @@ final class UnwellCenter: ObservableObject {
 
     init(
         store: UnwellStateStore,
-        feed: UnwellAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         service: UnwellServiceProviding,
         viewerId: @escaping () -> String?,
         displayName: @escaping @Sendable @concurrent (String) async -> String?,
@@ -49,7 +49,7 @@ final class UnwellCenter: ObservableObject {
         cacheOwner: UnwellCacheOwnerStoring = UserDefaultsUnwellCacheOwner()
     ) {
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.service = service
         self.viewerId = viewerId
         self.displayName = displayName
@@ -101,7 +101,6 @@ final class UnwellCenter: ObservableObject {
 
     private func clear(userId: String) {
         store.clear(userId: userId)
-        feed.withdraw(userId: userId)
     }
 
     /// Le nom se résout HORS du fil principal : une annonce dont le nom revient sous un autre compte ne part pas.
@@ -109,7 +108,8 @@ final class UnwellCenter: ObservableObject {
         let generation = accountGeneration
         let name = await displayName(userId)
         guard generation == accountGeneration, store.state(for: userId) != nil else { return }
-        feed.post(userId: userId, label: UnwellWording.pillLabel(name: name))
+        announcer.announce(CloseOneToast(userId: userId, name: name, label: UnwellWording.pillLabel(name: name),
+                                         destination: .conversation, isAlert: true))
     }
 
     // MARK: - La personne qui déclare
@@ -166,7 +166,6 @@ final class UnwellCenter: ObservableObject {
         ownDeclaration = nil
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
-            feed.reset()
         }
         cacheOwner.owner = userId
     }
@@ -182,7 +181,7 @@ extension UnwellCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = UnwellCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         service: UnwellService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },

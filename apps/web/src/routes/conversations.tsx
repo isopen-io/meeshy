@@ -3,7 +3,8 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import { ListHeader } from '@/components/list-header';
-import { GlobalSearchOverlay, ListMessageSearchMount } from '@/components/list-search-mounts';
+import { GlobalSearchOverlay, ListMessageSearchMount, messagesSectionShows, type MessageSearchReport } from '@/components/list-search-mounts';
+import { ListSearchBar } from '@/components/list-search-bar';
 import { SearchCommunitiesBand } from '@/components/search-communities-band';
 import { StoryRail } from '@/components/story-rail';
 import { Glyph } from '@/components/glyph';
@@ -18,6 +19,8 @@ import { useSpeaksAsGuest } from '@/lib/view/guest-focus';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { carriedRowCount, LensVirtualSections } from '@/components/lens-virtual-sections';
 import { LensSkeletonRows } from '@/components/lens-skeleton';
+import { ListError, ListFilterEmpty } from '@/components/list-states';
+import { listBodyState } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
@@ -44,16 +47,15 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { rowBlockAction, rowPreferenceAction } from '@/lib/api/row-intents';
 import type { RowDetailsFocus, RowIntent } from '@/lib/view/row-actions';
 import { applyFilter, emptinessOf, NEUTRAL_SELECTION, orderConversations, selectionLabel, toggleFilter, type ListSelection } from '@/lib/lens/filters';
-import { memoriserLienParLecteur, partagerInvitationParrainee, retourInvitationParrainee } from '@/lib/view/invitation';
 import { authorStoryRing } from '@/lib/view/author-story-ring';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
 import { ListFilterChips } from '@/components/list-filter-chips';
-import { QuickActions, type QuickAction } from '@/components/quick-actions';
+import { QuickActions } from '@/components/quick-actions';
+import { actionsDeDemarrage } from '@/routes/conversations-start-actions';
 import { resolveLensSections } from '@/lib/lens/sections';
 import { useSectionFolds } from '@/lib/view/use-section-folds';
 import { pinWorldWide } from '@/lib/lens/world-pin';
 import { useOnline } from '@/lib/net/online';
-import { navigate } from '@/lib/router';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useOutOfView } from '@/lib/view/use-out-of-view';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
@@ -67,7 +69,7 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useMinute } from '@/lib/view/use-minute';
 import { rowMenuText } from '@/lib/i18n-row-menu-catalog';
 import { translate } from '@/lib/i18n-catalog';
-import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 /**
  * L'ECRAN DE LISTE.
@@ -140,136 +142,11 @@ const ConversationRowDialogs = lazy(() => import('@/components/conversation-row-
 /* Les suggestions d'amis (#21316) : hors du chunk de la liste, peintes dès que leur module est là. */
 const FriendSuggestionsBand = lazy(() => import('@/components/friend-suggestions-band'));
 
-/**
- * `content-center` ET NON `place-items-center` SEUL (#5650, revue-correction)
- * — `grid flex-1 place-items-center` centre chaque enfant DANS SA RANGÉE, et
- * les rangées implicites se répartissent sur toute la hauteur : à l'écran,
- * l'icône était collée en haut, le titre au tiers, le bouton en bas — quatre
- * éléments éparpillés au lieu d'un bloc. `align-content: center` TASSE les
- * rangées au centre ; `gap-3` redevient l'espacement réel entre elles.
- */
-function ListError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
-  const language = currentInterfaceLanguage();
-  return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'list.error.title' : 'common.offline')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {/*
-          UNE PHRASE DE PRODUIT, JAMAIS LE MESSAGE DU SERVEUR
-          (revue-correction #5650) — cette ligne rendait `error.message`,
-          c'est-à-dire la CHAÎNE PLATE que la passerelle sert
-          (`sendError`) : « Internal server error », « Unauthorized access
-          to this conversation »… de l'ANGLAIS technique sur le premier
-          écran d'un lecteur francophone, et une fuite d'interne quand la
-          chaîne nomme une contrainte ou une table. iOS ne fait pas
-          autrement : `conversations.error.title` + un sous-titre FIXE
-          (`ConversationListView.swift:1761-1793`), jamais l'erreur brute.
-        */}
-        {translate(language, online ? 'list.error.body' : 'list.error.body.offline')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'common.retry')}
-      </button>
-    </li>
-  );
-}
-
-/**
- * **LE LIEN DE PARRAINAGE DU LECTEUR** (#6707) — « Inviter des amis » partage
- * son code, jamais le site nu. Le port est chargé AU GESTE (`import()`) : il
- * décode par `zod`, que cet écran n'atteint par aucun import statique. La
- * mémoire est tenue au niveau du MODULE pour survivre au démontage de l'écran
- * (`Screen key={routeKey}`) : revenir sur la liste ne rouvre pas l'attente.
- */
-const lienDeParrainage = memoriserLienParLecteur(async () => {
-  const { loadShareableReferralLink } = await import('@/lib/api/referral-link');
-  const result = await loadShareableReferralLink({ origin: publicWebOrigin(window.location.origin), now: new Date(), deps: apiDeps });
-  return result.ok ? result.data : null;
-});
-
-/** Lu AU GESTE, jamais capturé au montage : un changement de compte dans
- * l'onglet doit changer le lien partagé. */
-function lecteurCourant(): string | null {
-  const session = sessionStore.getState().session;
-  return session.status === 'authenticated' ? session.user.id : null;
-}
-
-/**
- * **Les portes RÉELLES du démarrage — et elles seules.**
- *
- * iOS en peint NEUF (`ConversationListQuickActions`) : chercher des membres,
- * voir ses contacts, ses affiliations, écrire, story, mood, post, inviter,
- * lien raccourci. Quand cette constante s'est écrite, la v3.1 n'avait de route
- * pour AUCUNE d'entre elles — les porter toutes aurait peint huit contrôles qui
- * mentent, exactement ce que la revue #5559 a dû DÉFAIRE sur l'en-tête de cet
- * écran. Restait celle qui n'a besoin d'aucune route pour AGIR : inviter.
- *
- * **TROIS portes, depuis #6150 — et c'est la règle de sortie que ce
- * doc-comment s'était donnée qui s'applique** : « elles arriveront avec leurs
- * écrans et s'ajouteront ICI — une ligne par porte, impossible à ajouter sans
- * son effet puisque `run` n'est pas optionnel ». `storyCompose` (#6080) et
- * `statusCompose` (#6150) existent ; les DEUX portes que l'état vide promettait
- * sans les montrer (« un message, une story, un mood, un post ») sont donc
- * tenues, et leur `run` NAVIGUE vers une adresse réelle.
- *
- * Les six portes manquantes restent un chantier de parité, pas un oubli. Ni
- * story ni humeur ne prend le rang de HÉROS : iOS les range en tuiles, et le
- * seul héros de la v2 tient un rang TEMPORAIRE faute des trois vrais (voir
- * `inviter`) — le remplir avec un mauvais candidat rendrait cet écart
- * impossible à solder.
- */
-const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickAction[] => [
-  {
-    key: 'inviter',
-    label: translate(language, 'list.quick.invite'),
-    hint: translate(language, 'list.quick.invite.hint'),
-    hintQuestion: translate(language, 'list.quick.invite.question'),
-    glyph: 'linkSimple',
-    // HÉROS, alors qu'iOS range `invite` en TUILE. L'écart est assumé et
-    // TEMPORAIRE : les trois héros d'iOS — chercher des membres, ses contacts,
-    // ses affiliations — n'ont aucune porte sur la v3.1 (#5765). Laisser le
-    // rang vacant montrerait une seule petite tuile à qui démarre, là où la
-    // directive demande un gros bouton. Le jour où les trois héros arrivent,
-    // celui-ci reprend son rang de tuile.
-    hero: true,
-    run: async () =>
-      retourInvitationParrainee(await partagerInvitationParrainee({ chargerLien: () => lienDeParrainage(lecteurCourant()) })),
-  },
-  {
-    key: 'story',
-    label: translate(language, 'list.quick.story'),
-    hint: translate(language, 'list.quick.story.hint'),
-    glyph: 'image',
-    run: () => {
-      navigate('/stories/new');
-      return null;
-    },
-  },
-  {
-    key: 'humeur',
-    label: translate(language, 'list.quick.mood'),
-    hint: translate(language, 'list.quick.mood.hint'),
-    glyph: 'smiley',
-    run: () => {
-      navigate('/status/new');
-      return null;
-    },
-  },
-];
-
 export default function ConversationsScreen() {
   const [selection, setSelection] = useState<ListSelection>(NEUTRAL_SELECTION);
   const [search, setSearch] = useState('');
+  const [messagesReport, setMessagesReport] = useState<MessageSearchReport | null>(null);
+  const messagesShown = messagesSectionShows(search, messagesReport);
   const [searchFocused, setSearchFocused] = useState(false);
   const interfaceLanguage = currentInterfaceLanguage();
   const rowNotice = useRowActionNotice();
@@ -292,9 +169,8 @@ export default function ConversationsScreen() {
    * conversation » — VOLÉ par cette même barre (`elementFromPoint`), sans
    * qu'aucun défilement ne puisse jamais l'en sortir : la frontière de
    * défilement ÉTAIT la barre elle-même. `#contenu` réserve donc sa hauteur en
-   * `padding-block-end`, exactement la doctrine du rail de stories pour ses
-   * boutons flottants (`story-rail.tsx`, `RAIL_ACTIONS_WIDTH`) : le contenu ne
-   * s'arrête jamais SOUS un flotteur, il lui laisse sa place.
+   * `padding-block-end` : le contenu ne s'arrête jamais SOUS un flotteur, il lui
+   * laisse sa place.
    */
   const [searchBarHeight, setSearchBarHeight] = useState(0);
   const observedSearchBar = useRef<ResizeObserver | null>(null);
@@ -372,7 +248,8 @@ export default function ConversationsScreen() {
    * cache vide est un ÉCHEC, pas un chargement — annoncer « Chargement des
    * conversations » au-dessus d'un `role="alert"` masquerait l'alerte pour
    * un lecteur d'écran, qui n'annonce pas le contenu d'une région occupée. */
-  const loading = list.data === undefined && !list.isError;
+  const bodyState = listBodyState(list);
+  const loading = bodyState === 'loading';
   /**
    * L'HEURE ET LES POINTS DES RANGÉES NE PARAISSENT QU'AU DÉFILEMENT (#9570) —
    * la loi de la pilule de jour du fil, projetée sur `data-row-meta` de CE
@@ -735,7 +612,7 @@ export default function ConversationsScreen() {
           `.offline` garde le snapshot) : c'est la branche `list.data`
           présent qui l'assure, quel que soit `list.isError`.
         */}
-        {list.data === undefined && list.isError ? (
+        {bodyState === 'error' ? (
           <ListError online={online} onRetry={() => void list.refetch()} />
         ) : loading ? (
           <LensSkeletonRows />
@@ -781,7 +658,7 @@ export default function ConversationsScreen() {
           du double « Réessayer » qu'iOS documente explicitement éviter.
         */}
         {/* LES MESSAGES QUI CONTIENNENT LA RECHERCHE (#14619) — sous les conversations qu'elle filtre par leur nom. */}
-        <ListMessageSearchMount language={interfaceLanguage} query={search} />
+        <ListMessageSearchMount language={interfaceLanguage} query={search} onReport={setMessagesReport} />
         {visible.length > 0 ? (
           <LensPaginationFooter
             state={paginationState}
@@ -833,29 +710,14 @@ export default function ConversationsScreen() {
             </Suspense>
           </li>
         ) : null}
-        {emptiness === 'empty-filter' ? (
-          /* Status vide : jamais un spinner, jamais une phrase seule — un
-             contour pointille de CONTROLE, un glyphe, une phrase, une sortie. */
-          <li
-            className="mx-2 mt-8 grid place-items-center gap-3 rounded-hero p-6 text-center"
-            style={{ border: '2px dashed color-mix(in srgb, var(--color-ios-brand) 40%, transparent)' }}
-          >
-            <Glyph name="magnifyingGlass" size={40} style={{ color: 'var(--color-ios-ink-3)' }} />
-            <p className="text-body" style={{ color: 'var(--color-ios-ink)' }}>
-              {translate(interfaceLanguage, 'list.empty.filter', { query: search || selectionLabel(selection, interfaceLanguage) })}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setSelection(NEUTRAL_SELECTION);
-              }}
-              className="rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-            >
-              {translate(interfaceLanguage, 'list.showAll')}
-            </button>
-          </li>
+        {emptiness === 'empty-filter' && !messagesShown ? (
+          <ListFilterEmpty
+            message={translate(interfaceLanguage, 'list.empty.filter', { query: search || selectionLabel(selection, interfaceLanguage) })}
+            onShowAll={() => {
+              setSearch('');
+              setSelection(NEUTRAL_SELECTION);
+            }}
+          />
         ) : null}
         {/*
           LA QUEUE DE LISTE — une demi-hauteur de fenêtre de vide sous la
@@ -955,48 +817,21 @@ export default function ConversationsScreen() {
         flottaison, qui en dépend, ne change pas.
       */}
       <div data-search-bar-layer className="pointer-events-none absolute inset-0 z-10 overflow-clip">
-      <div
-        ref={searchBarRef}
-        data-search-bar
-        data-search-bar-away={searchBarAway ? 'true' : 'false'}
-        inert={searchBarAway}
-        className="pointer-events-auto absolute inset-x-0 bottom-0 px-4 pt-2 pb-safe"
-        style={{
-          transform: searchBarAway ? 'translateY(calc(100% + 16px))' : 'translateY(0)',
-          opacity: searchBarAway ? 0 : 1,
-          transition: searchMotionReduced ? 'none' : 'transform 250ms ease-out, opacity 250ms ease-out',
-        }}
-      >
-        {/* #10924 — SES communautés au focus, ou rien ; posées AU-DESSUS de la
-          barre, hors de sa hauteur mesurée. #11036 — repliées dès le premier
-          caractère, pour laisser voir les résultats. `pointerdown` retenu : le focus
-          reste au champ jusqu'au clic d'une carte. */}
-        {searchCommunitiesShown({ focused: searchFocused, query: search }) ? <SearchCommunitiesBand language={interfaceLanguage} className="glass-prominent glass-card absolute inset-x-4 bottom-full mb-2" /> : null}
-        <div
-          className="glass-prominent glass-card flex items-center gap-3 px-4 py-3"
-          style={{
-            borderRadius: 22,
-            border: '1px solid var(--color-edge)',
-          }}
-        >
-          <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            placeholder={translate(interfaceLanguage, 'list.search.placeholder')}
-            aria-label={translate(interfaceLanguage, 'list.search.label')}
-            className="w-0 min-w-0 flex-1 bg-transparent text-input outline-none placeholder:text-ios-ink-3"
-          />
-          {search ? (
-            <button type="button" onClick={() => setSearch('')} className="grid size-6 place-items-center">
-              <Glyph name="x" size={14} title={translate(interfaceLanguage, 'list.search.clear')} style={{ color: 'var(--color-error)' }} />
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <ListSearchBar
+        language={interfaceLanguage}
+        query={search}
+        onQuery={setSearch}
+        focused={searchFocused}
+        onFocusChange={setSearchFocused}
+        away={searchBarAway}
+        reduced={searchMotionReduced}
+        barRef={searchBarRef}
+        communities={
+          searchCommunitiesShown({ focused: searchFocused, query: search })
+            ? (glassClass: string) => <SearchCommunitiesBand language={interfaceLanguage} className={glassClass} />
+            : null
+        }
+      />
       </div>
       {renameConversation === undefined && blockConversation === undefined ? null : (
         <Suspense fallback={null}>

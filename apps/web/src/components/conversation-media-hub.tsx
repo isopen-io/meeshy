@@ -5,6 +5,7 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { impact } from '@/lib/view/haptics';
 import { MEDIA_HUB_KINDS, itemsOfKind, type MediaHubKind } from '@/lib/view/media-hub';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useDebouncedValue, useMediaHubIndex } from '@/lib/view/use-media-hub-index';
@@ -215,11 +216,14 @@ function SegmentBar({
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
             data-media-hub-segment={candidate}
-            onClick={() => onSelect(candidate)}
-            className="shrink-0 rounded-chip px-4 text-body font-semibold"
+            onClick={() => {
+              if (!selected) impact('light');
+              onSelect(candidate);
+            }}
+            className="shrink-0 rounded-chip px-4 text-body font-semibold transition-transform active:scale-[0.97] motion-reduce:transition-none"
             style={{
               minHeight: 44,
-              color: selected ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',
+              color: selected ? 'var(--accent-ink, var(--color-ios-on-brand))' : 'var(--color-ios-ink)',
               backgroundColor: selected ? 'var(--accent)' : 'var(--color-ios-card)',
             }}
           >

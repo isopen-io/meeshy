@@ -30,6 +30,7 @@ struct KernelHomeView: View {
                     Button { settings = true } label: { Label(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"), systemImage: "gearshape") }
                     Button { Task { await model.lock() } } label: { Label(String(localized: "kernel.lock", defaultValue: "Verrouiller"), systemImage: "lock.fill") }
                 } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel(String(localized: "common.more", defaultValue: "Plus", bundle: .main))
             }
         }
         .sheet(isPresented: $adding) { KernelAddView(model: model) }

@@ -35,14 +35,14 @@ extension iPadRootView {
     /// Pose la conversation dans la colonne de détail, SANS repasser la porte :
     /// réservé à ce que le routeur a déjà admis (`onRouteRequested`).
     func placeConversation(_ conversation: Conversation) {
-        withAnimation(iPadPanelMotion.spring) {
+        meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
             activeConversation = conversation
             rightPanelRoute = nil
         }
     }
 
     func closePanels() {
-        withAnimation(iPadPanelMotion.spring) {
+        meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
             activeConversation = nil
             rightPanelRoute = nil
             router.pendingReplyContext = nil

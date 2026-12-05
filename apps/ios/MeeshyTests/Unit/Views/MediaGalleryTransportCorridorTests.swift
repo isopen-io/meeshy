@@ -305,10 +305,38 @@ final class MediaGalleryTransportCorridorTests: XCTestCase {
 
         let plat = compact(rail)
         XCTAssertTrue(plat.contains("placement:.rail"), "le gabarit de colonne du SDK")
-        XCTAssertTrue(plat.contains(".mute"), "sans `.mute` ici, plus aucun muet dans toute la galerie")
+        XCTAssertTrue(plat.contains("controls:GalleryPlaybackControls.rail"), "le rail monte le jeu déclaré de la galerie")
+        XCTAssertTrue(GalleryPlaybackControls.rail.contains(.mute), "sans `.mute` dans ce jeu, plus aucun muet dans toute la galerie")
+        XCTAssertEqual(TransportLayout.barItems(for: GalleryPlaybackControls.rail).first, .mute,
+                       "et le gabarit de colonne le dessine en premier")
         XCTAssertTrue(plat.contains("currentAttachmentIsActiveTrack"),
                       "et seulement quand une piste est attachée : un muet sans son est un contrôle sans effet")
-        XCTAssertTrue(TransportLayout.showsRail(placement: .rail, controls: [.mute, .speed, .pip]))
+        XCTAssertTrue(TransportLayout.showsRail(placement: .rail, controls: GalleryPlaybackControls.rail))
+    }
+
+    /// **Un seul (...) par écran** (#21517) : le rail ne porte plus de menu — la
+    /// vitesse, la boucle et le PiP ont rejoint celui du couloir haut, qui les
+    /// garde même quand le portillon de sortie retient la pièce.
+    func test_theRail_carriesNoSecondMenu_andTheTopMenuCarriesPlayback() throws {
+        XCTAssertFalse(TransportLayout.showsMenuButton(for: GalleryPlaybackControls.rail))
+        XCTAssertEqual(TransportLayout.barItems(for: GalleryPlaybackControls.rail), [.mute, .airplay])
+        XCTAssertEqual(TransportLayout.menuItems(for: GalleryPlaybackControls.menu), [.speed, .loop, .pip])
+
+        let code = try unit()
+        guard let rail = corps("var cadreTransportRail: some View {", dans: code),
+              let menu = corps("var overflowMenu: some View {", dans: code),
+              let lecture = corps("struct GalleryPlaybackMenuSection: View {", dans: code) else {
+            return XCTFail("le rail, le menu ou sa section lecture sont introuvables")
+        }
+        XCTAssertTrue(compact(rail).contains("controls:GalleryPlaybackControls.rail"))
+        XCTAssertTrue(compact(menu).contains("GalleryPlaybackMenuSection(isActiveTrack:currentAttachmentIsActiveTrack,manager:videoManager)"),
+                      "les commandes de lecture vivent dans le menu du couloir haut")
+        XCTAssertTrue(compact(menu).contains("}fallback:{GalleryPlaybackOnlyMenu(isActiveTrack:currentAttachmentIsActiveTrack,manager:videoManager)}"),
+                      "portillon fermé, la lecture reste réglable")
+        XCTAssertTrue(compact(lecture).contains("VideoPlaybackMenuItems(manager:manager,controls:GalleryPlaybackControls.menu)"),
+                      "le contenu est celui du SDK, le même que dans le lecteur plein écran")
+        XCTAssertTrue(compact(lecture).contains("ifisActiveTrack{"),
+                      "seulement sur une piste attachée")
     }
 
     /// **Le rail entier tient sur le plateau.** Réagir · répondre ·

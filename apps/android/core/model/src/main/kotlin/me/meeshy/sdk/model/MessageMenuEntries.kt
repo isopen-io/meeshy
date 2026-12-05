@@ -12,7 +12,7 @@ package me.meeshy.sdk.model
  */
 object MessageMenuEntries {
 
-    enum class Entry { OPEN_LINK, COPY_LINK, THREAD, TRANSLATE, SAVE_MEDIA, SHARE, TRANSCRIPTION, REACTIONS }
+    enum class Entry { OPEN_LINK, COPY_LINK, VIEW_RESULTS, THREAD, TRANSLATE, SAVE_MEDIA, SHARE, TRANSCRIPTION, REACTIONS }
 
     /** La forme d'une pièce, telle que le menu la compte (un lieu n'en est pas une). */
     enum class Piece { IMAGE, VIDEO, AUDIO, FILE }
@@ -54,6 +54,7 @@ object MessageMenuEntries {
     fun offers(facts: Facts): Set<Entry> = buildSet {
         if (facts.offersOpenLink()) add(Entry.OPEN_LINK)
         if (facts.offersCopyLink()) add(Entry.COPY_LINK)
+        if (facts.offersViewResults()) add(Entry.VIEW_RESULTS)
         if (facts.offersThread()) add(Entry.THREAD)
         if (facts.offersTranslate()) add(Entry.TRANSLATE)
         if (facts.offersSaveMedia()) add(Entry.SAVE_MEDIA)
@@ -85,6 +86,10 @@ object MessageMenuEntries {
 
     private fun Facts.offersCopyLink(): Boolean =
         showsContent && link != null && MessageActionPolicy.Action.COPY_LINK in kindActions && exits.offers(MessageExit.COPY)
+
+    /** « Voir les résultats » d'un sondage (#21277) : son décompte se lit au serveur, donc sur un message qu'il connaît. */
+    private fun Facts.offersViewResults(): Boolean =
+        showsContent && isLive && MessageActionPolicy.Action.VIEW_RESULTS in kindActions
 
     /** La feuille du fil ne s'ouvre que sur un fil vivant : un contrôle existe s'il a un effet. */
     private fun Facts.offersThread(): Boolean = !isGone && !isViewOnce && isLive && hasThread

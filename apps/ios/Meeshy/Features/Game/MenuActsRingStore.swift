@@ -30,6 +30,8 @@ final class MenuActsRingStore: ObservableObject {
     @Published private(set) var ring: GameActsRing?
     /// Ce que le jeu signale au barreau « Ma Légende » — `.none` sans bloc, ou sous « Jeu masqué ».
     @Published private(set) var attention: GameAttention = .none
+    /// Le duo de la semaine tel que le dernier bloc le sert : le bouton Amis en tire sa pastille (#21604).
+    @Published private(set) var duo: GameDuoBlock?
 
     private let source: PlayerBannerSourcing
     /// `nil` : ce magasin ne publie rien au widget (celui de l'anneau du menu).
@@ -61,6 +63,7 @@ final class MenuActsRingStore: ObservableObject {
         guard !hidden else {
             ring = nil
             attention = .none
+            duo = nil
             publish(.hidden)
             return
         }
@@ -75,6 +78,7 @@ final class MenuActsRingStore: ObservableObject {
         if next != ring { ring = next }
         let signaled = GameAttention.of(game, hidden: false)
         if signaled != attention { attention = signaled }
+        if game.duo != duo { duo = game.duo }
         publish(GameFlameWidgetFeed.state(of: game, hidden: false))
     }
 

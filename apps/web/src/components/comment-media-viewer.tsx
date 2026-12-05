@@ -4,6 +4,7 @@ import type { FeedMedia } from '@/lib/api/feed-pages';
 import { commentMediaAttachment, commentMediaPage } from '@/lib/comments/comment-media-viewer';
 import { openPublicationImage, type PublicationImageRequest } from '@/lib/export/publication-image-store';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { MediaCarrier } from '@/lib/view/media';
 import type { MediaViewerPage } from '@/lib/view/viewer-page-offers';
 
 import MediaViewer from './media-viewer';
@@ -12,6 +13,8 @@ import MediaViewer from './media-viewer';
  * LE PLEIN ÉCRAN DES MÉDIAS D'UN COMMENTAIRE (#13881) — chunk À LA DEMANDE,
  * chargé au toucher d'une photo ou au bouton plein écran d'une vidéo. La
  * visionneuse commune, avec ce qu'un média nu sait faire : Partager, Imager.
+ * La barre haute dit l'auteur du commentaire, le pied ses cotes, son poids et
+ * le texte servi (`carrier`, #21530, miroir `CommentMediaGallery` d'iOS).
  *
  * « Imager » REFERME la visionneuse et ouvre l'ATELIER DE CARTE (#16393), le
  * même qu'un message ou un commentaire : la pièce y arrive signée par
@@ -22,6 +25,7 @@ export default function CommentMediaViewer({
   startIndex,
   commentId,
   authorUsername,
+  carrier,
   onClose,
   open = openPublicationImage,
 }: {
@@ -29,6 +33,8 @@ export default function CommentMediaViewer({
   readonly startIndex: number;
   readonly commentId: string;
   readonly authorUsername?: string | null | undefined;
+  /** L'auteur, la date et le texte SERVI du commentaire, composés par la rangée : la visionneuse ne résout rien. */
+  readonly carrier?: MediaCarrier | undefined;
   readonly onClose: () => void;
   readonly open?: (request: PublicationImageRequest) => void;
 }) {
@@ -51,5 +57,5 @@ export default function CommentMediaViewer({
     [media, commentId, imager],
   );
   const language = currentInterfaceLanguage();
-  return <MediaViewer items={items} startIndex={startIndex} actionsAt={actionsAt} onClose={onClose} languages={[language]} fallbackLanguage={language} />;
+  return <MediaViewer items={items} startIndex={startIndex} actionsAt={actionsAt} onClose={onClose} languages={[language]} fallbackLanguage={language} {...(carrier === undefined ? {} : { carrier })} />;
 }

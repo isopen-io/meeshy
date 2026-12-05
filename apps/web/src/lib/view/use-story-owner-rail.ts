@@ -33,6 +33,92 @@ function runOwnerRailExport(params: {
   });
 }
 
+export type StorySaveGestureParams = {
+  readonly storyId: string;
+  readonly exportMedia: ReturnType<typeof storyDownloadableMedia>;
+  readonly sceneSubject: SceneExportSubject | null;
+  readonly online: boolean;
+  readonly announce: (message: string) => void;
+  readonly language: InterfaceLanguage;
+  readonly host: FileDeliveryHost;
+  readonly gallerySaver: GallerySaver | null | undefined;
+  readonly preferredLanguages: readonly string[] | undefined;
+  readonly sceneExporter: StorySceneExporter | undefined;
+};
+
+function storySaveGesture(params: StorySaveGestureParams): () => void {
+  const { storyId, exportMedia, sceneSubject, online, announce, language, host, gallerySaver, preferredLanguages, sceneExporter } = params;
+  return () => {
+    if (!online) {
+      announce(translate(language, 'story.save.offline'));
+      return;
+    }
+    /* Le contexte audio naît DANS le geste, avant tout `await`. */
+    const audioContext = sceneSubject === null ? null : gestureAudioContext();
+    const job = storySaveStore.start(storyId);
+    if (job === null) {
+      void audioContext?.close().catch(() => undefined);
+      return;
+    }
+    if (sceneSubject !== null) {
+      void runOwnerRailExport({
+        job,
+        onUnavailable: () => void audioContext?.close().catch(() => undefined),
+        run: (module) =>
+          module.runComposedStoryExport({
+            exporter: sceneExporter ?? module.browserStorySceneExporter,
+            subject: sceneSubject,
+            audioContext,
+            preferredLanguages: preferredLanguages ?? [language],
+            placeHere: translate(language, 'scene.place.here'),
+            host,
+            gallerySaver,
+            job,
+          }),
+      }).then((key) => announce(translate(language, key)));
+      return;
+    }
+    if (exportMedia === null) {
+      job.finish();
+      return;
+    }
+    void runOwnerRailExport({
+      job,
+      run: (module) => module.runStoryExport({ job, storyId, media: exportMedia, host, gallerySaver }),
+    }).then((key) => announce(translate(language, key)));
+  };
+}
+
+export function storySaveOffer(params: {
+  readonly story: StoryPlaybackStory | undefined;
+  readonly online: boolean;
+  readonly announce: (message: string) => void;
+  readonly language: InterfaceLanguage;
+  readonly deliveryHost?: FileDeliveryHost;
+  readonly gallerySaver?: GallerySaver | null;
+  readonly preferredLanguages?: readonly string[];
+  readonly branding?: StoryBrandingContext;
+}): (() => void) | undefined {
+  const { story } = params;
+  if (story === undefined) return undefined;
+  const host = params.deliveryHost ?? browserFileDeliveryHost();
+  const exportMedia = storyDownloadableMedia(story);
+  const sceneSubject = storyExportSubject(story, params.branding);
+  if ((exportMedia === null && sceneSubject === null) || !hasFileDeliveryDoor(host)) return undefined;
+  return storySaveGesture({
+    storyId: story.id,
+    exportMedia,
+    sceneSubject,
+    online: params.online,
+    announce: params.announce,
+    language: params.language,
+    host,
+    gallerySaver: params.gallerySaver,
+    preferredLanguages: params.preferredLanguages,
+    sceneExporter: undefined,
+  });
+}
+
 /**
  * **LE RAIL DU PLAN AUTEUR** (#7116) — « Vues », « Partager », « Enregistrer »,
  * extrait de `routes/story.tsx` (déjà à 996 lignes avant ce lot).
@@ -186,45 +272,7 @@ export function useStoryOwnerRail(params: {
        « Envoyer » (`forward`, `use-story-send.ts`) garde la feuille d'envoi
        Meeshy, DISTINCTE, qui ne lit aucune porte de fichier. */
     if ((exportMedia === null && sceneSubject === null) || !hasFileDeliveryDoor(host)) return { handlers: { views } };
-    const save = () => {
-      if (!online) {
-        announce(translate(language, 'story.save.offline'));
-        return;
-      }
-      /* Le contexte audio naît DANS le geste, avant tout `await`. */
-      const audioContext = sceneSubject === null ? null : gestureAudioContext();
-      const job = storySaveStore.start(storyId);
-      if (job === null) {
-        void audioContext?.close().catch(() => undefined);
-        return;
-      }
-      if (sceneSubject !== null) {
-        void runOwnerRailExport({
-          job,
-          onUnavailable: () => void audioContext?.close().catch(() => undefined),
-          run: (module) =>
-            module.runComposedStoryExport({
-              exporter: sceneExporter ?? module.browserStorySceneExporter,
-              subject: sceneSubject,
-              audioContext,
-              preferredLanguages: preferredLanguages ?? [language],
-              placeHere: translate(language, 'scene.place.here'),
-              host,
-              gallerySaver,
-              job,
-            }),
-        }).then((key) => announce(translate(language, key)));
-        return;
-      }
-      if (exportMedia === null) {
-        job.finish();
-        return;
-      }
-      void runOwnerRailExport({
-        job,
-        run: (module) => module.runStoryExport({ job, storyId, media: exportMedia, host, gallerySaver }),
-      }).then((key) => announce(translate(language, key)));
-    };
+    const save = storySaveGesture({ storyId, exportMedia, sceneSubject, online, announce, language, host, gallerySaver, preferredLanguages, sceneExporter });
     if (composedSubject === null) return { handlers: { views, save } };
     /* La baguette du rail (#16333) et l'entrée « Imager » du menu « … » : UN geste, l'atelier de carte (#16393). */
     const imager = () =>

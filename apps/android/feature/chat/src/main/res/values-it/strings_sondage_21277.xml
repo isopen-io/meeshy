@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poll_tile">Sondaggio</string>
+    <string name="poll_compose_title">Nuovo sondaggio</string>
+    <string name="poll_compose_question">Domanda</string>
+    <string name="poll_compose_question_placeholder">Fai la tua domanda</string>
+    <string name="poll_compose_options">Opzioni</string>
+    <string name="poll_compose_option">Opzione %1$d</string>
+    <string name="poll_compose_add_option">Aggiungi un’opzione</string>
+    <string name="poll_compose_remove_option">Rimuovi l’opzione %1$d</string>
+    <string name="poll_compose_multiple">Più risposte</string>
+    <string name="poll_compose_anonymous">Voto anonimo</string>
+    <string name="poll_compose_sending">Invio…</string>
+    <string name="poll_compose_duplicate">Due opzioni non possono essere uguali</string>
+    <string name="poll_compose_refused">Il sondaggio non è potuto partire in questa conversazione</string>
+    <string name="poll_compose_offline">Offline: il sondaggio non è partito</string>
+    <string name="poll_card_loading">Caricamento del sondaggio…</string>
+    <string name="poll_card_unavailable">Sondaggio non disponibile</string>
+    <string name="poll_card_multiple">Più risposte possibili</string>
+    <string name="poll_card_single">Una sola risposta</string>
+    <string name="poll_card_anonymous">Anonimo</string>
+    <string name="poll_card_closed">Sondaggio chiuso</string>
+    <string name="poll_card_voters">Votanti: %1$d</string>
+    <string name="poll_card_percent">%1$d%%</string>
+    <string name="poll_option_summary">%1$s: %2$d%% (%3$d)</string>
+    <string name="poll_option_mine">La tua scelta</string>
+    <string name="poll_vote_failed">Il tuo voto non è stato registrato</string>
+    <string name="poll_vote_offline">Offline: il tuo voto non è partito</string>
+    <string name="poll_vote_closed">Questo sondaggio è chiuso</string>
+    <string name="poll_card_view_results">Vedi i risultati</string>
+    <string name="poll_results_title">Risultati del sondaggio</string>
+    <string name="poll_results_live">In diretta</string>
+    <string name="poll_results_empty">Ancora nessun voto</string>
+    <string name="poll_results_close">Chiudi</string>
+</resources>

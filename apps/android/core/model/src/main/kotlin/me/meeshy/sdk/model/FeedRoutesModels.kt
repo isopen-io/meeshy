@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** Un mot-dièse et son usage — `GET /hashtags/trending` rend `[{ tag, usageCount }]`. */
@@ -9,12 +10,24 @@ data class ApiHashtag(
     val usageCount: Int = 0,
 )
 
-/** Une cellule de la carte de densité « À proximité » (`GET /posts/nearby/density`). */
+/**
+ * Une cellule de la carte de densité « À proximité » (`GET /posts/nearby/density`). [byType] n'est servi qu'au seuil
+ * d'effectif (#21321) : absent, la cellule est MASQUÉE et [count] n'est qu'un compte de masque, jamais un vrai compte.
+ */
 @Serializable
 data class NearbyDensityCell(
     val cellLat: Double,
     val cellLng: Double,
     val count: Int = 0,
+    val byType: NearbyDensityByType? = null,
+)
+
+/** Le compte d'une cellule par type de publication ; un type absent vaut 0. */
+@Serializable
+data class NearbyDensityByType(
+    @SerialName("POST") val post: Int = 0,
+    @SerialName("REEL") val reel: Int = 0,
+    @SerialName("STORY") val story: Int = 0,
 )
 
 /**

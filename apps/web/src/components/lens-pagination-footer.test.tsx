@@ -84,6 +84,11 @@ describe('LensPaginationFooter', () => {
     expect(html).toContain('min-height:44px');
   });
 
+  test('error ⇒ « Réessayer » s’enfonce à l’appui, comme les autres boutons de la liste (#21704)', () => {
+    const html = render({ state: 'error', showsAllLoadedHint: false, onRetry: () => {}, sentinelRef: null });
+    expect(html).toMatch(/<button[^>]*class="[^"]*\bbtn-press\b/u);
+  });
+
   test('idle ⇒ <li data-load-more-sentinel aria-hidden style height:1px>', () => {
     const html = render({ state: 'idle', showsAllLoadedHint: false, onRetry: () => {}, sentinelRef: null });
     expect(html).toContain('data-load-more-sentinel');

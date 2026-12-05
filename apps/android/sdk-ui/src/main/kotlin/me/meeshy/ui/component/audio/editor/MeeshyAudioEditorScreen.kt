@@ -1,9 +1,13 @@
 package me.meeshy.ui.component.audio.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -46,7 +50,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,11 +67,26 @@ import me.meeshy.sdk.model.audioedit.AudioEditorPlaybackLaw
 import me.meeshy.sdk.model.audioedit.AudioEditorTool
 import me.meeshy.sdk.model.audioedit.selection
 import me.meeshy.sdk.model.format.LocalizedNumber
+import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.audio.AudioOutlinedText
+import me.meeshy.ui.component.audio.AudioProgressRingFrame
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonHaptic
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.LocalMeeshyTokens
 import me.meeshy.ui.theme.MeeshyGradients
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -149,13 +171,13 @@ fun MeeshyAudioEditorScreen(
                     EditorHeader(controller, cancel)
                     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
                         WaveformSection(controller, player, levels, accent)
-                        Transport(player, duration, staging) { haptics.light() }
+                        Transport(player, duration, staging, accent) { haptics.light() }
                     }
                     EditorDock(controller, accent, confirm)
                 }
             }
         }
-        AnimatedVisibility(state.processing) { AudioEditorProcessingOverlay(Modifier.fillMaxSize()) }
+        AnimatedVisibility(state.processing, enter = meeshyReducedFadeIn(), exit = meeshyReducedFadeOut()) { AudioEditorProcessingOverlay(Modifier.fillMaxSize()) }
     }
 }
 
@@ -167,10 +189,10 @@ private fun EditorHeader(controller: AudioEditorController, onClose: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus),
     ) {
-        CircleButton(MeeshyIcons.Close, stringResource(R.string.audio_editor_close), onClick = onClose)
+        CircleButton(MeeshyIcons.Close, stringResource(R.string.audio_editor_close), size = MeeshyGlassButtonSize.S40, onClick = onClose)
         if (state.document?.hasHistory == true) {
-            CircleButton(MeeshyIcons.Undo, stringResource(R.string.audio_editor_undo), state.canUndo) { controller.undo() }
-            CircleButton(MeeshyIcons.Redo, stringResource(R.string.audio_editor_redo), state.canRedo) { controller.redo() }
+            CircleButton(MeeshyIcons.Undo, stringResource(R.string.audio_editor_undo), enabled = state.canUndo) { controller.undo() }
+            CircleButton(MeeshyIcons.Redo, stringResource(R.string.audio_editor_redo), enabled = state.canRedo) { controller.redo() }
         }
         Spacer(Modifier.weight(1f))
         ModeSwitcher(state.staging.mode) { controller.setMode(it) }
@@ -194,23 +216,24 @@ private fun WaveformSection(controller: AudioEditorController, player: AudioEdit
                 onSelectionStart = { f -> controller.update { it.withSelectionStart(f, duration) } },
                 onSelectionEnd = { f -> controller.update { it.withSelectionEnd(f, duration) } },
             )
+            ElapsedCounter(player, duration, Modifier.align(Alignment.Center))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            ElapsedLabel(player, duration, accent)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(clock(duration), color = tokens.textMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
         }
     }
 }
 
-/** Le temps écoulé : seul ce nœud se recompose à chaque image de lecture. */
+/** Le temps écoulé, en texte à contour au centre de l'onde : seul ce nœud se recompose à chaque image de lecture, sans geste. */
 @Composable
-private fun ElapsedLabel(player: AudioEditorPlayer, duration: Double, accent: Color) {
-    Text(
-        clock(minOf(player.position, duration)),
-        color = accent,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        fontFamily = FontFamily.Monospace,
+private fun ElapsedCounter(player: AudioEditorPlayer, duration: Double, modifier: Modifier) {
+    val tokens = LocalMeeshyTokens.current
+    AudioOutlinedText(
+        text = clock(minOf(player.position, duration)),
+        ink = tokens.textPrimary,
+        outline = tokens.backgroundPrimary,
+        fontSize = AudioCounterPlacement.fontSp(isCompact = false).sp,
+        modifier = modifier.clearAndSetSemantics { },
     )
 }
 
@@ -219,43 +242,71 @@ private fun Transport(
     player: AudioEditorPlayer,
     duration: Double,
     staging: me.meeshy.sdk.model.audioedit.AudioEditorStaging,
+    accent: Color,
     onTap: () -> Unit,
 ) {
+    val tokens = LocalMeeshyTokens.current
+    val reduce = LocalReduceMotion.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        SkipButton(MeeshyIcons.Replay5, -AudioEditorPlaybackLaw.SKIP_SECONDS, player, duration, onTap)
+        SkipButton(MeeshyIcons.Replay5, stringResource(R.string.audio_editor_skip_back), -AudioEditorPlaybackLaw.SKIP_SECONDS, player, duration, onTap)
         Spacer(Modifier.size(34.dp))
-        Box(
-            Modifier
-                .size(60.dp)
-                .clip(CircleShape)
-                .background(MeeshyGradients.brand)
-                .clickable(role = Role.Button) { onTap(); player.toggle(staging.previewRegion(duration), staging.previewRate) },
-            contentAlignment = Alignment.Center,
+        AudioProgressRingFrame(
+            fraction = { AudioEditorPlaybackLaw.progress(player.position, duration) },
+            discDiameter = PLAY_DIAMETER.dp,
+            accent = accent,
+            ink = tokens.textPrimary,
+            isLive = player.isPlaying,
+            onFullscreen = null,
         ) {
-            Icon(
-                if (player.isPlaying) MeeshyIcons.Pause else MeeshyIcons.Play,
-                stringResource(if (player.isPlaying) R.string.audio_editor_pause else R.string.audio_editor_play),
-                Modifier.size(28.dp),
-                tint = Color.White,
-            )
+            val label = stringResource(if (player.isPlaying) R.string.audio_editor_pause else R.string.audio_editor_play)
+            Box(
+                Modifier
+                    .size(PLAY_DIAMETER.dp)
+                    .pressable()
+                    .clip(CircleShape)
+                    .background(accent)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                        onTap()
+                        player.toggle(staging.previewRegion(duration), staging.previewRate)
+                    }
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(
+                    targetState = player.isPlaying,
+                    transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+                    contentAlignment = Alignment.Center,
+                    label = "audioEditorPlayPause",
+                ) { playing ->
+                    Icon(if (playing) MeeshyIcons.Pause else MeeshyIcons.Play, null, Modifier.size(28.dp), tint = Color.White)
+                }
+            }
         }
         Spacer(Modifier.size(34.dp))
-        SkipButton(MeeshyIcons.Forward5, AudioEditorPlaybackLaw.SKIP_SECONDS, player, duration, onTap)
+        SkipButton(MeeshyIcons.Forward5, stringResource(R.string.audio_editor_skip_forward), AudioEditorPlaybackLaw.SKIP_SECONDS, player, duration, onTap)
     }
 }
 
 @Composable
-private fun SkipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, delta: Double, player: AudioEditorPlayer, duration: Double, onTap: () -> Unit) {
-    val tokens = LocalMeeshyTokens.current
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) {
+private fun SkipButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    delta: Double,
+    player: AudioEditorPlayer,
+    duration: Double,
+    onTap: () -> Unit,
+) {
+    MeeshyGlassButton(
+        icon = icon,
+        label = label,
+        onClick = {
             onTap()
             player.seek(AudioEditorPlaybackLaw.skipped(player.position, delta, duration))
         },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, null, Modifier.size(24.dp), tint = tokens.textPrimary.copy(alpha = 0.65f))
-    }
+        size = MeeshyGlassButtonSize.S40,
+        tone = MeeshyGlassTone.Theme,
+        haptic = MeeshyGlassButtonHaptic.None,
+    )
 }
 
 @Composable
@@ -264,10 +315,20 @@ private fun EditorDock(controller: AudioEditorController, accent: Color, onConfi
     val staging = state.staging
     val document = state.document ?: return
     val tools = staging.availableTools.filter { it != AudioEditorTool.TRANSCRIBE || controller.canTranscribe }
-    Column(Modifier.padding(top = MeeshySpacing.lg, bottom = MeeshySpacing.xl), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
+    val reduce = LocalReduceMotion.current
+    Column(
+        Modifier
+            .padding(top = MeeshySpacing.lg, bottom = MeeshySpacing.xl)
+            .then(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())),
+        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus),
+    ) {
         state.error?.let { AudioEditorErrorBanner(it) { controller.selectTool(staging.tool) } }
-        staging.tool?.takeIf { it in tools }?.let { tool ->
-            AudioEditorToolPanel(
+        AnimatedContent(
+            targetState = staging.tool?.takeIf { it in tools },
+            transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+            label = "audioEditorToolPanel",
+        ) { tool ->
+            if (tool != null) AudioEditorToolPanel(
                 tool = tool,
                 staging = staging,
                 duration = state.duration,
@@ -283,7 +344,7 @@ private fun EditorDock(controller: AudioEditorController, accent: Color, onConfi
             AudioEditorHistoryStrip(document, accent, enabled = !state.processing, onSelect = { controller.selectVersion(it) })
         }
         AudioEditorToolStrip(tools, staging.tool, accent) { controller.selectTool(it) }
-        AudioEditorBottomButton(state.canApply, !state.processing) { if (state.canApply) controller.apply() else onConfirm() }
+        AudioEditorBottomButton(state.canApply, !state.processing, accent) { if (state.canApply) controller.apply() else onConfirm() }
     }
 }
 
@@ -305,7 +366,7 @@ private fun UnreadableState(onClose: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth()) { CircleButton(MeeshyIcons.Close, stringResource(R.string.audio_editor_close), onClick = onClose) }
+        Row(Modifier.fillMaxWidth()) { CircleButton(MeeshyIcons.Close, stringResource(R.string.audio_editor_close), size = MeeshyGlassButtonSize.S40, onClick = onClose) }
         Spacer(Modifier.weight(1f))
         Text(stringResource(R.string.audio_editor_error_load), color = tokens.textSecondary, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
@@ -333,5 +394,6 @@ private class SwipeDownToDismiss(private val onDismiss: () -> Unit) : NestedScro
 private fun clock(seconds: Double): String = LocalizedNumber.duration(seconds, locale = Locale.getDefault())
 
 private const val WAVEFORM_HEIGHT = 96
+private const val PLAY_DIAMETER = 60
 private const val DISMISS_DP = 120
 private const val BACKDROP_ALPHA = 0.06f

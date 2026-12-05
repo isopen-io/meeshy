@@ -4,13 +4,17 @@ import { Avatar, avatarPhotoEvents } from '@/components/avatar';
 import '@/styles/avatar.css';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { COMMUNITIES_GLYPHS, type CommunitiesGlyphName } from '@/components/glyphs-communities';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoNoted } from '@/components/info-hint';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { IosSwitch } from '@/components/ios-switch';
 import type { CommunityConversation, CommunityDraft, CommunitySummary } from '@/lib/api/communities';
 import { attachmentSrc } from '@/lib/api/media-url';
+import { communityCardBlurb } from '@/lib/communities/card-blurb';
 import { communityAccent, compactCount, conversationTitleOf } from '@/lib/communities/view';
 import { initialsOf } from '@/lib/view/conversation';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -55,7 +59,6 @@ const BRAND_BUTTON_STYLE = {
   color: 'var(--color-ios-on-brand)',
   outlineColor: BRAND,
 } as const;
-const SKELETON_TINT = 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)';
 const CARD_SCRIM = 'linear-gradient(to bottom, transparent 30%, var(--color-scrim-strong))';
 
 export const bannerBackground = (accent: string): string =>
@@ -94,15 +97,10 @@ export function BackLink({
       aria-label={label}
       data-community-back
       className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ color: overMedia ? 'var(--color-on-media)' : BRAND, outlineColor: BRAND }}
+      style={overMedia ? { outlineColor: BRAND } : { color: BRAND, outlineColor: BRAND }}
     >
       {overMedia ? (
-        <span
-          className="grid place-items-center rounded-chip"
-          style={{ width: 'var(--size-header-circle)', height: 'var(--size-header-circle)', backgroundColor: 'var(--color-scrim)' }}
-        >
-          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
-        </span>
+        <MeeshyGlassButtonFace glyph={<Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />} size={44} tone="deep" />
       ) : (
         <ChromeActionDisc>
           <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
@@ -167,16 +165,21 @@ function Count({ icon, value, label }: { readonly icon: ReactNode; readonly valu
   );
 }
 
+const COMMUNITY_CARD_PRESS_FEEDBACK = 'group transition-transform active:scale-[0.95] motion-reduce:active:scale-100 motion-reduce:active:opacity-80';
+const COMMUNITY_MEDALLION_PRESS = 'transition-transform group-active:-rotate-[8deg] motion-reduce:group-active:rotate-0';
+const SPRING_TRANSITION = { transitionDuration: 'var(--motion-morph-duration)', transitionTimingFunction: 'var(--motion-morph)' } as const;
+
 /** Miroir `VibrantCommunityCard` — la carte entière est le LIEN vers le détail. */
 export function CommunityCard({ language, community }: { readonly language: InterfaceLanguage; readonly community: CommunitySummary }) {
   const accent = communityAccent(community.name);
+  const blurb = communityCardBlurb(community.description ?? '');
   return (
     <Link
       to="community"
       params={{ community: community.id }}
       data-community-card={community.id}
-      className={`${PRESS_FEEDBACK} relative block overflow-hidden rounded-hero focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ height: COMMUNITY_CARD_HEIGHT, outlineColor: BRAND, boxShadow: `0 4px 8px color-mix(in srgb, ${accent} 30%, transparent)` }}
+      className={`${COMMUNITY_CARD_PRESS_FEEDBACK} relative block overflow-hidden rounded-hero focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ ...SPRING_TRANSITION, height: COMMUNITY_CARD_HEIGHT, outlineColor: BRAND, boxShadow: `0 4px 8px color-mix(in srgb, ${accent} 30%, transparent)` }}
     >
       <CommunityBanner accent={accent} banner={community.banner} />
       <span aria-hidden="true" className="absolute inset-0" style={{ background: CARD_SCRIM }} />
@@ -190,8 +193,8 @@ export function CommunityCard({ language, community }: { readonly language: Inte
       </span>
       <span
         aria-hidden="true"
-        className="absolute end-2.5 top-2.5 block rounded-full"
-        style={{ boxShadow: '0 0 0 2px var(--color-on-media-2), 0 2px 4px var(--color-scrim-soft)' }}
+        className={`${COMMUNITY_MEDALLION_PRESS} absolute end-2.5 top-2.5 block rounded-full`}
+        style={{ ...SPRING_TRANSITION, boxShadow: '0 0 0 2px var(--color-on-media-2), 0 2px 4px var(--color-scrim-soft)' }}
       >
         <Avatar initials={initialsOf(community.name)} color={accent} size={44} {...(community.avatar === null ? {} : { src: community.avatar })} />
       </span>
@@ -199,6 +202,11 @@ export function CommunityCard({ language, community }: { readonly language: Inte
         <span data-community-name className="line-clamp-2 text-secondary leading-tight font-bold" style={{ color: 'var(--color-on-media)' }}>
           {community.name}
         </span>
+        {blurb === '' ? null : (
+          <span data-community-description className="line-clamp-2 text-chip leading-snug" style={{ color: 'var(--color-on-media-2)' }}>
+            {blurb}
+          </span>
+        )}
         <span data-community-counts className="flex items-center gap-2 text-chip font-semibold" style={{ color: 'var(--color-on-media)' }}>
           <Count icon={<Glyph name="users" size={11} />} value={compactCount(community.memberCount, language)} label={membersLabel(language, community.memberCount)} />
           <Count
@@ -216,7 +224,9 @@ export function CommunityGridSkeleton({ language, count = 4 }: { readonly langua
   return (
     <div data-community-skeleton aria-busy="true" aria-label={translate(language, 'community.list.loading')} className="grid grid-cols-2 gap-3.5">
       {Array.from({ length: count }, (_, index) => (
-        <span key={index} className="block rounded-hero" style={{ ...CARD_STYLE, height: COMMUNITY_CARD_HEIGHT }} />
+        <span key={index} className="block" style={{ height: COMMUNITY_CARD_HEIGHT }}>
+          <MeeshySkeleton shape={{ kind: 'card', aspect: 1, radius: 20 }} className="h-full" />
+        </span>
       ))}
     </div>
   );
@@ -286,7 +296,7 @@ export function CommunitiesLoadError({
   );
 }
 
-export function CommunitiesOfflineNotice({ language }: { readonly language: InterfaceLanguage }) {
+export function CommunitiesOfflineNotice({ language, scope = 'list' }: { readonly language: InterfaceLanguage; readonly scope?: 'list' | 'community' }) {
   return (
     <div role="status" data-community-offline className="flex items-start gap-3 rounded-card px-3.5 py-3" style={CARD_STYLE}>
       <span aria-hidden="true" className="pt-0.5" style={{ color: 'var(--color-warning)' }}>
@@ -296,9 +306,11 @@ export function CommunitiesOfflineNotice({ language }: { readonly language: Inte
         <span className="text-body font-semibold" style={{ color: INK }}>
           {translate(language, 'community.offline.title')}
         </span>
-        <span className="text-caption" style={{ color: INK_2 }}>
-          {translate(language, 'community.offline.body')}
-        </span>
+        {scope === 'list' ? (
+          <span className="text-caption" style={{ color: INK_2 }}>
+            {translate(language, 'community.offline.body')}
+          </span>
+        ) : null}
       </span>
     </div>
   );
@@ -364,7 +376,6 @@ export function CommunityHero({ language, community }: { readonly language: Inte
                 {community.description}
               </p>
             )}
-            <CommunityOnline language={language} count={community.onlineMemberCount} />
           </div>
           <span
             data-community-privacy
@@ -424,9 +435,15 @@ export function CommunityConversationRow({
         <span className="truncate text-body font-semibold" style={{ color: INK }}>
           {title}
         </span>
-        <span className="text-caption" style={{ color: INK_2 }}>
-          {membersLabel(language, conversation.memberCount)}
-        </span>
+        {conversation.description === null ? null : (
+          <span className="line-clamp-1 text-caption" style={{ color: INK_2 }}>
+            {conversation.description}
+          </span>
+        )}
+      </span>
+      <span className="text-caption tabular-nums" style={{ color: INK_2 }}>
+        <span aria-hidden="true">{new Intl.NumberFormat(language).format(conversation.memberCount)}</span>
+        <span className="sr-only">{membersLabel(language, conversation.memberCount)}</span>
       </span>
       <span aria-hidden="true" style={{ color: INK_2 }}>
         <ScreenGlyph name="caretRight" size={14} />
@@ -435,11 +452,14 @@ export function CommunityConversationRow({
   );
 }
 
+/** Vide : la phrase seule ; « Ajouter une conversation » a sa place stable dans la tuile du détail (D-11, #21932). */
 export function CommunityConversationsEmpty({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <p data-community-conversations-empty className="px-3.5 py-4 text-caption" style={{ color: INK_2 }}>
-      {translate(language, 'community.detail.channels.empty')}
-    </p>
+    <div data-community-conversations-empty className="grid justify-items-center gap-3 px-3.5 py-4">
+      <p className="text-caption" style={{ color: INK_2 }}>
+        {translate(language, 'community.detail.channels.empty')}
+      </p>
+    </div>
   );
 }
 
@@ -448,8 +468,10 @@ export function CommunityRowsSkeleton({ rows = 2 }: { readonly rows?: number }) 
     <div aria-hidden="true" className="grid">
       {Array.from({ length: rows }, (_, index) => (
         <span key={index} className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
-          <span className="block size-10 rounded-full" style={{ backgroundColor: SKELETON_TINT }} />
-          <span className="block h-3 w-40 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="min-w-0 flex-1">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+          </span>
         </span>
       ))}
     </div>
@@ -459,9 +481,13 @@ export function CommunityRowsSkeleton({ rows = 2 }: { readonly rows?: number }) 
 export function CommunityDetailSkeleton({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div data-community-skeleton aria-busy="true" aria-label={translate(language, 'community.detail.loading')} className="grid gap-4">
-      <span className="block rounded-card" style={{ ...CARD_STYLE, height: COMMUNITY_BANNER_HEIGHT - 64 }} />
-      <span className="block h-5 w-48 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
-      <span className="block rounded-card" style={{ ...CARD_STYLE, height: 72 }} />
+      <span className="block" style={{ height: COMMUNITY_BANNER_HEIGHT - 64 }}>
+        <MeeshySkeleton shape={{ kind: 'card', aspect: 3, radius: 16 }} className="h-full" />
+      </span>
+      <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.5, height: 20 }} />
+      <span className="block" style={{ height: 72 }}>
+        <MeeshySkeleton shape={{ kind: 'card', aspect: 5, radius: 16 }} className="h-full" />
+      </span>
       <span className="block rounded-card" style={CARD_STYLE}>
         <CommunityRowsSkeleton />
       </span>
@@ -575,10 +601,11 @@ export function SubmitButton({ language, submitting, disabled }: { readonly lang
       data-community-submit
       disabled={disabled}
       aria-disabled={disabled}
+      aria-busy={submitting}
       className={`${PRESS_FEEDBACK} flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
       style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled ? 0.55 : 1 }}
     >
-      <ScreenGlyph name="plusCircle" size={18} />
+      {submitting ? <MeeshyProgressRing progress={null} label={null} diameter={18} tint={{ solid: 'currentColor' }} /> : <ScreenGlyph name="plusCircle" size={18} />}
       {translate(language, submitting ? 'community.create.inprogress' : 'community.create.button')}
     </button>
   );

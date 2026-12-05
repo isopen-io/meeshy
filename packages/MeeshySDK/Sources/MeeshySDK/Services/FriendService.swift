@@ -368,10 +368,12 @@ public final class FriendService: FriendServiceProviding, Sendable {
 
     // MARK: - Email Invitation
 
+    /// L'envoi lit le CODE du refus (`USER_ALREADY_EXISTS`, `INVITATION_OPTED_OUT`…) :
+    /// l'écran dit pourquoi l'invitation ne part pas. Voir `EmailInvitationSend`.
     public func sendEmailInvitation(email: String) async throws {
         let body = EmailInvitationRequest(email: email)
         let _: APIResponse<EmailInvitationResponse> = try await api.post(
-            InvitationsEndpoint.email,
+            EmailInvitationSend(),
             body: body
         )
     }
@@ -387,4 +389,24 @@ public final class FriendService: FriendServiceProviding, Sendable {
         )
         return response.data.contactName
     }
+}
+
+// MARK: - L'envoi d'une invitation par e-mail
+
+/// `POST /invitations/email`, tel que l'écran d'invitation l'appelle.
+///
+/// Ses refus gardent leur code machine (`.structured`) : 400 `VALIDATION_ERROR`,
+/// 409 `USER_ALREADY_EXISTS` ou `INVITATION_OPTED_OUT`. Le 403 `EMAIL_NOT_VERIFIED`
+/// garde son corps comme sur toute route.
+///
+/// Rien ne se rejoue (`.never`). Le 429 tient une heure : le rejouer faisait
+/// attendre jusqu'à une minute avant de dire non. Le 503 d'un service d'e-mail
+/// absent ne revient pas en quatre secondes, et l'envoi n'est pas idempotent.
+///
+/// La liste des invitations envoyées (`GET` sur la même adresse) garde ses
+/// réessais : seul cet envoi passe par ici.
+struct EmailInvitationSend: MeeshyEndpoint {
+    var path: String { InvitationsEndpoint.email.path }
+    var retryPolicy: MeeshyEndpointRetryPolicy { .never }
+    var rejectionPolicy: MeeshyEndpointRejectionPolicy { .structured }
 }

@@ -6,6 +6,7 @@ import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { messageMenuItems, translationChoices } from '@/lib/view/message-actions';
 import { pieceMenuItems, type PieceActionId } from '@/lib/view/message-piece';
 import { piecePositionLabel } from '@/lib/view/use-piece-menu';
@@ -167,6 +168,26 @@ describe('MessageMenu — l’aperçu d’une pièce (#9907)', () => {
     expect(next.getAttribute('aria-label')).toBe('Média suivant');
     act(() => next.click());
     expect(document.querySelector('[data-message-menu-pieces-indicator]')?.textContent).toBe('2/7');
+  });
+
+  test('la flèche posée sur le média est un disque de verre du kit, qui s’enfonce et répond à l’appui', () => {
+    open(0);
+    const next = document.querySelector<HTMLButtonElement>('[data-message-menu-piece-step="end"]')!;
+    expect(next.getAttribute('tabindex')).toBe('-1');
+    expect(next.style.backgroundColor).toBe('');
+    const face = () => next.querySelector<HTMLElement>('[data-glass-tone]');
+    expect(face()?.getAttribute('data-glass-tone')).toBe('deep');
+    const restingHtml = next.innerHTML;
+    act(() => next.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    const pressedHtml = next.innerHTML;
+    expect(pressedHtml).not.toBe(restingHtml);
+    act(() => next.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
+    expect(next.innerHTML).not.toBe(pressedHtml);
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    act(() => next.click());
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light']);
   });
 
   test('le menu se nomme par la pièce visée', () => {

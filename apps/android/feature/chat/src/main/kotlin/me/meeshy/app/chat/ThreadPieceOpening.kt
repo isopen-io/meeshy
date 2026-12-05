@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.model.MessageExit
+import me.meeshy.sdk.model.fullscreen.VideoStageLaw
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleFile
 
@@ -8,9 +10,9 @@ internal sealed interface ThreadPieceOpening {
     /**
      * Une vidéo : le lecteur plein écran de Meeshy (`MeeshyVideoViewer`, avec son PiP), jamais l'application système.
      * [secure] : la pièce disparaît ou la loi de capture la retient — fenêtre exclue des captures, aucune copie en
-     * cache disque, aucune fenêtre flottante.
+     * cache disque, aucune fenêtre flottante. [mayLeave] : son menu ⋯ offre Enregistrer et Partager.
      */
-    data class Video(val url: String, val secure: Boolean) : ThreadPieceOpening
+    data class Video(val url: String, val secure: Boolean, val mayLeave: Boolean) : ThreadPieceOpening
 
     /** Un autre fichier : le circuit du fil, téléchargement puis ouverture par `ACTION_VIEW`. */
     data object ExternalFile : ThreadPieceOpening
@@ -33,6 +35,7 @@ internal object ThreadPieceOpener {
         if (bubble.isViewOnce) return ThreadPieceOpening.Nothing
         val secure = file.isProtected || bubble.isBlurred || bubble.blurReveal != null ||
             bubble.exitOffer.capture.shieldsCapture()
-        return ThreadPieceOpening.Video(url, secure)
+        val carrierAllows = bubble.exitOffer.offers(MessageExit.SAVE) && bubble.exitOffer.offers(MessageExit.SHARE)
+        return ThreadPieceOpening.Video(url, secure, VideoStageLaw.mayExport(secure, carrierAllows, url))
     }
 }

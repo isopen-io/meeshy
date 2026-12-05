@@ -2,8 +2,6 @@ package me.meeshy.app.chat.export
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +48,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -76,6 +79,7 @@ internal fun CardExportStage(
     modifier: Modifier = Modifier,
 ) {
     val tokens = MeeshyTheme.tokens
+    val reduce = LocalReduceMotion.current
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
@@ -83,11 +87,15 @@ internal fun CardExportStage(
                     val ratio = (image.layoutWidth / image.layoutHeight).toFloat()
                     val width = minOf(maxWidth, maxHeight * ratio)
                     val scale = with(LocalDensity.current) { width.toPx() } / image.layoutWidth.toFloat()
-                    Crossfade(targetState = image, label = "card") { card -> StageCard(card, width, ratio, scale, focus, onPick) }
+                    Crossfade(
+                        targetState = image,
+                        animationSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                        label = "card",
+                    ) { card -> StageCard(card, width, ratio, scale, focus, onPick) }
                 }
                 failed -> Text(stringResource(R.string.export_announce_failed), color = tokens.error, style = MaterialTheme.typography.bodyMedium)
                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+                    MeeshyProgressRing(progress = null, label = null, diameter = 28.dp, sweeps = true, showsPercent = false)
                     Text(stringResource(R.string.export_card_rendering), color = tokens.textSecondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -101,7 +109,8 @@ internal fun CardExportStage(
 private fun HintRoom(visible: Boolean) {
     Box(Modifier.fillMaxWidth().heightIn(min = CardExportStage.HINT_ROOM), contentAlignment = Alignment.Center) {
         HintPill(Modifier.alpha(0f).clearAndSetSemantics { })
-        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+        val reduce = LocalReduceMotion.current
+        AnimatedVisibility(visible = visible, enter = meeshyPopIn(reduce), exit = meeshyPopOut(reduce)) {
             HintPill(Modifier.testTag(CardExportStage.HINT_TAG))
         }
     }

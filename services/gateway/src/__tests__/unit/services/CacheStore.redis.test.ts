@@ -80,19 +80,14 @@ describe('RedisCacheStore.get — Redis path', () => {
     await store.close();
   });
 
-  it('falls back to memory cache when Redis throws', async () => {
+  it('falls back to memory cache when Redis throws, and keeps reading it while Redis does not have the key (#21502)', async () => {
     mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('circuit open'));
     const store = makeRedisStore();
 
-    // Pre-populate memory cache
     await store.set('k1', 'mem-val', 60);
 
-    // The in-memory set was skipped because Redis was available during that set()
-    // Try get after circuit trips
     const result = await store.get('k1');
-    // With Redis available + circuit tripping on get, falls to memory
-    // memory is empty since set() also went to Redis (and redis.set succeeded)
-    expect(result).toBeNull(); // Redis set succeeded → not in memory fallback
+    expect(result).toBe('mem-val');
     await store.close();
   });
 });
@@ -126,6 +121,22 @@ describe('RedisCacheStore.getStrict — une lecture qui ne peut pas répondre L�
 
     mockRedisInstance.get.mockResolvedValueOnce('jeton-redis');
     await expect(store.getStrict('battery:lock:x')).resolves.toBe('jeton-redis');
+    await store.close();
+  });
+
+  it('une VALEUR écrite en mémoire pendant une panne ne décide pas une lecture stricte : seul un verrou y compte (#21504)', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await store.set('flag', 'memval');
+
+    await expect(store.getStrict('flag')).resolves.toBeNull();
+    await store.close();
+  });
+
+  it('sans Redis configuré, une valeur écrite en mémoire se lit strictement (#21504)', async () => {
+    const store = new RedisCacheStore('');
+    await store.set('flag', 'memval');
+    await expect(store.getStrict('flag')).resolves.toBe('memval');
     await store.close();
   });
 

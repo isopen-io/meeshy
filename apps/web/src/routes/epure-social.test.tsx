@@ -12,10 +12,11 @@ import { NOTIFICATION_CATEGORIES } from '@/lib/notifications/categories';
 import type { CommunityMember } from '@/lib/api/community-members';
 
 import { BookmarksEmpty } from './bookmarks';
-import { CallFilterRail, CallsEmpty } from './calls-parts';
+import { CallsEmpty, CallsSearchRow } from './calls-parts';
 import { KeypadStatusView } from './calls-keypad-parts';
 import { CommunitiesEmpty, CommunityConversationsEmpty, CommunityConversationsSection, PrivacyToggle } from './communities-parts';
-import { CommunityMembersLink, MemberRow } from './community-members-parts';
+import { CommunityStats } from './community-detail-parts';
+import { MemberRow } from './community-members-parts';
 import { CommunityPostsEmpty } from './community-posts';
 import { DiscoverEmpty, DiscoverHeader, ReceivedRequestRow } from './discover-parts';
 import { FeedEmpty } from './feed';
@@ -27,7 +28,7 @@ import { StarredMessagesEmpty } from './starred-messages';
 import { StoriesEmpty } from './stories';
 import { MyStoriesEmpty } from './stories-mine';
 import { ProfilePostsEmpty } from './user-profile-states';
-import { ProfileRelationSection } from './user-profile-sections';
+import { ProfileRelationSection, ProfileSafetySection } from './user-profile-sections';
 import { ProfileTabs } from '@/components/profile-tabs';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -236,13 +237,10 @@ describe('l’explication d’un état vide passe derrière un (i) nommé par sa
 
 describe('/discover', () => {
   const header = renderToStaticMarkup(<DiscoverHeader language="fr" />);
-  const lists = header.slice(header.indexOf('data-friends-lists'));
 
-  test('les deux listes à part disent leur nom entier, sans icône ni troncature (#21317 : plus d’onglets)', () => {
-    expect(seen(lists)).toContain('Cercles');
-    expect(seen(lists)).toContain('Bloqués');
-    expect(lists).not.toContain('<svg');
-    expect(lists).not.toContain('truncate');
+  test('l’en-tête au repos ne dit que son titre : la liste à part se range derrière ⋯ (#21317, #21589, #21983)', () => {
+    expect(seen(header)).toBe('Amis');
+    expect(header).not.toContain('Bloqués');
     expect(header).not.toContain('role="tab');
   });
 
@@ -271,7 +269,9 @@ describe('/discover', () => {
 describe('/calls : la recherche tient en un mot', () => {
   test('le champ affiche « Rechercher », son nom accessible garde la précision', () => {
     const html = renderToStaticMarkup(
-      <CallFilterRail language="fr" selected="all" onSelect={() => undefined} search={{ value: '', onChange: () => undefined }} />,
+      <ul>
+        <CallsSearchRow language="fr" search={{ value: '', onChange: () => undefined }} />
+      </ul>,
     );
     expect(html).toContain('placeholder="Rechercher"');
     expect(html).toContain('aria-label="Rechercher un nom"');
@@ -294,9 +294,11 @@ describe('une communauté', () => {
     expect(seen(html)).toBe('');
   });
 
-  test('le nombre de membres passe dans la rangée Membres', () => {
-    const html = renderToStaticMarkup(<CommunityMembersLink language="fr" communityId="c1" count={1284} />);
-    expect(seen(html).replace(/ | /g, ' ')).toBe('Membres 1 284');
+  test('le nombre de membres passe dans la carte des compteurs, une seule fois', () => {
+    const html = renderToStaticMarkup(
+      <CommunityStats language="fr" community={{ id: 'c1', identifier: 'c1', name: 'C', description: null, avatar: null, banner: null, isPrivate: false, createdBy: null, memberCount: 1284, conversationCount: 2 }} />,
+    );
+    expect(seen(html).replace(/ | /g, ' ')).toBe('1 284 Membres 2 Conversations');
   });
 
   test('un membre garde son rôle pour le lecteur d’écran, plus pour l’œil — la section le porte', () => {
@@ -349,38 +351,21 @@ describe('/me et /u : les repères restent, le reste se range', () => {
       online
       busy={false}
       onAction={() => undefined}
-      onSignIn={() => undefined}
     />
   );
 
-  test('au repos : Ajouter et Écrire ; Bloquer et Signaler derrière ⋯, atteignables', async () => {
+  test('au repos : Ajouter et Écrire ; Bloquer et Signaler ne s’y glissent pas — ils ferment la face, visibles', () => {
     const html = renderToStaticMarkup(relation(['add', 'write', 'block', 'report']));
     expect(html).toContain('data-profile-action="add"');
     expect(html).toContain('data-profile-action="write"');
     expect(html).not.toContain('data-profile-action="block"');
     expect(html).not.toContain('data-profile-action="report"');
-    const host = await mount(relation(['add', 'write', 'block', 'report']));
-    const more = host.querySelector<HTMLButtonElement>('[data-profile-more]');
-    if (more === null) throw new Error('⋯ absent');
-    expect(more.getAttribute('aria-label')).toBe('Plus');
-    const { act } = await import('react');
-    act(() => more.click());
-    expect(host.querySelector('[data-profile-action="block"]')).not.toBeNull();
-    expect(host.querySelector('[data-profile-action="report"]')).not.toBeNull();
-  });
-
-  test('⋯ ne désigne au lecteur d’écran qu’un panneau présent', async () => {
-    const host = await mount(relation(['add', 'write', 'block', 'report']));
-    const more = host.querySelector<HTMLButtonElement>('[data-profile-more]');
-    if (more === null) throw new Error('⋯ absent');
-    const target = (): Element | null => {
-      const id = more.getAttribute('aria-controls');
-      return id === null ? null : host.ownerDocument.getElementById(id);
-    };
-    if (more.hasAttribute('aria-controls')) expect(target()).not.toBeNull();
-    const { act } = await import('react');
-    act(() => more.click());
-    expect(target()?.querySelector('[data-profile-action="block"]')).not.toBeNull();
+    expect(html).not.toContain('data-profile-more');
+    const safety = renderToStaticMarkup(
+      <ProfileSafetySection language="fr" kinds={['block', 'report']} name="Ada" disabled={false} onAction={() => undefined} />,
+    );
+    expect(safety).toContain('data-profile-action="block"');
+    expect(safety).toContain('data-profile-action="report"');
   });
 
   test('sans geste rare, aucun ⋯', () => {

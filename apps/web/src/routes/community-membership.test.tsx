@@ -7,6 +7,14 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { QueryClient } from '@tanstack/react-query';
+
+import { communityQueryKey, type CommunitySummary } from '@/lib/api/communities';
+import { performLeaveCommunity } from '@/lib/api/community-actions';
+import { createHttpTransport } from '@/lib/api/http';
+import { membershipActionOf } from '@/lib/communities/view';
+
+import { CommunityActionTiles } from './community-detail-parts';
 import { CommunityMembershipAction } from './community-membership';
 
 /**
@@ -15,7 +23,19 @@ import { CommunityMembershipAction } from './community-membership';
  */
 
 const noop = () => undefined;
-const base = { pending: false, online: true, failure: null, community: { isPrivate: true }, onJoin: noop, onLeave: noop } as const;
+const base = { pending: null, online: true, failure: null, community: { isPrivate: true }, onLeave: noop } as const;
+
+const tiles = (action: 'join' | 'request' | 'requested' | 'declined' | 'leave' | 'none', over: { readonly pending?: 'join' | 'leave' | null; readonly online?: boolean } = {}) =>
+  renderToStaticMarkup(
+    <CommunityActionTiles
+      language="fr"
+      communityId="m-club"
+      onInvite={null}
+      onAddConversation={null}
+      canEditSettings={false}
+      membership={{ action, pending: over.pending ?? null, online: over.online ?? true, onJoin: noop }}
+    />,
+  );
 
 describe('CommunityMembershipAction', () => {
   beforeAll(async () => {
@@ -23,12 +43,24 @@ describe('CommunityMembershipAction', () => {
     await loadCommunityMembershipCatalog('en');
   });
 
-  test('« Rejoindre » est un bouton nommé, actif', () => {
-    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} />);
+  test('« Rejoindre » est une tuile nommée, active, posée à droite de « Membres »', () => {
+    const html = tiles('join');
     expect(html).toContain('data-community-join');
     expect(html).toContain('Rejoindre');
     expect(html).toContain('aria-disabled="false"');
     expect(html).not.toContain(' disabled="');
+    expect(html.indexOf('data-community-join')).toBeGreaterThan(html.indexOf('data-community-tile="members"'));
+  });
+
+  test('sous la rangée, aucun second « Rejoindre »', () => {
+    expect(renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} />)).not.toContain('data-community-join');
+  });
+
+  test('sans rien à dire sous la rangée, la pièce ne pose aucun bloc vide qui creuserait un second espacement', () => {
+    for (const action of ['join', 'request', 'declined'] as const) {
+      expect(renderToStaticMarkup(<CommunityMembershipAction language="fr" action={action} {...base} />)).toBe('');
+    }
+    expect(renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} failure="join" />)).toContain('data-community-membership-failure="join"');
   });
 
   test('« Quitter la communauté » ne part pas au clic : il ouvre une confirmation', () => {
@@ -42,16 +74,39 @@ describe('CommunityMembershipAction', () => {
     expect(renderToStaticMarkup(<CommunityMembershipAction language="fr" action="none" {...base} />)).toBe('');
   });
 
-  test('pendant la réponse, le geste est inerte et le dit', () => {
-    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} pending />);
+  test('pendant la réponse, la tuile est inerte et le dit', () => {
+    const html = tiles('join', { pending: 'join' });
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain(' disabled="');
   });
 
-  test('hors ligne, le geste est inerte et l’écran dit pourquoi', () => {
+  test('hors ligne, la tuile est inerte', () => {
+    expect(tiles('join', { online: false })).toContain(' disabled="');
+  });
+
+  test('l’adhésion optimiste en vol laisse « Quitter » actif : la confirmation ne ressemble pas à son contraire désactivé', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} pending="join" />);
+    expect(html).toContain('data-community-leave');
+    expect(html).toContain('aria-busy="false"');
+    expect(html).toContain('aria-disabled="false"');
+    expect(html).not.toContain(' disabled="');
+  });
+
+  test('pendant un départ en vol, « Quitter » est inerte et le dit', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} pending="leave" />);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain(' disabled="');
+  });
+
+  test('hors ligne, le geste est inerte sans redire « Hors ligne » sous lui : la carte de l’écran le dit déjà', () => {
     const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} online={false} />);
     expect(html).toContain(' disabled="');
-    expect(html).toContain('role="status"');
+    expect(html).not.toContain('data-community-membership-failure');
+  });
+
+  test('un geste refusé faute de réseau se dit encore sous lui', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} failure="offline" />);
+    expect(html).toContain('data-community-membership-failure="offline"');
     expect(html).toContain('Hors ligne.');
   });
 
@@ -63,19 +118,21 @@ describe('CommunityMembershipAction', () => {
   });
 
   test('« Demander à rejoindre » quand chaque entrée est validée (#19868)', () => {
-    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="request" {...base} />);
+    const html = tiles('request');
     expect(html).toContain('data-community-join');
     expect(html).toContain('Demander à rejoindre');
     expect(html).not.toContain(' disabled="');
   });
 
-  test('« Demande envoyée » est un état, pas un bouton, et dit qui doit l’accepter (#19868)', () => {
-    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="requested" {...base} />);
-    expect(html).toContain('data-community-join-requested');
-    expect(html).toContain('Demande envoyée');
-    expect(html).not.toContain('<button');
-    expect(html).toContain('role="status"');
-    expect(html).toContain('administrateur ou un modérateur');
+  test('« Demande envoyée » est une tuile d’état, pas un bouton ; la ligne dessous dit qui doit l’accepter (#19868)', () => {
+    const tile = tiles('requested');
+    expect(tile).toContain('data-community-join-requested');
+    expect(tile).toContain('Demande envoyée');
+    expect(tile).toMatch(/role="status"[^>]*data-community-join-requested|data-community-join-requested[^>]*role="status"/u);
+    expect(tile.slice(tile.indexOf('data-community-join-requested'))).not.toContain('<button');
+    const hint = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="requested" {...base} />);
+    expect(hint).toContain('administrateur ou un modérateur');
+    expect(hint).not.toContain('Demande envoyée');
   });
 
   test('un refus récent dit le délai, dans la langue du lecteur (#19868)', () => {
@@ -92,16 +149,21 @@ describe('CommunityMembershipAction', () => {
     expect(en).toContain('Joining through this link is paused');
   });
 
-  test('« Demande refusée » est un ÉTAT annoncé, qui dit la date de la prochaine demande dans la langue (#19879)', () => {
+  test('« Demande refusée » est une tuile d’ÉTAT ; la ligne dessous dit la date de la prochaine demande dans la langue (#19879)', () => {
+    const tile = tiles('declined');
+    expect(tile).toContain('data-community-join-declined');
+    expect(tile).toContain('Demande refusée');
+    expect(tile.slice(tile.indexOf('data-community-join-declined'))).not.toContain('<button');
     const fr = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="declined" retryAt="2026-11-26T12:00:00.000Z" {...base} />);
-    expect(fr).toContain('data-community-join-declined');
-    expect(fr).toContain('role="status"');
-    expect(fr).toContain('Demande refusée');
     expect(fr).toContain('26 novembre');
-    expect(fr).not.toContain('<button');
+    expect(fr).not.toContain('Demande refusée');
     const en = renderToStaticMarkup(<CommunityMembershipAction language="en" action="declined" retryAt="2026-11-26T12:00:00.000Z" {...base} />);
-    expect(en).toContain('Request declined');
     expect(en).toContain('November 26');
+  });
+
+  test('un membre ne voit aucune tuile d’adhésion dans la rangée', () => {
+    const html = tiles('leave');
+    expect(html).not.toContain('data-community-join');
   });
 });
 
@@ -157,5 +219,57 @@ describe('CommunityMembershipAction — la confirmation de départ', () => {
     const text = await confirmationOf({ isPrivate: true });
     expect(text).toContain('Vous ne pourrez plus accéder aux conversations de cette communauté.');
     expect(text).not.toContain('restent dans votre liste');
+  });
+});
+
+describe('quitter pendant l’envoi', () => {
+  beforeAll(async () => {
+    await loadInterfaceCatalog('fr');
+    await loadCommunityMembershipCatalog('fr');
+  });
+
+  test('la bande « Quitter » reste là, occupée ; aucun « Rejoindre » ne paraît', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchImpl = async (): Promise<Response> => {
+      await gate;
+      return new Response(JSON.stringify({ success: true, data: {} }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const queryClient = new QueryClient();
+    const member: CommunitySummary = {
+      id: 'm-club',
+      identifier: 'mshy_club',
+      name: 'Club',
+      description: null,
+      avatar: null,
+      banner: null,
+      isPrivate: false,
+      createdBy: 'u-owner',
+      memberCount: 10,
+      conversationCount: 1,
+      viewerRole: 'member',
+    };
+    queryClient.setQueryData(communityQueryKey('m-club'), member);
+    const deps = {
+      source: 'gateway' as const,
+      transport: createHttpTransport({ base: 'https://gate.test', fetchImpl: fetchImpl as typeof fetch, timeoutMs: 0 }),
+      queryClient,
+      isOnline: () => true,
+    };
+    const leaving = performLeaveCommunity({ community: member, deps });
+    const shown = queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club')) ?? member;
+    const action = membershipActionOf(shown, 'u-me');
+    const html = renderToStaticMarkup(
+      <>
+        <CommunityActionTiles language="fr" communityId="m-club" onInvite={null} onAddConversation={null} canEditSettings={false} membership={{ action, pending: 'leave', online: true, onJoin: noop }} />
+        <CommunityMembershipAction language="fr" action={action} {...base} community={shown} pending="leave" />
+      </>,
+    );
+    release();
+    await leaving;
+    expect(html).not.toContain('data-community-join');
+    expect(html).toMatch(/data-community-leave[^>]*aria-busy="true"|aria-busy="true"[^>]*data-community-leave/u);
   });
 });

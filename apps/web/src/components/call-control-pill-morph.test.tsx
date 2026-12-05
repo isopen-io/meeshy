@@ -8,8 +8,10 @@ import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { CallScreen } from './call-screen';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /**
  * LE VERRE DE LA PILULE SE DÉFORME, IL NE SE REMPLACE PAS (G2.11, G3.4, #17490, #17536 ;
@@ -79,24 +81,21 @@ type Played = { readonly on: HTMLElement; readonly frames: readonly Keyframe[]; 
 /** Un moteur sans mise en page : la pilule mesure 100 px de haut au repos, 300 quand elle a grandi ; `animate` est espionné. */
 async function withProbe(run: (played: Played[]) => Promise<void>, { reducedMotion = false }: { readonly reducedMotion?: boolean } = {}): Promise<void> {
   const played: Played[] = [];
-  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-  const saved = ['animate', 'offsetHeight', 'offsetWidth'].map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
   const savedMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-  proto.animate = function animate(this: HTMLElement, frames: readonly Keyframe[], options: KeyframeAnimationOptions) {
-    const animation = { cancel: () => undefined, onfinish: null as null | (() => void) };
-    played.push({ on: this, frames, options, finish: () => animation.onfinish?.() });
-    return animation;
-  };
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? (this.getAttribute('data-call-control-pill') === 'grown' ? 300 : 100) : 20; } });
-  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return 400; } });
+  const rendre = patchPrototypes([
+    [Element.prototype, 'animate', { value: function animate(this: HTMLElement, frames: readonly Keyframe[], options: KeyframeAnimationOptions) {
+      const animation = { cancel: () => undefined, onfinish: null as null | (() => void) };
+      played.push({ on: this, frames, options, finish: () => animation.onfinish?.() });
+      return animation;
+    } }],
+    [HTMLElement.prototype, 'offsetHeight', { get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? (this.getAttribute('data-call-control-pill') === 'grown' ? 300 : 100) : 20; } }],
+    [HTMLElement.prototype, 'offsetWidth', { get() { return 400; } }],
+  ]);
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reducedMotion, addEventListener: () => undefined, removeEventListener: () => undefined }) });
   try {
     await run(played);
   } finally {
-    for (const [name, descriptor] of saved) {
-      if (descriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, name);
-      else Object.defineProperty(HTMLElement.prototype, name, descriptor);
-    }
+    rendre();
     if (savedMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
     else Object.defineProperty(window, 'matchMedia', savedMedia);
   }
@@ -219,7 +218,7 @@ describe('fermer une option : le verre se resserre et le contenu repart en fondu
         const ghost = view.find('[data-call-pill-ghost]');
         const leaving = played.find((entry) => entry.on === ghost);
         expect(leaving?.frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-        expect(leaving?.options.duration).toBe(150);
+        expect(leaving?.options.duration).toBe(STOW_REDUCED_MS);
         const pill = played.find((entry) => entry.on === view.find('[data-call-control-pill]'));
         expect(pill?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
         view.done();
@@ -230,7 +229,7 @@ describe('fermer une option : le verre se resserre et le contenu repart en fondu
 });
 
 describe('ranger les commandes, sous « Réduire les animations » : un fondu court, sans déplacement (G1.11, G2.8)', () => {
-  test('le toucher qui range joue un fondu de 150 ms sur l’en-tête, la pilule et les bandeaux ; le suivant les rend de même', async () => {
+  test('le toucher qui range joue un fondu court sur l’en-tête, la pilule et les bandeaux ; le suivant les rend de même', async () => {
     await withProbe(
       async (played) => {
         const view = mount();
@@ -238,7 +237,7 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
         played.length = 0;
         act(() => view.find('[data-call-stage-surface]')?.click());
         await view.settle();
-        const stowed = played.filter((entry) => entry.options.duration === 150);
+        const stowed = played.filter((entry) => entry.options.duration === STOW_REDUCED_MS);
         expect(stowed.some((entry) => entry.on.hasAttribute('data-call-plane') && entry.on.getAttribute('data-call-stow') === 'top')).toBe(true);
         expect(stowed.some((entry) => entry.on.getAttribute('data-call-stow') === 'bottom')).toBe(true);
         expect(stowed.every((entry) => entry.frames.every((frame) => !('transform' in frame) && !('translate' in frame)))).toBe(true);
@@ -249,7 +248,7 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
         played.length = 0;
         act(() => view.find('[data-call-stage-surface]')?.click());
         await view.settle();
-        expect(played.filter((entry) => entry.options.duration === 150).every((entry) => entry.frames.length === 2 && entry.frames[0]?.opacity === 0)).toBe(true);
+        expect(played.filter((entry) => entry.options.duration === STOW_REDUCED_MS).every((entry) => entry.frames.length === 2 && entry.frames[0]?.opacity === 0)).toBe(true);
         view.done();
       },
       { reducedMotion: true },
@@ -263,7 +262,7 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
       played.length = 0;
       act(() => view.find('[data-call-stage-surface]')?.click());
       await view.settle();
-      expect(played.filter((entry) => entry.options.duration === 150)).toHaveLength(0);
+      expect(played.filter((entry) => entry.options.duration === STOW_REDUCED_MS)).toHaveLength(0);
       view.done();
     });
   });
@@ -272,10 +271,10 @@ describe('ranger les commandes, sous « Réduire les animations » : un fondu co
 describe('un seul verre se resserre autour des sous-titres (G1.3)', () => {
   test('rangée, la pilule mesure son verre et ses sous-titres : le verre garde son bord du bas, les sous-titres descendent d’autant qu’il perd', async () => {
     await withProbe(async () => {
-      const heights = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
-      const tops = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop');
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? 200 : this.hasAttribute('data-call-captions-panel') ? 80 : 20; } });
-      Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-call-captions-panel') ? 12 : 0; } });
+      const rendre = patchPrototypes([
+        [HTMLElement.prototype, 'offsetHeight', { get(this: HTMLElement) { return this.hasAttribute('data-call-control-pill') ? 200 : this.hasAttribute('data-call-captions-panel') ? 80 : 20; } }],
+        [HTMLElement.prototype, 'offsetTop', { get(this: HTMLElement) { return this.hasAttribute('data-call-captions-panel') ? 12 : 0; } }],
+      ]);
       try {
         const view = mount({ isGroup: false, captionsMode: 'translated', captions: [said], members: { 'u-awa': member('u-awa', 'Awa') } });
         await view.settle();
@@ -286,9 +285,7 @@ describe('un seul verre se resserre autour des sous-titres (G1.3)', () => {
         expect(pill?.style.getPropertyValue('--stow-shift')).toBe(`${200 - 6 - 92}px`);
         view.done();
       } finally {
-        if (heights !== undefined) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', heights);
-        if (tops === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'offsetTop');
-        else Object.defineProperty(HTMLElement.prototype, 'offsetTop', tops);
+        rendre();
       }
     });
   });

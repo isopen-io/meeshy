@@ -1,4 +1,5 @@
 import { useListingScrollTelemetry } from '@/lib/telemetry/listing-scroll';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { useListingSessionId } from '@/lib/telemetry/listing-session';
 import { listingAt } from '@/lib/telemetry/served-listing';
 import { useMemo, useRef } from 'react';
@@ -11,14 +12,25 @@ import { hashtagInfiniteOptions, normalizeHashtag, type HashtagPage } from '@/li
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { useMinute } from '@/lib/view/use-minute';
+import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
+import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
+import { loadMoreRootMargin, paginationStateOf } from '@/lib/lens/pagination';
+import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
+import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
+import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
+import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { Link } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * **LES PUBLICATIONS D'UN HASHTAG** (#7032) — `/hashtag/$tag`, l'adresse que
@@ -45,6 +57,8 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 const modelsOf = (pages: readonly HashtagPage[]) => pages.flatMap((page) => page.posts);
 
+const HASHTAG_ROW_HEIGHT_ESTIMATE = 420;
+
 export default function HashtagScreen() {
   const { tag } = useParams<'/hashtag/$tag'>();
   const canonical = normalizeHashtag(tag);
@@ -56,12 +70,23 @@ export default function HashtagScreen() {
      retombait en `<span>` inerte, ce que la loi 4 rend correct et ce qui fait
      qu'aucun témoin ne rougissait. Le rappel vient du seul hôte des gestes
      d'une publication, comme les deux autres de la rangée. */
-  const { announcement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const comments = useCommentsSheetHost(null);
+  const sceneGallery = useSceneGallery();
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   const page = useInfiniteQuery(hashtagInfiniteOptions({ ...apiDeps, tag: canonical }));
   const listingSessionId = useListingSessionId();
   const frame = useRef<HTMLElement | null>(null);
   useListingScrollTelemetry({ frame, surface: 'hashtag', listingSessionId, loaded: page.data?.pages.length ?? 0 });
+  const { registerScene } = useFeedAutoplayRoot(frame);
+
+  const paginationState = paginationStateOf(page);
+  const { observe: observeTail } = useLoadMoreSentinel({
+    root: frame,
+    rootMargin: loadMoreRootMargin(HASHTAG_ROW_HEIGHT_ESTIMATE),
+    enabled: paginationState === 'idle' && (page.data?.pages.length ?? 0) > 0,
+    onReach: () => void page.fetchNextPage(),
+  });
 
   const models = useMemo(
     () =>
@@ -74,45 +99,16 @@ export default function HashtagScreen() {
   );
 
   return (
-    <div data-hashtag={canonical} className="flex h-dvh flex-col overflow-hidden pt-safe">
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
-        <Link
-          to="feed"
-          aria-label={translate(currentInterfaceLanguage(), 'feed.backToFeed')}
-          className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
-        </Link>
-        <h1 className="truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-          #{canonical}
-        </h1>
-      </header>
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+    <div data-hashtag={canonical} className="relative flex h-dvh flex-col overflow-hidden pt-safe">
+      <HashtagHeader tag={canonical} />
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       <main ref={frame} id="contenu" className="scrollbar-none flex flex-1 flex-col gap-3 overflow-y-auto px-3 pb-safe">
         {page.isPending ? (
           <div aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'hashtag.loading')}>
             <FeedSkeleton count={2} />
           </div>
         ) : page.isError ? (
-          <div role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-            <span style={{ color: 'var(--color-error)' }}>
-              <Glyph name="warningCircle" size={28} />
-            </span>
-            <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-              {translate(currentInterfaceLanguage(), online ? 'hashtag.error' : 'common.offline')}
-            </p>
-            <button
-              type="button"
-              onClick={() => void page.refetch()}
-              className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-            >
-              {translate(currentInterfaceLanguage(), 'common.retry')}
-            </button>
-          </div>
+          <HashtagError online={online} onRetry={() => void page.refetch()} isPending={page.isFetching} />
         ) : models.length === 0 ? (
           <div className="grid flex-1 content-center justify-items-center gap-2 px-8 text-center">
             <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
@@ -120,37 +116,71 @@ export default function HashtagScreen() {
             </p>
           </div>
         ) : (
-          <>
+          <ul className="flex flex-col gap-3">
             {models.map((model, index) => (
-              <FeedPostCard
-                key={model.id}
-                model={model}
-                listing={listingAt({ position: index, fallbackSource: 'hashtag', listingSessionId })}
-                impressionSource="search"
-                impressionSurface="hashtag"
-                onGesture={onGesture}
-                onShare={onShare}
-                onComment={onComment}
-                onRepost={onRepost}
-                menu={menu}
-                preferredLanguages={readerLanguages}
-              />
+              <li key={model.id} style={READING_COLUMN_STYLE}>
+                <FeedPostCard
+                  model={model}
+                  listing={listingAt({ position: index, fallbackSource: 'hashtag', listingSessionId })}
+                  impressionSource="search"
+                  impressionSurface="hashtag"
+                  onGesture={onGesture}
+                  onShare={onShare}
+                  onComment={onComment}
+                  onRepost={onRepost}
+                  menu={menu}
+                  preferredLanguages={readerLanguages}
+                  onOpenScene={sceneGallery.onOpenScene}
+                  registerScene={registerScene}
+                />
+              </li>
             ))}
-            {page.hasNextPage ? (
-              <button
-                type="button"
-                onClick={() => void page.fetchNextPage()}
-                disabled={page.isFetchingNextPage}
-                className="mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold"
-                style={{ color: 'var(--color-ios-brand)', minHeight: 44 }}
-              >
-                {translate(currentInterfaceLanguage(), page.isFetchingNextPage ? 'hashtag.loadingMore' : 'hashtag.loadMore')}
-              </button>
-            ) : null}
-          </>
+            <LensPaginationFooter
+              state={paginationState}
+              showsAllLoadedHint={false}
+              loadingMoreContent={<FeedSkeleton count={1} />}
+              onRetry={() => void page.fetchNextPage()}
+              sentinelRef={observeTail}
+            />
+          </ul>
         )}
       </main>
+      <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={readerLanguages} onClose={sceneGallery.close} />
+      <CommentsSheetPortal host={comments} presentation="list" commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
       {repostConfirm}
     </div>
+  );
+}
+
+export function HashtagError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
+  const language = currentInterfaceLanguage();
+  return (
+    <div className="grid flex-1 content-center">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'hashtag.error' : 'common.offline')}
+        primary={{ title: translate(language, 'common.retry'), perform: onRetry, isPending }}
+      />
+    </div>
+  );
+}
+
+export function HashtagHeader({ tag }: { readonly tag: string }) {
+  return (
+    <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
+      <Link
+        to="feed"
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(currentInterfaceLanguage(), 'reels.back')}
+        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+      </Link>
+      <h1 className="truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+        #{tag}
+      </h1>
+    </header>
   );
 }

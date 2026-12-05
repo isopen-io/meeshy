@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { parseCanvasDocument, type CanvasDocument } from '@/lib/canvas/document';
+import { patchPrototypes, type RendrePrototype } from '@/test-support/prototype-patch';
 
 import type { SceneClockHandle } from './scene-clock';
 import ScenePlayer from './scene-player';
@@ -25,33 +26,36 @@ const positions = new WeakMap<HTMLMediaElement, number>();
 let frames: Array<(now: number) => void> = [];
 let originalRaf: typeof window.requestAnimationFrame;
 let originalCancel: typeof window.cancelAnimationFrame;
-const PATCHED = ['play', 'pause', 'paused', 'readyState', 'currentTime'] as const;
-let originals: ReadonlyArray<readonly [string, PropertyDescriptor | undefined]> = [];
+let rendreProto: RendrePrototype = () => undefined;
 
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   const proto = window.HTMLMediaElement.prototype;
-  originals = PATCHED.map((name) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const);
-  proto.play = function play(this: HTMLMediaElement) {
-    lecture.set(this, 'lit');
-    this.dispatchEvent(new window.Event('play'));
-    return Promise.resolve();
-  };
-  proto.pause = function pause(this: HTMLMediaElement) {
-    lecture.set(this, 'pause');
-    this.dispatchEvent(new window.Event('pause'));
-  };
-  Object.defineProperty(proto, 'paused', { configurable: true, get(this: HTMLMediaElement) { return lecture.get(this) !== 'lit'; } });
-  Object.defineProperty(proto, 'readyState', { configurable: true, get(this: HTMLMediaElement) { return ready.get(this) ?? 4; } });
-  Object.defineProperty(proto, 'currentTime', {
-    configurable: true,
-    get(this: HTMLMediaElement) { return positions.get(this) ?? 0; },
-    set(this: HTMLMediaElement, value: number) {
-      positions.set(this, value);
-      seeks.set(this, (seeks.get(this) ?? 0) + 1);
-    },
-  });
+  rendreProto = patchPrototypes([
+    [proto, 'play', {
+      value: function play(this: HTMLMediaElement) {
+        lecture.set(this, 'lit');
+        this.dispatchEvent(new window.Event('play'));
+        return Promise.resolve();
+      },
+    }],
+    [proto, 'pause', {
+      value: function pause(this: HTMLMediaElement) {
+        lecture.set(this, 'pause');
+        this.dispatchEvent(new window.Event('pause'));
+      },
+    }],
+    [proto, 'paused', { get(this: HTMLMediaElement) { return lecture.get(this) !== 'lit'; } }],
+    [proto, 'readyState', { get(this: HTMLMediaElement) { return ready.get(this) ?? 4; } }],
+    [proto, 'currentTime', {
+      get(this: HTMLMediaElement) { return positions.get(this) ?? 0; },
+      set(this: HTMLMediaElement, value: number) {
+        positions.set(this, value);
+        seeks.set(this, (seeks.get(this) ?? 0) + 1);
+      },
+    }],
+  ]);
   originalRaf = window.requestAnimationFrame;
   originalCancel = window.cancelAnimationFrame;
   window.requestAnimationFrame = (cb: FrameRequestCallback) => {
@@ -71,11 +75,7 @@ afterAll(async () => {
   window.cancelAnimationFrame = originalCancel;
   globalThis.requestAnimationFrame = originalRaf;
   globalThis.cancelAnimationFrame = originalCancel;
-  const proto = window.HTMLMediaElement.prototype;
-  for (const [name, descriptor] of originals) {
-    if (descriptor !== undefined) Object.defineProperty(proto, name, descriptor);
-    else Reflect.deleteProperty(proto, name);
-  }
+  rendreProto();
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });

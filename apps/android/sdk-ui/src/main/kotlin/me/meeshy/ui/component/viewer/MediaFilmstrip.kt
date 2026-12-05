@@ -1,7 +1,7 @@
 package me.meeshy.ui.component.viewer
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,6 +45,9 @@ import coil.compose.AsyncImage
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.GalleryPageKind
 import me.meeshy.ui.R
+import me.meeshy.ui.component.fullscreen.fullscreenTappable
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -117,12 +121,18 @@ private fun FilmstripTile(
 ) {
     val label = stringResource(R.string.viewer_position, position + 1, total)
     val shape = RoundedCornerShape(MeeshyRadius.sm)
+    val mark by animateFloatAsState(
+        targetValue = if (isCurrent) 1f else 0f,
+        animationSpec = MeeshyMotion.springFast(),
+        label = "mediaFilmstripMark",
+    )
     Box(
         modifier = Modifier
+            .pressable()
             .size(TILE)
             .clip(shape)
             .background(MeeshyPalette.White.copy(alpha = 0.08f))
-            .clickable { onSelect(position) }
+            .fullscreenTappable(onClickLabel = label, pressScale = false) { onSelect(position) }
             .semantics {
                 contentDescription = label
                 role = Role.Button
@@ -142,9 +152,17 @@ private fun FilmstripTile(
             GalleryPageKind.SCENE -> Icon(MeeshyIcons.Sparkles, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(BADGE))
             GalleryPageKind.IMAGE -> Unit
         }
-        if (isCurrent) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(UNDERLINE).background(accent))
-        }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(UNDERLINE)
+                .graphicsLayer {
+                    scaleX = mark.coerceAtLeast(0f)
+                    alpha = mark.coerceIn(0f, 1f)
+                }
+                .background(accent),
+        )
     }
 }
 

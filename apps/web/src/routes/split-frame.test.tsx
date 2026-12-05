@@ -128,6 +128,8 @@ describe('à partir de 1024 px, la liste et le fil côte à côte', () => {
     const empty = el.querySelector('[data-split-detail] [data-split-empty]');
     expect(empty).not.toBeNull();
     expect(empty?.textContent).toContain(emptyPaneLabels('fr').title);
+    expect(empty?.querySelector('p')).toBeNull();
+    expect(empty?.textContent?.trim()).toBe(emptyPaneLabels('fr').title);
   });
 
   test('changer de conversation ne remonte pas la liste ; le fil suit l’adresse', async () => {
@@ -213,11 +215,11 @@ describe('qui a droit au cadre scindé', () => {
 });
 
 describe('l’état vide du volet parle les sept langues', () => {
-  test('un titre et une indication par langue, jamais vides', () => {
+  test('un titre par langue, jamais vide, sans phrase d’explication', () => {
     for (const language of ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] as const) {
       const labels = emptyPaneLabels(language);
       expect(labels.title.length).toBeGreaterThan(0);
-      expect(labels.hint.length).toBeGreaterThan(0);
+      expect(Object.keys(labels)).toEqual(['title']);
     }
     expect(emptyPaneLabels('en').title).not.toBe(emptyPaneLabels('fr').title);
   });

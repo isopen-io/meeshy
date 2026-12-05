@@ -14,7 +14,7 @@ import {
   PROFILE_DESTINATION,
   allFloatingDestinations,
   feedDiscDestination,
-  FLOATING_RUNG_MS,
+  FLOATING_RUNG_EXIT_MS,
   FLOATING_RUNG_STAGGER_MS,
   floatingLadderExitMs,
   menuLadderFor,
@@ -256,16 +256,16 @@ describe('le barreau du jeu (#17769)', () => {
  * reste montée le temps du dernier barreau, retard compris.
  */
 describe('floatingLadderExitMs', () => {
-  test('un barreau : la durée d’un barreau', () => {
-    expect(floatingLadderExitMs(1)).toBe(FLOATING_RUNG_MS);
+  test('un barreau : la durée d’une sortie', () => {
+    expect(floatingLadderExitMs(1)).toBe(FLOATING_RUNG_EXIT_MS);
   });
 
   test('chaque barreau de plus ajoute un pas de cascade', () => {
-    expect(floatingLadderExitMs(MENU_LADDER.length)).toBe(FLOATING_RUNG_MS + (MENU_LADDER.length - 1) * FLOATING_RUNG_STAGGER_MS);
+    expect(floatingLadderExitMs(MENU_LADDER.length)).toBe(FLOATING_RUNG_EXIT_MS + (MENU_LADDER.length - 1) * FLOATING_RUNG_STAGGER_MS);
   });
 
-  test('les valeurs d’iOS : 0,32 s par barreau, 0,04 s par rang', () => {
-    expect({ rung: FLOATING_RUNG_MS, stagger: FLOATING_RUNG_STAGGER_MS }).toEqual({ rung: 320, stagger: 40 });
+  test('la sortie dure le fondu court du kit, la cascade garde le pas d’iOS', () => {
+    expect({ exit: FLOATING_RUNG_EXIT_MS, stagger: FLOATING_RUNG_STAGGER_MS }).toEqual({ exit: 160, stagger: 40 });
   });
 
   test('aucun barreau : rien à attendre', () => {
@@ -283,22 +283,32 @@ describe('floatingLadderExitMs', () => {
  * images, identiques à celles de l'entrée, pour que le sens inverse en soit
  * l'exact miroir.
  */
-describe('la sortie de l’échelle démarre une animation neuve', () => {
+describe('l’échelle s’ouvre en rebond et se ferme sans rebond, comme iOS (#21704)', () => {
   const css = readFileSync(new URL('../../styles/floating-menus.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
-  const nomAnime = (selecteur: string): string | undefined => {
-    const regle = css.match(new RegExp(`${selecteur.replace(/[.[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
-    return regle.match(/\banimation:\s*([\w-]+)/)?.[1];
-  };
-  const images = (nom: string | undefined): string | undefined =>
-    nom === undefined ? undefined : css.match(new RegExp(`@keyframes\\s+${nom}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1]?.replace(/\s+/g, ' ').trim();
+  const regle = (selecteur: string): string => css.match(new RegExp(`${selecteur.replace(/[.[\]'=]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const images = (nom: string): string => css.match(new RegExp(`@keyframes\\s+${nom}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1]?.replace(/\s+/g, ' ').trim() ?? '';
 
-  test('le barreau en sortie anime un autre nom que le barreau qui entre, aux mêmes images', () => {
-    const entree = nomAnime('.floating-rung');
-    const sortie = nomAnime('.floating-rung[data-leaving]');
-    expect({ entree, sortieDistincte: sortie !== undefined && sortie !== entree, memesImages: images(sortie) === images(entree) && images(entree) !== undefined }).toEqual({
-      entree: 'floating-rung-in',
-      sortieDistincte: true,
-      memesImages: true,
-    });
+  test('aucune courbe écrite à la main : les barreaux prennent les jetons du kit', () => {
+    expect(css).not.toContain('cubic-bezier');
+    expect(regle('.floating-rung')).toContain('floating-rung-in var(--motion-morph-duration) var(--motion-morph)');
+  });
+
+  test('la sortie a ses propres images, jouées dans le sens, sur le fondu court', () => {
+    const sortie = regle('.floating-rung[data-leaving]');
+    expect(sortie).toContain('floating-rung-out var(--motion-reduced-duration) var(--motion-reduced)');
+    expect(sortie).not.toContain('reverse');
+    expect(images('floating-rung-out')).toMatch(/^from \{ opacity: 1;.*to \{ opacity: 0;/u);
+  });
+
+  test('le disque s’enfonce par le kit et son anneau vient des jetons', () => {
+    expect(regle('.floating-disc')).not.toContain('transition');
+    expect(css).not.toMatch(/\.floating-disc:active/u);
+    expect(regle('.floating-disc')).not.toMatch(/#000|#fff/u);
+  });
+
+  test('ouvrir le menu fait rebondir son disque, sauf sous mouvement réduit', () => {
+    expect(regle(".floating-disc[aria-expanded='true']")).toContain('var(--motion-morph-duration) var(--motion-morph)');
+    const reduit = css.slice(css.lastIndexOf('prefers-reduced-motion: reduce'));
+    expect(reduit).toMatch(/\.floating-disc\[aria-expanded='true'\]\s*\{\s*animation: none/u);
   });
 });

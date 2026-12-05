@@ -4,10 +4,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { E2EE_DEVICES_QUERY_KEY, type E2eeDevice } from '@/lib/api/e2ee-devices';
 import type { ApiResult } from '@/lib/api/http';
 import { loadSessionsCatalog } from '@/lib/i18n-sessions-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { act } from 'react';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { pressEffectOf } from '@/test-support/style-effects';
 
 import { SettingsE2eeDevicesScreen, type E2eeDevicesScreenDeps } from './settings-e2ee-devices';
+import { avecHorsLigne, stubOnline } from '../test-support/navigator-online';
 
 /**
  * RÉGLAGES › SÉCURITÉ › MES APPAREILS CHIFFRÉS (#13013, jumelle web de #13009) —
@@ -29,7 +34,31 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-afterEach(unmountAll);
+afterEach(() => {
+  unmountAll();
+  installHapticsDriver(null);
+});
+
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40)));
+
+const recordCues = () => {
+  const cues: HapticCue[] = [];
+  installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+  return cues;
+};
+
+const whileOfflineMount = async (element: Parameters<typeof mount>[0]) => {
+  const rendre = stubOnline(false);
+  try {
+    const host = await mount(element);
+    await settle();
+    return host;
+  } finally {
+    rendre();
+  }
+};
+
+const whileOffline = avecHorsLigne;
 
 const device = (overrides: Partial<E2eeDevice>): E2eeDevice => ({
   deviceId: 1,
@@ -78,7 +107,7 @@ describe('la liste', () => {
     expect(cards.map((card) => card.getAttribute('data-e2ee-device'))).toEqual(['1', '2']);
     expect(cards[0]?.textContent).toContain('iPhone de Awa');
     expect(cards[1]?.textContent).toContain('Mac');
-    expect(cards[0]?.querySelector('[data-e2ee-device-retire]')?.getAttribute('aria-label')).toBe('Retirer l’appareil iPhone de Awa');
+    expect(cards[0]?.querySelector('[data-e2ee-device-heading] [data-e2ee-device-retire]')?.getAttribute('aria-label')).toBe('Retirer l’appareil iPhone de Awa');
   });
 
   test('chaque appareil dit sa plateforme, son numéro, quand le chiffrement a été activé et sa dernière activité', async () => {
@@ -138,6 +167,38 @@ describe('les états dessinés', () => {
     const { element } = harness({ load: () => new Promise<ApiResult<readonly E2eeDevice[]>>(() => undefined) });
     const host = await mount(element);
     expect(host.querySelector('[data-e2ee-devices-loading]')?.getAttribute('aria-label')).toBe('Chargement des appareils chiffrés…');
+    expect(host.querySelectorAll('[data-e2ee-devices-loading] [data-kit-skeleton]')).toHaveLength(2);
+  });
+
+  test('le retour du réseau fait sortir le bandeau en fondu, puis le retire', async () => {
+    const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+    const host = await whileOfflineMount(element);
+    expect(host.querySelector('[data-e2ee-devices-offline]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(host.querySelector('[data-e2ee-devices-offline]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
+    expect(host.querySelector('[data-e2ee-devices-offline]')).toBeNull();
+  });
+
+  test('hors ligne, un échec réseau ne redit pas la coupure : le bandeau la dit, la carte garde « Réessayer »', async () => {
+    await whileOffline(async () => {
+      const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+      const host = await mount(element);
+      await settle();
+      const banner = host.querySelector('[data-e2ee-devices-offline]')?.textContent ?? '';
+      expect(banner).not.toBe('');
+      expect(host.textContent?.split(banner).length).toBe(2);
+      expect(host.querySelector('[data-e2ee-devices-error] button')?.textContent).toBe('Réessayer');
+    });
+  });
+
+  test('en ligne, un échec réseau garde sa phrase sur la carte', async () => {
+    const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+    const host = await mount(element);
+    await settle();
+    expect(host.querySelector('[data-e2ee-devices-error] span')?.textContent).not.toBe('');
   });
 
   test('erreur : la cause et « Réessayer »', async () => {
@@ -167,7 +228,8 @@ describe('les états dessinés', () => {
 });
 
 describe('retirer', () => {
-  test('confirmation qui nomme l’appareil, retrait immédiat, appel, annonce', async () => {
+  test('confirmation qui nomme l’appareil, sortie en fondu, appel, annonce, haptique de réussite', async () => {
+    const cues = recordCues();
     const { element, calls } = harness();
     const host = await mount(element);
     await settle();
@@ -177,13 +239,18 @@ describe('retirer', () => {
     expect(document.querySelector('[data-confirm-dialog="retire-e2ee-device"]')?.textContent).toContain('iPhone de Awa sera déconnecté');
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
-    await settle();
+    expect(host.querySelector('[data-e2ee-device="1"]')?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
     expect(calls).toEqual(['retire:1:4242']);
     expect(host.querySelector('[data-e2ee-device="1"]')).toBeNull();
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('Appareil retiré');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.getAttribute('data-announce-tone')).toBe('neutral');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.parentElement?.className).toContain('relative');
+    expect(cues).toContain('success');
   });
 
-  test('un refus remet la ligne et le dit', async () => {
+  test('un refus remet la ligne, le dit, et vibre l’avertissement', async () => {
+    const cues = recordCues();
     const { element } = harness({ retire: async () => ({ ok: false, status: 500, error: 'panne' }) });
     const host = await mount(element);
     await settle();
@@ -191,9 +258,33 @@ describe('retirer', () => {
     if (retire !== null) await click(retire);
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
-    await settle();
+    await afterExit();
     expect(host.querySelector('[data-e2ee-device="2"]')).not.toBeNull();
+    expect(host.querySelector('[data-e2ee-device="2"]')?.hasAttribute('data-leaving')).toBe(false);
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('L’appareil n’a pas pu être retiré. Réessayez.');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.getAttribute('data-announce-tone')).toBe('error');
+    expect(cues).toContain('warning');
+  });
+
+  test('un refus ne remet QUE l’appareil retiré, à sa place, sur la relecture arrivée entre-temps ; il rentre en fondu', async () => {
+    const answers: Array<(result: { ok: false; status: number; error: string }) => void> = [];
+    const { element, queryClient } = harness({ retire: () => new Promise((resolve) => answers.push(resolve)) });
+    const host = await mount(element);
+    await settle();
+    const retire = host.querySelector<HTMLButtonElement>('[data-e2ee-device="1"] [data-e2ee-device-retire]');
+    if (retire !== null) await click(retire);
+    const confirm = confirmButton('Retirer cet appareil');
+    if (confirm !== null) await click(confirm);
+    await afterExit();
+    await act(async () => {
+      queryClient.setQueryData<readonly E2eeDevice[]>(E2EE_DEVICES_QUERY_KEY, (before) => [...(before ?? []), device({ deviceId: 3, label: 'iPad' })]);
+    });
+    await act(async () => answers[0]?.({ ok: false, status: 500, error: 'panne' }));
+    await settle();
+    expect([...host.querySelectorAll('[data-e2ee-device]')].map((card) => card.getAttribute('data-e2ee-device')).sort()).toEqual(['1', '2', '3']);
+    const returned = host.querySelector('[data-e2ee-device="1"]');
+    expect(returned?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(returned?.hasAttribute('data-leaving')).toBe(false);
   });
 
   test('un appareil déjà retiré ailleurs (404) est un succès', async () => {
@@ -204,7 +295,7 @@ describe('retirer', () => {
     if (retire !== null) await click(retire);
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
-    await settle();
+    await afterExit();
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('Appareil retiré');
   });
 });
@@ -250,11 +341,59 @@ describe('une liste confirmée, une génération nommée', () => {
     if (retire !== null) await click(retire);
     const confirm = confirmButton('Retirer cet appareil');
     if (confirm !== null) await click(confirm);
+    await afterExit();
     await settle();
     expect(loads.count).toBe(2);
     expect(host.querySelector('[data-e2ee-device="1"]')?.textContent).toContain('iPhone neuf');
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe(
       'Cet appareil a changé depuis l’affichage de la liste : elle a été rechargée. Vérifiez-la avant de retirer.',
     );
+  });
+});
+
+describe('les gestes enfoncent', () => {
+  test('les gestes de retrait enfoncent au toucher', async () => {
+    const { element } = harness();
+    const host = await mount(element);
+    await settle();
+    for (const selector of ['[data-e2ee-device-retire]']) expect(pressEffectOf(host.querySelector(selector))).toBe('scale');
+  });
+
+  test('« Réessayer » enfonce et vibre léger', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const { element } = harness({ load: async () => ({ ok: false, status: 500, error: 'panne' }) });
+      const host = await mount(element);
+      await settle();
+      const retry = host.querySelector<HTMLButtonElement>('[data-e2ee-devices-error] button');
+      expect(pressEffectOf(retry)).toBe('scale');
+      await click(retry);
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
+  });
+});
+
+describe('réessayer se voit', () => {
+  test('le toucher remet le squelette, et un nouveau refus remonte l’erreur', async () => {
+    const answers: Array<(result: ApiResult<readonly E2eeDevice[]>) => void> = [];
+    let calls = 0;
+    const { element } = harness({
+      load: () => {
+        calls += 1;
+        if (calls === 1) return Promise.resolve({ ok: false, status: 500, error: 'panne' });
+        return new Promise<ApiResult<readonly E2eeDevice[]>>((resolve) => answers.push(resolve));
+      },
+    });
+    const host = await mount(element);
+    await settle();
+    await click(host.querySelector<HTMLButtonElement>('[data-e2ee-devices-error] button'));
+    expect(host.querySelector('[data-e2ee-devices-loading]')).not.toBeNull();
+    expect(host.querySelector('[data-e2ee-devices-error]')).toBeNull();
+    answers[0]?.({ ok: false, status: 500, error: 'panne' });
+    await settle();
+    expect(host.querySelector('[data-e2ee-devices-error]')).not.toBeNull();
   });
 });

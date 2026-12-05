@@ -13,6 +13,22 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
+  # LE VERDICT PLANIFIÉ DE `dev` (#21661). Un événement `schedule` tourne sur la
+  # branche par DÉFAUT du dépôt, qui est `dev` : ce cron est donc, littéralement,
+  # « teste `dev` telle qu'elle est maintenant ». Il ne remplace pas les verdicts
+  # de poussée, il garantit qu'il en arrive un même quand la cadence de fusion
+  # les évince tous (voir le bloc `concurrency` ci-dessous pour la mesure).
+  #
+  # POURQUOI DEUX HEURES ET PAS UNE. La période d'un cron ne peut pas être plus
+  # courte que la DURÉE d'un run sans que les fires s'évincent entre eux. Mesuré
+  # le 2026-12-05 sur les cinq derniers runs de `dev` allés au bout : 19, 58,
+  # 102, 121 et 149 minutes de mur (médiane ~102) — l'essentiel n'étant pas du
+  # calcul mais de l'attente de runners. Une heure rendrait donc un fire sur deux
+  # inutile ; deux heures tiennent la promesse qu'elles écrivent. Le réglage est
+  # auto-régulé : la file ne garde qu'un run en attente, donc au plus un verdict
+  # planifié tourne pendant qu'un seul patiente, quelle que soit la durée.
+  schedule:
+    - cron: '15 */2 * * *'
   workflow_dispatch:
     inputs:
       package_manager:
@@ -110,8 +126,38 @@ env:
 # coûtait : un seul test tombait sur 22 383 — une collision de numéro de leçon
 # que la branche portait depuis des heures, et que onze runs avaient traversée
 # sans jamais conclure.
+# CE QUE LE RÉGLAGE CI-DESSUS NE POUVAIT PAS TENIR, mesuré le 2026-12-05 à
+# 02:50 UTC (#21661). Il garantit que le run EN COURS va au bout — et c'est
+# vrai. Il ne garantit pas qu'un run DÉMARRE : les 50 derniers runs de poussée
+# sur `dev`, du 2026-12-04 19:23 au 2026-12-05 02:48 (7 h 25), rendent
+#
+#   43 cancelled · 5 failure · 1 in_progress · 1 pending · **0 success**
+#
+# et le dernier run VERT de poussée sur `dev` datait de 13 h 30. Les annulés
+# n'ont AUCUN job : la file ne garde qu'un run en attente, et chaque arrivant
+# évince celui qui patientait. Quand la cadence de fusion (quelques minutes)
+# est plus courte que la durée d'un run (19 à 149 min), presque aucun commit de
+# `dev` n'est jamais testé en intégration — donc « CI verte, puis fusion »
+# (#9223) n'est pas VÉRIFIABLE sur la branche qui en a le plus besoin.
+#
+# LE VERDICT PLANIFIÉ A SON PROPRE GROUPE, et c'est tout l'intérêt : dans le
+# groupe des poussées, il serait évincé par la fusion suivante comme les 43
+# autres. Hors de lui, aucune poussée ne peut le tuer, et il ne tue aucune
+# poussée.
+#
+# `cancel-in-progress` NE CHANGE PAS, et il ne doit pas changer : un événement
+# `schedule` tourne sur la branche par défaut, donc son `github.ref` est
+# `refs/heads/dev`, et la ligne d'origine le rend déjà FAUX. Y ajouter un
+# `github.event_name != 'schedule'` aurait l'air d'une garde et ne garderait
+# rien — `scripts/ci/check-verdict-planifie.mjs` a refusé de voir tomber sa
+# propre mutation, ce qui est la façon la plus nette de dire qu'une clause est
+# morte. La PROPRIÉTÉ (« un verdict planifié n'est jamais annulable en cours »)
+# est gardée là, par un oracle, et non ici par une redondance.
+#
+# Lire le résultat : `node scripts/ci/dev-verte.mjs`, qui remonte la fenêtre et
+# distingue « rouge » d'« évincé ». Une annulation n'est pas un verdict.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'verdict-planifie' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -328,6 +374,24 @@ jobs:
           # build : leur place est avant lui.
           node scripts/check-design-harmony.mjs
           node scripts/check-theme-engine.mjs
+          # #21718 — aucun fichier de témoins ne laisse une mutation de
+          # prototype derrière lui. `Tests · web` a rendu 200 rouges sur `dev`
+          # le 2026-12-04 parce que cinq fichiers polluaient un prototype sans
+          # le rendre, et les cinq ont été trouvés par BISSECTION de l'ordre du
+          # run — rien n'empêchait la sixième (#21658, 3e critère de fin).
+          # Lit les sources par l'AST, et MESURE l'appartenance des propriétés
+          # sur une fenêtre happy-dom : sa place est ici, avant le build.
+          node scripts/check-test-prototype-restoration.mjs --self-test
+          node scripts/check-test-prototype-restoration.mjs
+          # Le MÊME défaut sur ce qui n'est pas un prototype (#21721). Mesuré
+          # sur la tête de `dev` du 2026-12-05 : 375 poses de globals dans 150
+          # fichiers, dont la famille `requestAnimationFrame` — celle des 199
+          # rouges d'#21658. La population étant six fois celle des prototypes,
+          # l'instrument est un CLIQUET à table décroissante, pas une
+          # interdiction ; `matchMedia`, `fetch` et les deux jumeaux d'images
+          # n'y ont droit à aucune ligne.
+          node scripts/check-test-global-restoration.mjs --self-test
+          node scripts/check-test-global-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -551,6 +615,17 @@ jobs:
       # annulation jamais verte.
       - name: Green PR tool witness
         run: node scripts/ci/pr-verte.mjs --self-test
+
+      # #21661 — la JUMELLE de `pr-verte.mjs` du côté de la branche
+      # d'intégration : « `dev` est-elle verte, et de quand date la mesure ? ».
+      # Le garde relit, lui, les trois propriétés dont le verdict planifié
+      # dépend — cron au moins horaire, groupe de concurrence à part, jamais
+      # annulable — et la décision de #4395 qu'il ne doit pas défaire.
+      - name: Green dev tool witness
+        run: node scripts/ci/dev-verte.mjs --self-test
+
+      - name: Scheduled dev verdict guard
+        run: node scripts/ci/check-verdict-planifie.mjs --self-test && node scripts/ci/check-verdict-planifie.mjs
 
       - name: Web navigator zone read-set guard
         run: node scripts/ci/check-web-navigateur-read-set.mjs --self-test && node scripts/ci/check-web-navigateur-read-set.mjs

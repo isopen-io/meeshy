@@ -33,6 +33,7 @@ export type PillAnnouncementIcon =
   | { readonly kind: 'sleep'; readonly awake: boolean }
   | { readonly kind: 'fall'; readonly responded: boolean }
   | { readonly kind: 'unwell' }
+  | { readonly kind: 'sos'; readonly ended: boolean }
   | { readonly kind: 'callAvailability' };
 
 export type PillAnnouncement = {
@@ -46,7 +47,7 @@ export type PillAnnouncement = {
    * quand il est injoignable (#18737) ; ou un sablier, que le retour remplace par une coche (#18738) ; ou un
    * combiné, raccroché à la fin d'un appel (#18753) ; ou un cadran, quand un Ami change de fuseau (#18739) ; ou un soleil levé, quand un Proche se réveille (#18740) ; ou une silhouette qui chute, que le retour remplace par une coche
    * (#18748) ; ou une main tendue, quand un Sang ne se sent pas bien (#18749) ; ou un combiné coché, quand un Ami est
-   * dispo pour un appel (#18743).
+   * dispo pour un appel (#18743) ; ou un SOS, que sa fin remplace par une coche (#14148).
    */
   readonly icon: PillAnnouncementIcon;
   /** L'horloge locale de l'arrivée. */

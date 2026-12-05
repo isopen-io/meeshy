@@ -147,6 +147,34 @@ final class CirclesViewModel: ObservableObject {
         levelTitles.icon(of: level)
     }
 
+    // MARK: - Le rail de sections
+
+    /// Les sections non vides, dans l'ordre de la liste : « Demandes de montée », puis un niveau par section.
+    var railSections: [CirclesSection] {
+        Self.railSections(hasRaises: !incomingRaises.isEmpty || !outgoingRaises.isEmpty, levels: sections.map(\.level))
+    }
+
+    /// Le compte du titre de section, et donc de sa puce.
+    func railCount(of section: CirclesSection) -> Int {
+        switch section {
+        case .raises:
+            return incomingRaises.count + outgoingRaises.count
+        case .level(let level):
+            return sections.first { $0.level == level }?.rows.count ?? 0
+        }
+    }
+
+    func railTitle(of section: CirclesSection) -> String {
+        switch section {
+        case .raises: return CirclesSection.raisesTitle
+        case .level(let level): return title(of: level)
+        }
+    }
+
+    nonisolated static func railSections(hasRaises: Bool, levels: [RelationLevel]) -> [CirclesSection] {
+        (hasRaises ? [CirclesSection.raises] : []) + levels.map { CirclesSection.level($0) }
+    }
+
     /// La section où « Mes cercles » se pose quand on l'ouvre sur un niveau (#18685) : seulement si ce niveau se liste
     /// et a quelqu'un ; sinon l'écran s'ouvre en haut.
     func focusTarget(for level: RelationLevel?) -> RelationLevel? {
@@ -320,5 +348,26 @@ final class CirclesViewModel: ObservableObject {
     func ritualFinished() async {
         ritualTarget = nil
         await load(forceNetwork: true)
+    }
+}
+
+// MARK: - Les sections de « Mes cercles »
+
+/// Une section de « Mes cercles » (V3 de la planche des vues complexes) : les demandes de montée, puis un
+/// niveau. « Pour monter » de la planche n'existe pas encore sur iOS : ni section, ni puce.
+nonisolated enum CirclesSection: Hashable, Sendable {
+    case raises
+    case level(RelationLevel)
+
+    /// La clé des identifiants d'accessibilité.
+    var key: String {
+        switch self {
+        case .raises: return "raises"
+        case .level(let level): return level.rawValue.lowercased()
+        }
+    }
+
+    static var raisesTitle: String {
+        String(localized: "circles.section.requests", defaultValue: "Demandes de montée", bundle: .main)
     }
 }

@@ -262,7 +262,6 @@
     <string name="stories_composer_filter_fade">Dissolvenza</string>
     <string name="stories_composer_filter_vivid">Vivido</string>
     <string name="stories_composer_filter_warm">Caldo</string>
-    <string name="stories_composer_media_pending">Non in linea</string>
     <string name="stories_composer_outline">Contorno del testo</string>
     <string name="stories_composer_remove_media">Rimuovi</string>
     <string name="stories_composer_size">Dimensione del testo</string>

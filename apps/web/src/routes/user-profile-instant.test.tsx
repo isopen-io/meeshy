@@ -2,6 +2,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 
 import { ProfilePeekSheet } from '@/components/profile-peek-sheet';
 import { fixturePublicProfile } from '@/lib/api/fixtures-rich-text';
@@ -109,7 +110,7 @@ for (const [surface, render] of Object.entries(surfaces)) {
       expect(el.querySelector('[data-profile-action]') === null).toBe(true);
       await settle();
       expect(heroName(el)).toBe('Kwame Mensah');
-      act(() => el.querySelector<HTMLButtonElement>('[data-profile-faces] [data-kit-chip="actions"]')?.click());
+      act(() => el.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
       expect(el.querySelector('[data-profile-action]') !== null).toBe(true);
     });
   });
@@ -145,10 +146,29 @@ for (const [surface, render] of Object.entries(surfaces)) {
         act(() => {
           viewer?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         });
+        await viewerLeaves();
         await settle();
         expect(document.querySelector('[data-media-viewer]') === null).toBe(true);
       });
     }
+
+    test('le doigt posé prépare la visionneuse et le bouton répond à l’appui', async () => {
+      const el = mountNow(render('kwame-mensah'));
+      await settle();
+      const open = el.querySelector('[data-profile-open-image="banner"]') as HTMLButtonElement | null;
+      expect(open?.classList.contains('btn-press-fade')).toBe(true);
+      act(() => {
+        open?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      });
+      await settle(4);
+      act(() => open?.click());
+      expect(document.querySelector('[data-media-viewer]') !== null).toBe(true);
+      act(() => {
+        document.querySelector('[data-media-viewer]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      await viewerLeaves();
+      await settle();
+    });
   });
 }
 

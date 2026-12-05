@@ -23,9 +23,8 @@ import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * La route « Appels » : un mince habillage (barre de titre, retour, fiche de détail) autour de
- * [CallsTab], tant que le hub n'embarque pas l'onglet lui-même. Un toucher sur une ligne ouvre la
- * fiche de détail du journal ; le rappel passe par [onRedial] avec le média choisi.
+ * Le journal d'appels seul : un mince habillage (barre de titre, retour) autour de [CallJournal]. Le hub téléphone
+ * (#21588, onglets Appels et Clavier) embarque [CallJournal] lui-même ; cet écran reste servi tel quel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,8 +33,6 @@ fun CallHistoryScreen(
     onRedial: (record: CallRecord, isVideo: Boolean) -> Unit,
     viewModel: CallHistoryViewModel = hiltViewModel(),
 ) {
-    var detail by remember { mutableStateOf<CallRecord?>(null) }
-
     MeeshyBackground {
         Scaffold(
             containerColor = Color.Transparent,
@@ -51,14 +48,30 @@ fun CallHistoryScreen(
                 )
             },
         ) { padding ->
-            CallsTab(
-                onOpenDetail = { detail = it },
-                onRedial = onRedial,
-                modifier = Modifier.fillMaxSize().padding(padding),
-                viewModel = viewModel,
-            )
+            CallJournal(onRedial = onRedial, modifier = Modifier.fillMaxSize().padding(padding), viewModel = viewModel)
         }
     }
+}
+
+/**
+ * Le journal d'appels, sans habillage : [CallsTab] et sa fiche de détail. Un toucher sur une ligne ouvre la fiche ;
+ * le rappel passe par [onRedial] avec le média choisi. L'onglet Appels du hub téléphone et [CallHistoryScreen] le
+ * posent tous deux.
+ */
+@Composable
+fun CallJournal(
+    onRedial: (record: CallRecord, isVideo: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: CallHistoryViewModel = hiltViewModel(),
+) {
+    var detail by remember { mutableStateOf<CallRecord?>(null) }
+
+    CallsTab(
+        onOpenDetail = { detail = it },
+        onRedial = onRedial,
+        modifier = modifier,
+        viewModel = viewModel,
+    )
 
     detail?.let { record ->
         CallDetailSheet(

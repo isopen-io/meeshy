@@ -2,9 +2,50 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// « Mes cercles » (#13938) — l'onglet du hub People qui montre mes liens par niveau, ce qui manque pour monter et
-/// mes demandes de montée. Cache d'abord (squelette seulement sur cache vide), états vide / chargement / erreur /
-/// hors ligne dessinés.
+// MARK: - L'écran « Mes cercles »
+
+/// « Mes cercles » (V3 de la planche `docs/product/vues-complexes-vue-finale.md`), ouvert par le bouton Cercles de
+/// l'en-tête de la vue Amis et par `Route.contacts(.circles, circle:)` (#21587, liens profonds et `ProfileDoor`).
+struct MyCirclesScreen: View {
+    /// Le niveau sur lequel l'écran s'ouvre (#18685).
+    var focusedLevel: RelationLevel?
+
+    private var theme: ThemeManager { ThemeManager.shared }
+    @Environment(\.routerCommands) private var router
+    @State private var scrollRelay = ScrollOffsetRelay()
+    @StateObject private var circlesVM = CirclesViewModel()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollOffsetReader(relay: scrollRelay) { offset in
+                CollapsibleHeader(
+                    title: PeopleTab.circles.title,
+                    scrollOffset: offset,
+                    onBack: { router.pop() },
+                    titleColor: theme.textPrimary,
+                    backArrowColor: MeeshyColors.indigo500,
+                    backgroundColor: theme.backgroundPrimary
+                )
+            }
+            CirclesTab(
+                viewModel: circlesVM,
+                focusedLevel: focusedLevel,
+                onScrollOffsetChange: { scrollRelay.offset = $0 },
+                onFindContacts: { router.push(.contacts(.contacts)) }
+            )
+        }
+        .background(theme.backgroundPrimary.ignoresSafeArea())
+        .navigationBarHidden(true)
+    }
+}
+
+// MARK: - La liste « Mes cercles »
+
+/// « Mes cercles » (#13938) : mes liens par niveau, ce qui manque pour monter et mes demandes de montée. Cache
+/// d'abord (squelette seulement sur cache vide), états vide / chargement / erreur / hors ligne dessinés.
+///
+/// Le rail de sections (planche, lois 1 à 15) se pose sous l'en-tête : « Tout », « Demandes de montée », puis un
+/// niveau par section non vide. L'introduction et la carte des positions ne paraissent que sous « Tout ».
 struct CirclesTab: View {
 
     /// L'onglet des cercles vide et hors ligne : « Hors ligne » seul s'y lisait comme la PRÉSENCE des personnes
@@ -23,6 +64,8 @@ struct CirclesTab: View {
 
     @State private var openedRow: CirclesViewModel.Row?
     @State private var hasFocused = false
+    /// La puce gardée : « Tout » à chaque ouverture, gardée au retour d'une feuille.
+    @State private var railSelection: MeeshySectionRailItem<CirclesSection> = .all
     @StateObject private var sharedLocations = SharedLocationsMapViewModel()
 
     var body: some View {
@@ -79,9 +122,26 @@ struct CirclesTab: View {
     // MARK: - Liste
 
     private var circlesList: some View {
-        ScrollViewReader { proxy in
-            circlesScroll
-                .task(id: viewModel.sections.map(\.level)) { focus(with: proxy) }
+        let rail = MeeshySectionRail(filled: viewModel.railSections, requested: railSelection)
+        return VStack(spacing: 0) {
+            if rail.showsRail {
+                ContactsSectionRail(
+                    rail: rail,
+                    label: String(localized: "circles.rail.label", defaultValue: "Sections de mes cercles", bundle: .main),
+                    identifier: "circles.rail",
+                    title: { viewModel.railTitle(of: $0) },
+                    count: { viewModel.railCount(of: $0) },
+                    key: { $0.key },
+                    onSelect: { railSelection = $0 }
+                )
+            }
+            ScrollViewReader { proxy in
+                circlesScroll(rail)
+                    .task(id: viewModel.sections.map(\.level)) { focus(with: proxy) }
+            }
+        }
+        .adaptiveOnChange(of: viewModel.railSections) { _, filled in
+            railSelection = MeeshySectionRail<CirclesSection>.kept(requested: railSelection, filled: filled, isSearching: false)
         }
     }
 
@@ -91,15 +151,19 @@ struct CirclesTab: View {
         proxy.scrollTo(target, anchor: .top)
     }
 
-    private var circlesScroll: some View {
+    private func circlesScroll(_ rail: MeeshySectionRail<CirclesSection>) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             ContactsScrollSentinel()
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
                 banner
-                intro
-                SharedLocationsMapSection(viewModel: sharedLocations)
-                requestsBlock
-                ForEach(viewModel.sections) { section in
+                if rail.showsAllOnlyContent {
+                    intro
+                    SharedLocationsMapSection(viewModel: sharedLocations)
+                }
+                if rail.shows(.raises) {
+                    requestsBlock
+                }
+                ForEach(viewModel.sections.filter { rail.shows(.level($0.level)) }) { section in
                     sectionHeader(section).id(section.level)
                     ForEach(section.rows) { row in
                         CircleRowView(viewModel: viewModel, row: row) { openedRow = row }
@@ -173,13 +237,7 @@ struct CirclesTab: View {
     @ViewBuilder
     private var requestsBlock: some View {
         if !viewModel.incomingRaises.isEmpty || !viewModel.outgoingRaises.isEmpty {
-            Text(String(localized: "circles.section.requests", defaultValue: "Demandes de montée", bundle: .main))
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(theme.textPrimary)
-                .padding(.horizontal, MeeshySpacing.xl)
-                .padding(.top, MeeshySpacing.md)
-                .padding(.bottom, MeeshySpacing.xs)
-                .accessibilityAddTraits(.isHeader)
+            requestsHeader(count: viewModel.railCount(of: .raises))
             ForEach(viewModel.incomingRaises) { request in
                 CircleRequestRow(viewModel: viewModel, request: request, direction: .incoming)
             }
@@ -187,6 +245,23 @@ struct CirclesTab: View {
                 CircleRequestRow(viewModel: viewModel, request: request, direction: .outgoing)
             }
         }
+    }
+
+    /// Le titre des demandes porte leur compte, comme sa puce (loi 6).
+    private func requestsHeader(count: Int) -> some View {
+        let title = CirclesSection.raisesTitle
+        return HStack(spacing: MeeshySpacing.sm) {
+            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(theme.textPrimary)
+            Text("\(count)").font(.caption.weight(.semibold)).foregroundStyle(theme.textMuted)
+            Spacer()
+        }
+        .padding(.horizontal, MeeshySpacing.xl)
+        .padding(.top, MeeshySpacing.md)
+        .padding(.bottom, MeeshySpacing.xs)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityLabel("\(title), \(count)")
+        .accessibilityIdentifier("circles.section.raises")
     }
 
     // MARK: - États

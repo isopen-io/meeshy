@@ -6,7 +6,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
+import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
 import {
   AboutSection,
@@ -16,14 +18,15 @@ import {
   DeleteAccountButton,
   InterfaceFeaturesSection,
   LogoutButton,
-  MediaSection,
   NotificationsSection,
   PrivacySection,
   ProfileCard,
   SettingsContent,
   SettingsHeaderBar,
   type PreferencesView,
+  MediaSection,
 } from './settings-sections';
+import { MediaDownloadSection } from './settings-media-download';
 
 /**
  * LES RÉGLAGES DESSINÉS (#5563) — miroir `SettingsView.swift`, section pour
@@ -36,7 +39,7 @@ import {
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
-  await loadDeviceTranslationCatalog('fr');
+  await Promise.all([loadDeviceTranslationCatalog('fr'), ...SUPPORTED_INTERFACE_LANGUAGES.map((language) => loadCircleNotifyCatalog(language))]);
 });
 
 afterAll(async () => {
@@ -64,6 +67,25 @@ const preferencesOf = (overrides: Partial<AppPreferences> = {}): AppPreferences 
   talkieEnabled: true,
   gameEnabled: true,
   gamePhotoEnabled: true,
+  newMessageEnabled: true,
+  missedCallEnabled: true,
+  conversationEnabled: true,
+  replyEnabled: true,
+  mentionEnabled: true,
+  reactionEnabled: true,
+  contactRequestEnabled: true,
+  groupInviteEnabled: true,
+  memberJoinedEnabled: true,
+  memberLeftEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  postLikeEnabled: true,
+  postCommentEnabled: true,
+  postRepostEnabled: true,
+  storyReactionEnabled: true,
+  commentReplyEnabled: true,
+  commentLikeEnabled: true,
+  friendContentEnabled: true,
   saveMediaToGallery: false,
   ...overrides,
 });
@@ -138,6 +160,12 @@ describe('le compte, et la suppression du compte en pied (#18593)', () => {
     expect(host.textContent).not.toContain('Indisponible sur cet environnement');
   });
 
+  test('la suppression se distingue d’une rangée : un trait rouge, sans fond de carte (iso iOS)', () => {
+    const link = dom(<DeleteAccountButton language="fr" />).querySelector<HTMLElement>('[data-settings-account-deletion]');
+    expect(link?.style.backgroundColor).toBe('transparent');
+    expect(link?.getAttribute('style') ?? '').toMatch(/border:\s*1px solid color-mix\(in srgb, var\(--color-danger\)/);
+  });
+
   /* Le legacy est décommissionné (#6702) : la sécurité a été MASQUÉE jusqu'à
      son portage (loi 4) ; elle revient au volet des sessions (#6720). */
   test('la sécurité revient (#6720) : elle ouvre le volet des sessions des réglages, jamais une adresse legacy', () => {
@@ -145,7 +173,15 @@ describe('le compte, et la suppression du compte en pied (#18593)', () => {
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-security]');
     expect(row?.textContent).toContain('Sécurité');
     expect(row?.getAttribute('href')).toBe('/settings?volet=securite');
-    expect(host.querySelectorAll('a')).toHaveLength(1);
+  });
+
+  test('les utilisateurs bloqués se retrouvent depuis « Compte », juste après la Sécurité, comme sur iOS', () => {
+    const host = dom(<AccountSection language="fr" />);
+    const rows = [...host.querySelectorAll('a')];
+    const blocked = host.querySelector<HTMLAnchorElement>('[data-settings-blocked]');
+    expect(blocked?.textContent).toContain('Bloqués');
+    expect(blocked?.getAttribute('href')).toBe('/discover?onglet=blocked');
+    expect(rows.indexOf(blocked as HTMLAnchorElement)).toBe(rows.indexOf(host.querySelector('[data-settings-security]') as HTMLAnchorElement) + 1);
   });
 
   test('« Compte » ne voisine plus la suppression : elle vit seule, en dernier', () => {
@@ -244,8 +280,9 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     const toggle = switchNamed(host, RETURN);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.getAttribute('data-setting')).toBe('notifyContactsOnReturn');
-    expect(host.textContent).toContain('au plus une fois toutes les 3 heures');
-    expect(host.textContent).toContain('Jamais si votre statut en ligne est masqué.');
+    expect(host.textContent).toContain('au plus toutes les 3 heures');
+    const condition = [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Et si mon statut en ligne est masqué ?');
+    expect(host.querySelector(`[id="${condition?.getAttribute('aria-controls') ?? 'absent'}"]`)?.textContent).toBe('Votre retour n’est jamais annoncé.');
   });
 
   test('« prévenir mes contacts » se dit dans chaque langue du catalogue, jamais par sa clé', async () => {
@@ -261,26 +298,24 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     }
   });
 
-  /* #14641 — « Sauvegarder média », au même endroit et sous le même nom
-     qu'iOS (`PrivacySettingsView.mediaSection`), synchronisé par
-     `/me/preferences` : il gouverne l'enregistrement des médias reçus. */
-  const SAVE_MEDIA = 'Sauvegarder média';
+  const SAVE_MEDIA = 'Enregistrer dans la galerie';
+  const gallery = (checked: boolean) => ({ checked, disabled: false, onToggle: noop });
 
-  test('« Sauvegarder média » annonce son état et porte SA clé, synchronisée', () => {
-    const host = dom(<PrivacySection language="fr" view={ready({ saveMediaToGallery: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+  test('« Enregistrer dans la galerie » annonce son état et porte SA clé, synchronisée', () => {
+    const host = dom(<MediaDownloadSection language="fr" gallery={gallery(false)} />);
     const toggle = switchNamed(host, SAVE_MEDIA);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.getAttribute('data-setting')).toBe('saveMediaToGallery');
-    const on = dom(<PrivacySection language="fr" view={ready({ saveMediaToGallery: true })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const on = dom(<MediaDownloadSection language="fr" gallery={gallery(true)} />);
     expect(switchNamed(on, SAVE_MEDIA)?.getAttribute('aria-checked')).toBe('true');
   });
 
-  test('« Sauvegarder média » se dit dans chaque langue du catalogue, avec le libellé d’iOS', async () => {
-    const IOS = { en: 'Save media', es: 'Guardar multimedia', de: 'Medien sichern', it: 'Salva contenuto', pt: 'Salvar mídia', ar: 'حفظ الوسائط' } as const;
+  test('« Enregistrer dans la galerie » se dit dans chaque langue du catalogue', async () => {
+    const SAID = { en: 'Save to gallery', es: 'Guardar en la galería', de: 'In der Galerie sichern', it: 'Salva nella galleria', pt: 'Salvar na galeria', ar: 'الحفظ في المعرض' } as const;
     for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
       await loadInterfaceCatalog(language);
-      const host = dom(<PrivacySection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-      expect(host.querySelector('[data-setting="saveMediaToGallery"]')?.getAttribute('aria-label')).toBe(IOS[language]);
+      const host = dom(<MediaDownloadSection language={language} gallery={gallery(false)} />);
+      expect(host.querySelector('[data-setting="saveMediaToGallery"]')?.getAttribute('aria-label')).toBe(SAID[language]);
     }
   });
 
@@ -292,6 +327,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
   test('sans cache : un squelette nommé, jamais une bascule inventée', () => {
     const host = dom(<PrivacySection language="fr" view={{ kind: 'loading' }} disabled={false} onToggle={noop} onRetry={noop} />);
     expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(host.querySelectorAll('#settings-privacy ~ * [data-settings-loading] [data-kit-skeleton]')).toHaveLength(6);
     expect(host.querySelector('[aria-busy="true"]')?.textContent).toContain('Chargement des réglages');
   });
 
@@ -306,7 +342,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
      rangée inerte (loi 4). */
   test('les options fines, non portées, ne sont pas offertes', () => {
     const host = dom(<PrivacySection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('a')).toHaveLength(0);
+    expect([...host.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/settings?volet=appareils-chiffres']);
     expect(host.textContent).not.toContain("Plus d'options");
   });
 });
@@ -337,12 +373,12 @@ describe('« Données et stockage » — seul l’export reste offert', () => {
 describe('la boutique (#10149) vit dans « Apparence » (#18593)', () => {
   /* Un pack DÉCORE : la rangée a quitté « Packs et téléchargements » pour
      « Apparence », comme sur iOS. Elle ouvre toujours le volet des packs. */
-  test('la rangée ouvre le volet des packs des réglages', () => {
+  test('la rangée ouvre le volet des packs des réglages, sur la Boutique comme iOS', () => {
     const host = dom(
       <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />,
     );
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-packs]');
-    expect(row?.getAttribute('href')).toBe('/settings?volet=packs');
+    expect(row?.getAttribute('href')).toBe('/settings?volet=packs&type=boutique');
     expect(row?.textContent).toBe('Boutique');
     expect(host.querySelector('h2')?.textContent).toBe('APPARENCE');
   });
@@ -357,9 +393,8 @@ describe('la galerie (#8308, #14641)', () => {
 });
 
 describe('le téléchargement automatique des médias (#6333)', () => {
-  test('le bloc « Médias » porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
-    const host = dom(<MediaSection language="fr" />);
-    expect(host.querySelector('h2')?.textContent).toBe('MÉDIAS');
+  test('le volet « Médias » porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
+    const host = dom(<MediaDownloadSection language="fr" />);
     const row = host.querySelector('[data-settings-media-download]');
     expect(row?.textContent).toContain('Téléchargement auto');
     expect(row?.textContent).toContain('Sous 100 Ko');
@@ -433,19 +468,23 @@ describe('l’apparence', () => {
       />,
     );
 
-  test('le thème : trois choix, un seul pressé', () => {
+  test('le thème : une seule rangée, son libellé puis trois choix, un seul coché', () => {
     const host = appearance({ theme: 'dark' });
-    const pressed = [...host.querySelectorAll('button[aria-pressed]')].map((button) => [button.textContent, button.getAttribute('aria-pressed')]);
-    expect(pressed).toEqual([
-      ['Auto', 'false'],
-      ['Clair', 'false'],
-      ['Sombre', 'true'],
+    const row = host.querySelector('[data-settings-theme-row]');
+    expect(row?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Thème');
+    expect(row?.querySelector('[role="radiogroup"]')?.getAttribute('data-tone')).toBe('theme');
+    const checked = [...(row?.querySelectorAll('[role="radio"]') ?? [])].map((radio) => [radio.textContent, radio.getAttribute('aria-checked'), radio.getAttribute('data-theme-choice')]);
+    expect(checked).toEqual([
+      ['Auto', 'false', 'system'],
+      ['Clair', 'false', 'light'],
+      ['Sombre', 'true', 'dark'],
     ]);
+    expect(host.querySelector('button[aria-pressed]')).toBeNull();
   });
 
-  test('« Auto » est pressé quand l’appareil suit le système', () => {
+  test('« Auto » est coché quand l’appareil suit le système', () => {
     const host = appearance({ theme: 'system' });
-    expect(host.querySelector('button[aria-pressed="true"]')?.textContent).toBe('Auto');
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('Auto');
   });
 
   test('la langue de l’interface : « Automatique » puis les sept langues, chacune dans SA langue', () => {
@@ -473,7 +512,7 @@ describe('l’apparence', () => {
   });
 
   test('les langues de traduction vivent dans le profil — une seule source, un seul écran', () => {
-    const link = linkTo(appearance({ primaryLanguage: 'es' }), '/me');
+    const link = linkTo(appearance({ primaryLanguage: 'es' }), '/me?tab=details&section=langues');
     expect(link?.textContent).toContain('Langues de traduction');
     expect(link?.textContent).toContain('Español');
   });
@@ -482,7 +521,7 @@ describe('l’apparence', () => {
 describe('les notifications', () => {
   test('les notifications poussées et leur son, dans leur état réel', () => {
     const host = dom(<NotificationsSection language="fr" view={ready({ soundEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(switchNamed(host, 'Notifications')?.getAttribute('aria-checked')).toBe('true');
+    expect(switchNamed(host, 'Notifications push')?.getAttribute('aria-checked')).toBe('true');
     expect(switchNamed(host, 'Sons')?.getAttribute('aria-checked')).toBe('false');
   });
 
@@ -549,7 +588,7 @@ describe('les notifications', () => {
     expect(toggle?.getAttribute('data-setting')).toBe('togetherEnabled');
     expect(host.textContent).toContain('regarder ou écouter ensemble');
     const order = [...host.querySelectorAll('[data-setting]')].map((node) => node.getAttribute('data-setting'));
-    expect(order.indexOf('togetherEnabled')).toBe(order.indexOf('bringEnabled') + 1);
+    expect(order.indexOf('togetherEnabled')).toBe(order.indexOf('voicemailEnabled') + 1);
   });
 
   test('« Recevoir les invitations « ensemble » » est activé par défaut', () => {
@@ -641,7 +680,7 @@ describe('les notifications', () => {
 
   /* Le legacy est décommissionné (#6702) : les options fines de notification
      n'ont plus d'adresse où mener. MASQUÉES — ni lien, ni rangée inerte. */
-  test('les options fines, non portées, ne sont pas offertes', () => {
+  test('les options fines, non portées, ne sont pas offertes : aucun lien, l’e-mail est une bascule (#21807)', () => {
     const host = dom(<NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
     expect(host.querySelectorAll('a')).toHaveLength(0);
     expect(host.textContent).not.toContain("Plus d'options");

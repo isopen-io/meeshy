@@ -37,6 +37,7 @@
     <string name="community_detail_leave_confirm_title">مغادرة المجتمع؟</string>
     <string name="community_detail_leave_label">مغادرة المجتمع</string>
     <string name="community_detail_menu_leave">مغادرة</string>
+    <string name="community_detail_menu_more">المزيد</string>
     <string name="community_detail_menu_settings">الإعدادات</string>
     <string name="community_invite_throttled">عدد كبير جدًا من الإضافات حاليًا. حاول لاحقًا.</string>
     <string name="community_join_link_paused">الانضمام عبر هذا الرابط متوقف.</string>
@@ -57,6 +58,17 @@
     <string name="community_online">%1$d متصل الآن</string>
     <string name="community_privacy_private">خاص</string>
     <string name="community_privacy_public">عام</string>
+    <string name="community_report_details_label">تفاصيل (اختياري)</string>
+    <string name="community_report_details_placeholder">صِف المشكلة…</string>
+    <string name="community_report_error">تعذّر إرسال البلاغ</string>
+    <string name="community_report_nav_title">إبلاغ</string>
+    <string name="community_report_reason_harassment">تحرّش</string>
+    <string name="community_report_reason_impersonation">انتحال الهوية</string>
+    <string name="community_report_reason_inappropriate">محتوى غير لائق</string>
+    <string name="community_report_reason_other">أخرى</string>
+    <string name="community_report_reason_spam">رسائل مزعجة</string>
+    <string name="community_report_send">إرسال</string>
+    <string name="community_report_success">تم إرسال البلاغ</string>
     <string name="community_role_admin">مدير</string>
     <string name="community_role_creator">المنشئ</string>
     <string name="community_role_moderator">مُنظّم</string>

@@ -4,9 +4,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -17,13 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import me.meeshy.feature.feed.R
-import me.meeshy.sdk.model.friend.FriendRequestsBadge
+import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.CollapsibleHeaderDefaults
+import me.meeshy.ui.component.chrome.FriendsAttentionAnchor
 import me.meeshy.ui.component.chrome.ScrollMotionVisibility
 import me.meeshy.ui.icons.MeeshyIcons
 
@@ -40,7 +37,7 @@ internal fun FeedHeader(
     onOpenReels: () -> Unit,
     onOpenNearby: () -> Unit,
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
-    pendingFriendRequests: Int = 0,
+    friendsAttention: FriendsAttention = FriendsAttention.None,
     onOpenFriends: () -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -64,11 +61,9 @@ internal fun FeedHeader(
         if (listState.isScrollInProgress) {
             quietMillis = 0L
         } else {
-            val start = System.currentTimeMillis()
-            while (isActive && quietMillis < ScrollMotionVisibility.STILLNESS_THRESHOLD_MS) {
-                quietMillis = System.currentTimeMillis() - start
-                delay(16)
-            }
+            // Une seule écriture au bout du calme : l'en-tête ne se recompose pas à chaque image après un défilement (#21922).
+            delay(ScrollMotionVisibility.STILLNESS_THRESHOLD_MS)
+            quietMillis = ScrollMotionVisibility.STILLNESS_THRESHOLD_MS
         }
     }
     val actionsVisible = FeedHeaderCollapseState.of(
@@ -109,13 +104,17 @@ internal fun FeedHeader(
                     enabled = actionsVisible,
                 )
                 FeedHeaderAction.FRIENDS -> {
-                    val badge = FriendRequestsBadge.text(pendingFriendRequests)
-                    val label = if (badge == null) {
+                    val base = if (friendsAttention.requests <= 0) {
                         stringResource(R.string.feed_header_friends)
                     } else {
-                        stringResource(R.string.feed_header_friends_pending, pendingFriendRequests)
+                        stringResource(R.string.feed_header_friends_pending, friendsAttention.requests)
                     }
-                    BadgedBox(badge = { if (badge != null) Badge { Text(badge) } }) {
+                    val label = friendsAttention.spoken(
+                        base = base,
+                        invited = stringResource(R.string.feed_header_friends_duo_invited),
+                        playing = stringResource(R.string.feed_header_friends_duo_play),
+                    )
+                    FriendsAttentionAnchor(friendsAttention) {
                         CollapsibleHeaderActionButton(
                             icon = Icons.Filled.People,
                             contentDescription = label,

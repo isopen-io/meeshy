@@ -10,6 +10,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { contrastRatio, mixHex } from './kit-color';
 import { MeeshySegmented, MeeshySegmentedPages, type MeeshySegmentedOption, type MeeshySegmentedProps } from './meeshy-segmented';
+import { stubReducedMotion } from '../../test-support/match-media';
+import type { RendreGlobal } from '../../test-support/global-patch';
 
 const APP = fileURLToPath(new URL('../../../', import.meta.url));
 const css = readFileSync(join(APP, 'src', 'styles', 'kit-segmented.css'), 'utf8');
@@ -20,25 +22,23 @@ type AnimateCall = { readonly element: Element; readonly keyframes: readonly Key
 
 const animateCalls: AnimateCall[] = [];
 let reducedMotion = false;
-let originalMatchMedia: typeof window.matchMedia | undefined;
+let rendreMouvement: RendreGlobal | undefined;
 let originalAnimate: typeof Element.prototype.animate | undefined;
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/kit' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  originalMatchMedia = window.matchMedia;
   originalAnimate = Element.prototype.animate;
   Element.prototype.animate = function animate(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
     const duration = typeof options === 'number' ? options : Number(options?.duration ?? 0);
     animateCalls.push({ element: this, keyframes: Array.isArray(keyframes) ? keyframes : [], duration });
     return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
   };
-  window.matchMedia = ((query: string) =>
-    ({ matches: reducedMotion && query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+  rendreMouvement = stubReducedMotion(() => reducedMotion);
 });
 
 afterAll(async () => {
-  if (originalMatchMedia !== undefined) window.matchMedia = originalMatchMedia;
+  rendreMouvement?.();
   if (originalAnimate !== undefined) Element.prototype.animate = originalAnimate;
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
@@ -424,5 +424,22 @@ describe('MeeshySegmentedPages', () => {
       await new Promise((resolve) => setTimeout(resolve, 260));
     });
     expect(shown(container)).toEqual([['liens', 'enter', 'backward', null]]);
+  });
+});
+
+describe('MeeshySegmented, une pastille se désigne par ses attributs', () => {
+  test('les attributs data d’une option sont posés sur son segment, et seulement le sien', () => {
+    const container = mount(
+      <MeeshySegmented
+        role="tabs"
+        value="a"
+        onChange={() => {}}
+        options={[
+          { id: 'a', title: 'A', marker: { name: 'data-face', value: 'a' } },
+          { id: 'b', title: 'B' },
+        ]}
+      />,
+    );
+    expect(segments(container).map((segment) => segment.getAttribute('data-face'))).toEqual(['a', null]);
   });
 });

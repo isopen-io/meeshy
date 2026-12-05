@@ -1,24 +1,55 @@
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
-/// Ce que la vue Amis montre, section par section (#21317) : « À répondre », « Suggestions », « En attente ».
+/// Ce que la vue Amis montre, section par section : « À répondre » (#21317), « Amis », « Suggestions ».
 /// Une section vide ne se dessine pas.
+///
+/// « Amis » porte mes amis, puis, sous le sous-titre « En attente », les demandes que j'ai envoyées : elles
+/// ne sont plus une section ni une puce. Le compte de la section, et donc de sa puce, est celui des amis
+/// seuls ; « En attente » porte le sien.
 ///
 /// La règle est pure : elle croise les listes chargées avec l'état VIVANT des relations (`FriendshipCache`),
 /// que les événements `friend-request:*` tiennent à jour. Une demande retirée, refusée ou acceptée ailleurs
 /// quitte donc sa section sans relecture réseau.
 nonisolated struct FriendsSections: Equatable {
     let toAnswer: [FriendRequest]
-    let suggestions: [FriendSuggestion]
+    let friends: [FriendRequestUser]
+    /// Les demandes envoyées, sous « En attente » dans la section Amis.
     let pending: [FriendRequest]
+    let suggestions: [FriendSuggestion]
 
-    var isEmpty: Bool { toAnswer.isEmpty && suggestions.isEmpty && pending.isEmpty }
+    var isEmpty: Bool { FriendsSection.allCases.allSatisfy { isEmpty(of: $0) } }
+
+    /// Les sections non vides, dans l'ordre de la liste : ce sont les puces du rail.
+    var filled: [FriendsSection] {
+        FriendsSection.allCases.filter { !isEmpty(of: $0) }
+    }
+
+    func isEmpty(of section: FriendsSection) -> Bool {
+        switch section {
+        case .toAnswer: return toAnswer.isEmpty
+        case .friends: return friends.isEmpty && pending.isEmpty
+        case .suggestions: return suggestions.isEmpty
+        }
+    }
+
+    /// Le compte du titre de section, et donc de sa puce. « Amis » compte les amis seuls (« En attente »
+    /// porte le sien) ; « Suggestions » n'en a pas.
+    func count(of section: FriendsSection) -> Int? {
+        switch section {
+        case .toAnswer: return toAnswer.count
+        case .friends: return friends.isEmpty ? nil : friends.count
+        case .suggestions: return nil
+        }
+    }
 
     /// - Parameters:
     ///   - isHydrated: tant que l'état des relations n'est pas connu, les listes chargées font foi.
     ///   - status: l'état vivant de la relation avec une personne.
     static func resolve(
         received: [FriendRequest],
+        friends: [FriendRequestUser] = [],
         sent: [FriendRequest],
         suggestions: [FriendSuggestion],
         isHydrated: Bool,
@@ -34,20 +65,59 @@ nonisolated struct FriendsSections: Equatable {
             if case .pendingSent = status(request.receiverId) { return true }
             return false
         }
-        let alreadyListed = Set(toAnswer.map(\.senderId) + pending.map(\.receiverId))
+        let alreadyListed = Set(toAnswer.map(\.senderId) + pending.map(\.receiverId) + friends.map(\.id))
         let proposed = suggestions.filter { suggestion in
             !alreadyListed.contains(suggestion.id) && status(suggestion.id) != .friend
         }
-        return FriendsSections(toAnswer: toAnswer, suggestions: proposed, pending: pending)
+        return FriendsSections(toAnswer: toAnswer, friends: friends, pending: pending, suggestions: proposed)
+    }
+
+    /// La puce que la vue Amis pose à son ouverture, une seule fois : « Amis » dès que sa section est
+    /// remplie et que le rail se pose ; « Tout » quand tout est chargé sans qu'elle le soit.
+    /// - Returns: `nil` tant qu'il faut attendre (chargement en cours, ou recherche active).
+    static func openingSelection(
+        filled: [FriendsSection],
+        isSearching: Bool,
+        isLoaded: Bool
+    ) -> MeeshySectionRailItem<FriendsSection>? {
+        guard !isSearching else { return nil }
+        let friends = MeeshySectionRailItem<FriendsSection>.section(.friends)
+        if MeeshySectionRail(filled: filled, requested: friends).selection == friends { return friends }
+        return isLoaded ? .all : nil
     }
 
     /// Une demande vient d'arriver (le compte vivant dépasse ce qui est affiché) : la liste se relit.
     static func shouldReloadReceived(livePendingCount: Int, shownCount: Int) -> Bool {
         livePendingCount > shownCount
     }
+
+    /// Le sous-titre des demandes envoyées, dans la section Amis.
+    static var pendingTitle: String {
+        String(localized: "friends.section.pending", defaultValue: "En attente", bundle: .main)
+    }
 }
 
-/// Ce que la barre d'outils de la vue Amis ouvre en feuille.
+/// Une section de la vue Amis, dans l'ordre de la liste. « Jouer » et « Du nouveau » de la planche
+/// n'existent pas encore sur iOS : ni section, ni puce. Les demandes envoyées vivent dans « Amis ».
+nonisolated enum FriendsSection: String, CaseIterable, Sendable {
+    case toAnswer = "to-answer"
+    case friends
+    case suggestions
+
+    /// Le titre de la section, et le libellé de sa puce.
+    var title: String {
+        switch self {
+        case .toAnswer:
+            return String(localized: "friends.section.to-answer", defaultValue: "À répondre", bundle: .main)
+        case .friends:
+            return String(localized: "friends.section.friends", defaultValue: "Amis", bundle: .main)
+        case .suggestions:
+            return String(localized: "friends.section.suggestions", defaultValue: "Suggestions", bundle: .main)
+        }
+    }
+}
+
+/// Ce que la vue Amis ouvre en feuille : le carnet (bouton Carnet de l'en-tête) ou les personnes bloquées (menu).
 nonisolated enum FriendsPanel: String, Identifiable {
     case contacts
     case blocked

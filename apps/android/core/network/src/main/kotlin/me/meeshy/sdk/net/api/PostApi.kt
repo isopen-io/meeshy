@@ -297,6 +297,19 @@ interface PostApi {
     ): ApiResponse<List<ApiPost>>
 
     /**
+     * La même page que [getNearby], gardée en JSON : la carte y lit `geoPoint` et `geoPrecision`, le point que l'auteur a
+     * consenti à rendre trouvable, que [ApiPost] ne porte pas (#21570).
+     */
+    @GET("social/posts")
+    suspend fun getNearbyServed(
+        @Query("scope") scope: String = "nearby",
+        @Query("lat") lat: Double,
+        @Query("lng") lng: Double,
+        @Query("radiusKm") radiusKm: Double,
+        @Query("limit") limit: Int? = null,
+    ): ApiResponse<List<JsonObject>>
+
+    /**
      * La recherche générale des publications (#14620) : posts, réels et stories dont le texte
      * (contenu, légende, traduction en clair) correspond, filtrés par la loi de visibilité du fil.
      * [types] : `POST`, `REEL`, `STORY` séparés par des virgules ; absent, les trois.

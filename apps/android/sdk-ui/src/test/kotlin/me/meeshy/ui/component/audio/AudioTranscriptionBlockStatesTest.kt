@@ -4,6 +4,9 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.test.core.app.ApplicationProvider
+import me.meeshy.ui.R
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
@@ -68,7 +71,7 @@ class AudioTranscriptionBlockStatesTest {
     }
 
     @Test
-    fun `la bande enrichie coupe a 30 mots et voir plus ouvre le plein ecran`() {
+    fun `la bande enrichie coupe a 30 mots sans Voir plus le plein ecran passant par la pastille de pourcentage`() {
         var opened = 0
         compose.setContent {
             MeeshyTheme {
@@ -87,9 +90,8 @@ class AudioTranscriptionBlockStatesTest {
 
         compose.onNodeWithText("m29…", substring = true).assertIsDisplayed()
         compose.onNodeWithText("m30", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("See more", substring = true, ignoreCase = true).performClick()
-
-        assertThat(opened).isEqualTo(1)
+        compose.onNodeWithText("See more", substring = true, ignoreCase = true).assertDoesNotExist()
+        assertThat(opened).isEqualTo(0)
     }
 
     @Test
@@ -113,7 +115,7 @@ class AudioTranscriptionBlockStatesTest {
     }
 
     @Test
-    fun `la carte coupe a 255 caracteres et voir plus la deplie en ligne`() {
+    fun `la carte coupe a 255 caracteres et son chevron la deplie en ligne`() {
         val long = listOf(MessageTranscriptionSegment(text = "a".repeat(300)))
         var expandedSeen = false
         compose.setContent {
@@ -135,7 +137,10 @@ class AudioTranscriptionBlockStatesTest {
         }
 
         compose.onNodeWithText("n=258").assertIsDisplayed()
-        compose.onNodeWithText("See more", substring = true, ignoreCase = true).performClick()
+        compose.onNodeWithText("See more", substring = true, ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(
+            ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.audio_transcription_expand_a11y),
+        ).performClick()
         compose.onNodeWithText("n=300").assertIsDisplayed()
         assertThat(expandedSeen).isTrue()
     }

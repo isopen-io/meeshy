@@ -291,6 +291,19 @@ nonisolated enum StoryNavigationTelemetry {
         return [event(.exitBeforeEnd, position: position, at: date)]
     }
 
+    /// L'appui long qui FIGE la story (#21966) — une fois par pause.
+    static func holdPause(position: Position?, at date: Date = Date()) -> [SocialEventV2] {
+        guard let position else { return [] }
+        return [event(.holdPause, position: position, at: date)]
+    }
+
+    /// Le cube horizontal qui passe à l'auteur SUIVANT (#21966). Il porte la
+    /// position de la story QUITTÉE : là où le lecteur a décidé de partir.
+    static func swipeNextAuthor(position: Position?, at date: Date = Date()) -> [SocialEventV2] {
+        guard let position else { return [] }
+        return [event(.swipeNextAuthor, position: position, at: date)]
+    }
+
     static func event(_ action: SocialStoryEvent.Action, position: Position, at date: Date = Date()) -> SocialEventV2 {
         SocialEventV2(
             occurredAt: date,

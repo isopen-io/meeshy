@@ -78,6 +78,16 @@
   gap: 4px;
   padding-inline: 4px;
   color: var(--color-on-state);
+  opacity: min(calc(var(--row-swipe-progress, 1) * 2.5), 1);
+  transition: opacity 400ms cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+/* La cellule grandit de 0,4 à 1 et s'opacifie au fil de la révélation
+   (`SwipeableRow.swift:199-216`) : `--row-swipe-progress` est posé par image
+   du geste, et suit le ressort du retour hors du glisser. */
+.row-swipe-action > * {
+  scale: calc(0.4 + 0.6 * var(--row-swipe-progress, 1));
+  transition: scale 400ms cubic-bezier(0.3, 1.25, 0.5, 1);
 }
 
 .row-swipe-action[data-row-swipe-action='pin'] {
@@ -111,7 +121,9 @@
 
 [data-row-swipe='dragging'] > .lens-row,
 [data-row-swipe='dragging'] > .row-swipe-actions,
-[data-row-swipe='dragging'] > .row-swipe-actions > .row-swipe-track {
+[data-row-swipe='dragging'] > .row-swipe-actions > .row-swipe-track,
+[data-row-swipe='dragging'] .row-swipe-action,
+[data-row-swipe='dragging'] .row-swipe-action > * {
   transition: none;
 }
 
@@ -129,7 +141,13 @@
 @media (prefers-reduced-motion: reduce) {
   [data-row-swipe] > .lens-row,
   .row-swipe-actions,
-  .row-swipe-track {
+  .row-swipe-track,
+  .row-swipe-action,
+  .row-swipe-action > * {
     transition: none;
+  }
+
+  .row-swipe-action > * {
+    scale: none;
   }
 }

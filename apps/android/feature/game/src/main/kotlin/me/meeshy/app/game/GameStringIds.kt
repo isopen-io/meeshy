@@ -25,6 +25,7 @@ internal object GameStringIds {
         "game2_banner_mission_a11y" to R.string.game2_banner_mission_a11y,
         "game2_banner_offering_open" to R.string.game2_banner_offering_open,
         "game2_banner_offering_opened_a11y" to R.string.game2_banner_offering_opened_a11y,
+        "game_chest_reward_points" to R.string.game_chest_reward_points,
         "game2_banner_offering_ready" to R.string.game2_banner_offering_ready,
         "game2_banner_season_short" to R.string.game2_banner_season_short,
         "game2_banner_season_a11y" to R.string.game2_banner_season_a11y,

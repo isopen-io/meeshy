@@ -11,16 +11,7 @@ extension APIMessage {
         currentUserDisplayName: String? = nil,
         preferredLanguages: [String] = []
     ) -> MeeshyMessage {
-        let msgType: MeeshyMessage.MessageType = {
-            switch messageType?.lowercased() {
-            case "image": return .image
-            case "file": return .file
-            case "audio": return .audio
-            case "video": return .video
-            case "location": return .location
-            default: return .text
-            }
-        }()
+        let msgType = MeeshyMessage.MessageType.served(messageType)
 
         let msgSource: MeeshyMessage.MessageSource = {
             switch messageSource?.lowercased() {
@@ -90,7 +81,7 @@ extension APIMessage {
                 viewOnceCount: apiAtt.viewOnceCount ?? 0, isBlurred: apiAtt.isBlurred == true,
                 effectFlags: apiAtt.effectFlags,
                 width: apiAtt.width, height: apiAtt.height,
-                thumbnailUrl: apiAtt.thumbnailUrl, thumbHash: apiAtt.thumbHash, duration: apiAtt.duration, uploadedBy: senderId,
+                thumbnailUrl: apiAtt.thumbnailUrl, thumbHash: apiAtt.thumbHash, duration: apiAtt.duration, uploadedBy: senderId, createdAt: apiAtt.createdAt ?? createdAt,
                 isEncrypted: apiAtt.isEncrypted == true, encryptionMode: apiAtt.encryptionMode,
                 latitude: apiAtt.latitude, longitude: apiAtt.longitude,
                 thumbnailColor: thumbnailColor,

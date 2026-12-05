@@ -11,6 +11,7 @@ import XCTest
 final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
 
     private static let composerPath = "Meeshy/Features/Main/Components/UniversalComposerBar.swift"
+    private static let recordingPlatePath = "Meeshy/Features/Main/Components/ComposerRecordingPlate.swift"
 
     func test_panel_isOneLiquidGlassSurface_tintedByTheDominantProtection() throws {
         let source = try Self.source()
@@ -33,7 +34,6 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
         let expectations: [(anchor: String, shape: String)] = [
             ("var textInputField: some View {", "adaptiveLiquidGlass(in: Self.fieldShape"),
             ("var attachButton: some View {", "adaptiveLiquidGlass(in: Circle()"),
-            ("var recordingBar: some View {", "adaptiveLiquidGlass(in: Self.fieldShape"),
             ("var quickEmojiButtons: some View {", "adaptiveLiquidGlass(in: RoundedRectangle("),
         ]
         for expectation in expectations {
@@ -41,6 +41,24 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
             XCTAssertTrue(block.contains(expectation.shape),
                           "« \(expectation.anchor) » doit porter du verre liquide (#7884)")
         }
+    }
+
+    /// #21691, #21961 — la plaque d'enregistrement est du verre du KIT, et ses
+    /// boutons secondaires aussi : un `MeeshyGlassButton` posé dans un
+    /// `meeshyGlass` n'empile pas un second verre (`meeshyGlassIsNested`).
+    func test_recordingPlate_isKitGlass_andItsSecondaryButtonsAreKitGlassButtons() throws {
+        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.recordingPlatePath))
+        let block = try Self.block(named: "struct ComposerRecordingPlate: View {", in: plate)
+        XCTAssertTrue(block.contains("meeshyGlass(in: UniversalComposerBar.fieldShape"),
+                      "la plaque d'enregistrement porte le verre du kit, à la forme du champ (#7884)")
+        XCTAssertEqual(block.components(separatedBy: "MeeshyGlassButton(").count - 1, 2, "Annuler et Arrêter")
+        XCTAssertTrue(block.contains("kind: .destructive"), "Annuler est destructif")
+        XCTAssertFalse(block.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
+        XCTAssertTrue(block.contains("composer.recording.send.hint.too_short"),
+                      "l'indice VoiceOver de la durée minimale vient du catalogue")
+        XCTAssertFalse(block.contains("composer.recording.send.hint.ready"),
+                       "prêt, l'envoi n'a pas d'indice : il redirait son libellé « Envoyer le message vocal »")
+        XCTAssertFalse(block.contains(".easeInOut("))
     }
 
     func test_languageChip_isGlass() throws {

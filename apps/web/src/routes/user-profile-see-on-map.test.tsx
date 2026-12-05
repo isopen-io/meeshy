@@ -80,7 +80,7 @@ async function mountActions(received: readonly ReturnType<typeof sharing>[] = []
   });
   await settle();
   await settle();
-  act(() => container.querySelector<HTMLButtonElement>('[data-profile-faces] [data-kit-chip="actions"]')?.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
   await settle();
   act(() => received.forEach((location) => sharedLocationsStore.getState().receive(location)));
   await settle();

@@ -17,7 +17,7 @@ import {
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import StarredMessagesScreen, { StarredMessagesError } from './starred-messages';
+import StarredMessagesScreen, { StarredMessagesError, StarredSkeleton } from './starred-messages';
 
 /**
  * **L'ÉCRAN DES MESSAGES FAVORIS, MONTÉ EN ENTIER** (#7286, second lot) — les
@@ -126,6 +126,15 @@ describe('les quatre états', () => {
   });
 });
 
+describe('le chargement à cache vide', () => {
+  test('chaque ligne fantôme est une carte du kit à reflet, sans pulsation hors jetons', () => {
+    const html = renderToStaticMarkup(<StarredSkeleton count={3} />);
+    expect((html.match(/data-kit-skeleton=""/g) ?? []).length).toBe(3);
+    expect(html).toContain('data-shape="card"');
+    expect(html).not.toContain('animate-pulse');
+  });
+});
+
 describe('une ligne', () => {
   test('le Prisme : l’extrait de `m1` (écrit en anglais) se lit en FRANÇAIS, langue dite', async () => {
     const el = mountNow();
@@ -159,6 +168,14 @@ describe('une ligne', () => {
     const barre = (id: string) => row(el, id)?.querySelector<HTMLElement>('[data-starred-accent]')?.style.backgroundColor ?? '';
     expect(barre('m1')).not.toBe('');
     expect(barre('m1')).not.toBe(barre('m-amina'));
+  });
+
+  test('l’auteur et le nom de la conversation portent l’accent de leur rangée, comme iOS', async () => {
+    const el = mountNow();
+    await settle();
+    const accent = row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-accent]')?.style.backgroundColor ?? '';
+    expect(row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-author]')?.style.color).toBe(accent);
+    expect(row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-conversation-line]')?.style.color).toBe(accent);
   });
 
   /** #10664 — l'accent PERSONNEL de la conversation (cache), « Automatique » = l'accent calculé. */
@@ -210,6 +227,9 @@ describe('retirer DEPUIS l’écran', () => {
     expect(rowIds(el)).toEqual(['m1', 'prot-2', 'arch-12']);
     expect(appQueryClient.getQueryData<StarredMembership>(STARRED_MEMBERSHIP_QUERY_KEY)).toEqual({ m1: '2026-09-22T09:00:00.000Z' });
     expect(el.querySelector('[role="status"]')?.textContent).toBe('Retiré des favoris');
+    const pill = el.querySelector('.thread-notice-pill');
+    expect(pill?.textContent).toBe('Retiré des favoris');
+    expect(pill?.closest('[aria-hidden]')).not.toBeNull();
     expect(fixtureStarredRows().map((line) => line.message.id)).toEqual(['m1', 'prot-2', 'arch-12']);
   });
 
@@ -220,5 +240,35 @@ describe('retirer DEPUIS l’écran', () => {
       row(el, 'm1')?.querySelector<HTMLButtonElement>('button[data-starred-remove]')?.click();
     });
     expect(el.querySelector('[data-starred-empty]')).not.toBeNull();
+  });
+});
+
+describe('« Tout retirer » derrière le ⋯ de l’en-tête, comme iOS', () => {
+  const more = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header button[aria-label="Plus"]');
+
+  test('le ⋯ n’existe pas sur une liste vide', () => {
+    appQueryClient.setQueryData(STARRED_LIST_QUERY_KEY, listOf([]));
+    const el = mountNow();
+    expect(more(el)).toBeNull();
+  });
+
+  test('le ⋯ ouvre un menu à une ligne destructive, qui vide la liste sur-le-champ', async () => {
+    const el = mountNow();
+    await settle();
+    const button = more(el);
+    expect(button?.getAttribute('aria-haspopup')).toBe('menu');
+    await act(async () => {
+      button?.click();
+    });
+    const item = document.body.querySelector<HTMLButtonElement>('[role="menu"] [role="menuitem"]');
+    expect(item?.textContent).toBe('Tout retirer');
+    await act(async () => {
+      item?.click();
+    });
+    expect(rowIds(el)).toEqual([]);
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    await settle();
+    expect(el.querySelector('[data-starred-empty]')).not.toBeNull();
+    expect(fixtureStarredRows()).toEqual([]);
   });
 });

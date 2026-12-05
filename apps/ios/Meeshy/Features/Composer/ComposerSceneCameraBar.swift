@@ -236,6 +236,8 @@ struct ComposerSceneCameraBar: View {
             capsuleControl(symbol: "arrow.triangle.2.circlepath.camera", label: ComposerSceneCameraCopy.flipLabel,
                            tint: .white, action: onFlipCamera)
                 .disabled(flipping)
+                // La recette #9778 touche la bascule par cet identifiant, pas par son libellé traduit.
+                .accessibilityIdentifier("composer.camera.flip")
         case .save:
             if let onSave { saveButton(onSave) }
         case .done:

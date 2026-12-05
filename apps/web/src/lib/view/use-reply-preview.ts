@@ -3,7 +3,8 @@ import { useMemo } from 'react';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { Message } from '@/lib/api/types';
 
-import { quotedPreviewOf, type QuotedMediaKind } from './quoted-preview';
+import { quotedAudioOf, type QuotedAudio } from './quoted-audio';
+import { quotedPreviewOf, type QuotedMedia, type QuotedMediaKind } from './quoted-preview';
 import { useViewer } from './use-viewer';
 
 /**
@@ -25,6 +26,14 @@ export type ReplyToPreview = {
    * aucune vignette ne sort du site unique pour lui.
    */
   readonly media?: ReplyBandMedia;
+  readonly open?: ReplyBandOpen;
+};
+
+export type ReplyBandOpen = {
+  readonly quote: Message;
+  readonly media: QuotedMedia & { readonly openable: NonNullable<QuotedMedia['openable']> };
+  readonly audio: QuotedAudio | null;
+  readonly languages: readonly string[];
 };
 
 export type ReplyBandMedia = {
@@ -86,6 +95,16 @@ export function useReplyToPreview(params: {
               thumbnailSrc: preview.media.thumbnailSrc,
               placeholderSrc: preview.media.placeholderSrc,
               timebased: preview.media.timebased,
+            },
+          }),
+      ...(preview.media === null || preview.isProtected || preview.media.openable === null
+        ? {}
+        : {
+            open: {
+              quote: message,
+              media: { ...preview.media, openable: preview.media.openable },
+              audio: preview.media.kind === 'audio' ? quotedAudioOf({ quoted: message, readerLanguages, now: new Date() }) : null,
+              languages: readerLanguages,
             },
           }),
     };

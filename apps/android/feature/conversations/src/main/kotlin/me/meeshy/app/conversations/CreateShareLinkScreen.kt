@@ -1,12 +1,12 @@
 package me.meeshy.app.conversations
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Chat
@@ -35,12 +33,10 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -62,10 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -82,10 +75,18 @@ import me.meeshy.sdk.model.ShareLinkAddress
 import me.meeshy.sdk.model.ShareLinkExpiration
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.component.chrome.MeeshyBackground
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyStepper
+import me.meeshy.ui.component.kit.MeeshyStepperRung
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.component.chrome.leadingNavigationIcon
@@ -100,7 +101,6 @@ private val EXPIRATION_OPTIONS = listOf(
 )
 
 private val ShareAccent = MeeshyPalette.ShareAccent
-private const val DISABLED_BUTTON_ALPHA = 0.1f
 
 /**
  * The share-link creation screen (iOS `CreateShareLinkView`): the owner picks the
@@ -461,7 +461,12 @@ private fun LimitsSection(form: CreateShareLinkForm, enabled: Boolean, vm: Creat
         accent = ShareAccent,
     ) {
         MaxUsesToggleRow(form, enabled, vm)
-        AnimatedVisibility(visible = form.maxUsesEnabled) {
+        val reduce = LocalReduceMotion.current
+        AnimatedVisibility(
+            visible = form.maxUsesEnabled,
+            enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+            exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+        ) {
             Column {
                 FormDivider()
                 MaxUsesStepper(form, enabled, vm)
@@ -475,11 +480,7 @@ private fun LimitsSection(form: CreateShareLinkForm, enabled: Boolean, vm: Creat
 @Composable
 private fun MaxUsesToggleRow(form: CreateShareLinkForm, enabled: Boolean, vm: CreateShareLinkViewModel) {
     val title = stringResource(R.string.share_link_limit_uses)
-    val subtitle = if (form.maxUsesEnabled) {
-        pluralStringResource(R.plurals.share_link_max_uses, form.maxUses, form.maxUses)
-    } else {
-        stringResource(R.string.share_link_unlimited)
-    }
+    val subtitle = if (form.maxUsesEnabled) null else stringResource(R.string.share_link_unlimited)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -490,7 +491,7 @@ private fun MaxUsesToggleRow(form: CreateShareLinkForm, enabled: Boolean, vm: Cr
                 role = Role.Switch,
                 onValueChange = vm::onMaxUsesEnabledChange,
             )
-            .semantics { contentDescription = "$title. $subtitle" }
+            .semantics { contentDescription = listOfNotNull(title, subtitle).joinToString(". ") }
             .padding(MeeshySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
@@ -513,35 +514,18 @@ private fun MaxUsesToggleRow(form: CreateShareLinkForm, enabled: Boolean, vm: Cr
 
 @Composable
 private fun MaxUsesStepper(form: CreateShareLinkForm, enabled: Boolean, vm: CreateShareLinkViewModel) {
-    Row(
+    MeeshyStepper(
+        value = form.maxUses,
+        range = CreateShareLinkForm.MIN_MAX_USES..CreateShareLinkForm.MAX_MAX_USES,
+        label = stringResource(R.string.share_link_limit_uses),
+        onChange = { next -> if (next > form.maxUses) vm.onMaxUsesIncrement() else vm.onMaxUsesDecrement() },
         modifier = Modifier.fillMaxWidth().padding(MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        IconButton(
-            onClick = vm::onMaxUsesDecrement,
-            enabled = enabled && form.maxUses > CreateShareLinkForm.MIN_MAX_USES,
-            modifier = Modifier.size(48.dp),
-        ) { Icon(Icons.Filled.Remove, contentDescription = null) }
-        Text(
-            text = form.maxUses.toString(),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = ShareAccent,
-            modifier = Modifier.padding(horizontal = MeeshySpacing.sm),
-        )
-        Text(
-            text = stringResource(R.string.share_link_uses_label),
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textSecondary,
-            modifier = Modifier.padding(end = MeeshySpacing.sm),
-        )
-        IconButton(
-            onClick = vm::onMaxUsesIncrement,
-            enabled = enabled && form.maxUses < CreateShareLinkForm.MAX_MAX_USES,
-            modifier = Modifier.size(48.dp),
-        ) { Icon(Icons.Filled.Add, contentDescription = null) }
-    }
+        stepLadder = CreateShareLinkForm.MAX_USES_STEP_RUNGS.map { (from, step) -> MeeshyStepperRung(from, step) },
+        decrementLabel = stringResource(R.string.share_link_uses_decrease),
+        incrementLabel = stringResource(R.string.share_link_uses_increase),
+        tint = ShareAccent,
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -603,54 +587,21 @@ private fun CreateButtonArea(
                 )
             }
         }
-        GradientCreateButton(isSubmitting = isSubmitting, enabled = canSubmit, onClick = onClick)
+        CreateLinkButton(isSubmitting = isSubmitting, enabled = canSubmit, onClick = onClick)
     }
 }
 
-/** iOS create button: shareAccent→indigo300 gradient, translucent when no conversation, spring 0.3/0.8. */
 @Composable
-private fun GradientCreateButton(isSubmitting: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val gradientAlpha by animateFloatAsState(
-        targetValue = if (enabled || isSubmitting) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = MeeshyMotion.stiffnessForResponse(0.3f)),
-        label = "createButtonGradient",
+private fun CreateLinkButton(isSubmitting: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    MeeshyButton(
+        title = stringResource(if (isSubmitting) R.string.share_link_creating else R.string.share_link_create_submit),
+        onClick = onClick,
+        icon = Icons.Filled.Link,
+        kind = MeeshyButtonKind.Accent,
+        size = MeeshyButtonSize.S56,
+        width = MeeshyButtonWidth.Fill,
+        tint = ShareAccent,
+        isPending = isSubmitting,
+        enabled = enabled,
     )
-    val shape = RoundedCornerShape(MeeshyRadius.lg)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = DISABLED_BUTTON_ALPHA))
-            .background(
-                Brush.horizontalGradient(listOf(ShareAccent, MeeshyPalette.Indigo300)),
-                alpha = gradientAlpha,
-            )
-            .clickable(enabled = enabled && !isSubmitting, role = Role.Button, onClick = onClick)
-            .padding(vertical = MeeshySpacing.lg),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        ) {
-            if (isSubmitting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = Color.White,
-                )
-            } else {
-                Icon(Icons.Filled.Link, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
-            Text(
-                text = stringResource(
-                    if (isSubmitting) R.string.share_link_creating else R.string.share_link_create_submit,
-                ),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-        }
-    }
 }

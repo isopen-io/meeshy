@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { GameDetailHost } from '@/components/game-detail-sheet';
+import { RulesDoor } from '@/components/game-rules-door';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress, type EngagementWithGame } from '@/lib/api/engagement';
+import type { RulesTarget } from '@/lib/game/rules-address';
 import { useGameSettings } from '@/lib/game/use-game-settings';
 import { useOnline } from '@/lib/net/online';
 import { ProgressionError, ProgressionSkeleton } from '@/routes/progression-parts';
@@ -35,10 +37,13 @@ export function ProgressionPage({
   teinte,
   compte,
   fiche,
+  regle,
   children,
 }: {
   /** La fiche que cette page EST (#9563) : la modale de précisions n'y propose pas « Voir la fiche » de ce concept. */
   fiche?: ProgressionConcept;
+  /** La place de cette page dans le carnet des règles (#18426) : « Comment ça marche », après le contenu. */
+  regle?: RulesTarget;
   titre: string;
   teinte: string;
   /** Ce qui s'affiche en haut à droite — `null` quand la page n'a rien à compter. */
@@ -69,7 +74,10 @@ export function ProgressionPage({
     >
       {query.data !== undefined ? (
         <>
-          <div className="flex flex-col gap-5 px-4 py-3">{children(query.data)}</div>
+          <div className="flex flex-col gap-5 px-4 py-3">
+            {children(query.data)}
+            {regle === undefined ? null : <RulesDoor target={regle} />}
+          </div>
           <GameDetailHost progress={query.data} fiche={fiche} />
         </>
       ) : query.isError ? (

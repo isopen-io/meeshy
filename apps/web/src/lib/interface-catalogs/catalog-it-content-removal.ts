@@ -8,6 +8,10 @@ const itContentRemoval = {
   'moderation.remove.failed': 'La rimozione è stata rifiutata: il contenuto è tornato.',
   'moderation.remove.notification.reason': 'Motivo: {reason}',
   'moderation.remove.reason.count': '{count} di {max}',
+  'moderation.makePrivate.action': 'Rendi privata',
+  'moderation.makePrivate.reason.label': 'Motivo',
+  'moderation.makePrivate.done': 'Storia resa privata',
+  'moderation.makePrivate.failed': 'Impossibile rendere privata la storia.',
 };
 
 export default itContentRemoval;

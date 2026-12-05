@@ -144,7 +144,7 @@ private fun rememberChatLocalCall(navController: NavHostController, callStatus: 
     }
 }
 
-private tailrec fun Context.findViewModelOwner(): ViewModelStoreOwner? = when (this) {
+internal tailrec fun Context.findViewModelOwner(): ViewModelStoreOwner? = when (this) {
     is ViewModelStoreOwner -> this
     is ContextWrapper -> baseContext.findViewModelOwner()
     else -> null

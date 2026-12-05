@@ -90,9 +90,30 @@ const hold = (owner: number, thenable: PromiseLike<unknown>, origin: Error): Pro
 
 const realAct = react.act;
 
+/**
+ * LA PROPRIÉTÉ EST UN BONUS, LA FERMETURE FORCÉE EST LE SOCLE (#21472).
+ *
+ * `owners.getStore()` ne rend un numéro que si le contexte asynchrone posé par
+ * le `beforeEach` global atteint le corps du témoin. **Mesuré le 2026-12-04 :
+ * il l'atteint sous bun 1.3.14 (la version épinglée par la CI) et PLUS sous
+ * bun 1.4.4 (celle des conteneurs de session).** Quand il ne l'atteint pas,
+ * l'ancienne garde ne tenait RIEN : `owner` restait `undefined`, donc ni la
+ * levée du mécanisme 1, ni — surtout — l'inscription de la portée que le
+ * mécanisme 2 referme. Elle se taisait au lieu de protéger.
+ *
+ * D'où la séparation : l'inscription de la portée se fait sous le numéro
+ * COURANT à défaut de propriétaire (`?? current`), ce qui ne demande aucun
+ * contexte asynchrone et garde le mécanisme 2 sur toute version ; la levée du
+ * mécanisme 1, elle, ne se prononce QUE sur une propriété connue — accuser un
+ * témoin d'un `act` qu'on ne sait pas attribuer serait pire que se taire.
+ *
+ * `act-leak-guard.test.ts` MESURE le régime et dit lequel tient : une garde
+ * qui ne peut pas tout garder doit le DIRE, pas le laisser deviner.
+ */
 react.act = (callback) => {
-  const owner = owners.getStore();
-  if (owner !== undefined && owner !== current) {
+  const store = owners.getStore();
+  const owner = store ?? current;
+  if (store !== undefined && store !== current) {
     const error = new ActFromFinishedTestError(
       `act() appelé par un témoin déjà terminé (délai dépassé, ou promesse non attendue), ${callSite(new Error())} : son corps continuait par-dessus les témoins suivants, il s’arrête ici (#9509).`,
     );
@@ -107,7 +128,7 @@ react.act = (callback) => {
     /* L'origine se capture ICI, pas à l'entrée : seuls les `act` asynchrones
        peuvent survivre à leur témoin, et la pile, synchrone jusqu'au témoin,
        porte encore sa ligne. */
-    return owner !== undefined && isThenable(result) ? hold(owner, result, new Error()) : result;
+    return isThenable(result) ? hold(owner, result, new Error()) : result;
   });
 };
 

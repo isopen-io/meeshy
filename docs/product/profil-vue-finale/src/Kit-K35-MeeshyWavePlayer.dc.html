@@ -131,6 +131,7 @@
 </div>
 <h1 class="d" style="font-size: 56px; text-wrap: balance">Un son court se joue sur une seule forme d'onde vivante</h1>
 <p style="font-size: 18px; line-height: 1.5; color: var(--ink2); max-width: 800px">Un disque pour lire, une onde qui se remplit et respire, une durée qui ne bouge pas de place. Le même lecteur pour une voix, un vocal, le son d'une story.</p>
+<p style="font-size: 15px; line-height: 1.5; color: var(--ink2); max-width: 800px"><b>Amendement #21526 (iOS d'abord).</b> Dès qu'une lecture existe, un anneau de <b>K09</b> entoure le disque depuis midi dans le sens horaire, son pourcentage posé à midi. L'anneau est inscrit dans le cadre du disque, qui se resserre pour lui (interstice de 2) : rien ne sort de la rangée, donc rien n'est rogné par la carte qui porte le lecteur. La durée quitte la fin de la rangée pour le centre de l'onde, en texte contouré, et reste lisible pendant un glissement. <code>clockText</code>, les vecteurs et les tailles ne changent pas ; l'emplacement <code>trailing</code> reste. Miroirs Android et web : inchangés, une issue chacun.</p>
 </div>
 <div style="position: relative; display: flex; align-items: center; gap: 10px">
 <span class="chip">[[ic:apple-logo s]]<span>iOS</span></span>
@@ -186,7 +187,7 @@
 <div><span class="kan">3</span><b>Barres jouées</b><p>Largeur 3, rayon 2, écart 3 au moins. Pleine teinte. Hauteur de 22 à 100 % de l'onde : 40 en <code>row</code>, 28 en <code>compact</code>.</p></div>
 <div><span class="kan">4</span><b>Barres à venir</b><p>Mêmes barres, teinte à 30 %. Sans <code>samples</code> : barres plates de 3, jamais une onde inventée.</p></div>
 <div><span class="kan">5</span><b>Repère</b><p>Trait de 3 à l'encre <code>--ink</code>, qui dépasse de 6 en haut et en bas, et bulle du temps visé en chasse fixe. Présent seulement doigt posé.</p></div>
-<div><span class="kan">6</span><b>Durée</b><p><code>JetBrains Mono</code> 12,5, chiffres tabulaires, largeur réservée 34, alignée à la fin. Temps restant en lecture, durée totale au repos.</p></div>
+<div><span class="kan">6</span><b>Durée</b><p><code>JetBrains Mono</code> 12,5, chiffres tabulaires, largeur réservée 34, alignée à la fin. Temps restant en lecture, durée totale au repos. <i>iOS, #21526 : contourée, centrée sur l'onde, sans largeur réservée.</i></p></div>
 <div><span class="kan">7</span><b>Zone de glissement</b><p>L'onde, étendue à 44 de haut. Un toucher bref y place la lecture ; un glissement la déplace. Absente si <code>onScrub</code> est nul.</p></div>
 <div><span class="kan">8</span><b>Emplacement <code>trailing</code></b><p>Après la durée, ici en pointillé : une puce de vitesse, une langue, un menu. Vide par défaut. Le lecteur ne sait pas ce qu'il contient.</p></div>
 </div>

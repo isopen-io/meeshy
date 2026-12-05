@@ -3,7 +3,10 @@ import { contentTapOf } from '@/lib/telemetry/content-taps';
 import { useContentScrollTelemetry } from '@/lib/telemetry/content-scroll';
 import type { ListingContext } from '@/lib/api/social-events-v2-types';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
-import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { usePopsOn } from '@/lib/view/use-pops';
+import '@/styles/kit-motion.css';
 import { contentLinksIn } from '@/lib/links/content-link';
 import { EmbeddedLinkText } from './embedded-link-text';
 
@@ -15,10 +18,17 @@ import { PostContentLinkCard } from './content-link-cards';
 import { PersonName } from './person-name';
 import { FeedCarouselChrome, FeedCarouselDots } from './feed-carousel-chrome';
 import { FeedMediaMosaic } from './feed-media-mosaic';
+import { feedMediaOwnerOf, useFeedMediaViewer, type FeedMediaOwner } from './feed-media-viewer';
+import { FeedPostReach } from './feed-post-reach';
+import { ReelCaption } from './reel-caption';
+import { FeedCommentsPreview } from './feed-comments-preview';
 import { FeedMediaSurface } from './feed-media-surface';
 import { FeedSceneCarousel } from './feed-scene-carousel';
 import { FeedSceneMosaic } from './feed-scene-mosaic';
 import { FeedSceneSurface } from './feed-scene-surface';
+import { useSnapPager } from './use-snap-pager';
+import { publicationImageable } from '@/lib/feed/publication-imageable';
+import { imagerReel } from '@/lib/reels/reel-imager';
 import { RichText } from './rich-text';
 import { CAPTION_SCRIM } from './feed-media-mosaic';
 import { ViewerCaption } from './viewer-caption';
@@ -76,61 +86,64 @@ const BackgroundSoundCredit = lazy(() => import('./background-sound-credit'));
  */
 const SOUND_PAGE_PX = 96;
 
-function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly FeedCardMedia[]; readonly accent: string; readonly postId?: string }) {
-  const [page, setPage] = useState(0);
-  const clamped = Math.min(page, media.length - 1);
+function FeedMediaCarousel({ media, accent, postId, owner }: { readonly media: readonly FeedCardMedia[]; readonly accent: string; readonly postId?: string; readonly owner: FeedMediaOwner }) {
+  const { trackRef, current, scrollTo, trackHandlers } = useSnapPager(media.length);
   const scrollProbe = useContentScrollTelemetry({
     target: postId === undefined || media.length < 2 ? null : { kind: 'post', id: postId },
     contentKind: 'carousel',
     itemsTotal: media.length,
   });
-  const goTo = (next: number) => {
-    scrollProbe.noteIndex(next);
-    setPage(next);
-  };
-  const current = media[clamped];
+  const noteIndex = scrollProbe.noteIndex;
+  useEffect(() => {
+    noteIndex(current);
+  }, [current, noteIndex]);
   const language = currentInterfaceLanguage();
-  if (current === undefined) return null;
-  const isSoundOnly = current.caption === undefined && media.every((piece) => piece.kind === 'audio');
+  const { open, viewer } = useFeedMediaViewer(media, owner);
+  const lead = media[0];
+  if (lead === undefined) return null;
+  const isSoundOnly = media.every((piece) => piece.kind === 'audio' && piece.caption === undefined);
 
   return (
     <div>
-      <div className="relative overflow-hidden" style={{ borderRadius: 12, ...(isSoundOnly ? { height: SOUND_PAGE_PX } : { aspectRatio: `1 / ${current.ratio}` }) }} data-feed-media data-feed-layout="carousel">
-        <FeedMediaSurface media={current} playable />
-        {current.caption !== undefined ? (
-          /* MARQUÉE comme celle de la mosaïque (#6864) — et c'est ici que ça
-             compte le plus : le carrousel est le layout PAR DÉFAUT, donc le
-             cas le plus fréquent était aussi le seul qu'aucune recette ne
-             pouvait viser. La valeur dit d'OÙ vient la légende : `media` pour
-             la légende propre du média, `post` pour le contenu du post servi
-             en l'absence de légende propre sur un média UNIQUE.
-             La langue SERVIE (#6280, `resolveMediaCaption`), jamais la
-             langue d'interface : un lecteur d'écran qui prononce une
-             traduction française avec une voix anglaise est le défaut du
-             cycle 122 (CLAUDE.md § Prisme), rendu audible sur une légende.
-             Ses adresses s'ouvrent par `/l/` (#9074, `ViewerCaption`). */
-          <ViewerCaption
-            probe={{ 'data-feed-carousel-caption': current.captionOrigin ?? 'media' }}
-            text={current.caption}
-            trackingLinks={current.trackingLinks}
-            className="absolute inset-x-0 bottom-0 px-3 py-2 text-check text-on-media"
-            style={CAPTION_SCRIM}
-            lang={current.captionLanguage}
-          />
-        ) : null}
-        {/* LE MÊME CHROME que le carrousel de scènes (`FeedCarouselChrome`,
-            revue-correction #6898) : compteur, flèches à effet, pastilles
-            SOUS la boîte — « que ce soit mosaïque de média ou de scène c'est
-            la même chose » (`PostSceneMosaic.swift`, `fleches`). */}
+      <div className="relative overflow-hidden" style={{ borderRadius: 12, ...(isSoundOnly ? { height: SOUND_PAGE_PX } : { aspectRatio: `1 / ${lead.ratio}` }) }} data-feed-media data-feed-layout="carousel">
+        <div
+          ref={trackRef}
+          data-feed-media-track
+          {...trackHandlers}
+          className="scrollbar-none flex size-full overflow-x-auto overscroll-x-contain"
+          style={{ scrollSnapType: 'x mandatory' }}
+        >
+          {media.map((piece, index) => (
+            <div
+              key={piece.id}
+              className="relative size-full shrink-0"
+              style={{ scrollSnapAlign: 'start' }}
+              {...(index === current ? { 'aria-current': 'true' } : { inert: true })}
+            >
+              <FeedMediaSurface media={piece} playable onOpen={() => open(index)} />
+              {piece.caption !== undefined ? (
+                <ViewerCaption
+                  probe={{ 'data-feed-carousel-caption': piece.captionOrigin ?? 'media' }}
+                  text={piece.caption}
+                  trackingLinks={piece.trackingLinks}
+                  className="absolute inset-x-0 bottom-0 px-3 py-2 text-check text-on-media"
+                  style={CAPTION_SCRIM}
+                  lang={piece.captionLanguage}
+                />
+              ) : null}
+            </div>
+          ))}
+        </div>
         <FeedCarouselChrome
-          page={clamped}
+          page={current}
           count={media.length}
           labels={{ previous: translate(language, 'feed.post.media.previous'), next: translate(language, 'feed.post.media.next') }}
-          onPrevious={() => goTo(clamped - 1)}
-          onNext={() => goTo(clamped + 1)}
+          onPrevious={() => scrollTo(current - 1)}
+          onNext={() => scrollTo(current + 1)}
         />
       </div>
-      <FeedCarouselDots page={clamped} count={media.length} accent={accent} />
+      <FeedCarouselDots page={current} count={media.length} accent={accent} />
+      {viewer}
     </div>
   );
 }
@@ -149,13 +162,12 @@ function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly
  * grande porte (`grandesPortes`, dérivée du relevé). Le calque du texte peut
  * donc faire une ligne de haut sans que rien ne devienne inatteignable.
  */
-function FeedPostHeader({ model, storyRing, mood, isDetail, openOrigin, hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail: boolean; readonly openOrigin: OpenOrigin | null; readonly hosts: CardHosts }) {
+function FeedPostHeader({ model, storyRing, mood, isDetail, menuHosted, openOrigin, hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail: boolean; readonly menuHosted: boolean; readonly openOrigin: OpenOrigin | null; readonly hosts: CardHosts }) {
   const language = currentInterfaceLanguage();
   return (
     <div className="flex items-center gap-2.5 px-3 pt-3">
-      {/* L'AVATAR OUVRE LE PROFIL (#6396). Posé ICI et pas sur la variante
-          RÉEL : là-bas, la carte entière est déjà un `<Link to="reels">`, et un
-          lien imbriqué dans un lien est invalide. */}
+      {/* L'AVATAR OUVRE LE PROFIL (#6396), ici comme sur la variante RÉEL, où le
+          lien vers le lecteur est un calque FRÈRE de l'identité, jamais son parent. */}
       <PeerAvatar
         presenceKey={model.author.id}
         ringRef={model.author.ring}
@@ -206,6 +218,9 @@ function FeedPostHeader({ model, storyRing, mood, isDetail, openOrigin, hosts }:
           {/* CE QUE CE POST A RAPPORTÉ AU LECTEUR (#9570) — « · +99 » après la
               date, à sa taille et à son encre ; absent ou nul, rien. */}
           {model.viewerPoints === undefined ? null : <PostPointsMark points={model.viewerPoints} language={language} />}
+          {hosts.menu !== undefined && hosts.menu.viewerId === model.author.id ? (
+            <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu.viewerIsAdministrator === true} />
+          ) : null}
         </div>
         {/* LE CRÉDIT DU SON (#9678, vue `1h`) — sa PROPRE ligne sous le nom :
             qui publie et à qui appartient la musique sont deux attributions. */}
@@ -217,7 +232,7 @@ function FeedPostHeader({ model, storyRing, mood, isDetail, openOrigin, hosts }:
       </div>
       {/* LE « ⋯ » EN HAUT À DROITE (#7533) — miroir
           `FeedPostCard+Header.swift:164-241`, après le `Spacer()`. */}
-      <CardMenu model={model} isDetail={isDetail} tone="card" hosts={hosts} />
+      {menuHosted ? null : <CardMenu model={model} isDetail={isDetail} tone="card" hosts={hosts} />}
     </div>
   );
 }
@@ -247,6 +262,7 @@ function FeedPostText({
   readonly mentions?: readonly string[] | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const textId = useId();
   const language = currentInterfaceLanguage();
 
   /**
@@ -260,6 +276,7 @@ function FeedPostText({
    * qu'on coupe, jamais la traduction pendant qu'on lit l'original.
    */
   const [showingOriginal, setShowingOriginal] = useState(false);
+  const swaps = usePopsOn(showingOriginal);
   /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse que la carte de dessous
      représente quitte le texte lu ; le texte publié n'est pas réécrit. */
   const candidates = useMemo(() => contentLinksIn(text.original, { trackingLinks: text.trackingLinks, excludePostId: postId }), [text.original, text.trackingLinks, postId]);
@@ -275,9 +292,11 @@ function FeedPostText({
           <div className="px-3">
             <div className="flex items-start gap-1">
               <RichText
+                key={swaps}
                 data-feed-text
+                id={textId}
                 text={shown}
-                className="min-w-0 flex-1 whitespace-pre-wrap text-bubble"
+                className={`min-w-0 flex-1 whitespace-pre-wrap text-bubble${swaps === 0 ? '' : ' kit-fade-in'}`}
                 {...(lu.language !== '' ? { lang: lu.language } : {})}
                 style={{ color: 'var(--color-ios-ink)' }}
                 hashtags
@@ -311,8 +330,10 @@ function FeedPostText({
                    texte en ligne). La première forme reprenait les 24 pt d'iOS,
                    qui n'a pas la même loi de cible : 24 px est le PLANCHER de
                    WCAG 2.5.8, pas la règle d'ici (revue-correction #5893). */
-                className="pb-1.5 text-start text-check font-semibold"
-                style={{ color: 'var(--color-ios-brand)', minHeight: 44 }}
+                aria-expanded={expanded}
+                aria-controls={textId}
+                className={`${PRESS_FEEDBACK} rounded-chip pb-1.5 text-start text-check font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+                style={{ color: 'var(--color-ios-brand)', minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
               >
                 {translate(language, expanded ? 'feed.post.see_less' : 'feed.post.see_more')}
               </button>
@@ -360,6 +381,7 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
   const poster = reelPosterOf(model);
   const ratio = poster?.ratio ?? 1.25;
   const language = currentInterfaceLanguage();
+  const isAuthor = hosts.menu !== undefined && hosts.menu.viewerId === model.author.id;
 
   return (
     <div
@@ -406,29 +428,42 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
           tranche (D-42). */}
       <span
         data-feed-reel-chip
-        className="pointer-events-none absolute top-3 left-3 rounded-chip px-2 py-0.5 text-check font-semibold text-on-media"
+        className="pointer-events-none absolute top-3 start-3 rounded-chip px-2 py-0.5 text-check font-semibold text-on-media"
         style={{ backgroundColor: 'var(--color-scrim)' }}
       >
         {translate(language, 'feed.post.reel.chip')}
       </span>
       {/* LE « ⋯ » EN HAUT À DROITE, AU-DESSUS du lien qui couvre la carte —
           miroir `ReelFeedCard.swift:297-325` (disque sombre sur le média). */}
-      <div className="absolute top-1 right-1">
+      <div className="absolute top-1 end-1">
         <CardMenu model={model} isDetail={false} tone="overlay" hosts={hosts} />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 p-3">
-        <div className="flex items-center gap-2">
-          <PeerAvatar presenceKey={model.author.id} ringRef={model.author.ring} initials={model.author.initials} color={model.author.accentColor} size={34} {...(model.author.avatarSrc !== undefined ? { src: model.author.avatarSrc } : {})} />
-          <span className="text-body font-semibold text-on-media">{model.author.name}</span>
+        <div data-feed-reel-identity="" className="pointer-events-auto flex items-center gap-2 self-start">
+          <PeerAvatar
+            presenceKey={model.author.id}
+            ringRef={model.author.ring}
+            initials={model.author.initials}
+            color={model.author.accentColor}
+            size={34}
+            name={model.author.name}
+            {...(model.author.avatarSrc !== undefined ? { src: model.author.avatarSrc } : {})}
+            {...(model.author.username !== undefined ? { profileUsername: model.author.username } : {})}
+          />
+          <div className="flex min-w-0 flex-col">
+            <PersonName name={model.author.name} username={model.author.username} className="truncate text-body font-semibold text-on-media" />
+            {model.author.username !== undefined || isAuthor ? (
+              <div className="flex min-w-0 items-center gap-1.5 text-check text-on-media-2">
+                {model.author.username === undefined ? null : <span className="truncate">@{model.author.username}</span>}
+                {isAuthor ? <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu?.viewerIsAdministrator === true} ink="var(--color-on-media-2)" /> : null}
+              </div>
+            ) : null}
+          </div>
         </div>
         {model.text !== undefined ? (
-          <p
-            className="text-check text-on-media-2"
-            {...(model.text.language !== '' ? { lang: model.text.language } : {})}
-            style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
-          >
-            {model.text.full}
-          </p>
+          <div className="pointer-events-none">
+            <ReelCaption text={model.text} mentions={model.validatedMentions} language={language} expandable={false} clampLines={2} className="text-check" ink="var(--color-on-media-2)" />
+          </div>
         ) : null}
         <div className="pointer-events-auto">
           <FeedActionsRow postId={model.id} stats={model.stats} viewer={model.viewer} tone="onDark" {...hostsOf(hosts, model)} />
@@ -642,14 +677,15 @@ function FeedPostVisual({
   }
 
   if (model.media.length === 0) return null;
+  const owner = feedMediaOwnerOf(model);
   return isPagedLayout(model.layout) || model.media.length < 2 ? (
-    <FeedMediaCarousel media={model.media} accent={model.author.accentColor} postId={model.id} />
+    <FeedMediaCarousel media={model.media} accent={model.author.accentColor} postId={model.id} owner={owner} />
   ) : (
-    <FeedMediaMosaic media={model.media} layout={model.layout as TiledLayoutMode} />
+    <FeedMediaMosaic media={model.media} layout={model.layout as TiledLayoutMode} owner={owner} />
   );
 }
 
-export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerScene, storyRing, mood, isDetail = false, impressionSource = 'feed', impressionSurface = 'feed', listing, ...hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail?: boolean; readonly impressionSource?: ImpressionSource | null; readonly impressionSurface?: ContentSurface; readonly listing?: ListingContext } & CardHosts & SceneHosts) {
+export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerScene, storyRing, mood, isDetail = false, menuHosted = false, impressionSource = 'feed', impressionSurface = 'feed', listing, ...hosts }: { readonly model: FeedCardModel; readonly storyRing?: AuthorStoryRing; readonly mood?: string; readonly isDetail?: boolean; readonly menuHosted?: boolean; readonly impressionSource?: ImpressionSource | null; readonly impressionSurface?: ContentSurface; readonly listing?: ListingContext } & CardHosts & SceneHosts) {
   // La lecture est une VALEUR REÇUE du magasin d'élection (#6898 § 5.3) —
   // JAMAIS un état local : seules les deux cartes dont le booléen bascule se
   // re-rendent (Zero Unnecessary Re-render).
@@ -709,7 +745,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
          incapable de dire de quelle publication il parle. */
       data-feed-card-id={model.id}
     >
-      <FeedPostHeader model={model} isDetail={isDetail} openOrigin={openOrigin} hosts={hosts} {...(storyRing === undefined ? {} : { storyRing })} {...(mood === undefined ? {} : { mood })} />
+      <FeedPostHeader model={model} isDetail={isDetail} menuHosted={menuHosted} openOrigin={openOrigin} hosts={hosts} {...(storyRing === undefined ? {} : { storyRing })} {...(mood === undefined ? {} : { mood })} />
       {bodyText !== undefined ? (
         <FeedPostOpenZone postId={model.id} isDetail={isDetail} openOrigin={openOrigin}>
           <FeedPostText postId={model.id} text={bodyText} mentions={model.validatedMentions} />
@@ -741,8 +777,16 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
         </div>
       ) : null}
       <div className="px-3">
-        <FeedActionsRow postId={model.id} stats={model.stats} viewer={model.viewer} tone="onLight" {...hostsOf(hosts, model)} />
+        <FeedActionsRow
+          postId={model.id}
+          stats={model.stats}
+          viewer={model.viewer}
+          tone="onLight"
+          {...hostsOf(hosts, model)}
+          {...(hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model) } : {})}
+        />
       </div>
+      {isDetail ? null : <FeedCommentsPreview model={model} onComment={hosts.onComment} />}
     </article>
   );
 }

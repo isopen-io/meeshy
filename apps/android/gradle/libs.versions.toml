@@ -2,6 +2,7 @@
 # Réinstaller l'app garde la connexion (#14058) : la session d'un compte dans le Block Store.
 playServicesAuthBlockstore = "16.4.0"
 playServicesAuth = "21.3.0"
+playServicesLocation = "21.3.0"
 agp = "8.13.0"
 # Kotlin 2.1 : le premier compilateur qui lit les métadonnées 2.2 de libsignal 0.105 (#14591, ADR-030).
 kotlin = "2.1.20"
@@ -90,6 +91,7 @@ androidxTestRunner = "1.6.2"
 [libraries]
 play-services-auth-blockstore = { module = "com.google.android.gms:play-services-auth-blockstore", version.ref = "playServicesAuthBlockstore" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }

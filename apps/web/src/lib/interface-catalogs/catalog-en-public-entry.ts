@@ -45,6 +45,7 @@ const enPublicEntry = {
   'magicLink.flowTitle': 'Sign in with email',
   'magicLink.validating': 'Checking the link…',
   'magicLink.invalid.title': 'Invalid or expired link',
+  'magicLink.error.generic': 'Link verification failed — try again in a moment. ({code})',
   'magicLink.invalid.body': 'A sign-in link expires after 10 minutes and works only once.',
   'magicLink.requestNew': 'Request a new link',
   'magicLink.backToLogin': 'Back to sign-in',

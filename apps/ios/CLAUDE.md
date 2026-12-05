@@ -112,6 +112,27 @@ $R stop
 - **iPhone relié en Wi-Fi** (`devicectl device info details` → `Transport Type: localNetwork`) : `iproxy` ne passe que par USB. Viser le tunnel CoreDevice avec `IPHONE_REMOTE_HOST=<Tunnel IP Address>` (l'adresse change à chaque reconnexion).
 - **Meeshy s'anime sans cesse**, donc XCUITest attend en vain qu'elle soit « au repos » avant chaque geste. Lancer le serveur avec `TEST_RUNNER_IPHONE_REMOTE_SPRINGBOARD=1` : les touchers passent par le tremplin, par coordonnées (`xy`, `dxy`, `press`, `swipe`). Dans ce mode, `url` fait tomber le serveur : ouvrir les liens avec `xcrun devicectl device process launch --payload-url <lien> me.meeshy.app`, et capturer l'écran avec `xcrun devicectl device capture screenshot`.
 
+### Recettes caméra et appel sur iPhone réel (#21767)
+
+Les recettes laissées ouvertes par OPUS-3 se lancent d'une commande depuis le Mac, iPhone branché en USB ou relié en Wi-Fi. Chaque passe écrit `apps/ios/test-results/recette/<date>-<recette>/rapport.md` (ignoré par git), prêt à coller en commentaire d'issue avec le modèle, l'iOS et le commit testé, plus le journal et les captures.
+
+```bash
+S=apps/ios/scripts/recette-iphone/recette.sh
+$S verifier            # Xcode, devicectl, xctrace, iproxy, pymobiledevice3, xcodegen, iPhone : dit quoi installer
+$S bascule             # #9778, automatique : 20 bascules vers l'arrière, p50/p95/max par phase, verdict p95 ≤ 400 ms
+$S attributegraph      # #9174, semi : 2 installations neuves, second toucher, photo, vidéo ; console devicectl + plantages
+$S energie             # #11305, guidé : appel vidéo 10 min (flou, look, visage) sous xctrace, export résumé
+$S photo               # #16505, guidé : liste pas à pas (o/n/commentaire), capture à chaque étape
+$S cadres              # #9777, guidé : idem, cadres clairs en capture et en appel
+$S tout                # verifier, puis chaque recette sur confirmation
+$S bascule --simuler   # sans iPhone : chaîne rejouée sur un journal fictif (la CI le fait)
+```
+
+- `bascule` démarre la télécommande si elle ne répond pas, demande d'armer le viseur, puis touche `composer.camera.flip` et lit les lignes « camera switch to … » (`Logger.media`, niveau `.notice`, sous-système `me.meeshy.app`). En mode tremplin, le bouton ne se trouve pas par identifiant : passer `--xy X Y`, ou `--manuel` (la personne touche, le script relève).
+- Le journal passe par `pymobiledevice3 syslog live` en USB, sinon par `devicectl … --console` (qui relance Meeshy). `RECETTE_JOURNAL=console` le force.
+- `--rejouer <journal|dossier|.trace>` refait l'analyse d'une passe déjà enregistrée. L'analyseur est `analyse.py`, testé par `python3 -m unittest discover -s apps/ios/scripts/recette-iphone -p 'test_*.py'`.
+- Les listes guidées vivent dans `apps/ios/scripts/recette-iphone/listes/<issue>.md`, une étape par ligne `- [ ]`. Une case ajoutée dans l'issue s'ajoute là.
+
 ## Naming Conventions
 
 Based on [Swift.org API Design Guidelines](https://www.swift.org/documentation/api-design-guidelines/):
@@ -931,6 +952,7 @@ Meeshy a **deux** systemes de toasts in-app, separes par **source d'evenement**.
 2. Tout feedback **resultat d'une action utilisateur locale** (login OK, erreur reseau au like, story publiee, etc.) -> `FeedbackToastManager.shared.showSuccess/.showError/.show`. JAMAIS via `NotificationToastManager`.
 3. Les deux ne **doivent jamais** s'afficher en meme temps pour le meme evenement. Si un evenement declenche les deux, c'est une violation des regles 1 ou 2.
 4. **Aucun appel cross-domain** : un ViewModel n'appelle JAMAIS `NotificationToastManager`, un socket listener n'appelle JAMAIS `FeedbackToastManager`.
+5. **Une annonce de proche SANS entité Notification** passe par le toast d'une ligne de `FeedbackToastManager`, derrière sa couture : `PhoneReachabilityAnnouncing` pour le téléphone injoignable ou de nouveau joignable (#21977), `CloseOneAnnouncing` (`Features/CloseOnes/CloseOneToast.swift`) pour la batterie, l'appel en cours, le sommeil, l'heure locale, la disponibilité aux appels, le malaise, l'inactivité et la chute (#22045). La carte riche de `NotificationToastManager` n'affiche qu'une ligne de la boîte de notifications, et ces annonces n'en créent pas ; elles ne défilent plus dans la SyncPill. Le toucher mène là où l'on agit : la fiche, la carte de la personne (chute, inactivité) ou notre conversation (malaise, disponibilité aux appels) — `CloseOneToastDestination`. C'est la seule exception à la règle 1.
 
 ### Ce qui N'est PAS de ce perimetre (gestion de l'entite Notification)
 

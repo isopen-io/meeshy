@@ -55,6 +55,7 @@ async function mountSheet(
     readonly create?: { readonly onCompose: (() => void) | null; readonly onImage: (() => void) | null };
     readonly act?: {
       readonly onEdit?: (() => void) | null;
+      readonly onCopy?: (() => void) | null;
       readonly onDelete?: (() => void) | null;
       readonly pin?: MessagePinEntry | null;
       readonly onReport?: (() => void) | null;
@@ -257,6 +258,28 @@ describe('« Plus… » offre « Modifier » (#10581)', () => {
     expect(refused.querySelector('[data-message-act="edit"]')).toBeNull();
     const silent = await mountSheet('sent');
     expect(silent.querySelector('[data-message-act="edit"]')).toBeNull();
+  });
+});
+
+describe('« Plus… » offre « Copier », jumeau de l’entrée que le menu rapide peut rabattre', () => {
+  test('offert ⇒ juste après Modifier et avant Imager ; il copie puis referme', async () => {
+    const journal: string[] = [];
+    const host = await mountSheet('sent', SERVER_MESSAGE_ID, {
+      act: { onEdit: () => undefined, onCopy: () => journal.push('copy') },
+      create: { onCompose: null, onImage: () => undefined },
+      onClose: () => journal.push('close'),
+    });
+    const acts = [...host.querySelectorAll<HTMLElement>('[data-message-act], [data-message-create]')];
+    expect(acts.map((el) => el.getAttribute('data-message-act') ?? el.getAttribute('data-message-create'))).toEqual(['edit', 'copy', 'image']);
+    const entry = host.querySelector<HTMLElement>('[data-message-act="copy"]');
+    expect(entry?.textContent).toBe('Copier');
+    await mounter.click(entry);
+    expect(journal).toEqual(['copy', 'close']);
+  });
+
+  test('un message qui ne se copie pas ne l’offre pas', async () => {
+    const host = await mountSheet('sent', SERVER_MESSAGE_ID, { act: { onCopy: null } });
+    expect(host.querySelector('[data-message-act="copy"]')).toBeNull();
   });
 });
 

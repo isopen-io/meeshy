@@ -76,6 +76,8 @@ const en = {
   'conversationManage.obsolete.requestSender': 'Only the recipient of the request can delete this conversation.',
   'conversationManage.header.created_on': 'Created on {date}',
   'conversationManage.header.muted': 'Notifications turned off',
+  'conversationManage.pinned.title': 'Pinned messages',
+  'conversationManage.pinned.see_all': 'See all {count} pinned messages',
 } satisfies ConversationManageCatalog;
 
 export default en;

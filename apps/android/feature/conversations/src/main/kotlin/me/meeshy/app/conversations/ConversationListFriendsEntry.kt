@@ -3,6 +3,7 @@ package me.meeshy.app.conversations
 import androidx.compose.runtime.Composable
 import me.meeshy.sdk.model.conversationlist.ConversationFilterComposition
 import me.meeshy.sdk.model.friend.FriendSuggestionStrip
+import me.meeshy.sdk.model.game.FriendsAttention
 
 /**
  * Ce que l'hôte de la liste branche pour les amis (#21316) : la pastille et les deux boutons de
@@ -11,7 +12,7 @@ import me.meeshy.sdk.model.friend.FriendSuggestionStrip
  * pour que l'hôte ne lise les suggestions que dans ce cas.
  */
 data class ConversationListFriendsEntry(
-    val pendingRequests: Int = 0,
+    val attention: FriendsAttention = FriendsAttention.None,
     val onOpenMap: () -> Unit = {},
     val onOpenFriends: () -> Unit = {},
     val onNewcomer: () -> Unit = {},

@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">Traghettatore</string>
     <string name="game_rank_polyglotte">Poliglotta</string>
     <string name="game_rank_voix">Voce</string>
+    <string name="game_referral_flame_days">%1$s g</string>
+    <string name="game_referral_flame_toggle">La mia Fiamma sulla carta</string>
     <string name="game_referral_link_toggle">Il mio link d\'invito sulla carta</string>
     <string name="game_referral_share_text">Unisciti a me su Meeshy: %1$s</string>
     <string name="game_referral_title">Unisciti a me su Meeshy</string>
@@ -1042,6 +1044,12 @@
     <string name="game_rules_concept_treasury_name">L’Eredità</string>
     <string name="game_rules_page_title">Come funziona</string>
     <string name="game_rules_section_steps">Le sette tappe</string>
+    <string name="game_rules_toc_atlas">In immagini</string>
+    <string name="game_rules_toc_badges">Medaglie</string>
+    <string name="game_rules_toc_concepts">Concetti</string>
+    <string name="game_rules_toc_etapes">Sette carte</string>
+    <string name="game_rules_toc_label">Indice</string>
+    <string name="game_rules_toc_regles">Regole</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d scintilla della tua luce</item>
         <item quantity="many">%1$d scintille della tua luce</item>

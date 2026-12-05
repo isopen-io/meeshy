@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -63,6 +64,19 @@ describe('l écran Licences', () => {
     expect(text.startsWith('                    GNU AFFERO GENERAL PUBLIC LICENSE')).toBe(true);
     expect(text).toContain('13. Remote Network Interaction');
     expect(host.querySelector('[data-licences-libsignal]')?.getAttribute('href')).toBe('https://github.com/signalapp/libsignal/tree/v0.105.4/acknowledgments');
+  });
+
+  test('le texte AGPL se déplie sous un chevron qui tourne, sans le triangle du navigateur', async () => {
+    const host = await mount(<SettingsLicencesScreen language="fr" commit={null} engine={libsignalEngineAt('0.105.4')} />);
+    const details = host.querySelector<HTMLDetailsElement>('[data-licences-agpl]');
+    const caret = () => details?.querySelector('summary .settings-caret');
+    expect(caret()?.hasAttribute('data-open')).toBe(false);
+    await act(async () => {
+      if (details === null) return;
+      details.open = true;
+      details.dispatchEvent(new Event('toggle'));
+    });
+    expect(caret()?.hasAttribute('data-open')).toBe(true);
   });
 
   test('en arabe, l écran parle arabe et garde la révision de gauche à droite', async () => {

@@ -86,6 +86,11 @@ export function reactionOf(conversation: Conversation): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+export function tagsOf(conversation: Conversation): readonly string[] {
+  const value = preferenceEntryOf(conversation)?.['tags'];
+  return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0) : [];
+}
+
 /**
  * LES PRÉFÉRENCES QUI NE SONT PAS DES DRAPEAUX (#10593) — favori, catégorie,
  * nom personnel. `null` RETIRE : la passerelle l'écrit tel quel

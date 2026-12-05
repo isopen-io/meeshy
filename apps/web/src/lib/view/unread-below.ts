@@ -14,9 +14,10 @@
 
 import { messageProtection } from '@meeshy/shared/utils/message-protection';
 
-import type { Message } from '@/lib/api/types';
+import type { Attachment, Message } from '@/lib/api/types';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
+import { kindOf } from '@/lib/view/message';
 
 export type UnreadBelowMessage = {
   readonly id: string;
@@ -100,4 +101,36 @@ export function unreadPreviewText(
   const declared = messageProtection(message);
   if (declared.viewOnce || declared.blurred) return null;
   return servedText ?? null;
+}
+
+export type UnreadAttachmentKind = 'image' | 'video' | 'audio' | 'file';
+
+export type UnreadAttachmentPreview = {
+  readonly kind: UnreadAttachmentKind;
+  readonly thumbnailUrl: string | null;
+};
+
+type UnreadPiece = Pick<Attachment, 'mimeType' | 'fileUrl'> & {
+  readonly thumbnailUrl?: string | null;
+  readonly isViewOnce?: boolean;
+  readonly isBlurred?: boolean;
+};
+
+export type UnreadAttachmentMessage = UnreadPreviewMessage & { readonly attachments?: readonly UnreadPiece[] | null };
+
+const thumbnailOf = (kind: UnreadAttachmentKind, piece: UnreadPiece): string | null => {
+  if (kind === 'image') return piece.thumbnailUrl ?? piece.fileUrl ?? null;
+  if (kind === 'video') return piece.thumbnailUrl ?? null;
+  return null;
+};
+
+export function unreadAttachmentPreview(message: UnreadAttachmentMessage | undefined, now: number): UnreadAttachmentPreview | null {
+  if (message === undefined || endToEndSealed(message)) return null;
+  if (message.expiresAt != null || protectionOf(message, now) !== 'standard') return null;
+  const declared = messageProtection(message);
+  if (declared.viewOnce || declared.blurred) return null;
+  const piece = message.attachments?.[0];
+  if (piece === undefined || piece.isViewOnce === true || piece.isBlurred === true) return null;
+  const kind = kindOf(piece);
+  return { kind, thumbnailUrl: thumbnailOf(kind, piece) };
 }

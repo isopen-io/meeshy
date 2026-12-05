@@ -242,6 +242,16 @@ describe('Quote — l’aperçu média d’une citation s’ouvre, le reste saut
     expect(host.querySelector('button[data-quote-open="audio"]')?.getAttribute('aria-label')).toBe('Mettre en pause le message cité');
   });
 
+  test('un vocal cité qui ne se lit pas le dit sur son bouton, au glyphe de reprise (#21529)', async () => {
+    const host = mount(quoting([VOCAL]));
+    await act(async () => {
+      host.querySelector<HTMLAudioElement>('audio[data-quote-audio]')?.dispatchEvent(new Event('error'));
+    });
+    const zone = host.querySelector<HTMLButtonElement>('button[data-quote-open="audio"]');
+    expect(zone?.getAttribute('aria-label')).toBe('Lecture impossible — Réessayer');
+    expect(zone?.querySelector('[data-kit-play-ring-glyph]')?.getAttribute('data-kit-play-ring-glyph')).toBe('retry');
+  });
+
   test('un document cité n’a aucune zone média', () => {
     const host = mount(quoting([DOCUMENT]));
     expect(host.querySelector('[data-quote-open]')).toBeNull();

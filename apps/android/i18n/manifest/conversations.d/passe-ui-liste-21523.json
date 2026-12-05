@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:conversations": {
+      "resDir": "feature/conversations/src/main/res",
+      "entries": [
+        {"androidName": "links_more_actions", "status": "android-only"},
+        {"androidName": "my_share_links_toggle_active", "status": "android-only"},
+        {"androidName": "share_link_uses_decrease", "status": "android-only"},
+        {"androidName": "share_link_uses_increase", "status": "android-only"}
+      ]
+    }
+  }
+}

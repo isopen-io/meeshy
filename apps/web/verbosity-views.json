@@ -463,12 +463,24 @@
       "path": "/settings?volet=appareils-chiffres"
     },
     {
+      "name": "settings-confidentialite",
+      "path": "/settings?volet=confidentialite"
+    },
+    {
       "name": "settings-data-export",
       "path": "/settings/data-export"
     },
     {
+      "name": "settings-medias",
+      "path": "/settings?volet=medias"
+    },
+    {
       "name": "settings-notifications",
       "path": "/settings/notifications"
+    },
+    {
+      "name": "settings-notifications-volet",
+      "path": "/settings?volet=notifications"
     },
     {
       "name": "settings-packs",

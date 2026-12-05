@@ -46,6 +46,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 jest.mock('../../../services/posts/communityVisibility', () => ({
+  ...jest.requireActual<typeof import('../../../services/posts/communityVisibility')>('../../../services/posts/communityVisibility'),
   getCommunityCoMemberIds: jest.fn<() => Promise<string[]>>().mockResolvedValue([]),
 }));
 

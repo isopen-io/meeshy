@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "androidName": "audio_fullscreen_page_counter", "status": "android-only" },
+        { "androidName": "media_audio_transcription_see_less", "status": "android-only" },
+        { "androidName": "audio_editor_skip_back", "status": "android-only" },
+        { "androidName": "audio_editor_skip_forward", "status": "android-only" },
+        { "androidName": "audio_editor_error_dismiss", "status": "android-only" },
+        { "androidName": "audio_editor_mode_label", "status": "android-only" },
+        { "androidName": "viewer_share_failed", "status": "android-only" }
+      ]
+    }
+  }
+}

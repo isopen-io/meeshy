@@ -351,24 +351,6 @@
           "status": "adopted"
         },
         {
-          "catalog": "nce",
-          "iosKey": "notification.expanded.playbackRate",
-          "androidName": "chat_media_playback_speed",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "media.skipBack5s",
-          "androidName": "chat_media_skip_back",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "media.skipForward5s",
-          "androidName": "chat_media_skip_forward",
-          "status": "adopted"
-        },
-        {
           "catalog": "app",
           "iosKey": "commands.menu.message",
           "androidName": "chat_message_placeholder",
@@ -379,10 +361,8 @@
           "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.list.filter.offline",
           "androidName": "chat_offline",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "androidName": "chat_pinned_count",

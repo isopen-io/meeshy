@@ -1,3 +1,4 @@
+import { useFreshReactions } from '@/lib/view/fresh-reactions';
 import { quotedPieceIdOf } from '@/lib/view/quoted-preview';
 import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
 
@@ -199,6 +200,7 @@ export function Bubble({
   const nowMs = now();
   /* LA PRÉSENCE VIVANTE DE L'EXPÉDITEUR (#10571) — avant tout retour anticipé. */
   const senderPresence = usePresence(message.sender, { now });
+  const freshReactions = useFreshReactions(message.id, Object.keys(message.reactionSummary ?? {}));
   const kind = expired ? 'expired' : protectionOf(message, nowMs);
   const isMine = isMineOf(message, viewerId);
   /** L'accusé QUE CETTE PEAU A LE DROIT DE PEINDRE — `null` ⇒ rien
@@ -344,6 +346,7 @@ export function Bubble({
         backgroundColor: 'var(--bubble-mine-personal, var(--color-bubble-mine))',
         color: 'var(--color-ios-on-brand)',
         '--color-karaoke-ink': 'var(--color-ios-on-brand)',
+        '--audio-capsule-tint': 'currentColor',
       }
     : { backgroundColor: receivedBg, border: `1px solid ${receivedHairline}`, color: 'var(--color-ios-ink)' };
 
@@ -456,7 +459,7 @@ export function Bubble({
               mentions={message.validatedMentions}
               trackingLinks={message.trackingLinks}
               links={links}
-              linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)'}
+              linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--accent, var(--color-ios-brand))'}
               toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
               plainTextHidden
             />
@@ -640,14 +643,9 @@ export function Bubble({
         ) : (
           <div
             data-effects-surface
-            className="rounded-bubble px-3.5 py-2.5 transition-shadow duration-500"
-            style={{
-              ...bubbleSkin,
-              /* Mise en évidence temporaire après un saut de citation — un
-                 anneau plutôt qu'un fond, pour ne jamais menacer le contraste
-                 du texte qu'il entoure (#5566 défaut 10). */
-              boxShadow: highlighted ? '0 0 0 2.5px var(--accent)' : 'none',
-            }}
+            {...(highlighted ? { 'data-highlighted': '' } : {})}
+            className="relative rounded-bubble px-3.5 py-2.5"
+            style={bubbleSkin}
           >
             {/*
               LA BANDE DE REPRISE EST **DANS** LA BULLE, pas sous le fil —
@@ -790,6 +788,7 @@ export function Bubble({
                   glyph={glyph}
                   count={count}
                   mine={mine}
+                  fresh={freshReactions.has(glyph)}
                   {...(onReact === undefined ? {} : { onToggle: () => onReact(glyph), reactorsFor: message.id })}
                 />
               );

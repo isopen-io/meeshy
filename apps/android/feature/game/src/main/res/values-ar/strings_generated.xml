@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">جسّار</string>
     <string name="game_rank_polyglotte">متعدّد اللغات</string>
     <string name="game_rank_voix">صوت</string>
+    <string name="game_referral_flame_days">⁦%1$s⁩ ي</string>
+    <string name="game_referral_flame_toggle">لهيبي على البطاقة</string>
     <string name="game_referral_link_toggle">رابط دعوتي على البطاقة</string>
     <string name="game_referral_share_text">انضم إليّ على Meeshy: ⁦%1$s⁩</string>
     <string name="game_referral_title">انضم إليّ على Meeshy</string>
@@ -1042,6 +1044,12 @@
     <string name="game_rules_concept_treasury_name">الإرث</string>
     <string name="game_rules_page_title">كيف تعمل اللعبة</string>
     <string name="game_rules_section_steps">المراحل السبع</string>
+    <string name="game_rules_toc_atlas">بالصور</string>
+    <string name="game_rules_toc_badges">الأوسمة</string>
+    <string name="game_rules_toc_concepts">المفاهيم</string>
+    <string name="game_rules_toc_etapes">سبع بطاقات</string>
+    <string name="game_rules_toc_label">المحتويات</string>
+    <string name="game_rules_toc_regles">القواعد</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="zero">%1$d شرارة من نورك</item>
         <item quantity="one">شرارة واحدة من نورك</item>

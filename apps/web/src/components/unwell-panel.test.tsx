@@ -216,10 +216,16 @@ describe('chez un Sang', () => {
         return puts === 1 ? { ok: false, status: 503, error: 'occupé', code: 'UNWELL_BUSY' } : { ok: true, data: { userId: AWA, shared: false, lockedByLevel: false } };
       },
     });
-    const host = await mount(<ProfileUnwellRow language="fr" person={AWA_PERSON} deps={deps} client={new QueryClient()} retryMs={10} />);
+    const host = await mount(<ProfileUnwellRow language="fr" person={AWA_PERSON} deps={deps} client={new QueryClient()} retryMs={200} />);
     await until(() => host.querySelector('[data-unwell-share]:not([disabled])') !== null);
     await click(host, '[data-unwell-share]');
     expect(host.querySelector('[data-unwell-share]')?.getAttribute('aria-checked')).toBe('false');
+    /* JUMEAU EXACT de `steps-panel.test.tsx` (#21667) : l'attente du message
+       de refus était NUE et courait contre un rejeu de 10 ms. Même correctif —
+       un délai d'un ordre de grandeur au-dessus d'un tour de rendu, et le
+       message attendu comme un ÉVÉNEMENT. Trouvé en rejouant une fenêtre de
+       201 fichiers dans l'ordre de la CI, où il tombe comme son jumeau. */
+    await until(() => host.querySelector('[data-unwell-problem]')?.textContent === 'Réessayez dans un instant.');
     expect(host.querySelector('[data-unwell-problem]')?.textContent).toBe('Réessayez dans un instant.');
     await until(() => calls.filter((call) => call.method === 'PUT').length === 2);
     await until(() => host.querySelector('[data-unwell-problem]')?.textContent === '');

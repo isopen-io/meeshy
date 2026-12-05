@@ -99,6 +99,12 @@ export type PostComment = {
    * `metadata.sticker` par la passerelle (REST et socket) ; son image est le
    * premier `media`. Décodé par `commentStickerOf`, jamais lu tel quel. */
   readonly sticker?: unknown;
+  /** Le lieu joint, HISSÉ de `metadata.location` par la passerelle ; décodé par `commentPlaceOf`. */
+  readonly location?: unknown;
+  /** L'ancre figée du média du post que ce commentaire cite (#6578) ; décodée par `commentQuoteOf`. */
+  readonly quotedPostMedia?: unknown;
+  /** Le média cité, relu à chaque service — absent quand il n'existe plus. */
+  readonly quotedMedia?: FeedMedia | null;
   /**
    * **LOCAL SEULEMENT** — vrai tant que la passerelle n'a pas confirmé. Aucun
    * champ de ce nom ne voyage sur le fil : c'est la marque qui permet au rendu

@@ -7,6 +7,7 @@ import { speakerColor } from '@/lib/calls/call-speaker-color';
 import type { CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
 
 import { CallGrid, type CallGridProps } from './call-grid';
 import { CALL_GRID_KIT } from './call-stage';
@@ -42,7 +43,8 @@ class FakeAudioContext {
 }
 
 const runs: { readonly target: Element; readonly frames: readonly Keyframe[]; readonly duration: number }[] = [];
-const saved: { animate?: PropertyDescriptor | undefined; audio?: PropertyDescriptor | undefined; media?: PropertyDescriptor | undefined } = {};
+let rendreAnimate: () => void = () => undefined;
+const saved: { audio?: PropertyDescriptor | undefined; media?: PropertyDescriptor | undefined } = {};
 
 beforeAll(async () => {
   await loadCallControlsCatalog('fr');
@@ -60,12 +62,10 @@ afterAll(async () => {
 beforeEach(() => {
   runs.length = 0;
   levels.clear();
-  saved.animate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
   saved.audio = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
   saved.media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
   Object.defineProperty(globalThis, 'AudioContext', { configurable: true, writable: true, value: FakeAudioContext });
-  Object.defineProperty(HTMLElement.prototype, 'animate', {
-    configurable: true,
+  rendreAnimate = patchPrototype(Element.prototype, 'animate', {
     value(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
       runs.push({ target: this, frames, duration: Number(options.duration) });
       return { finished: new Promise<void>(() => undefined), cancel: () => undefined, getAnimations: () => [] };
@@ -74,7 +74,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined) => (descriptor === undefined ? Reflect.deleteProperty(target, key) : Object.defineProperty(target, key, descriptor));
-  restore(HTMLElement.prototype, 'animate', saved.animate);
+  rendreAnimate();
   restore(globalThis, 'AudioContext', saved.audio);
   restore(window, 'matchMedia', saved.media);
   jest.useRealTimers();

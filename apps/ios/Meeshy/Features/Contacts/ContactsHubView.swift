@@ -3,36 +3,40 @@ import Combine
 import MeeshySDK
 import MeeshyUI
 
-/// The People hub — the redesigned contact view.
-///
-/// Four primary tabs sit under a collapsing header and swipe horizontally:
-/// **Appels** (call journal), **Clavier** (dial pad), **Contacts** (the
-/// directory — an annuaire filtered by `ContactFilter`), **Cercles** (my links
-/// by level, #13938).
-///
-/// Connection management and user discovery (Demandes / Decouvrir / Bloques)
-/// no longer clutter the Contacts tab — they live in `PeopleDiscoveryView`,
-/// reachable from the floating menu ladder.
+/// Ce que `Route.contacts` ouvre : le hub People pour les appels et le clavier, « Mes amis » et
+/// « Mes cercles » pour leurs routes (#21587). Les liens existants (`Route.contacts(.contacts)`,
+/// `Route.contacts(.circles, circle:)`, `ProfileDoor`) mènent ainsi à ces écrans ; la vue Amis
+/// ouvre « Mes cercles » par son bouton Cercles et porte ses amis dans sa section « Amis ».
+struct PeopleRouteDestination: View {
+    let tab: PeopleTab
+    let circle: RelationLevel?
+
+    var body: some View {
+        switch tab {
+        case .calls, .keypad:
+            ContactsHubView(initialTab: tab)
+        case .contacts:
+            MyFriendsScreen()
+        case .circles:
+            MyCirclesScreen(focusedLevel: circle)
+        }
+    }
+}
+
+/// Le hub People : le journal d'appels et le clavier, sous un en-tête qui se replie, en pages
+/// qui glissent. Mes amis, mes cercles et le carnet s'ouvrent depuis la vue Amis (#21587).
 struct ContactsHubView: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.routerCommands) private var router
     @State private var scrollRelay = ScrollOffsetRelay()
     @State private var selectedTab: PeopleTab
-    private let initialCircle: RelationLevel?
 
     @StateObject private var keypadVM = KeypadViewModel()
     @StateObject private var callsVM = CallsViewModel()
-    @StateObject private var contactsListVM = ContactsListViewModel()
-    @StateObject private var phonebookVM = PhonebookViewModel()
-    @StateObject private var affiliatesVM = AffiliatesViewModel()
-    @StateObject private var circlesVM = CirclesViewModel()
 
-    /// - Parameter initialTab: tab shown on open. The floating menu ladder
-    ///   lands on `.calls` (call journal); everything else keeps the directory.
-    /// - Parameter initialCircle: the level « Cercles » lands on (#18685).
-    init(initialTab: PeopleTab = .contacts, initialCircle: RelationLevel? = nil) {
-        _selectedTab = State(initialValue: initialTab)
-        self.initialCircle = initialCircle
+    /// - Parameter initialTab: l'onglet ouvert, parmi `PeopleTab.hubTabs` ; un autre rend le journal.
+    init(initialTab: PeopleTab = .calls) {
+        _selectedTab = State(initialValue: PeopleTab.hubTabs.contains(initialTab) ? initialTab : .calls)
     }
 
     var body: some View {
@@ -67,7 +71,7 @@ struct ContactsHubView: View {
 
     private var tabBar: some View {
         HStack(spacing: 0) {
-            ForEach(PeopleTab.allCases, id: \.self) { tab in
+            ForEach(PeopleTab.hubTabs, id: \.self) { tab in
                 tabButton(tab)
             }
         }
@@ -103,24 +107,6 @@ struct ContactsHubView: View {
                 onScrollOffsetChange: { scrollRelay.offset = $0 }
             )
             .tag(PeopleTab.keypad)
-
-            ContactsListTab(
-                viewModel: contactsListVM,
-                phonebookViewModel: phonebookVM,
-                affiliatesViewModel: affiliatesVM,
-                isActive: selectedTab == .contacts,
-                onScrollOffsetChange: { scrollRelay.offset = $0 }
-            )
-            .tag(PeopleTab.contacts)
-
-            CirclesTab(
-                viewModel: circlesVM,
-                isActive: selectedTab == .circles,
-                focusedLevel: initialCircle,
-                onScrollOffsetChange: { scrollRelay.offset = $0 },
-                onFindContacts: { selectedTab = .contacts }
-            )
-            .tag(PeopleTab.circles)
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selectedTab)

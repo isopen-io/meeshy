@@ -102,6 +102,22 @@ export type RovingMenuOptions = {
    * EXISTANT (`buttonRef.current?.focus()`) — inchangé pour les deux
    * appelants historiques.
    */
+  /**
+   * ÉCHAP A UN NIVEAU, ET C'EST L'HÔTE QUI LE SAIT (#21834).
+   *
+   * Le repli au DOCUMENT ci-dessous est la seule chance d'Échap quand le
+   * focus n'est pas dans le menu — et il l'est réellement : échanger les
+   * entrées d'un sous-menu démonte le bouton focalisé, `activeElement`
+   * retombe sur `body`, et une touche peut arriver avant que le focus soit
+   * reposé. Sans ce crochet, ce repli refermait la couche ENTIÈRE pendant
+   * que le `onKeyDown` du menu — seul site à connaître les sous-menus —
+   * n'était jamais consulté : UNE loi, DEUX sites, deux verdicts.
+   *
+   * Rend `true` quand l'hôte a traité la touche (remonté d'un cran) ; sinon
+   * la couche se referme comme avant. L'hôte appelle le MÊME crochet depuis
+   * le clavier du menu, pour qu'il n'y ait plus qu'un site de décision.
+   */
+  readonly onEscape?: () => boolean;
   readonly returnFocusTo?: () => HTMLElement | null;
   /**
    * OUVERT DÈS LE MONTAGE (#5814) — le menu du message est monté par son
@@ -178,6 +194,11 @@ export type RovingMenu = {
 
 export function useRovingMenu(options: RovingMenuOptions): RovingMenu {
   const { itemCount, isDisabledAt = () => false, computeInitialIndex, onScroll, onResize, returnFocusTo, anchor } = options;
+  /* L'effet d'Échap ne court QU'À L'OUVERTURE (deps `[open]`) : lu par un ref,
+     le crochet de l'hôte reste celui du rendu COURANT — capturé, il dirait
+     pour toujours « aucun sous-menu », l'état du premier rendu. */
+  const onEscapeRef = useRef(options.onEscape);
+  onEscapeRef.current = options.onEscape;
   const layer = options.layer !== false;
   const exitMs = options.exitMs ?? 0;
   const [presence, setPresence] = useState<Presence>({ open: options.initialOpen ?? false, leaving: false });
@@ -243,6 +264,7 @@ export function useRovingMenu(options: RovingMenuOptions): RovingMenu {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (onEscapeRef.current?.() === true) return;
       closeAndFocusButton();
     };
     const listensEscape = !layer;

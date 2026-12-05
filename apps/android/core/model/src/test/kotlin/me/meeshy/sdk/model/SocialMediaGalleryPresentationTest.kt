@@ -132,4 +132,24 @@ class SocialMediaGalleryPresentationTest {
         val viaFeed = SocialMediaGalleryPresentation.following(compose(p).pages, comments, Prefs())
         assertThat(viaFeed).isEqualTo(direct)
     }
+
+    private fun page(kind: GalleryPageKind, url: String?) = GalleryPage(
+        id = "g1", kind = kind, url = url, thumbnailUrl = null, caption = null, alt = null,
+        attribution = GalleryAttribution(userId = null, name = null, avatarUrl = null, createdAtIso = null), postMediaId = null,
+    )
+
+    @Test
+    fun `une image ou une vidéo qui a une adresse sort de la galerie, jamais une scène`() {
+        assertThat(page(GalleryPageKind.IMAGE, "https://m/a.jpg").isExportable).isTrue()
+        assertThat(page(GalleryPageKind.VIDEO, "https://m/a.mp4").isExportable).isTrue()
+        assertThat(page(GalleryPageKind.VIDEO, null).isExportable).isFalse()
+        assertThat(page(GalleryPageKind.VIDEO, " ").isExportable).isFalse()
+        assertThat(page(GalleryPageKind.SCENE, "https://m/a.mp4").isExportable).isFalse()
+    }
+
+    @Test
+    fun `une vidéo s'enregistre parmi les vidéos`() {
+        assertThat(page(GalleryPageKind.VIDEO, "https://m/a.mp4").saveMimeHint).isEqualTo("video/mp4")
+        assertThat(page(GalleryPageKind.IMAGE, "https://m/a.jpg").saveMimeHint).isNull()
+    }
 }

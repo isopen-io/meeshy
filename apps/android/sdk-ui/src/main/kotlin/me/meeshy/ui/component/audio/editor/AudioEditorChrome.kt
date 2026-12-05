@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -24,9 +22,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,60 +33,58 @@ import me.meeshy.sdk.model.audioedit.AudioEditError
 import me.meeshy.sdk.model.audioedit.AudioEditorMode
 import me.meeshy.sdk.model.audioedit.AudioEditorTool
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.meeshyTapTarget
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonActivation
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshySegmented
+import me.meeshy.ui.component.kit.MeeshySegmentedOption
+import me.meeshy.ui.component.kit.MeeshySegmentedTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.LocalMeeshyTokens
-import me.meeshy.ui.theme.MeeshyGradients
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
-/** Un bouton rond du bandeau (fermer, annuler, rétablir) — cible de 44 dp. */
+/** Un bouton rond du bandeau (fermer, annuler, rétablir) : verre du kit, à l'encre du thème, cible étendue à 48 dp. */
 @Composable
-internal fun CircleButton(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val tokens = LocalMeeshyTokens.current
-    val haptics = rememberMeeshyHaptics()
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(tokens.textPrimary.copy(alpha = 0.06f))
-            .semantics { role = Role.Button }
-            .clickable(enabled = enabled) { haptics.light(); onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, description, Modifier.size(20.dp), tint = tokens.textPrimary.copy(alpha = if (enabled) 0.85f else 0.25f))
-    }
+internal fun CircleButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean = true,
+    size: MeeshyGlassButtonSize = MeeshyGlassButtonSize.S36,
+    onClick: () -> Unit,
+) {
+    MeeshyGlassButton(
+        icon = icon,
+        label = description,
+        onClick = onClick,
+        size = size,
+        tone = MeeshyGlassTone.Theme,
+        enabled = enabled,
+    )
 }
 
 /** L'interrupteur Simple / Pro. */
 @Composable
 internal fun ModeSwitcher(mode: AudioEditorMode, onMode: (AudioEditorMode) -> Unit) {
-    val tokens = LocalMeeshyTokens.current
-    val haptics = rememberMeeshyHaptics()
-    Row(
-        Modifier.clip(CircleShape).background(tokens.textPrimary.copy(alpha = 0.06f)).padding(MeeshySpacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        listOf(AudioEditorMode.SIMPLE to R.string.audio_editor_mode_simple, AudioEditorMode.PRO to R.string.audio_editor_mode_pro)
-            .forEach { (target, label) ->
-                val active = mode == target
-                Text(
-                    stringResource(label),
-                    Modifier
-                        .clip(CircleShape)
-                        .background(if (active) MeeshyGradients.brand else androidx.compose.ui.graphics.SolidColor(Color.Transparent))
-                        .semantics { role = Role.Tab; selected = active }
-                        .clickable(enabled = !active) { haptics.light(); onMode(target) }
-                        .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xsPlus),
-                    color = if (active) Color.White else tokens.textSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-    }
+    MeeshySegmented(
+        label = stringResource(R.string.audio_editor_mode_label),
+        selected = mode,
+        onSelect = onMode,
+        options = listOf(
+            MeeshySegmentedOption(AudioEditorMode.SIMPLE, stringResource(R.string.audio_editor_mode_simple)),
+            MeeshySegmentedOption(AudioEditorMode.PRO, stringResource(R.string.audio_editor_mode_pro)),
+        ),
+        tone = MeeshySegmentedTone.Theme,
+    )
 }
 
-/** La bande d'outils : un rond de 50 dp par outil, le sélectionné en dégradé de marque. */
+/** La bande d'outils : un bouton de verre par outil, le sélectionné allumé à l'accent, sa légende dessous. */
 @Composable
 internal fun AudioEditorToolStrip(
     tools: List<AudioEditorTool>,
@@ -97,29 +93,26 @@ internal fun AudioEditorToolStrip(
     onSelect: (AudioEditorTool?) -> Unit,
 ) {
     val tokens = LocalMeeshyTokens.current
-    val haptics = rememberMeeshyHaptics()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         tools.forEach { tool ->
             val selected = tool == active
             Column(
-                Modifier
-                    .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected }
-                    .clickable { haptics.light(); onSelect(if (selected) null else tool) }
-                    .padding(MeeshySpacing.xs),
+                Modifier.padding(MeeshySpacing.xs),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
             ) {
-                Box(
-                    Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) MeeshyGradients.brand else androidx.compose.ui.graphics.SolidColor(tokens.textPrimary.copy(alpha = 0.07f))),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(toolIcon(tool), null, Modifier.size(22.dp), tint = if (selected) Color.White else accent)
-                }
+                MeeshyGlassButton(
+                    icon = toolIcon(tool),
+                    label = toolLabel(tool),
+                    onClick = { onSelect(if (selected) null else tool) },
+                    size = MeeshyGlassButtonSize.S48,
+                    activation = MeeshyGlassButtonActivation.Selected(selected),
+                    tone = MeeshyGlassTone.Theme,
+                    tint = accent,
+                )
                 Text(
                     toolLabel(tool),
+                    Modifier.clearAndSetSemantics { },
                     color = if (selected) tokens.textPrimary else tokens.textMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -132,25 +125,19 @@ internal fun AudioEditorToolStrip(
 
 /** Le bouton du bas : « Appliquer » tant qu'un réglage est armé, « Utiliser l'audio » sinon. */
 @Composable
-internal fun AudioEditorBottomButton(canApply: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun AudioEditorBottomButton(canApply: Boolean, enabled: Boolean, accent: Color, onClick: () -> Unit) {
     val haptics = rememberMeeshyHaptics()
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(MeeshyRadius.lg))
-            .background(MeeshyGradients.brand)
-            .semantics { role = Role.Button }
-            .clickable(enabled = enabled) { if (canApply) haptics.medium() else haptics.success(); onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            stringResource(if (canApply) R.string.audio_editor_apply else R.string.audio_editor_use),
-            color = Color.White.copy(alpha = if (enabled) 1f else 0.5f),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
+    MeeshyButton(
+        title = stringResource(if (canApply) R.string.audio_editor_apply else R.string.audio_editor_use),
+        onClick = {
+            if (canApply) haptics.medium() else haptics.success()
+            onClick()
+        },
+        kind = MeeshyButtonKind.Primary,
+        width = MeeshyButtonWidth.Fill,
+        tint = accent,
+        enabled = enabled,
+    )
 }
 
 /** L'échec d'une édition, dit sans jargon ; la croix le ferme. */
@@ -176,8 +163,8 @@ internal fun AudioEditorErrorBanner(error: AudioEditError, onDismiss: () -> Unit
         )
         Icon(
             MeeshyIcons.Close,
-            stringResource(R.string.audio_editor_close),
-            Modifier.size(24.dp).clickable(role = Role.Button, onClick = onDismiss).padding(4.dp),
+            stringResource(R.string.audio_editor_error_dismiss),
+            Modifier.clickable(role = Role.Button, onClick = onDismiss).meeshyTapTarget().size(16.dp),
             tint = tokens.textMuted,
         )
     }

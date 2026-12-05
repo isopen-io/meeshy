@@ -1,5 +1,8 @@
 import { GlyphSvg } from './glyph';
+import { RollingCount, TogglePop } from './toggle-pop';
 import { FEED_GLYPHS } from './glyphs-feed';
+import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import type { FeedCardStats, FeedCardViewer } from '@/lib/feed/card-model';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -47,7 +50,7 @@ const STAT_ITEMS = [
 /* Règle 5 de l'épure (#17584) : un compteur à 0 est un texte en trop — le
    glyphe, qui porte le nom accessible, suffit. */
 function StatCount({ value }: { readonly value: number }) {
-  return value > 0 ? <span className="text-check font-medium">{value}</span> : null;
+  return <RollingCount value={value} className="text-check font-medium" />;
 }
 
 /**
@@ -72,6 +75,7 @@ export function FeedActionsRow({
   onShare,
   onComment,
   onRepost,
+  onImager,
 }: {
   readonly postId: string;
   readonly stats: FeedCardStats;
@@ -81,11 +85,12 @@ export function FeedActionsRow({
   readonly onShare?: ShareHandler;
   readonly onComment?: CommentHandler;
   readonly onRepost?: RepostHandler;
+  readonly onImager?: (() => void) | undefined;
 }) {
   const ink = tone === 'onDark' ? 'var(--color-on-media)' : 'var(--color-ios-ink-2)';
   const language = currentInterfaceLanguage();
   return (
-    <div className="flex items-center justify-between" data-feed-actions>
+    <div className="flex items-center justify-between gap-1" data-feed-actions>
       {STAT_ITEMS.map((item) => {
         const label = translate(language, item.labelKey);
         /* « Partager » est un geste PONCTUEL, pas une bascule : un bouton
@@ -137,7 +142,9 @@ export function FeedActionsRow({
               className="flex items-center gap-1.5 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ color: pressed ? 'var(--color-ok)' : ink, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
             >
-              <GlyphSvg glyph={FEED_GLYPHS[item.glyph]} size={19} title={label} />
+              <TogglePop lit={pressed} className="grid place-items-center">
+                <GlyphSvg glyph={FEED_GLYPHS[item.glyph]} size={19} title={label} />
+              </TogglePop>
               <StatCount value={stats[item.key]} />
             </button>
           );
@@ -167,12 +174,26 @@ export function FeedActionsRow({
             style={{ color: pressed ? pressedInk : ink, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
           >
             <span className="grid place-items-center" {...(pressed ? { 'data-feed-glyph-filled': '' } : {})}>
-              <GlyphSvg glyph={FEED_GLYPHS[pressed ? (FILLED_GLYPH[item.glyph] ?? item.glyph) : item.glyph]} size={19} title={label} />
+              <TogglePop lit={pressed} className="grid place-items-center">
+                <GlyphSvg glyph={FEED_GLYPHS[pressed ? (FILLED_GLYPH[item.glyph] ?? item.glyph) : item.glyph]} size={19} title={label} />
+              </TogglePop>
             </span>
             <StatCount value={stats[item.key]} />
           </button>
         );
       })}
+      {onImager === undefined ? null : (
+        <button
+          type="button"
+          data-feed-gesture="imager"
+          aria-label={translate(language, 'media.viewer.imager')}
+          onClick={onImager}
+          className={`${PRESS_FEEDBACK} ms-auto grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
+          style={{ color: ink, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
+        >
+          <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={19} />
+        </button>
+      )}
     </div>
   );
 }
