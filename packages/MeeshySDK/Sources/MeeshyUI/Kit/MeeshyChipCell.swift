@@ -164,6 +164,7 @@ struct MeeshyChipCell<ID: Hashable & Sendable, ChipLabel: View>: View, Equatable
             .accessibilityLabel(spec.chip.name)
             .accessibilityHint(spec.chip.hint ?? "")
             .modifier(MeeshyChipTraits(state: state))
+            .modifier(MeeshyChipIdentifier(identifier: spec.chip.accessibilityIdentifier))
     }
 
     private func activate() {
@@ -178,6 +179,19 @@ struct MeeshyChipCell<ID: Hashable & Sendable, ChipLabel: View>: View, Equatable
             onChange: onChange,
             onAction: onAction
         )
+    }
+}
+
+/// L'identifiant d'une puce, quand l'hôte en donne un.
+private struct MeeshyChipIdentifier: ViewModifier {
+    let identifier: String?
+
+    func body(content: Content) -> some View {
+        if let identifier {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
     }
 }
 

@@ -3,9 +3,12 @@ import MeeshySDK
 import MeeshyUI
 
 /// Les sections de la vue Amis (#21317), dans l'ordre : « À répondre », « Suggestions », « En attente ».
-/// Une section vide ne se dessine pas — ni son titre, ni un état vide.
+/// Une section vide ne se dessine pas — ni son titre, ni un état vide. Sous une puce du rail, seule sa
+/// section se dessine (`shown`).
 struct FriendsSectionList: View {
     let sections: FriendsSections
+    /// Les sections à dessiner : toutes sous « Tout », une seule sous sa puce.
+    let shown: [FriendsSection]
     @ObservedObject var requestsViewModel: RequestsViewModel
     let isDark: Bool
     var onOpenProfile: (FriendSuggestion) -> Void = { _ in }
@@ -14,31 +17,23 @@ struct FriendsSectionList: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            if !sections.toAnswer.isEmpty {
-                header(
-                    String(localized: "friends.section.to-answer", defaultValue: "À répondre", bundle: .main),
-                    count: sections.toAnswer.count,
-                    identifier: "friends.section.to-answer"
-                )
+            if draws(.toAnswer) {
+                header(.toAnswer)
                 RequestsTab(viewModel: requestsViewModel, section: .received, requests: sections.toAnswer)
             }
-            if !sections.suggestions.isEmpty {
-                header(
-                    String(localized: "friends.section.suggestions", defaultValue: "Suggestions", bundle: .main),
-                    count: nil,
-                    identifier: "friends.section.suggestions"
-                )
+            if draws(.suggestions) {
+                header(.suggestions)
                 suggestionRows
             }
-            if !sections.pending.isEmpty {
-                header(
-                    String(localized: "friends.section.pending", defaultValue: "En attente", bundle: .main),
-                    count: sections.pending.count,
-                    identifier: "friends.section.pending"
-                )
+            if draws(.pending) {
+                header(.pending)
                 RequestsTab(viewModel: requestsViewModel, section: .sent, requests: sections.pending)
             }
         }
+    }
+
+    private func draws(_ section: FriendsSection) -> Bool {
+        shown.contains(section) && !sections.isEmpty(of: section)
     }
 
     private var suggestionRows: some View {
@@ -54,10 +49,10 @@ struct FriendsSectionList: View {
         }
     }
 
-    private func header(_ title: String, count: Int?, identifier: String) -> some View {
-        MeeshySectionHeader(title: title, count: count)
+    private func header(_ section: FriendsSection) -> some View {
+        MeeshySectionHeader(title: section.title, count: sections.count(of: section))
             .padding(.horizontal, MeeshySpacing.xl)
             .padding(.top, MeeshySpacing.md)
-            .accessibilityIdentifier(identifier)
+            .accessibilityIdentifier("friends.section.\(section.rawValue)")
     }
 }
