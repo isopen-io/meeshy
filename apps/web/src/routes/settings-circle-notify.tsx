@@ -29,8 +29,13 @@ import {
   type CircleNotifyCatalogKey,
 } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 import { relationLevelLabel } from '@/lib/relations/level-labels';
-import { LAYER_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { impact } from '@/lib/view/haptics';
+
+import '@/styles/kit-motion.css';
+import '@/styles/settings-caret.css';
 
 /**
  * **« QUI EST PRÉVENU »** (#14063) — Réglages › Notifications. Trois
@@ -183,13 +188,8 @@ function FamilyRow({
         <span className="shrink-0 text-caption" style={{ color: SECTION_INK_2 }}>
           {familySummary(language, family, preferences)}
         </span>
-        <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
-          <GlyphSvg
-            glyph={SETTINGS_GLYPHS.caretRight}
-            size={12}
-            className={open ? '' : 'rtl:-scale-x-100'}
-            style={{ transform: open ? 'rotate(90deg)' : 'none', transition: `transform ${LAYER_MOTION_MS}ms` }}
-          />
+        <span aria-hidden="true" className={`settings-caret shrink-0 ${open ? '' : 'rtl:-scale-x-100'}`} {...(open ? { 'data-open': '' } : {})} style={{ color: SECTION_INK_2 }}>
+          <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} />
         </span>
       </button>
       <div id={panelId} hidden={panel.value === null}>
@@ -233,9 +233,7 @@ export function CircleNotifySectionView({
         {t(language, 'circleNotify.intro')}
       </p>
       {view.kind === 'loading' ? (
-        <p aria-busy="true" className="px-3.5 py-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
-          {t(language, 'circleNotify.loading')}
-        </p>
+        <SettingsRowsSkeleton count={FAMILIES.length} label={t(language, 'circleNotify.loading')} />
       ) : view.kind === 'error' ? (
         <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
           <span className="min-w-0 flex-1 text-body" style={{ color: SECTION_INK }}>
@@ -244,8 +242,11 @@ export function CircleNotifySectionView({
           <button
             type="button"
             data-circle-retry
-            onClick={onRetry}
-            className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+            onClick={() => {
+              impact('light');
+              onRetry();
+            }}
+            className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
             style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
           >
             {t(language, 'circleNotify.retry')}
