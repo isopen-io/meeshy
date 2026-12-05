@@ -71,7 +71,7 @@ export function StoriesEmpty({ language }: { readonly language: InterfaceLanguag
 const storiesCountLabel = (language: InterfaceLanguage, count: number): string =>
   translate(language, count === 1 ? 'stories.count.one' : 'stories.count.other', { count: String(count) });
 
-const ROW_CLASS = 'flex w-full items-center gap-3 rounded-card px-3 py-2.5';
+const ROW_CLASS = 'btn-press-fade flex w-full items-center gap-3 rounded-card px-3 py-2.5';
 const ROW_STYLE = { backgroundColor: 'var(--color-ios-card)' } as const;
 
 export function StoryRow({ language, group }: { readonly language: InterfaceLanguage; readonly group: StoryTrayGroup }) {

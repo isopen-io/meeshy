@@ -181,7 +181,7 @@ function StoryTile({
      élargissant la case que les gates mesurent. */
   const linkProps = {
     'data-story-author': group.authorId,
-    className: 'flex flex-col items-center gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2',
+    className: 'btn-press flex flex-col items-center gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2',
     style: {
       width: cellule,
       minWidth: MIN_TOUCH_TARGET,

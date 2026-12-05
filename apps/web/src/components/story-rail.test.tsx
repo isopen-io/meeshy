@@ -431,3 +431,16 @@ describe('StoryRail — le nom accessible d’une tuile parle la langue d’inte
     expect(tileLabel(el, 'u-sam')).toBe('Sam');
   });
 });
+
+describe('StoryRail — la tuile d’un auteur répond à l’appui', () => {
+  test('dans les deux géographies, le lien de la tuile s’enfonce', () => {
+    for (const variant of ['grande', 'pinned'] as const) {
+      const el = mount({ variant, groups: [group('u-amina', 'Amina')] });
+      expect(el.querySelector('a[data-story-author="u-amina"]')?.className.split(' ')).toContain('btn-press');
+      act(() => {
+        root!.unmount();
+      });
+      root = undefined;
+    }
+  });
+});

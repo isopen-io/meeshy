@@ -109,7 +109,7 @@ function BandCounter({
       onClick={onPress}
       aria-label={label}
       {...probe}
-      className="flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
+      className="btn-press-fade flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
       style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
     >
       <GlyphSvg glyph={glyph} size={GLYPH_SIZE.lg} />
@@ -164,7 +164,7 @@ export function MyStoryCard({
           search={{ scope: 'mine' }}
           aria-label={translate(language, 'storiesMine.action.openDated', { date: dateLabel })}
           data-my-story-open
-          className="block overflow-hidden rounded-t-card focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="btn-press block overflow-hidden rounded-t-card focus-visible:outline-2 focus-visible:-outline-offset-2"
           style={{ aspectRatio: '9 / 16', outlineColor: 'var(--color-ios-brand)' }}
         >
           <ThumbnailImage thumbnail={thumbnail} />
@@ -203,7 +203,7 @@ export function MyStoryCard({
           onClick={() => onOpenViews(story.id)}
           aria-label={viewsLabel}
           data-my-story-views
-          className="flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
+          className="btn-press-fade flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
           style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
         >
           <Glyph name="eye" size={GLYPH_SIZE.lg} />

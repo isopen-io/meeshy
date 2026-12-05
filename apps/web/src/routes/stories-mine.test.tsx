@@ -120,3 +120,18 @@ describe('MyStoriesEmpty — l’état vide, mot pour mot iOS', () => {
     expect(html).not.toContain('Aucune story');
   });
 });
+
+describe('MyStoryCard — la vignette et la bande répondent à l’appui', () => {
+  test('la vignette s’enfonce, l’œil et les compteurs de la bande s’enfoncent en s’estompant', () => {
+    const html = renderToStaticMarkup(
+      <ul>
+        <MyStoryCard story={story({ id: 's1', viewCount: 2 })} language="fr" now={NOW} onOpenViews={noop} onOpenComments={noop} onRequestDelete={noop} deleteDisabled={false} />
+      </ul>,
+    );
+    const classes = (probe: string) => (new RegExp(`<[^>]*${probe}[^>]*>`).exec(html)?.[0].match(/class="([^"]*)"/)?.[1] ?? '').split(' ');
+    expect(classes('data-my-story-open')).toContain('btn-press');
+    for (const probe of ['data-my-story-views', 'data-my-story-reactions', 'data-my-story-comments']) {
+      expect(classes(probe)).toContain('btn-press-fade');
+    }
+  });
+});

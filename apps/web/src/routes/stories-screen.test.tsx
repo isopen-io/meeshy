@@ -11,7 +11,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { StoriesView, StoryRow } from './stories';
-import { StoriesLoadError } from './stories-parts';
+import { StoriesCreateAction, StoriesLoadError } from './stories-parts';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -104,5 +104,19 @@ describe('StoriesLoadError — « Réessayer » montre son attente', () => {
     expect(button?.getAttribute('aria-busy')).toBeNull();
     await mounter.click(button);
     expect(calls).toEqual(['retry']);
+  });
+});
+
+describe('Toutes les stories — les lignes et le (+) répondent à l’appui', () => {
+  test('une ligne s’enfonce en s’estompant, le (+) s’enfonce', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(
+      <>
+        <StoryRow language="fr" group={myGroup()} />
+        <StoriesCreateAction language="fr" />
+      </>,
+    );
+    expect(host.querySelector('a[href="/stories/mine"]')?.className.split(' ')).toContain('btn-press-fade');
+    expect(host.querySelector('[data-stories-create]')?.className.split(' ')).toContain('btn-press');
   });
 });
