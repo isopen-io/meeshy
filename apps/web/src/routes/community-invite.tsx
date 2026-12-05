@@ -23,9 +23,10 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  * (`packages/MeeshySDK/Sources/MeeshyUI/Community/`), dans la forme de la
  * feuille « Ajouter des membres » du web (`AddMembersSheet`) : les AMIS
  * d'abord, servis par le cache persisté avant toute frappe, puis la recherche
- * de personnes dès deux lettres. On choisit plusieurs personnes ; chacune
- * paraît aussitôt dans les membres (`performInviteMembers`), et celle que la
- * passerelle refuse en repart.
+ * de personnes dès deux lettres. On choisit plusieurs personnes ; la feuille
+ * se ferme au geste, chacune paraît aussitôt dans les membres
+ * (`performInviteMembers`), celle que la passerelle refuse en repart, et le
+ * bilan se dit chez l'hôte (`onDone`) quand la passerelle a répondu.
  *
  * Une personne déjà membre — connue du cache de la liste des membres — est
  * dite « Déjà membre » et ne se choisit pas. La présence est celle du magasin
@@ -53,7 +54,6 @@ export default function CommunityInviteSheet({
   const online = useOnline();
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<ReadonlyMap<string, PersonSummary>>(new Map());
-  const [busy, setBusy] = useState(false);
   const view = usePeopleCandidates({ deps, query });
   const members = deps.queryClient.getQueryData<MembersData>(communityMembersQueryKey(community.id));
   const memberIds = useMemo(() => new Set(members?.pages.flatMap((page) => page.members.map((member) => member.userId)) ?? []), [members]);
@@ -66,13 +66,10 @@ export default function CommunityInviteSheet({
       return next;
     });
 
-  const submit = async () => {
-    if (chosen.size === 0 || busy) return;
-    setBusy(true);
-    const outcome = await performInviteMembers({ community, people: [...chosen.values()], deps });
-    setBusy(false);
+  const submit = () => {
+    if (chosen.size === 0 || !online) return;
     onClose();
-    onDone(inviteStatusOf(language, outcome));
+    void performInviteMembers({ community, people: [...chosen.values()], deps }).then((outcome) => onDone(inviteStatusOf(language, outcome)));
   };
 
   const submitLabel =
@@ -145,9 +142,8 @@ export default function CommunityInviteSheet({
       accessory={
         <button
           type="button"
-          disabled={chosen.size === 0 || busy || !online}
-          aria-busy={busy}
-          onClick={() => void submit()}
+          disabled={chosen.size === 0 || !online}
+          onClick={submit}
           data-community-invite-submit
           className={`${PRESS_FEEDBACK} rounded-chip px-3 text-body font-bold disabled:opacity-50`}
           style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)' }}
