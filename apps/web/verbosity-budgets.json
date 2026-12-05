@@ -301,12 +301,16 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 332,
-      "firstScreen": 70
+      "total": 53,
+      "firstScreen": 36
     },
     "settings-appareils-chiffres": {
       "total": 71,
       "firstScreen": 71
+    },
+    "settings-confidentialite": {
+      "total": 134,
+      "firstScreen": 99
     },
     "settings-data-export": {
       "total": 5,
@@ -315,6 +319,10 @@
     "settings-notifications": {
       "total": 16,
       "firstScreen": 16
+    },
+    "settings-notifications-volet": {
+      "total": 153,
+      "firstScreen": 92
     },
     "settings-packs": {
       "total": 36,

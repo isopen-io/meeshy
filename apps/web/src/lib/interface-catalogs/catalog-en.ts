@@ -498,7 +498,7 @@ const en = {
   'settings.loading': 'Loading settings',
   'settings.error.title': 'Unable to load your settings',
   'settings.retry': 'Try again',
-  'settings.offline.body': 'Offline — your settings stay readable; you can change them once the network is back.',
+  'settings.offline.body': 'Your settings stay readable; you can change them once the network is back.',
   'settings.save.error': 'The setting was not saved.',
   'settings.theme.sync_error': 'Theme not synced',
   'common.cancel': 'Cancel',

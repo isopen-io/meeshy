@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -46,17 +47,23 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.app.game.gameString
 import me.meeshy.sdk.model.game.GamePlayerBanner
 import me.meeshy.sdk.model.game.GamePlayerBanner.Piece
+import me.meeshy.sdk.model.game.GamePlayerBannerBackdrop
 import me.meeshy.sdk.model.game.GamePlayerBannerCopy
 import me.meeshy.sdk.model.game.GamePlayerBannerLayout
 import me.meeshy.sdk.model.game.GamePlayerBannerTexts
 import me.meeshy.sdk.model.game.GameText
+import me.meeshy.sdk.model.media.DecodeBudget
+import me.meeshy.sdk.util.resolveServedImageUrl
+import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.game.ChestView
 import me.meeshy.ui.component.game.FlameView
+import me.meeshy.ui.component.game.gameSpecularSheen
 import me.meeshy.ui.component.game.LeagueGemView
 import me.meeshy.ui.component.game.LevelRing
 import me.meeshy.ui.component.game.LevelTierPalette
 import me.meeshy.ui.component.game.MeeshCoin
 import me.meeshy.ui.component.game.RankBlason
+import me.meeshy.ui.component.media.MeeshyAsyncImage
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
@@ -65,6 +72,9 @@ import me.meeshy.ui.theme.MeeshyTheme
 const val PLAYER_BANNER_TAG: String = "game.player_banner"
 
 fun playerBannerPieceTag(piece: Piece): String = "$PLAYER_BANNER_TAG.${piece.name.lowercase()}"
+
+/** La bannière de profil du joueur, posée en translucide sous les informations (#21585). */
+const val PLAYER_BANNER_BACKDROP_TAG: String = "$PLAYER_BANNER_TAG.backdrop"
 
 /** Le gain d'une Offrande ouverte sur place (iOS `game.player_banner.offering_reward`). */
 const val PLAYER_BANNER_OFFERING_REWARD_TAG: String = "$PLAYER_BANNER_TAG.offering_reward"
@@ -75,6 +85,9 @@ private val MINIMUM_HEIGHT: Dp = 48.dp
 /** La cible d'une pièce hors du milieu, et celle, demi-hauteur, des deux lignes du milieu (iOS `cornerTarget`). */
 private val PIECE_TARGET: Dp = 44.dp
 private val CORNER_TARGET: Dp = 24.dp
+
+/** La hauteur à laquelle la bannière de profil se décode : celle du bandeau en grande police, pas davantage. */
+private const val BACKDROP_HEIGHT_DP: Float = 120f
 
 /** Au-delà de cette taille de police, les pièces passent à la ligne (iOS : Dynamic Type au-delà de XXL). */
 internal const val STACKED_FONT_SCALE: Float = 1.3f
@@ -90,6 +103,10 @@ internal const val STACKED_FONT_SCALE: Float = 1.3f
  *
  * [offeringReward] : le gain de l'Offrande que l'hôte vient d'ouvrir sur place (#21717), posé quelques secondes à la
  * place de la pièce — le coffre ouvert et « +40 », dits en UNE phrase que TalkBack annonce.
+ *
+ * [sheen] : le reflet qui traverse l'anneau quand un niveau est franchi, de 0 à 1 — l'hôte l'anime, et ne le joue pas
+ * sous « Supprimer les animations ». [backdrop] : la bannière de profil du joueur, posée en translucide
+ * ([GamePlayerBannerBackdrop.OPACITY]) sous les informations ; le petit texte passe alors à l'encre (#21585).
  */
 @Composable
 fun GamePlayerBannerBar(
@@ -97,8 +114,11 @@ fun GamePlayerBannerBar(
     onSelect: (Piece) -> Unit,
     modifier: Modifier = Modifier,
     offeringReward: Int? = null,
+    sheen: Float = 0f,
+    backdrop: String? = null,
 ) {
     val tokens = MeeshyTheme.tokens
+    val photo = GamePlayerBannerBackdrop.of(backdrop)
     val texts = remember(banner) { GamePlayerBannerCopy.texts(banner) }
     val layout = remember(banner) { GamePlayerBannerLayout.of(banner) }
     val stacked = LocalDensity.current.fontScale > STACKED_FONT_SCALE
@@ -106,12 +126,36 @@ fun GamePlayerBannerBar(
         modifier
             .fillMaxWidth()
             .heightIn(min = MINIMUM_HEIGHT)
-            .background(tokens.backgroundSecondary)
-            .padding(horizontal = 12.dp, vertical = if (stacked) 6.dp else 2.dp),
+            .background(tokens.backgroundSecondary),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val scope = BannerScope(banner, texts, tokens.textPrimary, tokens.textMuted, onSelect, offeringReward)
-        if (stacked) scope.Stacked(layout) else scope.Compact(layout)
+        photo?.let { Backdrop(it, Modifier.matchParentSize()) }
+        val detail = playerBannerDetailColor(tokens.textPrimary, tokens.textMuted, overBackdrop = photo != null)
+        val scope = BannerScope(banner, texts, tokens.textPrimary, detail, onSelect, offeringReward, sheen)
+        Box(Modifier.padding(horizontal = 12.dp, vertical = if (stacked) 6.dp else 2.dp)) {
+            if (stacked) scope.Stacked(layout) else scope.Compact(layout)
+        }
+    }
+}
+
+/**
+ * La couleur du petit texte (« encore 70 ») — iOS `PlayerBannerView.detailColor(palette:overBackdrop:)` : le ton
+ * discret sur l'aplat seul, l'ENCRE dès qu'une bannière de profil passe dessous.
+ */
+internal fun playerBannerDetailColor(ink: Color, muted: Color, overBackdrop: Boolean): Color = if (overBackdrop) ink else muted
+
+/** La bannière de profil en translucide : un décor, que TalkBack ne lit pas et que le toucher traverse. */
+@Composable
+private fun Backdrop(url: String, modifier: Modifier) {
+    val served = resolveServedImageUrl(url, LocalMediaBaseUrl.current) ?: return
+    Box(modifier.alpha(GamePlayerBannerBackdrop.OPACITY).clearAndSetSemantics { testTag = PLAYER_BANNER_BACKDROP_TAG }) {
+        MeeshyAsyncImage(
+            url = served,
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            surface = DecodeBudget.Surface.FullBleed(heightDp = BACKDROP_HEIGHT_DP),
+            showsStatusOverlays = false,
+        )
     }
 }
 
@@ -123,6 +167,7 @@ private class BannerScope(
     val muted: Color,
     val onSelect: (Piece) -> Unit,
     val offeringReward: Int?,
+    val sheen: Float,
 )
 
 @Composable
@@ -241,7 +286,7 @@ private fun BannerScope.Ring(side: Dp) {
         level = banner.level,
         progress = banner.boundedProgress.toFloat(),
         tier = banner.tier,
-        modifier = Modifier.height(side),
+        modifier = Modifier.height(side).gameSpecularSheen(sheen.toDouble()),
         prestige = banner.prestige,
         trackColor = ink.copy(alpha = 0.12f),
         inkColor = ink,

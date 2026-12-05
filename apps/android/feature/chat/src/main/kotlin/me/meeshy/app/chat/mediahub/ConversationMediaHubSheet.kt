@@ -3,15 +3,12 @@ package me.meeshy.app.chat.mediahub
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import android.widget.Toast
 import me.meeshy.app.chat.LocalChatVoicePlayback
-import me.meeshy.ui.component.video.MeeshyVideoViewer
+import me.meeshy.app.chat.ChatVideoViewer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,14 +18,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -79,16 +74,27 @@ import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.sdk.model.mediahub.MediaHubItem
 import me.meeshy.sdk.model.mediahub.MediaHubPhase
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyChip
+import me.meeshy.ui.component.kit.MeeshyChipRow
+import me.meeshy.ui.component.kit.MeeshyChipRowLayout
+import me.meeshy.ui.component.kit.MeeshyChipRowMode
+import me.meeshy.ui.component.kit.MeeshyChipRowSemantics
+import me.meeshy.ui.component.kit.MeeshyChipRowSurface
 import me.meeshy.ui.component.viewer.MeeshyImageViewer
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 private const val COLUMNS = 3
 private const val PREFETCH_DISTANCE = 6
+private const val ROW_FADE_RESPONSE = 0.36f
+private const val ROW_FADE_DAMPING = 0.86f
 
 /**
  * « Médias, liens et documents » (miroir de `ConversationMediaHubView` iOS) : recherche, un segment par genre, grille
@@ -269,7 +275,7 @@ internal fun ConversationMediaHubContent(
         }
     }
 
-    video?.let { v -> MeeshyVideoViewer(mediaUrl = v.url, onDismiss = { video = null }, secure = v.shieldsCapture) }
+    video?.let { v -> ChatVideoViewer(mediaUrl = v.url, secure = v.shieldsCapture, mayLeave = v.mayLeave, onDismiss = { video = null }) }
 
     val index = viewerIndex
     if (index != null && photos.isNotEmpty()) {
@@ -287,7 +293,7 @@ internal fun ConversationMediaHubContent(
 }
 
 private fun rowAnimation(reduceMotion: Boolean, scope: androidx.compose.foundation.lazy.grid.LazyGridItemScope): Modifier =
-    if (reduceMotion) Modifier else with(scope) { Modifier.animateItem(fadeInSpec = tween(180), fadeOutSpec = tween(120)) }
+    if (reduceMotion) Modifier else with(scope) { Modifier.animateItem(fadeInSpec = MeeshyMotion.springFor(ROW_FADE_RESPONSE, ROW_FADE_DAMPING), fadeOutSpec = MeeshyMotion.springFor(ROW_FADE_RESPONSE, ROW_FADE_DAMPING)) }
 
 @Composable
 private fun LoadMoreOnApproach(state: LazyGridState, count: Int, enabled: Boolean, onLoadMore: () -> Unit) {
@@ -364,7 +370,7 @@ private fun SearchField(value: String, placeholder: String, label: String, accen
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
             )
         }
-        AnimatedVisibility(visible = value.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = value.isNotEmpty(), enter = meeshyPopIn(LocalReduceMotion.current), exit = meeshyPopOut(LocalReduceMotion.current)) {
             androidx.compose.foundation.layout.Box(
                 Modifier.size(48.dp).clickable(role = Role.Button) { onChange("") }.semantics { contentDescription = clear },
                 contentAlignment = Alignment.Center,
@@ -375,28 +381,17 @@ private fun SearchField(value: String, placeholder: String, label: String, accen
 
 @Composable
 private fun SegmentBar(selected: ConversationMediaKind, accent: Color, onSelect: (ConversationMediaKind) -> Unit) {
-    val groupLabel = stringResource(R.string.media_hub_segments_label)
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = groupLabel },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-    ) {
-        items(ConversationMediaKind.entries, key = { it.wire }) { kind ->
-            val isSelected = kind == selected
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(MeeshyRadius.pill))
-                    .background(if (isSelected) accent else accent.copy(alpha = 0.12f))
-                    .clickable(role = Role.Tab) { onSelect(kind) }
-                    .semantics { this.selected = isSelected }
-                    .padding(horizontal = MeeshySpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val tint = if (isSelected) Color.White else accent
-                Icon(kind.icon(), null, tint = tint, modifier = Modifier.size(16.dp))
-                Text(kind.label(), Modifier.padding(start = MeeshySpacing.xs), color = tint, fontSize = MeeshyFontSize.label, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
+    val chips = ConversationMediaKind.entries.map { kind -> MeeshyChip(id = kind, title = kind.label(), icon = kind.icon(), tint = accent) }
+    MeeshyChipRow(
+        chips = chips,
+        selection = setOf(selected),
+        label = stringResource(R.string.media_hub_segments_label),
+        onChange = { _, tapped -> onSelect(tapped) },
+        modifier = Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.sm),
+        mode = MeeshyChipRowMode.Single,
+        layout = MeeshyChipRowLayout.Scroll,
+        semantics = MeeshyChipRowSemantics.Tabs,
+        surface = MeeshyChipRowSurface.Theme,
+        inset = MeeshySpacing.lg,
+    )
 }

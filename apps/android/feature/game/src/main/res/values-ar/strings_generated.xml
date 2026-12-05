@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">جسّار</string>
     <string name="game_rank_polyglotte">متعدّد اللغات</string>
     <string name="game_rank_voix">صوت</string>
+    <string name="game_referral_flame_days">⁦%1$s⁩ ي</string>
+    <string name="game_referral_flame_toggle">لهيبي على البطاقة</string>
     <string name="game_referral_link_toggle">رابط دعوتي على البطاقة</string>
     <string name="game_referral_share_text">انضم إليّ على Meeshy: ⁦%1$s⁩</string>
     <string name="game_referral_title">انضم إليّ على Meeshy</string>

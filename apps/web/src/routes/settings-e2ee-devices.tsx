@@ -24,9 +24,14 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { SettingsAnnounce } from '@/routes/settings-announce';
+import { impact, success, warning } from '@/lib/view/haptics';
+import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { e2eeDeviceFields, e2eeDeviceTitle } from '@/lib/view/e2ee-devices';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
+import { SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { SECURITY_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
 
 /**
@@ -89,6 +94,7 @@ export function SettingsE2eeDevicesScreen({
   const online = useOnline();
   const [pending, setPending] = useState<E2eeDevice | null>(null);
   const [announce, setAnnounce] = useState('');
+  const [leaving, setLeaving] = useState<number | null>(null);
   const query = useQuery(
     {
       queryKey: E2EE_DEVICES_QUERY_KEY,
@@ -108,21 +114,28 @@ export function SettingsE2eeDevicesScreen({
     setPending(null);
     if (target.registrationId === null) return;
     const snapshot = queryClient.getQueryData<readonly E2eeDevice[]>(E2EE_DEVICES_QUERY_KEY);
+    setLeaving(target.deviceId);
+    const request = deps.retire({ deviceId: target.deviceId, registrationId: target.registrationId });
+    await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : LAYER_MOTION_MS));
     queryClient.setQueryData<readonly E2eeDevice[] | undefined>(E2EE_DEVICES_QUERY_KEY, (before) =>
       before?.filter((device) => device.deviceId !== target.deviceId),
     );
-    const result = await deps.retire({ deviceId: target.deviceId, registrationId: target.registrationId });
+    setLeaving(null);
+    const result = await request;
     if (!result.ok && result.code === E2EE_DEVICE_CHANGED) {
+      warning();
       queryClient.setQueryData(E2EE_DEVICES_QUERY_KEY, snapshot);
       setAnnounce(t('e2eeDevices.retire.changed'));
       await queryClient.refetchQueries({ queryKey: E2EE_DEVICES_QUERY_KEY });
       return;
     }
     if (!result.ok && securityFailureOf(result) !== 'not-found') {
+      warning();
       queryClient.setQueryData(E2EE_DEVICES_QUERY_KEY, snapshot);
       setAnnounce(t('e2eeDevices.retire.error'));
       return;
     }
+    success();
     setAnnounce(t('e2eeDevices.retire.done'));
     void queryClient.invalidateQueries({ queryKey: E2EE_DEVICES_QUERY_KEY });
   };
@@ -178,9 +191,9 @@ export function SettingsE2eeDevicesScreen({
             </p>
             {devices === undefined ? (
               failure === null ? (
-                <DevicesSkeleton label={t('e2eeDevices.loading')} />
+                <SettingsCardsSkeleton marker="data-e2ee-devices-loading" label={t('e2eeDevices.loading')} />
               ) : (
-                <DevicesError t={t} failure={failure} onRetry={() => void query.refetch()} />
+                <DevicesError t={t} failure={failure} online={online} onRetry={() => void query.refetch()} />
               )
             ) : devices.length === 0 ? (
               <div data-e2ee-devices-empty className="grid gap-1 rounded-card p-4 text-center" style={SECTION_CARD_STYLE}>
@@ -201,6 +214,7 @@ export function SettingsE2eeDevicesScreen({
                     t={t}
                     now={now()}
                     disabled={!online || !confirmed}
+                    leaving={leaving === device.deviceId}
                     onRetire={() => setPending(device)}
                   />
                 ))}
@@ -221,15 +235,7 @@ export function SettingsE2eeDevicesScreen({
           onCancel={() => setPending(null)}
         />
       )}
-      <p
-        role="status"
-        aria-live="polite"
-        data-e2ee-devices-announce
-        className="pointer-events-none fixed inset-x-4 bottom-6 mx-auto max-w-sm rounded-chip px-4 py-2.5 text-center text-caption font-semibold empty:hidden"
-        style={{ color: 'var(--color-ios-surface)', backgroundColor: 'var(--color-ios-ink)' }}
-      >
-        {announce}
-      </p>
+      <SettingsAnnounce text={announce} data="data-e2ee-devices-announce" />
     </div>
   );
 }
@@ -248,6 +254,7 @@ function DeviceCard({
   t,
   now,
   disabled,
+  leaving,
   onRetire,
 }: {
   readonly device: E2eeDevice;
@@ -255,18 +262,20 @@ function DeviceCard({
   readonly t: SessionsText;
   readonly now: Date;
   readonly disabled: boolean;
+  readonly leaving: boolean;
   readonly onRetire: () => void;
 }) {
   const title = e2eeDeviceTitle(device, t);
   const titleId = useId();
   const tint = device.current ? 'var(--color-success)' : 'var(--color-ios-brand)';
+  const cardStyle = { ...SECTION_CARD_STYLE, borderColor: `color-mix(in srgb, ${tint} 40%, transparent)` };
   return (
     <li
       data-e2ee-device={String(device.deviceId)}
       className="grid gap-2 rounded-card p-4"
-      style={{ ...SECTION_CARD_STYLE, borderColor: `color-mix(in srgb, ${tint} 40%, transparent)` }}
+      {...(leaving ? layerMotion(true, cardStyle) : { style: cardStyle })}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-e2ee-device-heading className="flex flex-wrap items-center gap-2">
         <span id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold" style={{ color: SECTION_INK }} dir="auto">
           {title}
         </span>
@@ -278,6 +287,19 @@ function DeviceCard({
             {t('sessions.current')}
           </span>
         ) : null}
+        {device.current || device.registrationId === null ? null : (
+          <button
+            type="button"
+            data-e2ee-device-retire={String(device.deviceId)}
+            aria-label={t('e2eeDevices.retire.label', { device: title })}
+            disabled={disabled}
+            onClick={onRetire}
+            className="btn-press ms-auto inline-flex shrink-0 items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 disabled:opacity-40"
+            style={{ ...BUTTON_STYLE, color: 'var(--color-error)', border: '1px solid var(--color-edge)' }}
+          >
+            {t('e2eeDevices.retire')}
+          </button>
+        )}
       </div>
       <MoreFields
         fields={e2eeDeviceFields(device, { language, now, t })}
@@ -293,47 +315,37 @@ function DeviceCard({
           </div>
         )}
       />
-      {device.current || device.registrationId === null ? null : (
-        <button
-          type="button"
-          data-e2ee-device-retire={String(device.deviceId)}
-          aria-label={t('e2eeDevices.retire.label', { device: title })}
-          disabled={disabled}
-          onClick={onRetire}
-          className="inline-flex items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 disabled:opacity-40"
-          style={{ ...BUTTON_STYLE, justifySelf: 'start', color: 'var(--color-error)', border: '1px solid var(--color-edge)' }}
-        >
-          {t('e2eeDevices.retire')}
-        </button>
-      )}
     </li>
   );
 }
 
-function DevicesSkeleton({ label }: { readonly label: string }) {
-  return (
-    <div role="status" aria-label={label} data-e2ee-devices-loading className="grid gap-2">
-      {[0, 1].map((index) => (
-        <div key={index} aria-hidden="true" className="grid gap-2 rounded-card p-4 motion-safe:animate-pulse" style={SECTION_CARD_STYLE}>
-          <div className="rounded-chip" style={{ height: 16, width: '45%', backgroundColor: 'var(--color-edge)' }} />
-          <div className="rounded-chip" style={{ height: 12, width: '70%', backgroundColor: 'var(--color-edge)' }} />
-        </div>
-      ))}
-    </div>
-  );
-}
 
-function DevicesError({ t, failure, onRetry }: { readonly t: SessionsText; readonly failure: SecurityFailure; readonly onRetry: () => void }) {
+function DevicesError({
+  t,
+  failure,
+  online,
+  onRetry,
+}: {
+  readonly t: SessionsText;
+  readonly failure: SecurityFailure;
+  readonly online: boolean;
+  readonly onRetry: () => void;
+}) {
   return (
     <div role="alert" data-e2ee-devices-error={failure} className="grid gap-2 rounded-card p-4 text-center" style={SECTION_CARD_STYLE}>
-      <span className="text-body" style={{ color: SECTION_INK }}>
-        {t(failure === 'signed-out' ? 'e2eeDevices.signedOut' : failure === 'offline' ? 'e2eeDevices.offline' : 'e2eeDevices.error.title')}
-      </span>
+      {failure === 'offline' && !online ? null : (
+        <span className="text-body" style={{ color: SECTION_INK }}>
+          {t(failure === 'signed-out' ? 'e2eeDevices.signedOut' : failure === 'offline' ? 'e2eeDevices.offline' : 'e2eeDevices.error.title')}
+        </span>
+      )}
       {failure === 'signed-out' ? null : (
         <button
           type="button"
-          onClick={onRetry}
-          className={`rounded-chip px-4 text-body font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+          onClick={() => {
+            impact('light');
+            onRetry();
+          }}
+          className={`btn-press rounded-chip px-4 text-body font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
           style={{ ...BUTTON_STYLE, justifySelf: 'center' }}
         >
           {t('sessions.error.retry')}

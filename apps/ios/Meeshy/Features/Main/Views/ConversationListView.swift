@@ -23,6 +23,9 @@ struct ConversationListView: View {
     var selectedConversationId: String? = nil
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     // Theme stays a direct read (a theme flip should repaint the whole list
     // anyway, and it's infrequent). internal for cross-file extension access.
     var theme: ThemeManager { ThemeManager.shared }
@@ -524,7 +527,7 @@ struct ConversationListView: View {
     }
 
     private func toggleSection(_ sectionId: String) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if expandedSections.contains(sectionId) {
                 expandedSections.remove(sectionId)
             } else {
@@ -567,9 +570,7 @@ struct ConversationListView: View {
             .adaptiveOnChange(of: isScrollingDown) { wasHidden, isHidden in
                 if !wasHidden && isHidden { isSearching = false } // la bande suit le focus (#10841)
             }
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-            }
+            .onAppear { revealSearchBar() }
             .task {
                 async let conversations: Void = ConversationListVMOwner.loadAtLaunch(conversationViewModel)
                 async let communities: Void = MyCommunities.shared.load()
@@ -588,19 +589,9 @@ struct ConversationListView: View {
                 for cat in categories where cat.isExpanded { expandedSections.insert(cat.id) }
             }
             .adaptiveOnChange(of: expandedSections) { _, sections in ConversationListSectionMemory.shared.remember(sections) }
-            .adaptiveOnChange(of: conversationViewModel.groupedConversations.isEmpty) { _, isEmpty in
-                if isEmpty && isScrollingDown {
-                    withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-                }
-            }
-            .adaptiveOnChange(of: conversationViewModel.selectedFilters) { _, _ in
-                withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-            }
-            .adaptiveOnChange(of: feedIsVisible) { wasVisible, isVisible in
-                if wasVisible && !isVisible {
-                    withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-                }
-            }
+            .adaptiveOnChange(of: conversationViewModel.groupedConversations.isEmpty) { _, isEmpty in if isEmpty { revealSearchBar() } }
+            .adaptiveOnChange(of: conversationViewModel.selectedFilters) { _, _ in revealSearchBar() }
+            .adaptiveOnChange(of: feedIsVisible) { wasVisible, isVisible in if wasVisible && !isVisible { revealSearchBar() } }
             .modifier(BlurredUnderLongPressPeek(presence: .shared))
             .overlay { conversationContextMenuOverlay }
             .modifier(ConversationListModalPresentations(
@@ -706,7 +697,8 @@ struct ConversationListView: View {
                         ConversationListEmptyState(
                             branch: emptyBranch,
                             onNewConversation: onNewConversation,
-                            onRetry: { Task { await conversationViewModel.forceRefresh() } }
+                            onRetry: { Task { await conversationViewModel.forceRefresh() } },
+                            onSearchEverywhere: showSearchOverlay ? nil : { showGlobalSearch = true }
                         )
                     } else {
                         sectionsContent
@@ -750,11 +742,8 @@ struct ConversationListView: View {
                         showCreateTrackingLink: $showCreateTrackingLink
                     )
                     .adaptiveOnChange(of: draggingConversationId) { oldValue, newValue in
-                        if oldValue != nil && newValue == nil {
-                            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
-                                dropTargetSection = nil
-                            }
-                        }
+                        guard oldValue != nil && newValue == nil else { return }
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dropTargetSection = nil }
                     }
                 }
                 .padding(.top, MeeshySpacing.sm)
@@ -781,8 +770,7 @@ struct ConversationListView: View {
             // Hide on scroll down
             .offset(y: isScrollingDown ? 150 : 0)
             .opacity(isScrollingDown ? 0 : 1)
-            .animation(.easeOut(duration: 0.25), value: isScrollingDown)
-            .animation(.easeOut(duration: 0.25), value: showSearchOverlay)
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: [isScrollingDown, showSearchOverlay])
         }
         // Layer 3: Collapsible header overlay — pinned to top, respects safe area.
         // La trail compacte prend la PLACE DU TITRE dans la barre et se révèle à
@@ -829,6 +817,7 @@ struct ConversationListView: View {
                     sheetTargets.inviteSheet = conversation
                 }
             )
+            .modifier(ListChromeZoomDestination(.plus))
         }
         )
     }
@@ -877,9 +866,7 @@ struct ConversationListView: View {
         guard let pendingDrag, sectionsBeforeDrag == nil else { return }
         sectionsBeforeDrag = expandedSections
         dragOriginSectionId = pendingDrag.originSectionId
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-            expandedSections = []
-        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { expandedSections = [] }
     }
 
     /// Dépôt ou annulation : les catégories dépliées avant le glisser le redeviennent, plus celles qu'on aurait
@@ -893,7 +880,7 @@ struct ConversationListView: View {
             return
         }
         sectionsBeforeDrag = nil
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             var restored = before.union(expandedSections)
             if let target, !target.isEmpty { restored.insert(target) }
             expandedSections = restored
@@ -905,10 +892,13 @@ struct ConversationListView: View {
     private func handleDrop(to sectionId: String, providers: [NSItemProvider]) -> Bool {
         defer { endConversationDrag(expanding: sectionId) }
         guard ConversationSectionDropHandler.resolve(providers, onto: sectionId, viewModel: conversationViewModel) else { return false }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            dropTargetSection = nil
-        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dropTargetSection = nil }
         return true
+    }
+
+    /// La barre de recherche revient (#11036) : au montage, liste vidée, filtre changé, fil quitté.
+    private func revealSearchBar() {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isScrollingDown = false }
     }
 
     // MARK: - Communities

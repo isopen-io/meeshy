@@ -5,6 +5,8 @@ import type { DevicePushPermission } from '@/lib/push/device-permission';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
+
 import { NotificationsSection } from './settings-sections';
 
 /**
@@ -16,9 +18,10 @@ import { NotificationsSection } from './settings-sections';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const { mount, unmountAll, click } = createActMounter();
 
-beforeAll(() => {
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadCircleNotifyCatalog('fr');
 });
 
 afterAll(async () => {

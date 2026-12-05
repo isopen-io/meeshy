@@ -36,7 +36,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * Le bouton d'envoi du composer (iOS `sendButton`) : cercle plein de 44 au dégradé accent ->
  * secondaire, ombre de l'accent à 40 %, avion en papier blanc ; en édition, la coche sur le dégradé
- * d'alerte. Pas prêt, il s'efface (opacité 0) au lieu de griser. Un toucher rebondit (1,08). Site
+ * d'alerte. Pas prêt, il s'efface (opacité 0) au lieu de griser ; avec
+ * [restsVisible] (une barre où il est le seul bouton) il reste posé, estompé et annoncé désactivé. Un toucher rebondit (1,08). Site
  * UNIQUE, partagé par le composer du fil et la barre de commentaire (#13988).
  */
 @Composable
@@ -48,6 +49,7 @@ public fun MessageComposerSendButton(
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
+    restsVisible: Boolean = false,
 ) {
     val warning = MeeshyTheme.tokens.warning
     val brush = if (isEditing) {
@@ -69,10 +71,15 @@ public fun MessageComposerSendButton(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = MeeshyMotion.stiffnessForResponse(0.25f)),
         label = "composer-send-bounce",
     )
+    val readiness by animateFloatAsState(
+        targetValue = if (enabled) 1f else if (restsVisible) SEND_RESTING_ALPHA else 0f,
+        animationSpec = MeeshyMotion.springFast(),
+        label = "composer-send-readiness",
+    )
     Box(
         modifier = modifier
             .size(44.dp)
-            .alpha(if (enabled) 1f else 0f)
+            .alpha(readiness.coerceIn(0f, 1f))
             .scale(scale)
             .shadow(8.dp, CircleShape, clip = false, ambientColor = shadowColor.copy(alpha = 0.4f), spotColor = shadowColor.copy(alpha = 0.4f))
             .clip(CircleShape)
@@ -94,3 +101,4 @@ public fun MessageComposerSendButton(
 }
 
 private const val SEND_BOUNCE_MS = 200L
+private const val SEND_RESTING_ALPHA = 0.38f

@@ -85,5 +85,7 @@ describe('Réglages › Voix', () => {
     const loading = await mount(section({ kind: 'loading' }).element);
     expect(loading.querySelector('[role="switch"]')).toBeNull();
     expect(loading.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(loading.querySelectorAll('[aria-busy="true"] [data-kit-skeleton]')).toHaveLength(3);
+    expect(loading.querySelector('[aria-busy="true"] .sr-only')?.textContent).not.toBe('');
   });
 });

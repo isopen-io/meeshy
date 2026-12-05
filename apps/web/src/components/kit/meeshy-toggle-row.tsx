@@ -1,3 +1,4 @@
+import '@/styles/kit-motion.css';
 import '@/styles/kit-toggle-row.css';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 

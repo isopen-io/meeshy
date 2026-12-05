@@ -266,12 +266,11 @@ describe('les pages de lien', () => {
     expect(unavailable.textContent).not.toContain('momentanément indisponible');
   });
 
-  test('l’export : action « Exporter », une seule action secondaire « Réglages »', async () => {
+  test('l’export : action « Exporter », et le seul retour est celui de l’en-tête', async () => {
     const host = await mount(<DataExportPage signedIn online language="fr" deps={{ request: async () => ({ ok: false, status: 0, error: '' }), download: async () => 'delivered' }} />);
-    const labels = [...host.querySelectorAll('button, a')].map((control) => control.textContent).filter((label) => label !== '');
-    expect(labels).toContain('Exporter');
-    expect(labels).toContain('Réglages');
-    expect(labels).not.toContain('Retour à Meeshy');
+    const labels = [...host.querySelectorAll('main button, main a')].map((control) => control.textContent).filter((label) => label !== '');
+    expect(labels).toEqual(['Exporter']);
+    expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
   });
 
   test('les e-mails de Meeshy : « Désactiver » puis « Réactiver », la phrase d’état reste', async () => {
