@@ -287,10 +287,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.list.filter.offline",
           "androidName": "stories_composer_media_pending",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "ui",
