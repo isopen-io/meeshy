@@ -5,7 +5,7 @@
  * un cerne de 2 px en couleur de marque posé par une ombre intérieure (jamais une bordure élargie, qui décalerait la
  * mise en page), et la loupe à 1,15. L'effacement entre en pop ; la bande des communautés monte en glissé amorti
  * et redescend en fondu. Seuls `scale`, `transform` et `opacity` s'animent ; les jetons de `kit-motion.css`
- * portent la réduction de mouvement.
+ * portent la réduction de mouvement, et sous mouvement réduit il ne reste que des fondus.
  */
 [data-search-box] {
   transition: scale var(--motion-morph-duration) var(--motion-morph);
@@ -67,5 +67,39 @@
   to {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-search-box]:focus-within,
+  [data-search-box]:focus-within [data-search-loupe] {
+    scale: none;
+  }
+
+  [data-search-clear],
+  [data-search-communities-band] {
+    animation-name: list-search-fade;
+  }
+
+  [data-search-communities-band][data-leaving] {
+    animation-name: list-search-fade-out;
+  }
+}
+
+@keyframes list-search-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes list-search-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }

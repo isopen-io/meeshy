@@ -131,3 +131,17 @@ describe('ListSearchBar — la bande des communautés entre et sort en glissé (
     expect(frames).not.toMatch(/height|width|top:|margin|padding/);
   });
 });
+
+describe('ListSearchBar — sous mouvement réduit, la barre ne bouge plus, elle fond (#21704)', () => {
+  test('ni rebond de la boîte ni grossissement de la loupe, et l’effacement comme la bande n’entrent qu’en fondu', () => {
+    const css = readFileSync(new URL('../styles/list-search-bar.css', import.meta.url), 'utf8');
+    const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(reduced).toMatch(/\[data-search-box\]:focus-within[^{]*\{[^}]*scale:\s*none/);
+    expect(reduced).toMatch(/\[data-search-loupe\][^{]*\{[^}]*scale:\s*none/);
+    expect(reduced).toMatch(/\[data-search-clear\][^{]*\{[^}]*animation-name:\s*list-search-fade/);
+    expect(reduced).toMatch(/\[data-search-communities-band\][^{]*\{[^}]*animation-name:\s*list-search-fade/);
+    const fade = /@keyframes list-search-fade\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(fade).toContain('opacity');
+    expect(fade).not.toContain('transform');
+  });
+});
