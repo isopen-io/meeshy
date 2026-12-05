@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import me.meeshy.sdk.model.game.GameAttention
 import me.meeshy.ui.component.auth.AnimatedBrandLogo
 import me.meeshy.ui.component.chrome.FloatingButtonSemantics
 import me.meeshy.ui.component.chrome.FloatingButtonSize
+import me.meeshy.ui.component.chrome.FloatingRestingHead
 import me.meeshy.ui.component.chrome.LocalFloatingRestingHead
 import me.meeshy.ui.component.chrome.MeeshyFloatingButtons
 import me.meeshy.ui.component.chrome.MeeshyMenuLadder
@@ -249,3 +251,8 @@ private fun rememberMenuLadderItems(
  * ne deplace rien.
  */
 internal fun floatingRestingHeadApplies(currentRoute: String?): Boolean = currentRoute == Routes.CONVERSATIONS
+
+/** La tete au repos partagee par le NavHost (qui l'ecrit) et le calque des disques (qui la lit), fournie a la racine. */
+@Composable
+internal fun floatingRestingHeadProvision(): ProvidedValue<FloatingRestingHead?> =
+    LocalFloatingRestingHead provides remember { FloatingRestingHead() }

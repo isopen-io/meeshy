@@ -17,8 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import me.meeshy.ui.component.chrome.FloatingRestingHead
-import me.meeshy.ui.component.chrome.LocalFloatingRestingHead
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -203,7 +201,7 @@ fun MeeshyApp(
         }
     }
 
-    CompositionLocalProvider(LocalAppNavigator provides navigator) {
+    CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
@@ -211,8 +209,6 @@ fun MeeshyApp(
     val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen)
     LaunchedEffect(callReduced) { if (!callReduced) callVignette = false }
     ProvideViewerCallPill(callViewModel, navController, shown = callReduced && !callVignette) {
-    val floatingRestingHead = remember { FloatingRestingHead() }
-    CompositionLocalProvider(LocalFloatingRestingHead provides floatingRestingHead) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MeeshyTheme.tokens.backgroundPrimary,
@@ -360,7 +356,6 @@ fun MeeshyApp(
         LoggingOutVeil(visible = authState.isLoggingOut)
 
         SplashOverlay()
-    }
     }
     }
     }
