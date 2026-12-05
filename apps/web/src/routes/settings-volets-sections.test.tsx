@@ -214,7 +214,9 @@ describe('hors ligne, la carte des réglages ne redit pas la pastille', () => {
     expect(dom(<SettingsOfflineNotice language="fr" online />).querySelector('[data-settings-offline]')).toBeNull();
     const Host = ({ online }: { readonly online: boolean }) => <SettingsOfflineNotice language="fr" online={online} />;
     const host = await mount(<Host online={false} />);
-    expect(host.querySelector('[data-settings-offline]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(false);
+    const layer = host.querySelector('[data-settings-offline]')?.closest<HTMLElement>('[data-layer-motion]');
+    expect(layer?.hasAttribute('data-leaving')).toBe(false);
+    expect([layer?.style.getPropertyValue('--layer-scale'), layer?.style.getPropertyValue('--layer-shift')]).toEqual(['1', '0 0']);
     await rerender(host, <Host online />);
     expect(host.querySelector('[data-settings-offline]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40)));

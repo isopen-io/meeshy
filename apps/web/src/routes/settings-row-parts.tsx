@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
@@ -94,8 +94,10 @@ export function SettingsCardsSkeleton({ label, marker }: { readonly label: strin
   );
 }
 
+export const INFORM_FADE = { '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties;
+
 export function OfflineFade({ online, children }: { readonly online: boolean; readonly children: ReactNode }) {
   const presence = useLayerPresence(online ? null : true);
   if (presence.value === null) return null;
-  return <div {...layerMotion(presence.leaving)}>{children}</div>;
+  return <div {...layerMotion(presence.leaving, INFORM_FADE)}>{children}</div>;
 }

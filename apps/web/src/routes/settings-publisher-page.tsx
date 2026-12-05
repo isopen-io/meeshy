@@ -16,6 +16,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { isPublisherPageCatalogLoaded, loadPublisherPageCatalog, translatePublisherPage } from '@/lib/i18n-publisher-page-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { layerMotion } from '@/lib/view/layer-presence';
+import { INFORM_FADE } from '@/routes/settings-row-parts';
 
 /**
  * **LA PAGE ÉDITEUR** (#16440, décision porteur du 2026-11-06) — Réglages :
@@ -99,7 +100,7 @@ export function PublisherPageSectionView({
   const catalogReady = usePublisherPageCatalog(language);
   if (!catalogReady || view.kind !== 'ready') return null;
   return (
-    <div {...layerMotion(false)}>
+    <div {...layerMotion(false, INFORM_FADE)}>
       <GroupedSection
         id="settings-publisher-page"
         title={translatePublisherPage(language, 'publisherPage.title').toLocaleUpperCase(language)}

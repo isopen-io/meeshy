@@ -61,7 +61,9 @@ describe('Réglages › Page éditeur', () => {
 
   test('la section arrive en fondu une fois la page lue, au lieu d’apparaître d’un coup', async () => {
     const host = await mount(section(ready(false)).element);
-    expect(host.querySelector('#settings-publisher-page')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(false);
+    const layer = host.querySelector('#settings-publisher-page')?.closest<HTMLElement>('[data-layer-motion]');
+    expect(layer?.hasAttribute('data-leaving')).toBe(false);
+    expect([layer?.style.getPropertyValue('--layer-scale'), layer?.style.getPropertyValue('--layer-shift')]).toEqual(['1', '0 0']);
   });
 
   test('toucher l’interrupteur demande l’état inverse', async () => {
