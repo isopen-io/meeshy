@@ -55,6 +55,7 @@ import { useStoryRailProps } from '@/lib/view/use-story-rail';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { Link } from '@/routes/route-table';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 
 /**
  * LE FIL DES PUBLICATIONS (#5893, #6104, #6277) — destination du bouton
@@ -257,13 +258,13 @@ export function FeedSkeleton({ count = SKELETON_CARDS_COLD_START }: { readonly c
       {Array.from({ length: count }, (_, i) => i).map((i) => (
         <div key={i} className="flex flex-col gap-2 p-3" style={{ backgroundColor: 'var(--color-ios-card)', borderRadius: 18 }}>
           <div className="flex items-center gap-2.5">
-            <div className="shrink-0 rounded-full" style={{ width: 40, height: 40, backgroundColor: 'var(--color-edge)' }} />
-            <div className="flex flex-col gap-1.5">
-              <div className="rounded-chip" style={{ width: 120, height: 12, backgroundColor: 'var(--color-edge)' }} />
-              <div className="rounded-chip" style={{ width: 80, height: 10, backgroundColor: 'var(--color-edge)' }} />
+            <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.4, height: 12 }} />
+              <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.25, height: 10 }} />
             </div>
           </div>
-          <div className="rounded-card" style={{ height: 200, backgroundColor: 'var(--color-edge)' }} />
+          <MeeshySkeleton shape={{ kind: 'card', aspect: 4 / 3, radius: 12 }} />
         </div>
       ))}
     </div>

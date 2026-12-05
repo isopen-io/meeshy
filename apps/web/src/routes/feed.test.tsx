@@ -72,6 +72,14 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
     expect(html.match(/border-radius:18px/g)?.length).toBe(3);
   });
 
+  test('le squelette est celui du kit, qui reflète comme le plateau des stories au-dessus', () => {
+    const html = renderToStaticMarkup(<FeedSkeleton count={1} />);
+    expect(html).toContain('data-shape="circle"');
+    expect(html).toContain('data-shape="line"');
+    expect(html).toContain('data-shape="card"');
+    expect(html).not.toContain('var(--color-edge)');
+  });
+
   test('l’en-tête porte le titre d’iOS au bord de tête, sans retour qui doublerait le disque des Conversations', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
     expect(html).toMatch(/<h1[^>]*>Feed<\/h1>/);
