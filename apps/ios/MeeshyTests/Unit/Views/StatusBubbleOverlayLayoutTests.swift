@@ -1,5 +1,7 @@
 import XCTest
 import CoreGraphics
+import SwiftUI
+import MeeshyUI
 @testable import Meeshy
 
 /// `StatusBubbleOverlay` se pose dans un `GeometryReader` et est **clippée par
@@ -191,5 +193,46 @@ final class StatusBubbleOverlayLayoutTests: XCTestCase {
             "L'ancien commentaire du bouton Republier pleine largeur doit avoir disparu avec sa " +
             "restructuration en ligne de pied inline."
         )
+    }
+
+    // MARK: - Humeur audio : l'avancement est un anneau, la bulle paraît par la table de mouvement (#21526)
+
+    private func overlayCode() throws -> String {
+        try overlaySource()
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+    }
+
+    func test_audioMood_drawsItsProgressAsTheKitRing_notALinearBar() throws {
+        let code = try overlayCode()
+        XCTAssertFalse(code.contains("ProgressView("), "La barre linéaire redisait l'anneau : elle est partie.")
+        XCTAssertTrue(code.contains("MeeshyProgressRing("), "L'anneau est celui du kit (K09), pas un arc local.")
+        XCTAssertFalse(code.contains(".trim(from:"), "Aucun arc redessiné à la main.")
+        XCTAssertTrue(code.contains("progress: AudioProgressRingRecipe.quantized(audioPlayer.progress)"),
+                      "L'anneau suit le lecteur par le pas commun : le tic du moteur ne redessine pas la bulle.")
+        XCTAssertTrue(code.contains(".accessibilityLabel(audioToggleLabel)"), "Le bouton garde son nom.")
+    }
+
+    func test_audioMoodGlyph_sameStateAndStep_isEqual_andTheRingClearsItsDisc() {
+        XCTAssertEqual(StatusAudioPlayGlyph(isPlaying: true, progress: 0.5, tint: .red),
+                       StatusAudioPlayGlyph(isPlaying: true, progress: 0.5, tint: .red))
+        XCTAssertNotEqual(StatusAudioPlayGlyph(isPlaying: true, progress: 0.5, tint: .red),
+                          StatusAudioPlayGlyph(isPlaying: true, progress: 0.52, tint: .red))
+        let ring = AudioProgressRingRecipe.resolve(discDiameter: Double(StatusAudioPlayGlyph.discDiameter))
+        XCTAssertGreaterThanOrEqual(ring.innerDiameter, Double(StatusAudioPlayGlyph.discDiameter))
+        XCTAssertLessThanOrEqual(CGFloat(ring.ringDiameter), MeeshyControlSize.tapTarget)
+    }
+
+    func test_appearance_comesFromTheMotionTable_notALocalSpring() throws {
+        let code = try overlayCode()
+        XCTAssertFalse(code.contains(".spring("), "Aucun ressort redéclaré dans la bulle d'humeur.")
+        XCTAssertFalse(code.contains(".easeInOut("))
+        XCTAssertEqual(code.components(separatedBy: ".meeshyAnimation(Self.appearCascade(rank: ").count - 1, 4,
+                       "Les trois ronds de pensée et la bulle paraissent en cascade, par le jeton du kit.")
+        XCTAssertEqual(StatusBubbleOverlay.appearReduced, MeeshyMotion.animation(.rise, reduce: true),
+                       "Sous « Réduire les animations » : le fondu court du jeton, sans décalage.")
+        XCTAssertNotEqual(StatusBubbleOverlay.appearCascade(rank: 0), StatusBubbleOverlay.appearCascade(rank: 3),
+                          "Le rang décale l'apparition.")
     }
 }
