@@ -16,7 +16,7 @@
  * baissé, compte parti) sort de l'épisode avec `withdrawn`, et rien d'autre ne lui part. Les envois
  * partent HORS verrou. Jamais un message de conversation.
  */
-import type { SosAckKind, SosEndedReason, SosOwnState, SosPosition, SosSnapshot, SosState, SosTrigger, SosBattery, SosVia } from '@meeshy/shared/types/sos';
+import type { SosAck, SosAckKind, SosEndedEventData, SosEndedReason, SosStartedEventData, SosOwnState, SosPosition, SosSnapshot, SosState, SosTrigger, SosBattery, SosVia } from '@meeshy/shared/types/sos';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { isSosLive, servedSos, sosAckStep, sosEmergencyNumberDue, sosEscalationDue, sosOwnState, sosPositionStep } from '@meeshy/shared/utils/sos';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
@@ -58,7 +58,12 @@ const safely = (send: () => void): void => {
   }
 };
 
-const emitTo = (deps: SosRelayDeps, userId: string, event: string, data: unknown): void => safely(() => deps.io?.to(ROOMS.user(userId)).emit(event as never, data as never));
+const roomOf = (deps: SosRelayDeps, userId: string) => deps.io?.to(ROOMS.user(userId));
+const emitStarted = (deps: SosRelayDeps, readerId: string, data: SosStartedEventData): void => safely(() => roomOf(deps, readerId)?.emit(SERVER_EVENTS.SOS_STARTED, data));
+const emitUpdated = (deps: SosRelayDeps, readerId: string, data: SosStartedEventData): void => safely(() => roomOf(deps, readerId)?.emit(SERVER_EVENTS.SOS_UPDATED, data));
+const emitEnded = (deps: SosRelayDeps, readerId: string, data: SosEndedEventData): void => safely(() => roomOf(deps, readerId)?.emit(SERVER_EVENTS.SOS_ENDED, data));
+const emitAckReceived = (deps: SosRelayDeps, emitterId: string, data: SosAck): void => safely(() => roomOf(deps, emitterId)?.emit(SERVER_EVENTS.SOS_ACK_RECEIVED, data));
+const emitEmergencyDue = (deps: SosRelayDeps, emitterId: string, at: string): void => safely(() => roomOf(deps, emitterId)?.emit(SERVER_EVENTS.SOS_EMERGENCY_NUMBER_DUE, { at }));
 const pushSafely = (deps: SosRelayDeps, push: SosPush): Promise<boolean> => deps.push(push).catch(() => false);
 
 const liveOrNull = (deps: SosRelayDeps, stored: StoredSos | null): StoredSos | null => (stored && isSosLive(stored, iso(deps)) ? stored : null);
@@ -69,7 +74,7 @@ const stateFor = (emitterId: string, stored: StoredSos, reader: { readonly userI
 /** La fin chez UN lecteur : l'événement, et le push de fin s'il avait reçu l'alerte. */
 async function sendEnded(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readerIds: readonly string[], reason: SosEndedReason): Promise<void> {
   for (const readerId of readerIds) {
-    emitTo(deps, readerId, SERVER_EVENTS.SOS_ENDED, { userId: emitterId, reason });
+    emitEnded(deps, readerId, { userId: emitterId, reason });
     if (stored.deliveredTo.includes(readerId)) await pushSafely(deps, { toUserId: readerId, emitterId, kind: 'ended', discreet: stored.discreet });
   }
 }
@@ -78,14 +83,14 @@ async function sendEnded(deps: SosRelayDeps, emitterId: string, stored: StoredSo
 async function sendStarted(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readers: readonly { readonly userId: string; readonly via: SosVia }[]): Promise<readonly string[]> {
   const delivered: string[] = [];
   for (const reader of readers) {
-    emitTo(deps, reader.userId, SERVER_EVENTS.SOS_STARTED, { userId: emitterId, state: stateFor(emitterId, stored, reader) });
+    emitStarted(deps, reader.userId, { userId: emitterId, state: stateFor(emitterId, stored, reader) });
     if (await pushSafely(deps, { toUserId: reader.userId, emitterId, kind: 'alert', discreet: stored.discreet })) delivered.push(reader.userId);
   }
   return delivered;
 }
 
 const sendUpdated = (deps: SosRelayDeps, emitterId: string, stored: StoredSos): void => {
-  for (const reader of stored.servedTo) emitTo(deps, reader.userId, SERVER_EVENTS.SOS_UPDATED, { userId: emitterId, state: stateFor(emitterId, stored, reader) });
+  for (const reader of stored.servedTo) emitUpdated(deps, reader.userId, { userId: emitterId, state: stateFor(emitterId, stored, reader) });
 };
 
 /** Sous le verrou : l'audience rejugée ; ceux qui l'ont perdue sortent, les autres gardent leur chemin. */
@@ -184,7 +189,7 @@ export async function ackSos(deps: SosRelayDeps, params: { readonly readerId: st
   if (step.kind === 'lost') return 'not-found';
   if (step.kind === 'unchanged') return 'unchanged';
   const at = iso(deps);
-  emitTo(deps, params.emitterId, SERVER_EVENTS.SOS_ACK_RECEIVED, { userId: params.readerId, kind: params.kind, at });
+  emitAckReceived(deps, params.emitterId, { userId: params.readerId, kind: params.kind, at });
   await pushSafely(deps, { toUserId: params.emitterId, emitterId: params.emitterId, kind: 'ack', discreet: step.next.discreet, ack: { userId: params.readerId, kind: params.kind } });
   sendUpdated(deps, params.emitterId, step.next);
   return 'recorded';
@@ -249,13 +254,13 @@ export async function sweepSos(deps: SosRelayDeps): Promise<number> {
     const addedIds = new Set(step.added.map((reader) => reader.userId));
     if (step.escalated) {
       for (const reader of step.stored.servedTo.filter((r) => !addedIds.has(r.userId))) {
-        emitTo(deps, reader.userId, SERVER_EVENTS.SOS_UPDATED, { userId: emitterId, state: stateFor(emitterId, step.stored, reader) });
+        emitUpdated(deps, reader.userId, { userId: emitterId, state: stateFor(emitterId, step.stored, reader) });
       }
     }
     const delivered = await sendStarted(deps, emitterId, step.stored, step.added);
     await markDelivered(deps, emitterId, step.stored, delivered).catch(() => undefined);
     if (step.emergency) {
-      emitTo(deps, emitterId, SERVER_EVENTS.SOS_EMERGENCY_NUMBER_DUE, { at: iso(deps) });
+      emitEmergencyDue(deps, emitterId, iso(deps));
       await pushSafely(deps, { toUserId: emitterId, emitterId, kind: 'emergency', discreet: step.stored.discreet });
     }
   }

@@ -639,6 +639,9 @@ const PENDING_CLIENT_ENTRIES = {
   // d'ancienneté, avant le lot web qui portera les cases à cocher, côté membre et côté console (#21183).
   'auth.sessionsRevoke': { issue: 21183, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (web)' },
   'admin.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web)' },
+  'me.sosEnd': { issue: 14148, reason: 'POST /me/sos/end — terminer son SOS, avec son code d’annulation (lot client iOS puis Android et web)' },
+  'me.sosPosition': { issue: 14148, reason: 'POST /me/sos/position — la position en direct pendant le SOS (lot client iOS puis Android et web)' },
+  'me.sosSettings': { issue: 21115, reason: 'GET · PUT /me/sos/settings — Proches désignés pour l’escalade et code d’annulation (lot client iOS puis Android et web)' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
