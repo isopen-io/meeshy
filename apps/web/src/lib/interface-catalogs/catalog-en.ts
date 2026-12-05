@@ -191,6 +191,8 @@ const en = {
   'starred.messages.notStarrable': 'This message can’t be added to favorites',
   'settings.tools.starred': 'Starred messages',
   'starred.messages.title': 'Starred messages',
+  'conversation.info.pinned.title': 'Pinned messages',
+  'conversation.info.pinned.see-all': 'See all {count} pinned messages',
   'starred.messages.more_options': 'More options',
   'starred.messages.remove_all': 'Remove all',
   'starred.messages.loading': 'Loading your starred messages',

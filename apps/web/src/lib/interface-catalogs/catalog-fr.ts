@@ -180,6 +180,8 @@ const fr = {
   'starred.messages.notStarrable': 'Ce message ne peut pas être mis en favori',
   'settings.tools.starred': 'Messages favoris',
   'starred.messages.title': 'Messages favoris',
+  'conversation.info.pinned.title': 'Messages épinglés',
+  'conversation.info.pinned.see-all': 'Voir les {count} messages épinglés',
   'starred.messages.more_options': 'Plus d’options',
   'starred.messages.remove_all': 'Tout retirer',
   'starred.messages.loading': 'Chargement des messages favoris',
