@@ -20,3 +20,9 @@ export declare function watchPage(page: Page): WatchedPage;
 export declare function pageDiagnostics(entries: readonly WatchedPage[]): string;
 export declare function reportOpenPages(): void;
 export declare function launchChromium(): Promise<Browser>;
+/**
+ * Les chemins de binaire à essayer, dans l'ordre : `null` signifie « laisse
+ * Playwright résoudre » (l'identité de la CI). Une variable d'environnement
+ * tranche et devient le seul candidat.
+ */
+export declare function chromiumCandidates(): readonly (string | null)[];

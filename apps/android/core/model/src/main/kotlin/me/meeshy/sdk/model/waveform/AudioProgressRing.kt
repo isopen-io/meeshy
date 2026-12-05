@@ -67,6 +67,16 @@ public object AudioProgressRing {
      */
     public fun showsPlaybackRing(availability: AudioAvailability): Boolean = availability !is AudioAvailability.Downloading
 
+    /**
+     * La fraction que le pourcentage écrit (iOS `AudioProgressRingRecipe.shownPercent`) : la lecture, sauf pendant un
+     * téléchargement qui a commencé à compter, où il dit le transfert ; un téléchargement encore muet n'en écrit aucune.
+     */
+    public fun shownFraction(availability: AudioAvailability, playbackFraction: Double): Double? = when {
+        availability !is AudioAvailability.Downloading -> playbackFraction
+        availability.progress > 0.0 -> availability.progress
+        else -> null
+    }
+
     /** L'arc est franc pendant la lecture, atténué quand il montre la consommation au repos. */
     public fun arcAlpha(isLive: Boolean): Float = if (isLive) 1f else RESTING_ARC_ALPHA
 }
