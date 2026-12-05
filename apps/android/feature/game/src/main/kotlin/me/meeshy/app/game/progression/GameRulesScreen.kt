@@ -49,6 +49,7 @@ import me.meeshy.sdk.model.game.engagement.BadgeGuideFamilyGroup
 import me.meeshy.sdk.model.game.engagement.BadgeGuideResolver
 import me.meeshy.sdk.model.game.engagement.GameBadgeTiers
 import me.meeshy.sdk.model.game.rules.GameRulesFocus
+import me.meeshy.sdk.model.game.rules.GlossaryKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -89,10 +90,17 @@ enum class GameRulesSection(val wire: String, @StringRes val tocTitle: Int) {
  * clair, les médailles, l'atlas illustré (paliers, Meesh, trésor, blasons, Flammes, ligues, médailles, trophées, raretés),
  * puis les sept étapes de l'intégration. Une page qui EXPLIQUE, sans geste ni lecture réseau :
  * elle s'ouvre instantanément, hors ligne comme en ligne, et ne se tire pas pour rafraîchir. Ouverte à une section
- * ([focused]), elle y défile ; sans section, elle s'ouvre en haut.
+ * ([focused]), elle y défile ; sans section, elle s'ouvre en haut. Ouverte à une règle ([focusedRule]) ou à l'entrée
+ * d'un concept du glossaire ([focusedConcept], « Comment ça marche » de sa fiche — iOS `focusedConcept`, #22031),
+ * elle la pose sous l'en-tête et la teinte un instant.
  */
 @Composable
-fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focusedRule: Int? = null) {
+fun GameRulesScreen(
+    onBack: () -> Unit,
+    focused: GameRulesSection? = null,
+    focusedRule: Int? = null,
+    focusedConcept: GlossaryKey? = null,
+) {
     val scroll = rememberScrollState()
     val reduceMotion = LocalReduceMotion.current
     val density = LocalDensity.current
@@ -102,6 +110,9 @@ fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focus
     val rulesY = sectionYs[GameRulesSection.Regles]
     val ruleYs = remember { mutableStateMapOf<Int, Float>() }
     var highlighted by remember { mutableStateOf<Int?>(null) }
+    val conceptsY = sectionYs[GameRulesSection.Concepts]
+    val conceptYs = remember { mutableStateMapOf<GlossaryKey, Float>() }
+    var highlightedConcept by remember { mutableStateOf<GlossaryKey?>(null) }
     var focusDone by remember { mutableStateOf(false) }
     val anchorPx = viewportPx * GameRulesFocus.ANCHOR
     val scope = rememberCoroutineScope()
@@ -113,21 +124,24 @@ fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focus
             scope.launch { if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS)) }
         }
     }
-    LaunchedEffect(focused, focusedRule, topY, sectionYs.size, ruleYs.size) {
+    LaunchedEffect(focused, focusedRule, focusedConcept, topY, sectionYs.size, ruleYs.size, conceptYs.size) {
         if (focusDone) return@LaunchedEffect
         val top = topY ?: return@LaunchedEffect
         val target = when {
             focused != null -> sectionYs[focused]
+            focusedConcept != null -> conceptsY?.let { list -> conceptYs[focusedConcept]?.let { list + it } }
             focusedRule != null -> rulesY?.let { list -> ruleYs[focusedRule]?.let { list + it } }
             else -> null
         } ?: return@LaunchedEffect
         focusDone = true
         val offset = (target - top - anchorPx).toInt().coerceAtLeast(0)
-        if (focused == null && focusedRule != null) highlighted = focusedRule
+        if (focused == null && focusedConcept != null) highlightedConcept = focusedConcept
+        if (focused == null && focusedConcept == null && focusedRule != null) highlighted = focusedRule
         if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS))
-        if (highlighted != null) {
+        if (highlighted != null || highlightedConcept != null) {
             delay(GameRulesFocus.HOLD_MILLIS.toLong())
             highlighted = null
+            highlightedConcept = null
         }
     }
     GamePageScaffold(
@@ -148,7 +162,12 @@ fun GameRulesScreen(onBack: () -> Unit, focused: GameRulesSection? = null, focus
             reduceMotion = reduceMotion,
             onRulePositioned = { index, y -> ruleYs[index] = y },
         )
-        RulesGlossary(placed(GameRulesSection.Concepts))
+        RulesGlossary(
+            placed(GameRulesSection.Concepts),
+            highlighted = highlightedConcept,
+            reduceMotion = reduceMotion,
+            onEntryPositioned = { key, y -> conceptYs[key] = y },
+        )
         Box(placed(GameRulesSection.Badges)) { RulesBadgesSection() }
         RulesAtlas(placed(GameRulesSection.Atlas))
         RulesSteps(placed(GameRulesSection.Etapes))
