@@ -1,4 +1,4 @@
-# Cycle 234 — Échap refermait TOUT le menu d'une ligne, et le coupable était une IMAGE (#21834)
+# Cycle 235 — Échap refermait TOUT le menu d'une ligne, et le coupable était une IMAGE (#21834)
 
 **Date** : 2026-12-05 · **Branche** : `claude/exciting-planck-51m39y`
 
@@ -103,7 +103,7 @@ son défaut ne couvre que le cas qui l'a produite ; sa FORME se rejoue un cran
 plus bas. Détail :
 `tasks/lessons/2026-12-05-une-couche-montee-dont-le-focus-n-est-pas-encore-pose-remet-sa-touche-au-repli-le-plus-ignorant.md`.
 
-## Le suivi du cycle 233 est SOLDÉ, et il rend un constat
+## Le suivi du cycle 233 est SOLDÉ — et il l'a été DEUX FOIS, en parallèle
 
 Le cycle 233 avait nommé le discriminant du verdict planifié (#21661) :
 « l'absence de run au créneau SUIVANT ». Relevé à 12:00 UTC — cron fusionné à
@@ -112,6 +112,20 @@ Le cycle 233 avait nommé le discriminant du verdict planifié (#21661) :
 2026-11-18** (17 jours) alors que cinq workflows en portent un, les quatre
 autres étant `disabled_manually`. `ci.yml` est `active` : ce n'est pas le
 workflow, c'est le DÉCLENCHEUR dans ce dépôt.
+
+**Le cycle 234 (#21721) a fait la même mesure dans la même heure**, et plus
+complètement : il a parsé le YAML, écarté le `concurrency` en rappelant qu'un
+run évincé EXISTE avec `conclusion: cancelled` (ici il n'y a aucun objet de
+run), et daté l'extinction des quatre veilles au 2026-11-18. Sa leçon — **« une
+veille éteinte est VERTE »**, et l'état d'un workflow ne vit PAS dans le dépôt,
+donc aucun `git log` ni aucune relecture de `.github/workflows/` ne le montre —
+est la bonne formulation ; la mienne n'ajoute que le TROISIÈME créneau manqué
+(10:15) et l'heure du relevé.
+
+Que deux cycles aient dépensé la même mesure le même matin est le coût normal
+de la règle du cycle 233 (« c'est le cycle suivant qui est à la bonne place
+pour le faire ») quand deux sessions reprennent le même suivi : le suivi
+nommait une MESURE, pas un propriétaire.
 
 Mesure et décision à prendre portées sur #21661 — je ne tranche pas la cause
 (les réglages Actions du dépôt sont refusés par le proxy de session), et
