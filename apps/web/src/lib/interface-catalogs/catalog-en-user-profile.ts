@@ -6,6 +6,7 @@ const enUserProfile = {
   'userProfile.title': 'Profile',
   'userProfile.loading': 'Loading profile',
   'userProfile.section.relation': 'CONNECTION',
+  'userProfile.section.figures': 'In numbers',
   'userProfile.section.conversations': 'CONVERSATIONS',
   'userProfile.conversations.empty': 'No conversation in common',
   'userProfile.conversations.error': 'Could not load the conversations',

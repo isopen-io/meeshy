@@ -121,8 +121,23 @@ describe('ProfileStatsSection — le défaut d’iOS qu’on ne copie pas', () =
 
   test('sur SA PROPRE fiche, les deux compteurs intimes se peignent', () => {
     const el = statsSection(SELF);
-    expect(el.querySelector('[data-profile-stat="totalMessages"]')?.textContent).toContain('1204');
+    expect(el.querySelector('[data-profile-stat="totalMessages"]')?.textContent?.replace(/\s/gu, '')).toContain('1204');
     expect(el.querySelector('[data-profile-stat="totalTranslations"]')?.textContent).toContain('340');
+  });
+
+  test('« En chiffres » est la bande du kit : messages, traductions, langues, jours', () => {
+    const el = statsSection(SELF);
+    expect(el.querySelector('[role="heading"]')?.textContent).toBe('En chiffres');
+    const band = el.querySelector('[data-profile-stats] [data-kit-figure-band]');
+    expect(band?.getAttribute('data-size')).toBe('compact');
+    expect([...el.querySelectorAll('[data-profile-stat]')].map((node) => node.getAttribute('data-profile-stat'))).toEqual(['totalMessages', 'totalTranslations', 'languagesUsed', 'memberDays']);
+    expect(el.querySelector('[data-profile-stat="languagesUsed"] [data-kit-figure-value]')?.textContent).toBe('4');
+  });
+
+  test('en chargement, les chiffres attendent dans la bande, pas dans quatre cartes à part', () => {
+    const el = parse(renderToStaticMarkup(<ProfileStatsSection language="fr" stats={null} loading />));
+    expect(el.querySelector('[data-profile-stats] [data-kit-figure-band]')).not.toBeNull();
+    expect(el.querySelectorAll('[data-kit-figure][data-state="loading"]').length).toBe(4);
   });
 
   test('l’ancienneté quitte les statistiques pour la ligne du pseudo ; la tuile « Jours » reste, comme iOS', () => {

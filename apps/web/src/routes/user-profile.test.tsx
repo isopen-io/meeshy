@@ -246,7 +246,7 @@ describe('sa PROPRE fiche', () => {
     expect(text(el.querySelector('[data-user-hero] p'))).toBe('Awa Diallo');
     expect(el.querySelector('[data-profile-relation]')).toBeNull();
     /* Et les compteurs INTIMES, que le serveur ne sert qu'à soi. */
-    expect(text(el.querySelector('[data-profile-stat="totalMessages"]'))).toContain('1204');
+    expect(text(el.querySelector('[data-profile-stat="totalMessages"]')).replace(/\s/gu, '')).toContain('1204');
   });
 
   test('envoyer et copier son profil restent atteignables depuis sa Vitrine', async () => {

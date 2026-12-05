@@ -513,7 +513,7 @@ try {
         `${label} : un compteur ABSENT ne peint AUCUNE tuile — « ${statsText.slice(0, 90)} »`,
       );
       const vitrineInks = {
-        valeurStat: await contrastOf(page, '[data-profile-stat="languagesUsed"] strong'),
+        valeurStat: await contrastOf(page, '[data-profile-stat="languagesUsed"] [data-kit-figure-value]'),
         membreDepuis: await contrastOf(page, '[data-user-hero] [data-profile-membership]'),
       };
       const vitrineFaibles = Object.entries(vitrineInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);

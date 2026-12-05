@@ -13,6 +13,7 @@ const frUserProfile = {
   'userProfile.title': 'Profil',
   'userProfile.loading': 'Chargement du profil',
   'userProfile.section.relation': 'CONNEXION',
+  'userProfile.section.figures': 'En chiffres',
   'userProfile.section.conversations': 'CONVERSATIONS',
   'userProfile.conversations.empty': 'Aucune conversation en commun',
   'userProfile.conversations.error': 'Impossible de charger les conversations',

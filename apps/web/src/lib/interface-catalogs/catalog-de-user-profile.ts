@@ -6,6 +6,7 @@ const deUserProfile = {
   'userProfile.title': 'Profil',
   'userProfile.loading': 'Profil wird geladen',
   'userProfile.section.relation': 'VERBINDUNG',
+  'userProfile.section.figures': 'In Zahlen',
   'userProfile.section.conversations': 'UNTERHALTUNGEN',
   'userProfile.conversations.empty': 'Keine gemeinsame Unterhaltung',
   'userProfile.conversations.error': 'Unterhaltungen konnten nicht geladen werden',

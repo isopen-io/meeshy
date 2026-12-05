@@ -6,6 +6,7 @@ const arUserProfile = {
   'userProfile.title': 'الملف الشخصي',
   'userProfile.loading': 'جارٍ تحميل الملف الشخصي',
   'userProfile.section.relation': 'الاتصال',
+  'userProfile.section.figures': 'بالأرقام',
   'userProfile.section.conversations': 'المحادثات',
   'userProfile.conversations.empty': 'لا توجد محادثة مشتركة',
   'userProfile.conversations.error': 'تعذّر تحميل المحادثات',

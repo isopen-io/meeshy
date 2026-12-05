@@ -6,6 +6,7 @@ const esUserProfile = {
   'userProfile.title': 'Perfil',
   'userProfile.loading': 'Cargando el perfil',
   'userProfile.section.relation': 'CONEXIÓN',
+  'userProfile.section.figures': 'En cifras',
   'userProfile.section.conversations': 'CONVERSACIONES',
   'userProfile.conversations.empty': 'Ninguna conversación en común',
   'userProfile.conversations.error': 'No se pudieron cargar las conversaciones',

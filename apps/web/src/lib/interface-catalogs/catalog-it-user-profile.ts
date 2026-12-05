@@ -6,6 +6,7 @@ const itUserProfile = {
   'userProfile.title': 'Profilo',
   'userProfile.loading': 'Caricamento del profilo',
   'userProfile.section.relation': 'CONNESSIONE',
+  'userProfile.section.figures': 'In cifre',
   'userProfile.section.conversations': 'CONVERSAZIONI',
   'userProfile.conversations.empty': 'Nessuna conversazione in comune',
   'userProfile.conversations.error': 'Impossibile caricare le conversazioni',
