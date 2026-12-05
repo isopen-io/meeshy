@@ -32,9 +32,21 @@ const saved: { animate?: PropertyDescriptor | undefined; media?: PropertyDescrip
 /* Toutes les racines montées par le fichier : un journal resté monté garde son abonnement au magasin de session et sa requête du client partagé, et se réveille dans les fichiers suivants. */
 const mounted: Root[] = [];
 
-beforeAll(() => {
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  /**
+   * LES CHUNKS DU JOURNAL SONT CHARGÉS ICI, PAS ATTENDUS À L'HORLOGE (#21472).
+   *
+   * `CallNoticeCard` monte le pli par `lazy(() => Promise.all([import(…fold),
+   * import(…transcript-panel)]))`. Sonder le DOM en boucle y attend donc une
+   * TRANSPILATION, dont la durée appartient à l'hôte — c'est exactement la forme
+   * qui a fait expirer un budget de 10 s sur un agent GitHub là où le poste
+   * mettait 1,2 s (`top-band-hold.test.tsx`). Les mêmes modules importés avant
+   * le montage entrent dans le cache du processus, et il ne reste à attendre
+   * qu'un tour de rendu. `call-journal-column.test.tsx` fait déjà ainsi.
+   */
+  await Promise.all([import('./call-journal-fold'), import('./call-transcript-panel')]);
 });
 afterAll(async () => {
   await act(async () => {});
@@ -67,7 +79,10 @@ const settle = (ms = 60) => act(async () => void (await new Promise((resolve) =>
 
 /** Le journal et son fondu arrivent avec leur chunk et le catalogue des contrôles d'appel, chargés au toucher. */
 const unfolded = async (find: (selector: string) => HTMLElement | null) => {
-  for (let attempt = 0; attempt < 100 && find('[data-call-journal-fold]') === null; attempt += 1) await settle(20);
+  /* Les chunks sont en cache (voir `beforeAll`) : ce qui reste est un TOUR DE
+     RENDU, pas un chargement. Dix tours bornent une boucle qui en consomme un
+     ou deux ; ils ne financent aucune latence d'hôte. */
+  for (let turn = 0; turn < 10 && find('[data-call-journal-fold]') === null; turn += 1) await settle(0);
   await settle();
 };
 
