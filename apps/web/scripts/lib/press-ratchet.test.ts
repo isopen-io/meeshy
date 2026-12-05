@@ -78,8 +78,12 @@ const sourcesOfTree = () =>
  * Au #21935, les rails, la pilule et les boutons de l'appel bougent sur les jetons du kit : 765 et 12 ; puis tout bouton
  * de l'appel s'enfonce sur le ressort de la pilule (`call-button-press`, reconnu comme réponse d'appui) : 760 et 11 ; puis le journal, la fiche et le pavé
  * répondent à l'appui (`call-press`) : 757.
+ * Au #21983, les gestes de la vue Amis, de la cloche et de la recherche générale s'enfoncent à l'appui et leurs
+ * états d'erreur passent au kit : 751 sur l'arbre fusionné avec dev (033f4551cc), puis les actions rapides d'une
+ * notification passent au bouton du kit : 748 sur l'arbre fusionné avec dev (ca36a5491c).
+ * Les deux réunis (#21983 et #21935) : 734 et 11 sur l'arbre fusionné avec dev (b601713794).
  */
-const PLAFOND = { mute: 751, durations: 11 } as const;
+const PLAFOND = { mute: 734, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
