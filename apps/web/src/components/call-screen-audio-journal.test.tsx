@@ -8,6 +8,7 @@ import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
 
 import { CallScreen } from './call-screen';
 
@@ -36,7 +37,8 @@ const STAGE = '[data-call-audio-stage]';
 const PORTRAIT = '[data-call-incoming-portrait]';
 
 const runs: { readonly target: Element; readonly frames: readonly Keyframe[]; readonly duration: number }[] = [];
-const saved: { animate?: PropertyDescriptor | undefined; rect?: PropertyDescriptor | undefined; media?: PropertyDescriptor | undefined } = {};
+let rendreAnimate: () => void = () => undefined;
+const saved: { rect?: PropertyDescriptor | undefined; media?: PropertyDescriptor | undefined } = {};
 
 /* happy-dom ne met rien en page : le portrait dit sa place selon la forme de la scène, pleine (centrée) ou compacte (en haut). */
 function placed(this: Element): DOMRect {
@@ -63,12 +65,10 @@ afterAll(async () => {
 });
 beforeEach(() => {
   runs.length = 0;
-  saved.animate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
   saved.rect = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
   saved.media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
   Object.defineProperty(Element.prototype, 'getBoundingClientRect', { configurable: true, value: placed });
-  Object.defineProperty(HTMLElement.prototype, 'animate', {
-    configurable: true,
+  rendreAnimate = patchPrototype(Element.prototype, 'animate', {
     value(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
       runs.push({ target: this, frames, duration: Number(options.duration) });
       return { finished: new Promise<void>(() => undefined), cancel: () => undefined, onfinish: null };
@@ -77,7 +77,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined) => (descriptor === undefined ? Reflect.deleteProperty(target, key) : Object.defineProperty(target, key, descriptor));
-  restore(HTMLElement.prototype, 'animate', saved.animate);
+  rendreAnimate();
   restore(Element.prototype, 'getBoundingClientRect', saved.rect);
   restore(window, 'matchMedia', saved.media);
 });

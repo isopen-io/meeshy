@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { SCENE_OVERSCAN_PX, useScene } from './scene';
 
@@ -137,18 +138,18 @@ const written = (rows: readonly HTMLElement[]) =>
  * dans l'attente du témoin.)
  */
 const rectReadsPerPass = async (run: () => Promise<void>): Promise<readonly number[]> => {
-  const proto = HTMLElement.prototype;
+  const proto = Element.prototype;
   const original = proto.getBoundingClientRect;
   const passes: number[] = [];
-  proto.getBoundingClientRect = function (this: HTMLElement) {
+  const rendre = stubPrototype(proto, 'getBoundingClientRect', function (this: HTMLElement) {
     if (this.dataset.testid === 'frame') passes.push(0);
     if (this.hasAttribute('data-row') && passes.length > 0) passes[passes.length - 1] = (passes.at(-1) ?? 0) + 1;
     return original.call(this);
-  };
+  });
   try {
     await run();
   } finally {
-    proto.getBoundingClientRect = original;
+    rendre();
   }
   return passes;
 };

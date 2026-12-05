@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.motion
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,10 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.motion.MotionPermissionRule
 import me.meeshy.sdk.model.motion.MotionPersonRules
@@ -109,11 +114,9 @@ private fun rememberActivityPermissionRequest(): () -> Unit {
     }
     return remember(context, source, launcher) {
         {
-            val granted = Build.VERSION.SDK_INT < MotionPermissionRule.MIN_SDK_FOR_PERMISSION ||
-                ContextCompat.checkSelfPermission(context, ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
             val needed = MotionPermissionRule.shouldRequest(
                 sdkInt = Build.VERSION.SDK_INT,
-                granted = granted,
+                granted = activityPermissionGranted(context),
                 readerAvailable = source?.available == true,
                 sharingEnabled = sharing?.value == true,
                 openingForSomeone = true,
@@ -151,6 +154,7 @@ fun MotionSharingSection(modifier: Modifier = Modifier) {
         ExplainText(R.string.motion_global_who)
         ExplainText(R.string.motion_global_withdraw)
         if (source?.available != true) ExplainText(R.string.motion_global_unavailable)
+        MissingPermissionPart(source = source, sharingEnabled = enabled == true)
         BatterySwitchRow(
             title = stringResource(R.string.motion_global_title),
             hint = null,
@@ -162,6 +166,43 @@ fun MotionSharingSection(modifier: Modifier = Modifier) {
         )
     }
 }
+
+/**
+ * L'autorisation de lire l'activité manque alors que le partage est allumé (#21147) : refusée au moment d'ouvrir le
+ * partage, ou retirée depuis les réglages du système. La phrase le dit, « Autoriser » la redemande ; relue à chaque retour
+ * au premier plan, et accordée, la lecture part aussitôt.
+ */
+@Composable
+private fun MissingPermissionPart(source: MotionActivitySource?, sharingEnabled: Boolean) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(activityPermissionGranted(context)) }
+    LifecycleResumeEffect(context) {
+        granted = activityPermissionGranted(context)
+        onPauseOrDispose {}
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { accepted ->
+        granted = accepted
+        if (accepted && sharingEnabled) source?.start()
+    }
+    val missing = MotionPermissionRule.showsMissing(
+        sdkInt = Build.VERSION.SDK_INT,
+        granted = granted,
+        readerAvailable = source?.available == true,
+        sharingEnabled = sharingEnabled,
+    )
+    if (!missing) return
+    Text(
+        stringResource(R.string.motion_global_permission),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    TextButton(onClick = { launcher.launch(ACTIVITY_RECOGNITION) }) { Text(stringResource(R.string.motion_global_permission_action)) }
+}
+
+private fun activityPermissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT < MotionPermissionRule.MIN_SDK_FOR_PERMISSION ||
+        ContextCompat.checkSelfPermission(context, ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
 
 @Composable
 private fun ExplainText(res: Int) {

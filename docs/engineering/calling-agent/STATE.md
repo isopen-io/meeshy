@@ -3573,3 +3573,34 @@ socket jusqu'au client.
 0. **PR de #21535** : quand `dev` est verte (`first_paint` et `BASELINE_DEAD_ENTRIES`), fusionner `dev` dans la branche et relancer `ci.yml` en `workflow_dispatch`. Les cinq jobs « Traducteur · » doivent être **verts et non sautés**, ce qui prouve aussi #21468 et #21534. Fusionner alors la PR et fermer #21535.
 1. Si `dev` reste rouge sur le cliquet `BASELINE_DEAD_ENTRIES` sans qu'aucune branche n'y travaille, l'abaisser à 268 dans un lot dédié : c'est une ligne.
 2. Ensuite #21676, #21677, #21536, #21469, #21466, #21467, #21628, puis #21459, #21460, #21140 et la liste du cycle 100.
+
+## Cycle 106 — 2026-12-05
+
+- **Base** : `origin/dev` @ `6c4491422`. La PR #21678 (#21535) était déjà fusionnée par le porteur. Sa preuve CI existe : run 47473152855, les cinq jobs « Traducteur · » sont verts et non sautés. Ils prouvent aussi #21468 et #21534.
+- **`dev`** : rouge sur « Tests · web » seulement (#21667, étranger à la routine). Sur le dernier run complet (47469678628), les jobs du traducteur sont verts.
+- **Branche et PR** : `claude/determined-volta-rqdzyo`, PR **#21716** vers `dev`. Le porteur l'a fusionnée le 2026-12-05 à 07:02 UTC (`eb5f15deb`).
+- **Objectif** : **#21676**. Une requête audio annulée ne ferme plus le descripteur pendant qu'un `os.pread` est en vol.
+- **Livré** (traducteur seulement, `served_audio_response.py`) :
+  - `_Descriptor` est protégé par un `threading.Lock`, avec trois états : `reading`, `closing` et `closed`. Aucune lecture ne commence après la demande de fermeture. Le numéro est fermé une seule fois, par le dernier qui le relâche, et c'est le fil de lecture si une lecture était en vol.
+  - Le `finally` de `__call__` attend, sous `CancelScope(shield=True)`, que la lecture en vol rende, au plus `READ_DRAIN_TIMEOUT` (5 s). Ensuite, il appelle le `weakref.finalize`.
+  - Le contrat HTTP ne change pas.
+- **Tests** :
+  - Commits : correctif et retrait du `xfail` dans `0d1467e89`, témoin « lecture plus longue que l'attente » dans `cfc07b4e8`, témoins de la QA dans `15fb565a5`.
+  - Rouge avant : 2 échecs sur 4. Vert après : `72 passed` sur les fichiers `test_served_audio*` et `test_audio_file*`, rejoué par l'orchestrateur sur la branche puis sur `dev` @ `eb5f15deb`. 10 répétitions stables.
+  - Venv réduit en Python 3.13, FastAPI 0.128.0.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations : 9 tuées, 1 équivalente (la garde `_closed`). M2 (`shield=False`) et M3 (garde `_closing` retirée) survivaient aux témoins livrés. Les deux témoins ajoutés par la QA les tuent.
+  - Latence nominale : +20 à 40 µs par réponse.
+  - Réserves ouvertes : **#21714** (la docstring promet une attente que la double annulation native contourne ; la sûreté tient au protocole) et **#21715** (une erreur d'E/S sort en `ClientDisconnect`, ce qui existait déjà sur `dev`).
+- **CI : preuve MANQUANTE.**
+  - Le run `workflow_dispatch` 47485573686 (sur `15fb565a5`) a mis « Qualité TS », « Gardes du dépôt » et la voie de parité au vert.
+  - Les jobs « Traducteur · » étaient encore **en file d'attente** quand le porteur a fusionné (runners saturés).
+  - L'auto-merge est refusé par le dépôt (`Auto merge is not allowed for this repository`, 422).
+- **Limites** : rien n'a été vérifié sous uvicorn réel, en Python 3.11, sous trio, ni en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. Lire le run 47485573686, ou le premier run `ci.yml` complet de `dev` après `eb5f15deb`. Les jobs « Traducteur · » doivent être **verts et non sautés**. Un rouge du traducteur se corrige en priorité.
+1. #21714 (une docstring et un témoin), #21677, #21536, #21715, #21469, #21466, #21467, #21628.
+2. Puis #21459, #21460, #21140, et la liste du cycle 100.
+3. **À dire au porteur** : la file de travail du traducteur (garde de la route audio) est presque soldée. Le cœur de la routine, les appels traduits (sous-titres, audio traduit en direct), attend des lots plus gros. Le cycle 107 devrait en rouvrir un depuis le milestone « Appels de groupe et appels traduits ».
