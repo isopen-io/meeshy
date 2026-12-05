@@ -918,7 +918,7 @@ export const Composer = memo(function Composer({
           />
 
           <div
-            className="flex min-w-0 flex-1 items-end"
+            className="field-box composer-capsule flex min-w-0 flex-1 items-end"
             style={{
               minHeight: 44,
               borderRadius: 22,
@@ -926,7 +926,6 @@ export const Composer = memo(function Composer({
               borderWidth: 1.5,
               borderStyle: 'solid',
               borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
-              boxShadow: focused ? '0 0 8px color-mix(in srgb, var(--accent) 20%, transparent)' : 'none',
             }}
           >
             {canRecord && !focused && !sendTarget ? (

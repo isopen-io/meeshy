@@ -122,7 +122,7 @@ describe('le bouton d’envoi confirme le geste sans retarder l’envoi', () => 
 describe('la bande de réponse entre par le bas', () => {
   test('une règle anime [data-composer-reply] en transform et opacity, coupée en mouvement réduit', () => {
     const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\[data-composer-reply\]\s*\{[^}]*animation:\s*composer-reply-in var\(--motion-rise-duration\) var\(--motion-rise\)/);
+    expect(css).toMatch(/\[data-composer-reply\][^{]*\{[^}]*animation:\s*composer-reply-in var\(--motion-rise-duration\) var\(--motion-rise\)/);
     expect(css).toMatch(/@keyframes composer-reply-in/);
   });
 });

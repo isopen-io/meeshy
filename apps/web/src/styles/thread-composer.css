@@ -1,4 +1,5 @@
-[data-composer-reply] {
+[data-composer-reply],
+[data-composer-edit] {
   animation: composer-reply-in var(--motion-rise-duration) var(--motion-rise) both;
 }
 
@@ -23,7 +24,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-composer-reply] {
+  [data-composer-reply],
+  [data-composer-edit] {
     animation-name: composer-reply-fade;
   }
+}
+
+.composer-capsule:has(textarea:focus-visible) {
+  outline: var(--stroke-focus) solid var(--accent, var(--color-focus));
+  outline-offset: var(--stroke-strong);
+  box-shadow:
+    0 0 0 var(--stroke-strong) var(--color-focus-contra),
+    0 0 8px color-mix(in srgb, var(--accent) 20%, transparent);
 }
