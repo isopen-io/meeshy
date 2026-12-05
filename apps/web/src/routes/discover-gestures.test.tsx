@@ -19,6 +19,7 @@ import {
   SentRequestRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
+  type SuggestionLook,
 } from './discover-parts';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -54,7 +55,7 @@ const request = (): FriendRequestRecord =>
     receiver: wire({ id: 'u-me', username: 'moi', displayName: 'Moi' }),
   }) as FriendRequestRecord;
 
-const suggestion = (props: { readonly reason: string | null; readonly onOpenProfile?: (username: string) => void; readonly writingId?: string | null; readonly relationship?: Relationship }) => (
+const suggestion = (props: { readonly reason: string | null; readonly onOpenProfile?: (username: string) => void; readonly writingId?: string | null; readonly relationship?: Relationship; readonly look?: SuggestionLook }) => (
   <ul>
     <SuggestionPersonRow
       language="fr"
@@ -66,6 +67,7 @@ const suggestion = (props: { readonly reason: string | null; readonly onOpenProf
       onDismiss={noop}
       onOpenProfile={props.onOpenProfile ?? noop}
       writingId={props.writingId ?? null}
+      {...(props.look === undefined ? {} : { look: props.look })}
     />
   </ul>
 );
@@ -96,6 +98,14 @@ describe('toute l’identité d’une ligne ouvre le profil, comme iOS', () => {
     expect(identity?.querySelector('[data-suggestion-dismiss]')).toBeNull();
     await mounter.click(host.querySelector<HTMLElement>('[data-person-open] [data-person-name]'));
     expect(opened).toEqual(['ada']);
+  });
+
+  test('suggestion habillée : le nom du bouton dit aussi le pays et les langues que la ligne montre', async () => {
+    const look: SuggestionLook = { languages: ['fr', 'en'], countryCode: 'FR', bannerUrl: null, accentColor: null, profileDecor: { avatarRing: null, banner: null, bannerFrame: null } };
+    const host = await mounter.mount(suggestion({ reason: '3 amis en commun', look }));
+    const identity = host.querySelector<HTMLButtonElement>('button[data-person-open]');
+    expect(identity?.querySelector('[data-person-marks]')).not.toBeNull();
+    expect(identity?.getAttribute('aria-label')).toBe('Ada Lovelace, 3 amis en commun, France, français, anglais');
   });
 });
 

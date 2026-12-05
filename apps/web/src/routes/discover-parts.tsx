@@ -5,7 +5,7 @@ import { memo, useId, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
-import { FriendGlass, PersonMarks } from '@/components/friend-glass';
+import { FriendGlass, PersonMarks, personMarksSpoken } from '@/components/friend-glass';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
@@ -259,6 +259,7 @@ export function PersonIdentity({
   person,
   name,
   secondary,
+  marks = [],
   onOpenProfile,
   className,
   children,
@@ -266,11 +267,12 @@ export function PersonIdentity({
   readonly person: PersonSummary;
   readonly name: string;
   readonly secondary: string | null;
+  readonly marks?: readonly string[];
   readonly onOpenProfile: (username: string) => void;
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  const label = [name, secondary ?? (person.username === '' ? null : `@${person.username}`)].filter((part): part is string => part !== null).join(', ');
+  const label = [name, secondary ?? (person.username === '' ? null : `@${person.username}`), ...marks].filter((part): part is string => part !== null).join(', ');
   return (
     <button
       type="button"
@@ -503,7 +505,14 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
       className={`${GLASS_ROW} grid gap-1 px-3 pb-1.5 ${look === undefined ? 'pt-2.5' : 'pt-3.5'}`}
     >
       <span className="flex items-start gap-3">
-        <PersonIdentity person={person} name={name} secondary={reason} onOpenProfile={onOpenProfile} className="items-start gap-3">
+        <PersonIdentity
+          person={person}
+          name={name}
+          secondary={reason}
+          marks={look === undefined ? [] : personMarksSpoken(language, look.languages, look.countryCode)}
+          onOpenProfile={onOpenProfile}
+          className="items-start gap-3"
+        >
           <PersonAvatar person={person} name={name} color={accent} openProfile={false} />
           <PersonText person={person} name={name} hideHandle={reason !== null} {...(look === undefined ? {} : { className: 'pt-[34px]' })}>
             {reason === null ? null : (
