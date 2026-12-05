@@ -16,7 +16,7 @@ import { PostContentLinkCard } from './content-link-cards';
 import { PersonName } from './person-name';
 import { FeedCarouselChrome, FeedCarouselDots } from './feed-carousel-chrome';
 import { FeedMediaMosaic } from './feed-media-mosaic';
-import { useFeedMediaViewer } from './feed-media-viewer';
+import { feedMediaOwnerOf, useFeedMediaViewer, type FeedMediaOwner } from './feed-media-viewer';
 import { FeedPostReach } from './feed-post-reach';
 import { FeedCommentsPreview } from './feed-comments-preview';
 import { FeedMediaSurface } from './feed-media-surface';
@@ -80,7 +80,7 @@ const BackgroundSoundCredit = lazy(() => import('./background-sound-credit'));
  */
 const SOUND_PAGE_PX = 96;
 
-function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly FeedCardMedia[]; readonly accent: string; readonly postId?: string }) {
+function FeedMediaCarousel({ media, accent, postId, owner }: { readonly media: readonly FeedCardMedia[]; readonly accent: string; readonly postId?: string; readonly owner: FeedMediaOwner }) {
   const [page, setPage] = useState(0);
   const clamped = Math.min(page, media.length - 1);
   const scrollProbe = useContentScrollTelemetry({
@@ -94,7 +94,7 @@ function FeedMediaCarousel({ media, accent, postId }: { readonly media: readonly
   };
   const current = media[clamped];
   const language = currentInterfaceLanguage();
-  const { open, viewer } = useFeedMediaViewer(media);
+  const { open, viewer } = useFeedMediaViewer(media, owner);
   if (current === undefined) return null;
   const isSoundOnly = current.caption === undefined && media.every((piece) => piece.kind === 'audio');
 
@@ -655,10 +655,11 @@ function FeedPostVisual({
   }
 
   if (model.media.length === 0) return null;
+  const owner = feedMediaOwnerOf(model);
   return isPagedLayout(model.layout) || model.media.length < 2 ? (
-    <FeedMediaCarousel media={model.media} accent={model.author.accentColor} postId={model.id} />
+    <FeedMediaCarousel media={model.media} accent={model.author.accentColor} postId={model.id} owner={owner} />
   ) : (
-    <FeedMediaMosaic media={model.media} layout={model.layout as TiledLayoutMode} />
+    <FeedMediaMosaic media={model.media} layout={model.layout as TiledLayoutMode} owner={owner} />
   );
 }
 

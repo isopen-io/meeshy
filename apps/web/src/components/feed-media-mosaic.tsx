@@ -1,6 +1,6 @@
 import { FeedMediaSurface } from './feed-media-surface';
 import { FeedMosaicFrame } from './feed-mosaic-frame';
-import { useFeedMediaViewer } from './feed-media-viewer';
+import { useFeedMediaViewer, type FeedMediaOwner } from './feed-media-viewer';
 import { ViewerCaption } from './viewer-caption';
 import type { FeedCardMedia } from '@/lib/feed/card-model';
 import { captionWordLimit, tileCarriesCaption, type MosaicTile, type TiledLayoutMode } from '@/lib/feed/mosaic-layout';
@@ -63,9 +63,9 @@ function MosaicTileMedia({
  * le REPLI d'une publication sans document de scènes (D-78) — une publication
  * v:3 à scènes passe par `FeedSceneMosaic`, dont chaque tuile monte SA scène.
  */
-export function FeedMediaMosaic({ media, layout }: { readonly media: readonly FeedCardMedia[]; readonly layout: TiledLayoutMode }) {
+export function FeedMediaMosaic({ media, layout, owner }: { readonly media: readonly FeedCardMedia[]; readonly layout: TiledLayoutMode; readonly owner: FeedMediaOwner }) {
   const language = currentInterfaceLanguage();
-  const { open, viewer } = useFeedMediaViewer(media);
+  const { open, viewer } = useFeedMediaViewer(media, owner);
   return (
     <>
     <FeedMosaicFrame

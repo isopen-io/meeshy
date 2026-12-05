@@ -84,4 +84,12 @@ describe('toucher un média du fil ouvre la visionneuse partagée (#21530)', () 
     const current = pages.find((page) => page.style.transform === 'translateX(0%)');
     expect(current?.querySelector('video')).not.toBeNull();
   });
+
+  test('la visionneuse nomme l’auteur de la publication et sert son texte, depuis le carrousel comme la mosaïque', async () => {
+    const host = await mount(post({ content: 'Coucher de soleil', originalLanguage: 'fr', media: [IMAGE, { ...IMAGE, id: 'm-2', fileUrl: 'https://cdn.example/b.jpg' }] }));
+    await tapMedia(host);
+    const viewer = document.querySelector('[data-media-viewer]');
+    expect(viewer?.textContent).toContain('Léa');
+    expect(viewer?.querySelector('[data-viewer-footer]')?.textContent).toContain('Coucher de soleil');
+  });
 });
