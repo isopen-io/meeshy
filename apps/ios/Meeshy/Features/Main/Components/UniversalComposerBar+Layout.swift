@@ -257,12 +257,8 @@ extension UniversalComposerBar {
             textAnalyzer.reset()
             notifyContentChange()
         }
-        .adaptiveOnChange(of: focusTrigger.wrappedValue) { _, shouldFocus in
-            if shouldFocus {
-                isFocused = true
-                focusTrigger.wrappedValue = false
-            }
-        }
+        .modifier(ComposerBarTriggers(focus: focusTrigger, attachments: attachmentsTrigger, onFocus: { isFocused = true },
+                                      onAttachments: { if resolvedShowAttachment { showAttachmentCarousel(true) } }))
         .adaptiveOnChange(of: isFocused) { _, focused in
             meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                 focusBounce = focused
@@ -425,5 +421,28 @@ extension UniversalComposerBar {
     /// toute la barre dit l'état, pas seulement la pastille qui l'a allumé.
     var panelGlassTint: Color? {
         dominantProtection.map { $0.panelWash(isDark: isDark) }
+    }
+}
+
+/// Les deux portes que l'hôte lève de l'extérieur : le focus du champ (`focusTrigger`) et le plateau des
+/// pièces jointes (`attachmentsTrigger`). Chacune se remet à `false` dès qu'elle a agi.
+struct ComposerBarTriggers: ViewModifier {
+    let focus: Binding<Bool>
+    let attachments: Binding<Bool>
+    let onFocus: () -> Void
+    let onAttachments: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: focus.wrappedValue) { _, wanted in
+                guard wanted else { return }
+                onFocus()
+                focus.wrappedValue = false
+            }
+            .adaptiveOnChange(of: attachments.wrappedValue) { _, wanted in
+                guard wanted else { return }
+                attachments.wrappedValue = false
+                onAttachments()
+            }
     }
 }

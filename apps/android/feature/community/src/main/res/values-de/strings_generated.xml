@@ -37,6 +37,7 @@
     <string name="community_detail_leave_confirm_title">Community verlassen?</string>
     <string name="community_detail_leave_label">Community verlassen</string>
     <string name="community_detail_menu_leave">Verlassen</string>
+    <string name="community_detail_menu_more">Mehr</string>
     <string name="community_detail_menu_settings">Einstellungen</string>
     <string name="community_invite_throttled">Gerade zu viele Hinzufügungen. Versuche es später erneut.</string>
     <string name="community_join_link_paused">Beitritte über diesen Link sind ausgesetzt.</string>
@@ -57,6 +58,17 @@
     <string name="community_online">%1$d online</string>
     <string name="community_privacy_private">Privat</string>
     <string name="community_privacy_public">Öffentlich</string>
+    <string name="community_report_details_label">Details (optional)</string>
+    <string name="community_report_details_placeholder">Beschreibe das Problem…</string>
+    <string name="community_report_error">Fehler beim Senden der Meldung</string>
+    <string name="community_report_nav_title">Melden</string>
+    <string name="community_report_reason_harassment">Belästigung</string>
+    <string name="community_report_reason_impersonation">Identitätsdiebstahl</string>
+    <string name="community_report_reason_inappropriate">Unangemessener Inhalt</string>
+    <string name="community_report_reason_other">Andere</string>
+    <string name="community_report_reason_spam">Spam</string>
+    <string name="community_report_send">Senden</string>
+    <string name="community_report_success">Meldung gesendet</string>
     <string name="community_role_admin">Admin</string>
     <string name="community_role_creator">Ersteller</string>
     <string name="community_role_moderator">Moderator</string>

@@ -9,6 +9,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -16,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -32,6 +35,8 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -104,7 +109,7 @@ fun ExternalOriginMark(color: Color, modifier: Modifier = Modifier) {
     )
 }
 
-/** Le bouton « Renvoyer le message » du pied, avec un haptique léger. */
+/** Le bouton « Renvoyer le message » du pied : un texte de 11 sp dans une cible élargie, pressé à la Meeshy, haptique léger. */
 @Composable
 private fun BubbleResendButton(onRetry: () -> Unit) {
     val haptics = rememberMeeshyHaptics()
@@ -115,13 +120,18 @@ private fun BubbleResendButton(onRetry: () -> Unit) {
         fontWeight = FontWeight.SemiBold,
         color = MeeshyPalette.Error,
         modifier = Modifier
+            .pressable()
+            .clip(RoundedCornerShape(MeeshyRadius.pill))
             .clickable(onClickLabel = label) {
                 haptics.light()
                 onRetry()
             }
-            .semantics { role = Role.Button },
+            .semantics { role = Role.Button }
+            .padding(horizontal = MeeshySpacing.xs, vertical = RESEND_VERTICAL_PADDING),
     )
 }
+
+private val RESEND_VERTICAL_PADDING = 2.dp
 
 /**
  * Le crayon « modifié » du pied. Pendant l'enregistrement d'une édition ce sont des flèches qui

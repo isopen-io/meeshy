@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { createDirectConversation } from '@/lib/api/conversations';
@@ -26,13 +26,25 @@ import { href, navigate } from '@/routes/route-table';
 export type NotificationQuickActionsView = {
   readonly isFriend: (userId: string) => boolean;
   readonly connectRequested: (userId: string) => boolean;
+  /** L'acteur dont la conversation est en train de s'ouvrir par « Écrire », `null` sinon. */
+  readonly writingId: string | null;
   readonly perform: (action: NotificationQuickAction, notification: NotificationRecord) => Promise<'done' | 'offline' | 'failed'>;
 };
 
 const otherParty = (request: FriendRequestRecord, viewerId: string | null): string =>
   request.senderId === viewerId ? request.receiverId : request.senderId;
 
-export function useNotificationQuickActions({ enabled }: { readonly enabled: boolean }): NotificationQuickActionsView {
+type OpenDirect = (userId: string) => Promise<{ readonly ok: true; readonly data: { readonly id: string } } | { readonly ok: false }>;
+
+const openDirectConversation: OpenDirect = (userId) => createDirectConversation(apiDeps, userId);
+
+export function useNotificationQuickActions({
+  enabled,
+  openDirect = openDirectConversation,
+}: {
+  readonly enabled: boolean;
+  readonly openDirect?: OpenDirect;
+}): NotificationQuickActionsView {
   const viewerId = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user.id : null));
   const active = enabled && (apiDeps.source === 'fixtures' || viewerId !== null);
   const accepted = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'accepted'), enabled: active, notifyOnChangeProps: ['data'] }, appQueryClient);
@@ -49,11 +61,19 @@ export function useNotificationQuickActions({ enabled }: { readonly enabled: boo
     [viewerId],
   );
 
+  const [writingId, setWritingId] = useState<string | null>(null);
+  const opening = useRef(false);
+
   const perform = useCallback(
     async (action: NotificationQuickAction, notification: NotificationRecord): Promise<'done' | 'offline' | 'failed'> => {
       if (!navigator.onLine) return 'offline';
       if (action.kind === 'write') {
-        const result = await createDirectConversation(apiDeps, action.userId);
+        if (opening.current) return 'done';
+        opening.current = true;
+        setWritingId(action.userId);
+        const result = await openDirect(action.userId);
+        opening.current = false;
+        setWritingId(null);
         if (!result.ok) return 'failed';
         navigate(href('thread', { conversation: result.data.id }));
         return 'done';
@@ -65,12 +85,13 @@ export function useNotificationQuickActions({ enabled }: { readonly enabled: boo
         deps,
       });
     },
-    [deps],
+    [deps, openDirect],
   );
 
   return {
     isFriend: useCallback((userId: string) => friends.has(userId), [friends]),
     connectRequested: useCallback((userId: string) => requested.has(userId), [requested]),
+    writingId,
     perform,
   };
 }

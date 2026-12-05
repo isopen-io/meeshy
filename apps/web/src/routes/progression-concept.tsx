@@ -9,8 +9,8 @@ import { GameHiddenCard } from '@/components/game-hidden-card';
 import { GameLeagueSummary } from '@/components/game-league-summary';
 import { GameMintPreview } from '@/components/game-mint-preview';
 import { GameMissions, type MissionPhotoRef } from '@/components/game-missions';
+import { RulesDoor } from '@/components/game-rules-door';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
-import { PRESS } from '@/components/game-press';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { GameTouch } from '@/components/game-touch';
 import { ConceptEmblem, ConceptFacts, ConceptGauge, factAttributes, ProgressionRow, RowEmblem } from '@/components/progression-concept';
@@ -25,7 +25,6 @@ import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { FICHE_SECTION_PARAM, ficheSection } from '@/lib/game/progression-nav';
-import { rulesLink } from '@/lib/game/rules-address';
 import { useOptionalRoute, useParams } from '@/lib/router';
 import { gameText } from '@/lib/view/game-copy';
 import { detailOfRef } from '@/lib/view/game-detail';
@@ -35,7 +34,6 @@ import { useMinute } from '@/lib/view/use-minute';
 import { useGameActions, type GameActions } from '@/routes/progression-game-actions';
 import { ElansHero, LastAchievementHero, LevelHero, MeeshDetail } from '@/routes/progression-heroes';
 import { ProgressionPage } from '@/routes/progression-page';
-import { Link } from '@/routes/route-table';
 
 /**
  * LA FICHE D'UN CONCEPT (#9563) — le niveau 2 de « Progression ». UN gabarit
@@ -291,7 +289,6 @@ export function ConceptFiche({
   const where = ficheView(concept, view, clock);
   const piece = pieceOf(concept, view, host, clock);
   const gestures = gesturesOf(concept, view, host);
-  const rule = rulesLink({ kind: 'concept', key: concept });
   return (
     <article ref={article} data-concept-fiche={concept} className="flex flex-col gap-4">
       {piece === null ? (
@@ -320,15 +317,7 @@ export function ConceptFiche({
         <Explained label={gameText('game.concept.what_label')} text={shown.what} />
         <Explained label={gameText('game.concept.why_label')} text={shown.why} />
         <Explained label={gameText('game.concept.how_label')} text={shown.how} />
-        <Link
-          to={rule.to}
-          search={rule.search}
-          data-fiche-rule-link=""
-          className={`${PRESS} flex items-center self-start rounded-chip text-body font-semibold`}
-          style={{ minHeight: 44, color: GAME_BRAND }}
-        >
-          {gameText('game.door.rules')}
-        </Link>
+        <RulesDoor target={{ kind: 'concept', key: concept }} />
       </FicheSection>
       <FicheSection id="earn" title={gameText('game.fiche.earn')}>
         <ul className="flex list-disc flex-col gap-1 ps-5 text-body" style={{ color: GAME_INK }}>

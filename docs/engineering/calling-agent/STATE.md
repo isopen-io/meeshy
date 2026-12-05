@@ -3654,3 +3654,49 @@ socket jusqu'au client.
 0. Si la PR du brouillon n'est pas fusionnée, la faire fusionner (lot documentaire, CI verte).
 1. #16615 attend la validation du porteur (6 questions au § 6 du brouillon). **Ne pas ouvrir les issues de livraison avant.**
 2. Sans réponse : #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 109 — 2026-12-05
+
+- **Base** : `origin/dev` @ `1e4827395`. #16615 attend toujours la validation du porteur (aucun retour sur la PR #21830, fusionnée).
+- **Objectif** : **#20419**. Le panneau des sous-titres web fait tomber ses points d'attente SEUL à l'échéance, et un test le prouve sans rerendu manuel.
+- **Branche** : `claude/determined-volta-c109`.
+- **Livré** (web seulement) :
+  - `CallCaptionsPanel` reçoit `timer?: CaptionsTimer` (`{ now(), schedule(ms, fn) => cancel }`) à la place de `clock?: () => number`. `useWaitingClock` lit l'échéance ET programme son réveil sur le même objet : un délai compté sur une horloge part sur le minuteur qui avance avec elle.
+  - Défaut `monotonicTimer` = `monotonicClock` + vrai `setTimeout`/`clearTimeout` : la production ne change pas. Le seul hôte (`call-screen.tsx` via `CallCaptionsSlot`) ne passait pas `clock`.
+  - Le harnais `call-engine-harness.ts` rend `timer`, qui passe par `deps.schedule`/`deps.cancel` et avance avec `h.advance`.
+- **Tests** :
+  - Rouge `d505fa545` (1 échec sur 42 : `data-leaving` reste `false`), vert `71952b061`, témoins de la QA `90f594a1b`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné (`dev` @ `66e36a275`) : `44 pass, 0 fail` sur `call-captions-panel.test.tsx`.
+  - QA : `bun test src/components/call- src/lib/calls` 3533 pass / 0 fail (234 fichiers) ; `tsc --noEmit` vert. Bun local 1.4.4.
+  - Poids : `call_captions_panel` 2,07 → 2,10 Ko (plafond 3), `call_engine` 14,85 Ko (plafond 16). `profile` et `user_profile` dépassent déjà sur `dev` (#21868), sans lien.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**. 7 mutations. M2 (effet sans dépendances), M6 (annulation retirée) et M7 (sans `next`) survivaient au témoin livré. Les deux témoins de `90f594a1b` (deux échéances échelonnées, réveils armés comptés, 0 après démontage) les tuent.
+- **`dev`** : rouge sur Qualité TS, voie de parité et Playwright tranches 2 et 4 (run 47525810282), étranger à la routine. La PR attend donc une CI verte.
+- **Limites** : non rejoué sous bun 1.3.14 ; aucun test navigateur réel.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20419 n'est pas fusionnée : fusionner `dev` dans la branche, lire sa CI (« Tests · web » et la voie de parité), fusionner au vert, fermer #20419.
+1. #16615 attend toujours le porteur. Sans réponse : #20335 (le jumeau iOS de ce lot, à coordonner avec la routine iOS), #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 110 — 2026-12-05
+
+- **Base** : `origin/dev` @ `ca36a5491`, puis `7d2044709` fusionnée dans la branche avant la PR. La PR #21937 du cycle 109 (#20419) a été fusionnée le 2026-12-05 à 17:44 UTC (`d7bb8f55e`) par la boucle de fusion, qui y avait ajouté un correctif étranger au lot (#22002, rangée d'actions du fil à 320 px).
+- **Branche** : `claude/determined-volta-c110`.
+- **Objectif** : **#21715** et **#21714**, même fichier `services/translator/src/utils/served_audio_response.py`.
+- **Livré** (traducteur seulement) :
+  - #21715 : `_chunks` journalise en `ERROR` une `OSError` de `pread`, avec le nom servi (déjà admis par la garde, jamais le chemin), l'errno symbolique et l'offset, puis la relance. Sous une spec ASGI ≥ 2.4, Starlette change toute `OSError` de l'envoi en `ClientDisconnect` (`starlette/responses.py:273-276`, Starlette 1.10.0 installée par `requirements.txt`, et non 0.50 comme le dit l'issue). Une vraie coupure client n'est pas journalisée comme erreur d'E/S.
+  - #21714 : la docstring attribue la sûreté au protocole `_Descriptor` ; l'attente abritée n'est qu'une commodité, qu'un second `Task.cancel()` natif traverse.
+  - Contrat HTTP, fermeture unique du descripteur et sûreté de #21676 inchangés.
+- **Tests** :
+  - Rouge `cc13b52f2` (2 échecs sur 76), vert `64405ba1a` ; témoins #21714 `576dca8e3` (double annulation : verte sur l'ancien code, test de caractérisation ; docstring : rouge puis verte), docstring `dc69c0368` ; témoin de la QA `a178bb352`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné avec `dev` @ `7d2044709` : `79 passed` sur `test_served_audio*` + `test_audio_file*` (venv réduit, Python 3.13, FastAPI 0.162.5, Starlette 1.10.0).
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves** (procédure : fusion de `dev`, poussée du témoin — toutes deux faites).
+  - 11 mutations, toutes tuées. M10 (`except BaseException` journalisant l'annulation) survivait aux témoins du lot ; `a178bb352` la tue.
+  - Suite large, un processus par fichier : 0 rouge introduit (2984 passed sur l'arbre fusionné contre 2977 sur `dev`, +7 = les témoins du lot). Les 19 fichiers non verts sont les mêmes des deux côtés (venv réduit, réseau, ZMQ).
+- **Limites** : rien vérifié sous uvicorn réel ni en déploiement ; uvicorn peut journaliser autre chose en plus du nôtre.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 110 n'est pas fusionnée, lire son run `ci.yml` : les jobs « Traducteur · » doivent être verts et non sautés.
+1. #16615 attend toujours la validation du porteur (brouillon de spec, PR #21830 fusionnée). Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #21677, #21536, #21469, #21466, #21467, #21628, puis #16681.

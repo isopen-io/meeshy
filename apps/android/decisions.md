@@ -1022,3 +1022,24 @@ charge sert déjà. « Écrire » sur une suggestion passe par le `DirectConvers
 (`SuggestionWriteViewModel`) ; l'hôte `:app` fournit l'ouverture de la conversation à `ContactsScreen`. Le design de
 bannière et le cadre de bannière équipés (`profileDecor.banner`, `bannerFrame`) ne sont pas peints sur ces surfaces :
 leur catalogue vit derrière `:feature:profile`.
+
+## ADR-037 — Les deux gestes du lecteur de stories : appui long = pause, glisser haut = boucle, scène toujours ajustée (#21966, jumelle iOS)
+
+Directive porteur du 2026-12-05 (`docs/product/meeshy-reader-modele.md` § « Les deux gestes du lecteur de stories »),
+référence iOS. Elle supplante la couverture du viewport en plein écran (#6806) et la bascule inversée du chrome
+(un appui long en plein écran le révélait).
+
+- **Appui long** : 450 ms (`STORY_HOLD_MILLIS`), tolérance 24 dp (`StoryGestureDecisions.SLOP_DP`). Il fige et masque le
+  chrome ; le relâchement ne relance pas, un second appui long ou un toucher de bord relance.
+- **Glisser vers le haut** : la session plein écran est une cause de BOUCLE (`StoryPlaybackCauses.fullscreen`,
+  `StoryPlaybackHold.resolve` : pause > boucle > avance). Un toucher de bord passe à la story voisine et la session
+  reste ; on en sort par glisser bas ou par le menu.
+- **Chrome visible ⇔ ni plein écran, ni pause d'APPUI LONG** (`StoryFullscreenChrome.chromeVisible`). La cause de la
+  pause vit dans `StoryReaderPause` (`:core:model`, prouvée en local) : le double toucher, une interruption du système
+  et un moment de jeu figent sans toucher au chrome. Le lecteur lit la cause sur `StoryViewerViewModel.isHoldPaused`
+  (un `StateFlow`, pas un champ de `StoryViewerUiState` : sa règle d'extension tient). Le composeur épinglé est du
+  chrome : il suit `chromeVisible`, sauf saisie en cours.
+- **La scène 9:16 est ajustée, jamais couverte** : `StoryCanvasFraming` rend l'identité pour `IMMERSIVE` comme pour
+  `FREE` (coins droits) ; seule `CARDED` réduit et arrondit.
+- **Les cotes de la carte sont des dp** : `StoryReaderCanvasLayout.framing` reçoit la densité de l'hôte. Avant ce lot
+  les 72 / 64 / 8 / 22 s'ajoutaient à un viewport en pixels : sur un écran dense la carte mordait sous l'en-tête.

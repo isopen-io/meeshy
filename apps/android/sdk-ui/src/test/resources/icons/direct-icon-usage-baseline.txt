@@ -43,9 +43,7 @@ feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatListRows.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatListSeparators.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatNotices.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatPinnedViews.kt
-feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatScrollControls.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatScrollPills.kt
-feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatSearchBar.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ComposerAttachmentTray.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ComposerContextRows.kt
 feature/chat/src/main/kotlin/me/meeshy/app/chat/ComposerInputRow.kt

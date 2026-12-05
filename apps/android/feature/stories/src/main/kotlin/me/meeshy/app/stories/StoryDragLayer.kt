@@ -29,7 +29,8 @@ import kotlinx.coroutines.launch
 
 /**
  * La session plein écran du lecteur — iOS `isFullscreenStorySession`. Un seul drapeau : le chrome n'est pas un état à
- * part, il se déduit du plein écran et du toucher qui fige la story ([StoryFullscreenChrome]).
+ * part, il se déduit du plein écran et de la pause d'appui long ([StoryFullscreenChrome]). Tant qu'elle tient, la story
+ * BOUCLE au lieu d'avancer seule (`StoryPlaybackCauses.fullscreen`) ; un toucher de bord passe à la voisine sans en sortir.
  */
 @Stable
 internal class StoryFullscreenSession {

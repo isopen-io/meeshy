@@ -3011,3 +3011,33 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Reste (porteur) : le rejeu sur le staging puis en production, avec sauvegarde vérifiée et feu vert ; l'issue reste
   ouverte jusque-là.
 - Prochain lot : #18034 (rejugement du talkie sous charge), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 15 h 13 UTC : une voix réveillée se rejuge sans relire ses jetons (#18034)
+
+- Reprise : aucune PR de la routine ouverte (#21873 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18034 (constat m4 de l'audit de #14490), qu'aucune branche n'écrivait.
+- Lot : la porte du talkie reçoit `held`, le canal par lequel une voix réveillée (#17142) a déjà envoyé son push.
+  Son rejugement (toutes les 2 s) et le rejugement au `talkie:join` ne relisent plus les jetons du destinataire :
+  une lecture des jetons lente ou en panne ne coupe plus une voix légitime, et le rejugement perd sa vague de
+  lectures la plus exposée. Toutes les gardes restent rejugées (loi, coupure, chiffrement, présence, appel, Ne pas
+  déranger). Chaque rejugement trace `[TALKIE_REJUDGED]` (identifiants, `delivery`, `tookMs`, issue ; aucun octet de
+  voix) : c'est l'instrument du p99 que l'issue demande de mesurer sur le staging.
+- Témoins (`talkie-rejudge-waking-18034.test.ts`) : 6 rouges sur le code d'avant, 12/12 verts.
+- Reste (issue ouverte) : mesurer le p99 de `[TALKIE_REJUDGED]` sur le staging et ajuster `REJUDGE_TIMEOUT_MS`
+  (2 000 ms) sur la mesure.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 19 h 13 UTC : la revalidation du compte rend à son propriétaire sa ville et son cercle (#19389)
+
+- Reprise : aucune PR de la routine ouverte (#21957 fusionnée par Jacques). #19682, #18351 et #19419 attendent toujours
+  une décision du porteur ; #21977 / #22045 sont tenues par la PR #22049 : lot pris, #19389, qu'aucune branche n'écrivait.
+- Lot : `routes/me/own-city.ts` relit `city` (rognée) et `cityCircle` (`null` si inconnu) ; `GET /me` et l'alias
+  `/auth/me` les relisent dans la MÊME lecture que le décor de profil, seulement quand `?fields=` les laisse passer ;
+  `POST /auth/refresh` les relit pendant que la session glisse. Une panne n'affirme rien (aucune clé). Déclarées dans
+  les schémas de ces routes seulement : `userSchema`, partagé avec les portes qui servent un autre compte, ne bouge pas.
+- Témoins : 6 rouges sur le code d'avant ; une signature invalide ne lit aucune ville. Audit adversarial : aucun
+  bloquant ; ses deux mineurs serveur pris (lecture en parallèle, témoin de signature), le troisième ouvert en #22061.
+- Gates : 268 suites me / auth / schémas de réponse, 3 469/3 469 (1 saut hérité) ; `tsc` passerelle 0 ; dette `any`
+  481/481 ; catalogue TS 268/268.
+- Reste : #22061 — iOS reporte encore la ville locale sur un `null` servi (clé absente et `null` confondus au décodage).
+- Prochain lot : #22061 (iOS), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.

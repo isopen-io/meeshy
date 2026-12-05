@@ -24,6 +24,24 @@ interface RateLimitEntry {
 }
 
 /**
+ * Le verdict d'un débit, et l'IDENTITÉ de la fenêtre qu'il a chargée (#21945).
+ *
+ * `checkLimit` ne rendait qu'un booléen, et `getRateLimitInfo` appelé juste
+ * après ne peut pas DIRE s'il regarde la même fenêtre : sur un `Map` à fenêtre
+ * fixe, l'entrée peut avoir roulé entre les deux appels, et son `resetTime`
+ * fabriqué (branche « entrée absente ») ressemble à celui d'une entrée vivante.
+ * Un rendu a besoin de savoir à quelle fenêtre son jeton appartient — sans quoi
+ * il créditerait une fenêtre qui ne l'a jamais chargé.
+ */
+export type RateLimitSpend = {
+  readonly allowed: boolean;
+  /** `resetTime` de la fenêtre chargée — la clé qu'un rendu doit retrouver. */
+  readonly window: number;
+  /** Ce qu'il reste de cette fenêtre, en MILLISECONDES (jamais en secondes). */
+  readonly resetInMs: number;
+};
+
+/**
  * Socket.IO rate limit configurations
  */
 export const SOCKET_RATE_LIMITS = {
@@ -41,6 +59,26 @@ export const SOCKET_RATE_LIMITS = {
     maxRequests: 10,
     windowMs: 10000, // 10 seconds — allows bursts of up to 10 in a conversation
     keyPrefix: 'socket:message:send-conv'
+  },
+  /**
+   * #21945 — L'ALLOCATION DE REJEU : combien de fois, par compte et par minute,
+   * un envoi dont le serveur possède déjà la ligne peut être rendu GRATUIT.
+   *
+   * Un rejeu au même `clientMessageId` n'écrit rien (dédup précoce ou `P2002`),
+   * donc son jeton d'envoi est un débit dont l'écriture n'a pas eu lieu — la
+   * doctrine du dépôt le REND (`givenBackOnFailure`, #20795). Mais un rendu
+   * INCONDITIONNEL ferait d'un rejeu une lecture de base gratuite et sans
+   * plafond : l'allocation est ce qui borne cette surface, et le rendu s'arrête
+   * avec elle (au-delà, un rejeu paie comme tout envoi).
+   *
+   * Dimensionnée sur l'enveloppe LÉGITIME de `MESSAGE_SEND` : les 20 messages
+   * qu'une minute admet, chacun rejoué trois fois (ack perdu ⇒ repli REST ⇒
+   * réémission socket ⇒ drain de l'outbox). Pas un de plus.
+   */
+  MESSAGE_SEND_REPLAY: {
+    maxRequests: 60,
+    windowMs: 60000,
+    keyPrefix: 'socket:message:send-replay'
   },
   CALL_INITIATE: {
     maxRequests: 5,
@@ -364,6 +402,18 @@ export class SocketRateLimiter {
    * @returns True if allowed, false if rate limited
    */
   async checkLimit(userId: string, config: RateLimitConfig): Promise<boolean> {
+    return (await this.spend(userId, config)).allowed;
+  }
+
+  /**
+   * `checkLimit`, qui DIT en plus quelle fenêtre il vient de charger (#21945).
+   *
+   * C'est la même opération — `checkLimit` en est la projection booléenne, pour
+   * la douzaine de gestes qui n'ont rien à rendre. Un appelant qui peut avoir à
+   * RENDRE son jeton passe par ici : l'identité de la fenêtre est la seule
+   * chose qu'une seconde lecture ne peut pas reconstituer honnêtement.
+   */
+  async spend(userId: string, config: RateLimitConfig): Promise<RateLimitSpend> {
     const key = `${config.keyPrefix || 'socket'}:${userId}`;
     const now = Date.now();
 
@@ -376,11 +426,12 @@ export class SocketRateLimiter {
         resetTime: now + config.windowMs
       };
       this.limits.set(key, entry);
-      return true;
+      return { allowed: true, window: entry.resetTime, resetInMs: config.windowMs };
     }
 
     // Increment counter
     entry.count++;
+    const resetInMs = Math.max(0, entry.resetTime - now);
 
     // Check if limit exceeded
     if (entry.count > config.maxRequests) {
@@ -389,12 +440,36 @@ export class SocketRateLimiter {
         key,
         count: entry.count,
         max: config.maxRequests,
-        resetIn: Math.ceil((entry.resetTime - now) / 1000)
+        resetIn: Math.ceil(resetInMs / 1000)
       });
-      return false;
+      return { allowed: false, window: entry.resetTime, resetInMs };
     }
 
-    return true;
+    return { allowed: true, window: entry.resetTime, resetInMs };
+  }
+
+  /**
+   * Rend un jeton dépensé, quand l'écriture qu'il payait n'a pas eu lieu
+   * (#21945) — le pendant de `spend`, sur le modèle `…Undoable` des budgets
+   * d'admission (`spendCommunitySalonAdmissionUndoable`, #20740).
+   *
+   * `spentWindow` est l'identité rendue par `spend`, et le rendu est un NO-OP
+   * dès qu'elle ne correspond plus à l'entrée vivante : une fenêtre qui a roulé
+   * n'a jamais compté ce jeton, le créditer la ferait partir en dette. Même
+   * arbitrage que « un débit que Redis n'a pas compté ne se rend jamais »
+   * (#20795) — un rendu échoue en rendant MOINS, jamais en rendant plus.
+   *
+   * `async` par contrat, non par besoin : le magasin est une `Map` d'instance
+   * aujourd'hui (#21946 le porte dans Redis), et un appelant qui attend déjà
+   * `spend` ne doit pas changer de forme ce jour-là.
+   */
+  async giveBack(userId: string, config: RateLimitConfig, spentWindow: number): Promise<void> {
+    const key = `${config.keyPrefix || 'socket'}:${userId}`;
+    const entry = this.limits.get(key);
+
+    if (!entry || entry.resetTime !== spentWindow || entry.count <= 0) return;
+
+    entry.count--;
   }
 
   /**

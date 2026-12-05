@@ -101,12 +101,13 @@ describe('les états', () => {
     expect(calls).not.toContain('apparaîtront ici');
   });
 
-  test('erreur en ligne : le motif, et « Réessayer » à 44', () => {
+  test('erreur en ligne : le motif, et « Réessayer » du kit (cible de 50)', () => {
     const html = renderToStaticMarkup(<NotificationsError language="fr" online onRetry={noop} />);
     expect(html).toContain('role="alert"');
     expect(html).toContain('Impossible de charger les notifications');
     expect(html).toContain('Réessayer');
-    expect(html).toContain('min-height:44px');
+    expect(html).toContain('data-kit-button=""');
+    expect(html).toContain('data-size="50"');
   });
 
   test('hors ligne : un motif DIFFÉRENT, qui promet le retour du réseau', () => {

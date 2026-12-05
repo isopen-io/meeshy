@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { GlyphSvg } from '@/components/glyph';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
@@ -11,6 +12,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { pipOpenStore, shellPipStore } from '@/lib/calls/call-pip';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LE BANDEAU « VOUS PARTAGEZ VOTRE ÉCRAN · ARRÊTER »** (P16.4 à P16.12, #17746 ; `CallScreenShareBanner`
@@ -32,9 +34,12 @@ export default function CallScreenShareBanner({ sharing, language, hidden }: { r
           </span>
           <button
             type="button"
-            onClick={callActions.toggleScreen}
+            onClick={() => {
+              impact('medium');
+              callActions.toggleScreen();
+            }}
             aria-label={translate(language, 'call.screen.stop')}
-            className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
+            className="call-button-press min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
             style={{ background: 'var(--color-on-media)', color: 'var(--ios-error-dark)' }}
             data-call-screen-share-stop=""
           >

@@ -25,14 +25,19 @@ import MeeshyUI
 ///
 /// Le sommaire (#18424, miroir du web #18423) : Règles · Concepts · Médailles · En images · Sept cartes, sous les deux
 /// mascottes. Toucher une entrée pose sa section sous l'en-tête, au même ancrage qu'une ouverture à une section.
+///
+/// `focusedConcept` (#18424) : la page s'ouvre À UNE ENTRÉE DU GLOSSAIRE — « Comment ça marche » de la fiche d'un
+/// concept mène à la sienne, qui se pose sous l'en-tête et se teinte un instant, comme une règle visée.
 struct GameRulesPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var theme: ThemeManager { ThemeManager.shared }
 
     var focusedRule: Int?
     var focusedSection: GameRulesSection?
+    var focusedConcept: GameRulesGlossaryKey?
 
     @State private var highlighted: Int?
+    @State private var highlightedConcept: GameRulesGlossaryKey?
     /// Un seul (i) ouvert à la fois sur la page (« Pourquoi cette étape ? »).
     @State private var openNoteID: String?
 
@@ -49,7 +54,7 @@ struct GameRulesPage: View {
                     rules
                         .id(Self.sectionID(.regles))
                     // « Chaque concept, en clair » (#10540) : aucun concept que Progression affiche n'est absent du carnet.
-                    GameRulesGlossarySection()
+                    GameRulesGlossarySection(highlighted: highlightedConcept)
                         .id(Self.sectionID(.concepts))
                     // Les badges, dits UN par UN (#9640) : matières et seuils, ruban, empreinte, les vingt par famille.
                     GameRulesBadgesSection()
@@ -69,6 +74,10 @@ struct GameRulesPage: View {
     /// Fait défiler la règle visée en haut, la teinte un instant, puis la relâche. Un tick d'attente :
     /// la mise en page doit exister avant qu'on y défile.
     private func focus(on proxy: ScrollViewProxy) async {
+        if let focusedConcept {
+            await focus(onConcept: focusedConcept, with: proxy)
+            return
+        }
         if let focusedSection {
             _ = await cancellableSleep(for: .milliseconds(250))
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
@@ -86,6 +95,17 @@ struct GameRulesPage: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlighted = nil }
     }
 
+    /// L'entrée du glossaire visée se pose sous l'en-tête, se teinte un instant, puis se relâche.
+    private func focus(onConcept key: GameRulesGlossaryKey, with proxy: ScrollViewProxy) async {
+        _ = await cancellableSleep(for: .milliseconds(250))
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+            proxy.scrollTo(Self.conceptID(key), anchor: Self.focusAnchor)
+            highlightedConcept = key
+        }
+        _ = await cancellableSleep(for: .milliseconds(1600))
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlightedConcept = nil }
+    }
+
     /// Une entrée du sommaire touchée : sa section se pose sous l'en-tête, sans animation sous « Réduire les animations ».
     private func jump(to section: GameRulesSection, with proxy: ScrollViewProxy) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
@@ -97,6 +117,9 @@ struct GameRulesPage: View {
 
     /// L'identifiant d'une section du carnet — celui où l'on défile, et celui que les témoins lisent.
     static func sectionID(_ section: GameRulesSection) -> String { "game.rules.section." + section.rawValue }
+
+    /// L'identifiant d'une entrée du glossaire — celui où l'on défile, et celui que les témoins lisent.
+    static func conceptID(_ key: GameRulesGlossaryKey) -> String { "game.rules.concept." + key.rawValue }
 
     /// Où la règle visée se pose : SOUS la barre compacte de l'en-tête, qui recouvre le haut du défilement.
     static let focusAnchor = UnitPoint(x: 0.5, y: 0.18)
@@ -216,6 +239,9 @@ struct GameRulesPage: View {
 /// Vent arrière, duo), un par un : ce que c'est, à quoi ça sert, comment ça se gagne et comment s'en servir. Une page
 /// qui explique : aucune entrée ne porte de geste.
 struct GameRulesGlossarySection: View {
+    /// L'entrée visée par une ouverture à un concept, teintée un instant.
+    var highlighted: GameRulesGlossaryKey?
+
     private var theme: ThemeManager { ThemeManager.shared }
     @State private var openNoteID: String?
 
@@ -241,9 +267,17 @@ struct GameRulesGlossarySection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(MeeshySpacing.md)
-                .background(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous).fill(theme.backgroundSecondary))
+                .background(
+                    RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
+                        .fill(theme.backgroundSecondary)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
+                                .fill(MeeshyColors.brandPrimary.opacity(highlighted == entry.key ? 0.14 : 0))
+                        )
+                )
+                .id(GameRulesPage.conceptID(entry.key))
                 .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("game.rules.concept." + entry.key.rawValue)
+                .accessibilityIdentifier(GameRulesPage.conceptID(entry.key))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

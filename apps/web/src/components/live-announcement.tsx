@@ -65,15 +65,23 @@ const MARKERS = {
   /* Les publications d'une communauté (#6379) — l'issue d'un geste posé sur
      une carte de l'onglet Publications du détail. */
   communityPosts: { 'data-community-posts-announce': '' },
+  /* Les membres d'une communauté (#21932) — une demande acceptée ou retirée,
+     le bilan d'une invitation partie de l'en-tête. */
+  communityMembers: { 'data-community-members-announce': '' },
+  /* Le détail d'une communauté (#21932) — le bilan d'une invitation ou d'un
+     ajout de conversation, à l'encre d'erreur quand il est refusé. */
+  communityDetail: { 'data-community-detail-announce': '' },
   /* Le fil et ses écrans frères (détail, réels, hashtag, enregistrements) —
      l'issue d'un geste posé sur une publication. */
   feed: { 'data-feed-announce': '' },
   /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
   myFriends: { 'data-my-friends-announce': '' },
+  notifications: { 'data-notifications-announce': '' },
   comments: { 'data-comments-announce': '' },
   settings: { 'data-settings-notice': '' },
   sessions: { 'data-sessions-announce': '' },
   e2eeDevices: { 'data-e2ee-devices-announce': '' },
+  links: { 'data-links-announcement': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;
@@ -121,17 +129,23 @@ export function LiveAnnouncement({
   tone,
   marker,
   bottomOffset = DEFAULT_BOTTOM,
+  quiet = false,
 }: {
   readonly text: string;
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
   readonly bottomOffset?: string;
+  readonly quiet?: boolean;
 }) {
   const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
   const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
   const held = presence.value;
-  if (held === null) {
-    return <p role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only" />;
+  if (held === null || quiet) {
+    return (
+      <p role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only">
+        {quiet ? text : null}
+      </p>
+    );
   }
   return (
     <p

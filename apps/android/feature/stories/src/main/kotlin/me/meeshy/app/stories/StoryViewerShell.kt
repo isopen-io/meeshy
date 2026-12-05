@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.feed.PostCommentsViewModel
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.EmojiCatalog
@@ -86,6 +87,7 @@ internal fun StoryViewerShell(
     val focusManager = LocalFocusManager.current
     val nextLabel = stringResource(R.string.stories_viewer_next)
     val previousLabel = stringResource(R.string.stories_viewer_previous)
+    val exitFullscreenLabel = stringResource(R.string.stories_viewer_fullscreen_exit).takeIf { cardMotion.fullscreen.enabled }
     val hasNextGroupState = rememberUpdatedState(state.hasNextGroup)
     val hasPreviousGroupState = rememberUpdatedState(state.hasPreviousGroup)
     val dragFrames = remember { StoryDragFrameSource() }
@@ -95,7 +97,8 @@ internal fun StoryViewerShell(
         chrome.showComments = false
         viewModel.closeLanguageExplorer()
     }
-    val chromeVisible = StoryFullscreenChrome.chromeVisible(isFullscreen = cardMotion.fullscreen.enabled, isHeld = state.isPaused)
+    val holdPaused by viewModel.isHoldPaused.collectAsStateWithLifecycle()
+    val chromeVisible = StoryFullscreenChrome.chromeVisible(isFullscreen = cardMotion.fullscreen.enabled, isHeld = holdPaused)
     // Écrire un commentaire fait le silence (iOS StoryComposingFocus) : clavier ouvert sur le composeur épinglé.
     val isComposingFocus = keyboardVisible && commentThread != null && railPlan.pinsCommentComposer && slide != null && !state.isDismissed
     val chromeShown = StoryComposingFocus.showsChrome(chromeVisible = chromeVisible, isComposing = isComposingFocus)
@@ -113,7 +116,10 @@ internal fun StoryViewerShell(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .storyNavigationActions(nextLabel, previousLabel, onNext = viewModel::advance, onPrevious = viewModel::back)
+            .storyNavigationActions(
+                nextLabel, previousLabel, onNext = viewModel::advance, onPrevious = viewModel::back,
+                exitFullscreenLabel = exitFullscreenLabel, onExitFullscreen = { cardMotion.fullscreen.set(false) },
+            )
             .storyCanvasGestures(
                 groupIndex = state.groupIndex,
                 index = state.index,
@@ -187,7 +193,7 @@ internal fun StoryViewerShell(
             StoryStallIndicator(waiting = waiting, modifier = Modifier.align(Alignment.Center))
 
             val composerPinned = commentThread != null && railPlan.pinsCommentComposer && slide != null &&
-                !state.isDismissed && (!state.isPaused || composing)
+                !state.isDismissed && (chromeVisible || composing)
             StoryCommentsOverlayHost(
                 slide = slide,
                 commentThread = commentThread,

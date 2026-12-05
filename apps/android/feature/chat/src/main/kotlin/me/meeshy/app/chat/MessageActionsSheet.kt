@@ -90,6 +90,7 @@ internal fun MessageActionsSheet(
     onHistory: () -> Unit = {},
     onSentiment: () -> Unit = {},
     onMap: () -> Unit = {},
+    onPollResults: () -> Unit = {},
     onSelect: () -> Unit = {},
     onExportCard: () -> Unit = {},
     canWrite: Boolean = true,
@@ -232,6 +233,11 @@ internal fun MessageActionsSheet(
                 icon = me.meeshy.ui.icons.MeeshyIcons.Map,
                 label = stringResource(R.string.chat_action_map),
                 onClick = { onMap(); onDismiss() },
+            )
+            MessageAction.PollResults -> OverlayRowSpec(
+                icon = MeeshyIcons.ChartBar,
+                label = stringResource(R.string.poll_card_view_results),
+                onClick = { onPollResults(); onDismiss() },
             )
             MessageAction.Select -> OverlayRowSpec(
                 icon = Icons.Filled.CheckCircle,

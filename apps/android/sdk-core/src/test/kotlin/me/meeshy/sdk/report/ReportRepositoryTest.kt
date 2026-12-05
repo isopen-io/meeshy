@@ -211,4 +211,25 @@ class ReportRepositoryTest {
 
         assertThat(emitter.emitted).isEmpty()
     }
+
+    @Test
+    fun `reportCommunity poste sur reports avec le type community et n emet aucun signal (21976)`() = runTest {
+        val sent = mutableListOf<CreateReportRequest>()
+        val emitter = RecordingEmitter()
+        val repo = ReportRepository(okApi(sent), sessionWith("me"), emitter)
+
+        repo.reportCommunity(" cm1 ", ReportReason.IMPERSONATION, "  faux club ")
+
+        assertThat(sent.single()).isEqualTo(CreateReportRequest("community", "cm1", "impersonation", "faux club"))
+        assertThat(emitter.emitted).isEmpty()
+    }
+
+    @Test
+    fun `reportCommunity est inerte sans session ou sans identifiant (21976)`() = runTest {
+        val api = mockk<ReportApi>(relaxed = true)
+
+        assertThat(repo(sessionWith(null), api).reportCommunity("cm1", ReportReason.SPAM, null)).isNull()
+        assertThat(repo(sessionWith("me"), api).reportCommunity(" ", ReportReason.SPAM, null)).isNull()
+        coVerify(exactly = 0) { api.create(any()) }
+    }
 }

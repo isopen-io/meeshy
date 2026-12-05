@@ -123,7 +123,7 @@ fun StoryViewerScreen(
         onComposeStory = onComposeStory,
     )
 
-    val playback = rememberStoryPlayback(state, slideDurationMs, cover, rail, cardMotion.dragging, viewModel)
+    val playback = rememberStoryPlayback(state, slideDurationMs, cover, rail, cardMotion.dragging, cardMotion.fullscreen.enabled, viewModel)
     StoryViewerLifecycleEffects(state, viewModel.prefetch.collectAsStateWithLifecycle().value, onClose)
 
     CompositionLocalProvider(

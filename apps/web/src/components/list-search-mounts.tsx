@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { hasNavigatedInApp, useSearch } from '@/lib/router';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 
 /**
  * **LES DEUX PORTES DE LA RECHERCHE GÉNÉRALE DANS LA LISTE** (#14619, #14620) —
@@ -11,7 +12,8 @@ import { hasNavigatedInApp, useSearch } from '@/lib/router';
  *
  * La section ne se monte qu'à partir de deux caractères ; la recherche générale
  * se présente PAR-DESSUS la liste tant que `?search=` est dans l'adresse, comme
- * `GlobalSearchView` sur iOS, et le retour la ferme.
+ * `GlobalSearchView` sur iOS, et le retour la ferme : elle reste peinte, inerte,
+ * le temps de glisser hors champ (`useLayerPresence`).
  */
 
 export const GLOBAL_SEARCH_PARAM = 'search';
@@ -47,7 +49,8 @@ export function ListMessageSearchMount({
 export function GlobalSearchOverlay() {
   const [params, setParams] = useSearch();
   const query = params.get(GLOBAL_SEARCH_PARAM);
-  if (query === null) return null;
+  const layer = useLayerPresence(query);
+  if (layer.value === null) return null;
   const close = () => {
     if (hasNavigatedInApp()) {
       window.history.back();
@@ -60,7 +63,7 @@ export function GlobalSearchOverlay() {
   };
   return (
     <Suspense fallback={null}>
-      <GlobalSearchScreen initialQuery={query} initialTab={params.get('tab')} onClose={close} />
+      <GlobalSearchScreen initialQuery={layer.value} initialTab={params.get('tab')} onClose={close} leaving={layer.leaving} />
     </Suspense>
   );
 }

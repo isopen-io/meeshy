@@ -4,7 +4,8 @@ import MeeshySDK
 import MeeshyUI
 
 /// Les lignes d'UNE section de demandes de la vue Amis (#21317) : « À répondre » (les demandes reçues,
-/// Accepter / Refuser) ou « En attente » (les demandes envoyées, la puce « En attente » et Annuler).
+/// Accepter / Refuser) ou « En attente » (les demandes envoyées, sous la section « Amis » : la puce « En attente »
+/// et Annuler).
 /// La vue Amis porte le titre, le défilement et l'absence de la section ; ici, seulement les lignes — chacune
 /// une ligne de verre à la teinte de la personne, sa photo sous son contour équipé (#21354).
 struct RequestsTab: View {

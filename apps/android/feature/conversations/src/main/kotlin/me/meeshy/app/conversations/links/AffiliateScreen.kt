@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,19 +26,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.AffiliateToken
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -181,14 +181,32 @@ private fun TokenRow(
                 Text(facts, style = MaterialTheme.typography.labelSmall, color = MeeshyTheme.tokens.textMuted, maxLines = 1)
             }
         }
-        IconButton(onClick = onCopy, enabled = hasLink) {
-            Icon(MeeshyIcons.Copy, stringResource(R.string.links_affiliate_action_copy), tint = accent, modifier = Modifier.size(20.dp).alpha(if (hasLink) 1f else 0.4f))
-        }
-        IconButton(onClick = onShare, enabled = hasLink) {
-            Icon(MeeshyIcons.Share, stringResource(R.string.links_affiliate_action_share), tint = accent, modifier = Modifier.size(20.dp).alpha(if (hasLink) 1f else 0.4f))
-        }
-        IconButton(onClick = onDelete) {
-            Icon(MeeshyIcons.Delete, stringResource(R.string.links_affiliate_action_delete), tint = MeeshyTheme.tokens.error, modifier = Modifier.size(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            LinkCopyButton(
+                label = stringResource(R.string.links_affiliate_action_copy),
+                onCopy = onCopy,
+                tint = accent,
+                enabled = hasLink,
+            )
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Share,
+                label = stringResource(R.string.links_affiliate_action_share),
+                onClick = onShare,
+                kind = MeeshyGlassButtonKind.Soft,
+                size = MeeshyGlassButtonSize.S36,
+                tint = accent,
+                enabled = hasLink,
+            )
+            LinkMoreActions(
+                actions = listOf(
+                    LinkMoreAction(
+                        label = stringResource(R.string.links_affiliate_action_delete),
+                        icon = MeeshyIcons.Delete,
+                        isDestructive = true,
+                        perform = onDelete,
+                    ),
+                ),
+            )
         }
     }
 }
@@ -232,13 +250,14 @@ private fun AffiliateCreateSheet(sheet: AffiliateCreateSheet, accent: Color, vie
                 openNoteId = openNoteId,
                 onOpenNoteIdChange = { openNoteId = it },
             )
-            if (sheet.failed) LinkFormError(stringResource(R.string.links_affiliate_create_error))
+            val haptics = rememberMeeshyHaptics()
+            LaunchedEffect(sheet.failed) { if (sheet.failed) haptics.error() }
+            AnimatedLinkFormError(stringResource(R.string.links_affiliate_create_error).takeIf { sheet.failed })
             LinkPrimaryButton(
                 text = stringResource(R.string.links_affiliate_create_button),
                 enabled = sheet.form.isSubmittable,
                 isLoading = sheet.isCreating,
                 accent = accent,
-                inProgressDescription = stringResource(R.string.links_tracking_create_in_progress),
                 onClick = viewModel::create,
             )
         }

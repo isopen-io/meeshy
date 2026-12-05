@@ -1,11 +1,17 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.DeliveryGlyph
 import me.meeshy.sdk.model.DeliveryGlyphLabel
@@ -15,7 +21,13 @@ import me.meeshy.sdk.model.DeliveryGlyphTone
 import me.meeshy.sdk.model.DeliveryGlyphs
 import me.meeshy.sdk.model.ReadShade
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -63,17 +75,28 @@ internal fun DeliveryGlyphIcon(glyph: DeliveryGlyph, metaColor: Color, readTint:
         DeliveryGlyphTone.Read -> readTint
         DeliveryGlyphTone.Error -> MeeshyPalette.Error
     }
+    if (glyph.shape == DeliveryGlyphShape.None) return
+    val reduce = LocalReduceMotion.current
+    val animatedTint by animateColorAsState(tint, meeshySpec(reduce, MeeshyMotion.springFast()), label = "deliveryTint")
     val description = glyph.label?.let { stringResource(deliveryLabelRes(it)) }
-    val (icon, size) = when (glyph.shape) {
-        DeliveryGlyphShape.None -> return
-        DeliveryGlyphShape.Clock -> MeeshyIcons.ScheduleFilled to 12.dp
-        DeliveryGlyphShape.Hourglass -> MeeshyIcons.Hourglass to 12.dp
-        DeliveryGlyphShape.Check -> MeeshyIcons.Done to 13.dp
-        DeliveryGlyphShape.DoubleCheck ->
-            MeeshyIcons.DoneAll to if (glyph.tone == DeliveryGlyphTone.Read) 15.dp else 14.dp
-        DeliveryGlyphShape.ErrorCircle -> MeeshyIcons.ErrorFilled to 12.dp
+    // Un seul nœud TalkBack porte le statut : la forme qui sort pendant le rebond reste muette.
+    AnimatedContent(
+        targetState = glyph.shape,
+        modifier = Modifier.clearAndSetSemantics { description?.let { contentDescription = it } },
+        transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+        label = "deliveryGlyph",
+    ) { shape ->
+        val (icon, size) = when (shape) {
+            DeliveryGlyphShape.None -> return@AnimatedContent
+            DeliveryGlyphShape.Clock -> MeeshyIcons.ScheduleFilled to 12.dp
+            DeliveryGlyphShape.Hourglass -> MeeshyIcons.Hourglass to 12.dp
+            DeliveryGlyphShape.Check -> MeeshyIcons.Done to 13.dp
+            DeliveryGlyphShape.DoubleCheck ->
+                MeeshyIcons.DoneAll to if (glyph.tone == DeliveryGlyphTone.Read) 15.dp else 14.dp
+            DeliveryGlyphShape.ErrorCircle -> MeeshyIcons.ErrorFilled to 12.dp
+        }
+        Icon(imageVector = icon, contentDescription = null, tint = animatedTint, modifier = Modifier.size(size))
     }
-    Icon(imageVector = icon, contentDescription = description, tint = tint, modifier = Modifier.size(size))
 }
 
 internal fun deliveryLabelRes(label: DeliveryGlyphLabel): Int = when (label) {

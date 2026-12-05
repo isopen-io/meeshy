@@ -71,4 +71,22 @@ class ArrivalGreetingTest {
 
         assertThat(ArrivalGreeting.handlesOf(notice, mapOf("p1" to "awa", "p2" to "tom"))).containsExactly("tom", "awa").inOrder()
     }
+
+    @Test
+    fun `la ligne d'arrivees qui peut saluer separe sa phrase, sans tiret, de son invite`() {
+        assertThat(ArrivalGreeting.arrivalsLine("Awa et Tom viennent d’arriver — dis-leur salut", canGreet = true))
+            .isEqualTo(ArrivalGreeting.ArrivalsLine(sentence = "Awa et Tom viennent d’arriver", invite = "dis-leur salut"))
+    }
+
+    @Test
+    fun `sans droit de saluer la ligne d'arrivees ne garde que sa phrase`() {
+        assertThat(ArrivalGreeting.arrivalsLine("Awa et Tom viennent d’arriver — dis-leur salut", canGreet = false))
+            .isEqualTo(ArrivalGreeting.ArrivalsLine(sentence = "Awa et Tom viennent d’arriver", invite = null))
+    }
+
+    @Test
+    fun `une ligne d'arrivees sans invite reste entiere`() {
+        assertThat(ArrivalGreeting.arrivalsLine("Awa est arrivée", canGreet = true))
+            .isEqualTo(ArrivalGreeting.ArrivalsLine(sentence = "Awa est arrivée", invite = null))
+    }
 }
