@@ -27,8 +27,6 @@ final class StoryCommentSession: ObservableObject {
     @Published private(set) var reconciledCountPulse = 0
     /// The comment the main composer answers (« Répondre » on a row).
     @Published var replyTarget: FeedComment?
-    /// La story à laquelle la barre répond en PRIVÉ (« Répondre » du rail, #21950) ; tombe avec la slide.
-    @Published var privateReply: StoryPrivateReply?
     @Published var hearts = CommentHeartLedger()
 
     /// The thread's rows, writable through the session (`StoryCommentThreadWriter`).
@@ -80,7 +78,6 @@ final class StoryCommentSession: ObservableObject {
     func begin(storyId: String?, payloadCount: Int, viewing: @escaping @MainActor () -> String?) {
         self.viewing = viewing
         replyTarget = nil
-        privateReply = nil
         thread.reset(to: .story(storyId ?? ""))
         hearts.reset()
         guard let storyId, !PendingStoryMarker.isPending(storyId: storyId) else {

@@ -9,6 +9,7 @@ import { loadRevokeSessionsCatalog } from '@/lib/i18n-revoke-sessions-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { entranceAnimationOf, pressEffectOf, transitionedPropertiesOf } from '@/test-support/style-effects';
 
 import { AccountDeletionPage } from './account-deletion';
 import { LinkPage } from './link-page-parts';
@@ -59,7 +60,8 @@ describe('le bouton d’une page de lien montre qu’il travaille, puis le résu
     const host = await mount(<DataExportPage signedIn online language="fr" deps={{ request: () => reply.promise, download: async () => 'delivered' }} />);
 
     const button = actionButton(host);
-    expect(button?.className).toContain('btn-press');
+    expect(pressEffectOf(button)).toBe('scale');
+    expect(transitionedPropertiesOf(button)).toEqual(['scale', 'opacity']);
     await click(button);
     expect(actionButton(host)?.getAttribute('aria-busy')).toBe('true');
     expect(actionButton(host)?.querySelector('[data-kit-progress-ring]')?.getAttribute('aria-hidden')).toBe('true');
@@ -134,7 +136,7 @@ describe('ce qui se confirme se voit', () => {
     expect(field()?.hasAttribute('aria-invalid')).toBe(false);
     type(host, '#account-deletion-phrase', 'SUPPRIMER MON COMPTE');
     expect(check()?.getAttribute('aria-hidden')).toBe('true');
-    expect(check()?.className).toContain('link-check');
+    expect(entranceAnimationOf(check())).toBe('link-check-in');
     expect(field()?.hasAttribute('data-phrase-typed')).toBe(true);
     expect(field()?.hasAttribute('aria-invalid')).toBe(false);
   });
@@ -142,7 +144,7 @@ describe('ce qui se confirme se voit', () => {
   test('le résultat d’une page de lien entre en mouvement, rejoué quand il change', async () => {
     const host = await mount(<LinkPage glyph="check" tone="success" title="C’est fait" />);
     const result = host.querySelector('[data-link-result]');
-    expect(result?.className).toContain('link-result');
+    expect(entranceAnimationOf(result)).toBe('link-result-rise');
     expect(result?.getAttribute('data-tone')).toBe('success');
     expect(result?.textContent).toBe('C’est fait');
   });

@@ -211,6 +211,15 @@ const de = {
   'world.unavailable': 'Der Zugang ohne Konto ist gerade nicht geöffnet.',
   'world.error.enter': 'Der Zutritt ist gerade nicht möglich. Versuch es noch einmal.',
   'world.error.offline': 'Keine Verbindung. Versuch es erneut, sobald du online bist.',
+  'linkDetail.entries.title': 'Eintritte',
+  'linkDetail.entries.spoken': '{count} von {max}',
+  'linkDetail.entries.share': '{percent} des Kontingents',
+  'linkDetail.entries.left': 'Freie Plätze: {count}',
+  'linkDetail.entries.full': 'Voll',
+  'linkDetail.reset.action': 'Zähler auf null setzen',
+  'linkDetail.reset.body': 'Wer schon beigetreten ist, bleibt. Nur der Zähler beginnt wieder bei null.',
+  'linkDetail.reset.done': 'Zähler auf null gesetzt',
+  'linkDetail.countries.title': 'Beitritte nach Land',
 } satisfies InviteCatalog;
 
 export default de;

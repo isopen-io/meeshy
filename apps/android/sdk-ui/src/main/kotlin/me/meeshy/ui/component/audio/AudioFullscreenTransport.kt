@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.accessibility.AdjustDirection
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenSpeed
 import me.meeshy.sdk.model.media.PlaybackSpeed
@@ -200,6 +202,7 @@ internal fun AudioFullscreenPlayButton(
         ink = MeeshyTheme.tokens.textPrimary,
         isLive = true,
         modifier = modifier.bounceOnTap(),
+        percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.FULLSCREEN),
     ) {
         MeeshyGlassButton(
             label = label,

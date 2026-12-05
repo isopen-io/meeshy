@@ -24,6 +24,8 @@ export const LAYER_MOTION_MS = 200;
 /** La courbe des feuilles (`SHEET_MOTION_CURVE`), que les couches partagent. */
 export const LAYER_MOTION_CURVE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
+export const INFORM_FADE = { '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties;
+
 export type LayerPresence<T> = { readonly value: T | null; readonly leaving: boolean };
 
 export function useLayerPresence<T>(value: T | null, exitMs: number = LAYER_MOTION_MS): LayerPresence<T> {

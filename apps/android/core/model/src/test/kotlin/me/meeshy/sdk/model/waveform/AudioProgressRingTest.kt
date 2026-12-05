@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.waveform
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.media.AudioAvailability
 import org.junit.Test
 
 class AudioProgressRingTest {
@@ -86,5 +87,31 @@ class AudioProgressRingTest {
     @Test fun `le pourcentage sous l anneau tient sur une ligne serree, sans creuser de vide avant la suite`() {
         assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isLessThan(AudioProgressRing.LABEL_HEIGHT_DP)
         assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isAtLeast(AudioProgressRing.BELOW_LABEL_FONT_SP)
+    }
+
+    @Test fun `pendant un telechargement qui compte, le pourcentage dit le transfert`() {
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Downloading(progress = 0.4), isLive = false, playbackFraction = 0.9)).isWithin(1e-9).of(0.4)
+    }
+
+    @Test fun `un telechargement encore muet ne montre aucun pourcentage au repos`() {
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Downloading(progress = 0.0), isLive = false, playbackFraction = 0.9)).isNull()
+    }
+
+    @Test fun `en lecture ou en pause, le pourcentage dit la lecture`() {
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Ready, isLive = true, playbackFraction = 0.25)).isWithin(1e-9).of(0.25)
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.NeedsDownload, isLive = true, playbackFraction = 0.0)).isWithin(1e-9).of(0.0)
+    }
+
+    @Test fun `au repos comme a la fin, aucun pourcentage ne s'ecrit`() {
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Ready, isLive = false, playbackFraction = 0.0)).isNull()
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.Ready, isLive = false, playbackFraction = 1.0)).isNull()
+        assertThat(AudioProgressRing.shownFraction(AudioAvailability.NeedsDownload, isLive = false, playbackFraction = 0.4)).isNull()
+    }
+
+    @Test fun `le pourcentage se pose dans la marge de la rangee, qui ne s'allonge pas en plus`() {
+        val depth = AudioProgressRing.OUTSET_DP + AudioProgressRing.BELOW_LABEL_GAP_DP + AudioProgressRing.BELOW_LABEL_HEIGHT_DP
+        assertThat(AudioProgressRing.rowPaddingUnderPercentDp(clearanceDp = 6f)).isEqualTo(0f)
+        assertThat(AudioProgressRing.rowPaddingUnderPercentDp(clearanceDp = 12f)).isEqualTo(0f)
+        assertThat(AudioProgressRing.rowPaddingUnderPercentDp(clearanceDp = depth + 3f)).isWithin(1e-4f).of(3f)
     }
 }

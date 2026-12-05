@@ -134,29 +134,25 @@ struct StoryPrivateReplyBanner: View {
     }
 }
 
-extension StoryViewerView {
-
-    /// « Répondre » du rail : la barre remonte sur la story citée, le lecteur reste.
-    func beginPrivateReply(_ context: ReplyContext) {
-        guard let reply = StoryPrivateReply(context) else { return }
-        commentSession.replyTarget = nil
-        commentSession.privateReply = reply
-        isComposerEngaged = true
-        composerFocusTrigger = false
-        Task { @MainActor in composerFocusTrigger = true }
-    }
+/// Le bureau de la réponse privée : tenu par le conteneur du lecteur, il prête à la barre ce à quoi elle répond et
+/// comment le message part. Le lecteur lui-même n'en sait rien.
+@MainActor
+final class StoryPrivateReplyDesk: ObservableObject {
+    @Published var reply: StoryPrivateReply?
+    var delivery = StoryPrivateReplyDelivery()
 
     /// Le rail n'offre « Répondre » que là où l'hôte le permettait déjà.
-    var privateReplyHandler: ((ReplyContext) -> Void)? {
-        guard onReplyToStory != nil else { return nil }
-        return { beginPrivateReply($0) }
+    func handler(allowedBy host: ((ReplyContext) -> Void)?) -> ((ReplyContext) -> Void)? {
+        guard host != nil else { return nil }
+        return { [weak self] context in self?.reply = StoryPrivateReply(context) }
     }
 
-    var privateReplyLink: StoryPrivateReplyLink {
-        StoryPrivateReplyLink(reply: $commentSession.privateReply) { text, reply, onRefused in
+    func link(isPresented: Binding<Bool>) -> StoryPrivateReplyLink {
+        let reply = Binding<StoryPrivateReply?>(get: { [weak self] in self?.reply }, set: { [weak self] in self?.reply = $0 })
+        return StoryPrivateReplyLink(reply: reply) { [delivery] text, reply, onRefused in
             Task { @MainActor in
-                let sent = await StoryPrivateReplyDelivery().deliver(text, reply: reply) { conversationId in
-                    isPresented = false
+                let sent = await delivery.deliver(text, reply: reply) { conversationId in
+                    isPresented.wrappedValue = false
                     DeepLinkRouter.shared.pendingDeepLink = .conversation(id: conversationId)
                 }
                 if !sent { onRefused() }

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.AudioPlayerChrome
+import me.meeshy.sdk.model.media.AudioAvailability
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.ui.R
@@ -36,6 +37,9 @@ class AudioPlayerViewSemanticsTest {
 
     private fun str(id: Int, vararg args: Any) =
         ApplicationProvider.getApplicationContext<android.content.Context>().getString(id, *args)
+
+    /** En pause au milieu : la lecture est vive, son pourcentage s'écrit (iOS `shownPercent`). */
+    private val paused = AudioPlayerState(durationSeconds = 30.0, liveFraction = 0.5, liveElapsedSeconds = 15.0)
 
     private fun show(state: AudioPlayerState) {
         compose.setContent { PlayerUnderTest(state, recorded) }
@@ -68,7 +72,7 @@ class AudioPlayerViewSemanticsTest {
 
     @Test
     fun `le pourcentage pose a midi sur l anneau ouvre le plein ecran avec son libelle`() {
-        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5))
+        show(paused)
         compose.onNodeWithContentDescription(str(R.string.media_audio_open_fullscreen, 50))
             .assertWidthIsAtLeast(AudioProgressRing.LABEL_MIN_WIDTH_DP.dp).performClick()
         assertThat(recorded.fullscreens).isEqualTo(1)
@@ -76,7 +80,7 @@ class AudioPlayerViewSemanticsTest {
 
     @Test
     fun `le pourcentage se lit sous le bouton hors de l anneau et jamais deux fois`() {
-        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5))
+        show(paused)
         val label = compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).fetchSemanticsNode().boundsInRoot
         val button = compose.onNodeWithContentDescription(str(R.string.media_audio_play)).fetchSemanticsNode().boundsInRoot
         assertThat(label.top).isAtLeast(button.bottom)
@@ -96,7 +100,7 @@ class AudioPlayerViewSemanticsTest {
     fun `sans plein ecran le pourcentage reste lisible mais ne se touche pas`() {
         compose.setContent {
             AudioPlayerView(
-                state = AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5),
+                state = paused,
                 context = MediaPlayerContext.FEED_POST,
                 accent = Color(0xFF6366F1),
                 actions = recorded.actions(withFullscreen = false),
@@ -110,7 +114,7 @@ class AudioPlayerViewSemanticsTest {
     fun `une rangee minimale garde l anneau et l acces au plein ecran`() {
         compose.setContent {
             AudioPlayerView(
-                state = AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5),
+                state = paused,
                 context = MediaPlayerContext.MESSAGE_BUBBLE,
                 accent = Color(0xFF6366F1),
                 actions = recorded.actions(),
@@ -141,6 +145,19 @@ class AudioPlayerViewSemanticsTest {
     }
 
     @Test
+    fun `un telechargement qui compte ecrit son pourcentage de transfert sous l anneau`() {
+        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.9, availability = AudioAvailability.Downloading(progress = 0.4)))
+        compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertExists()
+        compose.onNodeWithContentDescription(str(R.string.media_audio_open_fullscreen, 40)).assertExists()
+    }
+
+    @Test
+    fun `un telechargement encore muet n ecrit aucun pourcentage`() {
+        show(AudioPlayerState(durationSeconds = 30.0, availability = AudioAvailability.Downloading(progress = 0.0)))
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(0)
+    }
+
+    @Test
     fun `la puce vitesse cycle et annonce la vitesse`() {
         show(AudioPlayerState(durationSeconds = 30.0))
         compose.onNodeWithContentDescription(str(R.string.media_audio_speed_cycle, "1×")).performClick()
@@ -148,9 +165,19 @@ class AudioPlayerViewSemanticsTest {
     }
 
     @Test
-    fun `un vocal a telecharger garde son anneau et son pourcentage sous le bouton`() {
+    fun `un vocal a telecharger au repos n ecrit aucun pourcentage`() {
         show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5, availability = me.meeshy.sdk.model.media.AudioAvailability.NeedsDownload))
-        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(1)
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(0)
+    }
+
+    @Test
+    fun `une note ecoutee jusqu au bout n ecrit aucun pourcentage mais garde sa place`() {
+        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 1.0))
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(0)
+        val button = compose.onNodeWithContentDescription(str(R.string.media_audio_play)).fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val reserve = with(compose.density) { AudioProgressRing.BELOW_DISC_DEPTH_DP.dp.toPx() }
+        assertThat(root.bottom - button.bottom).isAtLeast(reserve - 1f)
     }
 
     @Test

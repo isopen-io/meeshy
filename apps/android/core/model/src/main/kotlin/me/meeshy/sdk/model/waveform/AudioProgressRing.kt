@@ -59,6 +59,15 @@ public object AudioProgressRing {
      * Le lecteur d'une bulle pose son pourcentage SOUS l'anneau, centré, hors de son cercle (iOS `percentTop`, #21749) :
      * le haut de ses glyphes est à cette distance du centre du disque, il ne chevauche ni le trait ni le bouton.
      */
+    /** Ce que le libellé posé sous l'anneau descend sous le disque : le débord de l'anneau, l'écart, la ligne. */
+    public const val BELOW_DISC_DEPTH_DP: Float = OUTSET_DP + BELOW_LABEL_GAP_DP + BELOW_LABEL_HEIGHT_DP
+
+    /**
+     * **La rangée reste compacte** (iOS `rowBottomReserve`, #21889) : le pourcentage se pose dans la marge [clearanceDp] que
+     * l'hôte laisse sous la rangée ; la rangée ne garde de marge que ce que le libellé n'occupe pas déjà.
+     */
+    public fun rowPaddingUnderPercentDp(clearanceDp: Float): Float = (clearanceDp - BELOW_DISC_DEPTH_DP).coerceAtLeast(0f)
+
     public fun percentBelowTopDp(discDp: Float): Float = discDp / 2f + OUTSET_DP + BELOW_LABEL_GAP_DP
 
     /**
@@ -66,6 +75,17 @@ public object AudioProgressRing {
      * pendant un transfert, l'arc du téléchargement parle seul.
      */
     public fun showsPlaybackRing(availability: AudioAvailability): Boolean = availability !is AudioAvailability.Downloading
+
+    /**
+     * La fraction que le pourcentage écrit (iOS `AudioProgressRingRecipe.shownPercent`) : ce qui AVANCE. Le transfert
+     * pendant un téléchargement qui a commencé à compter, sinon la lecture vive (en cours ou en pause). Au repos comme à la
+     * fin, rien : la part écoutée teinte l'anneau, elle ne s'écrit pas (#21889). L'hôte garde la place du libellé.
+     */
+    public fun shownFraction(availability: AudioAvailability, isLive: Boolean, playbackFraction: Double): Double? = when {
+        availability is AudioAvailability.Downloading && availability.progress > 0.0 -> availability.progress
+        isLive -> playbackFraction
+        else -> null
+    }
 
     /** L'arc est franc pendant la lecture, atténué quand il montre la consommation au repos. */
     public fun arcAlpha(isLive: Boolean): Float = if (isLive) 1f else RESTING_ARC_ALPHA

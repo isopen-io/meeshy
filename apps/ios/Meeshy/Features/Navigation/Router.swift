@@ -52,8 +52,9 @@ enum Route: Hashable {
     /// « Comment ça marche » (#9379) — les huit règles du jeu et les sept cartes
     /// de l'intégration, la page que Mee et Meo rouvrent. `rule` : la règle (1 à 8) à
     /// laquelle la page s'ouvre — « Comment gagner » du héro (#5841) mène à la première. `section` : la section du
-    /// carnet où la page s'ouvre — « Comprendre les badges » (#9640) mène à celle des badges.
-    case progressionRules(rule: Int? = nil, section: GameRulesSection? = nil)
+    /// carnet où la page s'ouvre — « Comprendre les badges » (#9640) mène à celle des badges. `concept` : l'entrée du
+    /// glossaire où la page s'ouvre — « Comment ça marche » de la fiche d'un concept (#18424) mène à la sienne.
+    case progressionRules(rule: Int? = nil, section: GameRulesSection? = nil, concept: GameRulesGlossaryKey? = nil)
     /// Le carnet de progression (#9382) — les photos des grands moments, sur
     /// l'appareil.
     case progressionNotebook
@@ -503,6 +504,19 @@ final class Router: ObservableObject {
     /// et consommée une seule fois (`ProfileFilePickerIntent`).
     @Published var pendingFilePicker: ProfileFilePickerRequest?
 
+    /// La porte du composeur que la prochaine conversation ouverte doit ouvrir (caméra, pièces jointes),
+    /// demandée depuis une ligne d'ami. Ramassée UNE fois, par la conversation qu'elle vise
+    /// (`consumePendingComposerDoor(for:)`).
+    @Published var pendingComposerDoor: ConversationComposerDoorRequest?
+
+    /// Ramasse la porte demandée pour CETTE conversation, une fois. Une demande pour une autre
+    /// conversation reste en place.
+    func consumePendingComposerDoor(for conversationId: String) -> ConversationComposerDoor? {
+        guard let request = pendingComposerDoor, request.conversationId == conversationId else { return nil }
+        pendingComposerDoor = nil
+        return request.door
+    }
+
     /// Demande d'ouverture du COMPOSEUR de post du flux depuis ailleurs (accès
     /// rapides de la liste de conversations, tableau de bord — 2026-08-21).
     /// Même patron que `pendingOpenSearch`.
@@ -676,6 +690,7 @@ final class Router: ObservableObject {
         pendingLockedOpening = nil
         pendingReplyContext = nil
         pendingFilePicker = nil
+        _ = consumePendingComposerDoor(for: opening.conversation.id)
         guard landsOnMessage(in: opening.conversation.id) else { return }
         pendingHighlightMessageId = nil
         pendingHighlightConversationId = nil

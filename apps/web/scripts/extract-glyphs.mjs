@@ -725,6 +725,20 @@ const SETTINGS = [
   /* LES MESSAGES FAVORIS (#7286) — la PREMIERE rangee « Outils », miroir du
      `star.fill` d'iOS (`SettingsView.swift`, teinte `warning`). */
   'star-fill',
+  /* L'ANALYTIQUE (#21807) — la section « Données » de la Confidentialite,
+     miroir du `chart.bar.fill` d'iOS (`PrivacySettingsView.swift`). */
+  'chart-bar',
+  /* LES RECEPTIONS PAR TYPE (#21807) — Conversations, Contacts et groupes,
+     Fil social, miroirs des symboles de `NotificationSettingsView.swift`. */
+  'chats',
+  'arrow-bend-up-left',
+  'at',
+  'battery-low',
+  'device-mobile-slash',
+  'sign-in',
+  'heart',
+  'arrows-clockwise',
+  'thumbs-up',
 ];
 
 emit({
@@ -905,6 +919,7 @@ emit({
  * | iOS | phosphor |
  * |---|---|
  * | `pip.enter` (image dans l'image) | `picture-in-picture` |
+ * | `pip.exit` (quitter l'image dans l'image) | `arrow-square-in` |
  * | `slider.horizontal.3` (peripheriques) | `sliders-horizontal` |
  * | `arrow.down.right` (replier la pastille en bulle) | `arrow-down-right` |
  *
@@ -912,7 +927,7 @@ emit({
  * couche d'appel, comme lui, sans reecrire un fichier que d'autres lots touchent.
  */
 emit({
-  ids: ['picture-in-picture', 'sliders-horizontal', 'arrow-down-right'],
+  ids: ['picture-in-picture', 'arrow-square-in', 'sliders-horizontal', 'arrow-down-right'],
   output: join(HERE, '../src/components/glyphs-call-devices.ts'),
   constant: 'CALL_DEVICES_GLYPHS',
   role: "LE JEU DE LA BULLE, DE L'IMAGE DANS L'IMAGE ET DES PERIPHERIQUES (#8046), charge avec la couche d'appel, jamais dans le socle.",
@@ -1015,6 +1030,8 @@ const LINKS = [
   'heart',
   // « Sa fiche » de la fiche d'un autre : « Son QR » (`qrcode`, `ProfileActionsParts.swift`).
   'qr-code',
+  'pencil-simple',
+  'dots-three',
 ];
 
 emit({

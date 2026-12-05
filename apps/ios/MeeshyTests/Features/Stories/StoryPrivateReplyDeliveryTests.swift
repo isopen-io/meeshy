@@ -79,4 +79,19 @@ final class StoryPrivateReplyDeliveryTests: XCTestCase {
         XCTAssertTrue(StoryPrivateReplyCopy.banner(to: "Awa").contains("Awa"))
         XCTAssertTrue(StoryPrivateReplyCopy.sent(to: "Awa").contains("Awa"))
     }
+
+    func test_desk_offersTheReplyOnlyWhereTheHostAllowedIt() {
+        XCTAssertNil(StoryPrivateReplyDesk().handler(allowedBy: nil))
+    }
+
+    func test_desk_theRailReply_setsTheStoryTheBarAnswers_withoutLeavingTheReader() {
+        let desk = StoryPrivateReplyDesk()
+        var hostCalls = 0
+        let handler = desk.handler(allowedBy: { _ in hostCalls += 1 })
+
+        handler?(.story(storyId: "s1", authorId: "u1", authorName: "Ada", preview: "Plage"))
+
+        XCTAssertEqual(desk.reply, StoryPrivateReply(storyId: "s1", authorId: "u1", authorName: "Ada", preview: "Plage"))
+        XCTAssertEqual(hostCalls, 0)
+    }
 }

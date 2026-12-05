@@ -316,6 +316,7 @@ export function purgeAccountLocalData({
     anonymousSessionsKey(userId),
     /* Ses gestes de rangée en attente (#18917) — `rowGesturesStorageKey`. */
     `meeshy.row-gestures.${scope}`,
+    `meeshy.search.recent.${scope}`,
   ]);
   keys
     .filter((key) => exact.has(key) || prefixes.some((prefix) => key.startsWith(prefix)))

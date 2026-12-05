@@ -32,6 +32,7 @@ const esCallJoin = {
   'keypad.offline.title': 'Sin conexión',
   'keypad.offline.body': 'La búsqueda se reanudará cuando vuelva la red.',
   'keypad.results': 'Resultados',
+  'keypad.call.named': 'Llamar a {name}',
   'keypad.call.audio.named': 'Llamada de voz a {name}',
   'keypad.call.video.named': 'Videollamada a {name}',
   'keypad.call.failed': 'No se pudo iniciar la llamada. Inténtalo de nuevo.',

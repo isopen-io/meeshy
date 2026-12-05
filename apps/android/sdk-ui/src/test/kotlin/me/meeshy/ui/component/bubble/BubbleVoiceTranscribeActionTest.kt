@@ -45,7 +45,6 @@ class BubbleVoiceTranscribeActionTest {
 
     @get:Rule val compose = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val retranscribed = mutableListOf<String>()
 
     private val transcribed = voiceNote("t").copy(
         transcriptionText = "bonjour tout le monde",
@@ -55,18 +54,22 @@ class BubbleVoiceTranscribeActionTest {
         ),
     )
 
-    private fun show(audio: BubbleAudio, chrome: AudioPlayerChrome = AudioPlayerChrome.Card, fullscreen: Boolean = false) {
+    private fun show(
+        audio: BubbleAudio,
+        chrome: AudioPlayerChrome = AudioPlayerChrome.Card,
+        fullscreen: Boolean = false,
+        playback: BubbleAudioPlayback? = null,
+    ) {
         compose.setContent {
             MeeshyTheme {
                 BubbleVoicePlayer(
                     audio = audio,
-                    playback = null,
+                    playback = playback,
                     onColor = Color.Black,
                     accent = Color(0xFF6366F1),
                     chrome = chrome,
                     callbacks = BubbleCallbacks(
                         onRequestTranscription = { _: BubbleAudio -> },
-                        onRetranscribe = { a: BubbleAudio -> retranscribed += a.attachmentId },
                         onAudioFullscreen = if (fullscreen) ({ _: BubbleAudio -> }) else null,
                     ),
                 )
@@ -105,7 +108,6 @@ class BubbleVoiceTranscribeActionTest {
 
         compose.onNodeWithText(context.getString(R.string.media_audio_retranscribe), useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
-        assertThat(retranscribed).isEmpty()
     }
 
     @Test
@@ -121,7 +123,7 @@ class BubbleVoiceTranscribeActionTest {
 
     @Test
     fun `le pourcentage sous l anneau ne creuse pas de vide avant la transcription`() {
-        show(transcribed)
+        show(transcribed, playback = BubbleAudioPlayback(attachmentId = transcribed.attachmentId, isPlaying = false, isLoading = false, progress = 0.5f, timeLabel = "0:01 / 0:02", currentSeconds = 1.0))
 
         val percent = compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG, useUnmergedTree = true).getBoundsInRoot()
         val transcript = compose.onNodeWithText("bonjour", substring = true, useUnmergedTree = true).getBoundsInRoot()
@@ -141,17 +143,6 @@ class BubbleVoiceTranscribeActionTest {
         show(voiceNote("k").copy(presentation = AudioPresentation.TALKIE))
 
         compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun `le libelle anglais est Retranscribe`() {
-        assertThat(context.getString(R.string.media_audio_retranscribe)).isEqualTo("Retranscribe")
-    }
-
-    @Test
-    @Config(qualifiers = "fr")
-    fun `le libelle francais est Retranscrire`() {
-        assertThat(context.getString(R.string.media_audio_retranscribe)).isEqualTo("Retranscrire")
     }
 
     @Test

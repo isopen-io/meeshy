@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -11,9 +12,12 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import type { AcceptOptions } from '@/lib/calls/engine';
 import { browserSelfPreview, callerFirstName, hasLiveVideo, incomingAcceptOptions, incomingConsentKey, startSelfPreview, type IncomingChoice, type SelfPreviewDeps } from '@/lib/calls/incoming-self-preview';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
+import { playToggleRebound } from '@/lib/calls/call-toggle-rebound';
 import { HeldSwap } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
  * **DÉCROCHER EN SACHANT CE QUI PART** (#16944, vue P17 de
@@ -79,8 +83,19 @@ function SelfTile({ stream, label, colorOf }: { readonly stream: MediaStream; re
  * Au repos, c'est le disque de verre dessiné de tout bouton posé DANS un verre (P17.13 ; la surface `drawn-disc` de `callButtonGlassTreatment('disc')`, comme `CallPillButton` d'iOS) : la barre porte le seul flou. La classe s'écrit ici, la loi vivant dans `call_overlay`, que ce chunk n'importe pas.
  */
 function Toggle({ active, label, glyph, onPress, data }: { readonly active: boolean; readonly label: string; readonly glyph: ReactNode; readonly onPress: () => void; readonly data: Readonly<Record<`data-${string}`, string>> }) {
+  const disc = useRef<HTMLButtonElement>(null);
+  const shown = useRef(active);
+  useEffect(() => {
+    if (shown.current === active) return;
+    shown.current = active;
+    playToggleRebound(disc.current, prefersReducedMotion());
+  }, [active]);
+  const press = () => {
+    impact('light');
+    onPress();
+  };
   return (
-    <button type="button" aria-pressed={active} aria-label={label} onClick={onPress} className={`grid size-11 shrink-0 place-items-center rounded-full transition-transform active:scale-95 motion-reduce:transition-none ${active ? '' : 'glass-call-disc'}`} style={active ? ON : { color: INK }} {...data}>
+    <button ref={disc} type="button" aria-pressed={active} aria-label={label} onClick={press} className={`call-button-press grid size-11 shrink-0 place-items-center rounded-full ${active ? '' : 'glass-call-disc'}`} style={active ? ON : { color: INK }} {...data}>
       {glyph}
     </button>
   );

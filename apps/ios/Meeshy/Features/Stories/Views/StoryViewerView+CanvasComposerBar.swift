@@ -121,6 +121,17 @@ struct StoryComposerBarView: View {
             }
             composerBar
         }
+        .adaptiveOnChange(of: privateReplyLink.reply.wrappedValue) { _, reply in raiseForPrivateReply(reply) }
+        .adaptiveOnChange(of: storyId) { _, _ in privateReplyLink.reply.wrappedValue = nil }
+    }
+
+    /// « Répondre » du rail : la barre remonte sur la story citée, et la réponse à un commentaire cède.
+    private func raiseForPrivateReply(_ reply: StoryPrivateReply?) {
+        guard reply != nil else { return }
+        replyingToStoryComment = nil
+        isComposerEngaged = true
+        composerFocusTrigger = false
+        Task { @MainActor in composerFocusTrigger = true }
     }
 
     private var cancelReplyButton: some View {
