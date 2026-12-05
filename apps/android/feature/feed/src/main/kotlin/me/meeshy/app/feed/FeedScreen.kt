@@ -51,6 +51,7 @@ import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.theme.MeeshySpacing
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.feed.FeedOverlayAppearance
+import me.meeshy.sdk.model.game.FriendsAttention
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +68,7 @@ fun FeedScreen(
     onRefreshRail: () -> Unit = {},
     storyRail: @Composable () -> Unit = {},
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
-    pendingFriendRequests: Int = 0,
+    friendsAttention: FriendsAttention = FriendsAttention.None,
     onOpenFriends: () -> Unit = {},
     /** Le post sur lequel le fil s'ouvre : la carte d'un post touchée dans une conversation (#21338). */
     focusPostId: String? = null,
@@ -146,7 +147,7 @@ fun FeedScreen(
                 onOpenReels = onOpenReels,
                 onOpenNearby = onOpenNearby,
                 pinnedBand = pinnedBand,
-                pendingFriendRequests = pendingFriendRequests,
+                friendsAttention = friendsAttention,
                 onOpenFriends = onOpenFriends,
             )
         },
