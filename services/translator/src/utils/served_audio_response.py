@@ -6,7 +6,7 @@ annoncée est celle du `fstat` de l'admission : la lecture s'arrête à `size` o
 même si le fichier a grandi depuis, ou à sa fin s'il a rétréci (#21535).
 
 Un fichier qui rétrécit après l'admission rend un corps plus court que le
-`Content-Length` déjà parti, et le serveur coupe : c'est inhérent une fois les
+`Content-Length` déjà parti (le serveur HTTP doit alors couper, non mesuré) : inhérent une fois les
 en-têtes envoyés, et rien ne bourre la différence (#21677). La première lecture
 courte termine le corps, qui reste donc un préfixe contigu du contenu admis, même
 si le fichier regrandit ensuite. Un corps complet n'est garanti que par des

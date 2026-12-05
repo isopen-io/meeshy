@@ -3732,6 +3732,39 @@ socket jusqu'au client.
 1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
 2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.
 
-## Cycle 112 — 2026-12-05 (en cours)
+## Cycle 112 — 2026-12-05
 
-- **Branche** : `claude/determined-volta-c112`. **Objectif** : #21677 (corps discontinu de l'audio servi) et #21536 (témoin FIFO borné en temps).
+- **Base** : `origin/dev` @ `990c1a56c`, puis `7be484100` fusionnée dans la branche avant la PR. La PR #22079 du cycle 111 (#21469) a été fusionnée le 2026-12-05 à 21:35 UTC.
+- **Branche** : `claude/determined-volta-c112`.
+- **Objectif** : **#21677** et **#21536**. Le lot ne touche que les témoins et la documentation du traducteur. Le seul changement de `src/` est une docstring.
+- **Livré pour #21677** :
+  - R3 : `tests/test_served_audio_response_short_read.py`. Le fichier est tronqué puis regrandi entre deux blocs ; le corps servi doit rester un préfixe contigu du contenu admis.
+  - R2 : deux témoins de caractérisation (fichier rétréci, fichier vidé). Le corps est un préfixe, rien ne le bourre, et la génération se termine.
+  - Décision : `services/translator/decisions/2026-12-05-un-fichier-servi-qui-retrecit-rend-un-corps-tronque-21677.md`. Un corps complet n'est garanti que par des producteurs qui écrivent dans un temporaire puis font `os.replace`.
+  - Les producteurs TTS écrivent aujourd'hui en place (`synthesizer.py:470, 546, 616`). Le correctif est ouvert en **#22128**.
+- **Livré pour #21536** :
+  - `tests/fifo_bound.py` : l'appel tourne dans un fil daemon, attendu par `join(2 s)`. Si le fil est encore en vie, la borne ouvre un écrivain non bloquant pour libérer le tube.
+  - Les deux témoins FIFO du traducteur utilisent cette borne.
+  - Aucune nouvelle dépendance : `pytest-timeout` n'est pas ajouté.
+- **Tests** :
+  - Commits du spécialiste : `4751c92e4`, `90ac49e39`, `912c2d611`. Témoins de la borne ajoutés par la QA : `a4029dd08`, `0c37161ff`.
+  - Il n'y a pas de commit rouge, parce que le code était déjà correct. La preuve vient des mutations appliquées à la main.
+  - Mutation R3 : le témoin `short_read` rend 1 rouge.
+  - Mutation M10 (`O_NONBLOCK` retiré) : le témoin d'avant le lot bloquait jusqu'à être tué à 60 s (exit 124). Il rend maintenant un rouge en 2 à 6 s.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné : `85 passed` sur `test_served_audio_response_*`, `test_audio_file_*` et `test_fifo_bound.py` (venv réduit, Python 3.13, FastAPI 0.162.5, Starlette 1.10.0).
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 16 mutations. Deux survivantes sont des mutants équivalents (C2 : bloc vide envoyé ; C6 : `break` au lieu de `return`).
+  - F4 et F6 (la borne avale l'erreur, la libération ne fait rien) survivaient. `test_fifo_bound.py` les tue.
+  - 10 passes sur 10 sous charge CPU, sans aucune instabilité.
+  - Réserve a : « le serveur coupe » n'est pas mesuré contre uvicorn. La docstring et la décision le donnent désormais comme une hypothèse.
+  - Réserve b : les témoins R2 et R3 sont sautés hors Linux (`/proc`).
+  - Réserve c : la décision cite maintenant #22128.
+- **Limites** :
+  - La combinaison F2 + M10 fige encore la suite. Seul le `timeout-minutes` du job CI la borne.
+  - Rien n'a été vérifié sous un serveur HTTP réel.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 112 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
+1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #22128 (écriture atomique des producteurs TTS, suite directe de ce cycle), #22078 avec #21466, #21467, #21628, puis #16681.
