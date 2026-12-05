@@ -87,6 +87,7 @@ internal fun StoryViewerShell(
     val focusManager = LocalFocusManager.current
     val nextLabel = stringResource(R.string.stories_viewer_next)
     val previousLabel = stringResource(R.string.stories_viewer_previous)
+    val exitFullscreenLabel = stringResource(R.string.stories_viewer_fullscreen_exit).takeIf { cardMotion.fullscreen.enabled }
     val hasNextGroupState = rememberUpdatedState(state.hasNextGroup)
     val hasPreviousGroupState = rememberUpdatedState(state.hasPreviousGroup)
     val dragFrames = remember { StoryDragFrameSource() }
@@ -115,7 +116,10 @@ internal fun StoryViewerShell(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .storyNavigationActions(nextLabel, previousLabel, onNext = viewModel::advance, onPrevious = viewModel::back)
+            .storyNavigationActions(
+                nextLabel, previousLabel, onNext = viewModel::advance, onPrevious = viewModel::back,
+                exitFullscreenLabel = exitFullscreenLabel, onExitFullscreen = { cardMotion.fullscreen.set(false) },
+            )
             .storyCanvasGestures(
                 groupIndex = state.groupIndex,
                 index = state.index,

@@ -47,15 +47,22 @@ internal fun Modifier.storyCanvasGestures(
     }
 }
 
-/** Actions TalkBack nommées de la scène : « Story suivante » et « Story précédente » (iOS). */
+/**
+ * Actions TalkBack nommées de la scène : « Story suivante » et « Story précédente » (iOS). En session plein écran le
+ * chrome, donc le menu, est masqué (#21966) : [exitFullscreenLabel] non nul ajoute « Quitter le plein écran », pour
+ * qu'on en sorte sans glissé. Hors plein écran l'hôte passe `null` et l'action n'existe pas.
+ */
 internal fun Modifier.storyNavigationActions(
     nextLabel: String,
     previousLabel: String,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    exitFullscreenLabel: String? = null,
+    onExitFullscreen: () -> Unit = {},
 ): Modifier = semantics {
-    customActions = listOf(
+    customActions = listOfNotNull(
         CustomAccessibilityAction(nextLabel) { onNext(); true },
         CustomAccessibilityAction(previousLabel) { onPrevious(); true },
+        exitFullscreenLabel?.let { label -> CustomAccessibilityAction(label) { onExitFullscreen(); true } },
     )
 }
