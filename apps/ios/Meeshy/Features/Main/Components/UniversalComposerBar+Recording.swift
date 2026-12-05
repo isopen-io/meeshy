@@ -160,155 +160,27 @@ extension UniversalComposerBar {
         .scaleEffect(focusBounce ? 1.02 : 1.0)
     }
 
-    // MARK: - Recording Bar (full-width iMessage-style pill)
+    // MARK: - La plaque d'enregistrement (#21961)
     //
-    // When recording starts, this thin unified pill replaces the entire composer row:
-    //   [ X ]  ░▅▂▇▃█▅▂▆▄▃▇▅▂▆▇▃▅▄  • 0:12  [ ↑ ]
-    //  cancel        live waveform       timer  send
-    //
-    // Reference: iOS 17+ iMessage voice message UI.
+    // Pendant la prise, toute la plaque est l'enregistreur : grand minuteur,
+    // onde pleine largeur, puis annuler · garder · envoyer.
 
-    var recordingBar: some View {
-        let isDark = style == .dark
-        let timerColor = isDark ? Color.white : theme.textPrimary
-        let waveformColor = isDark ? "FFFFFF" : servedAccentHex
-        let canSend = effectiveDuration >= Self.minimumSendableDuration
-
-        return HStack(spacing: MeeshySpacing.smPlus) {
-            // Annuler — bouton de verre du kit, destructif, dessiné à 32 pt ;
-            // sa cible de toucher déborde le disque.
-            MeeshyGlassButton(
-                systemImage: "xmark",
-                label: String(localized: "composer.recording.cancel", defaultValue: "Annuler l'enregistrement", bundle: .main),
-                hint: String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main),
-                kind: .destructive,
-                size: .s32
-            ) {
-                cancelRecording()
-            }
-
-            // Live waveform — fills available horizontal space.
-            // Marked accessibilityHidden: purely decorative, timer conveys state.
-            waveformStrip(color: waveformColor)
-                .frame(maxWidth: .infinity)
-                .frame(height: 28)
-                .accessibilityHidden(true)
-
-            ComposerRecordingTimer(duration: effectiveDuration, limit: recordingLimit,
-                                   isRecording: effectiveIsRecording, timerColor: timerColor)
-
-            // Arrêter → pièces jointes : bouton de verre du kit à 32 pt. Jamais
-            // `.disabled` sous la durée minimale : l'haptique d'erreur dit
-            // pourquoi rien ne part.
-            MeeshyGlassButton(
-                systemImage: "stop.fill",
-                label: String(localized: "composer.recording.stopAndAttach", defaultValue: "Arrêter et ajouter aux pièces jointes", bundle: .main),
-                hint: String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main),
-                size: .s32,
-                haptic: .none
-            ) {
-                guard canSend else {
-                    HapticFeedback.error()
-                    return
-                }
-                HapticFeedback.medium()
-                stopRecordingToAttachment()
-            }
-            .opacity(canSend ? 1 : 0.4)
-            .meeshyMotion(.rise, value: canSend)
-
-            // Send button — stops recording and sends the message immediately
-            // (raw, no preview). Disabled below the minimum duration to prevent
-            // accidental unusably-short voice messages.
-            Button {
-                guard canSend else {
-                    HapticFeedback.error()
-                    return
-                }
-                HapticFeedback.medium()
-                sendRecording()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [servedAccent, servedSecondary],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 32, height: 32)
-                        .shadow(
-                            color: servedAccent.opacity(canSend ? 0.4 : 0),
-                            radius: 6, y: 2
-                        )
-                    Image(systemName: "arrow.up")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.white)
-                }
-                .opacity(canSend ? 1 : 0.4)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .meeshyMotion(.rise, value: canSend)
-            .accessibilityLabel(String(localized: "composer.recording.send", defaultValue: "Envoyer le message vocal", bundle: .main))
-            .accessibilityHint(canSend
-                ? String()
-                : String(localized: "composer.recording.send.hint.too_short", defaultValue: "Maintenez encore pour atteindre la durée minimum", bundle: .main))
-        }
-        .padding(.horizontal, MeeshySpacing.xsPlus)
-        .padding(.vertical, MeeshySpacing.xs)
-        .frame(minHeight: 44)
-        .meeshyGlass(in: Self.fieldShape, tint: MeeshyColors.error.opacity(0.12))
-    }
-
-    // MARK: - Waveform strip used inside the recording bar
-
-    private func waveformStrip(color colorHex: String) -> some View {
-        let barWidth: CGFloat = 2.5
-        let barSpacing: CGFloat = 2.5
-        let barGradient: [Color] = [
-            Color(hex: colorHex).opacity(0.95),
-            Color(hex: colorHex).opacity(0.55)
-        ]
-        let barAnimation: Animation? = reduceMotion
-            ? nil
-            : .spring(response: 0.08, dampingFraction: 0.6)
-
-        return GeometryReader { geo in
-            let availableWidth = geo.size.width
-            let barCount = max(1, Int(availableWidth / (barWidth + barSpacing)))
-            HStack(spacing: barSpacing) {
-                if let levels = externalAudioLevels, !levels.isEmpty {
-                    // Linearly interpolate the sampled levels across the full
-                    // bar count so the waveform reads as a single continuous
-                    // curve (no tiled repetition). Left = oldest, right = newest.
-                    ForEach(0..<barCount, id: \.self) { i in
-                        let level = interpolatedLevel(at: i, barCount: barCount, levels: levels)
-                        RoundedRectangle(cornerRadius: 1.25)
-                            .fill(LinearGradient(colors: barGradient, startPoint: .top, endPoint: .bottom))
-                            .frame(width: barWidth, height: effectiveIsRecording ? 3 + 22 * level : 3)
-                            .animation(barAnimation, value: level)
-                    }
-                } else {
-                    ForEach(0..<barCount, id: \.self) { i in
-                        ComposerWaveformBar(index: i, isRecording: effectiveIsRecording, accentColor: colorHex)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        }
-    }
-
-    /// Linear interpolation of audio `levels` onto `barCount` evenly-spaced points.
-    /// Returns a smooth curve with no tiling artifacts even when `barCount > levels.count`.
-    private func interpolatedLevel(at index: Int, barCount: Int, levels: [CGFloat]) -> CGFloat {
-        guard levels.count > 1, barCount > 1 else { return levels.first ?? 0 }
-        let position = CGFloat(index) * CGFloat(levels.count - 1) / CGFloat(barCount - 1)
-        let lowIndex = Int(position.rounded(.down))
-        let highIndex = min(lowIndex + 1, levels.count - 1)
-        let t = position - CGFloat(lowIndex)
-        return levels[lowIndex] * (1 - t) + levels[highIndex] * t
+    var recordingPlate: some View {
+        ComposerRecordingPlate(
+            duration: effectiveDuration,
+            limit: recordingLimit,
+            isRecording: effectiveIsRecording,
+            levels: externalAudioLevels,
+            isDark: style == .dark,
+            accent: servedAccent,
+            secondary: servedSecondary,
+            accentHex: servedAccentHex,
+            textColor: style == .dark ? Color.white : theme.textPrimary,
+            reduceMotion: reduceMotion,
+            onCancel: cancelRecording,
+            onKeep: stopRecordingToAttachment,
+            onSend: sendRecording
+        )
     }
 
     // MARK: - Recording Logic
@@ -380,6 +252,8 @@ struct ComposerRecordingTimer: View {
     let limit: TimeInterval?
     let isRecording: Bool
     let timerColor: Color
+    /// Le grand minuteur de la plaque d'enregistrement (#21961).
+    var isProminent: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -393,13 +267,13 @@ struct ComposerRecordingTimer: View {
         HStack(spacing: MeeshySpacing.xs) {
             Circle()
                 .fill(MeeshyColors.error)
-                .frame(width: 6, height: 6)
+                .frame(width: isProminent ? 10 : 6, height: isProminent ? 10 : 6)
                 .opacity(dotOpacity)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
                            value: isRecording)
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: isProminent ? .leading : .trailing, spacing: 2) {
                 Text(MediaFormat.duration(duration))
-                    .font(.system(.footnote, design: .monospaced).weight(.semibold))
+                    .font(.system(isProminent ? .title2 : .footnote, design: .monospaced).weight(isProminent ? .bold : .semibold))
                     .foregroundColor(timerColor)
                     .contentTransition(.numericText())
                     .meeshyMotion(.rise, value: duration)
@@ -411,7 +285,7 @@ struct ComposerRecordingTimer: View {
                 if limit != nil { gauge }
             }
         }
-        .frame(minWidth: 54, alignment: .trailing)
+        .frame(minWidth: 54, alignment: isProminent ? .leading : .trailing)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "composer.recording.inProgress", defaultValue: "Enregistrement en cours", bundle: .main))
         .accessibilityValue(spokenValue)
