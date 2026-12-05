@@ -643,7 +643,9 @@ const PENDING_CLIENT_ENTRIES = {
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
 // `.byIdMembersByMemberIdRole` ont leur appelant web (l'écran Membres d'une communauté).
-const BASELINE_DEAD_ENTRIES = 269;
+// 269 -> 268 (2026-12-05) : une entrée a gagné son appelant hors test, mesuré par la CI de dev
+// (run 47461163410, tête 57e85e2b46).
+const BASELINE_DEAD_ENTRIES = 268;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();
