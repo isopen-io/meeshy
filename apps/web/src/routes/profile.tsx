@@ -381,7 +381,15 @@ export default function ProfileScreen() {
                         onClear={(rank) => void editPrism({ [rank]: '' })}
                       />
                     )}
-                    <ActivitySection language={language} stats={statsQuery.data ?? null} />
+                    <ActivitySection
+                      language={language}
+                      stats={statsQuery.data ?? null}
+                      loading={statsQuery.isPending}
+                      failed={statsQuery.isError && statsQuery.data === undefined}
+                      retrying={statsQuery.isFetching}
+                      online={online}
+                      onRetry={() => void statsQuery.refetch()}
+                    />
                     <SavedContentSection language={language} />
                     <Suspense fallback={null}>
                       <MeDeviceSections language={language} />

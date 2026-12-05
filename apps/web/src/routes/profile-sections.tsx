@@ -33,7 +33,9 @@ import { initialsOf } from '@/lib/view/conversation';
 import { NAME_MIN_LENGTH } from '@/lib/identity-bounds';
 import { draftIssues, type ProfileDraft } from '@/lib/view/profile-draft';
 import { Link } from '@/routes/route-table';
+import { MeeshyFigure, MeeshyFigureBand } from '@/components/kit/meeshy-figures';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 
 /**
@@ -653,10 +655,10 @@ export function LanguagesSection({
 }
 
 const STAT_CHIPS = [
-  { key: 'totalMessages', label: 'profile.stats.messages', icon: { set: 'ecran', name: 'chatCircle' } },
-  { key: 'totalConversations', label: 'profile.stats.conversations', icon: { set: 'socle', name: 'users' } },
-  { key: 'totalTranslations', label: 'profile.stats.translations', icon: { set: 'socle', name: 'translate' } },
-] as const satisfies ReadonlyArray<{ readonly key: keyof MyStats; readonly label: InterfaceCatalogKey; readonly icon: IconSpec }>;
+  { key: 'totalMessages', label: 'profile.stats.messages' },
+  { key: 'totalConversations', label: 'profile.stats.conversations' },
+  { key: 'totalTranslations', label: 'profile.stats.translations' },
+] as const satisfies ReadonlyArray<{ readonly key: keyof MyStats; readonly label: InterfaceCatalogKey }>;
 
 /**
  * **« MON ACTIVITÉ »** (#18593, iso `ProfileActivityBand` #18590/#18591) — trois
@@ -664,31 +666,43 @@ const STAT_CHIPS = [
  * traductions. L'ancienneté se lit sous mon nom, les langues ont leur bloc, les
  * demandes vivent dans « Mes cercles ». Ma Légende ferme le bloc.
  */
-export function ActivitySection({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: MyStats | null }) {
+export function ActivitySection({
+  language,
+  stats,
+  loading = false,
+  failed = false,
+  retrying = false,
+  online = true,
+  onRetry,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly stats: MyStats | null;
+  readonly loading?: boolean;
+  readonly failed?: boolean;
+  readonly retrying?: boolean;
+  readonly online?: boolean;
+  readonly onRetry?: () => void;
+}) {
+  const waits = stats === null && !failed;
   return (
     <Section id="profile-activity" title={translate(language, 'profile.section.activity')} glyph="chartBar" card={false}>
-      {stats === null ? (
-        <div aria-busy="true" aria-label={translate(language, 'profile.stats.loading')} className="grid grid-cols-3 gap-2">
-          {STAT_CHIPS.map(({ key }) => (
-            <span key={key} className="block rounded-card" style={{ ...CARD_STYLE, height: 64 }} />
-          ))}
-        </div>
+      {stats === null && failed ? (
+        <MeeshyStateBlock
+          kind={online ? 'error' : 'offline'}
+          size="compact"
+          title={translate(language, 'profile.section.activity')}
+          {...(onRetry === undefined ? {} : { primary: { title: translate(language, 'profile.retry'), isPending: retrying, perform: onRetry } })}
+        />
       ) : (
-        <ul className="grid grid-cols-3 gap-2">
-          {STAT_CHIPS.map(({ key, label, icon }) => (
-            <li key={key} data-stat={key} className="grid justify-items-center gap-1 rounded-card px-1 py-2.5 text-center" style={CARD_STYLE}>
-              <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-                <Icon spec={icon} size={14} />
-              </span>
-              <strong className="text-body font-bold" style={{ color: INK }}>
-                {String(stats[key])}
-              </strong>
-              <span className="text-chip font-medium" style={{ color: INK_2 }}>
-                {translate(language, label)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div {...(waits ? { 'aria-busy': 'true', role: 'status', 'aria-label': translate(language, 'profile.stats.loading') } : {})}>
+          <MeeshyFigureBand size="compact">
+            {STAT_CHIPS.map(({ key, label }) => (
+              <div key={key} data-stat={key} className="contents">
+                <MeeshyFigure unit={translate(language, label)} isLoading={waits || loading} rolls={false} {...(stats === null ? {} : { value: String(stats[key]) })} />
+              </div>
+            ))}
+          </MeeshyFigureBand>
+        </div>
       )}
       <ProgressionEntry language={language} />
     </Section>

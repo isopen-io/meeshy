@@ -279,7 +279,7 @@ try {
       await page.goto(`${BASE}/me`, { waitUntil: 'load' });
       await page.waitForSelector('[data-profile-hero]');
       await page.waitForSelector('section[aria-labelledby="profile-identity"]');
-      await page.waitForSelector('[data-stat="totalMessages"]');
+      await page.waitForSelector('[data-stat="totalMessages"] [data-kit-figure-value]');
       await page.waitForSelector('[data-profile-circle]');
       await page.waitForTimeout(300);
       check((await textOf(page, '[data-profile-hero] p')) === 'Awa Diallo', `${label} : la bannière porte le nom (« ${await textOf(page, '[data-profile-hero] p')} »)`);
@@ -310,7 +310,7 @@ try {
       const contact = await textOf(page, 'section[aria-labelledby="profile-contact"]');
       check(contact !== null && contact.includes('a•••@meeshy.example') && !/@meeshy\.example/.test(contact.replace('a•••@meeshy.example', '')), `${label} : le contact se lit MASQUÉ`);
       check((await page.$$('[data-prism-rank]')).length === 3, `${label} : trois rangs du Prisme`);
-      check((await textOf(page, '[data-stat="totalMessages"] strong')) === '1204', `${label} : les statistiques servies`);
+      check((await textOf(page, '[data-stat="totalMessages"] [data-kit-figure-value]')) === '1204', `${label} : les statistiques servies`);
       await capture(page, `profil-${scheme}-${width}x${height}`);
       check((await page.getAttribute('[data-profile-progression]', 'href')) === '/me/progression', `${label} : Ma Légende ferme Mon activité et mène à /me/progression`);
       check((await page.$$('[data-profile-saved]')).length === 3, `${label} : Mes contenus porte les favoris, les publications enregistrées et mes sons`);
@@ -362,8 +362,8 @@ try {
         valeur: await contrastOf(page, 'section[aria-labelledby="profile-identity"] .text-body'),
         badge: await contrastOf(page, 'section[aria-labelledby="profile-contact"] .text-chip'),
         langue: await contrastOf(page, '[data-prism-rank="systemLanguage"] [lang]'),
-        statistique: await contrastOf(page, '[data-stat="totalMessages"] strong'),
-        libelleStatistique: await contrastOf(page, '[data-stat="totalMessages"] .text-chip'),
+        statistique: await contrastOf(page, '[data-stat="totalMessages"] [data-kit-figure-value]'),
+        libelleStatistique: await contrastOf(page, '[data-stat="totalMessages"] .kit-figure__unit'),
       };
       const faibles = Object.entries(inks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(faibles.length === 0, `${label} : chaque texte du profil tient AA — ${JSON.stringify(inks)}`);
