@@ -565,8 +565,12 @@ emit({
  * publication, d'un reel et d'une story (directive porteur du 2026-12-02) --
  * il ouvre la vue d'envoi de Meeshy, qui porte ensuite « Partager » hors
  * Meeshy. `share-network` reste pour le COMPTE des partages.
+ *
+ * `chart-bar` et `eye` (#21765) : les impressions et les vues qu'une carte
+ * montre a son AUTEUR seul, sur sa ligne de metadonnees, miroir
+ * `FeedPostCard+Header.swift` (`chart.bar` et `eye`).
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye'];
 
 emit({
   ids: FEED,

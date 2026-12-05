@@ -124,6 +124,8 @@ const de = {
   'feed.post.action.share': 'Senden',
   'feed.post.media.video': 'Video',
   'feed.post.media.image': 'Foto',
+  'feed.post.reach.impressions': 'Impressionen',
+  'feed.post.reach.views': 'Aufrufe',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Vorheriges Medium',
   'feed.post.media.next': 'Nächstes Medium',

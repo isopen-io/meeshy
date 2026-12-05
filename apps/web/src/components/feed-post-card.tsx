@@ -16,6 +16,7 @@ import { PersonName } from './person-name';
 import { FeedCarouselChrome, FeedCarouselDots } from './feed-carousel-chrome';
 import { FeedMediaMosaic } from './feed-media-mosaic';
 import { useFeedMediaViewer } from './feed-media-viewer';
+import { FeedPostReach } from './feed-post-reach';
 import { FeedMediaSurface } from './feed-media-surface';
 import { FeedSceneCarousel } from './feed-scene-carousel';
 import { FeedSceneMosaic } from './feed-scene-mosaic';
@@ -209,6 +210,9 @@ function FeedPostHeader({ model, storyRing, mood, isDetail, openOrigin, hosts }:
           {/* CE QUE CE POST A RAPPORTÉ AU LECTEUR (#9570) — « · +99 » après la
               date, à sa taille et à son encre ; absent ou nul, rien. */}
           {model.viewerPoints === undefined ? null : <PostPointsMark points={model.viewerPoints} language={language} />}
+          {hosts.menu !== undefined && hosts.menu.viewerId === model.author.id ? (
+            <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu.viewerIsAdministrator === true} />
+          ) : null}
         </div>
         {/* LE CRÉDIT DU SON (#9678, vue `1h`) — sa PROPRE ligne sous le nom :
             qui publie et à qui appartient la musique sont deux attributions. */}

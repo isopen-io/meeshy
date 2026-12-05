@@ -18,6 +18,8 @@ const frFeedPost = {
   'feed.post.action.share': 'Envoyer',
   'feed.post.media.video': 'Vidéo',
   'feed.post.media.image': 'Photo',
+  'feed.post.reach.impressions': 'Impressions',
+  'feed.post.reach.views': 'Vues',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Média précédent',
   'feed.post.media.next': 'Média suivant',

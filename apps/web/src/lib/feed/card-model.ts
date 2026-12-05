@@ -259,6 +259,8 @@ export type FeedCardModel = {
    * `carousel` quand le document n'en dit rien. */
   readonly layout: MosaicLayoutMode;
   readonly stats: FeedCardStats;
+  /** LA PORTÉE (#21765) — impressions et vues servies, que la carte montre à l'auteur seul. */
+  readonly reach: { readonly impressions: number; readonly views: number };
   /**
    * CE QUE CE POST A RAPPORTÉ AU LECTEUR (#9570) — `FeedPost.viewerPoints`,
    * présent seulement quand il vaut plus que zéro : absent (ancien serveur,
@@ -647,6 +649,7 @@ export function resolveFeedCardModel(
       bookmarkCount: numberOrUndefined(post.bookmarkCount) ?? 0,
       shareCount: numberOrUndefined(post.shareCount) ?? 0,
     },
+    reach: { impressions: numberOrUndefined(post.impressionCount) ?? 0, views: numberOrUndefined(post.viewCount) ?? 0 },
     ...(viewerPoints !== undefined && viewerPoints > 0 ? { viewerPoints } : {}),
   };
 }

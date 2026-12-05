@@ -1,0 +1,58 @@
+import { useState } from 'react';
+
+import { GlyphSvg } from './glyph';
+import { FEED_GLYPHS } from './glyphs-feed';
+import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
+import { compactCount } from '@/lib/view/compact-count';
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+
+type Reach = { readonly impressions: number; readonly views: number };
+
+function ReachFigures({ reach, language }: { readonly reach: Reach; readonly language: InterfaceLanguage }) {
+  return (
+    <>
+      <GlyphSvg glyph={FEED_GLYPHS.chartBar} size={12} title={translate(language, 'feed.post.reach.impressions')} />
+      <span>{compactCount(reach.impressions, language)}</span>
+      <GlyphSvg glyph={FEED_GLYPHS.eye} size={12} title={translate(language, 'feed.post.reach.views')} className="ms-1" />
+      <span>{compactCount(reach.views, language)}</span>
+    </>
+  );
+}
+
+const FIGURES_CLASS = 'inline-flex shrink-0 items-center gap-1 text-check tabular-nums';
+
+export function FeedPostReach({
+  postId,
+  reach,
+  language,
+  canOpenViewers,
+}: {
+  readonly postId: string;
+  readonly reach: Reach;
+  readonly language: InterfaceLanguage;
+  readonly canOpenViewers: boolean;
+}) {
+  const [viewing, setViewing] = useState(false);
+  if (!canOpenViewers) {
+    return (
+      <span data-feed-post-reach="" className={FIGURES_CLASS} style={{ color: 'var(--color-ios-ink-3)' }}>
+        <ReachFigures reach={reach} language={language} />
+      </span>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        data-feed-post-reach=""
+        onClick={() => setViewing(true)}
+        className={`${FIGURES_CLASS} rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
+        style={{ color: 'var(--color-ios-ink-3)', minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <ReachFigures reach={reach} language={language} />
+      </button>
+      {viewing ? <PublicationViewersSheetLazy postId={postId} viewCount={reach.views} subject="publication" onClose={() => setViewing(false)} /> : null}
+    </>
+  );
+}

@@ -233,6 +233,8 @@ export type FeedPost = {
   readonly trackingLinks?: unknown;
   /** LES VUES (`Post.viewCount`, servies par toute lecture) — lues par la carte d'un lien de contenu (#19334). */
   readonly viewCount?: number | null;
+  /** LES IMPRESSIONS (`Post.impressionCount`, `postScalarSelect`) — montrées à l'auteur seul, avec les vues. */
+  readonly impressionCount?: number | null;
   readonly likeCount?: number | null;
   readonly commentCount?: number | null;
   readonly repostCount?: number | null;

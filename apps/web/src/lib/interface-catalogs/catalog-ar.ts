@@ -124,6 +124,8 @@ const ar = {
   'feed.post.action.share': 'إرسال',
   'feed.post.media.video': 'فيديو',
   'feed.post.media.image': 'صورة',
+  'feed.post.reach.impressions': 'مرات الظهور',
+  'feed.post.reach.views': 'المشاهدات',
   'feed.post.media.audio': 'صوت',
   'feed.post.media.previous': 'الوسائط السابقة',
   'feed.post.media.next': 'الوسائط التالية',
