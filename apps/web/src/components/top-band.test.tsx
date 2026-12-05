@@ -7,7 +7,10 @@ import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress } from '@/lib/api
 import { httpTransport } from '@/lib/api/client';
 import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
-import { dropCarriedAudio } from '@/lib/view/audio-carry';
+import { attachmentDefaults } from '@/lib/api/fixtures-base';
+import type { Attachment } from '@/lib/api/types';
+import { carryAudio, dropCarriedAudio } from '@/lib/view/audio-carry';
+import { closeConversationPreview, openConversationPreview } from '@/lib/notifications/conversation-preview';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { playerBannerVisitStore } from '@/lib/view/player-banner-visit';
@@ -389,5 +392,89 @@ describe('la bannière n’est là qu’à l’ouverture de l’application', ()
     expect(css).toMatch(/\.player-banner-slot-expiring \{[^}]*animation: player-banner-expire 1000ms cubic-bezier/);
     expect(css).toMatch(/@keyframes player-banner-expire[\s\S]*translateY\(calc\(-100%/);
     expect(css).toMatch(/prefers-reduced-motion[\s\S]*\.player-banner-slot-expiring \{\s*animation: player-banner-fade/);
+  });
+});
+
+describe('le mini-lecteur entre et sort du bandeau, il ne surgit pas (#21529)', () => {
+  const voice = { ...attachmentDefaults, id: 'a-band', messageId: 'm-band', fileName: 'n.wav', originalName: 'n.wav', mimeType: 'audio/wav', fileUrl: '', uploadedBy: 'u', createdAt: '2026-12-04T09:00:00.000Z', duration: 8_000 } as Attachment;
+  const slot = (host: ParentNode): Element | null => host.querySelector('[data-audio-slot]');
+  const carry = (): void => carryAudio({ attachment: voice, trackUrl: '', trackLanguage: 'fr', positionMs: 0, rate: 1, title: 'Kwame', conversationId: null, messageId: null });
+  const waitFor = async (check: () => boolean): Promise<void> => {
+    for (let attempt = 0; attempt < 40 && !check(); attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+  };
+
+  test('une piste confiée : le créneau est « montré » et porte le lecteur', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    expect(slot(host)).toBeNull();
+    await act(async () => carry());
+    await waitFor(() => host.querySelector('[data-mini-audio-player]') !== null);
+    expect(slot(host)?.getAttribute('data-audio-slot')).toBe('shown');
+    expect(slot(host)?.className).toContain('top-band-audio-shown');
+    expect(slot(host)?.hasAttribute('inert')).toBe(false);
+  });
+
+  test('la piste rendue : le créneau sort, inerte et tu, garde la silhouette du lecteur, puis se vide', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    await act(async () => carry());
+    await waitFor(() => host.querySelector('[data-mini-audio-player]') !== null);
+    await act(async () => dropCarriedAudio());
+    expect(slot(host)?.getAttribute('data-audio-slot')).toBe('leaving');
+    expect(slot(host)?.hasAttribute('inert')).toBe(true);
+    expect(slot(host)?.getAttribute('aria-hidden')).toBe('true');
+    expect(slot(host)?.querySelector('[data-mini-audio-leaving]')?.textContent).toContain('Kwame');
+    expect(slot(host)?.querySelector('audio, button')).toBeNull();
+    await waitFor(() => slot(host) === null);
+    expect(slot(host)).toBeNull();
+  });
+
+  test('en sortant, le lecteur garde sa disposition figée : anneau, pourcentage, titre, temps et place de la croix', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    await act(async () => carry());
+    await waitFor(() => host.querySelector('[data-mini-audio-player]') !== null);
+    await act(async () => dropCarriedAudio());
+    const leaving = slot(host)?.querySelector('[data-mini-audio-leaving]');
+    expect(leaving?.querySelector('[data-kit-play-ring][data-size="compact"]')).not.toBeNull();
+    expect(leaving?.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
+    expect(leaving?.querySelector('[data-mini-audio-title]')?.textContent).toBe('Kwame');
+    expect(leaving?.querySelector('[data-mini-audio-time]')?.textContent).toBe('0:00');
+    expect(leaving?.querySelector('[data-mini-audio-leaving-close]')).not.toBeNull();
+    expect(leaving?.querySelector('button, audio, [role="progressbar"]')).toBeNull();
+  });
+
+  test('dans la conversation du vocal, le lecteur était effacé : la piste rendue ne fait surgir aucune silhouette', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    openConversationPreview('c-band');
+    await act(async () => carryAudio({ attachment: voice, trackUrl: '', trackLanguage: 'fr', positionMs: 0, rate: 1, title: 'Kwame', conversationId: 'c-band', messageId: 'm-band' }));
+    await waitFor(() => host.querySelector('[data-mini-audio-concealed]') !== null);
+    await act(async () => dropCarriedAudio());
+    const silhouette = host.querySelector('[data-mini-audio-leaving]');
+    closeConversationPreview();
+    expect(silhouette).toBeNull();
+  });
+
+  test('le créneau se vide à la fin de son animation de sortie, sans durée écrite à la main', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    await act(async () => carry());
+    await waitFor(() => host.querySelector('[data-mini-audio-player]') !== null);
+    await act(async () => dropCarriedAudio());
+    expect(slot(host)?.getAttribute('data-audio-slot')).toBe('leaving');
+    await act(async () => {
+      slot(host)?.dispatchEvent(new Event('animationend', { bubbles: true }));
+    });
+    expect(slot(host)).toBeNull();
+    const css = readFileSync(new URL('../styles/top-band-audio.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/top-band-audio-out var\(--motion-rise-duration\) var\(--motion-rise\)/);
+    expect(readFileSync(new URL('./top-band.tsx', import.meta.url), 'utf8')).not.toContain('AUDIO_EXIT_MS');
+  });
+
+  test('l’entrée et la sortie n’animent que transform et opacity, sur la courbe du kit, et se taisent sous « réduire les animations »', () => {
+    const css = readFileSync(new URL('../styles/top-band-audio.css', import.meta.url), 'utf8');
+    expect(css).toContain('var(--motion-rise)');
+    expect(css).toContain('prefers-reduced-motion');
+    expect(css).not.toMatch(/(height|width|top|margin)\s*:[^;]*;\s*\n\s*}\s*\n\s*to/);
   });
 });

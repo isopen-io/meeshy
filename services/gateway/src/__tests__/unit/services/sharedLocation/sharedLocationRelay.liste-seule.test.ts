@@ -133,8 +133,9 @@ describe('ce que la liste seule ne fait PAS', () => {
 
     await startSharedLocation(m.deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60 });
 
-    expect(m.vers(AMI).map((e) => e.data.precision)).toEqual(['city']);
-    expect(JSON.stringify(m.vers(AMI))).not.toContain(String(PARIS.latitude));
+    expect(m.vers(AMI)).toEqual([]);
+    expect((await sharedLocationSnapshotFor(m.deps, AMI, {})).items.map((item) => item.precision)).toEqual(['city']);
+    expect(JSON.stringify((await sharedLocationSnapshotFor(m.deps, AMI, {})).items)).not.toContain(String(PARIS.latitude));
   });
 
   it('elle ne prolonge ni le terme ni une échéance', async () => {

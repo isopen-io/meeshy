@@ -77,6 +77,8 @@ data class SnapFeedback(
 @Immutable
 data class StoryComposerUiState(
     val draft: StoryComposerDraft = StoryComposerDraft(),
+    /** La communauté où la porte a posé le composeur (#21456) ; `null` partout ailleurs. */
+    val communityId: String? = null,
     val deck: StorySlideDeck = StorySlideDeck.single(newSlideId()),
     val attachments: List<UploadedMedia> = emptyList(),
     val pendingUploads: List<PendingMediaUpload> = emptyList(),

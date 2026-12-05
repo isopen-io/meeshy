@@ -157,9 +157,15 @@ public struct CreatePostRequest: Encodable {
     /// `CreatePostSchema.commentsDisabled`). `nil` OMET la clé : ouvert, ce
     /// que tout client antérieur publie.
     public let commentsDisabled: Bool?
+    /// La communauté où la publication est POSÉE (#21455, miroir de
+    /// `CreatePostSchema.communityId`). La passerelle n'y admet que ses membres
+    /// actifs et son créateur (`mayPublishInCommunity`). `nil` OMET la clé :
+    /// une publication hors communauté, ce que tout client antérieur publie.
+    public let communityId: String?
 
-    public init(content: String? = nil, type: String = "POST", visibility: String = "PUBLIC", moodEmoji: String? = nil, visibilityUserIds: [String]? = nil, mediaIds: [String]? = nil, audioUrl: String? = nil, audioDuration: Int? = nil, originalLanguage: String? = nil, mobileTranscription: MobileTranscriptionPayload? = nil, repostOfId: String? = nil, location: SharedPlace? = nil, storyEffects: StoryEffects? = nil, allowSoundExtraction: Bool? = nil, mentions: [PostMentionInput]? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, discoverabilityPrecision: DiscoverabilityPrecision? = nil, commentsDisabled: Bool? = nil) {
+    public init(content: String? = nil, type: String = "POST", visibility: String = "PUBLIC", moodEmoji: String? = nil, visibilityUserIds: [String]? = nil, mediaIds: [String]? = nil, audioUrl: String? = nil, audioDuration: Int? = nil, originalLanguage: String? = nil, mobileTranscription: MobileTranscriptionPayload? = nil, repostOfId: String? = nil, location: SharedPlace? = nil, storyEffects: StoryEffects? = nil, allowSoundExtraction: Bool? = nil, mentions: [PostMentionInput]? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, discoverabilityPrecision: DiscoverabilityPrecision? = nil, commentsDisabled: Bool? = nil, communityId: String? = nil) {
         self.commentsDisabled = commentsDisabled
+        self.communityId = communityId
         self.content = content; self.type = type; self.visibility = visibility
         self.moodEmoji = moodEmoji; self.visibilityUserIds = visibilityUserIds
         self.mediaIds = mediaIds; self.audioUrl = audioUrl; self.audioDuration = audioDuration
