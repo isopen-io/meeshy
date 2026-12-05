@@ -136,6 +136,9 @@ private fun ChatComposerDock(host: ChatHostContext) {
     }
     val editPending = rememberPendingRetouch(actions)
     val voicemailAutoStart by (actions.voicemailAutoStart ?: NO_VOICEMAIL_AUTO_START).collectAsStateWithLifecycle()
+    val polls = LocalChatPolls.current
+    val pollOffered by (polls?.offered ?: NO_POLL_OFFER).collectAsStateWithLifecycle()
+    var composerLaunch by remember { mutableStateOf(actions.takeComposerLaunch()) }
     Column {
         EndToEndPeerWithoutDeviceBannerHost(host.peerWithoutDevice, accentColor)
         MentionSuggestionStrip(
@@ -151,6 +154,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
                 (!pending.isEmpty && !pending.hasPreparing),
             hasPendingAttachments = !pending.isEmpty || host.pendingPlace != null,
             onLocationRequest = { pickerOpen = true },
+            onPollRequest = if (polls != null && pollOffered) polls::open else null,
             onPickUris = actions.stagePendingUris,
             isEditing = state.isEditing,
             affordances = if (host.composerClosure != null) ComposerAffordances.CLOSED else state.composerAffordances,
@@ -164,6 +168,8 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onStageVoiceFile = { file -> actions.stageFile(file, "audio/mp4") },
             voiceAutoStart = voicemailAutoStart,
             onVoiceAutoStarted = actions.voicemailAutoStartConsumed,
+            autoLaunch = composerLaunch,
+            onAutoLaunchConsumed = { composerLaunch = null },
             onStageCapturedUris = actions.stageCapturedUris,
             selfAuthor = actions.selfAuthor(),
             effects = state.pendingEffects,
@@ -218,6 +224,9 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onDismiss = { pickerOpen = false },
         )
     }
+    PollComposeSheetHost(polls, accentColor)
 }
 
 private val NO_VOICEMAIL_AUTO_START: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+private val NO_POLL_OFFER: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)

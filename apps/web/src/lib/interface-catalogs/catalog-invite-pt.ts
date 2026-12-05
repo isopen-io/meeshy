@@ -211,6 +211,15 @@ const pt = {
   'world.unavailable': 'A entrada sem conta não está aberta no momento.',
   'world.error.enter': 'Não foi possível entrar agora. Tente novamente.',
   'world.error.offline': 'Sem conexão. Tente novamente quando estiver on-line.',
+  'linkDetail.entries.title': 'Entradas',
+  'linkDetail.entries.spoken': '{count} de {max}',
+  'linkDetail.entries.share': '{percent} da cota',
+  'linkDetail.entries.left': 'Vagas restantes: {count}',
+  'linkDetail.entries.full': 'Lotado',
+  'linkDetail.reset.action': 'Zerar o contador',
+  'linkDetail.reset.body': 'Quem já entrou continua. Só o contador volta a zero.',
+  'linkDetail.reset.done': 'Contador zerado',
+  'linkDetail.countries.title': 'Chegadas por país',
 } satisfies InviteCatalog;
 
 export default pt;

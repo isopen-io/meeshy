@@ -5,6 +5,7 @@ import { withLinkActive, withLinkFirst, withLinkRemoved, withLinkReplaced } from
 import {
   createShareLinkFromDraft,
   deleteShareLink,
+  resetShareLinkUses,
   setShareLinkActive,
   updateShareLink,
   SHARE_LINKS_QUERY_KEY,
@@ -103,6 +104,18 @@ export async function performUpdateShareLink({
   const snapshot = deps.queryClient.getQueryData<ShareLinksData>(SHARE_LINKS_QUERY_KEY);
   deps.queryClient.setQueryData<ShareLinksData>(SHARE_LINKS_QUERY_KEY, (data) => withLinkReplaced(data, patchedLink(link, patch)));
   const result = await updateShareLink(deps, link.linkId, patch);
+  if (result.ok) return 'done';
+  deps.queryClient.setQueryData<ShareLinksData>(SHARE_LINKS_QUERY_KEY, snapshot);
+  void deps.queryClient.invalidateQueries({ queryKey: SHARE_LINKS_QUERY_PREFIX });
+  return 'failed';
+}
+
+/** Remettre le compteur à zéro : un ordre (`resetUses`), jamais une valeur ; optimiste, avec retour arrière. */
+export async function performResetShareLinkUses({ link, deps }: { readonly link: MyShareLink; readonly deps: LinkActionDeps }): Promise<ShareLinkUpdateOutcome> {
+  if (!deps.isOnline()) return 'offline';
+  const snapshot = deps.queryClient.getQueryData<ShareLinksData>(SHARE_LINKS_QUERY_KEY);
+  deps.queryClient.setQueryData<ShareLinksData>(SHARE_LINKS_QUERY_KEY, (data) => withLinkReplaced(data, { ...link, currentUses: 0 }));
+  const result = await resetShareLinkUses(deps, link.linkId);
   if (result.ok) return 'done';
   deps.queryClient.setQueryData<ShareLinksData>(SHARE_LINKS_QUERY_KEY, snapshot);
   void deps.queryClient.invalidateQueries({ queryKey: SHARE_LINKS_QUERY_PREFIX });

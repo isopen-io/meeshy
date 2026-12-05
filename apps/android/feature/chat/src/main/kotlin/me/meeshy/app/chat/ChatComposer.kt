@@ -46,6 +46,7 @@ import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.composer.ComposerCapability
+import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
 import me.meeshy.sdk.model.composer.ComposerSendAlignment
@@ -100,6 +101,9 @@ internal fun ChatComposer(
     /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même, une fois ; [onVoiceAutoStarted] le dit. */
     voiceAutoStart: Boolean = false,
     onVoiceAutoStarted: () -> Unit = {},
+    /** #22022 — l'appareil photo ou la feuille des pièces jointes s'ouvre de lui-même, une fois ; [onAutoLaunchConsumed] le dit. */
+    autoLaunch: ComposerLaunch? = null,
+    onAutoLaunchConsumed: () -> Unit = {},
     onStageCapturedUris: (suspend (List<Uri>) -> Unit)? = null,
     selfAuthor: me.meeshy.sdk.model.composer.look.ComposerLookPerson? = null,
     secondaryColor: Color = MeeshyPalette.Indigo600,
@@ -120,6 +124,8 @@ internal fun ChatComposer(
     pendingAttachmentCount: Int = 0,
     /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
     onLocationRequest: (() -> Unit)? = null,
+    /** Ouvre la feuille de création d'un sondage (#21277) ; `null` = la tuile « Sondage » n'est pas offerte. */
+    onPollRequest: (() -> Unit)? = null,
     /** Les familles que le lien d'un invité ouvre ; restreintes, la porte « Fichier » ouvre la feuille de l'invité (#10006). */
     guestAllowance: GuestAttachmentAllowance = GuestAttachmentAllowance.UNRESTRICTED,
     conversationTitle: String = "",
@@ -205,7 +211,8 @@ internal fun ChatComposer(
     }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration) {
+    val stickerSheet = LocalComposerStickerSheet.current
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, stickerSheet != null, onPollRequest != null) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
@@ -213,6 +220,8 @@ internal fun ChatComposer(
             showContact = guestAllowance.offersContactsAndPlaces,
             showLocation = onLocationRequest != null,
             showEmoji = true,
+            showSticker = stickerSheet != null,
+            showPoll = onPollRequest != null,
             configuration = configuration,
         )
     }
@@ -326,6 +335,21 @@ internal fun ChatComposer(
         configuration.offers(ComposerCapability.VOICE)
     val canCapture = affordances.canSendImages || affordances.canSendVideos
     val interact = hostCallbacks.onAnyInteraction
+    val reportLaunchConsumed by rememberUpdatedState(onAutoLaunchConsumed)
+    LaunchedEffect(autoLaunch) {
+        when (autoLaunch ?: return@LaunchedEffect) {
+            ComposerLaunch.Camera -> if (canCapture && configuration.offers(ComposerCapability.CAMERA)) {
+                minimized = false
+                cameraChooserOpen = true
+            }
+            ComposerLaunch.Attachments -> if (ladderTiles.isNotEmpty() && !affordances.isReadOnly) {
+                minimized = false
+                focusManager.clearFocus()
+                if (!dock.attachmentPanelOpen) dock.toggleAttachmentPanel()
+            }
+        }
+        reportLaunchConsumed()
+    }
     fun sendFromKeyboard() {
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
         interact()
@@ -333,7 +357,6 @@ internal fun ChatComposer(
         awaitingHostEmpty = true
         onSend()
     }
-    val stickerSheet = LocalComposerStickerSheet.current
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
     val openStickers: (() -> Unit)? = if (stickerSheet != null && affordances.canSendImages) {
         { interact(); haptics.light(); stickerSheetOpen = true }
@@ -646,6 +669,8 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Emoji -> dock.openEmojiPanel()
                                 AttachmentTileKind.Location -> onLocationRequest?.invoke()
                                 AttachmentTileKind.Contact -> pickContactCard()
+                                AttachmentTileKind.Poll -> onPollRequest?.invoke()
+                                AttachmentTileKind.Sticker -> openStickers?.invoke()
                             }
                         },
                     )

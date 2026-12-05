@@ -32,6 +32,7 @@ const enCallJoin = {
   'keypad.offline.title': 'Offline',
   'keypad.offline.body': 'Search will resume when you’re back online.',
   'keypad.results': 'Results',
+  'keypad.call.named': 'Call {name}',
   'keypad.call.audio.named': 'Voice call to {name}',
   'keypad.call.video.named': 'Video call to {name}',
   'keypad.call.failed': 'The call couldn’t start. Try again.',

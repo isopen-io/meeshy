@@ -39,6 +39,8 @@ class ChatEngagementController @Inject constructor(
     private val conversationRepository: ConversationRepository,
     private val engagementRepository: ConversationEngagementRepository,
     private val socketEvents: ConversationSocketEventsManager,
+    /** #21923 — la Flamme de la ligne déjà décodée se peint à l'ouverture, avant la lecture du disque. */
+    private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
 ) : ChatController {
 
     private val _snapshot = MutableStateFlow<ConversationEngagementSnapshot?>(null)
@@ -53,6 +55,7 @@ class ChatEngagementController @Inject constructor(
 
     override fun attach(host: ChatControllerHost) {
         val id = host.conversationId
+        openingMemory.conversation(id)?.viewerEngagement?.let(::seed)
         host.scope.launch {
             conversationRepository.conversationStream(id)
                 .map { it?.viewerEngagement }

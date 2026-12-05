@@ -201,7 +201,7 @@ fun MeeshyApp(
         }
     }
 
-    CompositionLocalProvider(LocalAppNavigator provides navigator) {
+    CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.

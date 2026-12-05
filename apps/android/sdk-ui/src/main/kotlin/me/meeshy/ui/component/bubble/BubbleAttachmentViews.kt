@@ -99,7 +99,7 @@ internal fun BubbleNonVisualSections(
             accent = accent,
             callbacks = callbacks,
             autoRevealTranscription = autoReveal,
-            modifier = Modifier.padding(bottom = MeeshySpacing.xs),
+            modifier = if (content.text.isNotBlank()) Modifier.padding(bottom = MeeshySpacing.xs) else Modifier,
         )
     }
 }

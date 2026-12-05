@@ -303,6 +303,14 @@ internal fun ChatMessageRow(
             )
         }
     }
+    // Un sondage (#21277) pose sa carte sous sa question, à la place d'un aperçu de lien : la loi du genre n'offre pas
+    // le lien d'un sondage. Hors d'un fil (aperçus, rendus de test) il n'y a pas de sondage à lire, donc pas de carte.
+    val polls = LocalChatPolls.current
+    val bodyAccessory: (@Composable (Color) -> Unit)? = if (bubble.isPoll && !bubble.isDeleted && polls != null) {
+        { ink -> PollCardSlot(polls = polls, messageId = messageId, ink = ink) }
+    } else {
+        linkAccessory
+    }
     SelectableRowFrame(
         selecting = selecting,
         selected = selected,
@@ -333,7 +341,7 @@ internal fun ChatMessageRow(
             audioPlayback = audioPlayback,
             mentionDisplayNames = mentionNames,
             highlightTerm = highlightTerm,
-            linkAccessory = linkAccessory,
+            linkAccessory = bodyAccessory,
             metaAlpha = metaAlpha,
             focus = if (focalElected) rememberFlatRowFocus(bubble, focalScale, actions) else null,
         )
