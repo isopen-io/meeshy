@@ -19,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.motionSpec
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.ui.Alignment
@@ -158,6 +159,7 @@ private fun ReactionChip(
         modifier = Modifier
             .reactionComet(isNew)
             .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+            .then(if (onClick == null && onLongClick == null) Modifier else Modifier.bounceOnTap())
             .height(22.dp)
             .let { base ->
                 if (entry.includesMe) base.shadow(4.dp, shape, ambientColor = accent, spotColor = accent) else base
@@ -216,6 +218,7 @@ private fun OverflowChip(count: Int, accent: Color, onClick: (() -> Unit)?) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .then(if (onClick == null) Modifier else Modifier.bounceOnTap())
             .height(22.dp)
             .clip(shape)
             .background(accent.copy(alpha = if (isDark) 0.15f else 0.08f))

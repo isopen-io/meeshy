@@ -2,8 +2,6 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,7 +11,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.contacts.vcard.ContactCardFile
 import me.meeshy.ui.R
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -201,25 +200,29 @@ private fun BadgeDisc(onColor: Color, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** L'anneau de progression : l'arc glisse vers chaque nouvelle valeur au lieu de sauter ; indéterminé tant que la taille est inconnue. */
+/**
+ * L'anneau de progression du kit : l'arc glisse vers chaque nouvelle valeur, balaie tant que la taille est inconnue, et
+ * porte la croix d'annulation au centre. Décoratif : la rangée porte déjà son nom accessible.
+ */
 @Composable
 private fun DownloadProgressRing(percent: Int?, onColor: Color) {
-    Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-        if (percent == null) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = onColor)
+    MeeshyProgressRing(
+        progress = percent?.let { it / 100f },
+        label = null,
+        diameter = DOWNLOAD_RING_DIAMETER,
+        tint = MeeshyProgressRingTint.Solid(onColor),
+        showsPercent = false,
+        sweeps = percent == null,
+        center = if (percent != null) {
+            { Icon(MeeshyIcons.Close, null, tint = onColor, modifier = Modifier.size(DOWNLOAD_RING_CROSS)) }
         } else {
-            val animated by animateFloatAsState(percent / 100f, tween(200, easing = LinearEasing), label = "file-progress")
-            CircularProgressIndicator(
-                progress = { animated },
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp,
-                color = onColor,
-                trackColor = onColor.copy(alpha = 0.2f),
-            )
-            Icon(MeeshyIcons.Close, null, tint = onColor, modifier = Modifier.size(10.dp))
-        }
-    }
+            null
+        },
+    )
 }
+
+private val DOWNLOAD_RING_DIAMETER = 28.dp
+private val DOWNLOAD_RING_CROSS = 12.dp
 
 /**
  * **Une pièce chiffrée de bout en bout** (#13493, miroir de la mention scellée du fil) : un cadenas et « Pièce chiffrée »,
