@@ -17,7 +17,7 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
  * conversations du lecteur), POSTS (posts, réels et stories que la loi
  * d'audience du fil lui laisse voir ; l'onglet « Conversations » d'autrefois
  * est remplacé, la liste filtrant déjà les conversations par leur nom) et
- * PERSONNES. On y arrive par « Rechercher partout » de la liste, et `?tab=`
+ * PERSONNES. On y arrive par « Recherche globale », au bout de la barre de recherche de la liste, et `?tab=`
  * choisit l'onglet ouvert.
  *
  * Chaque onglet ne lit que lorsqu'il est visible ; une requête déjà faite se

@@ -4,38 +4,83 @@ import MeeshyUI
 
 // MARK: - La barre d'outils de la vue Amis
 
-/// Le carnet, et un menu qui mène aux personnes bloquées (#21317).
+/// Un menu qui mène aux personnes bloquées (#21317). Le carnet s'ouvre par sa tuile « Mon réseau » (#21587).
 struct FriendsToolbar: View {
     let onOpen: (FriendsPanel) -> Void
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            HeaderActionButton(
-                systemImage: "book.closed.fill",
-                label: String(localized: "friends.toolbar.contacts", defaultValue: "Mes contacts", bundle: .main),
-                chrome: .glass,
-                action: { onOpen(.contacts) }
-            )
-            .accessibilityIdentifier("friends.toolbar.contacts")
-
-            Menu {
-                Button {
-                    onOpen(.blocked)
-                } label: {
-                    Label(String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main), systemImage: "hand.raised.fill")
-                }
+        Menu {
+            Button {
+                onOpen(.blocked)
             } label: {
-                MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+                Label(String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main), systemImage: "hand.raised.fill")
             }
-            .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
-            .accessibilityIdentifier("friends.toolbar.more")
+        } label: {
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+        }
+        .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
+        .accessibilityIdentifier("friends.toolbar.more")
+    }
+}
+
+// MARK: - Les tuiles « Mon réseau »
+
+/// Ce qu'une tuile « Mon réseau » ouvre.
+enum FriendsNetworkDoor: String, CaseIterable {
+    case friends
+    case circles
+    case phonebook
+
+    var title: String {
+        switch self {
+        case .friends:
+            return String(localized: "friends.network.friends", defaultValue: "Amis", bundle: .main)
+        case .circles:
+            return String(localized: "friends.network.circles", defaultValue: "Cercles", bundle: .main)
+        case .phonebook:
+            return String(localized: "friends.network.phonebook", defaultValue: "Carnet", bundle: .main)
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .friends: return "person.2.fill"
+        case .circles: return "circle.circle.fill"
+        case .phonebook: return "book.closed.fill"
+        }
+    }
+}
+
+/// Les trois tuiles « Mon réseau » de la vue Amis (#21587), en tête de liste et sous « Tout » seulement :
+/// Amis ouvre « Mes amis », Cercles « Mes cercles », Carnet le carnet. Les écrans sont ceux d'avant,
+/// réemployés.
+struct FriendsNetworkTiles: View {
+    let onOpen: (FriendsNetworkDoor) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+            MeeshySectionHeader(title: String(localized: "friends.network.title", defaultValue: "Mon réseau", bundle: .main))
+                .padding(.horizontal, MeeshySpacing.xl)
+                .accessibilityIdentifier("friends.network")
+            MeeshyActionGrid(columns: .fixed(FriendsNetworkDoor.allCases.count)) {
+                ForEach(FriendsNetworkDoor.allCases, id: \.self) { door in
+                    MeeshyLabeledAction(
+                        title: door.title,
+                        systemImage: door.systemImage,
+                        tint: MeeshyColors.indigo500,
+                        action: { onOpen(door) }
+                    )
+                    .accessibilityIdentifier("friends.network.\(door.rawValue)")
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
         }
     }
 }
 
 // MARK: - Les feuilles de la vue Amis
 
-/// Ce que la barre d'outils ouvre : le carnet ou les personnes bloquées, sous un titre et un bouton Fermer.
+/// Le carnet (tuile « Carnet ») ou les personnes bloquées (menu), sous un titre et un bouton Fermer.
 struct FriendsPanelSheet: View {
     let panel: FriendsPanel
     @ObservedObject var discoverViewModel: DiscoverViewModel
@@ -45,7 +90,7 @@ struct FriendsPanelSheet: View {
     private var title: String {
         switch panel {
         case .contacts:
-            return String(localized: "friends.toolbar.contacts", defaultValue: "Mes contacts", bundle: .main)
+            return String(localized: "friends.network.phonebook", defaultValue: "Carnet", bundle: .main)
         case .blocked:
             return String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main)
         }

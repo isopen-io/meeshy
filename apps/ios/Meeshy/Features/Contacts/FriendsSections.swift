@@ -14,6 +14,28 @@ nonisolated struct FriendsSections: Equatable {
 
     var isEmpty: Bool { toAnswer.isEmpty && suggestions.isEmpty && pending.isEmpty }
 
+    /// Les sections non vides, dans l'ordre de la liste : ce sont les puces du rail.
+    var filled: [FriendsSection] {
+        FriendsSection.allCases.filter { !isEmpty(of: $0) }
+    }
+
+    func isEmpty(of section: FriendsSection) -> Bool {
+        switch section {
+        case .toAnswer: return toAnswer.isEmpty
+        case .suggestions: return suggestions.isEmpty
+        case .pending: return pending.isEmpty
+        }
+    }
+
+    /// Le compte du titre de section, et donc de sa puce. « Suggestions » n'en a pas.
+    func count(of section: FriendsSection) -> Int? {
+        switch section {
+        case .toAnswer: return toAnswer.count
+        case .suggestions: return nil
+        case .pending: return pending.count
+        }
+    }
+
     /// - Parameters:
     ///   - isHydrated: tant que l'état des relations n'est pas connu, les listes chargées font foi.
     ///   - status: l'état vivant de la relation avec une personne.
@@ -47,7 +69,27 @@ nonisolated struct FriendsSections: Equatable {
     }
 }
 
-/// Ce que la barre d'outils de la vue Amis ouvre en feuille.
+/// Une section de la vue Amis, dans l'ordre de la liste. « Jouer » et « Du nouveau » de la planche
+/// n'existent pas encore sur iOS : ni section, ni puce.
+nonisolated enum FriendsSection: String, CaseIterable, Sendable {
+    case toAnswer = "to-answer"
+    case suggestions
+    case pending
+
+    /// Le titre de la section, et le libellé de sa puce.
+    var title: String {
+        switch self {
+        case .toAnswer:
+            return String(localized: "friends.section.to-answer", defaultValue: "À répondre", bundle: .main)
+        case .suggestions:
+            return String(localized: "friends.section.suggestions", defaultValue: "Suggestions", bundle: .main)
+        case .pending:
+            return String(localized: "friends.section.pending", defaultValue: "En attente", bundle: .main)
+        }
+    }
+}
+
+/// Ce que la vue Amis ouvre en feuille : le carnet (tuile « Carnet ») ou les personnes bloquées (menu).
 nonisolated enum FriendsPanel: String, Identifiable {
     case contacts
     case blocked

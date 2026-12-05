@@ -169,7 +169,7 @@ final class AffiliateViewModel: ObservableObject {
 nonisolated enum ReferralInviteRule {
     static func isPlausibleEmail(_ text: String) -> Bool {
         let parts = text.split(separator: "@", omittingEmptySubsequences: false)
-        guard parts.count == 2, !parts[0].isEmpty, !text.contains(" ") else { return false }
+        guard parts.count == 2, !parts[0].isEmpty, !text.contains(where: \.isWhitespace) else { return false }
         let domain = parts[1]
         guard let dot = domain.lastIndex(of: "."), dot != domain.startIndex else { return false }
         return domain.index(after: dot) != domain.endIndex
