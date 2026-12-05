@@ -5,6 +5,7 @@ import { useStore } from 'zustand/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { AFFILIATE_TOKENS_PAGE_SIZE, affiliateLinkUrl, affiliateStatsQueryOptions, affiliateTokensQueryOptions, type AffiliateToken, type Referral } from '@/lib/api/affiliate-tokens';
 import { apiDeps } from '@/lib/api/deps';
 import { performDeleteAffiliateToken, type AffiliateActionDeps } from '@/lib/api/link-family-actions';
@@ -20,7 +21,7 @@ import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySection, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
-import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
 
 /**
  * **SES LIENS DE PARRAINAGE** (#6409) — miroir `AffiliateView.swift` : en-tête
@@ -328,7 +329,7 @@ export default function AffiliateLinksScreen() {
           onCancel={() => setConfirming(null)}
         />
       )}
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </main>
   );
 }

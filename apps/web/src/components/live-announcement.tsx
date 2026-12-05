@@ -71,6 +71,7 @@ const MARKERS = {
   /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
   myFriends: { 'data-my-friends-announce': '' },
   comments: { 'data-comments-announce': '' },
+  links: { 'data-links-announcement': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;

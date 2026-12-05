@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import {
   performDeleteShareLink,
@@ -24,7 +25,7 @@ import { displayNameOf, findShareLink, joinUrlOf, shareLinkDetailState } from '@
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { useTapGate } from '@/lib/view/tap-gate';
-import { LinksAnnouncement, LinksHeader, LinksLoadError, LinksOfflineNotice, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
+import { LinksHeader, LinksLoadError, LinksOfflineNotice, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
 import { href, navigate } from '@/routes/route-table';
 import { LinkConfiguration } from '@/routes/share-link-configuration';
 import { ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals } from '@/routes/share-link-detail-parts';
@@ -105,7 +106,10 @@ export default function ShareLinkScreen() {
       const next = !current.isActive;
       void performSetShareLinkActive({ link: current, isActive: next, deps }).then((outcome) => {
         if (outcome === 'busy') return;
-        announce(translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]));
+        announce(
+          translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]),
+          outcome === 'done' ? 'neutral' : 'error',
+        );
       });
     },
     [admitTap, announce, deps, language],
@@ -142,7 +146,7 @@ export default function ShareLinkScreen() {
   const served = stats.data === undefined && stats.isError ? null : stats.data;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <div className="md:hidden">
         <LinksHeader language={language} back="shareLinks" backLabel={translate(language, 'links.detail.back')} title={title} />
       </div>
@@ -210,7 +214,7 @@ export default function ShareLinkScreen() {
           )}
         </div>
       </main>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </div>
   );
 }

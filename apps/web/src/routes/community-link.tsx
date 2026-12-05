@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { useStore } from 'zustand/react';
 
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { performSetCommunityJoinLinkPaused, type CommunityJoinLinkDeps } from '@/lib/api/community-join-link';
 import { communityLinksQueryOptions, communityLinkUrl, findCommunityLink, type CommunityLink } from '@/lib/api/community-links';
 import { apiDeps } from '@/lib/api/deps';
@@ -15,7 +16,7 @@ import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type DetailAction, type InfoRow } from '@/routes/link-families-parts';
-import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { roleLabel, visibilityLabel } from '@/routes/community-links';
 import { href, navigate } from '@/routes/route-table';
@@ -82,7 +83,10 @@ export default function CommunityLinkScreen() {
       const paused = !current.joinLinkPaused;
       void performSetCommunityJoinLinkPaused({ link: current, paused, deps }).then((outcome) => {
         if (outcome === 'busy') return;
-        announce(translate(language, outcome === 'done' ? (paused ? 'links.announce.disabled' : 'links.announce.activated') : TOGGLE_FAILURE[outcome]));
+        announce(
+          translate(language, outcome === 'done' ? (paused ? 'links.announce.disabled' : 'links.announce.activated') : TOGGLE_FAILURE[outcome]),
+          outcome === 'done' ? 'neutral' : 'error',
+        );
       });
     },
     [admitTap, announce, deps, language],
@@ -138,7 +142,7 @@ export default function CommunityLinkScreen() {
   })();
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <LinksHeader language={language} back="communityLinks" backLabel={translateLinkFamilies(language, 'linkFamilies.community.back')} title={title} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
@@ -146,7 +150,7 @@ export default function CommunityLinkScreen() {
           {content}
         </div>
       </main>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </div>
   );
 }

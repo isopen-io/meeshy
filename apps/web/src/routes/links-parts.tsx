@@ -356,25 +356,6 @@ export function LinksOfflineNotice({ language }: { readonly language: InterfaceL
   );
 }
 
-/** L'issue d'un geste, lue ET vue — la région reste montée pour que l'annonce parte. */
-export function LinksAnnouncement({ text }: { readonly text: string }) {
-  return (
-    <p
-      role="status"
-      aria-live="polite"
-      data-links-announcement
-      className={
-        text === ''
-          ? 'sr-only'
-          : 'pointer-events-none fixed inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold'
-      }
-      style={text === '' ? undefined : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)', color: 'var(--color-ios-card)', backgroundColor: 'var(--color-ios-ink)' }}
-    >
-      {text}
-    </p>
-  );
-}
-
 export function ShareLinkDetailSkeleton({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div data-share-link-skeleton aria-busy="true" aria-label={translate(language, 'links.detail.loading')} className="grid gap-4">

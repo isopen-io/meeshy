@@ -34,6 +34,7 @@ afterEach(() => {
   unmountAll();
 });
 
+const ANNOUNCE_EXIT_WAIT_MS = 400;
 const announcement = (host: ParentNode) => host.querySelector('[data-links-announcement]')?.textContent ?? null;
 
 describe('copier mon lien de profil depuis la face Liens', () => {
@@ -49,6 +50,7 @@ describe('copier mon lien de profil depuis la face Liens', () => {
     expect(copied.at(-1)).toBe('https://meeshy.me/u/aissa');
     expect(announcement(host)).toBe('Lien copié');
     act(() => jest.advanceTimersByTime(LINK_ANNOUNCE_MS + 50));
+    act(() => jest.advanceTimersByTime(ANNOUNCE_EXIT_WAIT_MS));
     expect(announcement(host)).toBe('');
   });
 });

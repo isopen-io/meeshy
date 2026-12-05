@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import { performDeleteTrackingLink, performSetTrackingLinkActive, type LinkFamilyOutcome, type TrackingActionDeps } from '@/lib/api/link-family-actions';
 import {
@@ -37,7 +38,7 @@ import {
   TRACKING_TINT,
   type InfoRow,
 } from '@/routes/link-families-parts';
-import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { href, navigate } from '@/routes/route-table';
 
 /**
@@ -164,7 +165,10 @@ export default function MyTrackingLinkScreen() {
       const next = !current.isActive;
       void performSetTrackingLinkActive({ link: current, isActive: next, deps }).then((outcome) => {
         if (outcome === 'busy') return;
-        announce(translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]));
+        announce(
+          translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]),
+          outcome === 'done' ? 'neutral' : 'error',
+        );
       });
     },
     [admitTap, announce, deps, language],
@@ -191,7 +195,7 @@ export default function MyTrackingLinkScreen() {
   const served = stats.data ?? null;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <LinksHeader language={language} back="myTrackingLinks" backLabel={translateLinkFamilies(language, 'linkFamilies.tracking.back')} title={title} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
@@ -305,7 +309,7 @@ export default function MyTrackingLinkScreen() {
           )}
         </div>
       </main>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </div>
   );
 }
