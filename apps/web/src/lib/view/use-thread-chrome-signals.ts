@@ -10,6 +10,7 @@ import { createDayPillRevealSubscriber, useDayPillReveal } from '@/lib/view/day-
 import { composerKeyboard, createScrollerGestureSubscriber, useThreadChrome } from '@/lib/view/use-thread-chrome';
 import { isNearBottom, stickyDayOf, type VirtualRowSpan } from '@/lib/view/thread-chrome';
 import { initialUnreadBelowState, reduceUnreadBelow, unreadAttachmentPreview, unreadPreviewText, type UnreadAttachmentPreview } from '@/lib/view/unread-below';
+import { useThreadSearchOpen } from '@/lib/view/thread-search-open';
 import { SCROLL_TO_BOTTOM_FRAMES, pinToBottom, type PinToBottomHandle } from '@/lib/view/pin-to-bottom';
 
 /**
@@ -65,8 +66,10 @@ export function useThreadChromeSignals(input: {
   readonly detached?: boolean;
   /** #7420 — revenir au présent (`returnToLatest` iOS), avant de poser le fil en bas. */
   readonly onReturnToPresent?: () => void;
+  readonly conversationId?: string;
 }): ThreadChromeSignals {
-  const { scroller, mode, placed, virtualizer, messages, viewerId, group, readerLanguages, noteProgrammaticScroll, detached = false, onReturnToPresent } = input;
+  const { scroller, mode, placed, virtualizer, messages, viewerId, group, readerLanguages, noteProgrammaticScroll, detached = false, onReturnToPresent, conversationId } = input;
+  const searchOpen = useThreadSearchOpen(conversationId);
   const ready = placed.length > 0;
 
   const host = useRef<HTMLDivElement | null>(null);
@@ -78,10 +81,7 @@ export function useThreadChromeSignals(input: {
   const subscribeGesture = useMemo(() => createScrollerGestureSubscriber(scroller, { keyboard: composerKeyboard(host) }), []);
   useThreadChrome(host, {
     mode,
-    // Aucun état de recherche n'existe côté web (`thread-header.tsx`, le
-    // bouton « Rechercher » n'a pas encore d'`onClick`) — issue compagnon,
-    // pas ce lot (§1.5 de la spécification).
-    searchOpen: false,
+    searchOpen,
     composerEngaged,
     subscribeGesture,
     ready,

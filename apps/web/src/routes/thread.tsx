@@ -421,6 +421,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     noteProgrammaticScroll: scene.noteProgrammaticScroll,
     detached: threadData.detached,
     onReturnToPresent: threadData.returnToPresent,
+    conversationId,
   });
   /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs. */
   useConversationViewing(conversationId);
