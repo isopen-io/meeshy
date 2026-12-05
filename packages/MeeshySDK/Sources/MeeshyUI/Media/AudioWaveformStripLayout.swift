@@ -5,15 +5,15 @@ import Foundation
 /// frottement, haute comme une cible de toucher ; les barres, amplifiées par
 /// une courbe perceptive franche, y sont centrées ; le compteur se pose en
 /// texte contouré en leur centre. La bande basse, qui portait la puce « durée /
-/// décompte + pourcentage », n'existe plus : le pourcentage est à midi sur
-/// l'anneau de la commande. Une loi pure : la vue ne calcule aucune hauteur.
+/// décompte + pourcentage », n'existe plus : le pourcentage s'écrit sous
+/// l'anneau de la commande (#21749). Une loi pure : la vue ne calcule aucune
+/// hauteur.
 nonisolated public enum AudioWaveformStripLayout {
     /// Hauteur du ruban : la zone de frottement, une cible de toucher entière.
     public static let stripHeight: CGFloat = 44
     /// La bande des barres, centrée dans le ruban.
     public static let barsHeight: CGFloat = 28
-    /// La marge verticale de la rangée d'un lecteur sans carte : la place du
-    /// pourcentage posé à midi au-dessus de la commande.
+    /// La marge verticale de la rangée d'un lecteur sans carte.
     public static let flatRowPadding: CGFloat = 8
 
     public static let barMinHeight: CGFloat = 3
