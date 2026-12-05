@@ -463,12 +463,10 @@ public struct AudioPlayerView: View {
         }
     }
 
-    /// Trait subtil utilisé entre les sections du player. Un seul style,
-    /// instancié là où il sépare effectivement deux contenus, jamais en
-    /// cascade. Internal (not `private`) — used both here (`mainPlayer`) and
-    /// from `transcriptionBlock`/`flatTranscriptionBlock`, moved to the
-    /// sibling extension file AudioPlayerView+Transcription.swift.
-    var slotDivider: some View {
+    /// Trait subtil qui sépare la réponse citée et le pied du lecteur. Jamais
+    /// entre l'onde et la transcription (#21749) : le bloc de transcription
+    /// suit l'onde sans trait.
+    private var slotDivider: some View {
         Divider()
             .background(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
     }
@@ -499,6 +497,7 @@ public struct AudioPlayerView: View {
             playbackFraction: displayedProgress.fraction,
             isLive: displayedProgress.isLive,
             percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration),
+            anchorAttachmentId: attachment.id,
             onPlay: { handlePlayTap() },
             onDownload: onDownload.map { download in
                 { download(); HapticFeedback.light() }
@@ -507,7 +506,6 @@ public struct AudioPlayerView: View {
                 { HapticFeedback.light(); open() }
             }
         )
-        .mediaPlayControlAnchor(attachmentId: attachment.id)
     }
 
     private func handlePlayTap() {
