@@ -56,7 +56,6 @@ struct AudioBubbleRouter: View {
     let autoRevealTranscription: Bool
     let onFullscreen: (() -> Void)?
     let onRequestTranscription: (() -> Void)?
-    let onRetranscribe: (() -> Void)?
     let onPlayingChange: ((Bool) -> Void)?
     let externalLanguage: Binding<String?>?
     let availability: AudioAvailability
@@ -106,7 +105,6 @@ struct AudioBubbleRouter: View {
         autoRevealTranscription: Bool = true,
         onFullscreen: (() -> Void)? = nil,
         onRequestTranscription: (() -> Void)? = nil,
-        onRetranscribe: (() -> Void)? = nil,
         onPlayingChange: ((Bool) -> Void)? = nil,
         externalLanguage: Binding<String?>? = nil,
         availability: AudioAvailability = .ready,
@@ -126,7 +124,6 @@ struct AudioBubbleRouter: View {
         self.autoRevealTranscription = autoRevealTranscription
         self.onFullscreen = onFullscreen
         self.onRequestTranscription = onRequestTranscription
-        self.onRetranscribe = onRetranscribe
         self.onPlayingChange = onPlayingChange
         self.externalLanguage = externalLanguage
         self.availability = availability
@@ -179,7 +176,6 @@ struct AudioBubbleRouter: View {
             autoRevealTranscription: autoRevealTranscription,
             onFullscreen: onFullscreen,
             onRequestTranscription: onRequestTranscription,
-            onRetranscribe: onRetranscribe,
             onPlayingChange: onPlayingChange,
             externalLanguage: externalLanguage,
             availability: availability,
@@ -217,7 +213,6 @@ private struct AudioBubbleContent: View {
     let autoRevealTranscription: Bool
     let onFullscreen: (() -> Void)?
     let onRequestTranscription: (() -> Void)?
-    let onRetranscribe: (() -> Void)?
     let onPlayingChange: ((Bool) -> Void)?
     let externalLanguage: Binding<String?>?
     let availability: AudioAvailability
@@ -247,7 +242,6 @@ private struct AudioBubbleContent: View {
                 autoRevealTranscription: autoRevealTranscription,
                 onFullscreen: onFullscreen,
                 onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
                 onPlayingChange: onPlayingChange,
                 externalLanguage: externalLanguage,
                 availability: availability,
@@ -270,7 +264,6 @@ private struct AudioBubbleContent: View {
                 autoRevealTranscription: autoRevealTranscription,
                 onFullscreen: onFullscreen,
                 onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
                 onPlayingChange: onPlayingChange,
                 externalLanguage: externalLanguage,
                 availability: availability,
@@ -292,7 +285,6 @@ private struct AudioBubbleContent: View {
                 autoRevealTranscription: autoRevealTranscription,
                 onFullscreen: onFullscreen,
                 onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
                 onPlayingChange: onPlayingChange,
                 externalLanguage: externalLanguage,
                 availability: availability,
@@ -314,7 +306,6 @@ private struct AudioBubbleContent: View {
                 autoRevealTranscription: autoRevealTranscription,
                 onFullscreen: onFullscreen,
                 onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
                 onPlayingChange: onPlayingChange,
                 externalLanguage: externalLanguage,
                 availability: availability,

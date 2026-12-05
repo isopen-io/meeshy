@@ -13,6 +13,11 @@ public struct AudioPlayerView: View {
     /// aucun site d'appel existant ne change.
     public var chrome: AudioPlayerChrome = .card
 
+    /// #21889 — la note ne dit que son avancement (décompte, pourcentage,
+    /// durée totale) : voir `AudioPlayerChromePlan.progressOnly()`. Paramètre
+    /// OPAQUE : c'est l'app qui sait qu'un talkie le demande (SDK Purity).
+    public var progressOnly: Bool = false
+
     public var accentColor: String = MeeshyColors.brandPrimaryHex
     public var transcription: MessageTranscription? = nil
     public var translatedAudios: [MessageTranslatedAudio] = []
@@ -55,7 +60,6 @@ public struct AudioPlayerView: View {
 
     public var onFullscreen: (() -> Void)? = nil
     public var onRequestTranscription: (() -> Void)? = nil
-    public var onRetranscribe: (() -> Void)? = nil
     public var onDelete: (() -> Void)? = nil
     public var onEdit: (() -> Void)? = nil
     public var onPlayingChange: ((Bool) -> Void)? = nil
@@ -144,10 +148,7 @@ public struct AudioPlayerView: View {
     /// Prisme nor the user resolved a translated language. Internal for the
     /// same testability reason as `selectedAudioLanguage`.
     @State internal var hasExplicitAudioLanguage: Bool
-    /// Internal (not `private`) — `retranscribeButton`, moved to
-    /// AudioPlayerView+Transcription.swift, reads/writes it.
-    @State internal var isRetranscribing = false
-    /// `true` between the moment the user taps "Transcrire" / "Retranscrire"
+    /// `true` between the moment the user taps "Transcrire"
     /// and the moment the server-pushed transcription lands in `transcription`.
     /// Drives the shimmer skeleton in `transcriptionBlock` — internal (not
     /// `private`) because that computed property now lives in the sibling
@@ -180,7 +181,10 @@ public struct AudioPlayerView: View {
     // AudioPlayerView+Transcription.swift, a sibling extension file.
     var isDark: Bool { colorScheme == .dark || context.isImmersive }
     var accent: Color { Color(hex: accentColor) }
-    var chromePlan: AudioPlayerChromePlan { .plan(for: chrome) }
+    var chromePlan: AudioPlayerChromePlan {
+        let plan = AudioPlayerChromePlan.plan(for: chrome)
+        return progressOnly ? plan.progressOnly() : plan
+    }
 
     /// Transmet au moteur la version linguistique que l'utilisateur a sous les
     /// yeux, pour qu'elle accompagne le rapport d'écoute.
@@ -216,6 +220,7 @@ public struct AudioPlayerView: View {
     public init<TopContent: View, BottomContent: View>(
         attachment: MeeshyMessageAttachment, context: MediaPlayerContext,
         chrome: AudioPlayerChrome = .card,
+        progressOnly: Bool = false,
         accentColor: String = MeeshyColors.brandPrimaryHex, transcription: MessageTranscription? = nil,
         translatedAudios: [MessageTranslatedAudio] = [],
         initialTranscriptionLanguage: String? = nil,
@@ -223,7 +228,6 @@ public struct AudioPlayerView: View {
         autoRevealTranscription: Bool = true,
         onFullscreen: (() -> Void)? = nil,
         onRequestTranscription: (() -> Void)? = nil,
-        onRetranscribe: (() -> Void)? = nil,
         onDelete: (() -> Void)? = nil, onEdit: (() -> Void)? = nil,
         onPlayingChange: ((Bool) -> Void)? = nil,
         externalLanguage: Binding<String?>? = nil,
@@ -235,6 +239,7 @@ public struct AudioPlayerView: View {
         @ViewBuilder bottomContent: () -> BottomContent = { EmptyView() }
     ) {
         self.attachment = attachment; self.context = context; self.chrome = chrome
+        self.progressOnly = progressOnly
         self.accentColor = accentColor
         self.transcription = transcription; self.translatedAudios = translatedAudios
         self.initialTranscriptionLanguage = initialTranscriptionLanguage
@@ -247,7 +252,6 @@ public struct AudioPlayerView: View {
             initialValue: AudioPlayerView.resolveInitialTranscriptionLanguage(initialTranscriptionLanguage) != "orig"
         )
         self.onFullscreen = onFullscreen; self.onRequestTranscription = onRequestTranscription
-        self.onRetranscribe = onRetranscribe
         self.onDelete = onDelete; self.onEdit = onEdit
         self.onPlayingChange = onPlayingChange
         self.onPlayRequest = onPlayRequest
@@ -375,7 +379,6 @@ public struct AudioPlayerView: View {
             if newValue != nil {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTranscribing = false
-                    isRetranscribing = false
                 }
             }
         }
@@ -417,8 +420,7 @@ public struct AudioPlayerView: View {
     ///    `Divider` quand quelque chose précède
     ///
     /// Cette structure garantit que `BubbleFooter` (timestamp + read receipts)
-    /// reste toujours sous le player, jamais incrusté entre la transcription
-    /// et le bouton "Retranscrire" comme c'était le cas avant ce refactor.
+    /// reste toujours sous le player, jamais incrusté dans la transcription.
     private var mainPlayer: some View {
         VStack(spacing: 0) {
             if let slot = topSlot {
@@ -435,15 +437,21 @@ public struct AudioPlayerView: View {
             HStack(alignment: .center, spacing: context.isCompact ? 8 : 10) {
                 playButton
                 waveformProgress
-                if chromePlan.showsRightChips || kindPresentation.forcesSpeed {
+                if chromePlan.showsSpeedChip(forcesSpeed: kindPresentation.forcesSpeed) {
                     speedChip
+                }
+                if chromePlan.showsOnlyProgress {
+                    AudioWaveformTotalDuration(total: estimatedDuration, isCompact: context.isCompact, isDark: isDark)
+                        .equatable()
                 }
                 contextActions
             }
             .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
             .padding(.vertical, chromePlan.showsCardBackground ? (context.isCompact ? 8 : 12) : AudioWaveformStripLayout.flatRowPadding)
 
-            if chromePlan.rendersFlatTranscription {
+            if !chromePlan.rendersTranscription {
+                EmptyView()
+            } else if chromePlan.rendersFlatTranscription {
                 flatTranscriptionBlock
             } else {
                 transcriptionBlock
@@ -661,7 +669,8 @@ public struct AudioPlayerView: View {
             elapsed: displayedProgress.elapsed,
             fraction: displayedProgress.fraction,
             isCompact: context.isCompact,
-            isDark: isDark
+            isDark: isDark,
+            countsDownOnly: chromePlan.showsOnlyProgress
         )
         .equatable()
     }
