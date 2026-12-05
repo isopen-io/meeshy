@@ -32,6 +32,7 @@ const ptCallJoin = {
   'keypad.offline.title': 'Offline',
   'keypad.offline.body': 'A pesquisa será retomada quando a rede voltar.',
   'keypad.results': 'Resultados',
+  'keypad.call.named': 'Ligar para {name}',
   'keypad.call.audio.named': 'Chamada de voz para {name}',
   'keypad.call.video.named': 'Chamada de vídeo para {name}',
   'keypad.call.failed': 'Não foi possível iniciar a chamada. Tente novamente.',

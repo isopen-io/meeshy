@@ -772,7 +772,8 @@ final class CommentCapturePhotoTests: XCTestCase {
     func test_outgoing_keepsTheTakeExif_andRemovesTheLocation_byDefault() async throws {
         let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
 
-        let part = try XCTUnwrap(await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: false)))
+        let sortie = await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: false))
+        let part = try XCTUnwrap(sortie)
         XCTAssertEqual(try Self.takenAt(part), Self.dateDePrise, "la date de prise part avec la photo")
         XCTAssertNil(try Self.properties(part)[kCGImagePropertyGPSDictionary],
                      "lieu retiré par défaut à l'envoi (décision OPUS-13)")
@@ -781,7 +782,8 @@ final class CommentCapturePhotoTests: XCTestCase {
     func test_outgoing_keepsTheLocation_whenTheUserSharesIt() async throws {
         let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
 
-        let part = try XCTUnwrap(await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: true)))
+        let sortie = await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: true))
+        let part = try XCTUnwrap(sortie)
         XCTAssertEqual(try Self.takenAt(part), Self.dateDePrise)
         XCTAssertNotNil(try Self.properties(part)[kCGImagePropertyGPSDictionary],
                         "« Conserver le lieu des photos » allumé : le lieu part")
