@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 
 import { patchGlobal, patchGlobals, stubGlobal, stubGlobalOn } from './global-patch';
 
@@ -13,7 +13,7 @@ const hierarchieOuLaProprieteEstHeritee = (valeur: unknown): Record<string, unkn
   Object.create({ heritee: valeur }) as Record<string, unknown>;
 
 describe('stubGlobal', () => {
-  it('rend la valeur PROPRE d’avant', () => {
+  test('rend la valeur PROPRE d’avant', () => {
     const cible = cibleAvec({ fetch: 'natif' });
     const rendre = stubGlobal(cible, 'fetch', 'faux');
     expect(cible.fetch).toBe('faux');
@@ -22,7 +22,7 @@ describe('stubGlobal', () => {
     expect(Object.getOwnPropertyDescriptor(cible, 'fetch')?.value).toBe('natif');
   });
 
-  it('RETIRE la propriété quand il n’y en avait AUCUNE — c’est la forme qu’une affectation ne sait pas écrire', () => {
+  test('RETIRE la propriété quand il n’y en avait AUCUNE — c’est la forme qu’une affectation ne sait pas écrire', () => {
     const cible = cibleAvec({});
     const rendre = stubGlobal(cible, 'matchMedia', 'faux');
     expect('matchMedia' in cible).toBe(true);
@@ -31,7 +31,7 @@ describe('stubGlobal', () => {
     expect(Object.getOwnPropertyDescriptor(cible, 'matchMedia')).toBeUndefined();
   });
 
-  it('RETIRE l’ombre quand la propriété n’était qu’HÉRITÉE, laissant reparaître l’originale', () => {
+  test('RETIRE l’ombre quand la propriété n’était qu’HÉRITÉE, laissant reparaître l’originale', () => {
     const cible = hierarchieOuLaProprieteEstHeritee('natif');
     const rendre = stubGlobal(cible, 'heritee', 'faux');
     expect(cible.heritee).toBe('faux');
@@ -41,7 +41,7 @@ describe('stubGlobal', () => {
     expect(Object.getOwnPropertyDescriptor(cible, 'heritee')).toBeUndefined();
   });
 
-  it('est idempotent : un second `rendre` ne défait pas ce qu’un autre a posé depuis', () => {
+  test('est idempotent : un second `rendre` ne défait pas ce qu’un autre a posé depuis', () => {
     const cible = cibleAvec({ fetch: 'natif' });
     const rendre = stubGlobal(cible, 'fetch', 'faux');
     rendre();
@@ -54,7 +54,7 @@ describe('stubGlobal', () => {
 });
 
 describe('patchGlobal', () => {
-  it('pose un mutateur par défaut, sans quoi toute affectation LÈVERAIT en mode strict', () => {
+  test('pose un mutateur par défaut, sans quoi toute affectation LÈVERAIT en mode strict', () => {
     const cible = cibleAvec({ dir: 'ltr' });
     const rendre = patchGlobal(cible, 'dir', { get: () => 'rtl' });
     expect(cible.dir).toBe('rtl');
@@ -65,7 +65,7 @@ describe('patchGlobal', () => {
     expect(cible.dir).toBe('ltr');
   });
 
-  it('REFUSE une propriété non réinscriptible en nommant la cause, au lieu de laisser lever « Cannot redefine property »', () => {
+  test('REFUSE une propriété non réinscriptible en nommant la cause, au lieu de laisser lever « Cannot redefine property »', () => {
     const cible = cibleAvec({});
     Object.defineProperty(cible, 'document', { value: 'figé', configurable: false });
     expect(() => stubGlobal(cible, 'document', 'faux')).toThrow(/n'est pas réinscriptible/);
@@ -74,7 +74,7 @@ describe('patchGlobal', () => {
 });
 
 describe('stubGlobalOn', () => {
-  it('pose la même valeur sur DEUX cibles — `window.X` et `globalThis.X` sont deux propriétés distinctes', () => {
+  test('pose la même valeur sur DEUX cibles — `window.X` et `globalThis.X` sont deux propriétés distinctes', () => {
     const fenetre = cibleAvec({ requestAnimationFrame: 'natif-fenetre' });
     const global = cibleAvec({ requestAnimationFrame: 'natif-global' });
     const rendre = stubGlobalOn([fenetre, global], 'requestAnimationFrame', 'faux');
@@ -87,7 +87,7 @@ describe('stubGlobalOn', () => {
 });
 
 describe('patchGlobals', () => {
-  it('rend dans l’ordre INVERSE de la pose', () => {
+  test('rend dans l’ordre INVERSE de la pose', () => {
     const cible = cibleAvec({ a: 1, b: 2 });
     const rendre = patchGlobals([
       [cible, 'a', { value: 10 }],
@@ -96,5 +96,12 @@ describe('patchGlobals', () => {
     expect([cible.a, cible.b]).toEqual([10, 20]);
     rendre();
     expect([cible.a, cible.b]).toEqual([1, 2]);
+  });
+});
+
+describe('l’identité des globals, qui a fait réécrire ce module', () => {
+  test('`window`, `globalThis` et `self` sont LE MÊME objet — poser sur l’un se lit sur les autres', () => {
+    expect(globalThis.window === undefined || globalThis.window === globalThis).toBe(true);
+    expect(globalThis.self === undefined || globalThis.self === globalThis).toBe(true);
   });
 });

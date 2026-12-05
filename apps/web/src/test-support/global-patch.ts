@@ -79,9 +79,14 @@ export const stubGlobal = (cible: Global, cle: PropertyKey, valeur: unknown): Re
   patchGlobal(cible, cle, { value: valeur });
 
 /**
- * Pose la MÊME valeur sur plusieurs cibles — `window.requestAnimationFrame` et
- * `globalThis.requestAnimationFrame` sont deux propriétés distinctes sous
- * `bun test`, et un témoin qui n'en pose qu'une laisse l'autre native.
+ * Pose la MÊME valeur sur plusieurs cibles DISTINCTES — `document` et `window`,
+ * par exemple.
+ *
+ * **`window`, `globalThis` et `self` n'en sont PAS trois** : mesuré sous
+ * `GlobalRegistrator.register()`, la seule façon dont un témoin du web obtient un
+ * `window`, les trois identités sont vraies — c'est UN objet, et poser sur l'un
+ * se lit sur les autres. Un témoin qui écrit les deux lignes ne se protège de
+ * rien ; il écrit la seconde deux fois.
  */
 export const stubGlobalOn = (cibles: readonly Global[], cle: PropertyKey, valeur: unknown): RendreGlobal =>
   patchGlobals(cibles.map((cible) => [cible, cle, { value: valeur }] as const));
