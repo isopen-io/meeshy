@@ -1438,3 +1438,9 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Règle : publique ⇒ quiconque (inscrit ou anonyme), sauf le créateur ; privée (ou confidentialité non lue) ⇒ un inscrit avec une ligne d'appartenance (active ou quittée) ou une demande d'entrée ; sinon le même 404 qu'un identifiant inventé. `aAtteintLaCommunaute` (`routes/reports/target.ts`), deux lectures indexées en parallèle ; aucune pour un anonyme.
 - Témoins : `report-community-reach-21973.test.ts` (13) ; 4 rouges prouvés avant le code, 1 sous mutation de la garde anonyme. `report-self-target-14110.test.ts` : le double sert `isPrivate: false`. Revue adversariale : non bloquante ; suites ouvertes : #21978 (le 403 de `GET /communities/:id` et de `join` reste un oracle d'existence), clients #21974 iOS · #21975 web · #21976 Android (aucun client n'offre encore « Signaler la communauté »).
 - Limite écrite : un inscrit qui lit une privée sans ligne de membre (salon partagé par `ConversationShare`, publication relayée) est refusé ; les salons créés dans la communauté écrivent, eux, la ligne de membre.
+
+## 2026-12-05 — réveil 17:37 UTC
+
+- Début du run : une PR de la routine ouverte, #21979 (#21973), sans poussée depuis 15:48 : menée ici, aucun nouveau lot.
+- Dispatch `ci.yml` 47538143898 sur `dc9bb863e` : passerelle verte (trois tranches et couverture fusionnée) ; seuls rouges « Tests · web » (`StoryComposeScreen`, 2 témoins) et Playwright tranches 1 et 2, les trois mêmes rouges sur `dev` nu `791c9f547` (run 47537633401). La PR ne touche aucun fichier web.
+- `dev` (`6392ecd18`, 85 commits) fusionnée dans la branche sans conflit ; sur l'arbre fusionné, après `prisma generate` et le build de `shared` : `tsc --noEmit` 0, les 13 suites qui touchent `routes/reports` 1 092/1 092 verts.
