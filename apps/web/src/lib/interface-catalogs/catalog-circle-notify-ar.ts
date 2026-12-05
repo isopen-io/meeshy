@@ -43,6 +43,17 @@ const ar = {
   'settings.privacy.notify_contacts_on_return.more': 'لا يُعلَن عن عودتك أبدًا.',
   'settings.notif.bring.question': 'ماذا يحدث إذا أوقفته؟',
   'settings.notif.bring.more': 'عند الإيقاف، لا يمكن لأحد أن يجعل هاتفك يرنّ.',
+  'settings.notif.together.question': 'ماذا يحدث إذا أوقفته؟',
+  'settings.notif.together.more': 'عند الإيقاف، لن يعود بإمكانه ذلك.',
+  'settings.notif.talkie.question': 'ماذا يحدث إذا أوقفته؟',
+  'settings.notif.talkie.more': 'عند الإيقاف، لن يعود بإمكانه ذلك.',
+  'settings.privacy.encryption.summary': 'تختاره لكل محادثة على حدة ولا يمكن التراجع عنه.',
+  'settings.privacy.encryption.question': 'ماذا يتغير عندما تكون المحادثة مشفّرة؟',
+  'settings.privacy.encryption.note': 'لا يرى الخادم النص الصريح أبدًا: تتم الترجمة على جهازك، وتغيب الميزات التي تتطلب قراءة الرسالة. تُرفض الرسالة غير المشفّرة.',
+  'settings.privacy.data': 'البيانات',
+  'settings.privacy.analytics': 'التحليلات',
+  'settings.privacy.analytics.question': 'ماذا تقيس التحليلات؟',
+  'settings.privacy.analytics.info': 'قياسات استخدام مجهولة: الشاشات المفتوحة والميزات المستخدمة والأعطال. لا محتوى رسائلك ولا جهات اتصالك أبدًا. يسري الإعداد فورًا.',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;

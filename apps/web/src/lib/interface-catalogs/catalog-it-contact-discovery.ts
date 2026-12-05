@@ -17,10 +17,10 @@ const itContactDiscovery = {
     'Una persona vicina può far squillare il tuo telefono per un’emergenza estrema, anche in silenzioso.',
   'settings.notif.together': 'Ricevere inviti «insieme»',
   'settings.notif.together.info':
-    'Una persona vicina può invitarti a guardare o ascoltare insieme. Disattivato, non può più farlo.',
+    'Una persona vicina può invitarti a guardare o ascoltare insieme.',
   'settings.notif.talkie': 'Ricevere il walkie-talkie',
   'settings.notif.talkie.info':
-    'Una persona vicina può parlarti in diretta, senza che tu risponda. Disattivato, non può più farlo.',
+    'Una persona vicina può parlarti in diretta, senza che tu risponda.',
 } satisfies ContactDiscoveryCatalogSlice;
 
 export default itContactDiscovery;

@@ -35,6 +35,7 @@ export const PRIVACY_PANEL_SETTINGS: readonly string[] = [
   'showTypingIndicator',
   'hideProfileFromSearch',
   'acceptCallsFromNonContacts',
+  'allowAnalytics',
   'publisher-show-owner',
 ];
 

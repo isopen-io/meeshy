@@ -43,6 +43,17 @@ const it = {
   'settings.privacy.notify_contacts_on_return.more': 'Il tuo ritorno non viene mai annunciato.',
   'settings.notif.bring.question': 'Cosa succede se lo disattivo?',
   'settings.notif.bring.more': 'Disattivato, nessuno potrà più farti squillare.',
+  'settings.notif.together.question': 'Cosa succede se lo disattivo?',
+  'settings.notif.together.more': 'Disattivato, non può più farlo.',
+  'settings.notif.talkie.question': 'Cosa succede se lo disattivo?',
+  'settings.notif.talkie.more': 'Disattivato, non può più farlo.',
+  'settings.privacy.encryption.summary': 'Si sceglie per ogni conversazione e non si può annullare.',
+  'settings.privacy.encryption.question': 'Cosa cambia quando una conversazione è cifrata?',
+  'settings.privacy.encryption.note': 'Il server non vede mai il testo in chiaro: la traduzione avviene sul tuo dispositivo e le funzioni che richiedono di leggere il messaggio non ci sono. Un messaggio in chiaro viene rifiutato.',
+  'settings.privacy.data': 'Dati',
+  'settings.privacy.analytics': 'Analisi',
+  'settings.privacy.analytics.question': 'Cosa misura l’analisi?',
+  'settings.privacy.analytics.info': 'Metriche d’uso anonime: schermate aperte, funzioni usate, arresti anomali. Mai il contenuto dei messaggi né i contatti. L’impostazione ha effetto immediato.',
 } as const satisfies CircleNotifyCatalog;
 
 export default it;

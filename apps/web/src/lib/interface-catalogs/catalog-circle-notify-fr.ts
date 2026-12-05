@@ -42,6 +42,17 @@ const fr = {
   'settings.privacy.notify_contacts_on_return.more': 'Votre retour n’est jamais annoncé.',
   'settings.notif.bring.question': 'Que se passe-t-il si je le coupe ?',
   'settings.notif.bring.more': 'Coupé, personne ne peut plus vous faire sonner.',
+  'settings.notif.together.question': 'Que se passe-t-il si je le coupe ?',
+  'settings.notif.together.more': 'Coupé, vos Proches ne le peuvent plus.',
+  'settings.notif.talkie.question': 'Que se passe-t-il si je le coupe ?',
+  'settings.notif.talkie.more': 'Coupé, vos Proches ne peuvent plus vous parler.',
+  'settings.privacy.encryption.summary': 'Il se choisit par conversation et ne se défait pas.',
+  'settings.privacy.encryption.question': 'Qu’est-ce qui change quand une conversation est chiffrée ?',
+  'settings.privacy.encryption.note': 'Le serveur ne voit jamais le clair : la traduction se fait sur votre appareil, et les fonctions qui exigent de lire le message sont absentes. Un message en clair y est refusé.',
+  'settings.privacy.data': 'Données',
+  'settings.privacy.analytics': 'Analytique',
+  'settings.privacy.analytics.question': 'Que mesure l’analytique ?',
+  'settings.privacy.analytics.info': 'Mesure d’usage anonyme : écrans ouverts, fonctionnalités utilisées, plantages. Jamais le contenu de vos messages, ni vos contacts. Le réglage prend effet immédiatement.',
 } as const;
 
 export default fr;

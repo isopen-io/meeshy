@@ -160,6 +160,51 @@ describe('annoncer mon retour et recevoir des Bring : la phrase reste, la condit
     const button = infoButton(host, 'Que se passe-t-il si je le coupe ?');
     expect(host.querySelector(`[id="${button.getAttribute('aria-controls')}"]`)?.textContent).toBe('Coupé, personne ne peut plus vous faire sonner.');
   });
+
+  test('« ensemble » et le talkie suivent Bring : la phrase reste, ce que coupe la bascule passe derrière le même (i)', async () => {
+    const host = await mount(<NotificationsSection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(atRest(host)).toContain('Un Proche peut vous inviter à regarder ou écouter ensemble.');
+    expect(atRest(host)).toContain('Un Proche peut vous parler en direct, sans que vous décrochiez.');
+    expect(atRest(host)).not.toContain('Coupé, vos Proches');
+    const notes = [...host.querySelectorAll('button')]
+      .filter((button) => button.getAttribute('aria-label') === 'Que se passe-t-il si je le coupe ?')
+      .map((button) => host.querySelector(`[id="${button.getAttribute('aria-controls')}"]`)?.textContent);
+    expect(notes).toEqual([
+      'Coupé, personne ne peut plus vous faire sonner.',
+      'Coupé, vos Proches ne le peuvent plus.',
+      'Coupé, vos Proches ne peuvent plus vous parler.',
+    ]);
+  });
+});
+
+describe('confidentialité : le chiffrement dit qu’il ne se défait pas, l’analytique se bascule', () => {
+  test('la section Chiffrement dit, au repos, que le choix est par conversation et irréversible ; le détail est derrière son (i)', async () => {
+    const host = await mount(
+      <SettingsContent>
+        <PrivacySection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />
+      </SettingsContent>,
+    );
+    const section = host.querySelector('[aria-labelledby="settings-privacy-encryption"]');
+    expect(atRest(section)).toContain('Il se choisit par conversation et ne se défait pas.');
+    const button = infoButton(host, 'Qu’est-ce qui change quand une conversation est chiffrée ?');
+    expect(host.querySelector(`[id="${button.getAttribute('aria-controls')}"]`)?.textContent).toContain('Le serveur ne voit jamais le clair');
+  });
+
+  test('une section Données porte la bascule Analytique, et son (i) dit ce qu’elle mesure', async () => {
+    const toggled: Array<readonly [string, boolean]> = [];
+    const host = await mount(
+      <SettingsContent>
+        <PrivacySection language="fr" view={{ kind: 'ready', preferences: { ...preferences, allowAnalytics: true } }} disabled={false} onToggle={(key, value) => toggled.push([key, value])} onRetry={noop} />
+      </SettingsContent>,
+    );
+    const toggle = host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Analytique"]');
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect(host.querySelector('[aria-labelledby="settings-privacy-data"]')?.textContent).toContain('DONNÉES');
+    const button = infoButton(host, 'Que mesure l’analytique ?');
+    expect(host.querySelector(`[id="${button.getAttribute('aria-controls')}"]`)?.textContent).toContain('Jamais le contenu de vos messages');
+    await click(toggle);
+    expect(toggled).toEqual([['allowAnalytics', false]]);
+  });
 });
 
 describe('apparence : les langues de traduction disent le Prisme', () => {

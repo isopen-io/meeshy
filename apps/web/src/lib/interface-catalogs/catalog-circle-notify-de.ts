@@ -43,6 +43,17 @@ const de = {
   'settings.privacy.notify_contacts_on_return.more': 'Deine Rückkehr wird nie angekündigt.',
   'settings.notif.bring.question': 'Was passiert, wenn ich es ausschalte?',
   'settings.notif.bring.more': 'Aus: Niemand kann dich mehr klingeln lassen.',
+  'settings.notif.together.question': 'Was passiert, wenn ich es ausschalte?',
+  'settings.notif.together.more': 'Aus: Sie kann es nicht mehr.',
+  'settings.notif.talkie.question': 'Was passiert, wenn ich es ausschalte?',
+  'settings.notif.talkie.more': 'Aus: Sie kann es nicht mehr.',
+  'settings.privacy.encryption.summary': 'Du wählst sie pro Unterhaltung, und sie lässt sich nicht zurücknehmen.',
+  'settings.privacy.encryption.question': 'Was ändert sich, wenn eine Unterhaltung verschlüsselt ist?',
+  'settings.privacy.encryption.note': 'Der Server sieht den Klartext nie: Die Übersetzung erfolgt auf deinem Gerät, und Funktionen, die die Nachricht lesen müssten, fehlen. Eine Nachricht im Klartext wird abgelehnt.',
+  'settings.privacy.data': 'Daten',
+  'settings.privacy.analytics': 'Analytics',
+  'settings.privacy.analytics.question': 'Was misst die Analytik?',
+  'settings.privacy.analytics.info': 'Anonyme Nutzungsdaten: geöffnete Bildschirme, genutzte Funktionen, Abstürze. Niemals Nachrichteninhalte oder Kontakte. Die Einstellung wirkt sofort.',
 } as const satisfies CircleNotifyCatalog;
 
 export default de;

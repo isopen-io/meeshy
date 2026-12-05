@@ -59,8 +59,8 @@ import { APP_PREFERENCES_QUERY_KEY } from './me-keys';
  *    coque Android (`gallery/auto-save-runtime.ts`), synchronisée avec iOS ;
  *    ABSENTE à la lecture (ancien serveur) : coupée — un média ne rejoint la
  *    galerie que si on le veut ;
- *  - `privacy.allowAnalytics` — LUE seulement (#10502) : la bascule
- *    « Analytique » d'iOS, qui gouverne le consentement que la télémétrie
+ *  - `privacy.allowAnalytics` — la bascule « Analytique » (#10502), section
+ *    « Données » de la Confidentialité comme sur iOS (#21807), qui gouverne le consentement que la télémétrie
  *    déclare (`lib/telemetry/analytics-consent.ts`) ; coupée ⇒ `denied`, et
  *    la passerelle ne range alors aucune ligne de comportement. OPTIONNELLE à
  *    la lecture : absente, elle reste INCONNUE, jamais un refus ni un accord.

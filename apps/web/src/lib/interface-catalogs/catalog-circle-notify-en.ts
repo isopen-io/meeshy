@@ -43,6 +43,17 @@ const en = {
   'settings.privacy.notify_contacts_on_return.more': 'Your return is never announced.',
   'settings.notif.bring.question': 'What happens if I turn it off?',
   'settings.notif.bring.more': 'Off, no one can ring you.',
+  'settings.notif.together.question': 'What happens if I turn it off?',
+  'settings.notif.together.more': 'Off, your close friends no longer can.',
+  'settings.notif.talkie.question': 'What happens if I turn it off?',
+  'settings.notif.talkie.more': 'Off, your close friends no longer can.',
+  'settings.privacy.encryption.summary': 'You choose it per conversation, and it can’t be undone.',
+  'settings.privacy.encryption.question': 'What changes when a conversation is encrypted?',
+  'settings.privacy.encryption.note': 'The server never sees the plain text: translation happens on your device, and features that need to read the message are absent. A plain message is refused there.',
+  'settings.privacy.data': 'Data',
+  'settings.privacy.analytics': 'Analytics',
+  'settings.privacy.analytics.question': 'What does analytics measure?',
+  'settings.privacy.analytics.info': 'Anonymous usage metrics: screens opened, features used, crashes. Never your message content or your contacts. The setting takes effect immediately.',
 } as const satisfies CircleNotifyCatalog;
 
 export default en;

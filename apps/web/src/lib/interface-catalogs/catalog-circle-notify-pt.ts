@@ -43,6 +43,17 @@ const pt = {
   'settings.privacy.notify_contacts_on_return.more': 'Seu retorno nunca é anunciado.',
   'settings.notif.bring.question': 'O que acontece se eu desativar?',
   'settings.notif.bring.more': 'Desativado, ninguém poderá fazer você tocar.',
+  'settings.notif.together.question': 'O que acontece se eu desativar?',
+  'settings.notif.together.more': 'Desligado, ela não pode mais.',
+  'settings.notif.talkie.question': 'O que acontece se eu desativar?',
+  'settings.notif.talkie.more': 'Desligado, ela não pode mais.',
+  'settings.privacy.encryption.summary': 'Ela é escolhida por conversa e não pode ser desfeita.',
+  'settings.privacy.encryption.question': 'O que muda quando uma conversa é criptografada?',
+  'settings.privacy.encryption.note': 'O servidor nunca vê o texto em claro: a tradução é feita no seu aparelho e os recursos que exigem ler a mensagem não existem. Uma mensagem em claro é recusada.',
+  'settings.privacy.data': 'Dados',
+  'settings.privacy.analytics': 'Análises',
+  'settings.privacy.analytics.question': 'O que a análise mede?',
+  'settings.privacy.analytics.info': 'Métricas de uso anônimas: telas abertas, recursos usados, falhas. Nunca o conteúdo das suas mensagens nem seus contatos. O ajuste vale imediatamente.',
 } as const satisfies CircleNotifyCatalog;
 
 export default pt;

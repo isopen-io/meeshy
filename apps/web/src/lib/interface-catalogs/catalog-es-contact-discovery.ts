@@ -17,10 +17,10 @@ const esContactDiscovery = {
     'Un allegado puede hacer sonar tu teléfono en una emergencia extrema, incluso en silencio.',
   'settings.notif.together': 'Recibir invitaciones «juntos»',
   'settings.notif.together.info':
-    'Un allegado puede invitarte a ver o escuchar juntos. Desactivado, tus allegados ya no pueden.',
+    'Un allegado puede invitarte a ver o escuchar juntos.',
   'settings.notif.talkie': 'Recibir el walkie-talkie',
   'settings.notif.talkie.info':
-    'Un allegado puede hablarte en directo, sin que descuelgues. Desactivado, tus allegados ya no pueden.',
+    'Un allegado puede hablarte en directo, sin que descuelgues.',
 } satisfies ContactDiscoveryCatalogSlice;
 
 export default esContactDiscovery;

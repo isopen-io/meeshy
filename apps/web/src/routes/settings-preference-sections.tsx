@@ -2,7 +2,8 @@ import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
-import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK } from '@/components/grouped-section';
+import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { InfoNoted } from '@/components/info-hint';
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircleNotify, type CircleNotifyCatalogKey } from '@/lib/i18n-circle-notify-catalog';
@@ -22,12 +23,10 @@ export type PreferencesView =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error' };
 
-/** `allowAnalytics` est LU (#10502), jamais basculé d'ici : le web n'a pas d'interrupteur « Analytique ». */
-export type BooleanPreference = Exclude<keyof AppPreferences, 'theme' | 'allowAnalytics'>;
+export type BooleanPreference = Exclude<keyof AppPreferences, 'theme'>;
 
-type ToggleSpec = {
+type ToggleSpec = ({ readonly label: SettingsKey } | { readonly circleLabel: CircleNotifyCatalogKey }) & {
   readonly key: BooleanPreference;
-  readonly label: SettingsKey;
   readonly caption?: SettingsKey;
   readonly note?: RowNoteKeys;
   readonly circleNote?: { readonly question: CircleNotifyCatalogKey; readonly text: CircleNotifyCatalogKey };
@@ -35,6 +34,9 @@ type ToggleSpec = {
   readonly tint: string;
 };
 
+
+const labelOf = (language: InterfaceLanguage, spec: ToggleSpec): string =>
+  'circleLabel' in spec ? translateCircleNotify(language, spec.circleLabel) : translate(language, spec.label);
 
 function ToggleRow({
   language,
@@ -53,7 +55,7 @@ function ToggleRow({
 }) {
   const captionId = useId();
   const noteId = useId();
-  const label = name ?? translate(language, spec.label);
+  const label = name ?? labelOf(language, spec);
   const note =
     spec.circleNote === undefined
       ? rowNote(language, spec.note)
@@ -124,7 +126,7 @@ function Toggles({
         const name = names[spec.key];
         return (
           <Fragment key={spec.key}>
-            <ToggleRow language={language} spec={spec} {...(name === undefined ? {} : { name })} checked={view.preferences[spec.key]} disabled={disabled} onToggle={onToggle} />
+            <ToggleRow language={language} spec={spec} {...(name === undefined ? {} : { name })} checked={view.preferences[spec.key] ?? false} disabled={disabled} onToggle={onToggle} />
             {after[spec.key] ?? null}
           </Fragment>
         );
@@ -178,6 +180,16 @@ const PRIVACY_CALL_TOGGLES = [
   },
 ] as const satisfies readonly ToggleSpec[];
 
+const PRIVACY_DATA_TOGGLES = [
+  {
+    key: 'allowAnalytics',
+    circleLabel: 'settings.privacy.analytics',
+    circleNote: { question: 'settings.privacy.analytics.question', text: 'settings.privacy.analytics.info' },
+    icon: { set: 'ecran', name: 'chartBar' },
+    tint: 'var(--ios-indigo-400)',
+  },
+] as const satisfies readonly ToggleSpec[];
+
 const NOTIFICATION_GENERAL_TOGGLES = [
   { key: 'pushEnabled', label: 'settings.notifications.title', icon: { set: 'ecran', name: 'bellRinging' }, tint: 'var(--color-error)' },
   { key: 'soundEnabled', label: 'settings.notif.sounds', icon: { set: 'ecran', name: 'speakerHigh' }, tint: 'var(--ios-indigo-300)' },
@@ -193,8 +205,22 @@ const NOTIFICATION_MESSAGE_TOGGLES = [
     tint: 'var(--color-error)',
   },
   { key: 'voicemailEnabled', label: 'settings.notif.voicemail', caption: 'settings.notif.voicemail.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
-  { key: 'togetherEnabled', label: 'settings.notif.together', caption: 'settings.notif.together.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-ios-brand)' },
-  { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
+  {
+    key: 'togetherEnabled',
+    label: 'settings.notif.together',
+    caption: 'settings.notif.together.info',
+    circleNote: { question: 'settings.notif.together.question', text: 'settings.notif.together.more' },
+    icon: { set: 'socle', name: 'users' },
+    tint: 'var(--color-ios-brand)',
+  },
+  {
+    key: 'talkieEnabled',
+    label: 'settings.notif.talkie',
+    caption: 'settings.notif.talkie.info',
+    circleNote: { question: 'settings.notif.talkie.question', text: 'settings.notif.talkie.more' },
+    icon: { set: 'socle', name: 'microphone' },
+    tint: 'var(--color-ios-brand)',
+  },
 ] as const satisfies readonly ToggleSpec[];
 
 const NOTIFICATION_CONTACT_TOGGLES = [
@@ -247,8 +273,21 @@ export function PrivacySection({ language, view, disabled, onToggle, onRetry }: 
         </GroupedSection>
       )}
       <GroupedSection id="settings-privacy-encryption" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.encryption'))} icon={SECTION_ICON({ set: 'ecran', name: 'shieldCheck' })}>
+        <InfoNoted
+          note={{ label: translateCircleNotify(language, 'settings.privacy.encryption.question'), text: translateCircleNotify(language, 'settings.privacy.encryption.note'), glyph: SETTINGS_GLYPHS.info }}
+          className="px-3.5 pt-2.5"
+        >
+          <p data-settings-privacy-encryption-summary className="text-caption" style={{ color: SECTION_INK_2 }}>
+            {translateCircleNotify(language, 'settings.privacy.encryption.summary')}
+          </p>
+        </InfoNoted>
         <E2eeDevicesLink language={language} />
       </GroupedSection>
+      {view.kind === 'error' ? null : (
+        <GroupedSection id="settings-privacy-data" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.data'))} icon={SECTION_ICON({ set: 'ecran', name: 'chartBar' })}>
+          <Toggles {...toggles} specs={PRIVACY_DATA_TOGGLES} />
+        </GroupedSection>
+      )}
     </>
   );
 }
