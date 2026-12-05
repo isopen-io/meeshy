@@ -11,6 +11,7 @@ import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { menuScope } from '@/test-support/menu-viewer';
 import { useLongPress } from '@/lib/view/long-press';
 import { pinToBottom } from '@/lib/view/pin-to-bottom';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MessageMenu, type MessageMenuTarget } from './message-menu';
@@ -951,6 +952,7 @@ describe('MessageMenu — le rail sans cadre, la liste dans sa carte, et l’ape
   const previewScale = (): number =>
     Number(/scale\(([0-9.]+)\)/.exec(document.querySelector<HTMLElement>('[data-message-menu-preview-host]')!.style.transform)![1]);
   const listTop = (): number => Number.parseFloat(list().style.top);
+  const listShift = (): number => Number.parseFloat(/translateY\((-?[0-9.]+)px\)/.exec(list().style.transform)?.[1] ?? '0');
   const pointer = (type: string, clientY: number) =>
     act(() => {
       surface().dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientY }));
@@ -984,14 +986,63 @@ describe('MessageMenu — le rail sans cadre, la liste dans sa carte, et l’ape
     expect(list).toMatch(/box-shadow/);
   });
 
-  test('glisser vers le haut réduit l’aperçu ET remonte la liste d’autant, image par image', () => {
+  test('glisser vers le haut réduit l’aperçu ET remonte la liste d’autant, image par image, par une transformation', () => {
     openLong();
     const scale0 = previewScale();
     const top0 = listTop();
     pointer('pointerdown', 600);
     pointer('pointermove', 540);
     expect(previewScale()).toBeLessThan(scale0);
-    expect(listTop()).toBeCloseTo(top0 - 60, 3);
+    expect(listTop()).toBe(top0);
+    expect(listShift()).toBeCloseTo(-60, 3);
+  });
+
+  test('tirer vers le bas au-delà de 80 px ferme le menu, d’une haptique légère', () => {
+    openLong();
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    pointer('pointerdown', 300);
+    pointer('pointermove', 340);
+    pointer('pointermove', 420);
+    pointer('pointerup', 420);
+    installHapticsDriver(null);
+    expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+    expect(cues).toEqual(['medium', 'light']);
+  });
+
+  test('au-delà du seuil, la liste suit le doigt contre une butée élastique', () => {
+    openLong();
+    pointer('pointerdown', 300);
+    pointer('pointermove', 480);
+    expect(listShift()).toBeCloseTo(110, 3);
+  });
+
+  test('tirer vers le haut au-delà de ce que la réduction consomme ouvre « Plus… »', () => {
+    const actions: string[] = [];
+    shortened.real = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    shortened.active = true;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 360 });
+    const el = mount({ events: { onAction: (id) => actions.push(id) } });
+    const rect = { top: 120, bottom: 1620, left: 20, right: 370, width: 350, height: 1500, x: 20, y: 120 };
+    row(el).getBoundingClientRect = () => ({ ...rect, toJSON: () => rect }) as DOMRect;
+    act(() => {
+      row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    });
+    pointer('pointerdown', 700);
+    pointer('pointermove', 100);
+    pointer('pointerup', 100);
+    expect(actions).toEqual(['more']);
+  });
+
+  test('un geste trop court revient à sa place, la liste reposée par sa position', () => {
+    openLong();
+    const top0 = listTop();
+    pointer('pointerdown', 300);
+    pointer('pointermove', 340);
+    pointer('pointerup', 340);
+    expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
+    expect(listShift()).toBe(0);
+    expect(listTop()).toBeCloseTo(top0, 3);
   });
 
   test('relâcher GARDE l’état atteint ; redescendre rend la taille', () => {
@@ -1004,8 +1055,8 @@ describe('MessageMenu — le rail sans cadre, la liste dans sa carte, et l’ape
     expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
     expect(listTop()).toBeCloseTo(top0 - 60, 3);
     pointer('pointerdown', 540);
-    pointer('pointermove', 900);
-    pointer('pointerup', 900);
+    pointer('pointermove', 640);
+    pointer('pointerup', 640);
     expect(previewScale()).toBeCloseTo(scale0, 6);
     expect(listTop()).toBeCloseTo(top0, 3);
   });
