@@ -31,9 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
@@ -64,6 +66,9 @@ const val PLAYER_BANNER_TAG: String = "game.player_banner"
 
 fun playerBannerPieceTag(piece: Piece): String = "$PLAYER_BANNER_TAG.${piece.name.lowercase()}"
 
+/** Le gain d'une Offrande ouverte sur place (iOS `game.player_banner.offering_reward`). */
+const val PLAYER_BANNER_OFFERING_REWARD_TAG: String = "$PLAYER_BANNER_TAG.offering_reward"
+
 /** La hauteur minimale du bandeau (iOS `PlayerBannerView.minimumHeight`, #11125). */
 private val MINIMUM_HEIGHT: Dp = 48.dp
 
@@ -82,9 +87,17 @@ internal const val STACKED_FONT_SCALE: Float = 1.3f
  *
  * Une rangée de 48 dp au moins : le rang et sa jauge de Gloire en tête, l'anneau, la jauge des étincelles, puis le
  * milieu sur deux lignes. En grande police, rien ne descend sous 44 dp : les pièces passent à la ligne.
+ *
+ * [offeringReward] : le gain de l'Offrande que l'hôte vient d'ouvrir sur place (#21717), posé quelques secondes à la
+ * place de la pièce — le coffre ouvert et « +40 », dits en UNE phrase que TalkBack annonce.
  */
 @Composable
-fun GamePlayerBannerBar(banner: GamePlayerBanner, onSelect: (Piece) -> Unit, modifier: Modifier = Modifier) {
+fun GamePlayerBannerBar(
+    banner: GamePlayerBanner,
+    onSelect: (Piece) -> Unit,
+    modifier: Modifier = Modifier,
+    offeringReward: Int? = null,
+) {
     val tokens = MeeshyTheme.tokens
     val texts = remember(banner) { GamePlayerBannerCopy.texts(banner) }
     val layout = remember(banner) { GamePlayerBannerLayout.of(banner) }
@@ -97,7 +110,7 @@ fun GamePlayerBannerBar(banner: GamePlayerBanner, onSelect: (Piece) -> Unit, mod
             .padding(horizontal = 12.dp, vertical = if (stacked) 6.dp else 2.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val scope = BannerScope(banner, texts, tokens.textPrimary, tokens.textMuted, onSelect)
+        val scope = BannerScope(banner, texts, tokens.textPrimary, tokens.textMuted, onSelect, offeringReward)
         if (stacked) scope.Stacked(layout) else scope.Compact(layout)
     }
 }
@@ -109,6 +122,7 @@ private class BannerScope(
     val ink: Color,
     val muted: Color,
     val onSelect: (Piece) -> Unit,
+    val offeringReward: Int?,
 )
 
 @Composable
@@ -129,13 +143,14 @@ private fun BannerScope.Compact(layout: GamePlayerBannerLayout) {
 
 @Composable
 private fun BannerScope.Middle(layout: GamePlayerBannerLayout) {
-    if (layout.middleTop.isEmpty() && layout.middleBottom.isEmpty()) return
+    if (layout.middleTop.isEmpty() && layout.middleBottom.isEmpty() && offeringReward == null) return
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             layout.middleTop.forEach { Select(it, target = CORNER_TARGET) { Emblem(it, side = 18.dp) } }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             layout.middleBottom.forEach { Select(it, target = CORNER_TARGET) { Emblem(it, side = 18.dp) } }
+            OfferingReward(target = CORNER_TARGET, side = 18.dp)
         }
     }
 }
@@ -151,9 +166,10 @@ private fun BannerScope.Stacked(layout: GamePlayerBannerLayout) {
                 if (layout.sparks) Select(Piece.Sparks, Modifier.weight(1f)) { Sparks(layout.sparksAsGauge) }
             }
         }
-        if (layout.flowing.isNotEmpty()) {
+        if (layout.flowing.isNotEmpty() || offeringReward != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 layout.flowing.forEach { Select(it) { Emblem(it, side = 22.dp) } }
+                OfferingReward(target = PIECE_TARGET, side = 22.dp)
             }
         }
     }
@@ -183,6 +199,27 @@ private fun BannerScope.Select(
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
+}
+
+/** Le gain de l'Offrande ouverte sur place : le coffre ouvert et « +40 », une phrase, annoncée par TalkBack. */
+@Composable
+private fun BannerScope.OfferingReward(target: Dp, side: Dp) {
+    val points = offeringReward ?: return
+    val label = gameString(GamePlayerBannerCopy.offeringOpenedLabel(points))
+    Row(
+        Modifier
+            .heightIn(min = target)
+            .clearAndSetSemantics {
+                testTag = PLAYER_BANNER_OFFERING_REWARD_TAG
+                contentDescription = label
+                liveRegion = LiveRegionMode.Polite
+            },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChestView(openProgress = 1f, modifier = Modifier.width(side + 4.dp).height(side))
+        Label(GamePlayerBannerCopy.offeringReward(points), bold = true)
+    }
 }
 
 /** Le blason et le nom du rang, sa jauge de Gloire, et ce qui manque au rang suivant. */
