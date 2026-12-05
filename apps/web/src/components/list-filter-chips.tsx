@@ -2,7 +2,7 @@ import '@/styles/kit-motion.css';
 import '@/styles/list-filter-chips.css';
 import { useState, type CSSProperties } from 'react';
 
-import { filterLabel, LIST_FILTERS, type ListFilter, type ListSelection } from '@/lib/lens/filters';
+import { FILTER_HUES, filterLabel, LIST_FILTERS, type ListFilter, type ListSelection } from '@/lib/lens/filters';
 import { rowMenuText } from '@/lib/i18n-row-menu-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -23,11 +23,10 @@ const AT_REST: readonly ListFilter[] = ['all', 'unread', 'personal', 'private'];
 
 const chipClass = 'list-chip btn-press isolate rounded-chip px-3 py-1.5 text-title font-medium whitespace-nowrap';
 
-const chipStyle = (active: boolean): CSSProperties => ({
-  backgroundColor: 'var(--color-ios-card)',
-  color: active ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink-2)',
-  border: '0.5px solid var(--color-edge)',
-});
+const chipStyle = (active: boolean, hue: string | null): CSSProperties =>
+  hue === null
+    ? { backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)', border: '0.5px solid var(--color-edge)' }
+    : ({ '--list-chip-hue': hue, color: active ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-2)' } as CSSProperties);
 
 function ChipFill({ active }: { readonly active: boolean }) {
   return <span data-list-chip-fill="" aria-hidden="true" className="list-chip__fill" style={{ opacity: active ? 1 : 0 }} />;
@@ -68,8 +67,9 @@ export function ListFilterChips({
               onClick={() => toggle(filter, active)}
               aria-pressed={active}
               {...(active && popped === filter ? { 'data-popped': '' } : {})}
+              data-list-chip-hued=""
               className={chipClass}
-              style={chipStyle(active)}
+              style={chipStyle(active, FILTER_HUES[filter])}
             >
               <ChipFill active={active} />
               {filterLabel(filter, language)}
@@ -84,7 +84,7 @@ export function ListFilterChips({
           onClick={() => setOpened(!opened)}
           aria-expanded={opened}
           className={chipClass}
-          style={chipStyle(false)}
+          style={chipStyle(false, null)}
         >
           {rowMenuText(language, 'listFilter.more')}
         </button>

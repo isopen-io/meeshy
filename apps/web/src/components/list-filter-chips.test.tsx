@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { useState } from 'react';
 
-import { NEUTRAL_SELECTION, toggleFilter, type ListSelection } from '@/lib/lens/filters';
+import { FILTER_HUES, NEUTRAL_SELECTION, toggleFilter, type ListSelection } from '@/lib/lens/filters';
 import { loadRowMenuCatalog } from '@/lib/i18n-row-menu-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -113,5 +113,27 @@ describe('les puces confirment leur bascule (#21704)', () => {
     const host = await mount(<Host />);
     expect(chip(host, 'all')?.classList.contains('list-chip')).toBe(true);
     expect(more(host)?.classList.contains('list-chip')).toBe(true);
+  });
+});
+
+describe('chaque filtre porte sa teinte, comme iOS (#21704)', () => {
+  test('les puces se teintent chacune de leur couleur, Épinglés reprend celle de Favoris', async () => {
+    const host = await mount(<Host />);
+    await click(more(host));
+    const hueOf = (filter: string) => host.querySelector<HTMLElement>(`[data-list-filter="${filter}"]`)?.style.getPropertyValue('--list-chip-hue');
+    expect(hueOf('all')).toBe(FILTER_HUES.all);
+    expect(hueOf('unread')).toBe(FILTER_HUES.unread);
+    expect(hueOf('all')).not.toBe(hueOf('unread'));
+    expect(FILTER_HUES.pinned).toBe(FILTER_HUES.favorites);
+    expect(new Set(['all', 'unread', 'personal', 'private', 'open', 'global', 'channels', 'favorites', 'archived'].map(hueOf)).size).toBe(9);
+  });
+
+  test('au repos la puce est voilée de sa teinte ; posée, son encre reste celle de l’écran', async () => {
+    const host = await mount(<Host />);
+    const unread = host.querySelector<HTMLElement>('[data-list-filter="unread"]');
+    expect(unread?.hasAttribute('data-list-chip-hued')).toBe(true);
+    expect(more(host)?.hasAttribute('data-list-chip-hued')).toBe(false);
+    await click(unread);
+    expect(host.querySelector<HTMLElement>('[data-list-filter="unread"]')?.style.color).toBe('var(--color-ios-ink)');
   });
 });
