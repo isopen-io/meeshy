@@ -13,6 +13,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { AdminGameSeasonsPanel } from './admin-game-seasons-parts';
 
@@ -477,12 +478,13 @@ describe('l’export store.app_events', () => {
     const downloads: string[] = [];
     const realCreate = URL.createObjectURL;
     const realRevoke = URL.revokeObjectURL;
-    const realClick = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = () => 'blob:test';
     URL.revokeObjectURL = () => undefined;
-    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-      downloads.push(this.download);
-    };
+    const realClick = HTMLElement.prototype.click;
+    const rendreClick = stubPrototype(HTMLElement.prototype, 'click', function (this: HTMLElement) {
+      if (this instanceof HTMLAnchorElement) downloads.push(this.download);
+      else realClick.call(this);
+    });
     try {
       const host = await mountPanel(gateway(EXPORT));
       await mounter.click(host.querySelector('[data-gameseasons-export]'));
@@ -492,7 +494,7 @@ describe('l’export store.app_events', () => {
     } finally {
       URL.createObjectURL = realCreate;
       URL.revokeObjectURL = realRevoke;
-      HTMLAnchorElement.prototype.click = realClick;
+      rendreClick();
     }
   });
 
