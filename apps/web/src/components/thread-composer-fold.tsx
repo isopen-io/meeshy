@@ -71,7 +71,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
             height: FOLD_TARGET_PX,
             background: 'var(--color-ios-card)',
             color: 'var(--color-ios-ink)',
-            outlineColor: 'var(--color-ios-brand)',
+            outlineColor: 'var(--accent, var(--color-ios-brand))',
           }}
         >
           <GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={20} />
@@ -98,7 +98,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => choose(true)}
           className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 max-[359px]:hidden"
-          style={{ width: FOLD_TARGET_PX, height: FOLD_TARGET_PX, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+          style={{ width: FOLD_TARGET_PX, height: FOLD_TARGET_PX, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--accent, var(--color-ios-brand))' }}
         >
           <Glyph name="caretDown" size={14} />
         </button>

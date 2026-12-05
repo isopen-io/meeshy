@@ -279,13 +279,35 @@
   }
   .message-swipe-reply:hover .message-swipe-reply-disc,
   .message-swipe-reply:focus-visible .message-swipe-reply-disc {
-    color: var(--color-ios-brand);
+    color: var(--accent, var(--color-ios-brand));
   }
   .message-swipe-reply:focus-visible {
     outline: none;
   }
   .message-swipe-reply:focus-visible .message-swipe-reply-disc {
-    outline: 2px solid var(--color-ios-brand);
+    outline: 2px solid var(--accent, var(--color-ios-brand));
     outline-offset: 2px;
+  }
+}
+
+.message-swipe-armed {
+  display: grid;
+  animation: message-swipe-armed-in var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+@keyframes message-swipe-armed-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-swipe-armed {
+    animation: none;
   }
 }

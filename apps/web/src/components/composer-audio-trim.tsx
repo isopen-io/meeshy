@@ -37,7 +37,7 @@ const clock = (seconds: number): string => {
   return `${Math.floor(whole / 60)}:${(whole % 60).toFixed(1).padStart(4, '0')}`;
 };
 
-const RANGE_STYLE = { accentColor: 'var(--color-ios-brand)' } as const;
+const RANGE_STYLE = { accentColor: 'var(--accent, var(--color-ios-brand))' } as const;
 
 function ToolButton({ on, tool, onPress, children }: { readonly on: boolean; readonly tool: AudioTool; readonly onPress: () => void; readonly children: ReactNode }) {
   return (
@@ -48,9 +48,9 @@ function ToolButton({ on, tool, onPress, children }: { readonly on: boolean; rea
       onClick={onPress}
       className="min-h-11 flex-1 whitespace-nowrap rounded-xl px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
-        outlineColor: 'var(--color-ios-brand)',
+        outlineColor: 'var(--accent, var(--color-ios-brand))',
         color: on ? '#fff' : 'var(--color-ios-ink)',
-        backgroundColor: on ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+        backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
       }}
     >
       {children}
@@ -68,9 +68,9 @@ function FadeSwitch({ edge, on, label, onPress }: { readonly edge: 'in' | 'out';
       onClick={onPress}
       className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
-        outlineColor: 'var(--color-ios-brand)',
+        outlineColor: 'var(--accent, var(--color-ios-brand))',
         color: on ? '#fff' : 'var(--color-ios-ink)',
-        backgroundColor: on ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+        backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
       }}
     >
       {label}
@@ -103,9 +103,9 @@ function SpeedPanel({ lang, speed, onSpeed }: { readonly lang: InterfaceLanguage
             onClick={() => onSpeed(value)}
             className="min-h-11 flex-1 rounded-xl text-caption font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
-              outlineColor: 'var(--color-ios-brand)',
+              outlineColor: 'var(--accent, var(--color-ios-brand))',
               color: on ? '#fff' : 'var(--color-ios-ink)',
-              backgroundColor: on ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+              backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
             }}
           >
             {speedLabel(value, lang)}
@@ -127,7 +127,7 @@ function CutPanel({ lang, edit, total, onEdit }: { readonly lang: InterfaceLangu
           data-audio-cut-reset
           onClick={() => onEdit({ ...edit, cut: defaultAudioCut(total) })}
           className="min-h-11 shrink-0 rounded-full px-3 text-caption font-semibold"
-          style={{ color: 'var(--color-ios-brand)' }}
+          style={{ color: 'var(--accent, var(--color-ios-brand))' }}
         >
           {translate(lang, 'story.studio.audioEdit.reset')}
         </button>
@@ -189,7 +189,7 @@ function VolumePanel({ lang, gain, onGain }: { readonly lang: InterfaceLanguage;
           style={RANGE_STYLE}
         />
       </label>
-      <p className="text-caption font-semibold tabular-nums" aria-live="polite" style={{ color: 'var(--color-ios-brand)' }}>
+      <p className="text-caption font-semibold tabular-nums" aria-live="polite" style={{ color: 'var(--accent, var(--color-ios-brand))' }}>
         {label}
       </p>
     </div>
@@ -324,7 +324,7 @@ export default function ComposerAudioTrim({
             onClick={finish}
             disabled={decoded === null}
             className="min-h-11 rounded-full px-5 text-body font-semibold text-white disabled:opacity-40"
-            style={{ backgroundColor: 'var(--color-ios-brand)' }}
+            style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))' }}
           >
             {translate(lang, 'story.studio.retouch.done')}
           </button>
