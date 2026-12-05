@@ -23,6 +23,7 @@ import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
 
+import { MeeshyButton } from './kit/meeshy-button';
 import { PeerAvatar } from './peer-avatar';
 import { PopOn } from './toggle-pop';
 import { Signature } from './game/signature';
@@ -267,41 +268,26 @@ function QuickActions({
         );
         const glyph = action.kind === 'write' ? NOTIFICATIONS_GLYPHS.chatCircle : sent ? GLYPHS.check : NOTIFICATIONS_GLYPHS.userPlus;
         return (
-          <button
+          <MeeshyButton
             key={action.kind}
-            type="button"
-            data-quick-action={action.kind}
-            disabled={sent}
-            {...(action.kind === 'write' && writing ? { 'aria-busy': true } : {})}
-            onClick={() => onQuickAction(action)}
-            className="btn-press flex items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default"
-            style={{
-              minHeight: 44,
-              outlineColor: 'var(--color-ios-brand)',
-              color: primary ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)',
-              backgroundColor: primary ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)',
-            }}
-          >
-            {action.kind === 'connect' ? (
-              <PopOn value={sent} className="flex items-center gap-1.5">
-                <GlyphSvg glyph={glyph} size={14} />
-                {label}
-              </PopOn>
-            ) : (
-              <>
-                {writing ? (
-                  <span data-quick-action-busy aria-hidden="true" className="grid place-items-center motion-safe:animate-spin">
-                    <svg viewBox="0 0 16 16" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                      <path d="M8 2a6 6 0 1 0 6 6" />
-                    </svg>
-                  </span>
-                ) : (
+            title={label}
+            kind={primary ? 'primary' : 'tinted'}
+            shape="capsule"
+            size={44}
+            glyph={
+              action.kind === 'connect' ? (
+                <PopOn value={sent} className="grid place-items-center">
                   <GlyphSvg glyph={glyph} size={14} />
-                )}
-                {label}
-              </>
-            )}
-          </button>
+                </PopOn>
+              ) : (
+                <GlyphSvg glyph={glyph} size={14} />
+              )
+            }
+            isPending={action.kind === 'write' && writing}
+            disabled={sent}
+            onPress={() => onQuickAction(action)}
+            data={{ 'data-quick-action': action.kind }}
+          />
         );
       })}
     </div>

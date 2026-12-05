@@ -102,11 +102,17 @@ const quickRow = (connectRequested: boolean) => (
 );
 
 describe('les gestes rapides d’une rangée', () => {
-  test('ils ont un état d’appui', () => {
+  test('ce sont des boutons du kit, en capsule : « Se connecter » en primaire, « Écrire » teinté', () => {
     const html = renderToStaticMarkup(quickRow(false));
     const buttons = html.match(/<button[^>]*data-quick-action="[a-z]+"[^>]*>/g) ?? [];
     expect(buttons.length).toBe(2);
-    for (const button of buttons) expect(button).toContain('btn-press');
+    for (const button of buttons) {
+      expect(button).toContain('data-kit-button');
+      expect(button).toContain('data-shape="capsule"');
+    }
+    expect(html.match(/<button[^>]*data-quick-action="connect"[^>]*>/)?.[0]).toContain('data-kind="primary"');
+    expect(html.match(/<button[^>]*data-quick-action="write"[^>]*>/)?.[0]).toContain('data-kind="tinted"');
+    expect(html).not.toContain('animate-spin');
   });
 
   test('« Se connecter » qui passe à « Demande envoyée » rebondit', async () => {
@@ -169,6 +175,7 @@ describe('« Écrire » d’une notification montre que le tap est pris', () => 
       </ul>,
     );
     expect(busy.match(/<button[^>]*data-quick-action="write"[^>]*>/)?.[0]).toContain('aria-busy="true"');
-    expect(busy).toContain('data-quick-action-busy');
+    expect(busy).toContain('data-kit-button-busy');
+    expect(busy).not.toContain('animate-spin');
   });
 });
