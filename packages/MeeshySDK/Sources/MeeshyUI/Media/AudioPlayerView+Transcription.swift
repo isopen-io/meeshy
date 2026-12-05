@@ -623,10 +623,7 @@ public nonisolated enum AudioTranscriptionCTA: Equatable, Sendable {
         }
     }
 
-    /// `@MainActor` malgré le type `nonisolated` : `Bundle.module` est isolé
-    /// par l'isolation par défaut de MeeshyUI.
-    @MainActor
-    public var localizedLabel: String {
+    @MainActor public var localizedLabel: String {
         switch self {
         case .transcribe:
             String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module)
