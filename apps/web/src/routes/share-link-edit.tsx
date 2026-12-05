@@ -13,6 +13,7 @@ import { editDraftOf, validateEditDraft, type EditDraftField, type ShareLinkEdit
 import { canReactivate } from '@/lib/links/view';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SHARE_TINT } from '@/routes/links-parts';
 import { ACCESS_RULES, FormSection, PERMISSION_RULES, RuleToggle, RulesSection, ruleLabelId, type RuleKey } from '@/routes/share-link-form';
+import { PendingLabel } from '@/routes/link-page-parts';
 
 /**
  * **L'ÉDITION D'UN LIEN D'INVITATION** (#7797) — la colonne de droite de la
@@ -396,10 +397,10 @@ export function EditLinkForm({ language, link, policy, now, onSave, onToggleActi
           data-share-link-save
           disabled={saving}
           aria-busy={saving}
-          className="flex w-full items-center justify-center gap-2 rounded-bubble text-body font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ ...BRAND_BUTTON_STYLE, minHeight: 52, opacity: saving ? 0.7 : 1 }}
+          className="btn-press flex w-full items-center justify-center gap-2 rounded-bubble text-body font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ ...BRAND_BUTTON_STYLE, minHeight: 52 }}
         >
-          {translateInvite(language, saving ? 'linkDetail.edit.saving' : 'linkDetail.edit.save')}
+          <PendingLabel pending={saving}>{translateInvite(language, saving ? 'linkDetail.edit.saving' : 'linkDetail.edit.save')}</PendingLabel>
         </button>
       </form>
 
@@ -409,7 +410,7 @@ export function EditLinkForm({ language, link, policy, now, onSave, onToggleActi
             type="button"
             data-share-link-action={link.isActive ? 'disable' : 'activate'}
             onClick={onToggleActive}
-            className="flex items-center justify-center gap-2 rounded-card px-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press flex items-center justify-center gap-2 rounded-card px-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ minHeight: 48, color: INK, border: '1.5px solid color-mix(in srgb, var(--color-ios-ink-3) 45%, transparent)', outlineColor: BRAND }}
           >
             <span aria-hidden="true">{link.isActive ? <LinksGlyph name="pauseCircle" size={18} /> : <LinksGlyph name="playCircle" size={18} />}</span>
@@ -423,7 +424,7 @@ export function EditLinkForm({ language, link, policy, now, onSave, onToggleActi
           data-share-link-action="delete"
           aria-haspopup="dialog"
           onClick={onDelete}
-          className="flex items-center justify-center gap-2 rounded-card px-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press flex items-center justify-center gap-2 rounded-card px-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ minHeight: 48, color: 'var(--color-error)', border: '1.5px solid color-mix(in srgb, var(--color-error) 45%, transparent)', outlineColor: 'var(--color-error)' }}
         >
           {translateInvite(language, 'linkDetail.edit.delete')}

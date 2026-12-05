@@ -5,6 +5,7 @@
  */
 const arFriends = {
   'friends.title': 'الأصدقاء',
+  'friends.toolbar.blocked': 'الأشخاص المحظورون',
   'friends.door.requests.one': 'الأصدقاء، {count} طلب وارد',
   'friends.door.requests.other': 'الأصدقاء، {count} طلبات واردة',
   'friends.door.duo.invited': '، دعوة ثنائية',
@@ -15,7 +16,6 @@ const arFriends = {
   'friends.section.suggestions': 'اقتراحات',
   'friends.suggestions.seeAll': 'عرض الكل',
   'friends.suggestions.dismissLabel': 'عدم اقتراح {name} مجددًا',
-  'friends.suggestions.message': 'مراسلة',
   'friends.suggestions.messageLabel': 'مراسلة {name}',
   'friends.reason.inYourContacts': 'ضمن جهات اتصالك',
   'friends.reason.hasYouInContacts': 'أنت ضمن جهات اتصاله',

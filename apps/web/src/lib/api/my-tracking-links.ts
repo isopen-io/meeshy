@@ -328,6 +328,66 @@ export async function setTrackingLinkActive(deps: MyTrackingLinksDeps, token: st
   return result.ok ? { ok: true, data: { isActive } } : result;
 }
 
+export type TrackingLinkPatch = {
+  readonly name?: string | null;
+  readonly campaign?: string | null;
+  readonly source?: string | null;
+  readonly medium?: string | null;
+  readonly expiresAt?: string | null;
+};
+
+export type TrackingLinkEditDraft = {
+  readonly name: string;
+  readonly campaign: string;
+  readonly source: string;
+  readonly medium: string;
+  readonly expiresOn: string;
+};
+
+const cleaned = (value: string): string | null => (value.trim() === '' ? null : value.trim());
+
+const endOfDay = (day: string): string | null => {
+  const [year, month, date] = day.split('-').map(Number);
+  if (year === undefined || month === undefined || date === undefined || [year, month, date].some(Number.isNaN)) return null;
+  return new Date(year, month - 1, date, 23, 59, 59).toISOString();
+};
+
+const dayOf = (iso: string | null): string => {
+  if (iso === null) return '';
+  const at = new Date(iso);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+};
+
+export const todayDay = (now: Date = new Date()): string => dayOf(now.toISOString());
+
+export const trackingLinkEditDraft = (link: MyTrackingLink): TrackingLinkEditDraft => ({
+  name: link.name ?? '',
+  campaign: link.campaign ?? '',
+  source: link.source ?? '',
+  medium: link.medium ?? '',
+  expiresOn: dayOf(link.expiresAt),
+});
+
+export function trackingLinkPatch(link: MyTrackingLink, draft: TrackingLinkEditDraft): TrackingLinkPatch {
+  const name = cleaned(draft.name);
+  const campaign = cleaned(draft.campaign);
+  const source = cleaned(draft.source);
+  const medium = cleaned(draft.medium);
+  return {
+    ...(name === link.name ? {} : { name }),
+    ...(campaign === link.campaign ? {} : { campaign }),
+    ...(source === link.source ? {} : { source }),
+    ...(medium === link.medium ? {} : { medium }),
+    ...(draft.expiresOn === dayOf(link.expiresAt) ? {} : { expiresAt: draft.expiresOn === '' ? null : endOfDay(draft.expiresOn) }),
+  };
+}
+
+export async function updateTrackingLink(deps: MyTrackingLinksDeps, token: string, patch: TrackingLinkPatch): Promise<ApiResult<TrackingLinkPatch>> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: patch };
+  const result = await deps.transport.request<unknown>({ method: 'PATCH', path: trackingLinksEndpoints.byToken(token), body: patch });
+  return result.ok ? { ok: true, data: patch } : result;
+}
+
 export async function deleteTrackingLink(deps: MyTrackingLinksDeps, token: string): Promise<ApiResult<{ readonly token: string }>> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: { token } };
   const result = await deps.transport.request<unknown>({ method: 'DELETE', path: trackingLinksEndpoints.byToken(token) });

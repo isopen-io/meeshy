@@ -15,6 +15,7 @@ import {
   CallsHeader,
   CallsOfflineNotice,
   CallsSearchEmpty,
+  CallsSearchRow,
 } from './calls-parts';
 
 /**
@@ -116,6 +117,12 @@ describe('une ligne du journal', () => {
     expect(row({ isVideo: true })).toContain('data-call-back="video"');
   });
 
+  test('« Rappeler » est UN bouton qui ouvre le choix vocal / vidéo, comme CallRowDialButton', () => {
+    const html = row({ isVideo: false });
+    expect(html).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*data-call-back="audio"/);
+    expect(html.match(/data-call-back=/g)?.length).toBe(1);
+  });
+
   test('en anglais, l’annonce est anglaise', async () => {
     await loadInterfaceCatalog('en');
     expect(row({ direction: 'missed', durationSec: 0 }, 'en')).toContain('aria-label="Amina Diallo, missed call, voice call, 3h"');
@@ -182,19 +189,32 @@ describe('effacer et chercher (#8066)', () => {
   });
 
   test('un effacement refusé s’annonce', () => {
-    const html = renderToStaticMarkup(<CallsEraseFailed language="fr" />);
+    const html = renderToStaticMarkup(<CallsEraseFailed language="fr" onDismiss={noop} />);
     expect(html).toContain('role="alert"');
     expect(html).toContain('L’effacement n’a pas abouti. Réessayez.');
   });
 
-  test('le filtre porte un champ de recherche nommé, qui s’efface quand il est rempli', () => {
-    const empty = renderToStaticMarkup(<CallFilterRail language="fr" selected="all" onSelect={noop} search={{ value: '', onChange: noop }} />);
+  test('la recherche occupe sa propre rangée de liste, pleine largeur, nommée, et s’efface quand elle est remplie', () => {
+    const empty = renderToStaticMarkup(<CallsSearchRow language="fr" search={{ value: '', onChange: noop }} />);
+    expect(empty).toMatch(/^<li[^>]*data-calls-search-row/);
     expect(empty).toContain('type="search"');
     expect(empty).toContain('aria-label="Rechercher un nom"');
+    expect(empty).toContain('height:44px');
     expect(empty).not.toContain('data-calls-search-clear');
-    const filled = renderToStaticMarkup(<CallFilterRail language="fr" selected="all" onSelect={noop} search={{ value: 'ami', onChange: noop }} />);
+    const filled = renderToStaticMarkup(<CallsSearchRow language="fr" search={{ value: 'ami', onChange: noop }} />);
     expect(filled).toContain('value="ami"');
     expect(filled).toContain('aria-label="Effacer la recherche"');
+  });
+
+  test('le rail des filtres ne porte plus la recherche', () => {
+    const rail = renderToStaticMarkup(<CallFilterRail language="fr" selected="all" onSelect={noop} video={{ pressed: false, onToggle: noop }} />);
+    expect(rail).not.toContain('type="search"');
+  });
+
+  test('un effacement refusé se ferme par un ✕ nommé de 44 px', () => {
+    const html = renderToStaticMarkup(<CallsEraseFailed language="fr" onDismiss={noop} />);
+    expect(html).toMatch(/<button[^>]*data-calls-erase-dismiss[^>]*aria-label="Fermer"/);
+    expect(html).toMatch(/data-calls-erase-dismiss[^>]*class="[^"]*size-11/);
   });
 
   test('une ligne d’appel de groupe nomme ses participants, à l’écran et au lecteur d’écran', () => {
@@ -214,8 +234,25 @@ describe('le filtre vidéo (#8203)', () => {
   test('un bouton nommé dont l’état se lit', () => {
     const off = renderToStaticMarkup(<CallFilterRail language="fr" selected="all" onSelect={noop} video={{ pressed: false, onToggle: noop }} />);
     expect(off).toMatch(/data-call-type-video[^>]*aria-pressed="false"/);
-    expect(off).toContain('aria-label="Appels vidéo seulement"');
+    expect(off).not.toContain('aria-label="Appels vidéo seulement"');
     const on = renderToStaticMarkup(<CallFilterRail language="fr" selected="all" onSelect={noop} video={{ pressed: true, onToggle: noop }} />);
     expect(on).toMatch(/data-call-type-video[^>]*aria-pressed="true"/);
+  });
+
+  test('« Vidéo » est une troisième capsule à texte, de la même forme que « Tous » et « Manqués »', () => {
+    const html = renderToStaticMarkup(<CallFilterRail language="fr" selected="missed" onSelect={noop} video={{ pressed: true, onToggle: noop }} />);
+    const capsule = /<button[^>]*data-call-type-video[^>]*>(<span[^>]*>)Vidéo<\/span><\/button>/.exec(html);
+    expect(capsule).not.toBeNull();
+    const chip = /<button[^>]*data-call-filter="missed"[^>]*>(<span[^>]*>)Manqués<\/span><\/button>/.exec(html);
+    expect(capsule?.[1]).toBe(chip?.[1] ?? '');
+  });
+
+  test('« Vidéo » parle les sept langues', async () => {
+    const expected = { fr: 'Vidéo', en: 'Video', es: 'Vídeo', pt: 'Vídeo', it: 'Video', de: 'Video', ar: 'فيديو' } as const;
+    for (const [language, word] of Object.entries(expected)) {
+      await loadInterfaceCatalog(language as keyof typeof expected);
+      const html = renderToStaticMarkup(<CallFilterRail language={language as keyof typeof expected} selected="all" onSelect={noop} video={{ pressed: false, onToggle: noop }} />);
+      expect(html).toMatch(new RegExp(`data-call-type-video[^>]*><span[^>]*>${word}</span>`));
+    }
   });
 });

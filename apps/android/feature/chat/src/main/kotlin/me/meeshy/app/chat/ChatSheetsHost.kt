@@ -121,6 +121,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     }
 
     val signalClearance = LocalChatSignalClearance.current
+    val polls = LocalChatPolls.current
     val actionTarget = state.actionMessageId?.let { id ->
         state.messages.firstOrNull { it.messageId == id }
     }
@@ -128,26 +129,23 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     if (actionTarget != null) {
         val nowMillis = System.currentTimeMillis()
         val createdAtMillis = isoToEpochMillisOrNull(actionTarget.createdAtIso)
-        bubbleFrames[actionTarget.messageId]?.let { frame ->
-            val fileTransfers = remember(state.fileDownload, host.downloadedFileIds) {
-                bubbleFileTransfersOf(state.fileDownload, host.downloadedFileIds)
-            }
-            val heroExpansion = remember(actionTarget.messageId) {
-                FlatRowExpansion(isExpanded = actionTarget.messageId in host.expandedLongMessages) {}
-            }
-            CompositionLocalProvider(
-                LocalBubbleFileTransfers provides fileTransfers,
-                LocalFlatRowExpansion provides heroExpansion,
-            ) {
-                MessageOverlayPreviewHero(
-                    frame = frame,
-                    content = actionTarget,
-                    accentColor = accentColor,
-                )
-            }
+        val fileTransfers = remember(state.fileDownload, host.downloadedFileIds) {
+            bubbleFileTransfersOf(state.fileDownload, host.downloadedFileIds)
+        }
+        val heroExpansion = remember(actionTarget.messageId) {
+            FlatRowExpansion(isExpanded = actionTarget.messageId in host.expandedLongMessages) {}
         }
         MessageActionsSheet(
             bubble = actionTarget,
+            sourceFrame = bubbleFrames[actionTarget.messageId],
+            hero = {
+                CompositionLocalProvider(
+                    LocalBubbleFileTransfers provides fileTransfers,
+                    LocalFlatRowExpansion provides heroExpansion,
+                ) {
+                    MessageOverlayHeroBubble(content = actionTarget, accentColor = accentColor)
+                }
+            },
             canEdit = !state.isEndToEnd && MessageEditability.canEdit(
                 isOwn = actionTarget.isOutgoing,
                 createdAtMillis = createdAtMillis,
@@ -185,6 +183,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onHistory = { localRoute.open(MessageDetailRoute.History(actionTarget.messageId)) },
             onSentiment = { localRoute.open(MessageDetailRoute.Sentiment(actionTarget.messageId)) },
             onMap = { localRoute.open(MessageDetailRoute.Map(actionTarget.messageId)) },
+            onPollResults = { polls?.openResults(actionTarget.messageId) },
             onExportCard = { exportMessageId = actionTarget.messageId },
             onSelect = {
                 // Un lecteur sans interface de sélection (Résumé, Rivière) rend la main au Script.
@@ -208,6 +207,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             signalClearance = signalClearance,
         )
     }
+
+    PollResultsSheetHost(polls, accentColor)
 
     exportMessageId?.let { id ->
         val target = state.messages.firstOrNull { it.messageId == id }
@@ -559,7 +560,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 /** Detail/selection entries the chat host can serve today; each joins once its fiche renderer exists. */
 private val HOSTED_DETAIL_ENTRIES: Set<MessageAction> =
     setOf(
-        MessageAction.Views, MessageAction.History, MessageAction.Sentiment, MessageAction.Map, MessageAction.Select,
+        MessageAction.Views, MessageAction.History, MessageAction.Sentiment, MessageAction.Map, MessageAction.PollResults,
+        MessageAction.Select,
         MessageAction.ExportCard, MessageAction.OpenLink, MessageAction.CopyLink, MessageAction.Thread, MessageAction.Translate,
         MessageAction.Share, MessageAction.Transcription, MessageAction.Reactions,
     )
