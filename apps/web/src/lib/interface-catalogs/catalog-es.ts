@@ -167,7 +167,6 @@ const es = {
   'feed.post.original.open': 'Publicación original de {author}',
   /* LES PUBLICATIONS ENREGISTRÉES (#7286) — l'écran `/me/bookmarks` et sa rangée de Réglages › Outils. */
   'bookmarks.title': 'Guardados',
-  'bookmarks.back': 'Volver a los ajustes',
   'bookmarks.loading': 'Cargando tus publicaciones guardadas',
   'bookmarks.empty.title': 'Aún no hay publicaciones guardadas',
   'bookmarks.empty.subtitle': 'Toca el marcador debajo de una publicación para guardarla aquí y volver a leerla cuando quieras.',
