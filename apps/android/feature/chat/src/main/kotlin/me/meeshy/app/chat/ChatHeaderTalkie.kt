@@ -1,10 +1,6 @@
 package me.meeshy.app.chat
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -29,6 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.sdk.model.relation.TalkieHeaderDelivery
 import me.meeshy.sdk.model.relation.TalkieHeaderVoice
 import me.meeshy.sdk.model.relation.TalkieHoldDelivery
@@ -97,7 +96,8 @@ internal fun rememberChatHeaderTalkie(
     }
     val button: @Composable () -> Unit = {
         PermissionFlowHost(permissions, accent = accent)
-        AnimatedVisibility(visible = offered && !withdrawn, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+        val reduce = LocalReduceMotion.current
+        AnimatedVisibility(visible = offered && !withdrawn, enter = meeshyPopIn(reduce), exit = meeshyPopOut(reduce)) {
             TalkieGlyph(look, phase, waking, delivery, peerName, accent, secondary, pressed, permissions, actions)
         }
     }

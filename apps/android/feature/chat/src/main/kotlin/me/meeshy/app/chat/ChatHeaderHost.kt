@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,8 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyEnter
 import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.profile.LocalPeerMoodDirectory
@@ -299,11 +302,17 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                         }
                     },
                 )
-                if (talkieLive.chrome.talkieSpansBar) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = talkieLive.chrome.talkieSpansBar,
+                    modifier = Modifier.matchParentSize(),
+                    enter = meeshyPopIn(reduce),
+                    exit = meeshyPopOut(reduce),
+                    label = "talkieLiveBar",
+                ) {
                     TalkieHeaderLiveBar(
                         live = talkieLive,
                         modifier = Modifier
-                            .matchParentSize()
+                            .fillMaxSize()
                             .padding(top = MeeshySpacing.sm, start = MeeshySpacing.lg, end = MeeshySpacing.lg + MeeshySpacing.sm),
                     )
                 }

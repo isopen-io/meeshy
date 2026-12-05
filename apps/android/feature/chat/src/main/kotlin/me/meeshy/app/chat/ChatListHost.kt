@@ -485,7 +485,7 @@ internal fun ChatListHost(
 
             state.messages.isEmpty() -> Box(Modifier.padding(top = topInset, bottom = bottomInset)) {
                 val notice = state.emptyThreadNotice()
-                ChatNotice(stringResource(notice.text), onRetry = actions.refresh.takeIf { notice.offersRetry })
+                ChatNotice(stringResource(notice.text), accentColor = accentColor, onRetry = actions.refresh.takeIf { notice.offersRetry })
             }
 
             else -> Box(Modifier.fillMaxSize()) {
