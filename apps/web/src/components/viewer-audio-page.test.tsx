@@ -205,13 +205,16 @@ describe('Le plein écran audio prend la forme du type de son (#21693)', () => {
   test('un talkie en lecture mais en tampon garde son spectre posé, puis l’anime quand le son arrive', async () => {
     await openViewer([voice({ audioKind: 'talkie' })]);
     const state = (): string | null | undefined => page()?.querySelector('[data-viewer-audio-spectrum]')?.getAttribute('data-spectrum');
+    const audio = page()?.querySelector('audio');
+    if (audio === null || audio === undefined) throw new Error('élément audio absent');
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true });
     act(() => {
-      page()?.querySelector('audio')?.dispatchEvent(new Event('play'));
-      page()?.querySelector('audio')?.dispatchEvent(new Event('waiting'));
+      audio.dispatchEvent(new Event('play'));
+      audio.dispatchEvent(new Event('waiting'));
     });
     expect(state()).toBe('rest');
     act(() => {
-      page()?.querySelector('audio')?.dispatchEvent(new Event('playing'));
+      audio.dispatchEvent(new Event('playing'));
     });
     expect(state()).toBe('live');
   });
