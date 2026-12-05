@@ -36,6 +36,7 @@ import { avatarOf, initialsOf, peerOf, presenceKeyOf } from '@/lib/view/conversa
 import { usePresencesOf } from '@/lib/view/use-presence';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 import { avatarMenuEntries } from '@/lib/view/avatar-menu';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import type { ActiveMember } from '@/lib/view/top-active-members';
 import type { StoryRingOf } from '@/lib/view/use-author-story-rings';
 import { Link } from '@/routes/route-table';
@@ -271,6 +272,7 @@ export function ThreadHeader({
      vit ICI parce que la loupe et le panneau sont tous deux dans cette bande ;
      le fil n'en reçoit que le saut final. */
   const search = useThreadSearch({ conversationId: conversation.id, deps: apiDeps });
+  const searchLayer = useLayerPresence(search.open && !preview ? true : null);
   const route = useOptionalRoute();
   useThreadSearchDoor({ search: route?.search, openSearch: search.openSearch });
   /* LE TALKIE D'UN DIRECT (#17338, iOS #17337) — à gauche de l'appel, dès
@@ -616,7 +618,7 @@ export function ThreadHeader({
         ) : null}
         </div>
       </div>
-      {search.open && !preview ? <ThreadSearchPanel search={search} onPick={pickSearchHit} /> : null}
+      {searchLayer.value === null ? null : <ThreadSearchPanel search={search} onPick={pickSearchHit} leaving={searchLayer.leaving} />}
       {/*
         LE BANDEAU DE COUPURE A QUITTÉ CET EN-TÊTE (#6080) — remplacé par la
         PASTILLE de synchronisation, montée une fois pour toute l'application
