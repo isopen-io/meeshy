@@ -45,6 +45,7 @@ class AudioPlayerViewSemanticsTest {
         show(AudioPlayerState(durationSeconds = 30.0))
         compose.onNodeWithContentDescription(str(R.string.media_audio_play))
             .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp).performClick()
+        assertThat(recorded.fullscreens).isEqualTo(0)
         assertThat(recorded.plays).isEqualTo(1)
     }
 
