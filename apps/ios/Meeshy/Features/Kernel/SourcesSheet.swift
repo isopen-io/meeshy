@@ -59,9 +59,9 @@ struct SourcesSheet: View {
 
     @ViewBuilder private var content: some View {
         switch source {
-        case .scenes: SceneSourceView(onPick: finish)
+        case .scenes: SceneSourceView(onPick: finish, exits: exits)
         case .cameraRoll: CameraRollSourceView(onPick: finish)
-        case .conversations: ConversationSourceView(onPick: finish)
+        case .conversations: ConversationSourceView(onPick: finish, exits: exits)
         case .kernel:
             KernelRootView(model: kernel, mode: .pick { item in
                 if let url = SourceFiles.write(item.data, name: item.name) { finish([url]) }
@@ -69,10 +69,153 @@ struct SourcesSheet: View {
         }
     }
 
+    private var exits: SourcesExits {
+        SourcesExits(browseFiles: { importingFiles = true }, cameraRoll: { source = .cameraRoll })
+    }
+
     private func finish(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         onPick(urls)
         dismiss()
+    }
+}
+
+// MARK: - Ce que la feuille montre, selon ce qu'elle sait (#22098)
+//
+// Une seule loi décide : le squelette pendant le chargement, l'erreur toujours avec « Réessayer », le vide toujours
+// avec une sortie vers les Fichiers. Un bloc sans sortie ne se dessine pas, et en DEBUG il faisait tomber l'app.
+
+/// Où en est une origine : en chargement, servie, ou en échec (réseau absent ou panne en face).
+nonisolated enum SourcesPhase<Item> {
+    case loading
+    case loaded([Item])
+    case failed(isOffline: Bool)
+
+    /// Une origine s'ouvre en chargement, jamais vide : le vide se constate, il ne se présume pas.
+    static var initial: SourcesPhase { .loading }
+
+    var items: [Item] {
+        guard case .loaded(let items) = self else { return [] }
+        return items
+    }
+
+    /// Un échec ne retire jamais ce qui est déjà servi : il ne s'affiche que sur un écran sans contenu.
+    func failing(isOffline: Bool) -> SourcesPhase {
+        items.isEmpty ? .failed(isOffline: isOffline) : self
+    }
+}
+
+nonisolated extension SourcesPhase: Equatable where Item: Equatable {}
+
+/// Les sorties d'un bloc : relancer, ouvrir les Fichiers du système, passer à la pellicule.
+nonisolated enum SourcesExit: Equatable, Sendable {
+    case retry
+    case browseFiles
+    case cameraRoll
+}
+
+/// Le bloc d'état d'une origine : son genre, sa forme et ses sorties — la primaire toujours présente.
+nonisolated struct SourcesBlock: Equatable, Sendable {
+    let kind: MeeshyStateBlockKind
+    let size: MeeshyStateBlockSize
+    let primary: SourcesExit
+    let secondary: SourcesExit?
+}
+
+/// Ce que l'origine dessine : le squelette, son contenu, ou un bloc d'état.
+nonisolated enum SourcesBlockPlan: Equatable, Sendable {
+    case skeleton
+    case content
+    case block(SourcesBlock)
+
+    /// `query` n'est donné que par une origine qui cherche : tant qu'il est vide, une invite compacte mène aux Fichiers.
+    static func resolve<Item>(phase: SourcesPhase<Item>, query: String? = nil) -> SourcesBlockPlan {
+        if let query, query.trimmingCharacters(in: .whitespaces).isEmpty {
+            return .block(SourcesBlock(kind: .empty, size: .compact, primary: .browseFiles, secondary: nil))
+        }
+        switch phase {
+        case .loading:
+            return .skeleton
+        case .failed(let isOffline):
+            return .block(SourcesBlock(kind: isOffline ? .offline : .error, size: .regular, primary: .retry, secondary: nil))
+        case .loaded(let items) where items.isEmpty:
+            return .block(SourcesBlock(kind: .empty, size: .regular, primary: .browseFiles, secondary: .cameraRoll))
+        case .loaded:
+            return .content
+        }
+    }
+}
+
+/// Les gestes que la feuille confie à ses origines.
+struct SourcesExits {
+    let browseFiles: () -> Void
+    let cameraRoll: () -> Void
+}
+
+/// Le bloc d'état d'une origine, dessiné par le kit : chaque sortie nommée a son effet.
+private struct SourcesStateBlock: View {
+    let block: SourcesBlock
+    let emptyTitle: String
+    let exits: SourcesExits
+    let retry: () -> Void
+
+    var body: some View {
+        MeeshyStateBlock(kind: block.kind, title: title,
+                         primary: action(block.primary),
+                         secondary: block.secondary.map(action),
+                         art: block.size == .compact ? .none : .ghost(.tile, count: 3),
+                         size: block.size)
+    }
+
+    private var title: String {
+        switch block.kind {
+        case .offline: return String(localized: "sources.offline", defaultValue: "Pas de connexion")
+        case .error: return String(localized: "sources.error", defaultValue: "Impossible de charger tes médias")
+        default: return emptyTitle
+        }
+    }
+
+    private func action(_ exit: SourcesExit) -> MeeshyStateBlockAction {
+        switch exit {
+        case .retry:
+            return MeeshyStateBlockAction(title: String(localized: "common.retry", defaultValue: "Réessayer"),
+                                          systemImage: "arrow.clockwise", perform: retry)
+        case .browseFiles:
+            return MeeshyStateBlockAction(title: String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers"),
+                                          systemImage: "folder", perform: exits.browseFiles)
+        case .cameraRoll:
+            return MeeshyStateBlockAction(title: String(localized: "sources.cameraRoll", defaultValue: "Pellicule"),
+                                          systemImage: "photo.on.rectangle", perform: exits.cameraRoll)
+        }
+    }
+}
+
+/// La grille des Scènes en attente : la silhouette des tuiles qui arrivent.
+private struct SourcesSkeletonGrid: View {
+    static let columns = [GridItem(.adaptive(minimum: 104), spacing: 2)]
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: Self.columns, spacing: 2) {
+                ForEach(0..<9, id: \.self) { _ in MeeshySkeleton(shape: .card(aspect: 104.0 / 140.0, radius: 0)) }
+            }
+        }
+        .scrollDisabled(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "sources.loading", defaultValue: "Chargement des médias"))
+    }
+}
+
+/// La liste des fichiers cherchés en attente.
+private struct SourcesSkeletonRows: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            ForEach(0..<6, id: \.self) { _ in MeeshySkeleton(shape: .line(widthRatio: 0.7)) }
+            Spacer(minLength: 0)
+        }
+        .padding()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "sources.loading", defaultValue: "Chargement des médias"))
     }
 }
 
@@ -118,9 +261,9 @@ enum SourceFiles {
 /// S3 — mes Scènes : Stories · Réels · Publications, chaque média avec sa date d'origine.
 struct SceneSourceView: View {
     let onPick: ([URL]) -> Void
+    let exits: SourcesExits
     @State private var kind: KernelService.SceneKind = .story
-    @State private var items: [KernelService.SceneMedia] = []
-    @State private var loading = false
+    @State private var phase: SourcesPhase<KernelService.SceneMedia> = .initial
 
     var body: some View {
         VStack(spacing: 8) {
@@ -130,25 +273,38 @@ struct SceneSourceView: View {
                 Text(String(localized: "sources.scenes.posts", defaultValue: "Publications")).tag(KernelService.SceneKind.post)
             }
             .pickerStyle(.segmented).padding(.horizontal)
-            if items.isEmpty && !loading {
-                MeeshyStateBlock(kind: .empty, title: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"))
-            } else {
+            switch SourcesBlockPlan.resolve(phase: phase) {
+            case .skeleton:
+                SourcesSkeletonGrid()
+            case .block(let block):
+                SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
+                                  exits: exits, retry: { Task { await load() } })
+                    .frame(maxHeight: .infinity)
+            case .content:
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 2)], spacing: 2) {
-                        ForEach(items) { media in
+                    LazyVGrid(columns: SourcesSkeletonGrid.columns, spacing: 2) {
+                        ForEach(phase.items) { media in
                             Button { Task { await pick(media) } } label: { SceneTile(media: media) }.buttonStyle(.plain)
                         }
                     }
                 }
             }
         }
-        .task(id: kind) { await load() }
+        .task(id: kind) {
+            phase = .initial
+            await load()
+        }
     }
 
     private func load() async {
-        loading = true
-        defer { loading = false }
-        items = (try? await KernelService.shared.sceneMedia(kind: kind, cursor: nil).items) ?? []
+        if case .failed = phase { phase = .initial }
+        do {
+            phase = .loaded(try await KernelService.shared.sceneMedia(kind: kind, cursor: nil).items)
+        } catch is CancellationError {
+            return
+        } catch {
+            phase = phase.failing(isOffline: ProfileLoadFailure.classify(error) == .offline)
+        }
     }
 
     private func pick(_ media: KernelService.SceneMedia) async {
@@ -209,8 +365,9 @@ struct CameraRollSourceView: View {
 /// Le contenu protégé (vue unique, éphémère, flouté, chiffré) n'y figure jamais.
 struct ConversationSourceView: View {
     let onPick: ([URL]) -> Void
+    let exits: SourcesExits
     @State private var query = ""
-    @State private var results: [Item] = []
+    @State private var phase: SourcesPhase<Item> = .loaded([])
 
     struct Item: Decodable, Identifiable {
         let id: String
@@ -221,27 +378,43 @@ struct ConversationSourceView: View {
     }
 
     var body: some View {
-        List(results) { item in
-            Button { Task { if let url = await SourceFiles.download(item.fileUrl, name: item.originalName ?? item.id) { onPick([url]) } } } label: {
-                Label(item.originalName ?? item.id, systemImage: item.mimeType.hasPrefix("image/") ? "photo" : item.mimeType.hasPrefix("video/") ? "video" : "doc")
-            }
-        }
-        .overlay {
-            if results.isEmpty {
-                MeeshyStateBlock(kind: .empty, title: String(localized: "sources.conversations.hint", defaultValue: "Cherche un fichier de tes conversations par son nom"))
+        Group {
+            switch SourcesBlockPlan.resolve(phase: phase, query: query) {
+            case .skeleton:
+                SourcesSkeletonRows()
+            case .block(let block):
+                SourcesStateBlock(block: block, emptyTitle: block.size == .compact
+                                    ? String(localized: "sources.conversations.hint", defaultValue: "Cherche un fichier de tes conversations par son nom")
+                                    : String(localized: "sources.conversations.noResult", defaultValue: "Aucun fichier à ce nom"),
+                                  exits: exits, retry: { Task { await search(debounced: false) } })
+                    .frame(maxHeight: .infinity, alignment: block.size == .compact ? .top : .center)
+                    .padding(.top, block.size == .compact ? MeeshySpacing.lg : 0)
+            case .content:
+                List(phase.items) { item in
+                    Button { Task { if let url = await SourceFiles.download(item.fileUrl, name: item.originalName ?? item.id) { onPick([url]) } } } label: {
+                        Label(item.originalName ?? item.id, systemImage: item.mimeType.hasPrefix("image/") ? "photo" : item.mimeType.hasPrefix("video/") ? "video" : "doc")
+                    }
+                }
             }
         }
         .searchable(text: $query)
-        .task(id: query) { await search() }
+        .task(id: query) { await search(debounced: true) }
     }
 
-    private func search() async {
+    private func search(debounced: Bool) async {
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { results = []; return }
+        guard !q.isEmpty else { phase = .loaded([]); return }
         // Anti-rebond : la frappe suivante annule cette tâche.
-        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-        let response: APIResponse<[Item]>? = try? await APIClient.shared.request(
-            AttachmentsEndpoint.search, queryItems: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: "50")])
-        results = response?.data ?? []
+        if phase.items.isEmpty { phase = .initial }
+        if debounced { do { try await Task.sleep(for: .milliseconds(300)) } catch { return } }
+        do {
+            let response: APIResponse<[Item]> = try await APIClient.shared.request(
+                AttachmentsEndpoint.search, queryItems: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: "50")])
+            phase = .loaded(response.data)
+        } catch is CancellationError {
+            return
+        } catch {
+            phase = phase.failing(isOffline: ProfileLoadFailure.classify(error) == .offline)
+        }
     }
 }
