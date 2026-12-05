@@ -20,6 +20,8 @@ export type MeeshyStateBlockAction = {
   readonly title: string;
   readonly glyph?: ReactNode;
   readonly isPending?: boolean | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
   readonly perform: () => void;
 };
 
@@ -76,8 +78,9 @@ function Exit({ action, kind, pendingLabel, isSecondary }: { readonly action: Me
       kind={kind}
       glyph={action.glyph}
       isPending={isPending}
-      disabled={isPending}
+      disabled={isPending || action.disabled === true}
       pendingLabel={pendingLabel}
+      data={action.data}
       size={isSecondary ? 44 : 50}
       onPress={action.perform}
       className={isSecondary ? 'kit-state__secondary' : 'kit-state__primary'}

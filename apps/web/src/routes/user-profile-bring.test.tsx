@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -8,6 +9,8 @@ import { createBringStore } from '@/lib/bring/bring-live';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 
 import { ProfileBringRow, ProfileBringRowView } from './user-profile-bring';
 
@@ -100,6 +103,22 @@ describe('la ligne du Bring', () => {
     expect(html).toContain('data-bring-cancel');
     expect(html).not.toContain('data-bring-send');
   });
+
+  test('pendant l’envoi, le bouton tourne un anneau à la place de la cloche (#21806)', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(
+      <ProfileBringRowView language="fr" name="Ada" availability={availability()} ringing={false} busy onBring={noop} onCancel={noop} />,
+    );
+    const send = host.querySelector('[data-bring-send]');
+    expect(send?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    expect(send?.textContent).not.toContain('🔔');
+  });
+
+  test('« Ça sonne chez Ada » entre par le mouvement de couche, qui confirme le geste', () => {
+    const host = document.createElement('div');
+    host.innerHTML = view({ availability: availability(), ringing: true });
+    expect(host.querySelector('[data-bring-ringing]')?.hasAttribute('data-layer-motion')).toBe(true);
+  });
 });
 
 function scripted(responses: Readonly<Record<string, ApiResult<unknown>>>) {
@@ -190,6 +209,10 @@ describe('envoyer un Bring', () => {
     await click(node.querySelector<HTMLButtonElement>('[data-bring-cancel]'));
     expect(store.getState().outgoing).toEqual({});
     expect(requests.map((req) => `${req.method} ${req.path}`)).toContain('DELETE /api/v1/bring/b9');
+    expect(node.querySelector('[data-bring-ringing]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 20));
+    });
     expect(node.querySelector('[data-bring-send]')).not.toBeNull();
   });
 });

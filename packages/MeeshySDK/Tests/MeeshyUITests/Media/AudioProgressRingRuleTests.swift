@@ -85,25 +85,34 @@ final class AudioProgressRingRuleTests: XCTestCase {
 
     // MARK: - Le pourcentage dit ce que dit l'anneau
 
-    func test_shownPercent_playback_isThePlaybackPercent() {
-        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .playback, playbackPercent: 37, transferFraction: nil), 37)
-        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .playback, playbackPercent: 37, transferFraction: 0.6), 37,
+    func test_shownPercent_livePlayback_isThePlaybackPercent() {
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .playback, isLive: true, playbackPercent: 37, transferFraction: nil), 37)
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .playback, isLive: true, playbackPercent: 37, transferFraction: 0.6), 37,
                        "hors transfert, une fraction de transfert traînante ne parle pas")
     }
 
-    func test_shownPercent_knownTransfer_isTheTransferPercent() {
-        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: 0, transferFraction: 0.6), 60,
-                       "un anneau à 60 % de téléchargement ne porte pas « 0 % » à midi")
-        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: 37, transferFraction: 2), 100)
+    func test_shownPercent_atRest_isHidden_evenWhenTheNoteWasHeardInFull() {
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .playback, isLive: false, playbackPercent: 100, transferFraction: nil),
+                     "au repos, « 100 % » ne veut rien dire : c'est la part déjà écoutée, pas une lecture en cours (#21889)")
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .playback, isLive: false, playbackPercent: 0, transferFraction: nil))
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .playback, isLive: false, playbackPercent: 42, transferFraction: nil),
+                     "une reprise mémorisée ne s'annonce pas au repos")
     }
 
-    func test_shownPercent_sweepingTransfer_keepsThePlaybackPercent() {
-        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: 37, transferFraction: nil), 37)
+    func test_shownPercent_knownTransfer_isTheTransferPercent_atRestOrLive() {
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, isLive: false, playbackPercent: 0, transferFraction: 0.6), 60,
+                       "un anneau à 60 % de téléchargement ne porte pas « 0 % » à midi")
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, isLive: true, playbackPercent: 37, transferFraction: 2), 100)
+    }
+
+    func test_shownPercent_sweepingTransfer_speaksOnlyForALivePlayback() {
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, isLive: true, playbackPercent: 37, transferFraction: nil), 37)
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .transfer, isLive: false, playbackPercent: 100, transferFraction: nil))
     }
 
     func test_shownPercent_unknownDuration_staysHidden_evenDuringATransfer() {
-        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .playback, playbackPercent: nil, transferFraction: nil))
-        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: nil, transferFraction: 0.6))
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .playback, isLive: true, playbackPercent: nil, transferFraction: nil))
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .transfer, isLive: true, playbackPercent: nil, transferFraction: 0.6))
     }
 
     // MARK: - Le compteur ne redit pas le pourcentage
