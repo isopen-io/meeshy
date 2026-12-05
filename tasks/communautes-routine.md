@@ -1447,3 +1447,18 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Chaînes : 12 clés iOS adoptées, 3 android-only (`community_report_menu`, `_title`, `_not_found`), sept langues ; `xcstrings_to_android.py --check` vert. Le jour où iOS (#21974) crée ses clés, ces trois-là passent en `adopted`.
 - Témoins : `CommunityAccessTest` (+2, 1 réécrit), `ReportRepositoryTest` (+2), `CommunityDetailViewModelTest` (+5), `CommunityFrenchLabelsTest` (+1). Preuve par `android.yml` seulement (`jvm-check` bloqué en conteneur par le proxy sur `build-artifacts.signal.org`).
 - PR #22063.
+
+## 2026-12-05 — complément du réveil 19:37 UTC (correctif #22076)
+
+- `android.yml` 47561294813 sur la tête de #22063 était rouge après sa fusion par le porteur : `MeeshyIcons.Flag` n'existe pas (→ `MeeshyIcons.Report`) et le cliquet de verbosité de `feature/community` passait à 29 explications pour 26 (toute clé `community_detail_*` compte). Correctif PR #22076 (branche `claude/communautes-21976-icone-et-bavardage`) : icône `Report`, champ de détails retiré, clé `community_menu_more`. Fusionnée par le porteur (`e91a95337`) ; compilation, graphe, R8 et témoins de la communauté verts ; seul rouge étranger `feature:contacts` `FriendsTabTest` (de `9f7f35d88`).
+- Leçon : lancer `node scripts/check-verbosity-native.mjs` avant de pousser toute chaîne Android, et vérifier qu'une icône existe dans `MeeshyIcons.kt` (`val X:`), pas par ses usages.
+
+## 2026-12-05 — réveil 21:37 UTC
+
+- Début du run : aucune PR de la routine ouverte. `claude/ios-ui-feed` (iOS, réécrit les écrans de communauté, poussée à 17:47, non fusionnée) : #21974 cédée. `claude/web-ux-communautes` : PR #22050 fusionnée, la branche ne porte plus rien au-delà de `dev` ; #21978 attend toujours un relevé des clients.
+- Lot : #21975, web seul — la moitié web de « Une communauté se signale depuis son détail ».
+- « Plus » (`CommunityMoreButton`, `routes/community-detail-parts.tsx`) en haut à droite sur la bannière, pendant du chevron, monté seulement pour qui peut signaler (`canReportCommunity`, `lib/communities/view.ts` : tout inscrit sauf le créateur, la règle de #21973). Il ouvre une feuille basse chargée à la demande (`routes/community-report.tsx`) : « Signaler la communauté », puis la feuille des motifs du signalement d'un compte (`ReportSheet`, titre « Pourquoi signalez-vous cette communauté ? »). Choisir un motif envoie ; l'issue se dit dans la pastille du détail.
+- `reportCommunity` (`lib/api/reports.ts`) : `reportedType: 'community'` ; un 404 rend `unreachable` (« Cette communauté est introuvable. », sans dire pourquoi) ; les quatre autres ports gardent leur lecture (un 404 y reste « échoué »).
+- Libellés : trois clés `community.report.*` dans le catalogue de l'adhésion, sept langues, valeurs reprises d'Android (#21976). Le jour où iOS (#21974) crée ses clés, les trois plateformes les alignent.
+- Budget `community_detail` remesuré : 7,55 Ko (6,88 avant), plafond 8 — la carte de préchargement de la feuille chargée à la demande.
+- Témoins : `community-report.test.tsx` (4, rouges avant le code), `reports.test.ts` (+4), `view.test.ts` (+3).

@@ -100,6 +100,9 @@ const itCommunityMembership = {
   'community.members.requests.gone': "Questa richiesta è già stata gestita.",
   'community.members.requests.accepted': "{name} ora fa parte della community.",
   'community.members.requests.more': "Mostra altre richieste",
+  'community.report.open': "Segnala la community",
+  'community.report.title': "Perché segnali questa community?",
+  'community.report.notFound': "Questa community non è stata trovata.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default itCommunityMembership;
