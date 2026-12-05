@@ -50,29 +50,40 @@ public nonisolated enum AudioProgressCapsuleGeometry {
 
 /// La capsule d'avancement d'un fichier son (#21694) : un fond atténué, et la part lue à l'accent, découpée par la
 /// capsule. Le repère est physique (gauche à droite) : l'hôte passe `isRightToLeft`, le même que celui de son
-/// frottement. Décorative : la piste qui la porte parle pour elle.
-struct AudioProgressCapsule: View {
+/// frottement. Décorative : la piste qui la porte parle pour elle. Publique : la citation, le mini-lecteur et le
+/// plein écran (app) la dessinent aussi, à leur hauteur.
+public struct AudioProgressCapsule: View {
     let width: CGFloat
     let fraction: Double
     let playedColor: Color
     let isDark: Bool
     let isRightToLeft: Bool
+    var height: CGFloat = AudioProgressCapsuleGeometry.height
 
-    var body: some View {
+    public init(width: CGFloat, fraction: Double, playedColor: Color, isDark: Bool, isRightToLeft: Bool,
+                height: CGFloat = AudioProgressCapsuleGeometry.height) {
+        self.width = width
+        self.fraction = fraction
+        self.playedColor = playedColor
+        self.isDark = isDark
+        self.isRightToLeft = isRightToLeft
+        self.height = height
+    }
+
+    public var body: some View {
         let shape = Capsule(style: .continuous)
         let fill = AudioProgressCapsuleGeometry.fillWidth(fraction: fraction, width: width)
         ZStack(alignment: .topLeading) {
             shape.fill(MeeshyColors.textSecondary(isDark: isDark).opacity(0.22))
             Rectangle()
                 .fill(playedColor)
-                .frame(width: fill, height: AudioProgressCapsuleGeometry.height)
+                .frame(width: fill, height: height)
                 .offset(x: AudioProgressCapsuleGeometry.fillOriginX(fraction: fraction, width: width,
                                                                      isRightToLeft: isRightToLeft))
         }
-        .frame(width: width, height: AudioProgressCapsuleGeometry.height, alignment: .topLeading)
+        .frame(width: width, height: height, alignment: .topLeading)
         .clipShape(shape)
         .environment(\.layoutDirection, .leftToRight)
-        .frame(width: width, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
         .accessibilityHidden(true)
     }
 }

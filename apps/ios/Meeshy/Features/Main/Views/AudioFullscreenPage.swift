@@ -62,6 +62,8 @@ struct AudioFullscreenPage: View, Equatable {
     /// le lit par `playback { }`, et seulement sur la page qu'on regarde.
     let player: AudioPlaybackManager
     @StateObject var waveformAnalyzer = AudioWaveformAnalyzer()
+    /// Le spectre d'un talkie, analysé sur la piste jouée (#21694).
+    @StateObject var spectrogram = AudioSpectrogram()
 
     @StateObject var saveCoordinator = MediaSaveCoordinator()
     @Environment(\.contentExitGate) var exitGate
@@ -362,7 +364,39 @@ struct AudioFullscreenPage: View, Equatable {
     /// n'a pas d'image : la voix, c'est quelqu'un. Le cadran (`AudioFullscreenDial`)
     /// porte le spectre, la progression et le curseur ; le portrait, dessous,
     /// ouvre le profil.
+    @ViewBuilder
     private func hero(diameter: CGFloat) -> some View {
+        switch heroTrack {
+        case .progressCapsule:
+            fileHero(diameter: diameter)
+        case .waveform, .spectrum:
+            dialHero(diameter: diameter)
+        }
+    }
+
+    /// La forme du héros, par la loi de la bulle (#21694) : le cadran d'onde d'un vocal, le spectre radial d'un
+    /// talkie, la capsule d'un fichier son.
+    private var heroTrack: AudioKindPresentation.Track { AudioKindPresentation.track(for: attachment.audioKind) }
+
+    private func fileHero(diameter: CGFloat) -> some View {
+        playback { snapshot, _ in
+            AudioFullscreenFileHero(
+                title: AudioKindPresentation.Heading.file(name: attachment.originalName).fileName
+                    ?? String(localized: "audio.fullscreen.file", defaultValue: "Fichier audio", bundle: .main),
+                fraction: snapshot.progress,
+                total: metadataDuration > 0 ? metadataDuration : snapshot.duration,
+                width: diameter + AudioFullscreenDialRule.band * 2,
+                accent: accent,
+                isDark: isDark,
+                onSeek: { fraction in
+                    onChromeInteraction()
+                    player.seek(to: fraction)
+                }
+            )
+        }
+    }
+
+    private func dialHero(diameter: CGFloat) -> some View {
         let authorColor = item.author.accentColor.isEmpty ? contactColor : item.author.accentColor
         return ZStack {
             Button {
@@ -389,13 +423,14 @@ struct AudioFullscreenPage: View, Equatable {
             }
             playback { snapshot, _ in
                 // Là où part le curseur : la durée totale à gauche de midi, le
-                // temps écoulé à droite.
+                // temps qui RESTE à droite, qui décroît comme dans la bulle (#21694).
                 let total = metadataDuration > 0 ? metadataDuration : snapshot.duration
                 HStack {
                     AudioOutlinedText(text: MediaFormat.duration(total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
                         .equatable()
                     Spacer(minLength: MeeshySpacing.xxl)
-                    AudioOutlinedText(text: MediaFormat.duration(snapshot.progress * total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
+                    AudioOutlinedText(text: AudioWaveformChipLaw.remainingLabel(total: total, elapsed: snapshot.progress * total) ?? "",
+                                      size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
                         .equatable()
                 }
                 .frame(width: diameter + AudioFullscreenDialRule.band * 2,
@@ -404,8 +439,16 @@ struct AudioFullscreenPage: View, Equatable {
                 .allowsHitTesting(false)
             }
             playback { snapshot, _ in
+                if heroTrack == .spectrum {
+                    AudioFullscreenRadialSpectrum(
+                        spectrum: AudioFullscreenSpectrumInput(
+                            frames: spectrogram.frames, restingFrame: spectrogram.restingFrame, hop: spectrogram.hop,
+                            currentTime: snapshot.currentTime, isPlaying: snapshot.isPlaying, rate: Double(player.speed.rawValue)),
+                        innerRadius: diameter / 2 + AudioFullscreenDialRule.spectrumInset,
+                        band: AudioFullscreenDialRule.barLength)
+                }
                 AudioFullscreenDial(
-                    samples: waveformAnalyzer.samples,
+                    samples: heroTrack == .waveform ? waveformAnalyzer.samples : AudioFullscreenDialRule.silentTrack,
                     progress: snapshot.progress,
                     isPlaying: snapshot.isPlaying,
                     portraitDiameter: diameter,
@@ -687,6 +730,10 @@ struct AudioFullscreenPage: View, Equatable {
     }
 
     func loadWaveform() {
+        guard heroTrack == .waveform else {
+            if heroTrack == .spectrum { spectrogram.analyze(urlString: currentAudioUrl) }
+            return
+        }
         let url = currentAudioUrl
         let resolved = MeeshyConfig.resolveMediaURL(url)?.absoluteString ?? url
         Task {

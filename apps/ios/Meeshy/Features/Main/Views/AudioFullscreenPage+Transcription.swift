@@ -39,6 +39,10 @@ extension AudioFullscreenPage {
         return attachment.fileUrl
     }
 
+    private func languageTint(_ code: String) -> Color {
+        Color(hex: LanguageDisplay.colorHex(for: code))
+    }
+
     private var currentLangColorHex: String {
         LanguageDisplay.colorHex(for: selectedLanguage == SocialAudioTrack.originalSentinel
                                  ? item.originalLanguage : selectedLanguage)
@@ -127,28 +131,15 @@ extension AudioFullscreenPage {
             // Tap = transcription LOCALE (on-device, instantané, sans réseau).
             // Appui long = menu pour transcrire via le SERVEUR (segments
             // horodatés + diarisation + lecture synchronisée).
-            Button {
-                runLocalTranscription()
-            } label: {
-                HStack(spacing: MeeshySpacing.xsPlus) {
-                    if isRequestingTranscription {
-                        ProgressView()
-                            .tint(.white)
-                            .scaleEffect(0.7)
-                    } else {
-                        Image(systemName: "waveform.and.mic")
-                            .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    }
-                    Text(String(localized: "audio.fullscreen.transcription.action", defaultValue: "Transcrire", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.vertical, MeeshySpacing.smPlus)
-                .background(Capsule().fill(accent))
-                .frame(minHeight: FullscreenChromeMetrics.tapTarget)
-            }
-            .buttonStyle(.plain)
+            MeeshyButton(
+                String(localized: "audio.fullscreen.transcription.action", defaultValue: "Transcrire", bundle: .main),
+                systemImage: "waveform.and.mic",
+                kind: .accent,
+                size: .s44,
+                tint: accent,
+                isPending: isRequestingTranscription,
+                action: { runLocalTranscription() }
+            )
             .disabled(isRequestingTranscription)
             .contextMenu {
                 Button {
@@ -309,25 +300,15 @@ extension AudioFullscreenPage {
         // "ajouter une langue" ancré à droite (hors du scroll, toujours
         // accessible).
         HStack(spacing: MeeshySpacing.xs) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: MeeshySpacing.xsPlus) {
-                    languagePill(flag: LanguageFlagChip.flag(for: item.originalLanguage),
-                                 code: SocialAudioTrack.originalSentinel,
-                                 label: LanguageDisplay.from(code: item.originalLanguage)?.name ?? String(localized: "audio.fullscreen.language.original", defaultValue: "Original", bundle: .main),
-                                 isSelected: selectedLanguage == SocialAudioTrack.originalSentinel)
-
-                    ForEach(translatedAudios, id: \.id) { audio in
-                        let display = LanguageDisplay.from(code: audio.targetLanguage)
-                        languagePill(
-                            flag: LanguageFlagChip.flag(for: audio.targetLanguage),
-                            code: audio.targetLanguage,
-                            label: display?.name ?? audio.targetLanguage,
-                            isSelected: selectedLanguage.lowercased() == audio.targetLanguage.lowercased()
-                        )
-                    }
-                }
-                .padding(.horizontal, MeeshySpacing.xxs)
-            }
+            MeeshyChipRow(
+                languageChips,
+                selection: [selectedLanguageChipId],
+                label: String(localized: "audio.fullscreen.language.choose", defaultValue: "Traduire l'audio", bundle: .main),
+                surface: .theme,
+                inset: MeeshySpacing.xxs,
+                haptic: .none,
+                onChange: { _, tapped in selectLanguage(tapped) }
+            )
 
             Button {
                 onChromeInteraction()
@@ -346,33 +327,29 @@ extension AudioFullscreenPage {
         }
     }
 
-    private func languagePill(flag: String, code: String, label: String, isSelected: Bool) -> some View {
-        let langColor = Color(hex: LanguageDisplay.colorHex(
-            for: code == SocialAudioTrack.originalSentinel ? item.originalLanguage : code))
-
-        return Button {
-            selectLanguage(code)
-        } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                Text(flag).font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                Text(label)
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isSelected ? .bold : .semibold))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            .foregroundStyle(isSelected ? Color.white : MeeshyColors.textPrimary(isDark: isDark))
-            .padding(.horizontal, MeeshySpacing.md)
-            .frame(minHeight: FullscreenChromeMetrics.discDiameter)
-            .background(Capsule().fill(isSelected ? langColor : MeeshyColors.controlFill(isDark: isDark)))
-            .overlay(Capsule().stroke(isSelected ? Color.clear : MeeshyColors.hairline(isDark: isDark),
-                                      lineWidth: MeeshyBorder.hairline))
-            .frame(minHeight: FullscreenChromeMetrics.tapTarget)
-            .contentShape(Rectangle())
+    /// Les langues écoutables, une rangée de CHOIX du kit (K04, #21694) : l'original d'abord, puis chaque piste
+    /// traduite, chacune à la couleur de sa langue ; la langue écoutée est dite par le remplissage et, pour
+    /// VoiceOver, par le trait de sélection que la rangée pose.
+    private var languageChips: [MeeshyChip<String>] {
+        let original = MeeshyChip(
+            id: SocialAudioTrack.originalSentinel,
+            title: LanguageFlagChip.flag(for: item.originalLanguage) + " "
+                + (LanguageDisplay.from(code: item.originalLanguage)?.name
+                   ?? String(localized: "audio.fullscreen.language.original", defaultValue: "Original", bundle: .main)),
+            tint: languageTint(item.originalLanguage))
+        return [original] + translatedAudios.map { audio in
+            MeeshyChip(
+                id: audio.targetLanguage,
+                title: LanguageFlagChip.flag(for: audio.targetLanguage) + " "
+                    + (LanguageDisplay.from(code: audio.targetLanguage)?.name ?? audio.targetLanguage),
+                tint: languageTint(audio.targetLanguage))
         }
-        .buttonStyle(.plain)
-        // La langue écoutée n'est dite que par le remplissage — VoiceOver
-        // l'annonce par le trait.
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    private var selectedLanguageChipId: String {
+        guard selectedLanguage != SocialAudioTrack.originalSentinel else { return SocialAudioTrack.originalSentinel }
+        return translatedAudios.first { $0.targetLanguage.lowercased() == selectedLanguage.lowercased() }?
+            .targetLanguage ?? selectedLanguage
     }
 
     // MARK: - Les feuilles

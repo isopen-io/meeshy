@@ -389,4 +389,43 @@ final class MiniAudioPlayerBarTests: XCTestCase {
     func test_ring_fitsInsideTheTouchFrame() {
         XCTAssertLessThanOrEqual(MiniAudioPlayerProgressRule.ringDiameter, 44)
     }
+
+    // MARK: - Un fichier son se lit par son titre (#21694)
+
+    private func queued(kind: AudioKind?, name: String?, isProtected: Bool = false) -> QueuedAudio {
+        QueuedAudio(attachmentId: "a1", messageId: "m1", conversationId: "c1", fileUrl: "https://x/a1.mp3",
+                    durationMs: 1000, senderName: "Zoé", senderAvatarURL: nil,
+                    receivedAt: Date(timeIntervalSince1970: 0), isProtected: isProtected,
+                    audioKind: kind, fileName: name)
+    }
+
+    func test_displayLines_file_titleThenSender() {
+        let context = ActiveAudioContext(from: queued(kind: .file, name: "Réunion budget.mp3"),
+                                         conversationName: "Équipe", conversationArtworkURL: nil)
+        XCTAssertEqual(context.displayLines.primary, "Réunion budget.mp3")
+        XCTAssertEqual(context.displayLines.secondary, "Zoé")
+    }
+
+    func test_displayLines_voiceAndTalkie_senderThenConversation() {
+        for kind in [AudioKind.voice, .talkie, .voicemail] {
+            let context = ActiveAudioContext(from: queued(kind: kind, name: "voice.m4a"),
+                                             conversationName: "Équipe", conversationArtworkURL: nil)
+            XCTAssertNil(context.title)
+            XCTAssertEqual(context.displayLines.primary, "Zoé")
+            XCTAssertEqual(context.displayLines.secondary, "Équipe")
+        }
+    }
+
+    func test_title_protectedOrUnnamedFile_isNil() {
+        XCTAssertNil(queued(kind: .file, name: "secret.mp3", isProtected: true).title)
+        XCTAssertNil(queued(kind: .file, name: "   ").title)
+        XCTAssertNil(queued(kind: .file, name: nil).title)
+    }
+
+    func test_title_survivesTheLanguageVariant() {
+        let variant = queued(kind: .file, name: "Réunion.mp3").playing(url: "https://x/a1-en.mp3", language: "en",
+                                                                       isTranslated: true)
+        XCTAssertEqual(variant.title, "Réunion.mp3")
+        XCTAssertEqual(variant.audioKind, .file)
+    }
 }

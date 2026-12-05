@@ -42,12 +42,18 @@ struct AudioSpectrumTrack: View {
 }
 
 /// Les barres d'une trame : une capsule par barre, de la ligne de base vers le haut, et la ligne de base elle-même
-/// toujours tracée — un silence se lit comme une ligne, pas comme un vide.
-struct AudioSpectrumBars: View {
+/// toujours tracée — un silence se lit comme une ligne, pas comme un vide. Publiques : la citation et le plein écran
+/// (app) dessinent le même spectre figé.
+public struct AudioSpectrumBars: View {
     let bars: [Float]
     let isDark: Bool
 
-    var body: some View {
+    public init(bars: [Float], isDark: Bool) {
+        self.bars = bars
+        self.isDark = isDark
+    }
+
+    public var body: some View {
         Canvas { graphics, size in
             let count = max(1, bars.count)
             let slot = size.width / CGFloat(count)

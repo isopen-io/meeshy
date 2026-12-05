@@ -110,7 +110,9 @@ struct AudioFullscreenSource: Identifiable {
             durationMs: attachment.duration ?? 0,
             senderName: authorName,
             senderAvatarURL: authorAvatarURL,
-            receivedAt: createdAt
+            receivedAt: createdAt,
+            audioKind: attachment.audioKind,
+            fileName: attachment.originalName
         )
     }
 }

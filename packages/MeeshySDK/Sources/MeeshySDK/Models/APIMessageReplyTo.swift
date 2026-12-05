@@ -258,6 +258,7 @@ public extension APIMessageReplyTo {
                 originalLanguage: originalLanguage,
                 translations: representative.translations
             )
+            reference.quotedAudioKindWire = representative.audioKind?.rawValue
         }
         return reference
     }

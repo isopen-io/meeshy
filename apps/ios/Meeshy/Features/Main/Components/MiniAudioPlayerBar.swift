@@ -270,16 +270,7 @@ struct MiniAudioPlayerBar: View {
                 )
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(context.senderName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
-                        .lineLimit(1)
-                    Text(context.conversationName)
-                        .font(.caption2)
-                        .foregroundColor(MiniAudioPlayerBarStyle.secondaryForeground)
-                        .lineLimit(1)
-                }
+                MiniAudioTrackLines(lines: context.displayLines, isFileTitle: context.title != nil)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(nowPlayingAccessibilityLabel(for: context))
@@ -415,5 +406,26 @@ struct MiniAudioPlayerBar: View {
     func simulateTapBodyForTesting() {
         guard let context = displayedContext else { return }
         openConversation(for: context)
+    }
+}
+
+/// Les deux lignes du mini-lecteur (#21694) : un fichier son par son TITRE, tronqué au milieu pour garder son
+/// extension, puis son expéditeur ; tout autre audio par son expéditeur, puis sa conversation.
+private struct MiniAudioTrackLines: View {
+    let lines: (primary: String, secondary: String)
+    let isFileTitle: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(lines.primary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
+                .lineLimit(1)
+                .truncationMode(isFileTitle ? .middle : .tail)
+            Text(lines.secondary)
+                .font(.caption2)
+                .foregroundColor(MiniAudioPlayerBarStyle.secondaryForeground)
+                .lineLimit(1)
+        }
     }
 }
