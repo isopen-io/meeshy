@@ -35,6 +35,7 @@
     <string name="contacts_discover_sms_title">Per SMS einladen</string>
     <string name="contacts_discover_sms_unavailable">SMS nicht verfügbar</string>
     <string name="contacts_discover_view_profile">Profil ansehen</string>
+    <string name="contacts_invite_sms_message">Komm zu mir auf Meeshy: %1$s</string>
     <string name="contacts_list_empty">Keine Kontakte</string>
     <string name="contacts_list_filtered_empty">Keine Ergebnisse</string>
     <string name="contacts_list_retry">Erneut versuchen</string>

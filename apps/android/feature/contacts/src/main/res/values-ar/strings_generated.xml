@@ -35,6 +35,7 @@
     <string name="contacts_discover_sms_title">دعوة برسالة نصية</string>
     <string name="contacts_discover_sms_unavailable">الرسائل النصية غير متاحة</string>
     <string name="contacts_discover_view_profile">عرض الملف الشخصي</string>
+    <string name="contacts_invite_sms_message">انضم إليّ على Meeshy: ⁦%1$s⁩</string>
     <string name="contacts_list_empty">لا توجد جهات اتصال</string>
     <string name="contacts_list_filtered_empty">لا توجد نتائج</string>
     <string name="contacts_list_retry">إعادة المحاولة</string>
