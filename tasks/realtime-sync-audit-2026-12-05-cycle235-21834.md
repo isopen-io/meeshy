@@ -206,6 +206,42 @@ le FOCUS et le DOM, non sur une géométrie — mais la phrase ci-dessus vaut da
 les deux sens, et un vert sur un moteur plus ancien est une preuve plus faible
 qu'un rouge.
 
+## La faute de ce cycle : j'ai refait une erreur ÉCRITE DEUX FOIS le même jour
+
+Mon fichier de leçon est parti avec un titre `#` et cinq sous-titres `## `.
+`journal-one-file-per-entry-guard.test.ts` exige UNE entrée par fichier — un
+seul `## `, en première ligne — et il a rougi la **voie de parité**, donc le
+premier job que tout le monde regarde.
+
+Ce n'est pas une étourderie, c'est une leçon non lue. Le cycle 230 avait déjà
+écrit cette erreur ; le cycle 234, **quelques heures avant ce cycle et dans le
+même dépôt**, l'a écrite une seconde fois, avec son remède en toutes lettres :
+
+> « les deux erreurs de procédure de la journée — **la forme du fichier de
+> journal** et le dispatch autour d'une poussée — étaient déjà écrites par le
+> cycle 230, et je ne les avais pas lues : reprendre une routine, ce sont DEUX
+> lectures, le dernier journal pour l'état du travail et l'index des leçons pour
+> les pièges du métier, **grep sur les mots des ARTEFACTS qu'on va produire** »
+
+J'ai fait la première lecture (le journal du cycle 233, d'où vient tout ce
+cycle) et **pas** la seconde. Le `CLAUDE.md` racine la prescrit pourtant
+littéralement — « au démarrage de session, grep `tasks/lessons/` pour son
+domaine (`ls tasks/lessons | grep <mot>`), jamais le lire en entier ».
+
+> **Le domaine d'un grep de leçons n'est pas seulement le SUJET du lot, c'est
+> aussi la liste des ARTEFACTS qu'il va produire.** J'ai cherché ce que je
+> corrigeais (un menu, un focus) et rien de ce que j'allais ÉCRIRE (un fichier
+> de leçon, un journal de cycle, un cliquet remesuré). Les pièges de procédure
+> ne vivent pas dans le domaine du défaut : ils vivent dans celui du LIVRABLE,
+> et c'est pourquoi trois cycles de suite les paient.
+
+La commande, pour le prochain passage, avant d'écrire la première ligne d'un
+artefact :
+
+```bash
+ls tasks/lessons | grep -iE 'journal|lecon|cliquet|dispatch|plafond'
+```
+
 ## Suivis ouverts
 
 - **#21661** : le verdict planifié ne tourne pas — décision porteur attendue.
