@@ -601,6 +601,36 @@ button.focus-stamp::after {
   opacity: 1;
 }
 
+[data-thread-bring] {
+  animation: thread-chrome-pop var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+@keyframes thread-chrome-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-chrome-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-thread-bring] {
+    animation-name: thread-chrome-fade;
+  }
+}
+
 [data-reaction-new] {
   animation: reaction-land var(--motion-morph-duration) var(--motion-morph) backwards;
 }
