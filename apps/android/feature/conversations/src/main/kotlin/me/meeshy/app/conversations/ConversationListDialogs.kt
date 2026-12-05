@@ -2,6 +2,7 @@ package me.meeshy.app.conversations
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,13 +104,12 @@ internal fun ConversationListDialogHost(
         )
         is ConversationListDialog.Rename -> RenameDialog(
             target = current,
+            accent = controller.accentOf(current.conversationId),
             onSave = controller::confirmRename,
             onDismiss = controller::dismiss,
         )
         is ConversationListDialog.Report -> ConversationReportSheet(
-            accent = controller.conversationOf(current.conversationId)
-                ?.let { hexColor(it.accentColorPalette().primary, MeeshyPalette.Indigo500) }
-                ?: MeeshyPalette.Indigo500,
+            accent = controller.accentOf(current.conversationId),
             onSubmit = controller::submitReport,
             onDismiss = controller::dismiss,
         )
@@ -121,12 +122,17 @@ internal fun ConversationListDialogHost(
                     memberCount = conversation.memberCount,
                     type = conversation.type,
                 ),
-                accent = hexColor(conversation.accentColorPalette().primary, MeeshyPalette.Indigo500),
+                accent = controller.accentOf(current.conversationId),
                 onDismiss = controller::dismiss,
             )
         }
     }
 }
+
+private fun ConversationListDialogController.accentOf(conversationId: String): Color =
+    conversationOf(conversationId)
+        ?.let { hexColor(it.accentColorPalette().primary, MeeshyPalette.Indigo500) }
+        ?: MeeshyPalette.Indigo500
 
 /** « Infos » : pris une fois ([ConversationListDialogController.takeNavigation]), puis ouvert. « Inviter » a sa feuille. */
 private fun routeNavigation(
@@ -149,6 +155,7 @@ private fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = true,
+    accent: Color = MeeshyPalette.Indigo500,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -157,7 +164,7 @@ private fun ConfirmDialog(
         text = { Text(message, color = MeeshyTheme.tokens.textSecondary) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(confirmLabel, color = if (destructive) MeeshyTheme.tokens.error else MeeshyPalette.Indigo500)
+                Text(confirmLabel, color = if (destructive) MeeshyTheme.tokens.error else accent)
             }
         },
         dismissButton = {
@@ -171,6 +178,7 @@ private fun ConfirmDialog(
 @Composable
 private fun RenameDialog(
     target: ConversationListDialog.Rename,
+    accent: Color,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -185,11 +193,16 @@ private fun RenameDialog(
                 onValueChange = { text = it },
                 singleLine = true,
                 label = { Text(stringResource(R.string.dialogs_rename_placeholder)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    focusedLabelColor = accent,
+                    cursorColor = accent,
+                ),
             )
         },
         confirmButton = {
             TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) {
-                val tint = if (text.isNotBlank()) MeeshyPalette.Indigo500 else MeeshyTheme.tokens.textSecondary.copy(alpha = 0.5f)
+                val tint = if (text.isNotBlank()) accent else MeeshyTheme.tokens.textSecondary.copy(alpha = 0.5f)
                 Text(stringResource(R.string.dialogs_save), color = tint)
             }
         },
