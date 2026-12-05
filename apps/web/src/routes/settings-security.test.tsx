@@ -326,6 +326,29 @@ describe('fermer', () => {
     expect(cues).toContain('warning');
   });
 
+  test('un refus ne remet QUE la ligne retirée, à sa place, sur la relecture arrivée entre-temps ; elle rentre en fondu', async () => {
+    const answers: Array<(result: { ok: false; status: number; error: string }) => void> = [];
+    const { element, queryClient } = harness({ revoke: () => new Promise((resolve) => answers.push(resolve)) });
+    const host = await mount(element);
+    await settle();
+    const revoke = host.querySelector<HTMLButtonElement>('[data-session="autre"] [data-session-revoke]');
+    if (revoke !== null) await click(revoke);
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[data-confirm-dialog] button')].find((button) => button.textContent === 'Fermer cette session') ?? null;
+    if (confirm !== null) await click(confirm);
+    await afterExit();
+    await act(async () => {
+      queryClient.setQueryData<ActiveSessions>(SESSIONS_QUERY_KEY, (before) =>
+        before === undefined ? before : { ...before, sessions: [...before.sessions, session({ id: 'neuf', deviceName: 'iPad' })] },
+      );
+    });
+    await act(async () => answers[0]?.({ ok: false, status: 500, error: 'panne' }));
+    await settle();
+    expect([...host.querySelectorAll('[data-session]')].map((card) => card.getAttribute('data-session')).sort()).toEqual(['autre', 'ici', 'neuf']);
+    const returned = host.querySelector('[data-session="autre"]');
+    expect(returned?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(returned?.hasAttribute('data-leaving')).toBe(false);
+  });
+
   test('les autres appareils : la courante reste, le nombre fermé est dit', async () => {
     const { element, calls } = harness();
     const host = await mount(element);

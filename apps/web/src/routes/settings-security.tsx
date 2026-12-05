@@ -29,6 +29,7 @@ import { SettingsAnnounce } from '@/routes/settings-announce';
 import { impact, success, warning } from '@/lib/view/haptics';
 import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { restoringRemoved } from '@/lib/view/restoring-removed';
 import { orderedSessions, sessionFields, sessionTitle, withoutSessions, type SessionField } from '@/lib/view/sessions';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
@@ -92,6 +93,7 @@ export function SettingsSecurityScreen({
   const [pending, setPending] = useState<Pending>(null);
   const [announce, setAnnounce] = useState('');
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [returning, setReturning] = useState<ReadonlySet<string>>(new Set());
   const query = useQuery(
     {
       queryKey: SESSIONS_QUERY_KEY,
@@ -112,7 +114,9 @@ export function SettingsSecurityScreen({
     setPending(null);
     const snapshot = queryClient.getQueryData<ActiveSessions>(SESSIONS_QUERY_KEY);
     const closes = (session: ActiveSession) => (target.kind === 'one' ? session.id === target.session.id : !session.isCurrent);
-    setLeaving(new Set((snapshot?.sessions ?? []).filter(closes).map((session) => session.id)));
+    const removed = (snapshot?.sessions ?? []).filter(closes);
+    setReturning(new Set());
+    setLeaving(new Set(removed.map((session) => session.id)));
     const request = target.kind === 'one' ? deps.revoke(target.session.id) : deps.revokeOthers();
     await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : LAYER_MOTION_MS));
     queryClient.setQueryData<ActiveSessions | undefined>(SESSIONS_QUERY_KEY, (before) => withoutSessions(before, closes));
@@ -121,7 +125,12 @@ export function SettingsSecurityScreen({
     const settled = result.ok || (target.kind === 'one' && securityFailureOf(result) === 'not-found');
     if (!settled) {
       warning();
-      queryClient.setQueryData(SESSIONS_QUERY_KEY, snapshot);
+      queryClient.setQueryData<ActiveSessions | undefined>(SESSIONS_QUERY_KEY, (now) =>
+        snapshot === undefined
+          ? now
+          : { ...(now ?? snapshot), sessions: restoringRemoved({ current: now?.sessions, before: snapshot.sessions, removed, idOf: (session) => session.id }) },
+      );
+      setReturning(new Set(removed.map((session) => session.id)));
       setAnnounce(t(target.kind === 'one' ? 'sessions.revoke.error' : 'sessions.others.error'));
       return;
     }
@@ -154,6 +163,7 @@ export function SettingsSecurityScreen({
         placeNote={view.geolocation === null ? undefined : sessionsHint(t, 'sessions.field.place.question', 'sessions.attribution.note')}
         disabled={!online}
         leaving={leaving.has(session.id)}
+        returning={returning.has(session.id)}
         onRevoke={() => setPending({ kind: 'one', session })}
       />
     );
@@ -301,6 +311,7 @@ function SessionCard({
   placeNote,
   disabled,
   leaving,
+  returning,
   onRevoke,
 }: {
   readonly session: ActiveSession;
@@ -311,6 +322,7 @@ function SessionCard({
   readonly placeNote: InfoHint | undefined;
   readonly disabled: boolean;
   readonly leaving: boolean;
+  readonly returning: boolean;
   readonly onRevoke: () => void;
 }) {
   const title = sessionTitle(session, t);
@@ -322,7 +334,7 @@ function SessionCard({
       data-session={session.id}
       data-session-current={session.isCurrent ? '' : undefined}
       className="grid gap-2 rounded-card p-4"
-      {...(leaving ? layerMotion(true, cardStyle) : { style: cardStyle })}
+      {...(leaving || returning ? layerMotion(leaving, cardStyle) : { style: cardStyle })}
     >
       <div data-session-heading className="flex flex-wrap items-center gap-2">
         <span id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold" style={{ color: SECTION_INK }}>

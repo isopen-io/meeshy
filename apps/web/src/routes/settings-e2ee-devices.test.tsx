@@ -263,6 +263,27 @@ describe('retirer', () => {
     expect(cues).toContain('warning');
   });
 
+  test('un refus ne remet QUE l’appareil retiré, à sa place, sur la relecture arrivée entre-temps ; il rentre en fondu', async () => {
+    const answers: Array<(result: { ok: false; status: number; error: string }) => void> = [];
+    const { element, queryClient } = harness({ retire: () => new Promise((resolve) => answers.push(resolve)) });
+    const host = await mount(element);
+    await settle();
+    const retire = host.querySelector<HTMLButtonElement>('[data-e2ee-device="1"] [data-e2ee-device-retire]');
+    if (retire !== null) await click(retire);
+    const confirm = confirmButton('Retirer cet appareil');
+    if (confirm !== null) await click(confirm);
+    await afterExit();
+    await act(async () => {
+      queryClient.setQueryData<readonly E2eeDevice[]>(E2EE_DEVICES_QUERY_KEY, (before) => [...(before ?? []), device({ deviceId: 3, label: 'iPad' })]);
+    });
+    await act(async () => answers[0]?.({ ok: false, status: 500, error: 'panne' }));
+    await settle();
+    expect([...host.querySelectorAll('[data-e2ee-device]')].map((card) => card.getAttribute('data-e2ee-device')).sort()).toEqual(['1', '2', '3']);
+    const returned = host.querySelector('[data-e2ee-device="1"]');
+    expect(returned?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(returned?.hasAttribute('data-leaving')).toBe(false);
+  });
+
   test('un appareil déjà retiré ailleurs (404) est un succès', async () => {
     const { element } = harness({ retire: async () => ({ ok: false, status: 404, error: 'introuvable' }) });
     const host = await mount(element);

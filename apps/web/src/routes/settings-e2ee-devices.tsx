@@ -28,6 +28,7 @@ import { SettingsAnnounce } from '@/routes/settings-announce';
 import { impact, success, warning } from '@/lib/view/haptics';
 import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { restoringRemoved } from '@/lib/view/restoring-removed';
 import { e2eeDeviceFields, e2eeDeviceTitle } from '@/lib/view/e2ee-devices';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
@@ -95,6 +96,7 @@ export function SettingsE2eeDevicesScreen({
   const [pending, setPending] = useState<E2eeDevice | null>(null);
   const [announce, setAnnounce] = useState('');
   const [leaving, setLeaving] = useState<number | null>(null);
+  const [returning, setReturning] = useState<number | null>(null);
   const query = useQuery(
     {
       queryKey: E2EE_DEVICES_QUERY_KEY,
@@ -114,6 +116,13 @@ export function SettingsE2eeDevicesScreen({
     setPending(null);
     if (target.registrationId === null) return;
     const snapshot = queryClient.getQueryData<readonly E2eeDevice[]>(E2EE_DEVICES_QUERY_KEY);
+    const restore = () => {
+      queryClient.setQueryData<readonly E2eeDevice[] | undefined>(E2EE_DEVICES_QUERY_KEY, (now) =>
+        snapshot === undefined ? now : restoringRemoved({ current: now, before: snapshot, removed: [target], idOf: (device) => String(device.deviceId) }),
+      );
+      setReturning(target.deviceId);
+    };
+    setReturning(null);
     setLeaving(target.deviceId);
     const request = deps.retire({ deviceId: target.deviceId, registrationId: target.registrationId });
     await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : LAYER_MOTION_MS));
@@ -124,14 +133,14 @@ export function SettingsE2eeDevicesScreen({
     const result = await request;
     if (!result.ok && result.code === E2EE_DEVICE_CHANGED) {
       warning();
-      queryClient.setQueryData(E2EE_DEVICES_QUERY_KEY, snapshot);
+      restore();
       setAnnounce(t('e2eeDevices.retire.changed'));
       await queryClient.refetchQueries({ queryKey: E2EE_DEVICES_QUERY_KEY });
       return;
     }
     if (!result.ok && securityFailureOf(result) !== 'not-found') {
       warning();
-      queryClient.setQueryData(E2EE_DEVICES_QUERY_KEY, snapshot);
+      restore();
       setAnnounce(t('e2eeDevices.retire.error'));
       return;
     }
@@ -215,6 +224,7 @@ export function SettingsE2eeDevicesScreen({
                     now={now()}
                     disabled={!online || !confirmed}
                     leaving={leaving === device.deviceId}
+                    returning={returning === device.deviceId}
                     onRetire={() => setPending(device)}
                   />
                 ))}
@@ -255,6 +265,7 @@ function DeviceCard({
   now,
   disabled,
   leaving,
+  returning,
   onRetire,
 }: {
   readonly device: E2eeDevice;
@@ -263,6 +274,7 @@ function DeviceCard({
   readonly now: Date;
   readonly disabled: boolean;
   readonly leaving: boolean;
+  readonly returning: boolean;
   readonly onRetire: () => void;
 }) {
   const title = e2eeDeviceTitle(device, t);
@@ -273,7 +285,7 @@ function DeviceCard({
     <li
       data-e2ee-device={String(device.deviceId)}
       className="grid gap-2 rounded-card p-4"
-      {...(leaving ? layerMotion(true, cardStyle) : { style: cardStyle })}
+      {...(leaving || returning ? layerMotion(leaving, cardStyle) : { style: cardStyle })}
     >
       <div data-e2ee-device-heading className="flex flex-wrap items-center gap-2">
         <span id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold" style={{ color: SECTION_INK }} dir="auto">
