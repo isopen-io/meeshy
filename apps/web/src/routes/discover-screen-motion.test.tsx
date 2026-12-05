@@ -185,3 +185,32 @@ describe('les lignes du dessous remontent en glissant (FLIP de la liste)', () =>
     below.forEach((id) => expect(glided).toContain(id ?? ''));
   });
 });
+
+describe('la recherche de personnes attend comme la liste qu’elle prépare', () => {
+  const pending = () => new Promise<never>(() => undefined);
+  const search = (host: ParentNode) => host.querySelector<HTMLInputElement>('[data-discover-search]');
+
+  test('première recherche : des rangées fantômes, annoncées aux lecteurs d’écran', async () => {
+    void appQueryClient.prefetchQuery({ queryKey: ['users', 'search', 'zora'], queryFn: pending });
+    const host = await mountScreen();
+    await typeInto(search(host), 'zora');
+    await settle(400);
+    const state = host.querySelector('[data-discover-search-state="searching"]');
+    expect(state?.getAttribute('role')).toBe('status');
+    expect(state?.querySelector('[data-discover-skeleton]')).not.toBeNull();
+    expect(state?.textContent).toBe('Recherche en cours');
+  });
+
+  test('affiner : les résultats restent pleins et une pastille de verre dit la relecture', async () => {
+    appQueryClient.setQueryData(['users', 'search', 'ada'], [{ id: 'u-ada', username: 'ada', displayName: 'Ada', avatar: null }]);
+    void appQueryClient.prefetchQuery({ queryKey: ['users', 'search', 'adal'], queryFn: pending });
+    const host = await mountScreen();
+    await typeInto(search(host), 'ada');
+    await settle(400);
+    expect(host.querySelector('[data-revalidating-pill]')?.getAttribute('data-revalidating-pill')).toBe('hidden');
+    await typeInto(search(host), 'adal');
+    await settle(400);
+    expect(host.querySelectorAll('[data-discover-results] [data-person]').length).toBe(1);
+    expect(host.querySelector('[data-revalidating-pill]')?.getAttribute('data-revalidating-pill')).toBe('shown');
+  });
+});

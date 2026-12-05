@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { PullIndicator } from '@/components/pull-indicator';
+import { RevalidatingPill } from '@/components/revalidating-pill';
 import { blockedUsersQueryOptions, flattenBlockedUsers } from '@/lib/api/blocks';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
@@ -455,20 +456,28 @@ export default function DiscoverScreen() {
     );
 
   const searching = query.length >= MIN_QUERY_LENGTH;
-  const searchBody = !searching ? null : results.data === undefined ? (
-    <p role={results.isError ? 'alert' : 'status'} data-discover-search-state={results.isError ? 'error' : 'searching'} className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-      {translate(language, results.isError ? 'discover.search.error' : 'discover.search.searching')}
+  const searchBody = !searching ? null : results.data === undefined && results.isError ? (
+    <p role="alert" data-discover-search-state="error" className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+      {translate(language, 'discover.search.error')}
     </p>
+  ) : results.data === undefined ? (
+    <div role="status" data-discover-search-state="searching">
+      <span className="sr-only">{translate(language, 'discover.search.searching')}</span>
+      <DiscoverSkeleton />
+    </div>
   ) : results.data.length === 0 && !results.isPlaceholderData ? (
     <p role="status" data-discover-search-state="empty" className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
       {translate(language, 'discover.search.empty', { query })}
     </p>
   ) : (
-    <ul data-discover-results data-discover-rise aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
-      {results.data.map((person) => (
-        <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
-      ))}
-    </ul>
+    <div className="relative">
+      <RevalidatingPill shown={results.isPlaceholderData && results.isFetching} label={translate(language, 'discover.search.searching')} />
+      <ul data-discover-results data-discover-rise aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
+        {results.data.map((person) => (
+          <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
+        ))}
+      </ul>
+    </div>
   );
 
   /* UNE ANCIENNE ADRESSE VISAIT UNE SECTION (`?onglet=requests`,
