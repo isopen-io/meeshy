@@ -39,13 +39,15 @@ export type CallDetail = {
   readonly bytes: number | null;
   readonly isGroup: boolean;
   /** Les autres participants d'un appel de groupe (#8066) ; vide pour un appel à deux. */
-  readonly participants: readonly string[];
+  readonly participants: readonly CallDetailParticipant[];
   readonly live: boolean;
   /** Les réactions de l'appel (#8439), dans l'ordre de la palette, les absentes omises. */
   readonly reactions: readonly CallReactionTally[];
   /** LA CLÉ DE PRÉSENCE DU PAIR d'un appel direct (#10956) — son compte ; `null` pour un groupe ou un pair inconnu. */
   readonly peerKey: string | null;
 };
+
+export type CallDetailParticipant = { readonly name: string; readonly avatar: string | null };
 
 export type CallReactionTally = { readonly emoji: CallReactionEmoji; readonly count: number };
 
@@ -68,7 +70,7 @@ export function callDetailFromRecord(record: CallRecord, unknown: string): CallD
     durationSec: record.durationSec,
     bytes: record.bytes,
     isGroup: record.conversationType !== 'direct',
-    participants: record.participants.map((participant) => participant.displayName),
+    participants: record.participants.map((participant) => ({ name: participant.displayName, avatar: participant.avatar ?? null })),
     live: false,
     reactions: reactionTallies(record.reactionCounts),
     peerKey: record.conversationType === 'direct' ? (record.peer?.userId ?? null) : null,
@@ -103,7 +105,7 @@ export function callDetailFromSession(
     durationSec: session.durationSec,
     bytes: null,
     isGroup,
-    participants: isGroup ? others.map((member) => member.name).filter((name) => name !== '') : [],
+    participants: isGroup ? others.filter((member) => member.name !== '').map((member) => ({ name: member.name, avatar: member.avatar ?? null })) : [],
     live: session.live,
     reactions: reactionTallies(session.reactionCounts),
     peerKey: isGroup ? null : (first?.userId ?? null),
