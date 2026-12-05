@@ -47,12 +47,26 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
 
     func test_glyph_appliesInteractiveGlassBeforeTheTapTarget() throws {
         let glyph = try source(Self.glyphFile)
-        guard let glass = glyph.range(of: ".adaptiveGlass(in: Circle(), tint: Color(hex: accentColor).opacity(Self.glassTintOpacity), interactive: Self.isGlassInteractive)"),
+        guard let glass = glyph.range(of: ".modifier(ConversationHeaderGlassSurface(shape: Circle(), accentHex: accentColor))"),
               let target = glyph.range(of: ".meeshyTapTarget()", range: glass.upperBound..<glyph.endIndex) else {
             return XCTFail("le glyphe partagé pose le verre interactif PUIS la cible de 44 pt")
         }
         XCTAssertLessThan(glass.lowerBound, target.lowerBound,
                           "le verre est dimensionné aux bornes courantes : après la cible, le cercle passerait de 28 à 44 pt")
+    }
+
+    /// #21691 — le verre de l'en-tête est celui du kit : une seule surface,
+    /// `meeshyGlass`, teintée à l'accent et interactive ; plus d'`adaptiveGlass`
+    /// recopié par le glyphe, le retour ou la puce de mode.
+    func test_headerGlass_isTheKitSurface() throws {
+        let glyph = try source(Self.glyphFile)
+        XCTAssertTrue(glyph.contains("content.meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)"),
+                      "la surface de l'en-tête est le verre du kit, teinté et interactif")
+        for file in Self.headerFiles + [Self.glyphFile] {
+            let text = try source(file)
+            XCTAssertFalse(text.contains(".adaptiveGlass("), "\(file) redessine un verre hors du kit")
+            XCTAssertFalse(text.contains(".adaptiveLiquidGlass("), "\(file) redessine un verre hors du kit")
+        }
     }
 
     func test_everyHeaderIcon_drawsTheSharedGlyph() throws {
@@ -70,7 +84,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
 
     func test_noHeaderFile_recopiesTheCircleGlass() throws {
         for file in Self.headerFiles {
-            XCTAssertFalse(try source(file).contains(".adaptiveGlass(in: Circle()"),
+            XCTAssertFalse(try source(file).contains(".meeshyGlass(in: Circle()"),
                            "\(file) recopie le cercle de verre : il vit UNE fois, dans ConversationHeaderGlassGlyph")
         }
     }
@@ -93,9 +107,14 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
         let body = String(back[start.lowerBound..<end.lowerBound])
         XCTAssertFalse(body.contains("isPressed = true"),
                        "une échelle posée dans l'action ne joue qu'au relâcher : le retour d'appui arrive après le geste")
-        XCTAssertTrue(body.contains(".adaptiveGlass(in: Capsule(), tint: Color(hex: color).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), interactive: ConversationHeaderGlassGlyph.isGlassInteractive)"),
+        XCTAssertTrue(back.contains(".modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: color))"),
                       "la capsule du retour est du verre interactif, teinté comme l'appel")
         XCTAssertTrue(body.contains(".meeshyTapTarget()"), "cible de 44 pt")
+        XCTAssertFalse(body.contains("MeeshyColors.indigo300"),
+                       "le dégradé du retour va de l'accent à la couleur secondaire de la conversation, jamais à un indigo en dur")
+        XCTAssertTrue(body.contains("Color(hex: secondaryColor)"),
+                      "le dégradé du retour lit la couleur secondaire de la conversation")
+        XCTAssertFalse(body.contains(".spring("), "le retour s'anime par les jetons de MeeshyMotion")
     }
 
     func test_search_answersWithTheHeaderHaptic() throws {
@@ -115,7 +134,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
                       "toucher la puce fait défiler les modes, l'appui long ouvre le menu — un seul contrôle, comme l'appel")
         XCTAssertFalse(chip.contains(".contextMenu"),
                        "un `.contextMenu` soulève un aperçu après un délai : l'appui long passe par le Menu")
-        XCTAssertTrue(chip.contains(".adaptiveGlass(in: Capsule(), tint: Color(hex: model.accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), interactive: ConversationHeaderGlassGlyph.isGlassInteractive)"),
+        XCTAssertTrue(chip.contains(".modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: model.accentHex))"),
                       "la capsule de la puce est du verre interactif, teinté comme l'appel")
         XCTAssertTrue(chip.contains(".meeshyTapTarget()"))
     }

@@ -11,6 +11,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { SettingsSecurityScreen, type SecurityScreenDeps } from './settings-security';
+import { avecHorsLigne } from '../test-support/navigator-online';
 
 /**
  * SÉCURITÉ > SESSIONS (#6720) — la courante en tête et sans geste, tout ce que
@@ -45,14 +46,7 @@ const recordCues = () => {
   return cues;
 };
 
-const whileOffline = async (run: () => Promise<void>) => {
-  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-  try {
-    await run();
-  } finally {
-    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-  }
-};
+const whileOffline = avecHorsLigne;
 
 const session = (overrides: Partial<ActiveSession>): ActiveSession => ({
   id: 's',
