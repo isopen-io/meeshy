@@ -8,6 +8,7 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { RowFailureNote, type RowFailure } from '@/routes/community-members-parts';
 
 /**
  * **LES DEMANDES EN ATTENTE, EN TÊTE DE L'ÉCRAN MEMBRES** (#19871) — pour
@@ -46,9 +47,11 @@ export function JoinRequestsSection({
   onAccept,
   onReject,
   onMore,
+  failure = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly requests: readonly CommunityJoinRequest[];
+  readonly failure?: (RowFailure & { readonly requestId: string }) | null;
   readonly hasMore: boolean;
   readonly busy: boolean;
   readonly onAccept: (request: CommunityJoinRequest) => void;
@@ -72,6 +75,7 @@ export function JoinRequestsSection({
             pending={busy}
             onAccept={() => onAccept(request)}
             onReject={() => onReject(request)}
+            failure={failure?.requestId === request.id ? failure : null}
           />
         ))}
       </ul>
@@ -97,9 +101,11 @@ function JoinRequestRow({
   pending,
   onAccept,
   onReject,
+  failure,
 }: {
   readonly language: InterfaceLanguage;
   readonly request: CommunityJoinRequest;
+  readonly failure: RowFailure | null;
   readonly first: boolean;
   readonly pending: boolean;
   readonly onAccept: () => void;
@@ -156,6 +162,7 @@ function JoinRequestRow({
           {translateMembership(language, 'community.members.requests.accept')}
         </button>
       </div>
+      <RowFailureNote failure={failure} />
     </li>
   );
 }

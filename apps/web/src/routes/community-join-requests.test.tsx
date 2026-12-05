@@ -71,4 +71,11 @@ describe('les demandes en attente', () => {
   test('aucun point de présence sur un demandeur', () => {
     expect(section()).not.toContain('data-presence');
   });
+
+  test('l’échec d’une décision se dit sous la demande touchée', () => {
+    const html = section({ requests: [request(), request({ id: 'q2', name: 'Bob' })], failure: { requestId: 'q2', text: 'Échec. Réessayez.', urgent: true } });
+    const second = html.indexOf('data-community-join-request="q2"');
+    expect(html.indexOf('data-community-members-failure')).toBeGreaterThan(second);
+    expect(html.match(/data-community-members-failure/g)?.length).toBe(1);
+  });
 });

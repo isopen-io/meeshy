@@ -6,7 +6,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
 
 import { CommunityActionTiles } from './community-detail-parts';
-import { MemberRow, MemberSection, MembersEmpty, MembersLoadError } from './community-members-parts';
+import { MembersInviteAction, MemberRow, MemberSection, MembersEmpty, MembersLoadError } from './community-members-parts';
 
 /**
  * LES MEMBRES DESSINÉS (#6375) — le rôle de chaque ligne, la présence telle que
@@ -89,6 +89,17 @@ describe('l’écran Membres', () => {
     expect(html).toContain('Retirer de la communauté');
   });
 
+  test('le refus d’un geste se dit SOUS la ligne touchée, pas en tête de l’écran', () => {
+    const html = row({ gestures: { roles: ['admin'], canRemove: true }, failure: { text: 'Échec. Réessayez.', urgent: true } });
+    const rowEnd = html.indexOf('</li>');
+    const said = html.indexOf('data-community-members-failure');
+    expect(said).toBeGreaterThan(html.indexOf('data-community-member-manage'));
+    expect(said).toBeLessThan(rowEnd);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Échec. Réessayez.');
+    expect(row()).not.toContain('data-community-members-failure');
+  });
+
   test('une section dit son rôle et son compte', () => {
     const html = renderToStaticMarkup(
       <MemberSection language="fr" role="admin" count={2}>
@@ -96,6 +107,20 @@ describe('l’écran Membres', () => {
       </MemberSection>,
     );
     expect(html).toContain('Administrateurs · 2');
+  });
+
+  test('vide, l’écran offre d’inviter à qui le peut — une cible de 44 px ; sinon, la phrase seule', () => {
+    const offered = renderToStaticMarkup(<MembersEmpty language="fr" onInvite={noop} />);
+    expect(offered).toContain('data-community-members-empty-invite');
+    expect(offered).toContain('Inviter');
+    expect(offered).toContain('min-height:44px');
+    expect(renderToStaticMarkup(<MembersEmpty language="fr" />)).not.toContain('<button');
+  });
+
+  test('l’en-tête porte « Inviter » en action principale quand le lecteur peut inviter', () => {
+    const offered = renderToStaticMarkup(<MembersInviteAction language="fr" onInvite={noop} />);
+    expect(offered).toContain('data-community-members-invite');
+    expect(offered).toContain('aria-label="Inviter"');
   });
 
   test('les états vide et en erreur se disent, l’erreur se relance', () => {

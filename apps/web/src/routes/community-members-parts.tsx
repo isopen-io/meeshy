@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { RingedAvatar } from '@/components/peer-avatar';
+import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
@@ -73,6 +74,22 @@ export function MemberSection({
   );
 }
 
+export type RowFailure = { readonly text: string; readonly urgent: boolean };
+
+export function RowFailureNote({ failure }: { readonly failure: RowFailure | null | undefined }) {
+  if (failure === null || failure === undefined) return null;
+  return (
+    <p
+      role={failure.urgent ? 'alert' : 'status'}
+      data-community-members-failure={failure.urgent ? 'error' : 'offline'}
+      className="px-3.5 pb-3 text-center text-caption"
+      style={{ color: failure.urgent ? ERROR_INK : INK_2 }}
+    >
+      {failure.text}
+    </p>
+  );
+}
+
 export function MemberRow({
   language,
   member,
@@ -84,6 +101,7 @@ export function MemberRow({
   onRole,
   onRemove,
   first,
+  failure,
 }: {
   readonly language: InterfaceLanguage;
   readonly member: CommunityMember;
@@ -95,6 +113,7 @@ export function MemberRow({
   readonly onRole: (role: CommunityMemberRole) => void;
   readonly onRemove: () => void;
   readonly first: boolean;
+  readonly failure?: RowFailure | null;
 }) {
   const manageable = gestures.canRemove || gestures.roles.length > 0;
   const panelId = `community-member-${member.id}-gestures`;
@@ -170,6 +189,7 @@ export function MemberRow({
           ) : null}
         </div>
       ) : null}
+      <RowFailureNote failure={failure} />
     </li>
   );
 }
@@ -189,11 +209,43 @@ export function MembersSkeleton({ language }: { readonly language: InterfaceLang
   );
 }
 
-export function MembersEmpty({ language }: { readonly language: InterfaceLanguage }) {
+export function MembersEmpty({ language, onInvite }: { readonly language: InterfaceLanguage; readonly onInvite?: (() => void) | undefined }) {
   return (
-    <p data-community-members-empty className="px-3.5 py-6 text-center text-caption" style={{ color: INK_2 }}>
-      {translateMembership(language, 'community.members.empty')}
-    </p>
+    <div data-community-members-empty className="grid justify-items-center gap-3 px-3.5 py-6 text-center">
+      <p className="text-caption" style={{ color: INK_2 }}>
+        {translateMembership(language, 'community.members.empty')}
+      </p>
+      {onInvite === undefined ? null : (
+        <button
+          type="button"
+          onClick={onInvite}
+          data-community-members-empty-invite
+          className={`${PRESS_FEEDBACK} flex items-center gap-1.5 rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+          style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }}
+        >
+          <Glyph name="userPlus" size={16} />
+          {translateMembership(language, 'community.invite.open')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** « Inviter » en action principale de l'en-tête (miroir `person.badge.plus` de `CommunityMembersScreen`). */
+export function MembersInviteAction({ language, onInvite }: { readonly language: InterfaceLanguage; readonly onInvite: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onInvite}
+      aria-label={translateMembership(language, 'community.invite.open')}
+      data-community-members-invite
+      className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} ms-auto focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+    >
+      <ChromeActionDisc>
+        <Glyph name="userPlus" size={18} />
+      </ChromeActionDisc>
+    </button>
   );
 }
 

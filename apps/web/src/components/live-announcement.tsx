@@ -65,6 +65,9 @@ const MARKERS = {
   /* Les publications d'une communauté (#6379) — l'issue d'un geste posé sur
      une carte de l'onglet Publications du détail. */
   communityPosts: { 'data-community-posts-announce': '' },
+  /* Les membres d'une communauté (#21932) — une demande acceptée ou retirée,
+     le bilan d'une invitation partie de l'en-tête. */
+  communityMembers: { 'data-community-members-announce': '' },
   /* Le fil et ses écrans frères (détail, réels, hashtag, enregistrements) —
      l'issue d'un geste posé sur une publication. */
   feed: { 'data-feed-announce': '' },
