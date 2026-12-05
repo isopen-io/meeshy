@@ -29,6 +29,7 @@ import { useEmailLinkSearch } from '@/lib/links/email-link-search';
 import { DeletionGuidePage } from './account-deletion-guide';
 import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, REACH_FAILURE_LINE, type ActionTone } from './link-page-parts';
 import { PasswordInput } from '@/components/password-input';
+import { Glyph } from '@/components/glyph';
 
 /**
  * **`/account/deletion` — LA SUPPRESSION DE COMPTE** (#6715), obligation
@@ -226,6 +227,8 @@ const FIELD_STYLE = {
   outlineColor: 'var(--color-ios-brand)',
 } as const;
 
+const TYPED_FIELD_STYLE = { ...FIELD_STYLE, border: '1px solid color-mix(in srgb, var(--color-success) 50%, transparent)' } as const;
+
 /** Le texte de l'invite autour de la phrase, pour que la phrase se lise en chasse fixe là où la LANGUE la place. */
 function aroundPhrase(prompt: string): readonly [string, string] {
   const index = prompt.indexOf(DELETION_CONFIRMATION_PHRASE);
@@ -238,7 +241,8 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
   const [state, setState] = useState<RequestState>({ phase: 'editing', failure: null });
 
   const sending = state.phase === 'sending';
-  const ready = isDeletionPhraseTyped(phrase) && password !== '' && online && !sending;
+  const typed = isDeletionPhraseTyped(phrase);
+  const ready = typed && password !== '' && online && !sending;
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -285,17 +289,30 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
           <strong style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>{DELETION_CONFIRMATION_PHRASE}</strong>
           {after}
         </label>
-        <input
-          id="account-deletion-phrase"
-          value={phrase}
-          onInput={(event) => setPhrase(event.currentTarget.value)}
-          autoCapitalize="characters"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          className={FIELD_CLASS}
-          style={FIELD_STYLE}
-        />
+        <div className="relative">
+          <input
+            id="account-deletion-phrase"
+            value={phrase}
+            onInput={(event) => setPhrase(event.currentTarget.value)}
+            autoCapitalize="characters"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            className={`${FIELD_CLASS} pe-12`}
+            style={typed ? TYPED_FIELD_STYLE : FIELD_STYLE}
+            {...(typed ? { 'data-phrase-typed': '' } : {})}
+          />
+          {typed ? (
+            <span
+              aria-hidden="true"
+              data-deletion-phrase-check
+              className="link-check pointer-events-none absolute inset-y-0 end-4 flex items-center"
+              style={{ color: 'var(--color-success)' }}
+            >
+              <Glyph name="check" size={20} />
+            </span>
+          ) : null}
+        </div>
         <label htmlFor="account-deletion-password" style={{ color: 'var(--color-ios-ink)' }}>
           {translate(language, 'accountDeletion.request.password')}
         </label>

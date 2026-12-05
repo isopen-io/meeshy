@@ -11,6 +11,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { AccountDeletionPage } from './account-deletion';
+import { LinkPage } from './link-page-parts';
 import { DataExportPage } from './data-export';
 import { RevokeSessionsPage } from './revoke-sessions';
 
@@ -117,5 +118,32 @@ describe('le bouton d’une page de lien montre qu’il travaille, puis le résu
       reply.release({ ok: true, data: { revokedCount: 2 } });
     });
     expect(cues).toEqual(['success']);
+  });
+});
+
+describe('ce qui se confirme se voit', () => {
+  test('la phrase de suppression juste fait paraître une coche et verdit le liseré, sans texte ni ARIA de plus', async () => {
+    const host = await mount(
+      <AccountDeletionPage link={null} signedIn online language="fr" deps={{ resolve: async () => ({ ok: false, status: 500, error: 'x' }), request: async () => ({ ok: true, data: null }) }} />,
+    );
+    const field = () => host.querySelector<HTMLInputElement>('#account-deletion-phrase');
+    const check = () => host.querySelector('[data-deletion-phrase-check]');
+    type(host, '#account-deletion-phrase', 'SUPPRIMER MON');
+    expect(check()).toBeNull();
+    expect(field()?.hasAttribute('data-phrase-typed')).toBe(false);
+    expect(field()?.hasAttribute('aria-invalid')).toBe(false);
+    type(host, '#account-deletion-phrase', 'SUPPRIMER MON COMPTE');
+    expect(check()?.getAttribute('aria-hidden')).toBe('true');
+    expect(check()?.className).toContain('link-check');
+    expect(field()?.hasAttribute('data-phrase-typed')).toBe(true);
+    expect(field()?.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  test('le résultat d’une page de lien entre en mouvement, rejoué quand il change', async () => {
+    const host = await mount(<LinkPage glyph="check" tone="success" title="C’est fait" />);
+    const result = host.querySelector('[data-link-result]');
+    expect(result?.className).toContain('link-result');
+    expect(result?.getAttribute('data-tone')).toBe('success');
+    expect(result?.textContent).toBe('C’est fait');
   });
 });

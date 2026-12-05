@@ -1,5 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 
+import '@/styles/kit-motion.css';
+import '@/styles/link-page-motion.css';
+
 import { AuthColumn } from '@/components/auth-column';
 import { Glyph } from '@/components/glyph';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -53,14 +56,16 @@ export function LinkPage({
 }) {
   return (
     <AuthColumn className="justify-center gap-6 px-8 text-center">
-      <span aria-hidden="true" className="mx-auto" style={{ color: TONE_INK[tone] }}>
-        <Glyph name={glyph} size={48} />
-      </span>
-      <div role="status" aria-busy={busy} className="grid gap-3">
-        <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-          {title}
-        </h1>
-        {body}
+      <div key={`${tone}-${glyph}`} data-link-result data-tone={tone} className="link-result grid gap-6">
+        <span aria-hidden="true" className="mx-auto" style={{ color: TONE_INK[tone] }}>
+          <Glyph name={glyph} size={48} />
+        </span>
+        <div role="status" aria-busy={busy} className="grid gap-3">
+          <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+            {title}
+          </h1>
+          {body}
+        </div>
       </div>
       {children === undefined ? null : <div className="grid gap-3">{children}</div>}
     </AuthColumn>
