@@ -161,7 +161,7 @@ export function VoiceEntrySection({ language }: { readonly language: InterfaceLa
   const title = t(language, 'voiceRights.title');
   return (
     <GroupedSection id="settings-voice-entry" title={title.toLocaleUpperCase(language)} icon={<Glyph name="microphone" size={12} />}>
-      <Link to="settings" search={{ [PANEL_PARAM]: VOICE_PANEL }} data-settings-voice onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="settings" search={{ [PANEL_PARAM]: VOICE_PANEL }} data-settings-voice onPointerDown={() => void loadVoletsPanel()} className={`active:opacity-80 ${ROW_CLASS}`} style={ROW_STYLE}>
         <RowIcon tint="var(--ios-indigo-300)">
           <Glyph name="microphone" size={15} />
         </RowIcon>

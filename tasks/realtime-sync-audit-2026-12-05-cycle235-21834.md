@@ -138,9 +138,78 @@ une décision du porteur, pas d'une session.
 > bien ÉCRIT ne dit rien de son ARRIVÉE : deux affirmations, et seule la
 > seconde porte la valeur.
 
+## Deux AUTRES rouges rencontrés, et ils ne sont pas de la même espèce
+
+### Le cliquet des boutons muets était rouge sur `dev` — réparé ici (#21844)
+
+`bun test` rendait **823 boutons muets pour un plafond de 822**. Prouvé à
+`dev` NU, en deux commandes, parce que `press-ratchet.test.ts` ne dépend que
+de `node:fs`, `node:path` et `bun:test` et tourne donc sur un export sans
+`node_modules` :
+
+```bash
+git archive origin/dev apps/web/src apps/web/scripts | tar -x -C /tmp/devnu
+cd /tmp/devnu/apps/web && bun test scripts/lib/press-ratchet.test.ts   # 823/822, 1 fail
+```
+
+Et le coupable s'est nommé en comparant le compte muet **par fichier** entre le
+commit qui a posé le plafond (`661c128ab`) et `dev` — `measurePress` appliquée
+à un fichier à la fois, sur les deux arbres :
+
+| fichier | au plafond posé | sur `dev` |
+|---|---|---|
+| `src/routes/settings-voice.tsx` | 0 | **1** (+1) |
+
+*(tous les autres : inchangés.)* La rangée de la Voix (`260274e90`) porte
+`className={ROW_CLASS}`, et `ROW_CLASS` n'a **aucune** marque d'appui : toucher
+la Voix ne rendait rien. Réparé par `active:opacity-80` — l'idiome des rangées
+du dépôt, et NON géométrique, donc sans démêlé avec
+`check-animated-properties.mjs`. Le plafond ne bouge pas, le compte redescend à
+822.
+
+> **Un cliquet global dit QU'ON a franchi, jamais QUI.** Le compte par FICHIER
+> sur deux arbres le dit en une table, et c'est une mesure, pas une lecture de
+> `git log` : le commit coupable ne se devine pas d'un diff de 104 commits.
+
+Les ~16 autres rangées de réglages partagent `ROW_CLASS` et sont muettes elles
+aussi, comptées dans le plafond depuis toujours. Les rendre sensibles est UNE
+ligne, mais c'est un **lot d'écran** avec ses gardes et sa recette, pas un
+effet de bord : **#21845**.
+
+### `check-settings.mjs` rouge en local, VERT en CI — la cinquième espèce
+
+Huit invariants rompus en local, tous sur le segmenté du thème : boutons à
+**36 px au lieu de 44**, et contraste **1,06:1** sur le libellé non choisi.
+Rien que ma ligne ne puisse toucher — et le discriminant est ailleurs :
+
+| | revision Chromium |
+|---|---|
+| ce conteneur | **1243** (`/opt/pw-browsers/chromium-1243`) |
+| la CI | **1255** (`chromium_headless_shell-1255`, lu dans son log) |
+
+**`check-settings.mjs` tourne en tranche 2, et la tranche 2 est SUCCESS sur le
+sha même où la tranche 3 rougit** (run 47503837918). Le rouge local est donc un
+artefact du moteur, pas un défaut de l'arbre : c'est la **cinquième espèce** du
+§ « un artefact périmé rend un rouge qui ressemble à un défaut du dépôt », celle
+qui ne s'efface par aucune commande et se CONSTATE.
+
+> Pour une garde de NAVIGATEUR, la quatrième question du § (« qu'est-ce que la
+> CI installe que je n'ai pas ? ») a une cinquième sœur : **« est-ce le même
+> moteur ? »** Elle se répond en deux lectures — `ls /opt/pw-browsers/` et la
+> revision citée dans le log de la CI — et elle est la PREMIÈRE à poser quand
+> le rouge porte sur une GÉOMÉTRIE ou une COULEUR, les deux choses qu'une
+> version de moteur change sans rien dire.
+
+Corollaire sur la preuve de CE lot : le vert local de `check-list-actions.mjs`
+est mesuré sur 1243, donc c'est la CI qui tranche. Le témoin réparé porte sur
+le FOCUS et le DOM, non sur une géométrie — mais la phrase ci-dessus vaut dans
+les deux sens, et un vert sur un moteur plus ancien est une preuve plus faible
+qu'un rouge.
+
 ## Suivis ouverts
 
 - **#21661** : le verdict planifié ne tourne pas — décision porteur attendue.
+- **#21845** : les ~16 rangées de réglages muettes — lot d'écran à faire.
 - **#21721** (les 375 globals non-prototypes), **#21625 point 2**, **#21683**,
   et les 79 fichiers au pas-de-deux manuel — hérités des cycles 232-233,
   intacts.
