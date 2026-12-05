@@ -86,17 +86,14 @@ jest.mock('../../../services/notifications/reactionNotify', () => ({
   notifyReactionRemoved: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: jest.fn().mockResolvedValue(true),
-    getRateLimitInfo: jest.fn().mockReturnValue({ resetIn: 30000 }),
-  }),
-  SOCKET_RATE_LIMITS: {
-    REACTION_ADD: { maxRequests: 30, windowMs: 60000, keyPrefix: 'socket:reaction:add' },
-    REACTION_REMOVE: { maxRequests: 30, windowMs: 60000, keyPrefix: 'socket:reaction:remove' },
-    REACTION_SYNC: { maxRequests: 120, windowMs: 60000, keyPrefix: 'socket:reaction:sync' },
-  },
-}));
+// #22036 — double de module ENTIER : vraie table des budgets + port complet.
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: () => true },
+  });
+});
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 

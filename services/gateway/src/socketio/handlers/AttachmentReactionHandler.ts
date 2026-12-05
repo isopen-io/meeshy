@@ -15,6 +15,7 @@ import type { RedisDeliveryQueue } from '../../services/RedisDeliveryQueue';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { enqueueForOfflineParticipants } from '../offlineParticipantQueue';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
 import { emitServerEvent, safeBroadcast } from '../serverEmit';
 import { emitConversationActivityUpdate, type ActivityPrisma } from '../emitConversationActivityUpdate';
 import type { QueuedPayloadFor } from '../queuedEventContract';
@@ -98,9 +99,27 @@ export class AttachmentReactionHandler {
         return;
       }
 
+      // #22036 — le seau se dépense ici et se REND dans les deux branches
+      // idempotentes ci-dessous. L'allocation de rejeu suit le SENS du geste,
+      // comme le seau qu'elle dispense.
+      //
+      // `actorKey` est `userIdOrToken`, la clé que ce handler a toujours
+      // employée : un rendu adressé au `userId` RÉSOLU (celui de la jumelle
+      // `ReactionHandler`) créditerait un autre seau que celui qui a été
+      // débité. Cette divergence de clé entre deux handlers qui partagent les
+      // MÊMES configs est antérieure à ce lot et n'est pas de son ressort — ce
+      // qui compte ici est que le rendu la respecte.
       const rateLimit = action === 'add' ? SOCKET_RATE_LIMITS.REACTION_ADD : SOCKET_RATE_LIMITS.REACTION_REMOVE;
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userIdOrToken, rateLimit);
-      if (!rateLimitAllowed) {
+      const replayAllowance = action === 'add'
+        ? SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY
+        : SOCKET_RATE_LIMITS.REACTION_REMOVE_REPLAY;
+      const budget = await spendReactionBudget({
+        limiter: this.rateLimiter,
+        actorKey: userIdOrToken,
+        budget: rateLimit,
+        replayAllowance,
+      });
+      if (!budget.allowed) {
         callback?.({ success: false, error: 'Rate limit exceeded' });
         return;
       }
@@ -146,6 +165,9 @@ export class AttachmentReactionHandler {
           // skip the ATTACHMENT_REACTION_ADDED broadcast — re-emitting it spams
           // every socket in the conversation room. Mirrors ReactionHandler's
           // `unchanged` guard (iter 134).
+          //
+          // #22036 — et le jeton se rend : rien n'a été écrit.
+          await budget.rendre();
           callback?.({ success: true });
           return;
         }
@@ -161,6 +183,9 @@ export class AttachmentReactionHandler {
           // replying error would make the client roll its optimistic un-react
           // back and re-show a reaction that is gone. Mirrors ReactionHandler's
           // already-absent guard.
+          //
+          // #22036 — et le jeton se rend : rien n'a été retiré.
+          await budget.rendre();
           callback?.({ success: true });
           return;
         }
