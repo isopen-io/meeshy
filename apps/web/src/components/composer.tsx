@@ -785,6 +785,7 @@ export const Composer = memo(function Composer({
           `targets/thread.composer-top-row.{light,dark}.png`, 25 nœuds). */}
       {!isRecording ? (
         <ComposerTopRow
+          composing={focused}
           {...(effective.ephemeralSeconds === undefined ? {} : { ephemeralSeconds: effective.ephemeralSeconds })}
           ephemeralPickerOpen={ephemeralPickerOpen && !locks.ephemeral}
           locks={locks}

@@ -4,6 +4,7 @@ import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 import { ComposerLanguagePill } from './composer-language-pill';
 import { Glyph, GlyphSvg } from './glyph';
 import { FlameEyeGlyph } from './flame-eye-glyph';
+import { ComposerFoldButton } from './thread-composer-fold';
 import { EPHEMERAL_DURATIONS, characterCounterOf, ephemeralDurationLabelOf, isAfterReadChoice } from '@/lib/send/compose-protection';
 import type { ImposedLocks } from '@/lib/send/reply-contagion';
 import { translate } from '@/lib/i18n-catalog';
@@ -83,6 +84,7 @@ export function ComposerTopRow({
   languagePillRef,
   text,
   maxLength,
+  composing = false,
 }: {
   /** `undefined` = désactivé. */
   readonly ephemeralSeconds?: number;
@@ -120,6 +122,7 @@ export function ComposerTopRow({
    * appelant ne le fournit cette itération, faute de source honnête de la
    * limite serveur. */
   readonly maxLength?: number;
+  readonly composing?: boolean;
 }) {
   const counter = characterCounterOf({ text, ...(maxLength === undefined ? {} : { maxLength }) });
   /** LES LIBELLÉS DE L'ÉPHÉMÈRE (#8304) ET DE LA VUE UNIQUE (#7354) passent
@@ -259,6 +262,7 @@ export function ComposerTopRow({
           </span>
         ) : null}
 
+      <ComposerFoldButton composing={composing} />
     </div>
   );
 }

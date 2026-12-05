@@ -7,6 +7,7 @@ import type { SafeStorage } from '@/lib/storage';
 import { composerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer-fold-memory';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { Composer } from './composer';
 import { ThreadComposerChrome } from './thread-composer-chrome';
 
 /**
@@ -45,14 +46,19 @@ function mount(conversationId: string, memory: ComposerFoldMemory) {
   act(() =>
     root.render(
       <ThreadComposerChrome fold={{ conversationId, memory }}>
-        <form data-composer="">
-          <textarea data-field defaultValue="brouillon" />
-        </form>
+        <Composer onSend={() => {}} preferred={['fr']} />
       </ThreadComposerChrome>,
     ),
   );
+  const field = () => container.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
+  act(() => {
+    field().value = 'brouillon';
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => field().blur());
   return {
     container,
+    field,
     folded: () => container.querySelector('[data-composer-unfold]') !== null,
     click: (selector: string) => act(() => container.querySelector<HTMLElement>(selector)!.click()),
     close: () => {
@@ -76,7 +82,7 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
     expect(view.folded()).toBe(true);
     expect(view.container.querySelector('[data-composer-unfold]')?.getAttribute('aria-label')).toBe('Afficher la barre de message');
     expect(view.container.querySelector('[data-composer-fold]')).toBeNull();
-    expect(view.container.querySelector<HTMLTextAreaElement>('[data-field]')?.value).toBe('brouillon');
+    expect(view.field().value).toBe('brouillon');
     view.click('[data-composer-unfold]');
     expect(view.folded()).toBe(false);
     view.close();
@@ -109,8 +115,27 @@ describe('le repli de la barre d’une conversation (#16341)', () => {
   test('une saisie qui commence (focus sur le champ, ex. « Répondre ») rouvre la barre', () => {
     const view = mount('c-1', composerFoldMemory(disk()));
     view.click('[data-composer-fold]');
-    act(() => view.container.querySelector<HTMLTextAreaElement>('[data-field]')!.focus());
+    act(() => view.field().focus());
     expect(view.folded()).toBe(false);
+    view.close();
+  });
+
+  test('le ⌄ vit dans le verre, à l’angle de la rangée d’outils, avec une cible de 44 px', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    const fold = view.container.querySelector<HTMLElement>('[data-composer-fold]');
+    expect(fold?.closest('[data-composer-toolbar]')).not.toBeNull();
+    expect(fold?.className).not.toContain('max-[359px]:hidden');
+    expect(fold?.style.width).toBe('44px');
+    expect(fold?.getAttribute('aria-controls')).toBe(view.container.querySelector('[data-composer-fold-body]')?.id ?? null);
+    view.close();
+  });
+
+  test('pendant qu’on compose, le ⌄ se retire ; il revient quand le champ est quitté', () => {
+    const view = mount('c-1', composerFoldMemory(disk()));
+    act(() => view.field().focus());
+    expect(view.container.querySelector('[data-composer-fold]')).toBeNull();
+    act(() => view.field().blur());
+    expect(view.container.querySelector('[data-composer-fold]')).not.toBeNull();
     view.close();
   });
 

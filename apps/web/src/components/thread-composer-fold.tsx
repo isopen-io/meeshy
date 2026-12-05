@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -7,6 +7,36 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { deviceComposerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer-fold-memory';
 
 const FOLD_TARGET_PX = 44;
+
+type ComposerFoldOffer = {
+  readonly bodyId: string;
+  readonly foldRef: RefObject<HTMLButtonElement | null>;
+  readonly onFold: () => void;
+};
+
+const ComposerFoldContext = createContext<ComposerFoldOffer | null>(null);
+
+export function ComposerFoldButton({ composing }: { readonly composing: boolean }) {
+  const offer = useContext(ComposerFoldContext);
+  if (offer === null || composing) return null;
+  return (
+    <button
+      ref={offer.foldRef}
+      type="button"
+      data-composer-fold=""
+      aria-label={translate(currentInterfaceLanguage(), 'conversation.composer.fold')}
+      aria-expanded
+      aria-controls={offer.bodyId}
+      onPointerDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={offer.onFold}
+      className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ width: FOLD_TARGET_PX, height: FOLD_TARGET_PX, color: 'var(--composer-icon, var(--color-ios-ink-2))', outlineColor: 'var(--accent, var(--color-ios-brand))' }}
+    >
+      <Glyph name="caretDown" size={14} />
+    </button>
+  );
+}
 
 export type ComposerFoldSpec = {
   readonly conversationId: string;
@@ -22,9 +52,9 @@ export type ComposerFoldSpec = {
  * d'aucun démontage. Une saisie qui commence (le focus entre dans le champ —
  * « Répondre », « dis-lui salut ») rouvre la barre, comme sur iOS.
  *
- * Sous 360 px, le ⌄ n'est pas offert : ses 44 px ramèneraient le champ sous
- * la largeur d'un doigt (`check-phone-frame.mjs`) ; une barre déjà repliée se
- * rouvre toujours par sa bulle.
+ * Le ⌄ vit DANS le verre, à l'angle de la rangée d'outils (`ComposerFoldButton`,
+ * rendu par `ComposerTopRow`), et se retire pendant qu'on compose — champ
+ * focalisé ou vocal en cours —, comme `ConversationComposerFold.offersFoldButton`.
  *
  * L'état est retenu PAR CONVERSATION (#16341) : on le retrouve en revenant, y
  * compris après un rechargement ; une conversation jamais touchée reste dépliée.
@@ -84,25 +114,8 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
         className="min-w-0 flex-1"
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
-        {children}
+        <ComposerFoldContext.Provider value={folded ? null : { bodyId, foldRef, onFold: () => choose(true) }}>{children}</ComposerFoldContext.Provider>
       </div>
-      {folded ? null : (
-        <button
-          ref={foldRef}
-          type="button"
-          data-composer-fold=""
-          aria-label={translate(language, 'conversation.composer.fold')}
-          aria-expanded
-          aria-controls={bodyId}
-          onPointerDown={(event) => event.preventDefault()}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => choose(true)}
-          className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 max-[359px]:hidden"
-          style={{ width: FOLD_TARGET_PX, height: FOLD_TARGET_PX, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--accent, var(--color-ios-brand))' }}
-        >
-          <Glyph name="caretDown" size={14} />
-        </button>
-      )}
     </div>
   );
 }
