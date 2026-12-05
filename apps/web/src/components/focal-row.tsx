@@ -618,6 +618,7 @@ export const FocalRow = memo(function FocalRow({
               mentions={message.validatedMentions}
               trackingLinks={message.trackingLinks}
               links={links}
+              linkColor="var(--accent, var(--color-ios-brand))"
               plainTextHidden
             />
           )}

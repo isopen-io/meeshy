@@ -458,7 +458,7 @@ export function Bubble({
               mentions={message.validatedMentions}
               trackingLinks={message.trackingLinks}
               links={links}
-              linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)'}
+              linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--accent, var(--color-ios-brand))'}
               toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
               plainTextHidden
             />
