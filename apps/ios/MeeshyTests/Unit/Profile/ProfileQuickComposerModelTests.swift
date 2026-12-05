@@ -55,6 +55,20 @@ final class ProfileQuickComposerModelTests: XCTestCase {
         XCTAssertFalse(sut.offersAttachments)
     }
 
+    func test_request_holdsIn300Signs_andOurDirectHasNoOwnLimit() async {
+        let (request, spy) = makeSUT(writesARequest: true)
+        let (direct, _) = makeSUT(writesARequest: false)
+        await request.resolveRoute()
+        await direct.resolveRoute()
+
+        await request.send(text: String(repeating: "a", count: 340))
+
+        XCTAssertEqual(request.maxLength, 300)
+        XCTAssertNil(direct.maxLength)
+        guard case .text(let text)? = spy.delivered.first?.request.subject else { return XCTFail("un texte part") }
+        XCTAssertEqual(text.count, 300)
+    }
+
     func test_add_beforeTheRouteIsKnown_isRefused() {
         let (sut, _) = makeSUT(writesARequest: nil)
 

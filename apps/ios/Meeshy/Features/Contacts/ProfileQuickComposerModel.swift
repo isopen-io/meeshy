@@ -62,7 +62,13 @@ final class ProfileQuickComposerModel: ObservableObject {
         self.dispatcher = dispatcher
     }
 
+    /// Une demande tient en 300 signes (planche `Autre-Inconnu`, #19456) ; notre directe n'a pas d'autre borne que
+    /// celle de la conversation.
+    static let requestLimit = 300
+
     var offersAttachments: Bool { route == .direct }
+
+    var maxLength: Int? { route == .request ? Self.requestLimit : nil }
 
     func resolveRoute() async {
         switch await writesARequest(userId) {
@@ -84,7 +90,7 @@ final class ProfileQuickComposerModel: ObservableObject {
 
     /// Optimiste : la barre se vide aussitôt ; un refus rend le texte et les pièces, la file hors ligne n'en est pas un.
     func send(text typed: String) async {
-        let message = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = String(typed.prefix(maxLength ?? typed.count)).trimmingCharacters(in: .whitespacesAndNewlines)
         let sentPieces = offersAttachments ? pieces : []
         guard !message.isEmpty || !sentPieces.isEmpty else { return }
         let wasRequest = route == .request

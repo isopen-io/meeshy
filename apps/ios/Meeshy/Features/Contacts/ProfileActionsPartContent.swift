@@ -3,7 +3,7 @@ import MeeshySDK
 import MeeshyUI
 
 /// Les sections de la face Actions d'un autre que l'app lit (#19433, planche `Autre-Actions`) : écrire sur place
-/// (#21921), Talkie, « Ensemble »,
+/// (#21921, aussi lu par « Faire connaissance » sur la Vitrine, #21940, et qui laisse son espace à l'hôte), Talkie, « Ensemble »,
 /// « Son téléphone », et dans « Sa fiche » ses nouveautés et notre cercle. Chacune lit le MÊME modèle de cercle que la
 /// pilule et « Notre cercle » (cache d'abord) et ne rend rien sous le cercle qui l'ouvre (loi 4) : ni titre, ni trou —
 /// chaque section porte son propre espace.

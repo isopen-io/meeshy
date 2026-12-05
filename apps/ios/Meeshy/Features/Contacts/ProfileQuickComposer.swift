@@ -9,7 +9,10 @@ import MeeshyUI
 // **Ce fichier n'écrit AUCUN composer** : il héberge `UniversalComposerBar`, la barre de toute l'app, sans repli et
 // plus haute (3 à 8 lignes). Ni vocal ni lieu (la fiche n'a ni la prise ni la feuille de consentement de la
 // conversation), ni flamme ni effet (le chemin de partage ne les porte pas) : un contrôle qui ne ferait rien ne se pose
-// pas (loi 4). Les pièces jointes ne s'offrent que vers notre directe.
+// pas (loi 4). Les pièces jointes ne s'offrent que vers notre directe ; une demande tient en 300 signes.
+//
+// La MÊME zone sert les deux faces de la fiche d'un autre : sous les icônes d'appel de la face Actions, et dans « Faire
+// connaissance » sur la Vitrine d'un inconnu (#21940). Elle ne porte aucun espace autour d'elle : son hôte le donne.
 
 struct ProfileQuickComposer: View {
     let request: ProfileLiveRequest
@@ -42,7 +45,6 @@ struct ProfileQuickComposer: View {
                     .padding(.horizontal, MeeshySpacing.xs)
             }
         }
-        .padding(.bottom, MeeshySpacing.xxl)
         .task { await model.resolveRoute() }
         .fileImporter(isPresented: $importsFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
@@ -63,6 +65,7 @@ struct ProfileQuickComposer: View {
             placeholder: ProfileQuickComposerCopy.placeholder,
             accentColor: accentHex,
             secondaryColor: DynamicColorGenerator.hueShiftedHex(accentHex, degrees: 30),
+            maxLength: model.maxLength,
             textLineRange: 3...8,
             showVoice: false,
             showLocation: false,

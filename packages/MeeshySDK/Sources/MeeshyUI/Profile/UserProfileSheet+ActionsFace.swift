@@ -35,6 +35,7 @@ extension UserProfileSheet {
     private func actionsSection(_ section: ProfileActionsSection) -> some View {
         switch section {
         case .talk: talkSection.padding(.bottom, MeeshySpacing.xxl)
+        case .part(.compose): ProfileActionsPartSlot.of(self, .compose).padding(.bottom, MeeshySpacing.xxl)
         case .part(let part): ProfileActionsPartSlot.of(self, part)
         case .whereTheyAre: ProfileWhereSlot.of(self, .card)
         case .circle: circleSection
