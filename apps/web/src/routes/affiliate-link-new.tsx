@@ -7,6 +7,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { success } from '@/lib/view/haptics';
 import { AFFILIATE_TINT } from '@/routes/link-families-parts';
 import { Field, FormError, SubmitButton } from '@/routes/link-family-form';
 import { LinksGlyph, LinksHeader, LinksOfflineNotice } from '@/routes/links-parts';
@@ -46,6 +47,7 @@ export default function AffiliateLinkNewScreen() {
     setFeedback(null);
     const outcome = await performCreateAffiliateToken({ draft, deps: { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }, now: new Date() });
     if (outcome.status === 'created') {
+      success();
       navigate(href('affiliateLinks'), true);
       return;
     }

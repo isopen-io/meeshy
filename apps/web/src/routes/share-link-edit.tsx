@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { MeeshyNote } from '@/components/kit/meeshy-note';
 import { RowIcon, SECTION_BRAND_INK, SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { endonymOf } from '@/components/language-share-bar';
 import { MAX_USES_CEILING, SHARE_LINK_EXPIRATIONS, type MyShareLink, type ShareLinkPatch, type ShareLinkPolicy } from '@/lib/api/links';
@@ -11,6 +12,7 @@ import { translateInvite } from '@/lib/i18n-invite-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { editDraftOf, validateEditDraft, type EditDraftField, type ShareLinkEditDraft, type ShareLinkExpirationChoice } from '@/lib/links/edit-draft';
 import { canReactivate } from '@/lib/links/view';
+import { success, warning } from '@/lib/view/haptics';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SHARE_TINT } from '@/routes/links-parts';
 import { ACCESS_RULES, FormSection, PERMISSION_RULES, RuleToggle, RulesSection, ruleLabelId, type RuleKey } from '@/routes/share-link-form';
 import { PendingLabel } from '@/routes/link-page-parts';
@@ -201,14 +203,17 @@ export function EditLinkForm({ language, link, policy, now, onSave, onToggleActi
   const [draft, setDraft] = useState<ShareLinkEditDraft>(() => editDraftOf(link, policy));
   const [invalid, setInvalid] = useState<EditDraftField | null>(null);
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<'failed' | 'offline' | null>(null);
+  const unchanged = JSON.stringify(draft) === JSON.stringify(editDraftOf(link, policy));
 
   const edit = (next: Partial<ShareLinkEditDraft>) => {
     setDraft((current) => ({ ...current, ...next }));
     setInvalid(null);
+    setFailure(null);
   };
 
   async function submit() {
-    if (saving) return;
+    if (saving || unchanged) return;
     const verdict = validateEditDraft(draft, link, policy, now());
     if (!verdict.ok) {
       setInvalid(verdict.field);
@@ -219,6 +224,12 @@ export function EditLinkForm({ language, link, policy, now, onSave, onToggleActi
     const outcome = await onSave(verdict.patch);
     setSaving(false);
     if (outcome === 'failed') setDraft(before);
+    if (outcome === 'failed' || outcome === 'offline') {
+      setFailure(outcome);
+      warning();
+      return;
+    }
+    if (outcome === 'done') success();
   }
 
   const format = new Intl.NumberFormat(language);
@@ -392,10 +403,15 @@ export function EditLinkForm({ language, link, policy, now, onSave, onToggleActi
           onToggle={(key: RuleKey, next) => edit({ [key]: next })}
         />
 
+        {failure === null ? null : (
+          <div data-share-link-save-note="">
+            <MeeshyNote kind="warn" form="band" announces text={translateInvite(language, failure === 'offline' ? 'linkDetail.announce.offline' : 'linkDetail.announce.saveFailed')} />
+          </div>
+        )}
         <button
           type="submit"
           data-share-link-save
-          disabled={saving}
+          disabled={saving || unchanged}
           aria-busy={saving}
           className="btn-press flex w-full items-center justify-center gap-2 rounded-bubble text-body font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ ...BRAND_BUTTON_STYLE, minHeight: 52 }}
