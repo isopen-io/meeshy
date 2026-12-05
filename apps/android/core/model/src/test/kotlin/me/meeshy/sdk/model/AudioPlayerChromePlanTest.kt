@@ -14,15 +14,6 @@ import org.junit.Test
  */
 class AudioPlayerChromePlanTest {
 
-    // --- Directive porteur 2026-12-05 (#21856) : une transcription existante n'offre plus « Retranscrire » ------
-
-    @Test
-    fun noPostureOffersRetranscribeOnceATranscriptionExists() {
-        AudioPlayerChrome.entries.forEach { chrome ->
-            assertThat(AudioPlayerChromePlan.plan(chrome).showsRetranscribe).isFalse()
-        }
-    }
-
     // --- .card: the historical rich card (bubble mode) -------------------------------------
 
     @Test
@@ -31,7 +22,6 @@ class AudioPlayerChromePlanTest {
         assertThat(plan.showsCardBackground).isTrue()
         assertThat(plan.showsRightChips).isTrue()
         assertThat(plan.showsLanguageStrip).isTrue()
-        assertThat(plan.showsRetranscribe).isFalse()
         assertThat(plan.showsTranscribeCta).isTrue()
     }
 
@@ -52,7 +42,6 @@ class AudioPlayerChromePlanTest {
         assertThat(plan.showsCardBackground).isFalse()
         assertThat(plan.showsRightChips).isFalse()
         assertThat(plan.showsLanguageStrip).isFalse()
-        assertThat(plan.showsRetranscribe).isFalse()
         assertThat(plan.showsTranscribeCta).isFalse()
     }
 
@@ -75,7 +64,6 @@ class AudioPlayerChromePlanTest {
         assertThat(plan.showsCardBackground).isFalse()
         assertThat(plan.showsRightChips).isTrue()
         assertThat(plan.showsLanguageStrip).isTrue()
-        assertThat(plan.showsRetranscribe).isFalse()
         assertThat(plan.showsTranscribeCta).isTrue()
     }
 
