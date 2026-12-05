@@ -1,4 +1,5 @@
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import {   SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -134,7 +135,7 @@ export function ProfilePostsEmpty({ language, filter, onClear }: { readonly lang
 
 /** UNE PANNE PARTIELLE NE BLANCHIT PAS L'ÉCRAN : le profil et les statistiques
  * restent peints, seul ce bloc porte son erreur et son « Réessayer ». */
-export function ProfilePostsError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
+export function ProfilePostsError({ language, onRetry, retrying = false }: { readonly language: InterfaceLanguage; readonly onRetry: () => void; readonly retrying?: boolean }) {
   return (
     <div role="alert" className="grid justify-items-center gap-3 rounded-card px-6 py-6 text-center" style={SECTION_CARD_STYLE}>
       <span style={{ color: 'var(--color-error)' }}>
@@ -143,15 +144,15 @@ export function ProfilePostsError({ language, onRetry }: { readonly language: In
       <p className="text-body font-semibold" style={{ color: INK }}>
         {translate(language, 'userProfile.posts.error')}
       </p>
-      <button
-        type="button"
-        data-profile-posts-retry
-        onClick={onRetry}
-        className={`grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
-        style={{ minHeight: 44, outlineColor: BRAND }}
-      >
-        {translate(language, 'profile.retry')}
-      </button>
+      <MeeshyButton
+        title={translate(language, 'profile.retry')}
+        kind="text"
+        onPress={onRetry}
+        isPending={retrying}
+        disabled={retrying}
+        pendingLabel={translate(language, 'userProfile.posts.loading')}
+        data={{ 'data-profile-posts-retry': '' }}
+      />
     </div>
   );
 }
@@ -225,21 +226,23 @@ export function ProfileFailureNotice({
   failure,
   onRetry,
   onSearch = goSearch,
+  retrying = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly failure: ProfileFailure;
   readonly onRetry: () => void;
   readonly onSearch?: () => void;
+  readonly retrying?: boolean;
 }) {
   const notice = FAILURE_NOTICE[failure];
   const primary = failureMayRetry(failure)
-    ? { title: translate(language, 'profile.retry'), perform: onRetry }
+    ? { title: translate(language, 'profile.retry'), perform: onRetry, isPending: retrying }
     : failure === 'refused'
       ? { title: translate(language, 'userProfile.refused.search'), perform: onSearch }
       : undefined;
   return (
     <div data-profile-failure={failure} className="grid flex-1 content-center px-4">
-      <MeeshyStateBlock kind={notice.kind} title={translate(language, notice.title)} message={translate(language, notice.body)} art="glyph" primary={primary} />
+      <MeeshyStateBlock kind={notice.kind} title={translate(language, notice.title)} message={translate(language, notice.body)} art="glyph" primary={primary} pendingLabel={translate(language, 'userProfile.loading')} />
     </div>
   );
 }

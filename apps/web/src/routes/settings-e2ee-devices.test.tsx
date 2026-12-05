@@ -11,6 +11,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { SettingsE2eeDevicesScreen, type E2eeDevicesScreenDeps } from './settings-e2ee-devices';
+import { avecHorsLigne } from '../test-support/navigator-online';
 
 /**
  * RÉGLAGES › SÉCURITÉ › MES APPAREILS CHIFFRÉS (#13013, jumelle web de #13009) —
@@ -45,14 +46,7 @@ const recordCues = () => {
   return cues;
 };
 
-const whileOffline = async (run: () => Promise<void>) => {
-  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-  try {
-    await run();
-  } finally {
-    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-  }
-};
+const whileOffline = avecHorsLigne;
 
 const device = (overrides: Partial<E2eeDevice>): E2eeDevice => ({
   deviceId: 1,

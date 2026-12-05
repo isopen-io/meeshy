@@ -174,10 +174,10 @@ struct ConversationHeaderTalkieButton: View {
             .fill(gradient)
             .opacity(look == .idle ? 0 : 1)
             .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-            .adaptiveGlass(in: Circle(), tint: accent.opacity(0.4), interactive: true)
+            .meeshyGlass(in: Circle(), tint: accent.opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)
             .overlay { TalkieHoldOrb(userId: userId, shows: orbShows, direction: orbDirection) }
             .overlay { symbol(look) }
-            .animation(.easeOut(duration: 0.15), value: look)
+            .meeshyMotion(.rise, value: look)
     }
 
     @ViewBuilder

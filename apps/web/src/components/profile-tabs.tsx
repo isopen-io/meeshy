@@ -1,3 +1,4 @@
+import '@/styles/profile-faces.css';
 import { useCallback, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';

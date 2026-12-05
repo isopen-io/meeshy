@@ -17,6 +17,10 @@ import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MyFriendsBody, type MyFriendsBodyProps } from './my-friends';
+import { stubOnline } from '../test-support/navigator-online';
+import type { RendreGlobal } from '../test-support/global-patch';
+
+let rendreOnline: RendreGlobal | undefined;
 
 /**
  * « MES AMIS » (#21589) — les états dessinés de l'écran (chargement, erreur,
@@ -136,7 +140,8 @@ afterEach(() => {
   }
   appQueryClient.removeQueries({ queryKey: FRIENDS_QUERY_PREFIX });
   resetFixtureFriendsForTests();
-  Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  rendreOnline?.();
+  rendreOnline = undefined;
 });
 
 async function attendre(condition: () => boolean): Promise<void> {
@@ -212,7 +217,7 @@ describe('l’écran monté', () => {
       pageParams: [null],
     };
     appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('accepted'), cached);
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    rendreOnline = stubOnline(false);
     await ouvrir('/discover/friends');
     await attendre(() => container.querySelector('[data-my-friends-stale]') !== null);
     expect(container.querySelector('[data-my-friends]')?.getAttribute('data-my-friends')).toBe('list');

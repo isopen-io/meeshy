@@ -46,7 +46,7 @@ extension UniversalComposerBar {
 
             Button {
                 HapticFeedback.light()
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     attachments.removeAll { $0.id == attachment.id }
                 }
             } label: {
@@ -228,7 +228,7 @@ extension UniversalComposerBar {
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
         // deux présentations sur un seul étirement.
         guard !isExpandingToLibrary else { return }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             isExpandingToLibrary = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + ComposerLibraryHandoff.expandDelay) {
@@ -374,7 +374,7 @@ extension UniversalComposerBar {
                 .rotationEffect(.degrees(showAttachOptions ? 0 : attachRotation))
                 .frame(width: 44, height: 44)
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: showAttachOptions)
+                .meeshyMotion(.rise, value: showAttachOptions)
         }
         .accessibilityLabel(showAttachOptions
             ? String(localized: "composer.a11y.showKeyboard", defaultValue: "Afficher le clavier", bundle: .main)
@@ -393,7 +393,7 @@ extension UniversalComposerBar {
             // panel) so the carousel never stacks on top of it.
             onShowAttachments?()
         }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = show
         }
     }
@@ -401,7 +401,7 @@ extension UniversalComposerBar {
     // MARK: - Close Attach Menu
 
     func closeAttachMenu() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = false
         }
     }

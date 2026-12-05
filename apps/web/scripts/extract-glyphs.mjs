@@ -1013,6 +1013,8 @@ const LINKS = [
   'film-reel',
   'storefront',
   'heart',
+  // « Sa fiche » de la fiche d'un autre : « Son QR » (`qrcode`, `ProfileActionsParts.swift`).
+  'qr-code',
 ];
 
 emit({
