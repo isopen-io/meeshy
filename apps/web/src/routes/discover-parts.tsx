@@ -1,6 +1,6 @@
 import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { memo, useId, useState, type ReactNode } from 'react';
+import { memo, useId, useRef, useState, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -15,6 +15,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
+import { useExitMotion } from '@/lib/view/exit-presence';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
@@ -55,6 +56,15 @@ export const DISCOVER_HEADER_HEIGHT = 64;
 /** Au repos, le contenu commence sous les disques flottants (`floating-corridor.ts`). */
 export const DISCOVER_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - DISCOVER_HEADER_HEIGHT;
 export const PERSON_ROW_HEIGHT = 72;
+
+/** La ligne qui sort de sa liste se replie (`ExitPresence` de l'hôte) : la prise à poser sur sa racine. */
+function useRowExit(): (element: HTMLElement | null) => void {
+  const ref = useRef<HTMLElement | null>(null);
+  useExitMotion(ref);
+  return (element) => {
+    ref.current = element;
+  };
+}
 
 /** La carte de verre d'une ligne : marge de liste, rayon de carte. */
 const GLASS_ROW = 'mx-3 rounded-card';
@@ -181,7 +191,7 @@ export function FriendsSection({
   const id = `friends-section-${name}`;
   return (
     <section data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
-      <div id={id} className="px-5 pt-4 pb-1">
+      <div id={id} tabIndex={-1} data-friends-section-heading className="px-5 pt-4 pb-1 outline-none">
         <MeeshySectionHeader title={title} count={count} level={2} />
       </div>
       {children}
@@ -480,8 +490,10 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
 }) {
   const name = personNameOf(person, translate(language, 'discover.unknown'));
   const accent = personAccentOf({ id: person.id, name, served: look?.accentColor });
+  const rowRef = useRowExit();
   return (
     <FriendGlass
+      rowRef={rowRef}
       accent={accent}
       banner={look === undefined ? undefined : { photo: look.bannerUrl, decor: look.profileDecor, height: SUGGESTION_ROW_BANNER_HEIGHT }}
       data-suggestion={person.id}
@@ -548,8 +560,9 @@ export const ReceivedRequestRow = memo(function ReceivedRequestRow({
 }) {
   const name = personNameOf(request.sender, translate(language, 'discover.unknown'));
   const accent = requestAccentOf(request.sender, name);
+  const rowRef = useRowExit();
   return (
-    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={request.sender} name={name} color={accent} />
       <PersonText person={request.sender} name={name}>
         {request.message === null || request.message === undefined ? null : (
@@ -587,8 +600,9 @@ export const SentRequestRow = memo(function SentRequestRow({
 }) {
   const name = personNameOf(request.receiver, translate(language, 'discover.unknown'));
   const accent = requestAccentOf(request.receiver, name);
+  const rowRef = useRowExit();
   return (
-    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={request.receiver} name={name} color={accent} />
       <PersonText person={request.receiver} name={name}>
         <span className="flex min-w-0 items-center gap-1.5">
@@ -633,8 +647,9 @@ export const BlockedPersonRow = memo(function BlockedPersonRow({
   readonly onUnblock: (person: PersonSummary) => void;
 }) {
   const name = personNameOf(person, translate(language, 'discover.unknown'));
+  const rowRef = useRowExit();
   return (
-    <li data-blocked={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
+    <li ref={rowRef} data-blocked={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={person} name={name} />
       <PersonText person={person} name={name} />
       <button

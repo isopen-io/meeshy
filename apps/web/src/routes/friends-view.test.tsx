@@ -131,6 +131,44 @@ describe('les lignes entrent en montée décalée, comme iOS', () => {
     expect(css).toContain('var(--motion-rise-step)');
     expect(css).toContain('prefers-reduced-motion: reduce');
   });
+
+  test('une ligne ajoutée plus tard (page suivante) monte tout de suite, et le pied de pagination ne monte pas', () => {
+    const css = readFileSync(new URL('../styles/discover-rows.css', import.meta.url), 'utf8');
+    expect(css).toContain('var(--discover-row-rank, 0)');
+    expect(css).not.toContain('var(--discover-row-rank, 6)');
+    expect(css).toContain('[data-discover-rise] > li:not([data-pagination-footer])');
+  });
+});
+
+describe('une ligne retirée se replie et rend le focus à sa voisine', () => {
+  test('refuser une demande : la ligne sort en repli, inerte, et le focus passe à la demande suivante', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    const [first, second] = rows('received', '[data-request]');
+    const reject = first?.querySelector<HTMLButtonElement>('[data-request-reject]');
+    reject?.focus();
+    await act(async () => reject?.click());
+    const leaving = section('received')?.querySelector(`[data-request="${first?.getAttribute('data-request')}"]`);
+    if (leaving !== null && leaving !== undefined) expect(leaving.hasAttribute('data-row-exiting')).toBe(true);
+    expect(second?.contains(document.activeElement)).toBe(true);
+  });
+
+  test('écarter la dernière suggestion rend le focus au titre de sa section, faute de voisine', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    for (const id of ['u-selma', 'u-tiago']) {
+      await act(async () => (section('suggestions')?.querySelector(`[data-suggestion="${id}"] [data-suggestion-dismiss]`) as HTMLButtonElement).click());
+      await attendre(() => container.querySelector(`[data-suggestion="${id}"]`) === null);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+    }
+    const dismiss = section('suggestions')?.querySelector<HTMLButtonElement>('[data-suggestion="u-nora"] [data-suggestion-dismiss]');
+    dismiss?.focus();
+    await act(async () => dismiss?.click());
+    expect(document.activeElement?.closest('[data-friends-section]')).not.toBeNull();
+    expect(document.activeElement?.closest('[data-suggestion]') ?? null).toBeNull();
+  });
 });
 
 describe('la recherche reste sous l’en-tête quand la liste défile, comme iOS', () => {

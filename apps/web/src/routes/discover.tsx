@@ -56,6 +56,8 @@ import { href, navigate } from '@/routes/route-table';
 import { coldStateOf } from '@/lib/view/cold-state';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useTapGate } from '@/lib/view/tap-gate';
+import { ExitPresence } from '@/lib/view/exit-presence';
+import { useFocusSuccessor } from '@/lib/view/focus-successor';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
@@ -484,22 +486,31 @@ export default function DiscoverScreen() {
     frame.current?.querySelector(`[data-friends-section="${focus}"]`)?.scrollIntoView({ block: 'start' });
   }, [focus, focusReady, receivedRows.length, suggestionRows.length, pendingRows.length, searching]);
 
+  const nextLanding = () => frame.current?.querySelector<HTMLElement>('[data-friends-section-heading]') ?? frame.current?.querySelector<HTMLElement>('[data-discover-search]') ?? null;
+  const receivedFocus = useFocusSuccessor(nextLanding);
+  const suggestionFocus = useFocusSuccessor(nextLanding);
+  const sentFocus = useFocusSuccessor(nextLanding);
+  const blockedFocus = useFocusSuccessor(nextLanding);
+
   const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length;
   const sections = (
     <>
       {receivedRows.length === 0 ? null : (
         <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
-          <ul data-request-list="received" data-discover-rise className="flex flex-col gap-2 pt-1">
-            {receivedRows.map((request) => (
-              <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
-            ))}
+          <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col gap-2 pt-1">
+            <ExitPresence scope="received">
+              {receivedRows.map((request) => (
+                <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
+              ))}
+            </ExitPresence>
             {listFooter(receivedTail, receivedRows.length)}
           </ul>
         </FriendsSection>
       )}
       {suggestionRows.length === 0 ? null : (
         <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
-          <ul data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
+          <ul ref={suggestionFocus} data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
+            <ExitPresence scope="suggestions">
             {suggestionRows.map((row) => (
               <SuggestionPersonRow
                 key={row.person.id}
@@ -515,15 +526,18 @@ export default function DiscoverScreen() {
                 writingId={writingId}
               />
             ))}
+            </ExitPresence>
           </ul>
         </FriendsSection>
       )}
       {pendingRows.length === 0 ? null : (
         <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')} count={pendingRows.length}>
-          <ul data-request-list="sent" data-discover-rise className="flex flex-col gap-2 pt-1">
-            {pendingRows.map((request) => (
-              <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
-            ))}
+          <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col gap-2 pt-1">
+            <ExitPresence scope="sent">
+              {pendingRows.map((request) => (
+                <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
+              ))}
+            </ExitPresence>
             {listFooter(sentTail, sentRows.length)}
           </ul>
         </FriendsSection>
@@ -585,10 +599,12 @@ export default function DiscoverScreen() {
             glyph={<DiscoverGlyph name="handPalm" size={44} />}
             title={translate(language, 'discover.blocked.empty.title')}
           />,
-          <ul data-blocked-list data-discover-rise className="flex flex-col">
-            {blockedRows.map((person) => (
-              <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
-            ))}
+          <ul ref={blockedFocus} data-blocked-list data-discover-rise className="flex flex-col">
+            <ExitPresence scope="blocked">
+              {blockedRows.map((person) => (
+                <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
+              ))}
+            </ExitPresence>
             {listFooter(blockedTail, blockedRows.length)}
           </ul>,
         )}
