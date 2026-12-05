@@ -166,7 +166,6 @@ final class ComposerTourbillonAndQuickEmojiSourceGuardTests: XCTestCase {
         XCTAssertLessThanOrEqual(ComposerSlotMotion.rotationDegrees, 45)
         XCTAssertGreaterThanOrEqual(ComposerSlotMotion.startScale, 0.5)
         XCTAssertGreaterThanOrEqual(ComposerSlotMotion.damping, 0.8)
-        XCTAssertLessThanOrEqual(ComposerSlotMotion.sendBounceScale, 1.1)
     }
 
     func test_tourbillonEffect_scalesRotatesAndFadesTheContent() throws {

@@ -144,6 +144,15 @@ describe('le lissage', () => {
     const converged = Array.from({ length: 120 }).reduce<number>((value) => talkieWaveSmoothed(value, 0.8), 0);
     near(converged, 0.8, 0.01);
   });
+
+  test('suit le temps écoulé, pas le nombre d’images : six pas de 16,7 ms valent un pas de 100 ms', () => {
+    const frame = 1000 / 60;
+    const rising = Array.from({ length: 6 }).reduce<number>((value) => talkieWaveSmoothed(value, 0.9, frame), 0.1);
+    const falling = Array.from({ length: 6 }).reduce<number>((value) => talkieWaveSmoothed(value, 0.1, frame), 0.9);
+    near(talkieWaveSmoothed(0.1, 0.9, 100), rising, 1e-6);
+    near(talkieWaveSmoothed(0.9, 0.1, 100), falling, 1e-6);
+    near(talkieWaveSmoothed(0.1, 0.9), talkieWaveSmoothed(0.1, 0.9, frame), 1e-12);
+  });
 });
 
 describe('des niveaux aux barres', () => {

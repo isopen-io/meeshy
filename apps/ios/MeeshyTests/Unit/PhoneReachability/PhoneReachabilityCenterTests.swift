@@ -3,8 +3,8 @@ import XCTest
 import MeeshySDK
 @testable import Meeshy
 
-/// Le téléphone injoignable sur iOS (#18737) : l'état servi tient le glyphe et le détail, l'annonce passe dans la
-/// SyncPill puis s'éteint, le push app ouverte devient la même annonce, et le téléphone répond aux sondes.
+/// Le téléphone injoignable sur iOS (#18737) : l'état servi tient le glyphe et le détail, l'annonce passe en toast bref qui
+/// ouvre le profil (#21977), le push app ouverte devient le même toast, et le téléphone répond aux sondes.
 @MainActor
 final class PhoneReachabilityCenterTests: XCTestCase {
 
@@ -13,23 +13,23 @@ final class PhoneReachabilityCenterTests: XCTestCase {
     private struct Rig {
         let sut: PhoneReachabilityCenter
         let store: PhoneReachabilityStateStore
-        let feed: PhoneReachabilityAnnouncementFeed
+        let announcer: PhoneReachabilityAnnouncerSpy
         let service: MockPhoneReachabilityService
     }
 
     private func makeSUT(viewer: String = "me", names: [String: String] = ["peer": "Awa"]) -> Rig {
         let store = PhoneReachabilityStateStore(persistence: MemoryPhoneReachabilityStatePersistence())
-        let feed = PhoneReachabilityAnnouncementFeed()
+        let announcer = PhoneReachabilityAnnouncerSpy()
         let service = MockPhoneReachabilityService()
         let sut = PhoneReachabilityCenter(
-            store: store, feed: feed, service: service,
+            store: store, announcer: announcer, service: service,
             viewerId: { viewer },
             displayName: { names[$0] },
             unreachableEvents: Empty().eraseToAnyPublisher(),
             reachableEvents: Empty().eraseToAnyPublisher(),
             connected: Empty().eraseToAnyPublisher()
         )
-        return Rig(sut: sut, store: store, feed: feed, service: service)
+        return Rig(sut: sut, store: store, announcer: announcer, service: service)
     }
 
     private func state(_ userId: String = "peer", cause: PhoneUnreachableCause = .network) -> PhoneReachabilityState {
@@ -47,30 +47,30 @@ final class PhoneReachabilityCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(unreachable(announced: false))
         XCTAssertEqual(rig.store.state(for: "peer")?.cause, .network)
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.announcer.toasts.isEmpty)
     }
 
-    func test_receiveUnreachable_withAnnouncement_postsItNamedByThePerson() async {
+    func test_receiveUnreachable_withAnnouncement_toastsAShortSentence_thatOpensThePersonsProfile() async {
         let rig = makeSUT()
         await rig.sut.receive(unreachable(announced: true))
-        XCTAssertEqual(rig.feed.current.count, 1)
-        XCTAssertEqual(rig.feed.current.first?.kind, .unreachable)
-        XCTAssertTrue(rig.feed.current.first?.label.contains("Awa") == true)
-        XCTAssertEqual(rig.feed.entries.first?.id, "phoneReachability.peer")
+        XCTAssertEqual(rig.announcer.toasts, [PhoneReachabilityToast(
+            userId: "peer", kind: .unreachable,
+            message: PhoneReachabilityWording.toastMessage(kind: .unreachable, name: "Awa")
+        )])
     }
 
     func test_receiveUnreachable_unknownName_saysSomeoneClose() async {
         let rig = makeSUT(names: [:])
         await rig.sut.receive(unreachable(announced: true))
-        let expected = PhoneReachabilityWording.pillLabel(kind: .unreachable, name: nil, since: since, now: since)
-        XCTAssertEqual(rig.feed.current.first?.label, expected)
+        XCTAssertEqual(rig.announcer.toasts.first?.message, PhoneReachabilityWording.toastMessage(kind: .unreachable, name: nil))
+        XCTAssertEqual(rig.announcer.toasts.first?.userId, "peer")
     }
 
     func test_myOwnPhone_isNeverShownToMe() async {
         let rig = makeSUT(viewer: "me")
         await rig.sut.receive(unreachable("me", announced: true))
         XCTAssertNil(rig.store.state(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.announcer.toasts.isEmpty)
     }
 
     func test_receiveReachable_erasesTheState_andAnnouncesOnlyWhenServed() async {
@@ -78,11 +78,11 @@ final class PhoneReachabilityCenterTests: XCTestCase {
         await rig.sut.receive(unreachable(announced: false))
         await rig.sut.receive(PhoneReachabilityCleared(userId: "peer"))
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.announcer.toasts.isEmpty)
 
         await rig.sut.receive(PhoneReachabilityCleared(userId: "peer", announcement: PhoneReachabilityAnnouncement(kind: .reachable, at: since)))
-        XCTAssertEqual(rig.feed.current.first?.kind, .reachable)
-        XCTAssertTrue(rig.feed.current.first?.label.contains("Awa") == true)
+        XCTAssertEqual(rig.announcer.toasts.map(\.kind), [.reachable])
+        XCTAssertEqual(rig.announcer.toasts.first?.message, PhoneReachabilityWording.toastMessage(kind: .reachable, name: "Awa"))
     }
 
     func test_catchUp_theSnapshotIsTheTruth_withoutMyOwnState() async {
@@ -112,23 +112,31 @@ final class PhoneReachabilityCenterTests: XCTestCase {
 
     func test_accountChanged_logout_forgetsEverything() async {
         let rig = makeSUT()
-        await rig.sut.receive(unreachable(announced: true))
+        await rig.sut.receive(unreachable(announced: false))
         rig.sut.accountChanged(to: nil)
         XCTAssertTrue(rig.store.states.isEmpty)
-        XCTAssertTrue(rig.feed.current.isEmpty)
     }
 
-    func test_pushAppOpen_becomesTheSameAnnouncement() {
+    func test_pushAppOpen_becomesTheSameShortToast() async {
         let rig = makeSUT()
         let push = PhoneReachabilityPushContent(
             userInfo: ["type": "device_unreachable", "metadata": ["userId": "peer", "reachabilityKind": "unreachable"]],
             title: "Téléphone de Awa", body: "Injoignable depuis 14:10"
         )
         XCTAssertNotNil(push)
-        if let push { rig.sut.announce(push: push) }
-        XCTAssertEqual(rig.feed.current.first?.userId, "peer")
-        XCTAssertEqual(rig.feed.current.first?.kind, .unreachable)
-        XCTAssertEqual(rig.feed.current.first?.label, "Téléphone de Awa · Injoignable depuis 14:10")
+        if let push { await rig.sut.announce(push: push) }
+        XCTAssertEqual(rig.announcer.toasts, [PhoneReachabilityToast(
+            userId: "peer", kind: .unreachable,
+            message: PhoneReachabilityWording.toastMessage(kind: .unreachable, name: "Awa")
+        )])
+    }
+
+    func test_pushAppOpen_withoutAKnownKind_keepsTheServedTitle_andOpensNothingWithoutAPerson() async {
+        let rig = makeSUT()
+        let push = PhoneReachabilityPushContent(userInfo: ["type": "device_unreachable"], title: "Téléphone de Awa", body: "Injoignable")
+        XCTAssertNotNil(push)
+        if let push { await rig.sut.announce(push: push) }
+        XCTAssertEqual(rig.announcer.toasts, [PhoneReachabilityToast(userId: nil, kind: nil, message: "Téléphone de Awa")])
     }
 
     func test_pushContent_ignoresEveryOtherType_andTheProbeIsRecognised() {
@@ -139,40 +147,14 @@ final class PhoneReachabilityCenterTests: XCTestCase {
     }
 }
 
-/// La SyncPill ne garde jamais une annonce du téléphone injoignable : une par personne, éteinte à son échéance.
 @MainActor
-final class PhoneReachabilityAnnouncementFeedTests: XCTestCase {
+private final class PhoneReachabilityAnnouncerSpy: PhoneReachabilityAnnouncing {
+    nonisolated deinit {}
 
-    final class Clock: @unchecked Sendable {
-        var now = Date(timeIntervalSince1970: 1_800_000_000)
-    }
+    private(set) var toasts: [PhoneReachabilityToast] = []
 
-    func test_post_replacesThePreviousAnnouncementOfTheSamePerson() {
-        let feed = PhoneReachabilityAnnouncementFeed()
-        feed.post(userId: "a", kind: .unreachable, label: "1")
-        feed.post(userId: "b", kind: .unreachable, label: "2")
-        feed.post(userId: "a", kind: .reachable, label: "3")
-        XCTAssertEqual(feed.current.map(\.label), ["2", "3"])
-    }
-
-    func test_expireDue_dropsWhatOutlivedItsWindow() {
-        let clock = Clock()
-        let feed = PhoneReachabilityAnnouncementFeed(now: { clock.now })
-        feed.post(userId: "a", kind: .unreachable, label: "1")
-        clock.now = clock.now.addingTimeInterval(PhoneReachabilityAnnouncementFeed.lifetime + 1)
-        feed.expireDue()
-        XCTAssertTrue(feed.current.isEmpty)
-        XCTAssertTrue(feed.entries.isEmpty)
-    }
-
-    func test_entry_isAnEventWithoutActivityDots() {
-        let entry = PhoneReachabilityAnnouncementFeed.entry(for: PhoneReachabilityPillAnnouncement(
-            userId: "a", kind: .reachable, label: "x", expiresAt: Date()
-        ))
-        XCTAssertFalse(entry.showsActivityDots)
-        XCTAssertEqual(entry.dotStyle, .success)
-        XCTAssertEqual(entry.iconName, "iphone")
-        XCTAssertNil(entry.source)
+    func announce(_ toast: PhoneReachabilityToast) {
+        toasts.append(toast)
     }
 }
 
@@ -202,13 +184,19 @@ final class PhoneReachabilityWordingTests: XCTestCase {
         XCTAssertEqual(PhoneReachabilityWording.template(for: date(1, 9, 0), now: date(15, 9, 0), calendar: calendar), "dMMMjm")
     }
 
-    func test_pillLabel_namesThePerson_andFallsBackToSomeoneClose() {
-        let now = Date()
-        let named = PhoneReachabilityWording.pillLabel(kind: .reachable, name: "Awa", since: nil, now: now)
-        XCTAssertTrue(named.contains("Awa"))
-        let someone = PhoneReachabilityWording.pillLabel(kind: .reachable, name: nil, since: nil, now: now)
-        XCTAssertFalse(someone.contains("%"))
-        XCTAssertNotEqual(named, someone)
+    func test_toastMessage_namesThePerson_fallsBackToSomeoneClose_andStaysShort() {
+        let kinds: [PhoneReachabilityAnnouncementKind] = [.unreachable, .reachable]
+        kinds.forEach { kind in
+            let named = PhoneReachabilityWording.toastMessage(kind: kind, name: "Awa")
+            let someone = PhoneReachabilityWording.toastMessage(kind: kind, name: nil)
+            XCTAssertTrue(named.contains("Awa"))
+            XCTAssertFalse(someone.contains("%"))
+            XCTAssertNotEqual(named, someone)
+            XCTAssertEqual(PhoneReachabilityWording.toastMessage(kind: kind, name: ""), someone)
+            XCTAssertLessThanOrEqual(named.count, 40, "un toast se lit d'un coup d'œil")
+        }
+        XCTAssertNotEqual(PhoneReachabilityWording.toastMessage(kind: .unreachable, name: "Awa"),
+                          PhoneReachabilityWording.toastMessage(kind: .reachable, name: "Awa"))
     }
 
     func test_cause_saysBatteryOrNetwork_andNothingForAnUnknownCause() {

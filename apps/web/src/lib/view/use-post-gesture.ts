@@ -23,7 +23,7 @@ import { copyPlainText } from './copy-text';
 import { openPublicationShare } from './publication-share';
 import { moderatesPlatformContent } from './content-removal';
 import { useAdministrationRank, useServedGlobalRole } from './use-admin-access';
-import { useLiveAnnouncer } from './use-live-announcer';
+import { useLiveAnnouncer, type AnnouncementTone } from './use-live-announcer';
 
 /**
  * `usePostGesture` (#6278) — le SEUL hôte des gestes d'une publication, que
@@ -103,6 +103,10 @@ type MenuNotice =
   | 'report.throttled'
   | 'report.failed';
 
+function toneOfNotice(key: string): AnnouncementTone {
+  return key.endsWith('_failed') || key.endsWith('.failed') ? 'error' : 'neutral';
+}
+
 export function usePostGesture(options?: {
   /**
    * APRÈS UNE SUPPRESSION CONFIRMÉE (revue-correction #7534) — l'écran qui
@@ -118,8 +122,10 @@ export function usePostGesture(options?: {
    * appelée seulement si la passerelle refuse.
    */
   readonly onDeleting?: (postId: string) => () => void;
+  readonly openComments?: (postId: string) => void;
 }): {
   readonly announcement: string;
+  readonly tone: AnnouncementTone;
   readonly onGesture: (postId: string, kind: PostToggleKind) => void;
   readonly onShare: (postId: string) => void;
   readonly onComment: (postId: string) => void;
@@ -134,7 +140,7 @@ export function usePostGesture(options?: {
   readonly repostConfirm: ReactElement;
   readonly menu: PostMenuHost;
 } {
-  const { text: announcement, announce } = useLiveAnnouncer();
+  const { text: announcement, tone, announce } = useLiveAnnouncer();
   /* Une RÉFÉRENCE, pas une dépendance du `menu` mémoïsé : un hôte qui passe
      une flèche en ligne ne doit pas refabriquer le menu à chaque rendu. */
   const onDeletedRef = useRef(options?.onDeleted);
@@ -151,8 +157,8 @@ export function usePostGesture(options?: {
     (postId: string, kind: PostToggleKind) => {
       const turningOn = !gestureIsOn(findCardPost(appQueryClient, postId), kind);
       void postGestureAction(postId, kind).then((result) => {
-        if (!result.ok) announce(translate(currentInterfaceLanguage(), result.message));
-        else if (result.notice !== undefined) announce(translate(currentInterfaceLanguage(), result.notice));
+        if (!result.ok) announce(translate(currentInterfaceLanguage(), result.message), 'error');
+        else if (result.notice !== undefined) announce(translate(currentInterfaceLanguage(), result.notice), toneOfNotice(result.notice));
         if (result.ok && result.notice === undefined) readingTelemetry.recordV2(interactionOf(postId, toggleActionOf(kind, turningOn)));
       });
     },
@@ -167,10 +173,15 @@ export function usePostGesture(options?: {
     [],
   );
 
-  const onComment = useCallback((postId: string) => {
-    readingTelemetry.recordV2(interactionOf(postId, 'comment_open'));
-    navigate(withCommentsAnchor(href('post', { post: postId })));
-  }, []);
+  const openComments = options?.openComments;
+  const onComment = useCallback(
+    (postId: string) => {
+      readingTelemetry.recordV2(interactionOf(postId, 'comment_open'));
+      if (openComments !== undefined) openComments(postId);
+      else navigate(withCommentsAnchor(href('post', { post: postId })));
+    },
+    [openComments],
+  );
 
   const [pendingRepostId, setPendingRepostId] = useState<string | null>(null);
 
@@ -186,8 +197,8 @@ export function usePostGesture(options?: {
     setPendingRepostId(null);
     if (postId === null) return;
     void repostAction(postId).then((result) => {
-      if (!result.ok) announce(translate(currentInterfaceLanguage(), result.message));
-      else if (result.notice !== undefined) announce(translate(currentInterfaceLanguage(), result.notice));
+      if (!result.ok) announce(translate(currentInterfaceLanguage(), result.message), 'error');
+      else if (result.notice !== undefined) announce(translate(currentInterfaceLanguage(), result.notice), toneOfNotice(result.notice));
       if (result.ok) readingTelemetry.recordV2(interactionOf(postId, 'repost'));
     });
   }, [pendingRepostId, announce]);
@@ -204,7 +215,7 @@ export function usePostGesture(options?: {
    * que le menu MONTRE ; la passerelle reste l'autorité.
    */
   const menu = useMemo<PostMenuHost>(() => {
-    const say = (key: MenuNotice) => announce(translate(currentInterfaceLanguage(), key));
+    const say = (key: MenuNotice) => announce(translate(currentInterfaceLanguage(), key), toneOfNotice(key));
     const removeOptimistically = (postId: string, reason: string | undefined, [done, failed]: readonly [MenuNotice, MenuNotice]): void => {
       const undo = onDeletingRef.current?.(postId);
       void deletePostAction(postId, reason).then((outcome) => {
@@ -250,5 +261,5 @@ export function usePostGesture(options?: {
     };
   }, [viewerId, viewerIsAdministrator, viewerModerates, announce]);
 
-  return { announcement, onGesture, onShare, onComment, onRepost, pendingRepostId, confirmRepost, cancelRepost, repostConfirm, menu };
+  return { announcement, tone, onGesture, onShare, onComment, onRepost, pendingRepostId, confirmRepost, cancelRepost, repostConfirm, menu };
 }

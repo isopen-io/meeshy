@@ -27,6 +27,7 @@ public data class ShareLinkDetailState(
     val draft: ShareLinkEditDraft = ShareLinkEditDraft(),
     val isSaving: Boolean = false,
     val feedback: ShareLinkDetailFeedback? = null,
+    val isEditing: Boolean = false,
 ) {
     /** Le brouillon diffère de ce que le lien sert. */
     public val hasChanges: Boolean
@@ -71,7 +72,16 @@ public data class ShareLinkDetailState(
         )
     }
 
-    public fun saved(): ShareLinkDetailState = copy(isSaving = false, feedback = ShareLinkDetailFeedback.Saved)
+    /** Réussi : la feuille « Modifier » se referme sur le lien enregistré. */
+    public fun saved(): ShareLinkDetailState =
+        copy(isSaving = false, feedback = ShareLinkDetailFeedback.Saved, isEditing = false)
+
+    /** « Modifier » ouvre la feuille d'édition sur le brouillon courant. */
+    public fun editOpened(): ShareLinkDetailState = copy(isEditing = true)
+
+    /** La feuille se referme sans enregistrer : le brouillon non enregistré s'efface (iOS `editSheetDismissed`). */
+    public fun editClosed(): ShareLinkDetailState =
+        copy(isEditing = false, draft = link?.let(ShareLinkEditDraft::from) ?: draft)
 
     /** Échec : le lien d'avant revient, le BROUILLON reste pour réessayer sans tout ressaisir. */
     public fun saveFailed(previous: MyShareLink, webOrigin: String, nowMillis: Long): ShareLinkDetailState =

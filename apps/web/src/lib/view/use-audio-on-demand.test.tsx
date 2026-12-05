@@ -391,3 +391,91 @@ describe('une panne dite par le temps réel lève l’attente et se dit (#18537)
       probe.unmount();
     }));
 });
+
+/**
+ * #21749 — « RETRANSCRIRE » QUAND LA TRANSCRIPTION EST AFFICHÉE (miroir iOS
+ * `retranscribeButton` → `requestTranscription(force: true)`). La demande force
+ * la passerelle à refaire Whisper ; l'attente dure jusqu'à ce qu'une transcription
+ * NEUVE remplace celle qu'on a demandé de refaire, ou jusqu'au plafond.
+ */
+describe('retranscrire un vocal déjà transcrit (#21749)', () => {
+  const withText = (text: string): Attachment =>
+    ({ ...bare(), transcription: { type: 'audio', transcribedText: text, language: 'fr', confidence: 0.9, source: 'whisper' } }) as Attachment;
+
+  const mountTranscribed = (deps: ConversationsDeps, transcribable = true) => {
+    const state: { current: AudioOnDemand | null } = { current: null };
+    function Probe({ attachment }: { readonly attachment: Attachment }) {
+      state.current = useAudioOnDemand({ attachment, fallbackLanguage: 'fr', readerLanguages: ['fr', 'en'], deps, stallAfterMs: 40, transcribable });
+      return null;
+    }
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Probe attachment={withText('Bonjour à tous')} />));
+    const read = (): AudioOnDemand => {
+      if (state.current === null) throw new Error('sonde non montée');
+      return state.current;
+    };
+    return {
+      read,
+      receive: (attachment: Attachment) => act(() => root.render(<Probe attachment={attachment} />)),
+      unmount: () => {
+        act(() => root.unmount());
+        container.remove();
+      },
+    };
+  };
+
+  test('un vocal transcrit offre « Retranscrire », jamais « Transcrire »', () => {
+    const probe = mountTranscribed(queuingGateway().deps);
+    expect(probe.read().canTranscribe).toBe(false);
+    expect(probe.read().canRetranscribe).toBe(true);
+    probe.unmount();
+  });
+
+  test('un vocal que le serveur ne lit pas n’offre pas « Retranscrire »', () => {
+    const probe = mountTranscribed(queuingGateway().deps, false);
+    expect(probe.read().canRetranscribe).toBe(false);
+    probe.unmount();
+  });
+
+  test('un vocal sans transcription n’offre pas « Retranscrire »', () => {
+    const probe = mount(queuingGateway().deps);
+    expect(probe.read().canRetranscribe).toBe(false);
+    probe.unmount();
+  });
+
+  test('retranscrire FORCE la passerelle et attend la transcription neuve', async () => {
+    const { calls, deps } = queuingGateway();
+    const probe = mountTranscribed(deps);
+    await act(async () => probe.read().transcribe());
+    const sent = calls.filter((call) => call.path.endsWith('/transcribe'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toEqual({ force: true });
+    expect(probe.read().transcribing).toBe(true);
+
+    probe.receive(withText('Bonjour à toutes et à tous'));
+    expect(probe.read().transcribing).toBe(false);
+    expect(probe.read().served.transcription).toMatchObject({ transcribedText: 'Bonjour à toutes et à tous' });
+    probe.unmount();
+  });
+
+  test('une première transcription ne force pas la passerelle', async () => {
+    const { calls, deps } = queuingGateway();
+    const probe = mount(deps);
+    await act(async () => probe.read().transcribe());
+    expect(calls.find((call) => call.path.endsWith('/transcribe'))?.body).toEqual({});
+    probe.unmount();
+  });
+
+  test('l’attente d’une retranscription se lève au plafond', async () => {
+    const { deps } = queuingGateway();
+    const probe = mountTranscribed(deps);
+    await act(async () => probe.read().transcribe());
+    expect(probe.read().transcribing).toBe(true);
+    await wait(80);
+    expect(probe.read().transcribing).toBe(false);
+    expect(probe.read().canRetranscribe).toBe(true);
+    probe.unmount();
+  });
+});

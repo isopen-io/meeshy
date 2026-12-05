@@ -47,6 +47,10 @@ public object BubbleVoiceProjection {
         )
     }
 
+    /** La citation d'un vocal ne suit le moteur que s'il joue SON vocal : une autre piste la laisse au repos. */
+    public fun followsQuote(liveAttachmentId: String?, quotedAttachmentId: String?): Boolean =
+        liveAttachmentId != null && liveAttachmentId == quotedAttachmentId
+
     /** Au repos : la fraction déjà écoutée ; pleine une fois le vocal écouté jusqu'au bout (iOS `restingFraction`). */
     public fun restingFraction(lastPlayPositionMs: Int?, listenedComplete: Boolean, durationMs: Long): Double = when {
         listenedComplete -> 1.0

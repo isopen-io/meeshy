@@ -1,28 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 
-import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { Glyph, GlyphSvg } from '@/components/glyph';
+import { Glyph, GlyphSvg, type GlyphShape } from '@/components/glyph';
 import { STORIES_MINE_GLYPHS } from '@/components/glyphs-stories-mine';
+import { SaveProgressRing } from '@/components/story-save-ring';
 import { LiveAnnouncement } from '@/components/live-announcement';
+import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
-import { BUTTON, GLYPH_SIZE } from '@/components/ui-chrome';
+import { GLYPHS } from '@/components/glyphs';
+import { GLYPH_SIZE } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
-import { deletePostAction, useStoryTray } from '@/lib/api/query';
+import { deletePostAction, useStoryFeed, useStoryTray } from '@/lib/api/query';
 import { sessionStore } from '@/lib/api/session';
 import type { StoryTrayPost } from '@/lib/api/stories';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import * as storySaveStore from '@/lib/stories/save-store';
 import { myActiveStories, myStoryDateLabel, myStoryThumbnail, type MyStoryThumbnail } from '@/lib/view/my-stories';
+import { openStorySendSheet } from '@/lib/view/open-story-send';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { storySaveOffer } from '@/lib/view/use-story-owner-rail';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
-import { Link } from '@/routes/route-table';
+import { Link, href, navigate } from '@/routes/route-table';
 
-import { StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
+import { StoriesCreateAction, StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
+
+const CommentsSheetPortal = lazy(() =>
+  import('@/components/publication-comments-sheet-lazy').then((m) => ({ default: m.CommentsSheetPortal })),
+);
 
 /**
  * **« MES STORIES »** (#6149) — le listing que la pastille « moi » du rail
@@ -87,19 +96,46 @@ function ThumbnailImage({ thumbnail }: { readonly thumbnail: MyStoryThumbnail })
   );
 }
 
+function BandCounter({
+  probe,
+  glyph,
+  label,
+  onPress,
+}: {
+  readonly probe: Readonly<Record<string, string>>;
+  readonly glyph: GlyphShape;
+  readonly label: string;
+  readonly onPress: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      aria-label={label}
+      {...probe}
+      className="btn-press-fade flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
+      style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+    >
+      <GlyphSvg glyph={glyph} size={GLYPH_SIZE.lg} />
+    </button>
+  );
+}
+
 /**
- * **LA BANDE À TROIS ACTIONS** (#6149) — Ouvrir (`fillPlay`, socle) · Vues
- * (`eye`, socle, compte affiché SEULEMENT si `> 0` — jamais de « 0 »
- * décoratif, `MyStoryActionBar.swift:69`) · Supprimer (`trash`, jeu propre à
- * cet écran). Trois actions tiennent dans la bande sans menu « ⋯ » : un menu
- * de trois lignes ajouterait un geste (dimension 7) là où iOS en dispensait
- * l'auteur d'un tap de plus sur les trois qui comptent le plus.
+ * **LA CARTE D'iOS** (`MyStoryCard.swift`, `MyStoryCardPresentation.swift`) —
+ * la vignette est la seule porte vers la story ; Modifier et Supprimer vivent
+ * derrière le « … » posé sur elle ; la bande ne porte que des compteurs, un
+ * compteur nul ou non servi n'étant jamais dessiné (le plateau ne sert que
+ * les vues).
  */
 export function MyStoryCard({
   story,
   language,
   now,
   onOpenViews,
+  onOpenComments,
+  onSend,
+  onSave,
   onRequestDelete,
   deleteDisabled,
 }: {
@@ -107,9 +143,14 @@ export function MyStoryCard({
   readonly language: InterfaceLanguage;
   readonly now: Date;
   readonly onOpenViews: (postId: string) => void;
+  readonly onOpenComments?: ((postId: string) => void) | undefined;
+  readonly onSend?: ((story: StoryTrayPost) => void) | undefined;
+  readonly onSave?: (() => void) | undefined;
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
+  const saving = useSyncExternalStore(storySaveStore.subscribe, () => storySaveStore.getState(story.id), () => null);
+  const cancelSave = useCallback(() => storySaveStore.cancel(story.id), [story.id]);
   const thumbnail = myStoryThumbnail(story.media);
   const dateLabel = myStoryDateLabel(new Date(story.createdAt), now, language);
   const viewCount = story.viewCount ?? 0;
@@ -123,76 +164,86 @@ export function MyStoryCard({
      rogne la vignette — jamais une vignette arrondie seule, avec une bande et
      une date posées à côté, sur le fond de la page. */
   return (
-    <li
-      data-my-story={story.id}
-      className="flex flex-col overflow-hidden rounded-card"
-      style={{ backgroundColor: 'var(--color-ios-card)' }}
-    >
-      {/* `?scope=mine` (revue de #6149, défaut majeur 3) — mesuré au
-          navigateur : sans lui, le lecteur poursuivait sur les stories
-          D'AUTRES auteurs une fois mon groupe épuisé. Miroir
-          `StoryViewerRequest(singleGroup: true)` (`StoryTrayView.swift:75`) :
-          `scopeToSingleGroup` (`lib/stories/playback.ts`) referme le lecteur
-          en fin de MON groupe. */}
-      <Link
-        to="story"
-        params={{ post: story.id }}
-        search={{ scope: 'mine' }}
-        aria-label={dateLabel}
-        data-my-story-open
-        className="block focus-visible:outline-2 focus-visible:-outline-offset-2"
-        style={{ aspectRatio: '9 / 16', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <ThumbnailImage thumbnail={thumbnail} />
-      </Link>
-
-      <div className="flex items-center justify-between px-1" data-my-story-actions>
+    <li data-my-story={story.id} className="flex flex-col rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      <div className="relative">
         <Link
           to="story"
           params={{ post: story.id }}
           search={{ scope: 'mine' }}
-          aria-label={translate(language, 'storiesMine.action.open')}
-          data-my-story-open-action
-          className="grid place-items-center rounded-chip focus-visible:outline-2"
-          style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+          aria-label={translate(language, 'storiesMine.action.openDated', { date: dateLabel })}
+          data-my-story-open
+          className="btn-press block overflow-hidden rounded-t-card focus-visible:outline-2 focus-visible:-outline-offset-2"
+          style={{ aspectRatio: '9 / 16', outlineColor: 'var(--color-ios-brand)' }}
         >
-          <Glyph name="fillPlay" size={GLYPH_SIZE.lg} />
+          <ThumbnailImage thumbnail={thumbnail} />
         </Link>
+        {saving === null ? null : (
+          <div data-my-story-saving className="pointer-events-none absolute inset-0 grid place-items-center" style={{ colorScheme: 'dark', color: 'var(--color-on-media)' }}>
+            <div className="pointer-events-auto">
+              <SaveProgressRing job={saving} onCancel={cancelSave} language={language} />
+            </div>
+          </div>
+        )}
+        <div data-my-story-menu className="absolute end-1 top-1" style={{ colorScheme: 'dark', color: 'var(--color-on-media)' }}>
+          <ViewerMenu
+            label={translate(language, 'feed.post.more_options')}
+            items={[
+              {
+                key: 'share',
+                label: translate(language, 'story.action.share'),
+                glyph: <GlyphSvg glyph={STORIES_MINE_GLYPHS.paperPlaneTilt} size={18} />,
+                onSelect: onSend === undefined ? undefined : () => onSend(story),
+              },
+              {
+                key: 'save',
+                label: translate(language, 'story.action.save'),
+                glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />,
+                onSelect: onSave,
+              },
+              {
+                key: 'edit',
+                label: translate(language, 'storiesMine.action.edit'),
+                glyph: <GlyphSvg glyph={STORIES_MINE_GLYPHS.pencilSimple} size={18} />,
+                onSelect: () => navigate(href('postEdit', { post: story.id })),
+              },
+              {
+                key: 'delete',
+                label: translate(language, 'storiesMine.action.delete'),
+                glyph: <GlyphSvg glyph={STORIES_MINE_GLYPHS.trash} size={18} />,
+                onSelect: deleteDisabled ? undefined : () => onRequestDelete(story.id),
+                destructive: true,
+              },
+            ]}
+          />
+        </div>
+      </div>
 
+      <div className="flex items-center gap-1 px-1" data-my-story-actions>
         <button
           type="button"
           onClick={() => onOpenViews(story.id)}
           aria-label={viewsLabel}
           data-my-story-views
-          className="flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
+          className="btn-press-fade flex items-center justify-center gap-1 rounded-chip focus-visible:outline-2"
           style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
         >
           <Glyph name="eye" size={GLYPH_SIZE.lg} />
           {viewCount > 0 ? <span className="text-check">{viewCount}</span> : null}
         </button>
-
-        <Link
-          to="postEdit"
-          params={{ post: story.id }}
-          aria-label={translate(language, 'storiesMine.action.edit')}
-          data-my-story-edit
-          className="grid place-items-center rounded-chip focus-visible:outline-2"
-          style={{ minWidth: 44, minHeight: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <GlyphSvg glyph={STORIES_MINE_GLYPHS.pencilSimple} size={GLYPH_SIZE.lg} />
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => onRequestDelete(story.id)}
-          disabled={deleteDisabled}
-          aria-label={translate(language, 'storiesMine.action.delete')}
-          data-my-story-delete
-          className="grid place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-40"
-          style={{ minWidth: 44, minHeight: 44, color: 'var(--color-error)', outlineColor: 'var(--color-error)' }}
-        >
-          <GlyphSvg glyph={STORIES_MINE_GLYPHS.trash} size={GLYPH_SIZE.lg} />
-        </button>
+        <BandCounter
+          probe={{ 'data-my-story-reactions': '' }}
+          glyph={STORIES_MINE_GLYPHS.heart}
+          label={translate(language, 'media.reactions.badge.a11y')}
+          onPress={() => onOpenViews(story.id)}
+        />
+        {onOpenComments === undefined ? null : (
+          <BandCounter
+            probe={{ 'data-my-story-comments': '' }}
+            glyph={STORIES_MINE_GLYPHS.chatCircle}
+            label={translate(language, 'story.action.comments')}
+            onPress={() => onOpenComments(story.id)}
+          />
+        )}
       </div>
 
       <span data-my-story-date className="truncate px-2 pb-2 text-check" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -208,12 +259,6 @@ export function MyStoriesEmpty({ language }: { readonly language: InterfaceLangu
       <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(language, 'storiesMine.empty.title')}
       </p>
-      <Link
-        to="storyCompose"
-        className={BUTTON.primary}
-      >
-        {translate(language, 'stories.create')}
-      </Link>
     </div>
   );
 }
@@ -223,6 +268,9 @@ export function MyStoriesList({
   language,
   now,
   onOpenViews,
+  onOpenComments,
+  onSend,
+  saveOf,
   onRequestDelete,
   deleteDisabled,
 }: {
@@ -230,6 +278,9 @@ export function MyStoriesList({
   readonly language: InterfaceLanguage;
   readonly now: Date;
   readonly onOpenViews: (postId: string) => void;
+  readonly onOpenComments?: ((postId: string) => void) | undefined;
+  readonly onSend?: ((story: StoryTrayPost) => void) | undefined;
+  readonly saveOf?: ((postId: string) => (() => void) | undefined) | undefined;
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
@@ -246,6 +297,9 @@ export function MyStoriesList({
           language={language}
           now={now}
           onOpenViews={onOpenViews}
+          onOpenComments={onOpenComments}
+          onSend={onSend}
+          onSave={saveOf?.(story.id)}
           onRequestDelete={onRequestDelete}
           deleteDisabled={deleteDisabled}
         />
@@ -267,10 +321,19 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   const tray = useStoryTray();
   const online = useOnline();
   const viewsHost = useCommentsSheetHost(undefined);
+  const commentsHost = useCommentsSheetHost(undefined);
+  const send = useCallback((story: StoryTrayPost) => void openStorySendSheet(story), []);
   const { text: announcement, tone, announce } = useLiveAnnouncer();
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [focusTitleTick, setFocusTitleTick] = useState(0);
+
+  const feed = useStoryFeed();
+  const saveOf = useCallback(
+    (postId: string) =>
+      storySaveOffer({ story: feed.data?.find((post) => post.id === postId), online, announce, language }),
+    [feed.data, online, announce, language],
+  );
 
   const mine = useMemo(
     () => myActiveStories({ stories: tray.data ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }),
@@ -310,26 +373,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
         language={language}
         title={translate(language, 'storiesMine.title')}
         titleRef={titleRef}
-        action={
-          /* LE (+) DE LA BARRE (`MyStoriesView.swift:174-186`) : iOS le pose
-             en tête de barre parce qu'une feuille n'a pas de retour ; ici le
-             début de ligne porte déjà le retour, le (+) prend la fin. Disque
-             de 32 dans une cible de 44. */
-          <Link
-            to="storyCompose"
-            aria-label={translate(language, 'stories.create')}
-            data-my-stories-create
-            className={CHROME_ACTION_HIT_CLASS}
-          >
-            <span
-              aria-hidden="true"
-              className="grid size-8 place-items-center rounded-full text-ios-on-brand"
-              style={{ background: 'var(--color-ios-brand)' }}
-            >
-              <Glyph name="plus" size={GLYPH_SIZE.md} />
-            </span>
-          </Link>
-        }
+        action={<StoriesCreateAction language={language} mine />}
       />
 
       {online ? null : (
@@ -342,7 +386,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
         {chargement ? (
           <StoriesLoading language={language} />
         ) : tray.isError && tray.data === undefined ? (
-          <StoriesLoadError language={language} />
+          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} retrying={tray.isFetching} />
         ) : mine.length === 0 ? (
           <MyStoriesEmpty language={language} />
         ) : (
@@ -351,6 +395,9 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
             language={language}
             now={new Date()}
             onOpenViews={viewsHost.open}
+            onOpenComments={commentsHost.open}
+            onSend={send}
+            saveOf={saveOf}
             onRequestDelete={requestDelete}
             deleteDisabled={!online}
           />
@@ -373,6 +420,11 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
       <LiveAnnouncement text={announcement} tone={tone} marker="myStories" />
 
       <PublicationViewersSheetPortal host={viewsHost} viewCount={openViewCount} />
+      {commentsHost.postId === null ? null : (
+        <Suspense fallback={null}>
+          <CommentsSheetPortal host={commentsHost} />
+        </Suspense>
+      )}
     </main>
   );
 }

@@ -229,6 +229,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
             guard let self else { return }
             self.permission = state
             guard state.isUsable, self.openingIsCurrent(ouverture) else { return }
+            CameraCaptureLocation.shared.follow()
             self.setupSession(filming: filming)
         }
     }
@@ -629,7 +630,8 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
                                                             commit: ms(couverte, validee), settle: ms(validee, posee),
                                                             main: ms(posee, fin))
                     let rapport = ComposerCameraSwitchTiming.report(to: position, total: ms(debut, fin), phases: phases)
-                    Logger.media.info("\(rapport, privacy: .public)")
+                    // `.notice` : le flux syslog lu depuis le Mac ne porte pas le niveau info (#21767).
+                    Logger.media.notice("\(rapport, privacy: .public)")
                     self.endSwitch()
                     then()
                 }
@@ -689,6 +691,7 @@ final class CameraModel: NSObject, ObservableObject, ComposerCaptureCameraProvid
         liveFeed.flush()
         switchCover = nil
         stopWatchingSubjectArea()
+        CameraCaptureLocation.shared.stopFollowing()
         sessionQueue.setRunning(false, session)
         handBackRecordingSession()
     }

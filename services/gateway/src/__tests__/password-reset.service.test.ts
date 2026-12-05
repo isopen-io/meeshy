@@ -62,6 +62,9 @@ describe('PasswordResetService', () => {
       set: async (key, value, ttl) => {
         store.set(key, { value, expiresAt: Date.now() + (ttl || 3600) * 1000 });
       },
+      setStrict: async (key, value, ttl) => {
+        store.set(key, { value, expiresAt: Date.now() + (ttl || 3600) * 1000 });
+      },
       del: async (key) => { store.delete(key); },
       keys: async (pattern) => {
         const regex = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$');

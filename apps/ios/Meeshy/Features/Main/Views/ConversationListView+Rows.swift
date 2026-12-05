@@ -218,16 +218,11 @@ struct ConversationRowItem: View {
                     // empêchait la gesture SwiftUI d'ouvrir le menu (le `.contextMenu`
                     // natif, lui, se coordonnait avec `.onDrag`). Le déplacement reste
                     // accessible via « Déplacer vers » dans le menu.
-                    //
-                    // AUCUN DragGesture custom ici — jamais. Un `highPriorityGesture(
-                    // DragGesture())` plein-ligne (régression ff5d5649) capturait le
-                    // pan vertical du ScrollView parent et figeait le scroll de la
-                    // liste sous le doigt. Le LongPressGesture (distance max 10 pt)
-                    // s'annule de lui-même dès que le scroll démarre : le pan reste
-                    // la propriété exclusive du ScrollView. Le geste « replier
-                    // l'aperçu » vit dans l'overlay du menu (+Overlays), hors de tout
-                    // contexte scrollable.
+                    // AUCUN DragGesture custom ici — jamais (régression ff5d5649 : il figeait le scroll ; le
+                    // LongPressGesture, distance max 10 pt, s'annule dès que le scroll démarre).
                     .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, conversationId: conversation.id))
+                    // « Rejoindre » passe AU-DESSUS de la couche de gestes (#21692).
+                    .overlayPreferenceValue(LiveCallJoinBoundsKey.self) { LiveCallJoinHitTarget(anchor: $0, join: joinLiveCall) }
                     .task {
                         guard enableAutoPreviewLoad else { return }
                         await onLoadPreview(.prefetch)
@@ -520,9 +515,11 @@ private struct RowPressBounceModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
+    private var reduce: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
     /// Réduire les animations : la rangée ne bouge pas sous le doigt.
     private var pressedScale: CGFloat {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? 1 : ConversationRowMetrics.pressedScale
+        reduce ? 1 : ConversationRowMetrics.pressedScale
     }
 
     func body(content: Content) -> some View {
@@ -549,12 +546,12 @@ private struct RowPressBounceModifier: ViewModifier {
             // que les débuts de scroll/swipe ne fassent pas flasher la ligne).
             // Relâchement : rebond visible UNIQUEMENT si le menu s'est ouvert ;
             // annulation (swipe, scroll, tap) = retour discret.
+            // Jetons du kit (#21692) : `rise` à l'appui et au retour discret,
+            // `morph` (rebond franc) quand l'aperçu s'est ouvert.
             .animation(
                 isPressing
-                    ? .easeOut(duration: 0.15).delay(0.05)
-                    : (triggered
-                        ? .spring(response: 0.55, dampingFraction: 0.25)
-                        : .spring(response: 0.35, dampingFraction: 0.85)),
+                    ? MeeshyMotion.animation(.rise, reduce: reduce)?.delay(0.05)
+                    : MeeshyMotion.animation(triggered ? .morph : .rise, reduce: reduce),
                 value: isPressing
             )
             // Surface d'interaction de la ligne : tout SAUF la bande avatar.
@@ -761,16 +758,8 @@ struct ConversationPaginationFooterContent: View {
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                Button {
-                    onLoadMore()
-                } label: {
-                    Text(String(
-                        localized: "conversations.pagination.retry",
-
-                    ))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(MeeshyColors.indigo400)
-                }
+                MeeshyButton(String(localized: "conversations.pagination.retry"), kind: .text, size: .s36,
+                             tint: MeeshyColors.indigo400, action: onLoadMore)
             }
         case .idle:
             // Invisible sentinel: when the user scrolls deep enough to

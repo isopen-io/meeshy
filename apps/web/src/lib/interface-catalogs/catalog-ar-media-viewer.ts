@@ -27,6 +27,7 @@ const arMediaViewer = {
   'media.audio.languages': 'الاستماع بلغة أخرى',
   'media.audio.transcribe': 'تفريغ نصي',
   'media.audio.transcribing': 'جارٍ التفريغ النصي…',
+  'media.audio.retranscribe': 'إعادة التفريغ النصي',
   'media.audio.transcribe_failed': 'تعذّر التفريغ النصي',
   'media.audio.translate': 'ترجمة',
   'media.audio.translate_to': 'الترجمة إلى {language}',

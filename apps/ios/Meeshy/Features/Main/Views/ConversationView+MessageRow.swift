@@ -186,7 +186,7 @@ extension ConversationView {
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tint: Color(hex: accentColor).opacity(MeeshyOpacity.light))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tint: Color(hex: accentColor).opacity(MeeshyOpacity.light))
         .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 4, y: 2)
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.top, MeeshySpacing.xs)
@@ -212,7 +212,7 @@ extension ConversationView {
         .foregroundColor(theme.textSecondary)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(Capsule().fill(.ultraThinMaterial))
+        .meeshyGlass(in: Capsule())
         .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 3, y: 1)
         .padding(.top, MeeshySpacing.xsPlus)
     }
@@ -224,8 +224,7 @@ extension ConversationView {
         if count == 0 {
             return String(localized: "conversation.view.search.no_results", defaultValue: "Aucun résultat", bundle: .main)
         }
-        let fmt = String(localized: "conversation.view.search.results_count", defaultValue: "%lld résultat(s)", bundle: .main)
-        return String(format: fmt, count)
+        return String.localizedStringWithFormat(String(localized: "conversation.view.search.results_count", bundle: .main), count)
     }
 
     // MARK: - Search Actions
@@ -240,7 +239,7 @@ extension ConversationView {
         router.pendingOpenSearch = false
         guard await cancellableSleep(for: .milliseconds(250)) else { return }
         guard !Task.isCancelled else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             headerState.showSearch = true
         }
     }
@@ -268,7 +267,7 @@ extension ConversationView {
         // Cancel any pending debounce so a stale `endSearch` / `searchMessages`
         // can't fire after the search UI has been dismissed.
         searchDebounce.cancel()
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             headerState.showSearch = false
             headerState.searchQuery = ""
         }
@@ -287,7 +286,7 @@ extension ConversationView {
             // float a slim results banner; taps fall through to the filtered
             // bubbles so the user keeps interacting with the conversation.
             VStack(spacing: 0) {
-                Color.clear.frame(height: composerState.showOptions ? 140 : 100)
+                Color.clear.frame(height: ConversationHeaderClearance.top(for: .searchResults, measuredBand: headerState.bandHeight, isHeaderExpanded: composerState.showOptions))
                 searchResultsBanner
                 Spacer()
             }
@@ -302,13 +301,7 @@ extension ConversationView {
     func quickReactionBar(for messageId: String) -> some View {
         let topReactions = EmojiUsageTracker.topEmojis(count: 15, defaults: defaultReactionEmojis)
 
-        return VStack(spacing: MeeshySpacing.xsPlus) {
-            quickReactionEmojiStrip(messageId: messageId, emojis: topReactions)
-
-            if !overlayState.emojiOnlyMode {
-                quickReactionActionsRow(messageId: messageId)
-            }
-        }
+        return quickReactionEmojiStrip(messageId: messageId, emojis: topReactions)
     }
 
     private func quickReactionEmojiStrip(messageId: String, emojis: [String]) -> some View {
@@ -325,7 +318,7 @@ extension ConversationView {
             onReact: { emoji in
                 viewModel.toggleReaction(messageId: messageId, emoji: emoji)
                 EmojiUsageTracker.recordUsage(emoji: emoji)
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     overlayState.quickReactionMessageId = nil
                 }
             },
@@ -348,35 +341,8 @@ extension ConversationView {
         .frame(maxWidth: 280)
     }
 
-    private func quickReactionActionsRow(messageId: String) -> some View {
-        let offer = viewModel.messageIndex(for: messageId).map { MessageRowOffer.of(viewModel.messages[$0], authority: menuAuthority) } ?? .closed
-        let resolve = { viewModel.messageIndex(for: messageId).map { viewModel.messages[$0] } }
-        return QuickReactionActionsRow(
-            offer: offer,
-            canCopy: resolve()?.exitOffer.offers(.copy) ?? false,
-            accentColor: accentColor,
-            reply: {
-                if let msg = resolve() { triggerReply(for: msg) }
-                closeReactionBar()
-            },
-            copy: {
-                // Prisme : copie ce que la bulle AFFICHE, drapeau basculé compris (#11233).
-                if let msg = resolve() { MessageExitTransport.copyDisplayed(msg, in: viewModel) }
-                closeReactionBar()
-            },
-            forward: {
-                composerState.forwardMessage = resolve()
-                closeReactionBar()
-            },
-            delete: {
-                requestDeleteMessage(messageId)
-                closeReactionBar()
-            }
-        )
-    }
-
     func closeReactionBar() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             overlayState.quickReactionMessageId = nil
         }
     }
@@ -393,7 +359,11 @@ extension ConversationView {
     /// MÊME quand la barre n'est pas affichée — une branche non prise reste
     /// dans le type. Voir la note d'en-tête de `ConversationView.bodyContent`.
     func quickReactionBarOverlay(for messageId: String) -> AnyView {
-        AnyView(
+        let side = QuickReactionBarPlacement.horizontal(
+            isMe: viewModel.messageIndex(for: messageId).map { viewModel.messages[$0].isMe },
+            isRightToLeft: layoutDirection == .rightToLeft
+        )
+        return AnyView(
         GeometryReader { proxy in
             let container = proxy.frame(in: .global)
             let placement = QuickReactionBarPlacement.compute(
@@ -413,14 +383,14 @@ extension ConversationView {
                     .accessibilityAction { closeReactionBar() }
 
                 quickReactionBar(for: messageId)
-                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.horizontal, QuickReactionBarPlacement.screenMargin)
                     .padding(.top, placement.inset)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                    .frame(maxWidth: .infinity, alignment: side.side == .trailing ? .trailing : .leading)
             }
             .frame(width: container.width, height: container.height)
         }
         .ignoresSafeArea()
-        .meeshyPopTransition(scale: 0.9)
+        .meeshyPopTransition(scale: 0.9, anchor: UnitPoint(x: side.scaleAnchorX, y: 0.5))
         )
     }
 
@@ -459,6 +429,27 @@ enum QuickReactionBarPlacement {
     /// Clearance kept below the floating conversation header so the bar never
     /// tucks under the header chrome for a message near the top.
     static let headerClearance: CGFloat = 96
+
+    /// La marge qui borne la barre à l'écran, des deux côtés.
+    static let screenMargin: CGFloat = MeeshySpacing.lg
+
+    enum Side: Equatable { case leading, trailing }
+
+    /// Le côté de la barre et l'abscisse (0…1, physique) d'où part son rebond.
+    struct Horizontal: Equatable {
+        let side: Side
+        let scaleAnchorX: CGFloat
+    }
+
+    /// La barre paraît près de la bulle qui l'ouvre (#21691) : au DÉBUT de la
+    /// bulle pour un message reçu, à sa FIN pour un envoyé. Le côté est logique
+    /// (la mise en page le reflète en lecture de droite à gauche) ; l'ancre du
+    /// rebond est physique, donc reflétée ici. Message introuvable : le début.
+    static func horizontal(isMe: Bool?, isRightToLeft: Bool) -> Horizontal {
+        let side: Side = isMe == true ? .trailing : .leading
+        let isPhysicalRight = (side == .trailing) != isRightToLeft
+        return Horizontal(side: side, scaleAnchorX: isPhysicalRight ? 1 : 0)
+    }
 
     struct Result: Equatable {
         /// Top padding inside the placement container — positions the bar
@@ -499,62 +490,5 @@ enum QuickReactionBarPlacement {
         let maxTop = container.maxY - barHeight
         let clamped = min(max(belowTop, container.minY + topLimit), maxTop)
         return Result(inset: clamped - container.minY)
-    }
-}
-
-/// **La rangée d'actions de la barre de réaction rapide** — une porte de plus
-/// du message (#12626). « Répondre » et « Transférer » n'y sont rendus que si le
-/// verdict de la loi les offre (`MessageRowOffer`, le même que le glissé,
-/// VoiceOver et le menu ; D8 : un flouté se transfère), « Copier » que si la loi
-/// de sortie l'admet (#9573). Un bouton sans effet n'existe pas.
-struct QuickReactionActionsRow: View {
-    let offer: MessageRowOffer
-    let canCopy: Bool
-    let accentColor: String
-    let reply: () -> Void
-    let copy: () -> Void
-    let forward: () -> Void
-    let delete: () -> Void
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            if offer.canReply {
-                Self.actionButton(icon: MessageActionVerb.reply.filledSymbol, label: MessageActionVerb.reply.label, color: MeeshyColors.indigo300Hex, action: reply)
-            }
-            if canCopy {
-                Self.actionButton(icon: MessageActionVerb.copy.filledSymbol, label: MessageActionVerb.copy.label, color: MeeshyColors.trackingAccentHex, action: copy)
-            }
-            if offer.canForward {
-                Self.actionButton(icon: MessageActionVerb.forward.filledSymbol, label: MessageActionVerb.forward.label, color: MeeshyColors.warningHex, action: forward)
-            }
-            Self.actionButton(icon: MessageActionVerb.delete.filledSymbol, label: MessageActionVerb.delete.label, color: MeeshyColors.errorHex, action: delete)
-        }
-        .padding(.horizontal, MeeshySpacing.sm)
-        .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(Capsule().stroke(Color(hex: accentColor).opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
-                .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 8, y: 4)
-        )
-        .meeshyPopTransition(scale: 0.8)
-    }
-
-    static func actionButton(icon: String, label: String, color: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: MeeshySpacing.xxs) {
-                // Doctrine 82i : icône + micro-label figés — bouton d'action compact
-                // dans un cadre tap fixe 60×44 aligné en rangée horizontale ; les faire
-                // scaler ferait déborder/casser la barre. Le bouton porte `accessibilityLabel`.
-                Image(systemName: icon)
-                    .font(.system(size: MeeshyIconSize.md, weight: .medium))
-                    .foregroundStyle(Color(hex: color))
-                Text(label)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Color.secondary)
-            }
-            .frame(width: 60, height: 44)
-        }
-        .accessibilityLabel(label)
     }
 }

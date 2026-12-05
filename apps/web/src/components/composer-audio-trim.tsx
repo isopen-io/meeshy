@@ -8,6 +8,7 @@ import { decodeAudioFile, MINIMUM_AUDIO_WINDOW, trimmedAudioFileName, type Decod
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import type { PendingAttachment } from '@/lib/send/attachments';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 
 import { CompactAudioPlayer } from './compact-audio-player';
 
@@ -37,7 +38,7 @@ const clock = (seconds: number): string => {
   return `${Math.floor(whole / 60)}:${(whole % 60).toFixed(1).padStart(4, '0')}`;
 };
 
-const RANGE_STYLE = { accentColor: 'var(--color-ios-brand)' } as const;
+const RANGE_STYLE = { accentColor: 'var(--accent, var(--color-ios-brand))' } as const;
 
 function ToolButton({ on, tool, onPress, children }: { readonly on: boolean; readonly tool: AudioTool; readonly onPress: () => void; readonly children: ReactNode }) {
   return (
@@ -48,9 +49,9 @@ function ToolButton({ on, tool, onPress, children }: { readonly on: boolean; rea
       onClick={onPress}
       className="min-h-11 flex-1 whitespace-nowrap rounded-xl px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
-        outlineColor: 'var(--color-ios-brand)',
-        color: on ? '#fff' : 'var(--color-ios-ink)',
-        backgroundColor: on ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+        outlineColor: 'var(--accent, var(--color-ios-brand))',
+        color: on ? 'var(--accent-ink, #fff)' : 'var(--color-ios-ink)',
+        backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
       }}
     >
       {children}
@@ -68,9 +69,9 @@ function FadeSwitch({ edge, on, label, onPress }: { readonly edge: 'in' | 'out';
       onClick={onPress}
       className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
-        outlineColor: 'var(--color-ios-brand)',
-        color: on ? '#fff' : 'var(--color-ios-ink)',
-        backgroundColor: on ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+        outlineColor: 'var(--accent, var(--color-ios-brand))',
+        color: on ? 'var(--accent-ink, #fff)' : 'var(--color-ios-ink)',
+        backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
       }}
     >
       {label}
@@ -103,9 +104,9 @@ function SpeedPanel({ lang, speed, onSpeed }: { readonly lang: InterfaceLanguage
             onClick={() => onSpeed(value)}
             className="min-h-11 flex-1 rounded-xl text-caption font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
-              outlineColor: 'var(--color-ios-brand)',
-              color: on ? '#fff' : 'var(--color-ios-ink)',
-              backgroundColor: on ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+              outlineColor: 'var(--accent, var(--color-ios-brand))',
+              color: on ? 'var(--accent-ink, #fff)' : 'var(--color-ios-ink)',
+              backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
             }}
           >
             {speedLabel(value, lang)}
@@ -127,7 +128,7 @@ function CutPanel({ lang, edit, total, onEdit }: { readonly lang: InterfaceLangu
           data-audio-cut-reset
           onClick={() => onEdit({ ...edit, cut: defaultAudioCut(total) })}
           className="min-h-11 shrink-0 rounded-full px-3 text-caption font-semibold"
-          style={{ color: 'var(--color-ios-brand)' }}
+          style={{ color: 'var(--accent, var(--color-ios-brand))' }}
         >
           {translate(lang, 'story.studio.audioEdit.reset')}
         </button>
@@ -189,7 +190,7 @@ function VolumePanel({ lang, gain, onGain }: { readonly lang: InterfaceLanguage;
           style={RANGE_STYLE}
         />
       </label>
-      <p className="text-caption font-semibold tabular-nums" aria-live="polite" style={{ color: 'var(--color-ios-brand)' }}>
+      <p className="text-caption font-semibold tabular-nums" aria-live="polite" style={{ color: 'var(--accent, var(--color-ios-brand))' }}>
         {label}
       </p>
     </div>
@@ -262,7 +263,7 @@ export default function ComposerAudioTrim({
     >
       <div className="glass flex w-full max-w-md flex-col gap-3 rounded-[22px] p-4" style={{ color: 'var(--color-ios-ink)' }}>
         <h2 className="text-body font-bold">{translate(lang, 'story.studio.audioTrim.title')}</h2>
-        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={lang} preload="metadata" showsSpeed={false} onElement={bindPlayer} />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={lang} presentation={audioPresentationOf({ audioKind: attachment.audioKind, originalName: attachment.name })} preload="metadata" showsSpeed={false} onElement={bindPlayer} />
         {failed ? <p role="alert" className="text-caption">{translate(lang, 'story.studio.retouch.failed')}</p> : null}
         {edit !== null ? (
           <div className="flex gap-2" role="group" aria-label={translate(lang, 'story.studio.audioTrim.title')}>
@@ -323,8 +324,8 @@ export default function ComposerAudioTrim({
             data-audio-trim-done
             onClick={finish}
             disabled={decoded === null}
-            className="min-h-11 rounded-full px-5 text-body font-semibold text-white disabled:opacity-40"
-            style={{ backgroundColor: 'var(--color-ios-brand)' }}
+            className="min-h-11 rounded-full px-5 text-body font-semibold disabled:opacity-40"
+            style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--accent-ink, #fff)' }}
           >
             {translate(lang, 'story.studio.retouch.done')}
           </button>

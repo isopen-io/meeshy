@@ -187,9 +187,14 @@ export function withMoods(
  * DOM ni magasin.
  */
 export function storyAuthorLabel(group: StoryTrayGroup, language: InterfaceLanguage): string {
+  if (group.author === undefined) return '';
+  if (group.isMine) return translate(language, 'stories.mine');
+  return storyAuthorName(group);
+}
+
+export function storyAuthorName(group: StoryTrayGroup): string {
   const a = group.author;
   if (a === undefined) return '';
-  if (group.isMine) return translate(language, 'stories.mine');
   const complet = [a.firstName, a.lastName].filter((p) => p !== undefined && p !== '').join(' ');
   return a.displayName ?? (complet !== '' ? complet : (a.username ?? ''));
 }

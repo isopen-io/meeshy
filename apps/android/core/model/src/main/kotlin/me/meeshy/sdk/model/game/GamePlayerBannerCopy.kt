@@ -75,6 +75,9 @@ public object GamePlayerBannerCopy {
     public fun offeringOpenedLabel(points: Int): GameText =
         GameText.of(GameTextKey.BannerOfferingOpenedA11y, GameTextArg.Nested(GameCopyLaws.points(points)))
 
+    /** « +40 » — le gain posé quelques secondes à la place de l'Offrande ouverte sur place (#21717, iOS `offeringReward`). */
+    public fun offeringReward(points: Int): GameText = GameText.of(GameTextKey.ChestRewardPoints, GameTextArg.Count(points))
+
     /** Ce que dit TalkBack de CHAQUE pièce-bouton (#10846) — elle ouvre sa fiche. */
     public fun pieceLabel(piece: GamePlayerBanner.Piece, banner: GamePlayerBanner): GameText = when (piece) {
         GamePlayerBanner.Piece.Level -> joined(listOf(light(banner), GameCopyLaws.tierName(banner.tier), toNext(banner)))

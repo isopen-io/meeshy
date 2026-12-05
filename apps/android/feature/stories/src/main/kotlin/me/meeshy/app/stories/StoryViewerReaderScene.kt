@@ -32,7 +32,7 @@ internal fun StoryViewerReaderScene(
     state: StoryViewerUiState,
     commentsOpen: Boolean,
     viewModel: StoryViewerViewModel,
-    chromeVisible: Boolean = !state.isPaused,
+    chromeVisible: Boolean,
     fullscreen: Boolean = false,
     captionExpanded: Boolean = false,
 ) {

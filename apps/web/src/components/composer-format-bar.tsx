@@ -75,7 +75,7 @@ export function ComposerFormatBar({ onFormat }: { readonly onFormat: (style: Emp
           aria-label={`${label} (${ctrl}+${shortcut})`}
           title={`${label} — ${ctrl}+${shortcut}`}
           data-format={button.style}
-          className="grid size-11 place-items-center rounded-chip text-[17px]"
+          className="btn-press grid size-11 place-items-center rounded-chip text-[17px]"
           style={{
             ...button.css,
             color: 'var(--color-ios-ink)',

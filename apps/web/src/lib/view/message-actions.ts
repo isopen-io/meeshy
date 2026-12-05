@@ -377,7 +377,7 @@ export function messageDetailExposureOf(
 export const imageableOf = (ctx: MessageMenuContext): boolean =>
   (ctx.hasText || ctx.hasImageableMedia === true) && !ctx.isProtected && ctx.leaves !== false && ctx.imageLeaves !== false;
 
-const copyable = (ctx: MessageMenuContext): boolean => ctx.hasText && !ctx.isProtected && ctx.leaves !== false;
+export const copyableOf = (ctx: MessageMenuContext): boolean => ctx.hasText && !ctx.isProtected && ctx.leaves !== false;
 const labels = (ctx: MessageMenuContext): boolean => ctx.piecesLabels === true;
 const exportsOut = (ctx: MessageMenuContext): boolean => !ctx.isProtected && ctx.leaves !== false;
 /** Un envoi que le web sait faire ici (`webSendsHere`) — jamais sans la loi. */
@@ -399,7 +399,7 @@ const SERVABLE: Readonly<Partial<Record<PolicyActionId, Servable>>> = {
   /* Le sondage (#12639) : ses résultats vivent chez le serveur — jamais d'un envoi encore local. */
   viewResults: { id: 'viewResults', offered: (ctx) => labels(ctx) && ctx.actions?.content.flags.optimistic === false },
   edit: { id: 'edit', offered: (ctx) => ctx.canEdit === true && ctx.hasText && editsHere(ctx) },
-  copy: { id: 'copy', offered: copyable },
+  copy: { id: 'copy', offered: copyableOf },
   forward: { id: 'forward', offered: (ctx) => ctx.canForward },
   translate: { id: 'translate', offered: (ctx) => ctx.hasText && !ctx.isProtected && (ctx.languageCount > 1 || deviceTranslatable(ctx)) },
   save: { id: 'save', offered: (ctx) => ctx.canSave === true && ctx.sticker === undefined && exportsOut(ctx) },
@@ -435,7 +435,7 @@ const translateEntry = (ctx: MessageMenuContext): readonly MessageMenuItem[] => 
   return deviceTranslatable(ctx) ? [entry('translateOnDevice', 'primary')] : [];
 };
 
-function primaryCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] {
+function policyCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] {
   const order = ctx.actions === undefined ? EXIT_ONLY : [...ctx.actions.groups.primary, ...ctx.actions.groups.more];
   return order.flatMap((id): readonly MessageMenuItem[] => {
     const servable = SERVABLE[id];
@@ -444,15 +444,36 @@ function primaryCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] 
   });
 }
 
-function organizeGroup(ctx: MessageMenuContext): readonly MessageMenuItem[] {
-  const pin = ctx.actions?.verdicts.pin ?? null;
+type MenuId = MessageMenuItem['id'];
+
+const SELECT_AFTER: readonly MenuId[] = ['edit', 'viewResults', 'saveContact', 'copyAddress', 'openInMaps', 'copyLink', 'openLink', 'reply', 'retry'];
+const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'translateOnDevice', 'select'];
+const STICKER_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'translateOnDevice', 'forward', 'export', 'exportQuick'];
+const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'translateOnDevice', 'edit'];
+
+type Insertion = { readonly after: readonly MenuId[]; readonly otherwise: 'start' | 'end'; readonly added: readonly MessageMenuItem[] };
+
+function insertAfter(items: readonly MessageMenuItem[], { after, otherwise, added }: Insertion): readonly MessageMenuItem[] {
+  if (added.length === 0) return items;
+  const anchor = after.find((id) => items.some((item) => item.id === id));
+  const fallback = otherwise === 'start' ? 0 : items.length;
+  const at = anchor === undefined ? fallback : items.findIndex((item) => item.id === anchor) + 1;
+  return [...items.slice(0, at), ...added, ...items.slice(at)];
+}
+
+function primaryCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] {
   const sticker = ctx.sticker?.inLibrary === false && ctx.sticker.hasPicture && exportsOut(ctx);
-  return [
-    entry('select', 'organize'),
-    ...(pin !== null && labels(ctx) ? [entry(pin, 'organize')] : []),
-    ...(imageableOf(ctx) ? [entry('export', 'organize'), ...(ctx.hasDefaultExportFormat === true ? [entry('exportQuick', 'organize')] : [])] : []),
-    ...(sticker ? [entry('addSticker', 'organize')] : []),
-  ];
+  const exports = imageableOf(ctx) ? [entry('export', 'primary'), ...(ctx.hasDefaultExportFormat === true ? [entry('exportQuick', 'primary')] : [])] : [];
+  const withSelect = insertAfter(policyCandidates(ctx), { after: SELECT_AFTER, otherwise: 'start', added: [entry('select', 'primary')] });
+  const withExport = insertAfter(withSelect, { after: EXPORT_AFTER, otherwise: 'end', added: exports });
+  return insertAfter(withExport, { after: STICKER_AFTER, otherwise: 'end', added: sticker ? [entry('addSticker', 'primary')] : [] });
+}
+
+function capped(candidates: readonly MessageMenuItem[]): readonly MessageMenuItem[] {
+  const excess = candidates.length - MAX_PRIMARY_MENU_ACTIONS;
+  if (excess <= 0) return candidates;
+  const dropped = new Set(OVERFLOW_ORDER.filter((id) => candidates.some((item) => item.id === id)).slice(0, excess));
+  return candidates.filter((item) => !dropped.has(item.id)).slice(0, MAX_PRIMARY_MENU_ACTIONS);
 }
 
 export type MessageMenuGroups = { readonly [group in MessageMenuGroupName]: readonly MessageMenuItem[] };
@@ -470,23 +491,21 @@ export function messageMenuGroups(ctx: MessageMenuContext): MessageMenuGroups {
   const destructive = [...(deletes ? [entry('delete', 'destructive')] : []), ...(discards ? [entry('discard', 'destructive')] : [])];
   if (ctx.gone === true) return { primary: [], organize: [], more: [], moderation: [], destructive };
   if (ctx.notice === true) {
-    return { primary: primaryCandidates(ctx).filter((item) => item.id === 'reply'), organize: [], more: [], moderation: [], destructive: [] };
+    return { primary: policyCandidates(ctx).filter((item) => item.id === 'reply'), organize: [], more: [], moderation: [], destructive: [] };
   }
   const moderation = verdicts?.remove != null && labels(ctx) ? [entry('remove', 'moderation')] : [];
   const notice = verdicts?.serverFeatureAbsence != null && ctx.regimeKnown === true && labels(ctx) ? [entry('e2eeNotice', 'more')] : [];
   if (ctx.isViewOnce === true) return { primary: [], organize: [], more: [entry('more', 'more'), ...notice], moderation, destructive };
-  const candidates = primaryCandidates(ctx);
-  const overflow = candidates.slice(MAX_PRIMARY_MENU_ACTIONS).map((item) => ({ ...item, group: 'more' as const }));
   return {
-    primary: candidates.slice(0, MAX_PRIMARY_MENU_ACTIONS),
-    organize: organizeGroup(ctx),
-    more: [...overflow, entry('more', 'more'), ...notice],
+    primary: capped(primaryCandidates(ctx)),
+    organize: [],
+    more: [entry('more', 'more'), ...notice],
     moderation,
     destructive,
   };
 }
 
-const GROUP_ORDER: readonly MessageMenuGroupName[] = ['primary', 'organize', 'more', 'moderation', 'destructive'];
+const GROUP_ORDER: readonly MessageMenuGroupName[] = ['primary', 'destructive', 'moderation', 'more'];
 
 /** Le menu À PLAT, dans l'ordre des groupes — chaque entrée dit le sien (`group`), le rendu y pose ses séparateurs. */
 export function messageMenuItems(ctx: MessageMenuContext): readonly MessageMenuItem[] {

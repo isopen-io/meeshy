@@ -1,12 +1,10 @@
 package me.meeshy.app.contacts
 
-import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FriendRequestUser
-import me.meeshy.sdk.model.friend.ContactFilter
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -26,23 +24,17 @@ class ContactsListTabTest {
 
     private fun show(
         state: ContactsListUiState,
-        onFilter: (ContactFilter) -> Unit = {},
         onOpenProfile: (String) -> Unit = {},
-        phonebookContent: (@androidx.compose.runtime.Composable () -> Unit)? = null,
-        phonebookCount: Int = 0,
     ) {
         compose.setContent {
             MeeshyTheme {
                 ContactsListContent(
                     state = state,
                     onSearch = {},
-                    onFilter = onFilter,
                     onRefresh = {},
                     onRetry = {},
                     onOpenProfile = onOpenProfile,
                     onOpenStatus = {},
-                    phonebookCount = phonebookCount,
-                    phonebookContent = phonebookContent,
                 )
             }
         }
@@ -59,35 +51,14 @@ class ContactsListTabTest {
     }
 
     @Test
-    fun `the filter row shows the five filters with counts hidden at zero`() {
-        show(ContactsListUiState(friends = listOf(friend("a", true), friend("b", false))), phonebookCount = 3)
+    fun `my friends no longer carries the online and offline filters, presence stays on the rows`() {
+        show(ContactsListUiState(friends = listOf(friend("a", true), friend("b", false))))
 
-        compose.onNodeWithText("All (2)").assertExists()
-        compose.onNodeWithText("Online (1)").assertExists()
-        compose.onNodeWithText("Offline (1)").assertExists()
-        compose.onNodeWithText("Phonebook (3)").assertExists()
-        compose.onNodeWithText("Affiliates").assertExists()
-    }
-
-    @Test
-    fun `choosing a filter reports it`() {
-        var chosen: ContactFilter? = null
-        show(ContactsListUiState(friends = listOf(friend("a", true))), onFilter = { chosen = it })
-
-        compose.onNodeWithText("Offline", substring = true).performClick()
-
-        assertThat(chosen).isEqualTo(ContactFilter.Offline)
-    }
-
-    @Test
-    fun `the phonebook filter shows the slot the hub provides`() {
-        show(
-            ContactsListUiState(friends = listOf(friend("a", true)), filter = ContactFilter.Phonebook),
-            phonebookContent = { Text("phonebook-slot") },
-        )
-
-        compose.onNodeWithText("phonebook-slot").assertExists()
-        compose.onNodeWithText("a").assertDoesNotExist()
+        compose.onNodeWithText("Online (1)").assertDoesNotExist()
+        compose.onNodeWithText("Offline (1)").assertDoesNotExist()
+        compose.onNodeWithText("All (2)").assertDoesNotExist()
+        compose.onNodeWithText("a").assertExists()
+        compose.onNodeWithText("b").assertExists()
     }
 
     @Test

@@ -45,6 +45,7 @@ const ptPublicEntry = {
   'magicLink.flowTitle': 'Entrar com e-mail',
   'magicLink.validating': 'Verificando o link…',
   'magicLink.invalid.title': 'Link inválido ou expirado',
+  'magicLink.error.generic': 'Falha ao verificar o link — tente novamente em instantes. ({code})',
   'magicLink.invalid.body': 'Um link de acesso expira após 10 minutos e funciona apenas uma vez.',
   'magicLink.requestNew': 'Solicitar um novo link',
   'magicLink.backToLogin': 'Voltar para o login',

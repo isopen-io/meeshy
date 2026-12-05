@@ -1,7 +1,5 @@
 package me.meeshy.app.conversations
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,17 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.motion.staggeredAppear
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -38,7 +33,6 @@ internal object ConversationSkeletonMetrics {
     val previewBarWidth: Dp = 220.dp
     val dateBarWidth: Dp = 36.dp
     val barHeight: Dp = 12.dp
-    const val FADE_IN_MILLIS: Int = 220
     const val TEST_TAG: String = "conversation-skeleton-row"
 
     /** Delay before the row at [index] appears — iOS `staggeredAppear(baseDelay: 0.04)`. */
@@ -51,17 +45,12 @@ internal object ConversationSkeletonMetrics {
  */
 @Composable
 internal fun ConversationSkeletonRow(index: Int, modifier: Modifier = Modifier) {
-    val alpha = remember { Animatable(0f) }
-    LaunchedEffect(index) {
-        delay(ConversationSkeletonMetrics.appearDelayMillis(index).toLong())
-        alpha.animateTo(1f, tween(ConversationSkeletonMetrics.FADE_IN_MILLIS))
-    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(ConversationSkeletonMetrics.rowHeight)
             .clearAndSetSemantics { testTag = ConversationSkeletonMetrics.TEST_TAG }
-            .graphicsLayer { this.alpha = alpha.value }
+            .staggeredAppear(index, baseDelayMillis = MeeshyMotion.STAGGER_STEP_MILLIS)
             .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.smPlus),
         verticalAlignment = Alignment.CenterVertically,
     ) {

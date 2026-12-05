@@ -226,7 +226,10 @@ describe('la feuille du dépliage (#10103)', () => {
     expect(keyframes).toContain('opacity');
     expect(keyframes).toContain('transform');
     expect(keyframes).not.toMatch(/height|margin|padding|top:/);
-    const duration = Number(/animation:\s*lens-section-unfold\s+(\d+)ms/.exec(css)?.[1]);
+    const motion = readFileSync(new URL('../styles/kit-motion.css', import.meta.url), 'utf8');
+    const token = /animation:\s*lens-section-unfold\s+var\((--motion-[a-z-]+-duration)\)\s+var\(--motion-[a-z]+\)/.exec(css)?.[1] ?? '';
+    const duration = Number(new RegExp(`${token}:\\s*(\\d+)ms`).exec(motion)?.[1]);
+    expect(token).not.toBe('');
     expect(duration).toBeGreaterThan(0);
     expect(duration).toBeLessThanOrEqual(200);
   });

@@ -7,6 +7,9 @@ import type { Attachment } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useLoudnessLevel } from '@/lib/media/loudness-level';
+import { spectrumRestLevel } from '@/lib/talkie/talkie-spectrum';
+import { useSpectrumReading } from '@/lib/talkie/use-spectrum-reading';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { useRememberSeenAttachment } from '@/lib/media/recent-media-scope';
 import { flag } from '@/lib/languages';
 import type { CarryProvider } from '@/lib/view/audio-carry-on-close';
@@ -23,7 +26,10 @@ import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { takeVideoHandoff } from '@/lib/view/video-handoff';
 
 import { nextPlaybackSpeed } from './audio-speed-pill';
+import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
+import { VoiceKindHeading } from './voice-bubble-parts';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { OnDemandNotice, TranscribeAction, TranslateOffers, ViewerAudioChip } from './viewer-audio-tools';
 
@@ -176,7 +182,8 @@ export default function ViewerAudioPage({
   );
   const trackSrc = track.url === '' ? '' : attachmentSrc(track.url);
   useRememberSeenAttachment({ element: audioElement, attachmentId: attachment.id, src: trackSrc, active: isActive });
-  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc });
+  const presentation = audioPresentationOf(attachment);
+  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc, wantsAnalyser: presentation.track === 'spectrum' });
 
   /* La reprise se lit sur ce qui jouait au DERNIER rendu : la fermeture
      démonte la page sans la re-rendre, et l'élément peut déjà être arrêté. */
@@ -233,6 +240,11 @@ export default function ViewerAudioPage({
     words[next]?.focus();
   };
   const waves = useMemo(() => waveformOf(attachment, WAVE_BARS), [attachment]);
+  const spectrum = useSpectrumReading({ element: audioElement, samples: waves, active: presentation.track === 'spectrum' });
+  const playToggle = (): void => {
+    spectrum.prime();
+    toggle();
+  };
 
   const seekAt = (event: ReactPointerEvent<HTMLElement>): void => {
     seek(seekFractionIn(event.currentTarget, event.clientX) * totalSeconds);
@@ -295,6 +307,9 @@ export default function ViewerAudioPage({
         ) : null}
 
         <div className="flex flex-col gap-1" onClick={contain} onKeyDown={containKeys}>
+          {presentation.heading === null ? null : (
+            <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={language} />
+          )}
           <div
             role="slider"
             tabIndex={0}
@@ -324,22 +339,34 @@ export default function ViewerAudioPage({
               seek(target);
             }}
           >
-            {waves.map((height, index) => (
-              <span
-                key={index}
-                className="flex-1 rounded-full"
-                style={{
-                  height: `${Math.max(10, height * 4)}%`,
-                  backgroundColor: index / waves.length < fraction ? 'var(--accent, var(--color-ios-brand))' : 'var(--color-on-media)',
-                  opacity: index / waves.length < fraction ? 1 : 0.35,
-                }}
-              />
-            ))}
-            <AudioWaveCounter media={audioElement} isPlaying={isPlaying} restingSeconds={0} seconds={position} stroke="var(--color-media-backdrop)" data={POSITION_DATA} />
+            {presentation.track === 'progress' ? (
+              <MeeshyAudioCapsule media={audioElement} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={totalSeconds} height={12} trackTint="var(--color-on-media)" />
+            ) : presentation.track === 'spectrum' ? (
+              <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction })} data={{ 'data-viewer-audio-spectrum': '' }} />
+            ) : (
+              waves.map((height, index) => (
+                <span
+                  key={index}
+                  className="flex-1 rounded-full"
+                  style={{
+                    height: `${Math.max(10, height * 4)}%`,
+                    backgroundColor: index / waves.length < fraction ? 'var(--accent, var(--color-ios-brand))' : 'var(--color-on-media)',
+                    opacity: index / waves.length < fraction ? 1 : 0.35,
+                  }}
+                />
+              ))
+            )}
+            {presentation.track === 'progress' ? null : (
+              <AudioWaveCounter media={audioElement} isPlaying={isPlaying} restingSeconds={0} seconds={position} stroke="var(--color-media-backdrop)" data={POSITION_DATA} />
+            )}
           </div>
-          <span data-viewer-audio-duration className="self-end text-mini font-semibold tabular-nums opacity-70">
-            {formatMediaTime(totalSeconds)}
-          </span>
+          {presentation.track === 'progress' ? (
+            <AudioRemainingCounter media={audioElement} isPlaying={isPlaying} restingSeconds={totalSeconds} restingFraction={0} size="text-mini" className="self-end font-semibold opacity-70" />
+          ) : (
+            <span data-viewer-audio-duration className="self-end text-mini font-semibold tabular-nums opacity-70">
+              {formatMediaTime(totalSeconds)}
+            </span>
+          )}
         </div>
 
         <div data-viewer-audio-transport="" className="grid items-end gap-2 sm:gap-6" style={{ gridTemplateColumns: TRANSPORT_COLUMNS }} onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
@@ -367,7 +394,7 @@ export default function ViewerAudioPage({
             surface="frosted"
             toggleLabel={translate(language, status === 'error' ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
             progressLabel={translate(language, 'media.audio.position')}
-            onToggle={toggle}
+            onToggle={playToggle}
             toggleData={PLAY_DATA}
           />
           <span className="grid place-items-center" style={{ height: RING_PX }}>

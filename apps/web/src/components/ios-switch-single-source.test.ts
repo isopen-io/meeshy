@@ -12,8 +12,8 @@ import { describe, expect, test } from 'bun:test';
  * qui redessine la pastille glissante.
  */
 const SOURCE_ROOT = new URL('..', import.meta.url).pathname;
-const OWNER = 'components/ios-switch.tsx';
 const THUMB_TRAVEL = /insetInlineStart:\s*[\w.]+\s*\?\s*22\s*:\s*2\b/;
+const SHEET = 'styles/ios-switch.css';
 
 const sourcesUnder = (directory: string): readonly string[] =>
   readdirSync(directory).flatMap((entry) => {
@@ -23,11 +23,21 @@ const sourcesUnder = (directory: string): readonly string[] =>
   });
 
 describe("l'interrupteur d'iOS a une source unique", () => {
-  test('aucune source hors de `ios-switch.tsx` ne redessine la pastille glissante', () => {
+  test('aucune source ne redessine la pastille glissante en style inline : le dessin vit dans sa feuille', () => {
     const copies = sourcesUnder(SOURCE_ROOT)
       .filter((path) => THUMB_TRAVEL.test(readFileSync(path, 'utf8')))
       .map((path) => relative(SOURCE_ROOT, path));
-    expect(copies).toEqual([OWNER]);
+    expect(copies).toEqual([]);
+    expect(readFileSync(join(SOURCE_ROOT, 'components/ios-switch.tsx'), 'utf8')).toContain(`@/${SHEET}`);
+  });
+
+  test('la pastille glisse en transform et la teinte paraît en opacity, au ressort de Meeshy, retournée en RTL', () => {
+    const sheet = readFileSync(join(SOURCE_ROOT, SHEET), 'utf8');
+    expect(sheet).toMatch(/transform:\s*translateX\(20px\)/);
+    expect(sheet).toMatch(/:dir\(rtl\)[^{]*\{\s*transform:\s*translateX\(-20px\)/);
+    expect(sheet).toMatch(/transition:\s*transform var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(sheet).toMatch(/transition:\s*opacity var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(sheet).not.toMatch(/transition:[^;]*(?:inset|background|left)/);
   });
 
   test("les réglages de l'image d'un appel posent `IosSwitch` : la barre d'Effets ne redessine plus la piste ni la pastille (#18221, P8b.9)", () => {

@@ -39,7 +39,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.app.contacts.SectionRailRow
+import me.meeshy.app.contacts.rememberSectionRail
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.rail.SectionRailState
 import me.meeshy.sdk.model.relation.CircleSection
 import me.meeshy.sdk.model.relation.RelationLink
 import me.meeshy.ui.component.ConnectionFeedbackHost
@@ -53,7 +56,9 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * « Mes cercles » (#13938) — l'onglet qui montre mes liens par niveau, ce qui manque pour monter et mes demandes de
  * montée ; iso de `CirclesTab.swift`. Cache d'abord (indicateur seulement sur cache froid), états vide / chargement /
- * erreur / hors ligne dessinés.
+ * erreur / hors ligne dessinés. Le rail de sections (V3 de la planche des vues complexes, #21605) se pose sous
+ * l'en-tête dès trois sections non vides : « Demandes de montée » puis un niveau par section ; l'introduction et la
+ * carte des positions ne paraissent que sous « Tout ».
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,17 +88,7 @@ fun CirclesTab(
                 action = null,
                 onAction = {},
             )
-            else -> PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = { viewModel.load(forceNetwork = true) },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                CirclesList(
-                    state = state,
-                    viewModel = viewModel,
-                    onOpen = { opened = it },
-                )
-            }
+            else -> CirclesRailAndList(state = state, viewModel = viewModel, onOpen = { opened = it })
         }
         ConnectionFeedbackHost(feedback = viewModel.feedback)
     }
@@ -111,17 +106,49 @@ fun CirclesTab(
     }
 }
 
+/** Le rail en tête, fixe (loi 1), puis la liste qui défile et se rafraîchit. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CirclesRailAndList(
+    state: CirclesUiState,
+    viewModel: CirclesViewModel,
+    onOpen: (RelationLink) -> Unit,
+) {
+    val rail = rememberSectionRail(CirclesRail.sections(state), isSearching = false)
+    Column(modifier = Modifier.fillMaxSize()) {
+        SectionRailRow(rail = rail, title = { key -> circlesSectionTitle(key, state) }, modifier = Modifier.padding(top = 4.dp))
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = { viewModel.load(forceNetwork = true) },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            CirclesList(state = state, rail = rail.state, viewModel = viewModel, onOpen = onOpen)
+        }
+    }
+}
+
+/** Le titre d'une section de « Mes cercles », le même pour son en-tête et pour sa puce. */
+@Composable
+private fun circlesSectionTitle(key: String, state: CirclesUiState): String {
+    if (key == CirclesRail.RAISES) return stringResource(R.string.circles_section_requests)
+    val section = state.sections.firstOrNull { it.level.wire == key } ?: return key
+    return levelTitle(section.level, state.config)
+}
+
 @Composable
 private fun CirclesList(
     state: CirclesUiState,
+    rail: SectionRailState<String>,
     viewModel: CirclesViewModel,
     onOpen: (RelationLink) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         item(key = "banner") { Banner(state = state, onRetry = { viewModel.load(forceNetwork = true) }) }
-        item(key = "intro") { CirclesIntro() }
-        item(key = "shared-locations") { SharedLocationsMapSection() }
-        if (state.incomingRaises.isNotEmpty() || state.outgoingRaises.isNotEmpty()) {
+        if (rail.showsHeadContent) {
+            item(key = "intro") { CirclesIntro() }
+            item(key = "shared-locations") { SharedLocationsMapSection() }
+        }
+        if ((state.incomingRaises.isNotEmpty() || state.outgoingRaises.isNotEmpty()) && rail.shows(CirclesRail.RAISES)) {
             item(key = "requests-header") {
                 Text(
                     text = stringResource(R.string.circles_section_requests),
@@ -160,7 +187,7 @@ private fun CirclesList(
                 )
             }
         }
-        state.sections.forEach { section ->
+        state.sections.filter { rail.shows(it.level.wire) }.forEach { section ->
             item(key = "section-${section.level.wire}") { SectionHeader(section, state) }
             items(section.links, key = { "link-${it.userId}" }) { link ->
                 CircleLinkRow(

@@ -642,7 +642,7 @@ struct StoryActionSidebarView: View {
                 .zIndex(10)
             }
 
-            // Reply privately (opens DM with story context)
+            // Répondre en privé, sur place (#21950) : la barre du lecteur remonte avec la story citée.
             if railPlan.showsReply {
                 let replyLabel = String(localized: "story.viewer.action.reply", defaultValue: "Répondre", bundle: .main)
                 FullscreenActionButton.reply(
@@ -665,7 +665,6 @@ struct StoryActionSidebarView: View {
                         commentCount: storyCommentCount > 0 ? storyCommentCount : nil,
                         thumbnailUrl: thumbUrl
                     ))
-                    isPresented = false
                 }
                 .mediaChromeGlyph()
             }

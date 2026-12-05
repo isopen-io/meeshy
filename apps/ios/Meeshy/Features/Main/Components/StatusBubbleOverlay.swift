@@ -74,15 +74,15 @@ struct StatusBubbleOverlay: View {
                 thoughtCircle(size: 4)
                     .position(x: anchor.x + dx * 0.08, y: anchor.y + dir * 7)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 0), reduced: Self.appearReduced, value: appearAnimation)
                 thoughtCircle(size: 7)
                     .position(x: anchor.x + dx * 0.22, y: anchor.y + dir * 15)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7).delay(0.03), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 1), reduced: Self.appearReduced, value: appearAnimation)
                 thoughtCircle(size: 10)
                     .position(x: anchor.x + dx * 0.42, y: anchor.y + dir * 24)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7).delay(0.06), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 2), reduced: Self.appearReduced, value: appearAnimation)
                 bubbleContent
                     .frame(width: bubbleW)
                     .fixedSize(horizontal: false, vertical: true)
@@ -105,7 +105,7 @@ struct StatusBubbleOverlay: View {
                     .position(x: bubbleX, y: anchor.y + dir * 52)
                     .scaleEffect(appearAnimation ? 1 : 0.2, anchor: showAbove ? .bottomLeading : .topLeading)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.28, dampingFraction: 0.72).delay(0.05), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 3), reduced: Self.appearReduced, value: appearAnimation)
             }
             // Geste d'échappement VoiceOver (scrub à deux doigts) : la bulle est un overlay ZStack,
             // pas une sheet système — sans ceci, un utilisateur VoiceOver n'a aucun moyen standard
@@ -122,6 +122,17 @@ struct StatusBubbleOverlay: View {
             audioPlayer.stop()
         }
     }
+
+    // MARK: - Apparition
+
+    /// La bulle de pensée paraît en cascade, depuis l'avatar : le rebond discret
+    /// du kit (K26 `rise`), décalé par rang. Sous « Réduire les animations »,
+    /// son fondu court, sans décalage.
+    static func appearCascade(rank: Int) -> Animation? {
+        MeeshyMotion.animation(.rise, reduce: false)?.delay(MeeshyMotion.delay(index: rank))
+    }
+
+    static var appearReduced: Animation? { MeeshyMotion.animation(.rise, reduce: true) }
 
     // MARK: - Thought Circle
 
@@ -216,26 +227,25 @@ struct StatusBubbleOverlay: View {
 
     // MARK: - Audio Player
 
+    /// L'humeur audio : le glyphe dans son anneau d'avancement (#21526). La
+    /// barre linéaire qui le doublait est partie ; la cible s'étend en largeur
+    /// seulement, la rangée de réactions étant juste dessous.
     private func audioPlayerRow(urlString: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Button {
-                audioPlayer.togglePlayPause()
-            } label: {
-                // Glyphe dans un cercle de dimension fixe 18×18 : figé (déborderait s'il scalait, doctrine 86i) ; le bouton porte le libellé
-                Image(systemName: audioPlayer.isPlaying ? "stop.fill" : "play.fill")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(avatarTint))
-            }
-            .accessibilityLabel(audioToggleLabel)
-
-            ProgressView(value: audioPlayer.progress)
-                .progressViewStyle(.linear)
-                .tint(avatarTint)
-                .frame(maxWidth: .infinity)
-                .scaleEffect(y: 0.6, anchor: .center)
+        Button {
+            audioPlayer.togglePlayPause()
+        } label: {
+            StatusAudioPlayGlyph(
+                isPlaying: audioPlayer.isPlaying,
+                progress: AudioProgressRingRecipe.quantized(audioPlayer.progress),
+                tint: avatarTint
+            )
+            .equatable()
+            .frame(minWidth: MeeshyControlSize.tapTarget, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(audioToggleLabel)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             audioPlayer.play(urlString: urlString)
         }
@@ -268,7 +278,7 @@ struct StatusBubbleOverlay: View {
     /// Vide pour une humeur texte (pas de valeur d'état à annoncer).
     private var bubbleAccessibilityValue: String {
         guard hasAudio else { return "" }
-        return audioPlayer.progress.formatted(.percent.precision(.fractionLength(0)))
+        return AudioWaveformChipLaw.spokenPercent(fraction: audioPlayer.progress)
     }
 
     private var audioToggleLabel: String {
@@ -339,6 +349,33 @@ struct StatusBubbleOverlay: View {
         appearAnimation = false
         delayed.run(after: .milliseconds(300)) {
             isPresented = false
+        }
+    }
+}
+
+/// Le glyphe d'une humeur audio dans son anneau d'avancement (K09) : un disque
+/// de 18 pt à la teinte de l'auteur, l'anneau autour. Une feuille : elle ne se
+/// redessine qu'au changement d'état ou au franchissement d'un pas.
+struct StatusAudioPlayGlyph: View, Equatable {
+    static let discDiameter: CGFloat = 18
+
+    let isPlaying: Bool
+    let progress: Double
+    let tint: Color
+
+    var body: some View {
+        let ring = AudioProgressRingRecipe.resolve(discDiameter: Double(Self.discDiameter))
+        ZStack {
+            MeeshyProgressRing(
+                progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
+                tint: .solid(tint), showsPercent: false, tone: .theme
+            )
+            // Glyphe dans un disque de dimension fixe : figé (déborderait s'il scalait, doctrine 86i) ; le bouton porte le libellé
+            Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: Self.discDiameter, height: Self.discDiameter)
+                .background(Circle().fill(tint))
         }
     }
 }

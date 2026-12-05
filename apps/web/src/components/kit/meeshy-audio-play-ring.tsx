@@ -222,6 +222,7 @@ export type AudioWaveCounterProps = {
   readonly stroke?: string | undefined;
   readonly data?: HostData | undefined;
   readonly className?: string | undefined;
+  readonly place?: 'center' | 'inline' | undefined;
 };
 
 /**
@@ -230,7 +231,7 @@ export type AudioWaveCounterProps = {
  * se dit pas (la piste porte déjà `aria-valuetext`). Le contour prend la couleur du FOND :
  * la carte par défaut ; un hôte posé ailleurs (média sombre, bulle pleine) passe `stroke`.
  */
-export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlaying, restingSeconds, restingText, seconds, stroke, data, className }: AudioWaveCounterProps): ReactNode {
+export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlaying, restingSeconds, restingText, seconds, stroke, data, className, place = 'center' }: AudioWaveCounterProps): ReactNode {
   const ref = useRef<HTMLSpanElement | null>(null);
   const shown = useRef('');
   const text = (): string => {
@@ -251,7 +252,15 @@ export const AudioWaveCounter = memo(function AudioWaveCounter({ media, isPlayin
     },
   });
   return (
-    <span ref={ref} className={className === undefined ? 'kit-wave-counter' : `kit-wave-counter ${className}`} data-kit-wave-counter="" aria-hidden="true" style={stroke === undefined ? undefined : ({ '--kit-wave-counter-stroke': stroke } as CSSProperties)} {...data}>
+    <span
+      ref={ref}
+      className={[place === 'inline' ? 'kit-wave-counter kit-wave-counter--inline' : 'kit-wave-counter', className].filter((part) => part !== undefined).join(' ')}
+      data-kit-wave-counter=""
+      data-counter-place={place}
+      aria-hidden="true"
+      style={stroke === undefined ? undefined : ({ '--kit-wave-counter-stroke': stroke } as CSSProperties)}
+      {...data}
+    >
       {text()}
     </span>
   );

@@ -20,7 +20,7 @@ jest.mock('../../../../services/talkie/talkieCut', () => ({
   talkieCutDepsOf: () => ({
     cache: {
       get: async (key: string) => cutStore.get(key) ?? null,
-      set: async (key: string, value: string) => { cutStore.set(key, value); return true; },
+      setStrict: async (key: string, value: string) => { cutStore.set(key, value); },
     },
     relay: null,
     now: () => Date.parse('2026-11-13T10:00:00Z'),

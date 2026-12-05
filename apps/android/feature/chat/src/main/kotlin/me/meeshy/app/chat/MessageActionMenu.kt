@@ -43,6 +43,8 @@ enum class MessageAction {
     Sentiment,
     /** Opens the map fiche — only for a message carrying a shared place. */
     Map,
+    /** Opens the live results of a poll message (#21277, shared law `viewResults`). */
+    PollResults,
     /** Enters multi-select mode starting from this message. */
     Select,
     /** Exports the message as a shareable card. */
@@ -174,6 +176,7 @@ object MessageActionMenu {
         if (ctx.offersReply) add(MessageAction.Reply)
         addEntry(MessageAction.OpenLink)
         addEntry(MessageAction.CopyLink)
+        addEntry(MessageAction.PollResults)
         if (ctx.offersForward) add(MessageAction.Forward)
         addEntry(MessageAction.Thread)
         if (ctx.isTranslated) {
@@ -233,6 +236,7 @@ object MessageActionMenu {
     private val ENTRY_OF: Map<MessageAction, MessageMenuEntries.Entry> = mapOf(
         MessageAction.OpenLink to MessageMenuEntries.Entry.OPEN_LINK,
         MessageAction.CopyLink to MessageMenuEntries.Entry.COPY_LINK,
+        MessageAction.PollResults to MessageMenuEntries.Entry.VIEW_RESULTS,
         MessageAction.Thread to MessageMenuEntries.Entry.THREAD,
         MessageAction.Translate to MessageMenuEntries.Entry.TRANSLATE,
         MessageAction.SaveMedia to MessageMenuEntries.Entry.SAVE_MEDIA,

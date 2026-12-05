@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_report_menu">الإبلاغ عن المجتمع</string>
+    <string name="community_report_title">لماذا تبلغ عن هذا المجتمع؟</string>
+    <string name="community_report_not_found">تعذّر العثور على هذا المجتمع.</string>
+</resources>

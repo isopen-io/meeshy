@@ -1,9 +1,9 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,15 +27,10 @@ import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import me.meeshy.ui.theme.MeeshyMessageStateColors
@@ -59,6 +54,11 @@ import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.format.bubbleClockLabel
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.bounceOnTap
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -70,8 +70,7 @@ import me.meeshy.ui.theme.hexColor
  *  - sans identité : `[metaLeading] Spacer(min 4) [metaTrailing]` ;
  *  - avec identité (dernière bulle d'une suite reçue, en groupe) : l'avatar 32 de l'auteur, puis
  *    une colonne — ligne 1 : nom tronqué à 16 graphèmes en 13 sp semi-gras, méta à gauche, heure à
- *    droite ; ligne 2 : « @pseudo » en 11 sp. Tap sur l'avatar → fiche profil ; appui long → menu
- *    « Voir le profil ».
+ *    droite ; ligne 2 : « @pseudo » en 11 sp. Tap sur l'avatar → fiche profil.
  *
  * metaLeading = compte à rebours éphémère, marque-page, puis la rangée de drapeaux compacts — ou,
  * s'il n'y a aucun drapeau, le glyphe « traduit » indigo. metaTrailing = crayon « modifié », heure
@@ -110,7 +109,6 @@ internal fun BubbleFooterRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BubbleIdentityFooter(
     content: BubbleContent,
@@ -124,7 +122,6 @@ private fun BubbleIdentityFooter(
     modifier: Modifier,
 ) {
     val senderColor = content.senderColorHex?.let { hexColor(it, MeeshyPalette.Indigo500) } ?: MeeshyPalette.Indigo500
-    var menuOpen by remember { mutableStateOf(false) }
     val profileLabel = stringResource(R.string.bubble_view_profile)
     Row(
         verticalAlignment = Alignment.Top,
@@ -136,11 +133,7 @@ private fun BubbleIdentityFooter(
                 .clip(CircleShape)
                 .let { base ->
                     if (onSenderTap == null) base
-                    else base.combinedClickable(
-                        onClickLabel = profileLabel,
-                        onClick = onSenderTap,
-                        onLongClick = { menuOpen = true },
-                    )
+                    else base.pressable().clickable(onClickLabel = profileLabel, role = Role.Button, onClick = onSenderTap)
                 }
             if (content.senderIsAnonymous) {
                 BubbleSenderGhost(size = AvatarContext.MessageBubble.size.dp, color = senderColor, modifier = avatarModifier)
@@ -155,17 +148,6 @@ private fun BubbleIdentityFooter(
                     decorRing = content.senderRing,
                     modifier = avatarModifier,
                 )
-            }
-            if (onSenderTap != null) {
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(profileLabel) },
-                        onClick = {
-                            menuOpen = false
-                            onSenderTap()
-                        },
-                    )
-                }
             }
         }
         Column(
@@ -265,6 +247,7 @@ private fun TranslateButton(onTranslate: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .bounceOnTap()
             .sizeIn(minWidth = 22.dp, minHeight = 22.dp)
             .clip(RoundedCornerShape(MeeshySpacing.xs))
             .clickable(onClickLabel = label) {
@@ -296,10 +279,22 @@ internal fun CompactFlagChip(
 ) {
     val accent = chip.info?.colorHex?.let { hexColor(it, onColor) } ?: onColor
     val label = chip.info?.name ?: chip.code
+    val reduce = LocalReduceMotion.current
+    val bar by animateColorAsState(
+        if (chip.isActive) accent else Color.Transparent,
+        meeshySpec(reduce, MeeshyMotion.springFast()),
+        label = "flagBar",
+    )
+    val barWidth by animateDpAsState(
+        if (chip.isActive) FLAG_BAR_WIDTH else 0.dp,
+        meeshySpec(reduce, MeeshyMotion.springFast()),
+        label = "flagBarWidth",
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
+            .then(if (onFlagTap == null) Modifier else Modifier.bounceOnTap())
             .sizeIn(minWidth = 22.dp, minHeight = 22.dp)
             .clip(RoundedCornerShape(MeeshySpacing.xs))
             .let { base ->
@@ -323,10 +318,12 @@ internal fun CompactFlagChip(
         }
         Box(
             modifier = Modifier
-                .width(12.dp)
+                .width(barWidth)
                 .height(2.dp)
                 .clip(RoundedCornerShape(1.dp))
-                .background(if (chip.isActive) accent else Color.Transparent),
+                .background(bar),
         )
     }
 }
+
+private val FLAG_BAR_WIDTH = 12.dp

@@ -1,5 +1,7 @@
 package me.meeshy.app.game.banner
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -79,5 +81,55 @@ class GamePlayerBannerBarTest {
         compose.onNodeWithTag(playerBannerPieceTag(Piece.Offering), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
 
         assertThat(touched).containsExactly(Piece.Rank, Piece.Offering).inOrder()
+    }
+
+    @Test
+    fun `l Offrande ouverte sur place pose son gain, dit en une phrase et annonce`() {
+        val opened = banner.copy(attention = GameAttention(chestReady = false, flameAtRisk = false))
+        compose.setContent { MeeshyTheme { GamePlayerBannerBar(opened, onSelect = {}, offeringReward = 40) } }
+
+        compose.onNodeWithTag(PLAYER_BANNER_OFFERING_REWARD_TAG, useUnmergedTree = true)
+            .assert(SemanticsMatcher("dit « Offrande ouverte » et « 40 »") { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { "Offrande ouverte" in it && "40" in it }
+            })
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun `sans gain a dire, rien ne se pose a la place de l Offrande`() {
+        compose.setContent { MeeshyTheme { GamePlayerBannerBar(banner, onSelect = {}) } }
+
+        compose.onNodeWithTag(PLAYER_BANNER_OFFERING_REWARD_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `la banniere de profil du joueur passe sous le bandeau, muette pour TalkBack`() {
+        compose.setContent { MeeshyTheme { GamePlayerBannerBar(banner, onSelect = {}, backdrop = "https://meeshy.me/u/banniere.jpg") } }
+
+        compose.onNodeWithTag(PLAYER_BANNER_BACKDROP_TAG, useUnmergedTree = true)
+            .assertExists()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+        compose.onNodeWithTag(playerBannerPieceTag(Piece.Flame), useUnmergedTree = true).assert(isButtonSaying("23"))
+    }
+
+    @Test
+    fun `sans banniere de profil, l aplat reste seul`() {
+        compose.setContent { MeeshyTheme { GamePlayerBannerBar(banner, onSelect = {}, backdrop = " ") } }
+
+        compose.onNodeWithTag(PLAYER_BANNER_BACKDROP_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `le petit texte passe a l encre des qu une banniere de profil passe dessous`() {
+        assertThat(playerBannerDetailColor(Color.Black, Color.Gray, overBackdrop = true)).isEqualTo(Color.Black)
+        assertThat(playerBannerDetailColor(Color.Black, Color.Gray, overBackdrop = false)).isEqualTo(Color.Gray)
+    }
+
+    @Test
+    fun `le reflet en cours laisse chaque piece a sa place et a sa phrase`() {
+        compose.setContent { MeeshyTheme { GamePlayerBannerBar(banner, onSelect = {}, sheen = 0.5f) } }
+
+        compose.onNodeWithTag(playerBannerPieceTag(Piece.Level), useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(playerBannerPieceTag(Piece.Meesh), useUnmergedTree = true).assert(isButtonSaying("12"))
     }
 }

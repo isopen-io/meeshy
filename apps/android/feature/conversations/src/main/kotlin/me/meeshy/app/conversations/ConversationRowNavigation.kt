@@ -15,8 +15,11 @@ data class ConversationRowNavigation(
     val onCreateShareLink: ((conversationId: String) -> Unit)? = null,
     /** La fiche des membres de la conversation, teintée de son accent (#12865). */
     val onManageMembers: ((conversationId: String, accent: Color) -> Unit)? = null,
-    /** L'appel audio du pair d'un direct, composé tout de suite ; `null` = « Appeler » absent. */
-    val onCall: ((conversationId: String, peerName: String) -> Unit)? = null,
+    /**
+     * L'appel audio du pair d'un direct ; `null` = « Appeler » absent. [peerUserId] (le compte du pair, `null` s'il est
+     * inconnu) laisse l'hôte faire précéder l'appel de « peut-être au volant » (#21148).
+     */
+    val onCall: ((conversationId: String, peerName: String, peerUserId: String?) -> Unit)? = null,
     /** La fiche de la conversation HORS du fil (#15989), ouverte par son avatar ; `null` = l'avatar reste à la ligne. */
     val onViewConversationInfo: ((conversation: ApiConversation, readerId: String?) -> Unit)? = null,
     /** La story du pair d'un direct, ouverte par son anneau ; `null` = l'anneau ne s'ouvre pas. */

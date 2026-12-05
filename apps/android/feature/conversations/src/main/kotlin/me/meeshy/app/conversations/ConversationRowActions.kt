@@ -100,7 +100,7 @@ internal data class ConversationRowActions(
             onCreateShareLink = navigation.onCreateShareLink?.let { open -> { open(conversation.id) } },
             onManageMembers = navigation.onManageMembers?.let { open -> { accent -> open(conversation.id, accent) } },
             onCall = navigation.onCall?.takeIf { conversation.type == "direct" }
-                ?.let { open -> { open(conversation.id, conversation.displayTitle(currentUserId)) } },
+                ?.let { open -> { open(conversation.id, conversation.displayTitle(currentUserId), peerId) } },
         )
     }
 

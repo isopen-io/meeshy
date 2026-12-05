@@ -7,6 +7,7 @@ import MeeshyUI
 // MARK: - Themed Back Button
 struct ThemedBackButton: View {
     let color: String
+    let secondaryColor: String
     var compactMode: Bool = false
     /// Total unread messages across every OTHER conversation. Rendered as
     /// a red iOS-style notification badge sitting to the right of the
@@ -38,7 +39,7 @@ struct ThemedBackButton: View {
 
     private var gradientStroke: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: color).opacity(MeeshyOpacity.strong), MeeshyColors.indigo300.opacity(MeeshyOpacity.strong)],
+            colors: [Color(hex: color).opacity(MeeshyOpacity.strong), Color(hex: secondaryColor).opacity(MeeshyOpacity.strong)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -46,7 +47,7 @@ struct ThemedBackButton: View {
 
     private var gradientFill: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: color), MeeshyColors.indigo300],
+            colors: [Color(hex: color), Color(hex: secondaryColor)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -113,8 +114,8 @@ struct ThemedBackButton: View {
             .frame(minWidth: compactMode ? 24 : 40, minHeight: 40)
             .modifier(HeaderBackCapsule(color: color, stroke: gradientStroke, isCompact: compactMode))
             .meeshyTapTarget()
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: compactMode)
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsPill)
+            .meeshyMotion(.rise, value: compactMode)
+            .meeshyMotion(.rise, value: showsPill)
         }
         .accessibilityLabel(showsPill ? String(format: String(localized: "a11y.back.with_unread", bundle: .main), unreadCount) : String(localized: "a11y.back", bundle: .main))
     }
@@ -133,7 +134,7 @@ private struct HeaderBackCapsule: ViewModifier {
         } else {
             content
                 .overlay(Capsule().stroke(stroke, lineWidth: 1))
-                .adaptiveGlass(in: Capsule(), tint: Color(hex: color).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), interactive: ConversationHeaderGlassGlyph.isGlassInteractive)
+                .modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: color))
         }
     }
 }

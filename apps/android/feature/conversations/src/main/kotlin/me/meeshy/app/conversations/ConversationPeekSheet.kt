@@ -17,17 +17,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,16 +36,24 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.model.chrome.ListTailFollow
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.hexColor
 
 /**
  * **L'aperçu de conversation ouvert depuis la bannière de notification** (iOS `ConversationView(previewMode:)`
  * dans une feuille `.large/.medium`) : les derniers messages au Prisme du lecteur, un composeur simple, et
- * « ouvrir la conversation complète » qui FERME la feuille (c'est [onOpenFullConversation] qui diffère la
+ * « ouvrir la conversation complète », en tête, qui FERME la feuille (c'est [onOpenFullConversation] qui diffère la
  * navigation de 100 ms côté hôte, pour qu'aucune course présentation/fermeture ne se joue).
  *
  * Publique : la bannière vit dans `:feature:notifications`, la feuille dans `:feature:conversations` et c'est
@@ -58,11 +66,11 @@ fun ConversationPeekSheet(
     onDismiss: () -> Unit,
     onOpenFullConversation: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = MeeshyPalette.Indigo500,
     viewModel: ConversationPeekViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(conversationId) { viewModel.open(conversationId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val accent = state.accentHex?.let { hexColor(it, MeeshyPalette.Indigo500) } ?: MeeshyPalette.Indigo500
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
@@ -70,11 +78,21 @@ fun ConversationPeekSheet(
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
     ) {
         Column(Modifier.fillMaxWidth().heightIn(min = 320.dp).imePadding().navigationBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                MeeshyGlassButton(
+                    icon = MeeshyIcons.OpenInFull,
+                    label = stringResource(R.string.conversation_peek_open_full),
+                    onClick = onOpenFullConversation,
+                    kind = MeeshyGlassButtonKind.Soft,
+                    tint = accent,
+                    size = MeeshyGlassButtonSize.S36,
+                )
+            }
             Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                 PeekMessages(state, accent)
-            }
-            TextButton(onClick = onOpenFullConversation, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.conversation_peek_open_full))
             }
             PeekComposer(
                 state = state,
@@ -95,8 +113,18 @@ private fun PeekMessages(state: ConversationPeekUiState, accent: Color) {
         ConversationPreviewPhase.Sealed -> Centered { PeekNote(stringResource(R.string.conversation_peek_sealed)) }
         ConversationPreviewPhase.Loaded -> {
             val listState = rememberLazyListState()
+            val reduce = LocalReduceMotion.current
+            var followed by remember { mutableIntStateOf(0) }
             LaunchedEffect(state.lines.size) {
-                if (state.lines.isNotEmpty()) listState.scrollToItem(state.lines.lastIndex)
+                val count = state.lines.size
+                if (ListTailFollow.follows(count)) {
+                    if (ListTailFollow.glides(followed, count, reduce)) {
+                        listState.animateScrollToItem(count - 1)
+                    } else {
+                        listState.scrollToItem(count - 1)
+                    }
+                }
+                followed = count
             }
             LazyColumn(
                 state = listState,
@@ -104,7 +132,16 @@ private fun PeekMessages(state: ConversationPeekUiState, accent: Color) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(MeeshySpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
             ) {
-                items(state.lines, key = { it.id }, contentType = { it.isMine }) { line -> PeekBubble(line, accent) }
+                items(state.lines, key = { it.id }, contentType = { it.isMine }) { line ->
+                    PeekBubble(
+                        line = line,
+                        accent = accent,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = meeshySpec(reduce, MeeshyMotion.springBouncy()),
+                            placementSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                        ),
+                    )
+                }
             }
         }
     }
@@ -121,9 +158,9 @@ private fun PeekNote(text: String) {
 }
 
 @Composable
-private fun PeekBubble(line: PeekLine, accent: Color) {
+private fun PeekBubble(line: PeekLine, accent: Color, modifier: Modifier = Modifier) {
     val tokens = MeeshyTheme.tokens
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.isMine) Arrangement.End else Arrangement.Start) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = if (line.isMine) Arrangement.End else Arrangement.Start) {
         Column(
             Modifier
                 .background(if (line.isMine) accent else tokens.backgroundSecondary, RoundedCornerShape(16.dp))
@@ -168,12 +205,14 @@ private fun PeekComposer(
             },
             shape = RoundedCornerShape(20.dp),
         )
-        IconButton(onClick = onSend, enabled = state.canSend) {
-            Icon(
-                imageVector = MeeshyIcons.Send,
-                contentDescription = stringResource(R.string.conversation_peek_send),
-                tint = if (state.canSend) accent else MeeshyTheme.tokens.textSecondary,
-            )
-        }
+        MeeshyGlassButton(
+            icon = MeeshyIcons.Send,
+            label = stringResource(R.string.conversation_peek_send),
+            onClick = onSend,
+            enabled = state.canSend,
+            kind = MeeshyGlassButtonKind.Active,
+            tint = accent,
+            size = MeeshyGlassButtonSize.S44,
+        )
     }
 }

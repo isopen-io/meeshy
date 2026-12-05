@@ -320,14 +320,16 @@ final class MessageRowOfferLawTests: XCTestCase {
         XCTAssertTrue(rows.contains("transferer: offer.canForward ? callbacks.swipeForward : nil"))
     }
 
-    /// La barre de réaction rapide est une porte de plus : « Répondre » n'y est
-    /// rendu que si la loi l'offre (un bouton sans effet n'existe pas), et
-    /// « Transférer » lit le verdict de la loi, pas la seule loi de sortie.
-    func test_quickReactionBar_readsTheSameOffer() throws {
+    /// La barre de réaction rapide ne porte que ses emojis (#21691) : sa
+    /// rangée d'actions n'était jamais rendue et a quitté le fil. « Répondre »
+    /// et « Transférer » restent aux portes qui lisent le verdict de la loi —
+    /// le glissé, le double toucher et le menu d'appui long (témoin ci-dessus).
+    func test_quickReactionBar_carriesNoActionDoor_theRowDoorsReadTheOffer() throws {
         let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+MessageRow.swift"))
-        XCTAssertTrue(row.contains("let offer = viewModel.messageIndex(for: messageId).map { MessageRowOffer.of(viewModel.messages[$0], authority: menuAuthority) } ?? .closed"))
-        XCTAssertTrue(row.contains("if offer.canReply {"), "« Répondre » n'est rendu que si la loi l'offre")
-        XCTAssertTrue(row.contains("if offer.canForward {"), "« Transférer » lit le verdict de la loi")
-        XCTAssertFalse(row.contains("viewModel.messages[$0].isForwardable"), "la barre ne relit plus la seule loi de sortie")
+        XCTAssertFalse(row.contains("QuickReactionActionsRow"), "la barre ne redouble pas les portes du message")
+        XCTAssertTrue(row.contains("return quickReactionEmojiStrip(messageId: messageId, emojis: topReactions)"))
+        XCTAssertTrue(row.contains("guard MessageRowOffer.of(msg, authority: menuAuthority).canReply else { return }"),
+                      "« Répondre » lit toujours le verdict de la loi")
+        XCTAssertFalse(row.contains("viewModel.messages[$0].isForwardable"), "aucune porte ne relit la seule loi de sortie")
     }
 }

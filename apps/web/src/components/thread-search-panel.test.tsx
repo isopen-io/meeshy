@@ -107,7 +107,7 @@ const mount = (node: React.ReactNode): HTMLDivElement => {
 };
 
 const loupe = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[aria-label="Rechercher dans la conversation"]');
-const panel = (el: HTMLElement) => el.querySelector('[data-thread-search]');
+const panel = (el: HTMLElement) => el.querySelector('[data-thread-search]:not([data-leaving])');
 
 const typeInto = async (el: HTMLElement, value: string) => {
   const field = el.querySelector<HTMLInputElement>('[data-thread-search-input]');
@@ -195,5 +195,26 @@ describe('la recherche dans la conversation (en-tête du fil)', () => {
     act(() => el.querySelector<HTMLButtonElement>('[data-thread-search-hit="m2"]')?.click());
     expect(spy.modes).toEqual(['script']);
     expect(spy.jumps).toEqual(['m2']);
+  });
+
+  test('le panneau entre sur le ressort des couches, glissé depuis l’en-tête', () => {
+    const el = mount(header({ jumps: [], modes: [] }));
+    act(() => loupe(el)?.click());
+    const opened = panel(el) as HTMLElement | null;
+    expect(opened?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(opened?.style.getPropertyValue('--layer-shift')).toBe('0 -6px');
+  });
+
+  test('refermé, il sort en fondu, inerte, puis quitte le document', async () => {
+    const el = mount(header({ jumps: [], modes: [] }));
+    act(() => loupe(el)?.click());
+    act(() => loupe(el)?.click());
+    const leaving = el.querySelector<HTMLElement>('[data-thread-search][data-leaving]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(el.querySelector('[data-thread-search]')).toBeNull();
   });
 });

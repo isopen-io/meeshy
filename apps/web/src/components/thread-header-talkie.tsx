@@ -16,6 +16,7 @@ import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { talkieHoldHandlers, talkieOfferedAt, talkieOutcomeNotice, useTalkiePressMode, useTalkieSender } from '@/routes/user-profile-talkie';
 
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
+import { impact } from '@/lib/view/haptics';
 import { GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
 import { talkieAnnouncement, THREAD_TALKIE_REST, type ThreadTalkieLive } from './talkie-header-band';
@@ -94,6 +95,7 @@ export function ThreadHeaderTalkie({
     announceNotice(translateCircles(language, talkieOutcomeNotice(outcome, pressedMode.current)));
   };
   const press = (): void => {
+    impact('medium');
     pressedMode.current = mode;
     sender.press(peerId, { mode });
   };
@@ -129,17 +131,21 @@ export function ThreadHeaderTalkie({
         >
           <span
             data-chrome-disc=""
-            className="grid place-items-center rounded-chip transition-[background,transform] duration-150"
+            className="relative isolate grid place-items-center overflow-hidden rounded-chip transition-transform duration-150"
             style={{
               width: 'var(--size-header-circle)',
               height: 'var(--size-header-circle)',
               color: pressed ? 'var(--color-ios-on-brand)' : 'var(--accent)',
-              background: pressed
-                ? `linear-gradient(135deg, var(--accent), ${secondary})`
-                : 'color-mix(in srgb, currentColor 18%, transparent)',
+              background: 'color-mix(in srgb, currentColor 18%, transparent)',
               transform: pressed ? 'scale(0.92)' : undefined,
             }}
           >
+            <span
+              data-talkie-gradient=""
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
+              style={{ background: `linear-gradient(135deg, var(--accent), ${secondary})`, opacity: pressed ? 1 : 0 }}
+            />
             <GlyphSvg glyph={FEED_GLYPHS.waveform} size={13} />
           </span>
         </button>

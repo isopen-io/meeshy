@@ -96,6 +96,10 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * par un fait — et alors il se grave plus bas dans le même commit. Il ne monte
  * jamais.
  *
+ * 119 → 118 au **#21704** : `check-list-actions.mjs` lisait l'adresse de « Ma
+ * Légende » derrière un `waitForTimeout(400)`. La porte a quitté l'en-tête (l'échelle
+ * flottante la porte déjà) ; le gate constate son ABSENCE, qui se lit sans délai.
+ *
  * 120 → 119 au **#21317** : `check-discover.mjs`, réécrit pour la vue Amis,
  * lisait le barreau « Découvrir » derrière un `waitForTimeout(700)` (la
  * cascade de l'échelle). Le barreau a quitté l'échelle ; la porte « Amis » se
@@ -114,7 +118,7 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * servie à l'expiration, de sorte qu'une vraie dérive du Prisme reste rouge
  * avec le même libellé.
  */
-const PLAFOND = 119;
+const PLAFOND = 118;
 
 describe('aucun gate n’ajoute de délai fixe suivi d’une lecture', () => {
   test(`le motif ne dépasse pas son plafond de ${PLAFOND} sites`, async () => {

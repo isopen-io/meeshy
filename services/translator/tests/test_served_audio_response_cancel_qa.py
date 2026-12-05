@@ -75,14 +75,6 @@ async def _until(event):
 
 
 class TestAReadInFlightKeepsItsDescriptor:
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "#21535 QA : une annulation asyncio native (Task.cancel) n'attend pas le fil "
-            "de to_thread.run_sync ; le finally ferme le numéro pendant que pread est en vol. "
-            "Déjà vrai sur origin/dev (os.read). Retirer le xfail quand c'est corrigé."
-        ),
-    )
     async def test_a_cancelled_request_closes_only_after_the_read_in_flight(self, tmp_path, monkeypatch):
         target = tmp_path / "cancel_fr.mp3"
         target.write_bytes(os.urandom(4 * CHUNK_SIZE))
@@ -108,6 +100,53 @@ class TestAReadInFlightKeepsItsDescriptor:
             await task
         assert seen_open == [True]
         assert _is_closed(served.fd)
+
+    async def test_a_read_outlasting_the_drain_is_closed_by_its_own_thread_and_spares_a_reused_number(
+        self, tmp_path, monkeypatch
+    ):
+        import utils.served_audio_response as served_audio_response
+
+        monkeypatch.setattr(served_audio_response, "READ_DRAIN_TIMEOUT", 0.05)
+        unraisable = []
+        monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
+        target = tmp_path / "cancel_reuse_fr.mp3"
+        target.write_bytes(os.urandom(4 * CHUNK_SIZE))
+        other = tmp_path / "other.bin"
+        other.write_bytes(b"someone else")
+        served = _served(target)
+        entered, release, seen_open = _blocking_pread(monkeypatch, served.fd)
+        response = ServedAudioResponse(served, filename="cancel_reuse_fr.mp3", media_type="audio/mpeg")
+
+        async def receive():
+            await asyncio.sleep(3600)
+
+        async def send(message):
+            return None
+
+        task = asyncio.create_task(response(_scope("2.4"), receive, send))
+        await _until(entered)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not _is_closed(served.fd)
+        release.set()
+        for _ in range(500):
+            if _is_closed(served.fd):
+                break
+            await asyncio.sleep(0.01)
+        assert seen_open == [True]
+        reused = os.open(other, os.O_RDONLY)
+        try:
+            assert reused == served.fd
+            del response, task
+            import gc
+
+            gc.collect()
+            assert not _is_closed(reused)
+            assert os.pread(reused, 64, 0) == b"someone else"
+        finally:
+            os.close(reused)
+        assert unraisable == []
 
     async def test_a_disconnect_under_an_older_asgi_spec_closes_after_the_read_and_spares_a_reused_number(
         self, tmp_path, monkeypatch

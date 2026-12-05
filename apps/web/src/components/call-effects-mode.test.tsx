@@ -11,8 +11,10 @@ import { NO_EFFECTS, videoEffectsStore, type VideoEffects } from '@/lib/calls/vi
 import { loadModeMotion } from '@/lib/calls/use-mode-motion';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
+import { patchPrototypes, stubPrototype } from '@/test-support/prototype-patch';
 
 import type { EffectsCompanion } from './call-effects-companions';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 import { CallEffectsMode, companionsOf, type CallOthers, type FrameGrab } from './call-effects-mode';
 
 /**
@@ -304,26 +306,23 @@ describe('CallEffectsMode', () => {
   });
 
   describe('rien n’apparaît ni ne disparaît d’un coup (P8b.6)', () => {
-    const proto = (): { animate?: unknown } => HTMLElement.prototype as unknown as { animate?: unknown };
     const played: Array<{ what: string; keyframes: Keyframe[]; duration: unknown }> = [];
-    let before: PropertyDescriptor | undefined;
+    let rendreAnimate: () => void = () => undefined;
     let media: PropertyDescriptor | undefined;
 
     beforeAll(async () => {
       await loadModeMotion();
     });
     beforeEach(() => {
-      before = Object.getOwnPropertyDescriptor(proto(), 'animate');
       media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
       played.length = 0;
-      Object.defineProperty(proto(), 'animate', { configurable: true, writable: true, value: function (this: HTMLElement, keyframes: Keyframe[], options: { duration: number }) {
+      rendreAnimate = stubPrototype(Element.prototype, 'animate', function (this: HTMLElement, keyframes: Keyframe[], options: { duration: number }) {
         played.push({ what: this.getAttribute('data-call-mode') === 'effects' ? 'layer' : this.getAttribute('data-call-effects-settings') !== null ? 'panel' : this.hasAttribute('data-call-effects-looks') ? 'looks' : this.hasAttribute('data-call-effects-categories-row') ? 'puces' : this.hasAttribute('data-call-mode-bar-skin') ? 'skin' : this.hasAttribute('data-call-mode-rider') ? 'rider' : 'other', keyframes, duration: options.duration });
         return { cancel: () => undefined, finished: Promise.resolve(), onfinish: null };
-      } });
+      });
     });
     afterEach(() => {
-      if (before === undefined) Reflect.deleteProperty(proto(), 'animate');
-      else Object.defineProperty(proto(), 'animate', before);
+      rendreAnimate();
       if (media === undefined) Reflect.deleteProperty(window, 'matchMedia');
       else Object.defineProperty(window, 'matchMedia', media);
     });
@@ -358,20 +357,21 @@ describe('CallEffectsMode', () => {
       const view = mount({ blur: true });
       view.press('[data-call-effects-settings-toggle]');
       const entries = played.filter((entry) => entry.what !== 'other' && entry.what !== 'layer');
-      expect(entries.map((entry) => entry.duration)).toEqual([150, 150, 150]);
+      expect(entries.map((entry) => entry.duration)).toEqual([STOW_REDUCED_MS, STOW_REDUCED_MS, STOW_REDUCED_MS]);
       expect(entries.every((entry) => entry.keyframes.every((frame) => frame.transform === undefined))).toBe(true);
       view.done();
     });
 
     test('la barre se resserre PENDANT que ses puces repartent, et ce qui la surmonte suit son bord du haut : un morphisme, pas deux temps (P8b.6, loi 17)', () => {
-      const saved = (['offsetHeight', 'offsetWidth', 'getBoundingClientRect'] as const).map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
       const pucesInFlow = (bar: HTMLElement): boolean => {
         const row = bar.querySelector<HTMLElement>('[data-call-effects-categories-row]');
         return row !== null && row.style.position !== 'absolute';
       };
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-call-mode-bar') ? 64 + (pucesInFlow(this) ? 56 : 0) : 20; } });
-      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return 400; } });
-      Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: () => ({ width: 400, height: 64 }) });
+      const rendre = patchPrototypes([
+        [HTMLElement.prototype, 'offsetHeight', { get(this: HTMLElement) { return this.hasAttribute('data-call-mode-bar') ? 64 + (pucesInFlow(this) ? 56 : 0) : 20; } }],
+        [HTMLElement.prototype, 'offsetWidth', { get() { return 400; } }],
+        [Element.prototype, 'getBoundingClientRect', { value: () => ({ width: 400, height: 64 }) }],
+      ]);
       const moved = (): Array<[string, unknown]> =>
         played
           .filter((entry) => ['puces', 'skin', 'rider'].includes(entry.what))
@@ -396,10 +396,7 @@ describe('CallEffectsMode', () => {
         ]);
         view.done();
       } finally {
-        for (const [name, descriptor] of saved) {
-          if (descriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, name);
-          else Object.defineProperty(HTMLElement.prototype, name, descriptor);
-        }
+        rendre();
       }
     });
 
@@ -490,13 +487,19 @@ describe('CallEffectsMode', () => {
     const block = view.find('[data-call-effects-companions]') as HTMLElement;
     expect(block.getAttribute('data-call-effects-companions-corner')).toBe('top-trailing');
     const pointer = (type: string, clientX: number, clientY = 40) => act(() => void block.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX, clientY, button: 0, pointerType: 'touch' })));
+    expect(block.style.left).toBe('0px');
+    const resting = block.style.transform;
+    const x = Number(/^translate\((-?[\d.]+)px, 0px\)$/.exec(resting)?.[1]);
+    expect(Number.isFinite(x)).toBe(true);
+    expect(block.style.transition).toBe('transform var(--motion-morph-duration) var(--motion-morph)');
     pointer('pointerdown', 900);
     pointer('pointermove', 700, 60);
-    expect(block.style.transform).toBe('translate(-200px, 20px)');
+    expect(block.style.transform).toBe(`translate(${x - 200}px, 20px)`);
+    expect(block.style.transition).toBe('');
     expect(block.className).not.toContain('transition-');
     pointer('pointerup', 700, 60);
     expect(block.getAttribute('data-call-effects-companions-corner')).toBe('top-trailing');
-    expect(block.style.transform).toBe('');
+    expect(block.style.transform).toBe(resting);
     pointer('pointerdown', 900);
     pointer('pointermove', 100);
     pointer('pointerup', 100);

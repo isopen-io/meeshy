@@ -191,10 +191,10 @@ const ASYMETRIES: readonly {
   {
     absents: ['android', 'ios'],
     raison:
-      "le SONDAGE dans un message (#12638) : le web porte le premier lot client (#12639 — la bulle, le vote, "
-      + 'la feuille des résultats en direct). iOS et Android ont leurs lots clients ouverts sous le même '
-      + "milestone ; d'ici là ils relisent `GET /conversations/:id/messages/:messageId/poll`.",
-    events: ['poll:closed', 'poll:voted'],
+      "le SOS acquitté et escaladé (#14148, #21115) : le web porte le premier lot client (la bannière des proches, "
+      + "« Je l'ai vu » / « J'arrive », l'état propre de la personne en SOS). iOS et Android ont leurs lots clients "
+      + "ouverts sous les mêmes issues ; d'ici là ils relisent `GET /relations/sos` et `GET /me/sos`.",
+    events: ['sos:ack-received', 'sos:emergency-number-due', 'sos:ended', 'sos:started', 'sos:updated'],
   },
   {
     absents: ['ios'],

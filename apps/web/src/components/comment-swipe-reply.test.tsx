@@ -128,6 +128,14 @@ describe('CommentSwipe — la loi d’iOS sous le doigt', () => {
     expect(host.querySelector<HTMLElement>('[data-comment-swipe-content]')?.style.transform ?? '').toBe('');
   });
 
+  test('relâchée, la rangée revient sur le ressort du kit, celui du glissé d’un message', async () => {
+    const host = await monter(<CommentSwipe onReply={() => {}}><p>texte</p></CommentSwipe>);
+    const surface = host.querySelector('[data-comment-swipe]');
+    if (surface === null) throw new Error('surface absente');
+    await glisser(surface, [[10, 10], [60, 10]]);
+    expect(host.querySelector<HTMLElement>('[data-comment-swipe-content]')?.style.transition ?? '').toContain('var(--motion-morph)');
+  });
+
   test('un glissé VERTICAL appartient au défilement : rien ne bouge', async () => {
     let replies = 0;
     const host = await monter(<CommentSwipe onReply={() => (replies += 1)}><p>texte</p></CommentSwipe>);
@@ -321,8 +329,34 @@ describe('CommentComposer — la cible s’annonce, le champ prend la main', () 
     expect(annule).toBe(1);
   });
 
+  test('le bandeau entre en mouvement et, la réponse annulée, sort en gardant son texte', async () => {
+    const host = await monter(composeur(cible()));
+    const bandeau = host.querySelector('[data-comment-reply-banner="c1"]');
+    expect(bandeau?.hasAttribute('data-layer-motion')).toBe(true);
+    await act(async () => root?.render(composeur(null)));
+    const sortant = host.querySelector('[data-comment-reply-banner="c1"]');
+    expect(sortant?.hasAttribute('data-leaving')).toBe(true);
+    expect(sortant?.textContent).toContain('Répondre à Noa Berger');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(host.querySelector('[data-comment-reply-banner]')).toBeNull();
+  });
+
   test('sans cible, aucun bandeau', async () => {
     const host = await monter(composeur(null));
     expect(host.querySelector('[data-comment-reply-banner]')).toBeNull();
+  });
+});
+
+describe('CommentSwipe — la flèche s’arme en fondu', () => {
+  test('l’indicateur fond son opacité sur les jetons, et la flèche n’a pas de transition morte', async () => {
+    const host = await monter(<CommentSwipe onReply={() => undefined}><p>texte</p></CommentSwipe>);
+    const surface = host.querySelector('[data-comment-swipe]') ?? host;
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 10, 10)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 50, 11)));
+    const indicator = host.querySelector<HTMLElement>('[data-comment-swipe-indicator]');
+    expect(indicator?.style.transition).toBe('opacity var(--motion-reduced-duration) var(--motion-reduced)');
+    expect(indicator?.querySelector<HTMLElement>('span')?.style.transition).toBe('');
   });
 });

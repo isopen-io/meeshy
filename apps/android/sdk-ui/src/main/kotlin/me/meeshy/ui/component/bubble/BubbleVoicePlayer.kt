@@ -1,9 +1,6 @@
 package me.meeshy.ui.component.bubble
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,13 +37,14 @@ import me.meeshy.sdk.model.AudioTranscriptionPending
 import me.meeshy.sdk.model.AudioTranscriptionBlock
 import me.meeshy.sdk.model.AudioTranscriptionReveal
 import me.meeshy.sdk.model.MediaKind
-import me.meeshy.sdk.model.ServerTranscriptionWait
 import me.meeshy.sdk.model.MessageTranscriptionFiche
 import me.meeshy.sdk.model.media.LocalFileUrl
 import me.meeshy.sdk.model.media.MediaAvailabilityState
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.playback.BubbleVoiceProjection
+import me.meeshy.sdk.model.media.AudioPresentation
+import me.meeshy.sdk.talkie.TalkieLevelMeter
 import me.meeshy.ui.R
 import me.meeshy.ui.component.MeeshySkeletonBox
 import me.meeshy.ui.component.audio.AudioPlayerActions
@@ -59,6 +57,10 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.DarkMeeshyTokens
 import me.meeshy.ui.theme.LocalMeeshyTokens
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 
 /**
  * La posture du lecteur vocal de la rangée composée, décidée CÔTÉ APPLICATION ([me.meeshy.sdk.model.AudioPlayerChromeElection]) :
@@ -89,7 +91,7 @@ public fun BubbleVoicePlayer(
 ) {
     val reservesTranscript = rememberTranscriptReservation(audio, receivedAtEpochMs)
     val request by rememberTranscriptionRequest(audio, callbacks)
-    val block = AudioTranscriptionBlock.of(
+    val block = if (!audio.presentation.showsTranscription) AudioTranscriptionBlock.Kind.NONE else AudioTranscriptionBlock.of(
         hasTranscription = audio.hasTranscription,
         reservedPassively = reservesTranscript,
         request = request,
@@ -131,6 +133,7 @@ public fun BubbleVoicePlayer(
             actions = actions,
             chrome = chrome,
             modifier = modifier,
+            liveLevel = TalkieLevelMeter.playback.takeIf { audio.presentation == AudioPresentation.TALKIE },
             bottomSlot = if (block == AudioTranscriptionBlock.Kind.NONE) null else ({
                 AudioTranscriptionSlot(
                     kind = block,
@@ -155,9 +158,6 @@ public fun BubbleVoicePlayer(
                             onReveal = haptics::light,
                             onSeek = callbacks.onAudioSeek?.let { seek -> { seconds: Double -> seek(audio, seconds) } },
                             onFullscreen = if (opensFullscreen) ({ latestCallbacks.onAudioFullscreen?.invoke(audio) }) else null,
-                            onRetranscribe = callbacks.onRetranscribe
-                                ?.takeIf { AudioPlayerChromePlan.plan(chrome).showsRetranscribe && !audio.isProtected && audio.url?.let(LocalFileUrl::isLocal) != true }
-                                ?.let { retranscribe -> { haptics.light(); retranscribe(audio) } },
                         )
                     },
                 )
@@ -238,7 +238,6 @@ private fun BubbleVoiceTranscript(
     onReveal: () -> Unit,
     onSeek: ((Double) -> Unit)?,
     onFullscreen: (() -> Unit)?,
-    onRetranscribe: (() -> Unit)? = null,
 ) {
     val segments = remember(audio) { audio.karaokeSegments }
     val live = playback?.takeIf { it.attachmentId == audio.attachmentId }
@@ -249,11 +248,12 @@ private fun BubbleVoiceTranscript(
         autoReveal = autoReveal,
         manuallyRevealed = revealed,
     )
+    val reduceMotion = LocalReduceMotion.current
     AnimatedContent(
         targetState = showCta,
-        transitionSpec = { fadeIn(tween(TRANSCRIPT_FADE_MILLIS)) togetherWith fadeOut(tween(TRANSCRIPT_FADE_MILLIS)) },
+        transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
         label = "bubbleVoiceTranscriptReveal",
-        modifier = Modifier.padding(horizontal = MeeshySpacing.smPlus).padding(bottom = MeeshySpacing.xs),
+        modifier = Modifier.padding(bottom = MeeshySpacing.xs),
     ) { cta ->
         if (cta) {
             RevealTranscriptionCta(
@@ -264,36 +264,23 @@ private fun BubbleVoiceTranscript(
                 },
             )
         } else {
-            Column {
-                val seek = onSeek?.takeIf { live != null }
-                AudioTranscriptionText(
-                    segments = segments,
-                    chrome = chrome,
-                    activeIndex = frame.activeIndex,
-                    ink = onColor,
-                    accent = accent,
+            val seek = onSeek?.takeIf { live != null }
+            AudioTranscriptionText(
+                segments = segments,
+                chrome = chrome,
+                activeIndex = frame.activeIndex,
+                ink = onColor,
+                accent = accent,
+                onSeek = seek,
+                onFullscreen = onFullscreen,
+            ) { shown, expanded ->
+                KaraokeTranscript(
+                    segments = shown,
+                    frame = frame,
+                    onColor = onColor,
                     onSeek = seek,
-                    onFullscreen = onFullscreen,
-                ) { shown, expanded ->
-                    KaraokeTranscript(
-                        segments = shown,
-                        frame = frame,
-                        onColor = onColor,
-                        onSeek = seek,
-                        maxLines = if (expanded) Int.MAX_VALUE else CARD_COLLAPSED_LINES,
-                    )
-                }
-                if (onRetranscribe != null) {
-                    // En attente de la nouvelle transcription : le bouton se grise jusqu'à ce que le texte change.
-                    var asked by remember(audio.attachmentId, audio.transcriptionText) { mutableStateOf(false) }
-                    LaunchedEffect(asked) {
-                        if (asked) {
-                            delay(ServerTranscriptionWait.SILENCE_CEILING_MS)
-                            asked = false
-                        }
-                    }
-                    RetranscribeButton(onColor = onColor, enabled = !asked, onClick = { asked = true; onRetranscribe() })
-                }
+                    maxLines = if (expanded) Int.MAX_VALUE else CARD_COLLAPSED_LINES,
+                )
             }
         }
     }
@@ -342,7 +329,6 @@ private fun PendingTranscriptSkeleton(inFlight: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = MeeshySpacing.smPlus)
             .padding(bottom = MeeshySpacing.xs)
             .clearAndSetSemantics { label?.let { contentDescription = it } },
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),

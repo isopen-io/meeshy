@@ -290,7 +290,7 @@ extension AudioFullscreenPage {
     /// Bascule la langue écoutée et lance sa lecture (original ou version TTS).
     func selectLanguage(_ code: String) {
         onChromeInteraction()
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             selectedLanguage = code
         }
         if code == SocialAudioTrack.originalSentinel {

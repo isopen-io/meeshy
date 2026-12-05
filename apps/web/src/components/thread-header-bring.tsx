@@ -1,4 +1,7 @@
+import { useEffect, useRef } from 'react';
+
 import { apiDeps } from '@/lib/api/deps';
+import { impact } from '@/lib/view/haptics';
 import type { BringDeps } from '@/lib/bring/bring-api';
 import { bringHeaderState } from '@/lib/bring/bring-header-law';
 import { bringStore, type BringStoreApi } from '@/lib/bring/bring-live';
@@ -9,6 +12,7 @@ import { BringSendConfirm, usePersonBring } from '@/routes/user-profile-bring';
 
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
+import { MEESHY_MOTION_REBOUND } from './kit/meeshy-motion';
 import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
 
 /**
@@ -24,6 +28,25 @@ import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
  */
 
 const DANGER = 'var(--color-error)';
+
+const reducedMotion = (): boolean =>
+  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function useRingRebound(ringing: boolean) {
+  const disc = useRef<HTMLSpanElement | null>(null);
+  const was = useRef(ringing);
+  useEffect(() => {
+    const started = ringing && !was.current;
+    was.current = ringing;
+    const el = disc.current;
+    if (!started || el === null || reducedMotion() || typeof el.animate !== 'function') return;
+    el.animate(
+      MEESHY_MOTION_REBOUND.scales.map((scale) => ({ transform: `scale(${scale})` })),
+      { duration: MEESHY_MOTION_REBOUND.durationMs, easing: 'ease-out' },
+    );
+  }, [ringing]);
+  return disc;
+}
 
 export function ThreadHeaderBring({
   language,
@@ -42,6 +65,7 @@ export function ThreadHeaderBring({
   const [notice, announce] = useTransientNotice();
   const bring = usePersonBring({ language, personId: peerId, name: peerName, offered: true, onNotice: announce, store, deps });
   const state = bringHeaderState({ availability: bring.availability, ringing: bring.ringing });
+  const disc = useRingRebound(state === 'ringing');
 
   if (!ready) return null;
   const quota = translateCircles(language, 'bring.quota', { name: peerName });
@@ -52,6 +76,7 @@ export function ThreadHeaderBring({
         ? quota
         : translateCircles(language, 'bring.header.send', { name: peerName });
   const onPress = (): void => {
+    impact('medium');
     if (state === 'ringing') return bring.cancel();
     if (state === 'exhausted') return announce(quota);
     bring.ask();
@@ -72,6 +97,7 @@ export function ThreadHeaderBring({
           style={{ color: DANGER, outlineColor: DANGER, opacity: state === 'exhausted' || bring.busy ? 0.55 : 1 }}
         >
           <span
+            ref={disc}
             data-chrome-disc=""
             className="grid place-items-center rounded-chip"
             style={{

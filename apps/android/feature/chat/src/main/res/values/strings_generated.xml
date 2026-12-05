@@ -101,7 +101,6 @@
     <string name="chat_exit_blocked_source_unavailable">The original message is no longer available.</string>
     <string name="chat_exit_blocked_title">This message stays in Meeshy</string>
     <string name="chat_exit_blocked_understood">Got it</string>
-    <string name="chat_explorer_close_translation">Close translation</string>
     <string name="chat_explorer_original_banner">Original • %1$s</string>
     <string name="chat_explorer_retranslate">Retranslate</string>
     <string name="chat_explorer_retranslate_a11y">Translate again</string>
@@ -125,12 +124,8 @@
     <string name="chat_link_open">Open link</string>
     <string name="chat_media_pause">Pause</string>
     <string name="chat_media_play">Play</string>
-    <string name="chat_media_playback_speed">Playback speed</string>
-    <string name="chat_media_skip_back">Skip back 5 seconds</string>
-    <string name="chat_media_skip_forward">Skip forward 5 seconds</string>
     <string name="chat_menu_e2ee_notice">End-to-end encrypted: server translation and transcription aren\'t available in this conversation.</string>
     <string name="chat_message_placeholder">Message</string>
-    <string name="chat_offline">Offline</string>
     <string name="chat_pinned_message">Pinned message</string>
     <string name="chat_pinned_sheet_title">Pinned messages</string>
     <string name="chat_pinned_title">Pinned message</string>
@@ -566,7 +561,6 @@
     <string name="member_management_title">MEMBERS</string>
     <string name="message_action_copyAddress">Copy address</string>
     <string name="message_detail_edits_current">Current</string>
-    <string name="message_detail_edits_history_title">History</string>
     <string name="message_detail_edits_none_title">No edits</string>
     <string name="message_detail_edits_previous_one">%1$d previous version</string>
     <string name="message_detail_edits_previous_other">%1$d previous versions</string>
@@ -761,7 +755,6 @@
     <string name="transcription_fiche_a11y_cloned_voice">cloned voice</string>
     <string name="transcription_fiche_a11y_confidence">%1$d%% confidence</string>
     <string name="transcription_fiche_a11y_in_language">Transcription in %1$s</string>
-    <string name="transcription_fiche_a11y_in_progress">Transcribing</string>
     <string name="transcription_fiche_cloned">Clone</string>
     <string name="transcription_fiche_empty">No transcription</string>
     <string name="transcription_fiche_speakers">%1$d speakers detected</string>

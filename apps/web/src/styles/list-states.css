@@ -1,0 +1,12 @@
+.list-error-in {
+  animation: list-error-fade var(--motion-reduced-duration) var(--motion-reduced) both;
+}
+
+@keyframes list-error-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

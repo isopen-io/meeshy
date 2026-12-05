@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { VoiceRight } from '@/lib/api/voice-rights';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { loadVoiceRightsCatalog } from '@/lib/i18n-voice-rights-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -43,7 +44,8 @@ const switchOf = (host: HTMLElement, key: string) => host.querySelector<HTMLButt
 describe('Réglages › Voix', () => {
   test('trois bascules nommées, dans l’ordre de la chaîne, chacune à l’état servi', async () => {
     const host = await mount(section({ kind: 'ready', granted: ['data-processing', 'voice-data'] }).element);
-    expect(host.querySelector('h2#settings-voice')?.textContent).toBe('VOIX');
+    expect(host.querySelector('h2')).toBeNull();
+    expect(host.querySelector('section')?.getAttribute('aria-label')).toBe('Voix');
     const switches = [...host.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
     expect(switches.map((s) => [s.getAttribute('data-setting'), s.getAttribute('aria-label'), s.getAttribute('aria-checked')])).toEqual([
       ['voice-transcription', 'Transcrire mes vocaux', 'true'],
@@ -80,10 +82,19 @@ describe('Réglages › Voix', () => {
     const host = await mount(failed.element);
     expect(host.querySelector('[role="switch"]')).toBeNull();
     const retry = host.querySelector<HTMLButtonElement>('[data-voice-retry]');
-    if (retry !== null) await click(retry);
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      if (retry !== null) await click(retry);
+    } finally {
+      installHapticsDriver(null);
+    }
     expect(failed.retries).toEqual(['retry']);
+    expect(cues).toEqual(['light']);
     const loading = await mount(section({ kind: 'loading' }).element);
     expect(loading.querySelector('[role="switch"]')).toBeNull();
     expect(loading.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(loading.querySelectorAll('[aria-busy="true"] [data-kit-skeleton]')).toHaveLength(3);
+    expect(loading.querySelector('[aria-busy="true"] .sr-only')?.textContent).not.toBe('');
   });
 });

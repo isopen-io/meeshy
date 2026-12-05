@@ -191,10 +191,16 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
       'reply',
       'forward',
       'repost',
+      'compose',
       'imager',
       'comments',
       'translations',
     ]);
+  });
+
+  test('« Composer » ne se pose que sur la story d’autrui, comme iOS (#9953)', () => {
+    expect(resolveStoryActionRailPlan(autrui()).showsCompose).toBe(true);
+    expect(resolveStoryActionRailPlan(autrui({ isOwnStory: true })).showsCompose).toBe(false);
   });
 
   test('MA story rend le plan RÉDUIT : vues et export prennent la place de réagir/répondre/republier', () => {
@@ -223,6 +229,6 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
           autrui({ isOwnStory: false, canReply: false, hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false }),
         ),
       ),
-    ).toEqual(['react', 'forward', 'repost', 'imager']);
+    ).toEqual(['react', 'forward', 'repost', 'compose', 'imager']);
   });
 });

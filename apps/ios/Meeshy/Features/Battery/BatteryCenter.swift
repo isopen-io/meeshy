@@ -10,7 +10,7 @@ import UserNotifications
 ///   d'exécution, et relève MAINTENANT sur `battery:pull-requested` (le push silencieux passe par `reportNow`) —
 ///   sauf quand la passerelle nomme le demandeur : la demande attend alors « Envoyer » (`BatteryPullInbox`, #19565) ;
 /// - **lecteur** : `battery:changed` / `battery:cleared` tiennent l'état cache-first (`BatteryStateStore`), et leur
-///   annonce, quand la passerelle en sert une, défile dans la SyncPill (`BatteryAnnouncementFeed`). Le push
+///   annonce, quand la passerelle en sert une, passe en toast (`CloseOneToast`). Le push
 ///   `device_battery` reçu app ouverte devient la même annonce, sans bannière.
 ///
 /// Le serveur a déjà jugé (cercle, consentement, mode de réception) : ce centre ne rejuge rien et n'avance jamais
@@ -19,7 +19,7 @@ import UserNotifications
 final class BatteryCenter {
 
     let store: BatteryStateStore
-    let feed: BatteryAnnouncementFeed
+    let announcer: CloseOneAnnouncing
     let reporter: BatteryReportingProviding
     let pullInbox: BatteryPullInbox
 
@@ -32,7 +32,7 @@ final class BatteryCenter {
 
     init(
         store: BatteryStateStore,
-        feed: BatteryAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         reporter: BatteryReportingProviding,
         pullInbox: BatteryPullInbox = BatteryPullInbox(),
         viewerId: @escaping () -> String?,
@@ -44,7 +44,7 @@ final class BatteryCenter {
         connected: AnyPublisher<Bool, Never>
     ) {
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.reporter = reporter
         self.pullInbox = pullInbox
         self.viewerId = viewerId
@@ -90,10 +90,10 @@ final class BatteryCenter {
         store.reconcile(with: items.filter { $0.userId != viewerId() })
     }
 
-    /// Le push `device_battery` reçu app ouverte : il passe dans la SyncPill, avec les mots que le serveur a déjà
+    /// Le push `device_battery` reçu app ouverte : il passe en toast, avec les mots que le serveur a déjà
     /// servis dans la langue du lecteur.
     func announce(push content: BatteryPushContent) {
-        feed.post(userId: content.userId, kind: content.kind, label: content.label)
+        announcer.announce(CloseOneToast(userId: content.userId, label: content.label, destination: .profile))
     }
 
     private func announce(_ announcement: BatteryAnnouncement, of userId: String) async {
@@ -101,7 +101,7 @@ final class BatteryCenter {
         let label = BatteryAnnouncementWording.label(
             kind: announcement.kind, name: name, level: announcement.level, threshold: announcement.threshold
         )
-        feed.post(userId: userId, kind: announcement.kind, label: label)
+        announcer.announce(CloseOneToast(userId: userId, name: name, label: label, destination: .profile))
     }
 
     // MARK: - Émetteur
@@ -135,14 +135,13 @@ final class BatteryCenter {
             reporter.stop()
             store.reset()
             pullInbox.reset()
-            feed.reset()
             return
         }
         reporter.start()
     }
 }
 
-/// Ce qu'un push `device_battery` apporte à la SyncPill.
+/// Ce qu'un push `device_battery` apporte au toast.
 nonisolated struct BatteryPushContent: Equatable, Sendable {
     let userId: String
     let kind: BatteryAnnouncementKind?
@@ -167,7 +166,7 @@ extension BatteryCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = BatteryCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         reporter: BatteryReporter(device: UIDeviceBatteryReader.shared, sender: BatterySocketReportSender.shared),
         viewerId: { AuthManager.shared.currentUser?.id },
         snapshot: { try await BatteryService.shared.snapshot() },
@@ -196,7 +195,7 @@ extension BatteryCenter {
         return match?.displayName
     }
 
-    /// Le push `device_battery` app ouverte : la SyncPill le dit, aucune bannière. Rend `false` pour tout autre push.
+    /// Le push `device_battery` app ouverte : le toast le dit, aucune bannière. Rend `false` pour tout autre push.
     nonisolated static func routesForegroundPush(_ content: UNNotificationContent) -> Bool {
         guard let push = BatteryPushContent(userInfo: content.userInfo, title: content.title, body: content.body) else {
             return content.userInfo["type"] as? String == BatteryContract.notificationType

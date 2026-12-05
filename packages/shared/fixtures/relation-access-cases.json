@@ -5269,6 +5269,145 @@
         "reason": "level",
         "requiresConsent": false
       }
+    },
+    {
+      "id": "sos-close-refused",
+      "matrix": "SOS (#14148, #21115)",
+      "input": {
+        "viewerId": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "targetId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+        "sharesCommunity": false,
+        "blockedEitherWay": false,
+        "viewerMinor": "adult",
+        "targetMinor": "adult",
+        "viewerRole": "USER",
+        "consent": "unknown",
+        "grantedByViewer": "CLOSE",
+        "grantedByTarget": "CLOSE",
+        "feature": "safety.sos"
+      },
+      "expected": {
+        "allowed": false,
+        "effectiveLevel": "CLOSE",
+        "reason": "level",
+        "requiresConsent": false
+      }
+    },
+    {
+      "id": "sos-blood-served",
+      "matrix": "SOS (#14148, #21115)",
+      "input": {
+        "viewerId": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "targetId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+        "sharesCommunity": false,
+        "blockedEitherWay": false,
+        "viewerMinor": "adult",
+        "targetMinor": "adult",
+        "viewerRole": "USER",
+        "consent": "unknown",
+        "grantedByViewer": "BLOOD",
+        "grantedByTarget": "BLOOD",
+        "feature": "safety.sos"
+      },
+      "expected": {
+        "allowed": true,
+        "effectiveLevel": "BLOOD",
+        "reason": "level",
+        "requiresConsent": false
+      }
+    },
+    {
+      "id": "sos-team-served",
+      "matrix": "SOS (#14148, #21115)",
+      "input": {
+        "viewerId": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "targetId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+        "sharesCommunity": false,
+        "blockedEitherWay": false,
+        "viewerMinor": "adult",
+        "targetMinor": "adult",
+        "viewerRole": "ANALYST",
+        "consent": "unknown",
+        "grantedByViewer": "PUBLIC",
+        "grantedByTarget": "PUBLIC",
+        "targetRole": "MODERATOR",
+        "feature": "safety.sos"
+      },
+      "expected": {
+        "allowed": true,
+        "effectiveLevel": "BLOOD",
+        "reason": "level",
+        "requiresConsent": false
+      }
+    },
+    {
+      "id": "sos-blood-blocked",
+      "matrix": "SOS (#14148, #21115)",
+      "input": {
+        "viewerId": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "targetId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+        "sharesCommunity": false,
+        "blockedEitherWay": true,
+        "viewerMinor": "adult",
+        "targetMinor": "adult",
+        "viewerRole": "USER",
+        "consent": "unknown",
+        "grantedByViewer": "BLOOD",
+        "grantedByTarget": "BLOOD",
+        "feature": "safety.sos"
+      },
+      "expected": {
+        "allowed": false,
+        "effectiveLevel": "PUBLIC",
+        "reason": "blocked",
+        "requiresConsent": false
+      }
+    },
+    {
+      "id": "sos-escalation-friend-refused",
+      "matrix": "SOS (#14148, #21115)",
+      "input": {
+        "viewerId": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "targetId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+        "sharesCommunity": false,
+        "blockedEitherWay": false,
+        "viewerMinor": "adult",
+        "targetMinor": "adult",
+        "viewerRole": "USER",
+        "consent": "unknown",
+        "grantedByViewer": "FRIEND",
+        "grantedByTarget": "FRIEND",
+        "feature": "safety.sos.escalation"
+      },
+      "expected": {
+        "allowed": false,
+        "effectiveLevel": "FRIEND",
+        "reason": "level",
+        "requiresConsent": false
+      }
+    },
+    {
+      "id": "sos-escalation-close-served",
+      "matrix": "SOS (#14148, #21115)",
+      "input": {
+        "viewerId": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "targetId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+        "sharesCommunity": false,
+        "blockedEitherWay": false,
+        "viewerMinor": "adult",
+        "targetMinor": "adult",
+        "viewerRole": "USER",
+        "consent": "unknown",
+        "grantedByViewer": "CLOSE",
+        "grantedByTarget": "CLOSE",
+        "feature": "safety.sos.escalation"
+      },
+      "expected": {
+        "allowed": true,
+        "effectiveLevel": "CLOSE",
+        "reason": "level",
+        "requiresConsent": false
+      }
     }
   ]
 }

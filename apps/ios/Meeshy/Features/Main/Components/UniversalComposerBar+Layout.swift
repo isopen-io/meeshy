@@ -45,23 +45,23 @@ extension UniversalComposerBar {
                                     // carousel — and optionally minimize.
                                     isFocused = false
                                     if showAttachOptions {
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                             showAttachOptions = false
                                         }
                                     }
                                     if startMinimized {
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                             isMinimized = true
                                             dragOffsetY = 0
                                         }
                                         onCollapse?()
                                     } else {
-                                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                             dragOffsetY = 0
                                         }
                                     }
                                 } else {
-                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                         dragOffsetY = 0
                                     }
                                 }
@@ -69,7 +69,7 @@ extension UniversalComposerBar {
                     )
             }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isMinimized)
+        .meeshyMotion(.rise, value: isMinimized)
         .modifier(bottomClearance)
         // Cible de dépôt sur le conteneur externe : couvre toute la bande
         // (champ, barre d'outils, bandeaux édition/réponse, tiroir
@@ -157,10 +157,10 @@ extension UniversalComposerBar {
                 .transition(.opacity)
             }
 
-            // Composer row — either the recording bar (full-width pill, iMessage-style)
+            // Composer row — either the recording plate (#21961)
             // or the regular layout: [ (+) attach ]  [ text field ]  [ mic / send ]
             if effectiveIsRecording {
-                recordingBar
+                recordingPlate
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.smPlus)
                     .transition(
@@ -201,7 +201,7 @@ extension UniversalComposerBar {
 
                     actionButton
                 }
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hasContent)
+                .meeshyMotion(.rise, value: hasContent)
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.vertical, MeeshySpacing.smPlus)
                 .transition(.opacity)
@@ -220,18 +220,13 @@ extension UniversalComposerBar {
         .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xs)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showEphemeralPicker)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: dominantProtection)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showPermanentEffectsPicker)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showEffectsPanel)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showAttachOptions)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: allAttachments.count)
-        .animation(
-            reduceMotion
-                ? .easeInOut(duration: 0.2)
-                : .spring(response: 0.35, dampingFraction: 0.8),
-            value: effectiveIsRecording
-        )
+        .meeshyMotion(.rise, value: showEphemeralPicker)
+        .meeshyMotion(.rise, value: dominantProtection)
+        .meeshyMotion(.rise, value: showPermanentEffectsPicker)
+        .meeshyMotion(.rise, value: showEffectsPanel)
+        .meeshyMotion(.rise, value: showAttachOptions)
+        .meeshyMotion(.rise, value: allAttachments.count)
+        .meeshyMotion(.rise, value: effectiveIsRecording)
         .adaptiveOnChange(of: attachments.count) { _, _ in notifyContentChange() }
         .adaptiveOnChange(of: effectiveIsRecording) { _, _ in notifyContentChange() }
         .adaptiveOnChange(of: showAttachOptions) { _, open in onAttachmentsVisibilityChange?(open) }
@@ -262,14 +257,10 @@ extension UniversalComposerBar {
             textAnalyzer.reset()
             notifyContentChange()
         }
-        .adaptiveOnChange(of: focusTrigger.wrappedValue) { _, shouldFocus in
-            if shouldFocus {
-                isFocused = true
-                focusTrigger.wrappedValue = false
-            }
-        }
+        .modifier(ComposerBarTriggers(focus: focusTrigger, attachments: attachmentsTrigger, onFocus: { isFocused = true },
+                                      onAttachments: { if resolvedShowAttachment { showAttachmentCarousel(true) } }))
         .adaptiveOnChange(of: isFocused) { _, focused in
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                 focusBounce = focused
             }
             if focused {
@@ -277,7 +268,7 @@ extension UniversalComposerBar {
                 collapseQuickEmojiBand(after: .textTouched)
             }
             if focused && showAttachOptions {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showAttachOptions = false
                 }
             }
@@ -334,7 +325,7 @@ extension UniversalComposerBar {
                 }
             }
             if !newValue.isEmpty && showAttachOptions {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showAttachOptions = false
                 }
             }
@@ -430,5 +421,28 @@ extension UniversalComposerBar {
     /// toute la barre dit l'état, pas seulement la pastille qui l'a allumé.
     var panelGlassTint: Color? {
         dominantProtection.map { $0.panelWash(isDark: isDark) }
+    }
+}
+
+/// Les deux portes que l'hôte lève de l'extérieur : le focus du champ (`focusTrigger`) et le plateau des
+/// pièces jointes (`attachmentsTrigger`). Chacune se remet à `false` dès qu'elle a agi.
+struct ComposerBarTriggers: ViewModifier {
+    let focus: Binding<Bool>
+    let attachments: Binding<Bool>
+    let onFocus: () -> Void
+    let onAttachments: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: focus.wrappedValue) { _, wanted in
+                guard wanted else { return }
+                onFocus()
+                focus.wrappedValue = false
+            }
+            .adaptiveOnChange(of: attachments.wrappedValue) { _, wanted in
+                guard wanted else { return }
+                attachments.wrappedValue = false
+                onAttachments()
+            }
     }
 }

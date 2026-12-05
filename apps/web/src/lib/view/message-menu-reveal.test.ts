@@ -2,6 +2,11 @@ import { describe, expect, test } from 'bun:test';
 
 import { MENU_CHROME, MENU_ROW_HEIGHT, RAIL_LENGTH_FACTOR, RAIL_WIDTH, menuListHeight, railBandWidth } from './message-menu-metrics';
 import {
+  DRAG_PREDICTION_WINDOW_MS,
+  dragArmed,
+  dragDisplayOffset,
+  dragOutcome,
+  predictedTranslation,
   REVEAL_MINIMUM_FACTOR,
   revealFloor,
   revealRestingFactor,
@@ -108,5 +113,37 @@ describe('revealRestingFactor — le menu reste atteignable sans le geste', () =
 
   test('aide technique (lecteur d’écran, clavier) : ouvert déjà réduit', () => {
     expect(revealRestingFactor({ floor: 0.7, assistiveReveal: true })).toBe(0.7);
+  });
+});
+
+describe('la loi du geste vertical relâché, miroir de MessageOverlayDragLaw', () => {
+  test('au-delà de 80 px vers le haut, « Plus… » s’ouvre ; vers le bas, le menu se ferme', () => {
+    expect(dragOutcome({ translation: -80, predicted: -80 })).toBe('openMore');
+    expect(dragOutcome({ translation: 80, predicted: 80 })).toBe('dismiss');
+    expect(dragOutcome({ translation: -40, predicted: -60 })).toBe('snapBack');
+  });
+
+  test('la prédiction compte double et seulement dans le sens du geste', () => {
+    expect(dragOutcome({ translation: -20, predicted: -160 })).toBe('openMore');
+    expect(dragOutcome({ translation: 20, predicted: 160 })).toBe('dismiss');
+    expect(dragOutcome({ translation: 20, predicted: -200 })).toBe('snapBack');
+    expect(dragOutcome({ translation: -100, predicted: 300 })).toBe('openMore');
+  });
+
+  test('au-delà du seuil, le doigt rencontre une butée élastique amortie à 0,3', () => {
+    expect(dragDisplayOffset(-40)).toBe(-40);
+    expect(dragDisplayOffset(-180)).toBeCloseTo(-110, 6);
+    expect(dragDisplayOffset(180)).toBeCloseTo(110, 6);
+  });
+
+  test('le geste est armé dès qu’il franchit un seuil', () => {
+    expect(dragArmed(-79)).toBe(false);
+    expect(dragArmed(-80)).toBe(true);
+    expect(dragArmed(80)).toBe(true);
+  });
+
+  test('la translation prédite projette la vitesse sur une fenêtre fixe', () => {
+    expect(predictedTranslation({ translation: -30, velocity: -0.5 })).toBe(-30 + -0.5 * DRAG_PREDICTION_WINDOW_MS);
+    expect(predictedTranslation({ translation: 10, velocity: 0 })).toBe(10);
   });
 });

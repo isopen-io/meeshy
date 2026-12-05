@@ -47,6 +47,9 @@ final class BubbleBlurRevealController: ObservableObject {
 
     private var revealTask: Task<Void, Never>?
     private var visibilityDuration: TimeInterval = BubbleBlurRevealLifecycle.defaultRevealDuration
+    /// « Réduire les animations » de l'hôte, reçu à chaque demande : une classe
+    /// n'a pas d'environnement. La révélation suit la recette `reveal`.
+    private var reduceMotion = false
 
     /// Permet a la vue d'injecter une duree provenant des preferences utilisateur.
     func setVisibilityDuration(_ duration: TimeInterval) {
@@ -71,8 +74,10 @@ final class BubbleBlurRevealController: ObservableObject {
     /// même aller-retour venait de détruire.
     func requestReveal(
         request: BubbleBlurRevealLifecycle.RevealRequest,
-        consumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
+        consumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?,
+        reduceMotion: Bool = false
     ) {
+        self.reduceMotion = reduceMotion
         guard request.requiresConsume else {
             scheduleReveal()
             return
@@ -89,7 +94,7 @@ final class BubbleBlurRevealController: ObservableObject {
         revealTask?.cancel()
         revealTask = nil
         fogOpacity = 0
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+        withAnimation(MeeshyMotion.animation(named: .reveal, reduce: self.reduceMotion)) {
             isRevealed = true
         }
     }
@@ -104,7 +109,7 @@ final class BubbleBlurRevealController: ObservableObject {
 
     private func scheduleReveal() {
         fogOpacity = 0
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+        withAnimation(MeeshyMotion.animation(named: .reveal, reduce: self.reduceMotion)) {
             isRevealed = true
         }
         revealTask?.cancel()

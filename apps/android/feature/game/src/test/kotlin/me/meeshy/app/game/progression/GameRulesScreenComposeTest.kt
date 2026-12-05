@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -16,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.game.R
 import me.meeshy.sdk.model.game.rules.GameRulesBook
+import me.meeshy.sdk.model.game.rules.GlossaryKey
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -32,8 +36,10 @@ class GameRulesScreenComposeTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun show(focused: GameRulesSection?, focusedRule: Int? = null) {
-        compose.setContent { MeeshyTheme { GameRulesScreen(onBack = {}, focused = focused, focusedRule = focusedRule) } }
+    private fun show(focused: GameRulesSection?, focusedRule: Int? = null, focusedConcept: GlossaryKey? = null) {
+        compose.setContent {
+            MeeshyTheme { GameRulesScreen(onBack = {}, focused = focused, focusedRule = focusedRule, focusedConcept = focusedConcept) }
+        }
         compose.waitForIdle()
     }
 
@@ -60,6 +66,45 @@ class GameRulesScreenComposeTest {
     }
 
     @Test
+    fun `the book names its five sections in page order, with the web and iOS addresses`() {
+        assertThat(GameRulesSection.entries.map { it.wire }).containsExactly("regles", "concepts", "badges", "atlas", "etapes").inOrder()
+        GameRulesSection.entries.forEach { assertThat(GameRulesSection.fromWire(it.wire)).isEqualTo(it) }
+        assertThat(GameRulesSection.fromWire("badges")).isEqualTo(GameRulesSection.Badges)
+        assertThat(GameRulesSection.fromWire("rule-3")).isNull()
+        assertThat(GameRulesSection.fromWire(null)).isNull()
+    }
+
+    @Test
+    fun `the table of contents reads before the first section, one named entry per section`() {
+        show(focused = null)
+        compose.onNodeWithContentDescription(context.getString(R.string.game_rules_toc_label)).assertExists()
+        val titles = GameRulesSection.entries.map { context.getString(it.tocTitle) }
+        assertThat(titles.toSet()).hasSize(GameRulesSection.entries.size)
+        titles.forEach { compose.onNode(hasText(it) and hasAnyAncestor(hasTestTag(RULES_TOC_TAG)), useUnmergedTree = true).assertExists() }
+        val toc = compose.onNodeWithTag(RULES_TOC_TAG).getUnclippedBoundsInRoot().top.value
+        val firstSection = compose.onNodeWithTag(RULES_RULES_TAG).getUnclippedBoundsInRoot().top.value
+        assertThat(toc).isLessThan(firstSection)
+    }
+
+    @Test
+    fun `touching a table of contents entry brings its section on screen`() {
+        show(focused = null)
+        compose.onNode(hasText(context.getString(R.string.game_rules_toc_etapes)) and hasAnyAncestor(hasTestTag(RULES_TOC_TAG)), useUnmergedTree = true)
+            .performClick()
+        val steps = compose.onNodeWithTag(rulesStepTag(GameRulesBook.onboardingSteps.first().key))
+        compose.waitUntil(timeoutMillis = 5_000) { steps.isDisplayed() }
+        compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
+    }
+
+    @Test
+    fun `opened at the atlas address, the book scrolls to its atlas`() {
+        show(focused = GameRulesSection.Atlas)
+        val atlas = compose.onNodeWithTag(RULES_ATLAS_TAG)
+        compose.waitUntil(timeoutMillis = 5_000) { atlas.isDisplayed() }
+        compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
+    }
+
+    @Test
     fun `opened at the medals, the book scrolls to its medals section`() {
         show(focused = GameRulesSection.Badges)
         val medals = compose.onNodeWithText(context.getString(R.string.game_rules_badges_ladder))
@@ -73,6 +118,15 @@ class GameRulesScreenComposeTest {
         show(focused = null, focusedRule = 8)
         val rule = compose.onNodeWithTag(rulesRuleTag(8))
         compose.waitUntil(timeoutMillis = 5_000) { rule.isDisplayed() }
+        compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
+    }
+
+    @Test
+    fun `opened at a concept, the book scrolls down to its glossary entry`() {
+        val last = GameRulesBook.glossary.last()
+        show(focused = null, focusedConcept = last)
+        val entry = compose.onNodeWithTag(rulesConceptTag(last))
+        compose.waitUntil(timeoutMillis = 5_000) { entry.isDisplayed() }
         compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
     }
 

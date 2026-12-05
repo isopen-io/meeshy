@@ -101,10 +101,14 @@ export function talkieWaveNormalized(rms: number): number {
   return clamp01((20 * Math.log10(rms) - TALKIE_WAVE_FLOOR_DB) / -TALKIE_WAVE_FLOOR_DB);
 }
 
-export function talkieWaveSmoothed(previous: number, target: number): number {
+export const TALKIE_WAVE_FRAME_MS = 1000 / 60;
+
+export function talkieWaveSmoothed(previous: number, target: number, dtMs: number = TALKIE_WAVE_FRAME_MS): number {
   const goal = clamp01(target);
   const from = clamp01(previous);
-  return clamp01(from + (goal - from) * (goal > from ? ATTACK : RELEASE));
+  const perFrame = goal > from ? ATTACK : RELEASE;
+  const factor = 1 - (1 - perFrame) ** (Math.max(dtMs, 0) / TALKIE_WAVE_FRAME_MS);
+  return clamp01(from + (goal - from) * factor);
 }
 
 export function talkieWaveBarCount({ width, barWidth, gap }: { readonly width: number; readonly barWidth: number; readonly gap: number }): number {

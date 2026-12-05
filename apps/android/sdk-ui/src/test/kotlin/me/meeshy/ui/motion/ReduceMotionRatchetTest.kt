@@ -170,14 +170,16 @@ class ReduceMotionRatchetTest {
 
         /**
          * 120 le 2026-11-14 avant #18459, 111 apres. Rebase de 115 a la relecture (le meme jour) : la regle compte aussi
-         * les ressorts positionnels (`spring(0.72f, 380f)`), qui la contournaient. Abaisser, jamais relever.
+         * les ressorts positionnels (`spring(0.72f, 380f)`), qui la contournaient. 112 apres la passe des lecteurs (#21523).
+         * Abaisser, jamais relever.
          */
-        const val LITERAL_SPRING_CEILING = 115
+        const val LITERAL_SPRING_CEILING = 112
 
         /**
          * 89 le 2026-11-14 avant #18459, 72 apres. Rebase de 86 a la relecture (le meme jour) : la regle compte aussi
-         * `tween(durationMillis = 150)`, qui la contournait. 79 apres #18275 (la cloche nomme ses durees). Abaisser, jamais relever.
+         * `tween(durationMillis = 150)`, qui la contournait. 79 apres #18275 (la cloche nomme ses durees). 77 apres la passe des lecteurs (#21523).
+         * Abaisser, jamais relever.
          */
-        const val LITERAL_TWEEN_CEILING = 79
+        const val LITERAL_TWEEN_CEILING = 77
     }
 }

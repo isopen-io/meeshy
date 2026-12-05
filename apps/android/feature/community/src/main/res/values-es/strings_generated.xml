@@ -37,6 +37,7 @@
     <string name="community_detail_leave_confirm_title">¿Salir de la comunidad?</string>
     <string name="community_detail_leave_label">Salir de la comunidad</string>
     <string name="community_detail_menu_leave">Salir</string>
+    <string name="community_detail_menu_more">Más</string>
     <string name="community_detail_menu_settings">Ajustes</string>
     <string name="community_invite_throttled">Demasiadas incorporaciones por ahora. Inténtalo más tarde.</string>
     <string name="community_join_link_paused">Las entradas por este enlace están suspendidas.</string>
@@ -57,6 +58,17 @@
     <string name="community_online">%1$d en línea</string>
     <string name="community_privacy_private">Privada</string>
     <string name="community_privacy_public">Pública</string>
+    <string name="community_report_details_label">Detalles (opcional)</string>
+    <string name="community_report_details_placeholder">Describe el problema…</string>
+    <string name="community_report_error">Error al enviar la denuncia</string>
+    <string name="community_report_nav_title">Reportar</string>
+    <string name="community_report_reason_harassment">Acoso</string>
+    <string name="community_report_reason_impersonation">Suplantación de identidad</string>
+    <string name="community_report_reason_inappropriate">Contenido inapropiado</string>
+    <string name="community_report_reason_other">Otro</string>
+    <string name="community_report_reason_spam">Spam</string>
+    <string name="community_report_send">Enviar</string>
+    <string name="community_report_success">Denuncia enviada</string>
     <string name="community_role_admin">Admin</string>
     <string name="community_role_creator">Creador</string>
     <string name="community_role_moderator">Moderador</string>

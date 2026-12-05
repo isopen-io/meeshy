@@ -5,8 +5,8 @@ import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.ContentOrigin
 
 /**
- * Comment un audio se montre (#21179, planche « Quatre audios ») : un vocal garde l'onde d'aujourd'hui, un fichier montre
- * son nom et une barre de lecture, une copie de talkie et un message après un appel manqué disent ce qu'ils sont en tête.
+ * Comment un audio se montre (#21179, planche « Quatre audios ») : sa forme de piste suit [AudioTrackShape] (#21701) ;
+ * une copie de talkie et un message après un appel manqué disent en plus ce qu'ils sont en tête.
  * Une nature absente ou inconnue garde le rendu vocal : l'historique ne change pas d'apparence.
  */
 enum class AudioPresentation {
@@ -16,9 +16,20 @@ enum class AudioPresentation {
     VOICEMAIL,
     ;
 
-    val showsWaveform: Boolean get() = this != FILE
-
+    /**
+     * Le talkie, la messagerie et le fichier disent ce qu'ils sont en tête ; le fichier y ajoute son nom (iOS
+     * `AudioKindPresentation.Heading.file`, #21856). Le vocal reste nu.
+     */
     val hasHeader: Boolean get() = this != VOICE
+
+    /**
+     * La note talkie n'affiche que son décompte, son pourcentage et sa durée totale (directive porteur du 2026-12-05,
+     * #21856) : ni transcription ni « Transcrire ».
+     */
+    val showsTranscription: Boolean get() = this != TALKIE
+
+    /** Même directive : la note talkie ne porte aucune puce, pas même la vitesse. */
+    val showsSpeed: Boolean get() = this != TALKIE
 
     companion object {
         fun of(audioKind: String?): AudioPresentation = when (AudioKind.fromWire(audioKind)) {
@@ -57,3 +68,19 @@ fun formatLongMediaDuration(seconds: Double?): String? {
 }
 
 private const val SECONDS_PER_HOUR = 3600L
+
+/**
+ * Les deux horloges de la note talkie (#21856) : le DÉCOMPTE du temps de lecture restant, signé « - », et la durée
+ * totale de la note. Une durée inconnue n'en affiche aucune.
+ */
+data class AudioTalkieClocks(val remaining: String, val total: String) {
+    companion object {
+        fun of(durationSeconds: Double, elapsedSeconds: Double): AudioTalkieClocks? {
+            if (durationSeconds.isNaN() || durationSeconds.isInfinite() || durationSeconds <= 0.0) return null
+            val elapsed = if (elapsedSeconds.isNaN() || elapsedSeconds < 0.0) 0.0 else elapsedSeconds
+            val remaining = (durationSeconds - elapsed).coerceAtLeast(0.0)
+            val total = formatLongMediaDuration(durationSeconds) ?: return null
+            return AudioTalkieClocks(remaining = "-" + (formatLongMediaDuration(remaining) ?: return null), total = total)
+        }
+    }
+}

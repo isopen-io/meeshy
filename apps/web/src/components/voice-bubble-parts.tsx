@@ -3,16 +3,18 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { AudioHeading } from '@/lib/view/audio-kind-presentation';
 import type { AudioOnDemandNotice } from '@/lib/view/use-audio-on-demand';
 
-import { Glyph, GlyphSvg } from './glyph';
+import { GlyphSvg } from './glyph';
 import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
 
 /**
  * LES PIÈCES DE LA BULLE AUDIO — le nom du fichier (tronqué au milieu, masqué
  * pour un vocal enregistré), le titre d'un audio qui n'est pas un vocal
- * (#21179 : fichier, talkie, messagerie), le rail neutre d'un fichier audio
- * (l'anneau dit seul l'avancement, #21529), et la zone « Transcrire », qui
+ * (#21179 : fichier, talkie, messagerie ; son glyphe dit la nature comme iOS,
+ * #21693), et la zone « Transcrire », qui
  * demande la transcription à la demande (`useAudioOnDemand`) avec son état en
- * cours et son échec. Extraites de `attachment-blocks.tsx` pour le garder
+ * cours et son échec. Elle se pose en bas à droite du lecteur, en gras, sans
+ * icône, et dit « Retranscrire » quand la transcription est affichée (#21749,
+ * miroir iOS `retranscribeButton`). Extraites de `attachment-blocks.tsx` pour le garder
  * sous budget.
  */
 export function VoiceFileName({ label, originalName }: { readonly label: string | null; readonly originalName: string }) {
@@ -30,9 +32,28 @@ const HEADING_TITLE = {
   voicemail: 'media.audio.kind.voicemail',
 } as const satisfies Record<AudioHeading, string>;
 
+const HEADING_GLYPH = {
+  file: LENS_PREVIEW_GLYPHS.musicNote,
+  talkie: LENS_PREVIEW_GLYPHS.broadcast,
+  voicemail: LENS_PREVIEW_GLYPHS.voicemail,
+} as const satisfies Record<AudioHeading, unknown>;
+
+const TAIL_LENGTH = 8;
+
+function MiddleCutName({ name, originalName }: { readonly name: string; readonly originalName: string }) {
+  const head = name.slice(0, Math.max(name.length - TAIL_LENGTH, 0));
+  return (
+    <span data-voice-filename dir="auto" title={originalName.trim()} className="flex min-w-0">
+      {head === '' ? null : <span className="min-w-0 truncate">{head}</span>}
+      <span data-voice-filename-tail="" className="shrink-0">
+        {name.slice(head.length)}
+      </span>
+    </span>
+  );
+}
+
 function HeadingGlyph({ heading }: { readonly heading: AudioHeading }) {
-  if (heading === 'file') return <GlyphSvg glyph={LENS_PREVIEW_GLYPHS.musicNote} size={13} />;
-  return <Glyph name={heading === 'talkie' ? 'microphone' : 'phone'} size={13} />;
+  return <GlyphSvg glyph={HEADING_GLYPH[heading]} size={13} />;
 }
 
 export function VoiceKindHeading({
@@ -52,47 +73,40 @@ export function VoiceKindHeading({
         <HeadingGlyph heading={heading} />
       </span>
       <span className="shrink-0 font-semibold opacity-70">{translate(language, HEADING_TITLE[heading])}</span>
-      {fileName === null ? null : (
-        <span data-voice-filename title={originalName.trim()} className="min-w-0 truncate">
-          {fileName}
-        </span>
-      )}
+      {fileName === null ? null : <MiddleCutName name={fileName} originalName={originalName} />}
     </div>
   );
-}
-
-export function VoiceRail() {
-  return <span data-voice-progress aria-hidden="true" className="block h-1 w-full rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }} />;
 }
 
 export function VoiceTranscribeZone({
   language,
   busy,
+  retranscribe,
   notice,
   onTranscribe,
 }: {
   readonly language: InterfaceLanguage;
   readonly busy: boolean;
+  readonly retranscribe: boolean;
   readonly notice: AudioOnDemandNotice | null;
   readonly onTranscribe: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div data-voice-transcribe-zone className="flex items-center justify-end gap-2">
+      <span role="status" data-voice-transcribe-notice className="min-w-0 text-mini opacity-80">
+        {notice !== null && !busy ? translate(language, notice) : null}
+      </span>
       <button
         type="button"
         data-voice-transcribe
         aria-busy={busy}
         disabled={busy}
         onClick={onTranscribe}
-        className="btn-press tap-target-22 flex items-center gap-1 rounded-chip px-2 text-mini font-semibold"
+        className="btn-press tap-target-22 shrink-0 rounded-chip px-2 text-mini font-bold"
         style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)', color: 'var(--accent)', opacity: busy ? 0.6 : 1 }}
       >
-        <Glyph name="microphone" size={14} />
-        <span>{translate(language, busy ? 'media.audio.transcribing' : 'media.audio.transcribe')}</span>
+        {translate(language, busy ? 'media.audio.transcribing' : retranscribe ? 'media.audio.retranscribe' : 'media.audio.transcribe')}
       </button>
-      <span role="status" data-voice-transcribe-notice className="text-mini opacity-80">
-        {notice !== null && !busy ? translate(language, notice) : null}
-      </span>
     </div>
   );
 }

@@ -1,9 +1,11 @@
 import XCTest
 @testable import Meeshy
 import MeeshySDK
+import MeeshyUI
 
-/// Les sections de la vue Amis (#21317) : « À répondre », « Suggestions », « En attente », croisées avec
-/// l'état VIVANT des relations que les événements `friend-request:*` tiennent à jour.
+/// Les sections de la vue Amis (#21317) : « À répondre », « Amis » (avec « En attente » dedans),
+/// « Suggestions », croisées avec l'état VIVANT des relations que les événements `friend-request:*` tiennent
+/// à jour ; et la puce que la vue pose à son ouverture.
 @MainActor
 final class FriendsSectionsTests: XCTestCase {
 
@@ -17,15 +19,20 @@ final class FriendsSectionsTests: XCTestCase {
         FriendSuggestion(id: id, username: id, displayName: id, reasons: [.inYourContacts])
     }
 
+    private func friend(_ id: String) -> FriendRequestUser {
+        FriendRequestUser(id: id, username: id, displayName: id)
+    }
+
     private func resolve(
         received: [FriendRequest] = [],
+        friends: [FriendRequestUser] = [],
         sent: [FriendRequest] = [],
         suggestions: [FriendSuggestion] = [],
         isHydrated: Bool = true,
         statuses: [String: FriendshipStatus] = [:]
     ) -> FriendsSections {
         FriendsSections.resolve(
-            received: received, sent: sent, suggestions: suggestions, isHydrated: isHydrated,
+            received: received, friends: friends, sent: sent, suggestions: suggestions, isHydrated: isHydrated,
             status: { statuses[$0] ?? .none }
         )
     }
@@ -36,18 +43,57 @@ final class FriendsSectionsTests: XCTestCase {
         XCTAssertTrue(resolve().isEmpty)
     }
 
-    func test_resolve_pendingRequestsAndSuggestions_fillTheThreeSectionsInOrder() {
+    func test_resolve_requestsFriendsAndSuggestions_fillTheThreeSectionsInOrder() {
         let sections = resolve(
             received: [request("r1", from: "alice", to: "me")],
+            friends: [friend("eve")],
             sent: [request("s1", from: "me", to: "bob")],
             suggestions: [suggestion("chloe")],
-            statuses: ["alice": .pendingReceived(requestId: "r1"), "bob": .pendingSent(requestId: "s1")]
+            statuses: ["alice": .pendingReceived(requestId: "r1"), "bob": .pendingSent(requestId: "s1"), "eve": .friend]
         )
 
         XCTAssertEqual(sections.toAnswer.map(\.id), ["r1"])
-        XCTAssertEqual(sections.suggestions.map(\.id), ["chloe"])
+        XCTAssertEqual(sections.friends.map(\.id), ["eve"])
         XCTAssertEqual(sections.pending.map(\.id), ["s1"])
+        XCTAssertEqual(sections.suggestions.map(\.id), ["chloe"])
+        XCTAssertEqual(sections.filled, [.toAnswer, .friends, .suggestions])
         XCTAssertFalse(sections.isEmpty)
+    }
+
+    // MARK: - « En attente », dans la section Amis
+
+    /// Les demandes envoyées ne sont plus une section : seules, elles suffisent à dessiner « Amis ».
+    func test_pendingOnly_fillsTheFriendsSection_withoutAPendingSection() {
+        let sections = resolve(sent: [request("s1", from: "me", to: "bob")], statuses: ["bob": .pendingSent(requestId: "s1")])
+
+        XCTAssertEqual(sections.filled, [.friends])
+        XCTAssertFalse(sections.isEmpty(of: .friends))
+        XCTAssertEqual(sections.pending.map(\.id), ["s1"])
+    }
+
+    /// La puce Amis compte les amis seuls ; « En attente » porte son propre compte, sous son sous-titre.
+    func test_friendsCount_countsFriendsOnly_pendingKeepsItsOwn() {
+        let sections = resolve(
+            friends: [friend("eve"), friend("dan")],
+            sent: [request("s1", from: "me", to: "bob")],
+            statuses: ["bob": .pendingSent(requestId: "s1")]
+        )
+
+        XCTAssertEqual(sections.count(of: .friends), 2)
+        XCTAssertEqual(sections.pending.count, 1)
+        XCTAssertFalse(FriendsSections.pendingTitle.isEmpty)
+    }
+
+    func test_friendsCount_noFriendsButPending_hasNoCount() {
+        let sections = resolve(sent: [request("s1", from: "me", to: "bob")], statuses: ["bob": .pendingSent(requestId: "s1")])
+
+        XCTAssertNil(sections.count(of: .friends))
+    }
+
+    func test_suggestedPersonAlreadyAFriend_isNotProposed() {
+        let sections = resolve(friends: [friend("eve")], suggestions: [suggestion("eve"), suggestion("chloe")])
+
+        XCTAssertEqual(sections.suggestions.map(\.id), ["chloe"])
     }
 
     // MARK: - Temps réel
@@ -118,5 +164,111 @@ final class FriendsSectionsTests: XCTestCase {
         XCTAssertEqual(FriendsPanel(initialTab: .blocked), .blocked)
         XCTAssertNil(FriendsPanel(initialTab: .requests))
         XCTAssertNil(FriendsPanel(initialTab: .discover))
+    }
+
+    // MARK: - Le rail de sections (planche des vues complexes)
+
+    private func threeSections() -> FriendsSections {
+        resolve(
+            received: [request("r1", from: "alice", to: "me"), request("r2", from: "dan", to: "me")],
+            friends: [friend("eve")],
+            sent: [request("s1", from: "me", to: "bob")],
+            suggestions: [suggestion("chloe")],
+            statuses: [
+                "alice": .pendingReceived(requestId: "r1"),
+                "dan": .pendingReceived(requestId: "r2"),
+                "bob": .pendingSent(requestId: "s1")
+            ]
+        )
+    }
+
+    func test_filled_followsTheListOrder_andSkipsEmptySections() {
+        XCTAssertEqual(threeSections().filled, [.toAnswer, .friends, .suggestions])
+        XCTAssertEqual(resolve(suggestions: [suggestion("chloe")]).filled, [.suggestions])
+        XCTAssertEqual(resolve().filled, [])
+    }
+
+    func test_count_isTheSectionHeaderCount_suggestionsHaveNone() {
+        let sections = threeSections()
+        XCTAssertEqual(sections.count(of: .toAnswer), 2)
+        XCTAssertEqual(sections.count(of: .friends), 1)
+        XCTAssertNil(sections.count(of: .suggestions))
+    }
+
+    func test_rail_threeSections_allFirstThenOneChipPerSection_noPendingChip() {
+        let rail = MeeshySectionRail(filled: threeSections().filled, requested: .all)
+
+        XCTAssertEqual(rail.items, [.all, .section(.toAnswer), .section(.friends), .section(.suggestions)])
+
+        let onlyFriends = MeeshySectionRail(filled: threeSections().filled, requested: .section(.friends))
+        XCTAssertEqual(onlyFriends.visibleSections, [.friends], "« En attente » se dessine sous la puce Amis")
+    }
+
+    func test_rail_lessThanThreeSections_noRail() {
+        let sections = resolve(suggestions: [suggestion("chloe")], statuses: [:])
+        XCTAssertFalse(MeeshySectionRail(filled: sections.filled, requested: .all).showsRail)
+    }
+
+    /// Je réponds à la dernière demande sous « À répondre » : la section se vide, la sélection revient à « Tout ».
+    func test_rail_answeringTheLastRequest_bringsTheSelectionBackToAll() {
+        let afterAnswer = resolve(
+            sent: [request("s1", from: "me", to: "bob"), request("s2", from: "me", to: "eve")],
+            suggestions: [suggestion("chloe")],
+            statuses: ["bob": .pendingSent(requestId: "s1"), "eve": .pendingSent(requestId: "s2")]
+        )
+        XCTAssertEqual(
+            MeeshySectionRail<FriendsSection>.kept(requested: .section(.toAnswer), filled: afterAnswer.filled, isSearching: false),
+            .all
+        )
+    }
+
+    func test_sectionRawValues_nameTheAccessibilityIdentifiers() {
+        XCTAssertEqual(FriendsSection.allCases.map(\.rawValue), ["to-answer", "friends", "suggestions"])
+    }
+
+    // MARK: - La puce d'ouverture : « Amis »
+
+    func test_opening_friendsFilledAndRailPosed_isFriends() {
+        XCTAssertEqual(
+            FriendsSections.openingSelection(filled: threeSections().filled, isSearching: false, isLoaded: false),
+            .section(.friends)
+        )
+    }
+
+    /// Le cache n'a rendu que deux sections : pas encore de rail, la puce d'ouverture attend.
+    func test_opening_whileLoadingWithoutRail_waits() {
+        XCTAssertNil(FriendsSections.openingSelection(filled: [.friends, .suggestions], isSearching: false, isLoaded: false))
+        XCTAssertNil(FriendsSections.openingSelection(filled: [], isSearching: false, isLoaded: false))
+    }
+
+    func test_opening_loadedWithoutFriends_isAll() {
+        XCTAssertEqual(FriendsSections.openingSelection(filled: [.toAnswer, .suggestions], isSearching: false, isLoaded: true), .all)
+        XCTAssertEqual(FriendsSections.openingSelection(filled: [], isSearching: false, isLoaded: true), .all)
+    }
+
+    func test_opening_duringASearch_waits() {
+        XCTAssertNil(FriendsSections.openingSelection(filled: threeSections().filled, isSearching: true, isLoaded: true))
+    }
+
+    /// Le scénario de la vue : tant que la puce d'ouverture n'est pas posée, `kept` garde « Tout » ; dès que
+    /// les trois sections sont là, « Amis » se pose et survit aux relectures qui gardent sa section.
+    func test_opening_survivesTheLoading_onceApplied() {
+        var selection: MeeshySectionRailItem<FriendsSection> = .all
+        var settled = false
+        func settle(_ filled: [FriendsSection], loaded: Bool) {
+            if !settled, let opening = FriendsSections.openingSelection(filled: filled, isSearching: false, isLoaded: loaded) {
+                selection = opening
+                settled = true
+                return
+            }
+            selection = MeeshySectionRail<FriendsSection>.kept(requested: selection, filled: filled, isSearching: false)
+        }
+
+        settle([.friends], loaded: false)
+        XCTAssertEqual(selection, .all)
+        settle([.toAnswer, .friends, .suggestions], loaded: false)
+        XCTAssertEqual(selection, .section(.friends))
+        settle([.toAnswer, .friends, .suggestions], loaded: true)
+        XCTAssertEqual(selection, .section(.friends), "la fin du chargement ne défait pas la puce d'ouverture")
     }
 }

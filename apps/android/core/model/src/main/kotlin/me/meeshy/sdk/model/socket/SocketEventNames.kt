@@ -359,6 +359,10 @@ object SocketEventNames {
     const val PARTICIPANT_RIGHTS_UPDATED = "participant:rights-updated"
     const val TRANSLATION_FAILED = "translation:failed"
 
+    // sondage dans un message (#12638, #21277) : serveur -> client, room de la conversation ; aucun événement montant (PUT …/poll/vote)
+    const val POLL_VOTED = "poll:voted"
+    const val POLL_CLOSED = "poll:closed"
+
     /** Tous les noms du catalogue, dans l'ordre de déclaration. */
     val all: List<String> = listOf(
         BATTERY_CHANGED,
@@ -606,5 +610,7 @@ object SocketEventNames {
         MESSAGE_VIEW_ONCE_PURGED,
         PARTICIPANT_RIGHTS_UPDATED,
         TRANSLATION_FAILED,
+        POLL_VOTED,
+        POLL_CLOSED,
     )
 }

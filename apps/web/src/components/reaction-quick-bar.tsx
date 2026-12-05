@@ -11,6 +11,7 @@ import { safeAreaInsets } from '@/lib/view/safe-area';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { Glyph } from './glyph';
+import { meeshyGlassRecipe } from './kit/meeshy-glass-recipe';
 import { quickReactionEmojis, RAIL_ITEM_COUNT, ReactionRailTiles } from './reaction-rail';
 
 /**
@@ -61,6 +62,8 @@ function barBoxOf(anchor: HTMLElement, centerX?: number): BarBox {
 }
 
 const isRtl = (): boolean => document.documentElement.dir === 'rtl';
+
+const BAR_GLASS = meeshyGlassRecipe({ tone: 'theme', tint: 'card' });
 
 export function ReactionAddCapsule({
   onReact,
@@ -239,7 +242,8 @@ function ReactionQuickBar({
       aria-label={label}
       aria-orientation="horizontal"
       data-reaction-quick-bar
-      className="message-menu-rail reaction-quick-bar glass glass-card"
+      {...BAR_GLASS.attributes}
+      className={`message-menu-rail reaction-quick-bar ${BAR_GLASS.className}`}
       onKeyDown={onKeyDown}
       style={style}
     >

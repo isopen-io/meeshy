@@ -45,6 +45,7 @@ const esPublicEntry = {
   'magicLink.flowTitle': 'Iniciar sesión con correo',
   'magicLink.validating': 'Verificando el enlace…',
   'magicLink.invalid.title': 'Enlace no válido o caducado',
+  'magicLink.error.generic': 'Error al verificar el enlace: vuelve a intentarlo en un momento. ({code})',
   'magicLink.invalid.body': 'Un enlace de acceso caduca a los 10 minutos y solo sirve una vez.',
   'magicLink.requestNew': 'Solicitar un enlace nuevo',
   'magicLink.backToLogin': 'Volver al inicio de sesión',

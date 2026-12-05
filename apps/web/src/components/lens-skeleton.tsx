@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-
 import lentilleTokens from '@meeshy/shared/design/lentille-tokens.json';
 
+import { MeeshySkeleton } from './kit/meeshy-skeleton';
 import { ROW_HEIGHT } from './lens-row';
 import { SECTION_TOGGLE_MIN_HEIGHT } from './lens-sticker';
 
@@ -15,29 +14,19 @@ import { SECTION_TOGGLE_MIN_HEIGHT } from './lens-sticker';
  * liste saute latéralement/verticalement quand les placeholders sont
  * remplacés par les rangées réelles (§4, `check-gateway-build.mjs`).
  *
- * L'APPARITION est un `transition` d'`opacity` (JAMAIS une `@keyframes` —
- * la charte n'en autorise qu'UNE dans tout le dépôt, déjà prise par
- * `typingDot`, `app.css`) ; la règle 32 (`prefers-reduced-motion`) la coupe
- * déjà GLOBALEMENT (`app.css`, `transition-duration: 0s !important`),
- * donc rien de spécifique à écrire ici pour ce cas.
+ * LES APLATS SONT CEUX DU KIT (`MeeshySkeleton`, #21704) : un reflet commun à
+ * tout l'écran, une apparition retenue 150 ms pour qu'une réponse rapide ne
+ * clignote pas, le sens de lecture suivi, et la coupure sous mouvement réduit.
  */
-const PLACEHOLDER_BAR_STYLE = { borderRadius: 4, backgroundColor: 'var(--color-ios-card)' } as const;
-
-function SkeletonRow({ delayMs }: { readonly delayMs: number }) {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => setVisible(true), []);
-
+function SkeletonRow() {
   return (
     <li data-skeleton-row style={{ height: ROW_HEIGHT, flexShrink: 0, position: 'relative' }}>
-      <div
-        className="absolute inset-0 flex items-center gap-3 ps-3 pe-12"
-        style={{ opacity: visible ? 1 : 0, transitionProperty: 'opacity', transitionDuration: '300ms', transitionDelay: `${delayMs}ms` }}
-      >
-        <div className="shrink-0 rounded-full" style={{ width: 44, height: 44, backgroundColor: 'var(--color-ios-card)' }} />
+      <div className="absolute inset-0 flex items-center gap-3 ps-3 pe-12">
+        <MeeshySkeleton shape={{ kind: 'circle', diameter: 44 }} className="shrink-0" />
         <div className="grid min-w-0 flex-1 gap-1.5">
-          <div style={{ ...PLACEHOLDER_BAR_STYLE, width: '40%', height: 15 }} />
-          <div style={{ ...PLACEHOLDER_BAR_STYLE, width: '70%', height: 13 }} />
-          <div style={{ ...PLACEHOLDER_BAR_STYLE, width: '20%', height: 12 }} />
+          <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.4, height: 15 }} />
+          <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.7, height: 13 }} />
+          <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.2, height: 12 }} />
         </div>
       </div>
     </li>
@@ -93,7 +82,6 @@ function SkeletonSectionStub() {
 }
 
 const ROWS = [0, 1, 2, 3, 4, 5] as const;
-const STAGGER_MS = 40;
 
 /**
  * LE BANDEAU FANTÔME PUIS LES SIX LIGNES — sans le `<ul>` englobant, pour un
@@ -109,7 +97,7 @@ export function LensSkeletonRows() {
     <>
       <SkeletonSectionStub />
       {ROWS.map((i) => (
-        <SkeletonRow key={i} delayMs={i * STAGGER_MS} />
+        <SkeletonRow key={i} />
       ))}
     </>
   );

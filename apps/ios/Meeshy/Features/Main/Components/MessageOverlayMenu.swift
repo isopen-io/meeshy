@@ -103,7 +103,9 @@ struct MessageOverlayMenu: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     /// « Réduire les animations » (#11208) : l'entrée et la sortie deviennent un
     /// fondu bref, sans déplacement ni ressort.
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var isDark: Bool { colorScheme == .dark }
     @State private var isVisible = false
     /// La hauteur NATURELLE de l'aperçu, mesurée à sa largeur (#11208). La
@@ -121,9 +123,13 @@ struct MessageOverlayMenu: View {
     /// entrant, background) — le cluster ne reste jamais figé hors position ;
     /// sans ressort sous Reduce Motion.
     @GestureState(reset: { _, transaction in
-        transaction.animation = MainActor.assumeIsolated { UIAccessibility.isReduceMotionEnabled }
-            ? nil
-            : .spring(response: 0.35, dampingFraction: 0.75)
+        let reduce = MainActor.assumeIsolated {
+            MeeshyMotion.shouldReduce(
+                system: UIAccessibility.isReduceMotionEnabled,
+                userForced: MeeshyAccessibilityPreferences.shared.reduceMotion
+            )
+        }
+        transaction.animation = MeeshyMotion.animation(.rise, reduce: reduce)
     })
     private var liveDragTranslation: CGFloat = 0
     /// Le facteur de réduction de l'aperçu GARDÉ au relâchement (#9043).
@@ -728,7 +734,7 @@ struct MessageOverlayMenu: View {
             .blendMode(isDark ? .screen : .multiply)
             .allowsHitTesting(false)
         }
-        .animation(.easeOut(duration: 0.26), value: isVisible)
+        .meeshyMotion(.rise, value: isVisible)
     }
 
     // MARK: - Cluster Drag (réduction de l'aperçu, puis swipe-up → Menu 2, swipe-down → fermeture)
@@ -789,7 +795,7 @@ struct MessageOverlayMenu: View {
         // un fondu sous « Réduire les animations ». La cascade d'entree des
         // emojis n'a pas de symetrique a la sortie (le composant partage gere
         // son propre cycle de vie).
-        meeshyWithAnimation(.spring(response: 0.32, dampingFraction: 0.86),
+        meeshyWithAnimation(MeeshyMotion.animation(.rise, reduce: false),
                             reduced: .easeOut(duration: Self.reducedMotionFadeDuration),
                             reduceMotion: reduceMotion) {
             isVisible = false

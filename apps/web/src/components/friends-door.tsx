@@ -1,6 +1,7 @@
 import { friendsAttentionCount, type FriendsAttention } from '@meeshy/shared/utils/friends-attention';
 
 import { Glyph } from '@/components/glyph';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { UnreadCornerBadge, unreadBadgeText } from '@/components/unread-badge';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -64,7 +65,7 @@ function PlayCornerBadge() {
 
 /**
  * `plain` : le glyphe nu, à la cote de ses voisins de l'en-tête du Feed (création, Réels) ; par défaut, le disque
- * teinté des portes de l'en-tête de la liste.
+ * de verre du kit des portes de l'en-tête de la liste.
  */
 export function FriendsDoor({ language, plain = false }: { readonly language: InterfaceLanguage; readonly plain?: boolean }) {
   const attention = useFriendsAttention();
@@ -80,12 +81,7 @@ export function FriendsDoor({ language, plain = false }: { readonly language: In
       {plain ? (
         <Glyph name="users" size={22} />
       ) : (
-        <span
-          className="grid size-8 place-items-center rounded-chip"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
-        >
-          <Glyph name="users" size={16} />
-        </span>
+        <MeeshyGlassButtonFace size={40} glyph={<Glyph name="users" size={16} />} glyphTint="var(--color-ios-brand)" tone="theme" tint="card" />
       )}
       <UnreadCornerBadge count={friendsAttentionCount(attention)} ink="var(--color-on-status)" pose="door" />
       {attention.play ? <PlayCornerBadge /> : null}

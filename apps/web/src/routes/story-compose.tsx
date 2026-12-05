@@ -662,7 +662,7 @@ function StoryStudio({
         navigate(href('onboarding', undefined, { story: firstPostId }), true);
         return;
       }
-      navigate(href('stories'), false);
+      navigate(href('stories'), true);
       return;
     }
     // Le rafraîchissement du fil ne retient pas la navigation, et son

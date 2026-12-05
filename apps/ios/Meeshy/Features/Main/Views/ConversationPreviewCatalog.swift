@@ -33,6 +33,35 @@ nonisolated enum ConversationPreviewCatalog {
         }
     }
 
+    /// Un contenu partagé (#21958) : son nom au singulier et au pluriel, par type.
+    private static func sharedTemplate(_ key: ConversationPreviewStringKey) -> String {
+        switch key {
+        case .sharedPost: return String(localized: "shared.post", bundle: .main)
+        case .sharedPostMany: return String(localized: "shared.post.many", bundle: .main)
+        case .sharedReel: return String(localized: "shared.reel", bundle: .main)
+        case .sharedReelMany: return String(localized: "shared.reel.many", bundle: .main)
+        case .sharedStory: return String(localized: "shared.story", bundle: .main)
+        case .sharedStoryMany: return String(localized: "shared.story.many", bundle: .main)
+        case .sharedMood: return String(localized: "shared.mood", bundle: .main)
+        case .sharedMoodMany: return String(localized: "shared.mood.many", bundle: .main)
+        case .sharedOne: return String(localized: "shared.one", bundle: .main)
+        default: return String(localized: "shared.mixed.many", bundle: .main)
+        }
+    }
+
+    /// Ce qu'un message protégé dit à la place de son contenu.
+    private static func protectionTemplate(_ key: ConversationPreviewStringKey) -> String {
+        switch key {
+        case .protectionViewOnce: return String(localized: "protection.viewOnce", bundle: .main)
+        case .protectionViewOnceOpened: return String(localized: "protection.viewOnce.opened", bundle: .main)
+        case .protectionExpired: return String(localized: "protection.expired", bundle: .main)
+        case .protectionHidden: return String(localized: "protection.hidden", bundle: .main)
+        case .protectionHiddenHint: return String(localized: "protection.hidden.hint", bundle: .main)
+        case .protectionEncrypted: return String(localized: "protection.encrypted", bundle: .main)
+        default: return String(localized: "protection.afterRead", bundle: .main)
+        }
+    }
+
     static func template(_ key: ConversationPreviewStringKey) -> String {
         switch key {
         case .lineAuthor: return String(localized: "line.author", bundle: .main)
@@ -73,15 +102,12 @@ nonisolated enum ConversationPreviewCatalog {
         case .attachmentPhotoMany: return String(localized: "attachment.photo.many", bundle: .main)
         case .attachmentFileMany: return String(localized: "attachment.file.many", bundle: .main)
         case .attachmentMixedMany: return String(localized: "attachment.mixed.many", bundle: .main)
+        case .sharedPost, .sharedPostMany, .sharedReel, .sharedReelMany, .sharedStory, .sharedStoryMany,
+             .sharedMood, .sharedMoodMany, .sharedOne, .sharedMixedMany: return sharedTemplate(key)
+        case .protectionViewOnce, .protectionViewOnceOpened, .protectionExpired, .protectionHidden,
+             .protectionHiddenHint, .protectionEncrypted, .protectionAfterRead: return protectionTemplate(key)
         case .detailPagesOne: return String(localized: "detail.pages.one", bundle: .main)
         case .detailPagesOther: return String(localized: "detail.pages.other", bundle: .main)
-        case .protectionViewOnce: return String(localized: "protection.viewOnce", bundle: .main)
-        case .protectionViewOnceOpened: return String(localized: "protection.viewOnce.opened", bundle: .main)
-        case .protectionExpired: return String(localized: "protection.expired", bundle: .main)
-        case .protectionHidden: return String(localized: "protection.hidden", bundle: .main)
-        case .protectionHiddenHint: return String(localized: "protection.hidden.hint", bundle: .main)
-        case .protectionEncrypted: return String(localized: "protection.encrypted", bundle: .main)
-        case .protectionAfterRead: return String(localized: "protection.afterRead", bundle: .main)
         case .effectCount: return String(localized: "effect.count", bundle: .main)
         case .effectShake: return String(localized: "effect.shake", bundle: .main)
         case .effectZoom: return String(localized: "effect.zoom", bundle: .main)

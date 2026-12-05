@@ -1,10 +1,12 @@
 import { act, useState } from 'react';
+import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import type { MessageEditState } from '@/lib/view/use-message-edit';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MessageEditDock } from './message-edit-composer';
@@ -156,5 +158,40 @@ describe('MessageEditDock — en édition', () => {
     type(field(), 'un texte en cours');
     render({ messageId: 'm-2', original: 'autre message' });
     expect(field().value).toBe('autre message');
+  });
+});
+
+describe('MessageEditDock — le geste se confirme comme l’envoi du composeur', () => {
+  test('le ✓ entre comme le bouton d’envoi, vibre et rebondit sur sa place de 44 px, puis envoie', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const { calls } = mount(EDITING);
+    type(field(), 'bonsoir');
+    const submit = container.querySelector<HTMLButtonElement>('[data-composer-edit-submit]');
+    expect(submit?.classList.contains('composer-slot-in')).toBe(true);
+    const slot = container.querySelector<HTMLElement>('[data-composer-edit-slot]');
+    if (slot === null) throw new Error('place du ✓ absente');
+    const played: Keyframe[][] = [];
+    const inherited = slot.animate.bind(slot);
+    slot.animate = (keyframes, options) => (played.push(keyframes as Keyframe[]), inherited(keyframes, options));
+    act(() => submit?.click());
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light']);
+    expect(played[0]?.map((frame) => frame.transform)).toEqual(['scale(0.92)', 'scale(1.06)', 'scale(1)']);
+    expect(calls).toEqual(['submit:bonsoir']);
+  });
+
+  test('la bande d’édition entre par le bas, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    const entrance = /([^{}]*)\{\s*animation:\s*composer-reply-in/.exec(css)?.[1] ?? '';
+    expect(entrance).toContain('[data-composer-edit]');
+    const reduced = /prefers-reduced-motion: reduce\)\s*\{([^}]*)\{\s*animation-name:\s*composer-reply-fade/.exec(css)?.[1] ?? '';
+    expect(reduced).toContain('[data-composer-edit]');
+  });
+
+  test('la capsule du champ porte seule le focus : le champ n’y dessine aucun rectangle', () => {
+    mount(EDITING);
+    expect(field().parentElement?.classList.contains('field-box')).toBe(true);
+    expect(field().parentElement?.classList.contains('composer-capsule')).toBe(true);
   });
 });

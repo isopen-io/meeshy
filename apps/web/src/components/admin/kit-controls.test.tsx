@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { typeInto } from '@/test-support/act-mount';
 import { createRouter, navigate } from '@/lib/router';
+import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { AdminFilterChips, AdminListToolbar } from './list-toolbar';
 import { AdminSortControl } from './sort-control';
@@ -350,10 +351,9 @@ describe('AdminTabs — le lien onglet ↔ panneau', () => {
 
   test('l’onglet actif est ramené dans la liste seulement s’il en sort — aucun saut de page sinon', async () => {
     const scrolled: string[] = [];
-    const original = HTMLElement.prototype.scrollIntoView;
-    HTMLElement.prototype.scrollIntoView = function scrollIntoViewSpy(this: HTMLElement) {
+    const rendre = stubPrototype(Element.prototype, 'scrollIntoView', function scrollIntoViewSpy(this: HTMLElement) {
       scrolled.push(this.id);
-    };
+    });
     try {
       const host = await mount(<Linked idBase="stats" />);
       expect(scrolled).toEqual([]);
@@ -366,7 +366,7 @@ describe('AdminTabs — le lien onglet ↔ panneau', () => {
       await act(async () => roles(host)[2]?.click());
       expect(scrolled).toEqual([adminTabId('stats', 'calls')]);
     } finally {
-      HTMLElement.prototype.scrollIntoView = original;
+      rendre();
     }
   });
 });

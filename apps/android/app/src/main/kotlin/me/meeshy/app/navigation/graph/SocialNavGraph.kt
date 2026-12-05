@@ -10,13 +10,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import me.meeshy.app.contacts.ContactsScreen
+import me.meeshy.app.contacts.BlockedScreen
+import me.meeshy.app.contacts.MyFriendsScreen
 import me.meeshy.app.feed.UserPostsScreen
 import me.meeshy.app.navigation.ProfileRoutes
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.navigateKeepingSheet
 import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
-import me.meeshy.app.navigation.rememberRootConversationOpener
 import me.meeshy.app.navigation.sheetComposable
 import me.meeshy.app.notifications.NotificationsScreen
 import me.meeshy.app.profile.OwnProfileScreen
@@ -29,30 +29,19 @@ import me.meeshy.app.profile.ReportUserViewModel
 internal fun NavGraphBuilder.socialNavGraph(
     navController: NavHostController,
 ) {
+    // « Mes amis » (#21588) : la route d'hier du carnet, toujours servie (menu, tableau de bord, bouton Carnet de la vue Amis).
     composable(Routes.CONTACTS) { entry ->
         val openConversation = rememberConversationOpener(navController, entry)
-        ContactsScreen(
+        MyFriendsScreen(
             onBack = { navController.popFrom(entry) },
             onOpenProfile = rememberProfileOpenerOverSheet(navController),
+            onOpenAffiliates = { navController.pushFrom(entry, LinksRoutes.affiliate()) },
             onOpenConversation = { openConversation(it, null) },
         )
     }
-    composable(Routes.CONTACTS_DISCOVER) { entry ->
-        val openConversation = rememberConversationOpener(navController, entry)
-        ContactsScreen(
-            onBack = { navController.popFrom(entry) },
-            initialTab = me.meeshy.app.contacts.ContactsTab.Friends,
-            onOpenProfile = rememberProfileOpenerOverSheet(navController),
-            onOpenConversation = { openConversation(it, null) },
-        )
-    }
+    composable(Routes.CONTACTS_DISCOVER) { entry -> FriendsDestination(navController, entry) }
     sheetComposable(Routes.BLOCKED_USERS, navController) { _, dismiss ->
-        ContactsScreen(
-            onBack = dismiss,
-            initialTab = me.meeshy.app.contacts.ContactsTab.Blocked,
-            onOpenProfile = rememberProfileOpenerOverSheet(navController),
-            onOpenConversation = rememberRootConversationOpener(navController),
-        )
+        BlockedScreen(onBack = dismiss, onOpenProfile = rememberProfileOpenerOverSheet(navController))
     }
     composable(Routes.NOTIFICATIONS) { entry ->
         val openConversation = rememberConversationOpener(navController, entry)

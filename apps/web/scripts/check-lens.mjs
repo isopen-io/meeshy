@@ -850,22 +850,22 @@ await kbdPage.evaluate(() => {
 });
 const scrollTopAvantTab = await kbdPage.evaluate(() => document.getElementById('contenu')?.scrollTop ?? null);
 
-/* Les cinq arrêts réels de la chaîne, dans l'ordre du DOM de
+/* Les quatre arrêts réels de la chaîne, dans l'ordre du DOM de
    `list-header.tsx` : « Carte des amis », « Amis » (#21315), « Créer un lien
-   de partage », « Nouvelle conversation », « Ma Légende » (ex « Progression », #17769). Chacun doit éviter le grand rail hors
+   de partage », « Nouvelle conversation » — « Ma Légende » a quitté l'en-tête,
+   l'échelle flottante la porte (#21704). Chacun doit éviter le grand rail hors
    champ ET toute tuile de story — jamais seulement le dernier arrêt. */
-const CHAINE = ['Carte des amis', 'Amis', 'Créer un lien de partage', 'Nouvelle conversation', 'Ma Légende'];
+const CHAINE = ['Carte des amis', 'Amis', 'Créer un lien de partage', 'Nouvelle conversation'];
 for (const [index, attendu] of CHAINE.entries()) {
   await kbdPage.keyboard.press('Tab');
   const apres = await kbdPage.evaluate(() => ({
     ariaLabel: document.activeElement?.getAttribute('aria-label') ?? null,
     scrollTop: document.getElementById('contenu')?.scrollTop ?? null,
     dansGrandRail: document.activeElement?.closest('[data-rail="grande"]') !== null,
-    /* L'ENVELOPPE, PAS SEULEMENT LE `<ul>` : les deux portes flottantes (« Créer
-       une story », « Voir toutes les stories ») vivent DANS la `<section>` du
-       grand plateau, à CÔTÉ du rail — un `closest('[data-rail="grande"]')` ne les
-       voit pas. Elles tabulaient donc hors champ en toute impunité, et ramenaient
-       le plateau dans la vue exactement comme les tuiles. */
+    /* L'ENVELOPPE, PAS SEULEMENT LE `<ul>` : les portes flottantes d'hier vivaient
+       DANS la `<section>` du grand plateau, à CÔTÉ du rail, et tabulaient hors champ.
+       « Voir toutes les stories » est désormais une cellule du rail (#21704) ; la
+       mesure garde l'enveloppe, qui reste la prise de `inert`. */
     dansEnveloppeDuPlateau: document.activeElement?.closest('section:has([data-rail="grande"])') !== null,
     storyAuthor: document.activeElement?.getAttribute('data-story-author') ?? null,
   }));

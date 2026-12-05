@@ -22,7 +22,7 @@ final class PhoneCallCenterTests: XCTestCase {
     private struct Rig {
         let sut: PhoneCallCenter
         let store: PhoneCallStateStore
-        let feed: PhoneCallAnnouncementFeed
+        let feed: CloseOneAnnouncerSpy
         let service: MockPhoneCallService
         let session: Session
     }
@@ -35,11 +35,11 @@ final class PhoneCallCenterTests: XCTestCase {
     private func makeSUT(viewer: String? = "me", names: [String: String] = ["peer": "Jacques"], cacheOwner: String? = "me") -> Rig {
         let clock = self.clock
         let store = PhoneCallStateStore(persistence: MemoryPhoneCallStatePersistence(), now: { clock })
-        let feed = PhoneCallAnnouncementFeed(now: { clock })
+        let feed = CloseOneAnnouncerSpy()
         let service = MockPhoneCallService()
         let session = Session(viewer: viewer)
         let sut = PhoneCallCenter(
-            store: store, feed: feed, service: service,
+            store: store, announcer: feed, service: service,
             viewerId: { session.viewer },
             displayName: { names[$0] },
             currentCallActivity: { session.inCall },
@@ -50,7 +50,7 @@ final class PhoneCallCenterTests: XCTestCase {
             connected: Empty().eraseToAnyPublisher(),
             cacheOwner: MemoryCacheOwner(cacheOwner)
         )
-        return Rig(sut: sut, store: store, feed: feed, service: service, session: session)
+        return Rig(sut: sut, store: store, announcer: feed, service: service, session: session)
     }
 
     private func state(_ userId: String = "peer", sinceMinutesAgo: Double = 10) -> PhoneCallState {
@@ -69,21 +69,20 @@ final class PhoneCallCenterTests: XCTestCase {
         let rig = makeSUT()
         await rig.sut.receive(started(announced: false))
         XCTAssertEqual(rig.store.state(for: "peer"), state())
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_receiveStarted_withAnnouncement_saysWhoIsInACall_inTheSyncPill() async {
         let rig = makeSUT()
         await rig.sut.receive(started(announced: true))
-        XCTAssertEqual(rig.feed.current.first?.kind, .started)
-        XCTAssertEqual(rig.feed.current.first?.label, PhoneCallWording.pillLabel(kind: .started, name: "Jacques"))
-        XCTAssertEqual(rig.feed.entries.first?.id, "phoneCall.peer")
+        XCTAssertEqual(rig.feed.toasts.first?.label, PhoneCallWording.pillLabel(kind: .started, name: "Jacques"))
+        XCTAssertEqual(rig.feed.toasts.first?.destination, .profile)
     }
 
     func test_receiveStarted_unknownName_saysSomeoneClose() async {
         let rig = makeSUT(names: [:])
         await rig.sut.receive(started(announced: true))
-        XCTAssertEqual(rig.feed.current.first?.label, PhoneCallWording.pillLabel(kind: .started, name: nil))
+        XCTAssertEqual(rig.feed.toasts.first?.label, PhoneCallWording.pillLabel(kind: .started, name: nil))
     }
 
     func test_aSilentStarted_replacesTheHeldState() async {
@@ -99,33 +98,24 @@ final class PhoneCallCenterTests: XCTestCase {
         await rig.sut.receive(started(announced: false))
         await rig.sut.receive(PhoneCallEnded(userId: "peer"))
         XCTAssertNil(rig.store.state(for: "peer"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
 
         await rig.sut.receive(PhoneCallEnded(userId: "peer", announcement: PhoneCallAnnouncement(kind: .ended, at: clock)))
-        XCTAssertEqual(rig.feed.current.first?.label, PhoneCallWording.pillLabel(kind: .ended, name: "Jacques"))
+        XCTAssertEqual(rig.feed.toasts.first?.label, PhoneCallWording.pillLabel(kind: .ended, name: "Jacques"))
     }
 
     func test_myOwnState_isNeverShownToMe() async {
         let rig = makeSUT(viewer: "me")
         await rig.sut.receive(started("me", announced: true))
         XCTAssertNil(rig.store.state(for: "me"))
-        XCTAssertTrue(rig.feed.current.isEmpty)
+        XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
     func test_onePillPerPerson_theLatestReplacesThePrevious() async {
         let rig = makeSUT()
         await rig.sut.receive(started(announced: true))
         await rig.sut.receive(PhoneCallEnded(userId: "peer", announcement: PhoneCallAnnouncement(kind: .ended, at: clock)))
-        XCTAssertEqual(rig.feed.current.map(\.kind), [.ended])
-    }
-
-    func test_theSyncPillAnnouncement_goesOutAfterItsLifetime_neverPersists() {
-        var now = clock
-        let feed = PhoneCallAnnouncementFeed(now: { now })
-        feed.post(userId: "peer", kind: .started, label: "Jacques est en appel")
-        now = clock.addingTimeInterval(PhoneCallAnnouncementFeed.lifetime + 1)
-        feed.expireDue()
-        XCTAssertTrue(feed.current.isEmpty)
+        XCTAssertEqual(rig.feed.toasts.map(\.label), [PhoneCallWording.pillLabel(kind: .ended, name: "Jacques")])
     }
 
     func test_catchUp_theSnapshotIsTheTruth_withoutMyOwnState() async {
@@ -199,7 +189,6 @@ final class PhoneCallCenterTests: XCTestCase {
         rig.session.viewer = nil
         rig.sut.accountChanged(to: nil)
         XCTAssertTrue(rig.store.states.isEmpty)
-        XCTAssertTrue(rig.feed.current.isEmpty)
 
         rig.session.viewer = "me"
         rig.sut.accountChanged(to: "me")

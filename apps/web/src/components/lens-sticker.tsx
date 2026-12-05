@@ -7,6 +7,7 @@ import type { LensSectionId } from '@/lib/lens/sections';
 import { lensSectionLabel } from '@/lib/lens/sections';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useExitMotion } from '@/lib/view/exit-presence';
+import '@/styles/kit-motion.css';
 import '@/styles/lens-section.css';
 
 import { Glyph } from './glyph';

@@ -146,6 +146,48 @@ struct MeeshyWavePlayerTests {
         #expect(!Self.recipe(isPlaying: false, reduceMotion: false).barsAreLive)
     }
 
+    @Test("l'anneau d'avancement entoure le disque dès qu'une lecture existe, jamais au repos ni en tampon (#21526)")
+    func recipe_progressRing() {
+        #expect(!Self.recipe().showsProgressRing)
+        #expect(Self.recipe(isPlaying: true, progress: 0.2).showsProgressRing)
+        #expect(Self.recipe(progress: 0.2).showsProgressRing)
+        #expect(Self.recipe(progress: 1).showsProgressRing)
+        #expect(Self.recipe(progress: 0.2, isScrubbing: true).showsProgressRing)
+        #expect(!Self.recipe(phase: .buffering, isPlaying: true, progress: 0.2).showsProgressRing)
+        #expect(!Self.recipe(phase: .unavailable, progress: 0.2).showsProgressRing)
+    }
+
+    @Test("l'anneau est INSCRIT : il tient dans le cadre du disque, qui se resserre sans toucher son glyphe (#21526)")
+    func recipe_progressRing_staysInsideTheDiscFrame() {
+        for size in MeeshyWavePlayerSize.allCases {
+            let rest = Self.recipe(size: size)
+            #expect(rest.discFillDiameter == rest.discDiameter, "au repos, le disque remplit son cadre")
+            let playing = Self.recipe(size: size, isPlaying: true, progress: 0.2)
+            let ring = AudioProgressRingRecipe.inscribed(frameDiameter: playing.discDiameter)
+            #expect(ring.ringDiameter == playing.discDiameter, "l'anneau ne dépasse ni le cadre du disque ni la rangée")
+            #expect(ring.ringDiameter <= playing.rowHeight)
+            #expect(playing.discFillDiameter == ring.innerDiameter - 2 * MeeshyWavePlayerRecipe.progressRingGap)
+            #expect(playing.discFillDiameter < ring.innerDiameter, "un interstice sépare l'arc du disque de même teinte")
+            #expect(playing.discFillDiameter >= playing.glyphSize * 1.5, "le glyphe garde sa place dans le disque resserré")
+        }
+        #expect(Self.recipe(size: .row, isPlaying: true, progress: 0.2).discFillDiameter == 46)
+        #expect(Self.recipe(size: .compact, isPlaying: true, progress: 0.2).discFillDiameter == 32)
+    }
+
+    @Test("la durée est contourée au centre de l'onde, plus à côté, et reste pendant un glissement ; l'anneau est celui du kit, posé dans le cadre du disque (#21526)")
+    func source_composesTheRingAndTheOutlinedClock() throws {
+        let source = try KitAtomVectors.code("MeeshyWavePlayer.swift")
+        #expect(source.contains("AudioOutlinedText("))
+        #expect(source.contains("MeeshyProgressRing(progress: shown, label: nil, diameter: CGFloat(recipe.discDiameter)"))
+        #expect(source.contains(".frame(width: fill, height: fill)"), "le disque dessiné suit la recette")
+        #expect(source.contains(".overlay(alignment: .top)"), "le pourcentage repose à midi, dans le cadre")
+        #expect(!source.contains("percentAnchor"), "aucun débord : une carte rognerait le pourcentage")
+        #expect(!source.contains("percentTop"), "le pourcentage de la bulle descend sous l'anneau ; celui du kit reste dans le cadre de sa rangée")
+        #expect(!source.contains(".frame(minWidth: 34, alignment: .trailing)"))
+        #expect(source.contains(".overlay { clockLabel(shown: shown) }"), "la durée suit le doigt pendant un glissement")
+        #expect(source.contains(".dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)"))
+    }
+
     @Test("le nom dit : disque « Lire / Mettre en pause », onde réglable « 0:05 sur 0:09 »")
     @MainActor
     func words_areSpoken() throws {

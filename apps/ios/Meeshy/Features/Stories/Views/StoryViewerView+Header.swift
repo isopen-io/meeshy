@@ -168,14 +168,11 @@ struct StoryHeaderView: View {
     let dismissViewer: () -> Void
     let reportStory: @MainActor (_ storyId: String, _ reportType: String, _ reason: String?) async throws -> Void
     /// Toggle mode plein écran (session-scoped) exposé dans le menu hamburger.
-    /// Quand `true`, le chrome est caché par défaut pour la session entière
-    /// jusqu'au prochain toggle. Reseté par le parent quand le viewer se
-    /// ferme — pas de persistance cross-session voulue.
+    /// Quand `true`, le chrome est masqué pour la session entière jusqu'au
+    /// prochain toggle. Reseté par le parent quand le viewer se ferme — pas de
+    /// persistance cross-session voulue. L'en-tête ne pose PAS le chrome : le
+    /// lecteur le dérive de cet état (`StoryReaderChromeLaw`, #21966).
     @Binding var isFullscreenStorySession: Bool
-    /// Visibilité courante du chrome — utilisée pour synchroniser
-    /// instantanément le glissement à l'activation du mode plein écran
-    /// (`isFullscreenStorySession = true` ⇒ `chromeVisible = false`).
-    @Binding var chromeVisible: Bool
 
     /// **L'en-tête DEMANDE, il ne présente pas** (#6085).
     ///
@@ -466,14 +463,11 @@ struct StoryHeaderView: View {
     private func optionsMenuItem(_ entry: StoryOptionsMenuEntry) -> some View {
         switch entry {
         case .fullscreen:
-            // Plein écran (session) : au repos, le chrome suit le mode — caché
-            // s'il est actif, visible sinon ; le touch-and-hold l'inverse.
+            // Plein écran (session) : le lecteur masque le chrome tant qu'il
+            // est actif (`StoryReaderChromeLaw`) ; aucun geste ne le révèle.
             Button {
                 HapticFeedback.light()
                 isFullscreenStorySession.toggle()
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                    chromeVisible = !isFullscreenStorySession
-                }
             } label: {
                 Label(
                     isFullscreenStorySession

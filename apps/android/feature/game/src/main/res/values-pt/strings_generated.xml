@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">Intérprete</string>
     <string name="game_rank_polyglotte">Poliglota</string>
     <string name="game_rank_voix">Voz</string>
+    <string name="game_referral_flame_days">%1$s d</string>
+    <string name="game_referral_flame_toggle">Minha Chama no cartão</string>
     <string name="game_referral_link_toggle">Meu link de convite no cartão</string>
     <string name="game_referral_share_text">Junte-se a mim no Meeshy: %1$s</string>
     <string name="game_referral_title">Junte-se a mim no Meeshy</string>
@@ -1042,6 +1044,12 @@
     <string name="game_rules_concept_treasury_name">A Herança</string>
     <string name="game_rules_page_title">Como funciona</string>
     <string name="game_rules_section_steps">As sete etapas</string>
+    <string name="game_rules_toc_atlas">Em imagens</string>
+    <string name="game_rules_toc_badges">Medalhas</string>
+    <string name="game_rules_toc_concepts">Conceitos</string>
+    <string name="game_rules_toc_etapes">Sete cartas</string>
+    <string name="game_rules_toc_label">Sumário</string>
+    <string name="game_rules_toc_regles">Regras</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d faísca da sua luz</item>
         <item quantity="many">%1$d faíscas da sua luz</item>

@@ -61,7 +61,7 @@ function transcriptionOf(value: unknown): AudioTranscription | null {
 }
 
 export async function requestAttachmentTranscription(
-  params: Pick<ConversationsDeps, 'source'> & { readonly transport: Pick<HttpTransport, 'request'>; readonly attachmentId: string },
+  params: Pick<ConversationsDeps, 'source'> & { readonly transport: Pick<HttpTransport, 'request'>; readonly attachmentId: string; readonly force?: boolean },
 ): Promise<ApiResult<TranscriptionRequestOutcome>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const supplied = MEDIA_ON_DEMAND[params.attachmentId]?.transcription;
@@ -71,7 +71,7 @@ export async function requestAttachmentTranscription(
   const result = await params.transport.request<unknown>({
     method: 'POST',
     path: attachmentsEndpoints.byAttachmentIdTranscribe(params.attachmentId),
-    body: {},
+    body: params.force === true ? { force: true } : {},
   });
   if (!result.ok) return result;
   const transcription = isRecord(result.data) ? transcriptionOf(result.data.transcription) : null;

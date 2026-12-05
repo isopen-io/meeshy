@@ -3,19 +3,21 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
+import { MEESHY_MOTION_REDUCED_MS } from '@/components/kit/meeshy-motion';
 import { appQueryClient } from '@/lib/api/query-client';
 import { callJournalMemory } from '@/lib/calls/call-journal-memory';
 import { callTranscriptQueryKey } from '@/lib/calls/call-transcript';
 import type { CallNoticeTarget } from '@/lib/calls/call-notice';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { SystemRow } from '@/lib/view/message-badges';
+import { stubPrototype, type RendrePrototype } from '@/test-support/prototype-patch';
 
 import { SystemNotice } from './system-notice';
 
 /**
  * LE JOURNAL SOUS LA BULLE D'APPEL (#17878, A1.2, A1.4, A1.17) — la bulle est une CARTE qui range sa bascule
  * et son journal dans elle ; le journal entre et sort en fondu glissé (Web Animations, transformation et
- * opacité seules ; 150 ms et sans déplacement sous « Réduire les animations ») ; il reste déplié quand le fil
+ * opacité seules ; le fondu court du kit et sans déplacement sous « Réduire les animations ») ; il reste déplié quand le fil
  * virtualisé démonte la rangée, et ne rejoue rien à son retour.
  */
 
@@ -28,7 +30,8 @@ const callId = 'call-journal-1';
 const target: CallNoticeTarget = { conversationId: 'c-journal', callId, media: 'video', live: false, transcript: true, recording: null };
 
 const runs: { readonly target: Element; readonly frames: readonly Keyframe[]; readonly duration: number; readonly fill: string | undefined }[] = [];
-const saved: { animate?: PropertyDescriptor | undefined; media?: PropertyDescriptor | undefined } = {};
+const saved: { media?: PropertyDescriptor | undefined } = {};
+let rendreAnimate: RendrePrototype = () => undefined;
 /* Toutes les racines montées par le fichier : un journal resté monté garde son abonnement au magasin de session et sa requête du client partagé, et se réveille dans les fichiers suivants. */
 const mounted: Root[] = [];
 
@@ -56,21 +59,17 @@ afterAll(async () => {
 beforeEach(() => {
   runs.length = 0;
   callJournalMemory.reset();
-  saved.animate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
   saved.media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-  Object.defineProperty(HTMLElement.prototype, 'animate', {
-    configurable: true,
-    value(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
-      runs.push({ target: this, frames, duration: Number(options.duration), fill: options.fill });
-      return { finished: new Promise<void>(() => undefined), cancel: () => undefined };
-    },
+  rendreAnimate = stubPrototype(Element.prototype, 'animate', function animate(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+    runs.push({ target: this, frames, duration: Number(options.duration), fill: options.fill });
+    return { finished: new Promise<void>(() => undefined), cancel: () => undefined };
   });
 });
 afterEach(() => {
   act(() => mounted.splice(0).forEach((root) => root.unmount()));
   appQueryClient.removeQueries({ queryKey: callTranscriptQueryKey(callId) });
   const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined) => (descriptor === undefined ? Reflect.deleteProperty(target, key) : Object.defineProperty(target, key, descriptor));
-  restore(HTMLElement.prototype, 'animate', saved.animate);
+  rendreAnimate();
   restore(window, 'matchMedia', saved.media);
   document.body.innerHTML = '';
 });
@@ -140,12 +139,12 @@ describe('le journal s’ouvre et se ferme en fondu glissé (A1.4)', () => {
     expect(arrival?.frames[1]).toMatchObject({ opacity: 1 });
   });
 
-  test('sous « Réduire les animations », un fondu court de 150 ms, sans déplacement', async () => {
+  test('sous « Réduire les animations », le fondu court du kit, sans déplacement', async () => {
     const view = mount(true);
     view.toggle();
     await unfolded(view.find);
     const arrival = runs.find((run) => run.target === view.find('[data-call-journal-fold]'));
-    expect(arrival?.duration).toBe(150);
+    expect(arrival?.duration).toBe(MEESHY_MOTION_REDUCED_MS);
     expect(Object.keys(arrival?.frames[0] ?? {})).toEqual(['opacity']);
   });
 

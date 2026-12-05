@@ -267,4 +267,11 @@ class CreateShareLinkFormTest {
         assertThat(sent["allowAnonymousImages"].toString()).isEqualTo("false")
         assertThat(sent["requireNickname"].toString()).isEqualTo("false")
     }
+
+    @Test
+    fun `chaque palier declare porte le pas que le formulaire applique`() {
+        val rungs = CreateShareLinkForm.MAX_USES_STEP_RUNGS
+        assertThat(rungs.map { it.first }).isEqualTo(listOf(0, 100, 1000))
+        rungs.forEach { (from, step) -> assertThat(CreateShareLinkForm.maxUsesStep(from)).isEqualTo(step) }
+    }
 }

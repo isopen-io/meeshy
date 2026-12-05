@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef } from 'react';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { createPortal } from 'react-dom';
 
 import { usePost } from '@/lib/api/query';
@@ -85,7 +86,7 @@ function PublicationDetailBody({ postId, search, onClose }: Omit<PublicationDeta
   const online = useOnline();
   const { languages: readerLanguages } = useReaderLanguages();
   const minute = useMinute();
-  const { announcement, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({ onDeleted: onClose });
+  const { announcement, tone, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({ onDeleted: onClose });
   const frame = useRef<HTMLDivElement | null>(null);
   const { registerScene } = useFeedAutoplayRoot(frame);
   const sceneGallery = useSceneGallery();
@@ -112,9 +113,7 @@ function PublicationDetailBody({ postId, search, onClose }: Omit<PublicationDeta
 
   return (
     <>
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       <div ref={frame} className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3">
         {model !== undefined ? (
           <>
@@ -147,7 +146,7 @@ function PublicationDetailBody({ postId, search, onClose }: Omit<PublicationDeta
             <span>{translate(language, 'content.card.unavailable')}</span>
           </p>
         ) : body === 'error' ? (
-          <PostDetailError online={online} onRetry={() => void post.refetch()} />
+          <PostDetailError online={online} onRetry={() => void post.refetch()} isPending={post.isFetching} />
         ) : (
           <div aria-busy="true" aria-label={translate(language, 'post.detail.loading')}>
             <FeedSkeleton count={1} />

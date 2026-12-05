@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { FeedPostCard } from './feed-post-card';
+import type { PostMenuHost } from './feed-post-menu';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import type { FeedPost } from '@/lib/api/feed-pages';
 
@@ -217,7 +218,7 @@ describe('FeedPostCard — le POST', () => {
         )}
       />,
     );
-    expect(html).toContain('1 / 3');
+    expect(html).toMatch(/>1<\/span> \/ 3</);
     expect(html).toContain('Média suivant');
     expect(html).not.toContain('Média précédent');
   });
@@ -250,7 +251,7 @@ describe('FeedPostCard — l’agencement choisi par l’auteur (#6514)', () => 
   test('`layout` ABSENT ⇒ le carrousel, le rendu d’avant', () => {
     const html = renderToStaticMarkup(<FeedPostCard model={modelOf(basePost({ media: photos(3), storyEffects: { v: 3, scenes: [] } }))} />);
     expect(html).toContain('data-feed-layout="carousel"');
-    expect(html).toContain('1 / 3');
+    expect(html).toMatch(/>1<\/span> \/ 3</);
     expect(html).not.toContain('data-feed-mosaic-tile');
   });
 
@@ -264,7 +265,7 @@ describe('FeedPostCard — l’agencement choisi par l’auteur (#6514)', () => 
       <FeedPostCard model={modelOf(basePost({ media: photos(3), storyEffects: { v: 3, layout: 'spiral' } }))} />,
     );
     expect(html).toContain('data-feed-layout="carousel"');
-    expect(html).toContain('1 / 3');
+    expect(html).toMatch(/>1<\/span> \/ 3</);
   });
 
   test('six photos en `wave` ⇒ quatre tuiles, et « +2 » sur la dernière seule', () => {
@@ -532,5 +533,58 @@ describe('FeedPostCard — le texte du post reste AU-DESSUS de la scène', () =>
   test('… et jamais en bandeau de légende dans la scène', () => {
     const html = renderToStaticMarkup(<FeedPostCard model={modelOf(scenePostWithSoleMedia)} />);
     expect(html).not.toContain('data-feed-scene-caption');
+  });
+});
+
+const REEL_MENU: PostMenuHost = {
+  viewerId: 'u2',
+  onCopyText: () => undefined,
+  onPin: () => undefined,
+  onEdit: () => Promise.resolve('done'),
+  onDelete: () => undefined,
+  onReport: () => undefined,
+};
+
+describe('FeedPostCard — le RÉEL se reflète en RTL', () => {
+  test('la puce part du début de ligne et le ⋯ se pose en fin de ligne', () => {
+    const html = renderToStaticMarkup(
+      <FeedPostCard
+        model={modelOf(basePost({ type: 'REEL', author: { id: 'u1', displayName: 'Yann Petit' }, media: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: 'a.jpg' }] }))}
+        menu={REEL_MENU}
+      />,
+    );
+    const chip = /<span[^>]*data-feed-reel-chip[^>]*>/.exec(html)?.[0] ?? '';
+    expect(chip).toContain('start-3');
+    expect(chip).not.toContain('left-3');
+    expect(html).not.toMatch(/absolute top-1 right-1/);
+    expect(html).toContain('absolute top-1 end-1');
+  });
+});
+
+describe('FeedPostCard — l’auteur d’un RÉEL mène à son profil', () => {
+  const reel = (partial: Partial<FeedPost> = {}) =>
+    basePost({ id: 'reel-9', type: 'REEL', author: { id: 'u1', displayName: 'Yann Petit', username: 'yann' }, media: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: 'a.jpg' }], ...partial });
+
+  test('le nom est un lien vers le profil, suivi du @pseudo, dans une rangée qui prend le toucher', () => {
+    const html = renderToStaticMarkup(<FeedPostCard model={modelOf(reel())} />);
+    const row = /<div[^>]*data-feed-reel-identity[^>]*>/.exec(html)?.[0] ?? '';
+    expect(row).toContain('pointer-events-auto');
+    expect(html).toMatch(/<a[^>]*href="\/u\/yann"[^>]*>[^<]*Yann Petit/);
+    expect(html).toContain('@yann');
+  });
+
+  test('l’auteur voit la portée de son réel, un autre lecteur non', () => {
+    const mine = renderToStaticMarkup(<FeedPostCard model={modelOf(reel())} menu={{ ...REEL_MENU, viewerId: 'u1' }} />);
+    const theirs = renderToStaticMarkup(<FeedPostCard model={modelOf(reel())} menu={REEL_MENU} />);
+    expect(mine).toContain('data-feed-post-reach');
+    expect(theirs).not.toContain('data-feed-post-reach');
+  });
+
+  test('la légende traduite d’un réel porte la pastille du Prisme', () => {
+    const html = renderToStaticMarkup(
+      <FeedPostCard model={modelOf(reel({ content: 'Golden hour', originalLanguage: 'en', translations: { fr: { text: 'L’heure dorée' } } }))} />,
+    );
+    expect(html).toContain('L’heure dorée');
+    expect(html).toMatch(/data-reel-caption-prism[\s\S]*data-prism-toggle/);
   });
 });

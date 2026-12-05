@@ -32,6 +32,7 @@ const deCallJoin = {
   'keypad.offline.title': 'Offline',
   'keypad.offline.body': 'Die Suche wird fortgesetzt, sobald das Netz zurück ist.',
   'keypad.results': 'Ergebnisse',
+  'keypad.call.named': '{name} anrufen',
   'keypad.call.audio.named': 'Sprachanruf an {name}',
   'keypad.call.video.named': 'Videoanruf an {name}',
   'keypad.call.failed': 'Der Anruf konnte nicht starten. Versuche es erneut.',

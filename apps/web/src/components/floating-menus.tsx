@@ -15,7 +15,6 @@ import { useNotificationCounts } from '@/lib/view/use-notification-counts';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import {
-  FLOATING_RUNG_MS,
   FLOATING_RUNG_STAGGER_MS,
   PROFILE_DESTINATION,
   feedDiscDestination,
@@ -330,7 +329,7 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
         onClick={(event) => {
           if (flux.consumeClick()) event.preventDefault();
         }}
-        className="floating-disc glass-prominent glass-card pointer-events-auto absolute grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="floating-disc btn-press glass-prominent glass-card pointer-events-auto absolute grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           left: floatingLeft(flux.position),
           top: floatingTop(flux.position),
@@ -375,7 +374,6 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
             className="pointer-events-none absolute inset-0"
             style={
               {
-                '--floating-rung-ms': `${FLOATING_RUNG_MS}ms`,
                 '--floating-rung-stagger': `${FLOATING_RUNG_STAGGER_MS}ms`,
                 '--rung-count': ladder.length,
               } as React.CSSProperties
@@ -437,7 +435,7 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
           aria-expanded={open}
           aria-describedby={decritActes ? actesId : undefined}
           aria-label={open ? translate(langue, PROFILE_DESTINATION.labelKey) : closedMenuLabel(langue, unread)}
-          className="floating-disc glass-prominent glass-card pointer-events-auto absolute inset-0 grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="floating-disc btn-press glass-prominent glass-card pointer-events-auto absolute inset-0 grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{
             backgroundImage: open ? MENU_GRADIENT_OPEN : MENU_GRADIENT,
             outlineColor: 'var(--color-ios-brand)',

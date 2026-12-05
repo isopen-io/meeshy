@@ -103,4 +103,8 @@ public object MotionPermissionRule {
 
     public fun shouldRequest(sdkInt: Int, granted: Boolean, readerAvailable: Boolean, sharingEnabled: Boolean, openingForSomeone: Boolean): Boolean =
         sdkInt >= MIN_SDK_FOR_PERMISSION && !granted && readerAvailable && sharingEnabled && openingForSomeone
+
+    /** MOI dit que l'autorisation manque (refusée, ou retirée dans les réglages du système) et offre de la donner (#21147). */
+    public fun showsMissing(sdkInt: Int, granted: Boolean, readerAvailable: Boolean, sharingEnabled: Boolean): Boolean =
+        sdkInt >= MIN_SDK_FOR_PERMISSION && !granted && readerAvailable && sharingEnabled
 }

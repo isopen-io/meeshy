@@ -3,10 +3,9 @@ import { useStore } from 'zustand/react';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
-import { Glyph } from '@/components/glyph';
-import { PrismPastille } from '@/components/message-blocks';
 import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
 import { StoryActionRail } from '@/components/story-action-rail';
@@ -22,9 +21,9 @@ import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { documentAnnouncesSound } from '@/lib/canvas/document';
 import { useOnline } from '@/lib/net/online';
-import { STORY_DEFAULT_REACTION, hasReactedToStory } from '@/lib/stories/reaction';
 import { storyRailParticipated, usePublicationParticipation } from '@/lib/view/publication-participation';
 import { ADVANCED_STORY, entryAttribution } from '@/lib/view/content-open';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import { useStoryTelemetry } from '@/lib/telemetry/story-telemetry';
 import { useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
 import { resolveStoryCaption } from '@/lib/stories/caption';
@@ -34,18 +33,23 @@ import { translate } from '@/lib/i18n-catalog';
 import { resolveStoryMediaCaption } from '@/lib/stories/media-caption';
 import { readerCardFraming } from '@/lib/stories/framing';
 
-import { StoryBottomBar, StoryTopBar } from './story-chrome';
+import { StoryBottomBar, StoryFullscreenExit, StoryPrismToggle, StoryTopBar } from './story-chrome';
 import { CUBE_FACE_STYLE, StoryCubeFace, StoryCubeShade, storyBackgroundCss, storyCubeNeighbours } from './story-cube-face';
-import { storyViewerIdentity } from './story-identity';
+import { authorLabel, storyViewerIdentity } from './story-identity';
 import { ProgressBars, StoryMediaLayer } from './story-parts';
 import { useStoryCommentSettings } from './story-comment-settings';
+import { useStoryActs } from './story-acts';
+import { STORY_NOTICE_MS, StoryAnnouncement } from './story-announcement';
 import { useStoryRemoval } from './story-removal';
+import { useStoryRepost } from './story-repost';
+import { StoryUnavailable } from './story-unavailable';
 import { useStoryScrub } from './use-story-scrub';
 import {
   currentStoryAt,
   groupForPlayback,
   nextPosition,
   playedStoryScene,
+  positionCrossesAuthor,
   previousPosition,
   resolvePlayablePosition,
   resolvePosition,
@@ -59,6 +63,8 @@ import {
   type StoryPlaybackStory,
 } from '@/lib/stories/playback';
 import { resolveStoryPlaybackHold } from '@/lib/stories/playback-hold';
+import { storyChromeHeld, storyReaderPresentation } from '@/lib/stories/reader-session';
+import { withCaptionVeil } from '@/lib/view/caption-veil';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
@@ -71,6 +77,8 @@ import { useStoryKeyboardShortcuts } from '@/lib/view/use-story-keyboard-shortcu
 import { useStoryOwnerRail } from '@/lib/view/use-story-owner-rail';
 import { useStorySend } from '@/lib/view/use-story-send';
 import { useStoryGroupCube } from '@/lib/view/use-story-group-cube';
+import { storyComposeDoor } from '@/lib/view/story-compose-door';
+import { useStoryOpening } from '@/lib/view/use-story-opening';
 import { chromeYields } from '@/lib/view/chrome-yields';
 import { sceneYieldOf, yieldingScene } from '@/lib/view/scene-yields';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -78,8 +86,10 @@ import { useElementSize } from '@/lib/view/use-element-size';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
+import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
-import { Link, href, navigate } from '@/routes/route-table';
+import { href, navigate } from '@/routes/route-table';
+import '@/styles/story-reader.css';
 
 /** L'hôte des scènes v3 (#6899) — chargé À LA DEMANDE, motif D-54 : une story
  * v1 ne paie ni ses lois (image seule, bandes, son de fond), ni le moteur. */
@@ -204,9 +214,16 @@ export default function StoryScreen() {
     [scopedGroups, rawPosition],
   );
 
+  const leaving = useRef<string | null>(null);
   const closeViewer = useCallback(() => {
-    navigate(href('list'), true);
-  }, []);
+    if (leaving.current === post) return;
+    leaving.current = post;
+    if (reelsExitOf(currentHistory()) === 'back') {
+      window.history.back();
+      return;
+    }
+    navigate(href(singleGroupScope ? 'storiesMine' : 'list'), true);
+  }, [singleGroupScope, post]);
 
   /* LE SAUT DES ILLISIBLES (§ 1.2) — reconcilie l'ÉTAT après chaque
      changement de position : la story ciblée peut être expirée ou vide, et
@@ -259,6 +276,7 @@ export default function StoryScreen() {
   const playedScene = useMemo(() => (currentStory === undefined ? null : playedStoryScene(currentStory)), [currentStory]);
   const sceneDocument = playedScene?.document ?? null;
   const firstScene = sceneDocument?.scenes[0];
+  const openingRef = useStoryOpening({ storyId: currentStory?.id, opening: firstScene?.opening });
 
   /* LE CHOIX DE LANGUE DU LECTEUR (#7114, `use-story-language.ts`) — UNE
      seule valeur remise à TOUT ce qui rend un texte. `canRequestTranslation:
@@ -301,11 +319,17 @@ export default function StoryScreen() {
   );
 
   const [paused, setPaused] = useState(false);
-  /* Le chrome se MASQUE pendant la pause par APPUI LONG et revient à la
-     reprise (`onChromeVisibilityChange`, `StoryViewerView+Canvas.swift:45-52`)
-     — jamais pendant une pause d'une autre cause (double-tap central), qui
-     laisse l'en-tête lisible. */
+  /* CHROME VISIBLE ⇔ NI PLEIN ÉCRAN, NI PAUSE D'APPUI LONG (#21966,
+     `lib/stories/reader-session.ts`) : `chromeHidden` est la pause par APPUI
+     LONG, levée à la reprise ; une pause d'une autre cause (double tap, onglet
+     caché, appel) laisse l'en-tête lisible. `fullscreen` est la session
+     ouverte en glissant vers le haut : elle survit aux changements de story. */
   const [chromeHidden, setChromeHidden] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [captionUnfoldedFor, setCaptionUnfoldedFor] = useState<string | null>(null);
+  const captionExpanded = currentStory !== undefined && captionUnfoldedFor === currentStory.id;
+  const readerSession = { fullscreen, holdPaused: chromeHidden };
+  const chromeHeld = storyChromeHeld(readerSession);
   const [mediaFailed, setMediaFailed] = useState(false);
   /** Le fil de commentaires, ouvert par « Commentaires » ou par « Répondre »
    * — une seule zone de saisie pour les deux (spécification porteur du
@@ -406,17 +430,26 @@ export default function StoryScreen() {
     slideCount: group?.stories.length,
     elapsedMs: () => elapsedRef.current + (paused ? 0 : performance.now() - startTsRef.current),
   });
+  const cubeCommitRef = useRef<(direction: 'previous' | 'next') => boolean>(() => false);
+  const cubeFromTapRef = useRef(false);
   const userAdvance = useCallback(
     (direction: 'previous' | 'next') => {
+      const crosses = playablePosition !== null && playablePosition !== 'close' && positionCrossesAuthor(scopedGroups, playablePosition, direction, Date.now());
+      if (crosses && cubeCommitRef.current(direction)) {
+        cubeFromTapRef.current = true;
+        return;
+      }
       storyTelemetry.noteTap(direction);
       advance(direction);
     },
-    [storyTelemetry, advance],
+    [storyTelemetry, advance, playablePosition, scopedGroups],
   );
   const dismissByUser = useCallback(() => {
     storyTelemetry.noteExit();
     closeViewer();
   }, [storyTelemetry, closeViewer]);
+  const enterFullscreen = useCallback(() => setFullscreen(true), []);
+  const leaveFullscreen = useCallback(() => setFullscreen(false), []);
 
   const pause = useCallback(() => {
     setPaused((was) => {
@@ -486,7 +519,7 @@ export default function StoryScreen() {
    * grammaire d'issues (`usePostGesture` → `reels.tsx`) : une région
    * `role="status"` unique, la dernière annonce gagnant (`useLiveAnnouncer`).
    */
-  const { text: announcement, announce } = useLiveAnnouncer();
+  const { text: announcement, announce } = useLiveAnnouncer(STORY_NOTICE_MS);
 
   /**
    * **LE PLAN AUTEUR** (#7116) — « Vues », « Partager », « Enregistrer ».
@@ -531,16 +564,21 @@ export default function StoryScreen() {
     paused,
     pause,
     resume,
+    /* Le cube atterrit d'un GLISSÉ (`swipe_next_author`) ou du toucher de bord
+       qui l'a engagé (`userAdvance`, qui reste un tap) — #21966. */
     onLand: (storyId, direction) => {
-      storyTelemetry.noteTap(direction);
+      if (cubeFromTapRef.current) storyTelemetry.noteTap(direction);
+      else storyTelemetry.noteAuthorSwipe(direction);
+      cubeFromTapRef.current = false;
       setCurrentId(storyId);
     },
   });
+  cubeCommitRef.current = cube.commit;
   const sceneRef = useCallback((element: HTMLDivElement | null) => {
     observeScene(element);
     cube.faceRef(element);
   }, [observeScene, cube.faceRef]);
-  const swipe = useViewerSwipe({ onDismiss: dismissByUser, horizontal: cube.horizontal, enabled: !(sheetOpen || profilePeekOpen), rtl });
+  const swipe = useViewerSwipe({ onDismiss: fullscreen ? leaveFullscreen : dismissByUser, onUp: enterFullscreen, horizontal: cube.horizontal, enabled: !(sheetOpen || profilePeekOpen), rtl });
   /* LES GESTES (§ 1.3) — EXTRAITS dans `use-story-gestures.ts` (§ budget,
      #7114 ; rationale complète là-bas) : trois bandes, appui posé = pause, le
      relâchement ne reprend pas, le tap suivant reprend sans naviguer ; le
@@ -555,6 +593,7 @@ export default function StoryScreen() {
     resume,
     advance: userAdvance,
     setChromeHidden,
+    onHoldPause: storyTelemetry.noteHoldPause,
     layerOpen: sheetOpen,
     swipe: swipe.handlers,
     dismissLayer: () => {
@@ -565,7 +604,7 @@ export default function StoryScreen() {
   });
   /* UNE loi (#8601, `chrome-yields.ts`) : feuille ouverte ou appui long ⇒
      l'en-tête, la légende et le rail cèdent ENSEMBLE ; feuille et média restent. */
-  const chromeYielded = chromeYields({ sheetOpen, held: chromeHidden });
+  const chromeYielded = chromeYields({ sheetOpen, held: chromeHeld });
   /* LA SCÈNE CÈDE AUSSI (#8643, `scene-yields.ts`) : floutée pendant qu'on lit
      le fil (ou les vues). Écrire ne la réduit plus : la zone de commentaires
      MONTE avec le composeur et le clavier (#9894, `comments-zone.ts`), et
@@ -576,6 +615,7 @@ export default function StoryScreen() {
     anchorTop: safeTopSize.height,
     reducedMotion: prefersReducedMotion(),
   });
+  const sceneStyle = withCaptionVeil(scene.style, { expanded: captionExpanded, reducedMotion: prefersReducedMotion() });
 
   /* EXTRAIT dans `use-story-keyboard-shortcuts.ts` (§ budget, #7116) —
      comportement INCHANGÉ, sauf `layerOpen` qui gagne `viewersOpen` :
@@ -583,12 +623,13 @@ export default function StoryScreen() {
      avancer la story recouverte (D-91, même loi que la feuille de
      commentaires). */
   const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || language.barOpen;
+  const languageBar = useLayerPresence(language.barOpen ? true : null);
   useStoryKeyboardShortcuts({
     advance: userAdvance,
     paused,
     pause,
     resume,
-    closeViewer: dismissByUser,
+    closeViewer: fullscreen ? leaveFullscreen : dismissByUser,
     showsSound,
     onToggleMute: toggleSound,
     layerOpen,
@@ -596,20 +637,33 @@ export default function StoryScreen() {
 
   /* UNE SURFACE PAR-DESSUS LA STORY LA FAIT BOUCLER (#9821) — commentaires
      (et leur composeur), « Vues », profil, menu « … », feuille d'envoi, barre
-     des langues : la story JOUE, et à sa fin repart à son début au lieu de
+     des langues, et la session PLEIN ÉCRAN (#21966) : la story JOUE, et à sa fin repart à son début au lieu de
      passer à la suivante (le composeur ne change jamais de publication à
      mi-phrase). Seule la pause demandée la fige. */
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const removal = useStoryRemoval({ storyId: currentStory?.id, isMine: group?.isMine === true, announce, onRemoved: dismissByUser });
+  const removal = useStoryRemoval({ storyId: currentStory?.id, authorId: visitor ? undefined : group?.authorId, isMine: group?.isMine === true, announce, onRemoved: dismissByUser });
+  const acts = useStoryActs({
+    storyId: currentStory?.id,
+    isMine: group?.isMine === true,
+    visitor,
+    authorName: group === undefined ? '' : authorLabel(group),
+    announce,
+    onDeleted: dismissByUser,
+  });
   const commentSettings = useStoryCommentSettings({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
-  const engaged = layerOpen || optionsOpen || removal.open;
-  const hold = resolveStoryPlaybackHold({ paused, engaged });
+  const storyRepost = useStoryRepost({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
+  const engaged = layerOpen || optionsOpen || removal.open || acts.open || storyRepost.open || captionExpanded;
+  const hold = resolveStoryPlaybackHold({ paused, engaged, fullscreen });
   holdRef.current = hold;
 
   /* LE RAIL D'ACTIONS, CÔTÉ HÔTE — le GEL et les GESTIONNAIRES vivent dans
      `use-story-action-rail.ts` (§ budget, #7114) ; ce lecteur BRANCHE ce
      qu'il sait FAIRE, comme `commentsHost`/`ownerRail` ci-dessus.
      `translations.available` = `language.offersTranslations`. */
+  const composeHandlers = useMemo(() => {
+    const compose = storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
+    return compose === undefined ? {} : { compose: () => void compose() };
+  }, [currentStory, announce, interfaceLanguage]);
   const rail = useStoryActionRail({
     story: currentStory,
     isOwnStory: group?.isMine === true,
@@ -621,6 +675,8 @@ export default function StoryScreen() {
     openComments,
     ownerHandlers: ownerRailHandlers,
     forwardHandlers: storySend.handlers,
+    repostHandlers: storyRepost.handlers,
+    composeHandlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
 
@@ -720,7 +776,7 @@ export default function StoryScreen() {
           besoin de sortir. Le `12px` conserve l'espacement de `top-3` quand il
           n'y a pas d'encoche : rien ne bouge là où rien n'était cassé. */}
       <div className="pointer-events-none absolute end-3" style={{ top: 'calc(var(--safe-top, 0px) + 12px)', zIndex: 2 }}>
-        {loading || notFound ? <ViewerExitButton exit={{ kind: 'close', label: translate(interfaceLanguage, 'common.close'), onExit: closeViewer }} /> : null}
+        {loading || (notFound && refusalView !== 'notice') ? <ViewerExitButton exit={{ kind: 'close', label: translate(interfaceLanguage, 'common.close'), onExit: closeViewer }} /> : null}
       </div>
 
       {/* L'UNIQUE RÉGION VIVANTE DU LECTEUR — l'issue d'un geste s'y dit, et
@@ -728,18 +784,12 @@ export default function StoryScreen() {
           événement). Elle vit à la RACINE, hors du bloc conditionnel de la
           scène : une région live démontée entre l'annonce et sa lecture n'est
           jamais annoncée, et le corpus change sous elle à chaque avance. */}
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <StoryAnnouncement text={announcement} />
 
       {loading ? (
         <div className="grid flex-1 place-items-center" role="status">
           <div className="grid gap-3 justify-items-center">
-            <div
-              aria-hidden="true"
-              className="animate-pulse rounded-full"
-              style={{ width: 32, height: 32, background: 'var(--color-media-fill)' }}
-            />
+            <MeeshyProgressRing progress={null} label={null} diameter={32} />
             <p className="text-body">{translate(interfaceLanguage, 'story.viewer.loading')}</p>
           </div>
         </div>
@@ -748,40 +798,22 @@ export default function StoryScreen() {
       ) : refusalView === 'notice' ? (
         <RefusedContentNotice language={interfaceLanguage} onBack={closeViewer} />
       ) : notFound ? (
-        <div role="alert" className="grid flex-1 content-center justify-items-center gap-4 px-8 text-center">
-          <Glyph name="warningCircle" size={38} style={{ color: 'var(--color-on-media-3)' }} />
-          <p className="text-title font-bold">{translate(interfaceLanguage, online ? 'story.viewer.notFound' : 'common.offline')}</p>
-          <p className="text-body" style={{ color: 'var(--color-on-media-3)' }}>
-            {translate(interfaceLanguage, online ? 'story.viewer.error.body' : 'story.viewer.offline.body')}
-          </p>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => void (visitor ? fallback.refetch() : feed.refetch())}
-              className="rounded-full px-5 py-2 text-body font-semibold"
-              style={{ background: 'var(--color-on-media)', color: 'var(--color-media-backdrop)', minHeight: 44 }}
-            >
-              {translate(interfaceLanguage, 'common.retry')}
-            </button>
-            <Link
-              to="list"
-              replace
-              className="grid place-items-center rounded-full px-5 text-body font-semibold"
-              style={{ border: '1px solid var(--color-media-hairline)', minHeight: 44 }}
-            >
-              {translate(interfaceLanguage, 'common.close')}
-            </Link>
-          </div>
-        </div>
+        <StoryUnavailable
+          language={interfaceLanguage}
+          online={online}
+          onRetry={() => void (visitor ? fallback.refetch() : feed.refetch())}
+          retrying={visitor ? fallback.isFetching : feed.isFetching}
+        />
       ) : group !== undefined && identity !== null && currentStory !== undefined && playablePosition !== null && playablePosition !== 'close' ? (
         <div
           ref={sceneRef}
-          className="relative flex flex-1 flex-col overflow-hidden select-none"
+          className="relative flex flex-1 flex-col overflow-clip select-none"
           /* `pan-y` : l'horizontale appartient au cube, jamais au navigateur. */
           style={{ ...CUBE_FACE_STYLE, touchAction: 'pan-y' }}
           data-story-scene={currentStory.id}
           data-story-paused={paused ? 'true' : undefined}
           data-story-hold={hold}
+          data-story-fullscreen={fullscreen ? 'true' : undefined}
           onPointerDown={gestures.onPointerDown}
           onPointerUp={gestures.onPointerUp}
           onPointerMove={gestures.onPointerMove}
@@ -794,7 +826,7 @@ export default function StoryScreen() {
             className="pointer-events-none absolute start-0 top-0 block w-px"
             style={{ height: 'var(--safe-top, 0px)' }}
           />
-          <div data-story-scene-yield="" className="absolute inset-0" {...scene}>
+          <div data-story-scene-yield="" ref={openingRef} className="absolute inset-0" {...scene} style={sceneStyle}>
           {sceneDocument !== null ? (
             <Suspense fallback={null}>
               <StorySceneLayer
@@ -806,7 +838,7 @@ export default function StoryScreen() {
                 framing={readerCardFraming({
                   viewport: sceneSize,
                   safeTop: safeTopSize.height,
-                  presentation: chromeHidden ? 'free' : 'carded',
+                  presentation: storyReaderPresentation(readerSession),
                 })}
                 playing={!paused && !scrub.scrubbing}
                 muted={storySoundMuted}
@@ -848,6 +880,7 @@ export default function StoryScreen() {
           <PlaybackStallIndicator stalled={stalled && !paused} language={interfaceLanguage} />
           </div>
 
+          {fullscreen ? <StoryFullscreenExit language={interfaceLanguage} onExit={leaveFullscreen} /> : null}
           <StoryTopBar
             authorId={group.authorId}
             identity={identity}
@@ -855,11 +888,17 @@ export default function StoryScreen() {
             language={interfaceLanguage}
             onClose={dismissByUser}
             onSave={ownerRail.handlers.save}
-            onShare={storySend.handlers.forward}
-            onImager={ownerRail.imager}
+            onShare={rail.shown && rail.handlers.forward !== undefined ? undefined : storySend.handlers.forward}
+            onImager={rail.shown && rail.handlers.imager !== undefined ? undefined : ownerRail.imager}
             onToggleComments={commentSettings.onToggle}
             commentsDisabled={commentSettings.disabled}
             onRemove={removal.onRemove}
+            onMakePrivate={removal.onMakePrivate}
+            fullscreen={fullscreen}
+            onToggleFullscreen={fullscreen ? leaveFullscreen : enterFullscreen}
+            ownStory={group.isMine}
+            onReport={acts.onReport}
+            onDelete={acts.onDelete}
             onOptionsOpenChange={setOptionsOpen}
             /* LE CRÉDIT DU SON (#9678, vue `2f`) — lu sur la scène QUI JOUE : celle
                de la source pour une story repartagée sans effets propres. */
@@ -869,12 +908,11 @@ export default function StoryScreen() {
                comme le fil et les commentaires. */
             prism={
               languageIndicator === null ? undefined : (
-                <PrismPastille
+                <StoryPrismToggle
                   servedLanguage={languageIndicator.servedLanguage}
                   originalLanguage={languageIndicator.originalLanguage}
-                  active={language.choice.kind === 'original' ? languageIndicator.originalLanguage : null}
+                  originalShown={language.choice.kind === 'original'}
                   language={interfaceLanguage}
-                  subject="post"
                   onToggle={language.toggleOriginal}
                 />
               )
@@ -903,13 +941,15 @@ export default function StoryScreen() {
               (`showsReply` : la story d'autrui, jamais la sienne). */}
           <StoryBottomBar
             hidden={chromeYields({ sheetOpen })}
-            held={chromeHidden}
+            held={chromeHeld}
             language={interfaceLanguage}
             showsCaption={hasMedia}
             content={resolvedContent}
             mediaCaption={resolvedMediaCaption}
             storyId={currentStory.id}
             trackingLinks={trackingLinks}
+            captionExpanded={captionExpanded}
+            onCaptionExpandedChange={(expanded) => setCaptionUnfoldedFor(expanded ? currentStory.id : null)}
             onReply={
               rail.frozen !== null && rail.frozen.storyId === currentStory.id && rail.frozen.plan.showsReply
                 ? visitor
@@ -921,12 +961,13 @@ export default function StoryScreen() {
               rail.shown && rail.frozen !== null ? (
                 <StoryActionRail
                   plan={rail.frozen.plan}
+                  {...(identity.avatarColor === undefined ? {} : { accent: identity.avatarColor })}
                   language={interfaceLanguage}
                   handlers={rail.handlers}
                   counts={{ react: currentStory.reactionCount, comments: currentStory.commentCount, views: currentStory.viewCount }}
                   pressed={{
                     sound: storySoundMuted,
-                    react: hasReactedToStory(currentStory, STORY_DEFAULT_REACTION),
+                    react: (currentStory.currentUserReactions?.length ?? 0) > 0,
                     translations: language.barOpen,
                   }}
                   badges={{ translations: language.badgeCode }}
@@ -936,7 +977,7 @@ export default function StoryScreen() {
                      `ViewerActionRail` garde l'identité DOM du bouton quand
                      elle apparaît, et le focus lui revient à la fermeture
                      (`use-story-language.ts`). */
-                  {...(language.barOpen
+                  {...(languageBar.value !== null
                     ? {
                         anchored: {
                           action: 'translations' as const,
@@ -947,6 +988,7 @@ export default function StoryScreen() {
                               language={interfaceLanguage}
                               onSelect={language.choose}
                               onClose={language.closeBar}
+                              leaving={languageBar.leaving}
                             />
                           ),
                         },
@@ -977,7 +1019,7 @@ export default function StoryScreen() {
             }
           />
 
-          <CommentsSheetPortal host={commentsHost} risesWithComposer {...(currentStory === undefined ? {} : { story: currentStory })} />
+          <CommentsSheetPortal host={commentsHost} presentation="stage" risesWithComposer {...(currentStory === undefined ? {} : { story: currentStory })} />
           <PublicationViewersSheetPortal host={ownerRail.viewers} viewCount={currentStory?.viewCount} anonymousViewCount={currentStory?.anonymousViewCount} />
           <StoryCubeShade />
         </div>
@@ -987,6 +1029,8 @@ export default function StoryScreen() {
       <StoryCubeFace side="right" neighbour={cube.sides.right} faceRef={cube.sideRef('right')} />
       {invitation.dialog}
       {removal.sheet}
+      {acts.sheet}
+      {storyRepost.sheet}
     </div>
   );
 }

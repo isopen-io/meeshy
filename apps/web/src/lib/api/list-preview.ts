@@ -4,6 +4,7 @@ import type {
   ConversationActiveCall,
   ConversationLastReaction,
   LastMessageAttachmentSummary,
+  LastMessageSharedContentSummary,
   LastMessageCallSummary,
   LastMessageSticker,
   LastMessageSystemEvent,
@@ -47,6 +48,8 @@ export type ListLastMessage = Message & {
   readonly systemEvent?: LastMessageSystemEvent;
   readonly callSummary?: LastMessageCallSummary;
   readonly attachmentSummary?: LastMessageAttachmentSummary;
+  /** #21958 — les contenus que désignent les liens du message, quand la passerelle les a résolus (#21959). */
+  readonly sharedContentSummary?: LastMessageSharedContentSummary;
 };
 
 export type ListConversation = Conversation & {

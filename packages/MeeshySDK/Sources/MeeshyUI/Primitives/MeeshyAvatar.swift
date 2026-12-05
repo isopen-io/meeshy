@@ -380,6 +380,7 @@ public struct MeeshyAvatar: View {
                         circleTap.open(userId, level)
                     }
                     .offset(offset)
+                    .accessibilityHidden(true)
                     .accessibilityIdentifier("avatar.circleBadge")
             } else {
                 badge
@@ -698,6 +699,8 @@ public struct MeeshyAvatar: View {
                 HapticFeedback.light()
                 onOnlineTap?()
             }
+            // Sans action de présence, le point ne prend pas le doigt : le toucher revient à l'avatar (#21707).
+            .allowsHitTesting(onOnlineTap != nil)
             .accessibilityHidden(true)
 
         // Pulse actif uniquement quand en ligne ET story ring visible ET enablePulse

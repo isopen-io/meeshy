@@ -11,6 +11,8 @@ export const PRESS_MARKS = [
   'floating-disc',
   'glass-call-disc',
   'data-press-host',
+  'call-button-press',
+  'call-press',
 ];
 
 const TAGS = ['button', 'Link'];

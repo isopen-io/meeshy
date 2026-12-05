@@ -11,11 +11,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import me.meeshy.feature.game.R
+import me.meeshy.sdk.model.game.FlameFormKey
 import me.meeshy.sdk.model.game.PhotoStepEmblem
 import me.meeshy.sdk.model.game.photo.CameraFailure
 import me.meeshy.sdk.model.game.photo.GamePhotoMoment
 import me.meeshy.sdk.model.game.photo.PhotoFlowState
 import me.meeshy.sdk.model.game.photo.PhotoMode
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -95,6 +97,39 @@ class GamePhotoFlowComposeTest {
         compose.onNodeWithTag(PHOTO_SHARE_TAG).performClick()
         compose.waitUntil(5_000) { shared != null }
         compose.runOnIdle { check(shared?.text == null) { "Le lien retiré est parti en texte" } }
+    }
+
+    @Test
+    fun `ma Flamme se retire d un geste, puis part avec le lien quand le lien est retire`() {
+        val links = FakeReferralLinks(existing = "https://meeshy.me/join/abc")
+        val flame = PhotoReferralFlame(FlameFormKey.Flamme, days = 12)
+        val session = fakeSession(moment, referralLinks = links, flame = flame)
+        kotlinx.coroutines.runBlocking { session.prepareReferral() }
+        compose.setContent { Still { GamePhotoFlow(session, onClose = {}, onSelfie = {}, onGallery = {}, onShare = {}) } }
+
+        compose.onNodeWithTag(PHOTO_CARD_TAG).performClick()
+        compose.waitUntil(5_000) { session.state is PhotoFlowState.Result }
+        compose.onNodeWithText(context.getString(R.string.game_referral_flame_toggle)).assertExists()
+        compose.onNodeWithTag(PHOTO_FLAME_TOGGLE_TAG).assertIsOn().performClick()
+        compose.waitUntil(5_000) { !session.flameOnCard }
+        compose.onNodeWithTag(PHOTO_FLAME_TOGGLE_TAG).assertIsOff()
+
+        compose.onNodeWithTag(PHOTO_LINK_TOGGLE_TAG).performClick()
+        compose.waitUntil(5_000) { !session.linkOnCard }
+        compose.onNodeWithTag(PHOTO_FLAME_TOGGLE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `sans Flamme vivante aucun choix de Flamme n est propose`() {
+        val session = fakeSession(moment, referralLinks = FakeReferralLinks(existing = "https://meeshy.me/join/abc"))
+        kotlinx.coroutines.runBlocking { session.prepareReferral() }
+        compose.setContent { Still { GamePhotoFlow(session, onClose = {}, onSelfie = {}, onGallery = {}, onShare = {}) } }
+
+        compose.onNodeWithTag(PHOTO_CARD_TAG).performClick()
+        compose.waitUntil(5_000) { session.state is PhotoFlowState.Result }
+
+        compose.onNodeWithTag(PHOTO_LINK_TOGGLE_TAG).assertExists()
+        compose.onNodeWithTag(PHOTO_FLAME_TOGGLE_TAG).assertDoesNotExist()
     }
 
     @Test

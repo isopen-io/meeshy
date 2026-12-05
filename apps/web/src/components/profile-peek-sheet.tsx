@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { ReportSheet } from '@/components/report-sheet';
@@ -6,10 +6,14 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
-import { Link, href, navigate } from '@/routes/route-table';
+import { relationActionsOf } from '@/lib/profile/relation-face';
+import { peekSignInHref } from '@/lib/view/visitor-sign-in';
+import { Link, navigate } from '@/routes/route-table';
+import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
-import { ProfileBlockedCard, ProfileRelationSection, ProfileSelfSection, ProfileStatsSection } from '@/routes/user-profile-sections';
+import { isTuckedAction, ProfileBlockedCard, ProfileRelationSection, ProfileSafetySection, ProfileSelfSection, ProfileStatsSection } from '@/routes/user-profile-sections';
+import { openWriteOf, ProfileSignInButton, ProfileTalkButton } from '@/routes/user-profile-talk';
 import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, ProfileSkeleton } from '@/routes/user-profile-states';
 
 import { GameBannerOwnSlot, GameBannerVisitorSlot } from './game-profile-slots';
@@ -34,9 +38,22 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
   const language = currentInterfaceLanguage();
   const online = useOnline();
   const profile = useProfileController(username, language);
-  const { view, person, seed, name, accent, presence, mood, relation, actions, signedIn, busy, onAction } = profile;
+  const { view, person, seed, subjectId, name, accent, presence, mood, relation, actions, viewerId, signedIn, busy, pending, onAction } = profile;
   const isSelf = view.data?.isSelf === true;
-  const onSignIn = useCallback(() => navigate(href('login')), []);
+  const verdict = useRelationCircleVerdict({
+    handle: username,
+    viewerId,
+    personId: person?.id ?? subjectId,
+    relationKind: relation.kind,
+    enabled: !isSelf && relation.kind !== 'blocked',
+    settled: !busy,
+  });
+  const served = verdict.kind === 'served' ? verdict.view : null;
+  const items = useMemo(() => relationActionsOf(served), [served]);
+  const onSignIn = useCallback(() => navigate(peekSignInHref(person?.username ?? username)), [person?.username, username]);
+  const restingKinds = useMemo(() => actions.filter((kind) => kind !== 'write' && !isTuckedAction(kind)), [actions]);
+  const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
+  const write = signedIn && !isSelf && relation.kind !== 'blocked' ? openWriteOf(items, actions) : null;
 
   return (
     <Sheet title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} bodyAs="div" onClose={onClose}>
@@ -60,41 +77,51 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                 }
               />
               {relation.kind === 'blocked' ? (
-                <ProfileBlockedCard language={language} name={name} online={online} busy={busy} onAction={onAction} />
+                <ProfileBlockedCard language={language} name={name} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={profile.announce} />
               ) : isSelf ? (
                 <ProfileSelfSection language={language} />
               ) : (
                 <ProfileRelationSection
                   language={language}
                   relation={relation}
-                  actions={actions}
+                  actions={restingKinds}
                   name={name}
                   signedIn={signedIn}
                   online={online}
                   busy={busy}
+                  pending={pending}
                   onAction={onAction}
-                  onSignIn={onSignIn}
                 />
               )}
               {relation.kind === 'blocked' ? null : (
-                <ProfileStatsSection language={language} stats={profile.stats} createdAt={person.createdAt} loading={profile.statsLoading} />
+                <ProfileStatsSection language={language} stats={profile.stats} loading={profile.statsLoading} />
               )}
-              <Link
-                to="userProfile"
-                params={{ username: person.username }}
-                data-profile-peek-open-page
-                onClick={onClose}
-                className="flex items-center justify-center gap-2 rounded-[14px] px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{
-                  minHeight: 44,
-                  backgroundColor: 'var(--color-ios-card)',
-                  color: 'var(--color-ios-brand)',
-                  outlineColor: 'var(--color-ios-brand)',
-                }}
-              >
-                {translate(language, 'userProfile.peek.openPage')}
-                <GlyphSvg glyph={FEED_GLYPHS.caretRight} size={16} className="rtl:-scale-x-100" />
-              </Link>
+              <div data-profile-peek-door="" className="flex items-center gap-3">
+                <Link
+                  to="userProfile"
+                  params={{ username: person.username }}
+                  data-profile-peek-open-page
+                  onClick={onClose}
+                  className="btn-press-fade flex min-w-0 flex-1 items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{
+                    minHeight: 48,
+                    backgroundColor: 'var(--color-ios-card)',
+                    color: 'var(--color-ios-brand)',
+                    outlineColor: 'var(--color-ios-brand)',
+                  }}
+                >
+                  {translate(language, 'userProfile.peek.openPage')}
+                  <GlyphSvg glyph={FEED_GLYPHS.caretRight} size={16} className="rtl:-scale-x-100" />
+                </Link>
+                {signedIn || isSelf ? (
+                  <ProfileTalkButton language={language} write={write} disabled={busy || !online} pending={pending === 'write'} onWrite={() => onAction('write')} />
+                ) : (
+                  <ProfileSignInButton language={language} onSignIn={onSignIn} />
+                )}
+              </div>
+              {signedIn && !isSelf && relation.kind !== 'blocked' ? (
+                <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} pending={pending} onAction={onAction} />
+              ) : null}
             </div>
           ) : seed !== null ? (
             <div className="mx-auto grid w-full max-w-xl gap-6 pb-12 pt-2">
@@ -102,7 +129,7 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
               <ProfileBodySkeleton language={language} />
             </div>
           ) : view.isError ? (
-            <ProfileFailureNotice language={language} failure={profileFailureOf(view.error, online)} onRetry={() => void view.refetch()} />
+            <ProfileFailureNotice language={language} failure={profileFailureOf(view.error, online)} retrying={view.isFetching} onRetry={() => void view.refetch()} />
           ) : (
             <div className="mx-auto w-full max-w-xl pt-2">
               <ProfileSkeleton language={language} />

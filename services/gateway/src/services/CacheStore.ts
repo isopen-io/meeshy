@@ -9,17 +9,26 @@ const logger = enhancedLogger.child({ module: 'CacheStore' });
 interface MemoryCacheEntry {
   value: string;
   expiresAt: number;
+  lock: boolean;
 }
 
 export type CacheStore = {
   get(key: string): Promise<string | null>;
   /**
-   * La lecture d'une clé qui DÉCIDE (un verrou, #21064) : la valeur de Redis, sinon celle que la mémoire du
-   * processus a gardée pendant une panne ; LÈVE quand Redis est configuré et n'a pas répondu — échec, délai ou
+   * La lecture d'une clé qui DÉCIDE (un verrou, #21064) : la valeur de Redis, sinon un VERROU que la mémoire du
+   * processus a pris par `setnx` pendant une panne et qui vit encore (#21504) — jamais une valeur posée par `set`,
+   * que Redis revenu ne connaît pas ; LÈVE quand Redis est configuré et n'a pas répondu — échec, délai ou
    * disjoncteur OUVERT, dont le repli rend `null` sans rien demander —, là où `get` répondrait « absent ».
    */
   getStrict(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
+  /**
+   * L'écriture d'une clé que les AUTRES passerelles doivent lire (une coupure, #18033) : écrite dans Redis, ou
+   * REJETÉE quand Redis est configuré et ne l'a pas prise — échec, délai ou disjoncteur ouvert —, là où `set` se
+   * replierait en silence sur la mémoire de ce seul processus. La copie mémoire est gardée malgré le rejet : ce
+   * processus voit la clé, et le retour de Redis la recopie (#21670). Sans Redis configuré, la mémoire fait foi.
+   */
+  setStrict(key: string, value: string, ttlSeconds?: number): Promise<void>;
   del(key: string): Promise<void>;
   keys(pattern: string): Promise<string[]>;
   setnx(key: string, value: string, ttlSeconds?: number): Promise<boolean>;
@@ -89,6 +98,7 @@ export class RedisCacheStore implements CacheStore {
       this.redis.on('ready', () => {
         logger.info('Redis ready');
         if (this.circuitBreaker.getStats().state !== CircuitState.CLOSED) this.circuitBreaker.reset();
+        this.replayMemoryIntoRedis().catch((error: Error) => logger.warn('Redis back: memory copy failed', { error: error.message }));
       });
 
       this.redis.on('error', (error) => {
@@ -132,6 +142,10 @@ export class RedisCacheStore implements CacheStore {
   }
 
   private getMemory(key: string): string | null {
+    return this.liveMemory(key)?.value ?? null;
+  }
+
+  private liveMemory(key: string): MemoryCacheEntry | null {
     const entry = this.memoryCache.get(key);
     if (!entry) return null;
 
@@ -140,14 +154,51 @@ export class RedisCacheStore implements CacheStore {
       return null;
     }
 
-    return entry.value;
+    return entry;
   }
 
-  private setMemory(key: string, value: string, ttlSeconds?: number): void {
+  private setMemory(key: string, value: string, options: { ttlSeconds?: number; lock: boolean }): void {
     this.memoryCache.set(key, {
       value,
-      expiresAt: Date.now() + (ttlSeconds ? ttlSeconds * 1000 : 3600000),
+      expiresAt: Date.now() + (options.ttlSeconds ? options.ttlSeconds * 1000 : 3600000),
+      lock: options.lock,
     });
+  }
+
+  /**
+   * Au retour de Redis, ce qui a été pris en mémoire pendant la coupure repasse dans Redis (#21670) : un limiteur
+   * ou un dédoublonnage pris par `setnx` sans Redis protège alors aussi l'autre passerelle, et le même processus
+   * après un redémarrage, au lieu de laisser repartir le même envoi depuis un Redis revenu vide. Chaque clé part
+   * avec son échéance RESTANTE et en `NX` : une clé qu'une autre passerelle a posée entre-temps n'est jamais
+   * remplacée : un VERROU refusé reste alors en mémoire, si bien que le verrou local reste pris, mais une VALEUR
+   * refusée est oubliée (#21504) — Redis en a une que toutes les passerelles lisent, et la copie locale
+   * ressusciterait le jour où l'autre la retire. Une copie recopiée est effacée de la mémoire, Redis redevenant la
+   * seule source.
+   */
+  private async replayMemoryIntoRedis(): Promise<void> {
+    const redis = this.redis;
+    if (!redis) return;
+    const outcomes = await Promise.all(
+      [...this.memoryCache.entries()].map(async ([key, entry]) => {
+        const remainingMs = entry.expiresAt - Date.now();
+        if (remainingMs <= 0) return this.forgetMemory(key, entry) && false;
+        try {
+          const written = await redis.set(key, entry.value, 'PX', remainingMs, 'NX');
+          if (written !== 'OK' && entry.lock) return false;
+          return this.forgetMemory(key, entry) && written === 'OK';
+        } catch {
+          return false;
+        }
+      }),
+    );
+    const replayed = outcomes.filter(Boolean).length;
+    if (replayed > 0) logger.info('Redis back: memory keys copied into Redis', { replayed });
+  }
+
+  private forgetMemory(key: string, entry: MemoryCacheEntry): boolean {
+    if (this.memoryCache.get(key) !== entry) return false;
+    this.memoryCache.delete(key);
+    return true;
   }
 
   /**
@@ -186,7 +237,9 @@ export class RedisCacheStore implements CacheStore {
   async getStrict(key: string): Promise<string | null> {
     if (!this.redis) return this.getMemory(key);
     const value = await this.viaRedis(this.redis, (client) => client.get(key), `${key} not read`);
-    return value ?? this.getMemory(key);
+    if (value !== null) return value;
+    const entry = this.liveMemory(key);
+    return entry?.lock ? entry.value : null;
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
@@ -201,7 +254,22 @@ export class RedisCacheStore implements CacheStore {
         // fall through to memory
       }
     }
-    this.setMemory(key, value, ttlSeconds);
+    this.setMemory(key, value, { ttlSeconds, lock: false });
+  }
+
+  async setStrict(key: string, value: string, ttlSeconds?: number): Promise<void> {
+    if (!this.redis) return this.setMemory(key, value, { ttlSeconds, lock: false });
+    try {
+      await this.viaRedis(
+        this.redis,
+        (client) => (ttlSeconds ? client.set(key, value, 'EX', ttlSeconds) : client.set(key, value)),
+        `${key} not written`,
+      );
+      this.memoryCache.delete(key);
+    } catch (error) {
+      this.setMemory(key, value, { ttlSeconds, lock: false });
+      throw error;
+    }
   }
 
   async del(key: string): Promise<void> {
@@ -255,7 +323,7 @@ export class RedisCacheStore implements CacheStore {
       }
     }
 
-    this.setMemory(key, value, ttlSeconds);
+    this.setMemory(key, value, { ttlSeconds, lock: true });
     return true;
   }
 
@@ -272,10 +340,7 @@ export class RedisCacheStore implements CacheStore {
     const entry = this.memoryCache.get(key);
     if (!entry) return false;
 
-    this.memoryCache.set(key, {
-      value: entry.value,
-      expiresAt: Date.now() + seconds * 1000,
-    });
+    this.memoryCache.set(key, { ...entry, expiresAt: Date.now() + seconds * 1000 });
     return true;
   }
 

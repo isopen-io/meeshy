@@ -45,6 +45,7 @@ const dePublicEntry = {
   'magicLink.flowTitle': 'Mit E-Mail anmelden',
   'magicLink.validating': 'Link wird geprüft…',
   'magicLink.invalid.title': 'Link ungültig oder abgelaufen',
+  'magicLink.error.generic': 'Überprüfung des Links fehlgeschlagen – versuche es gleich erneut. ({code})',
   'magicLink.invalid.body': 'Ein Anmeldelink läuft nach 10 Minuten ab und funktioniert nur einmal.',
   'magicLink.requestNew': 'Neuen Link anfordern',
   'magicLink.backToLogin': 'Zurück zur Anmeldung',

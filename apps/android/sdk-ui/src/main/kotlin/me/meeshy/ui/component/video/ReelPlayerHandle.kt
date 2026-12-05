@@ -32,6 +32,11 @@ public class ReelPlayerHandle internal constructor(private val player: Player) {
         player.seekTo(positionMs)
     }
 
+    /** Reprépare le média après un échec de lecture ; la position est gardée. */
+    public fun retry() {
+        player.prepare()
+    }
+
     /**
      * Un seek TOLÉRANT, pour parcourir une vidéo en pause au rythme du doigt : un seek exact à chaque mouvement gèlerait
      * sur la décompression du GOP. [endTolerantSeek] rend au lecteur son seek exact.

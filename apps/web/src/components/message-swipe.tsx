@@ -64,8 +64,7 @@ const reducedMotion = (): boolean =>
 /** Le clic synthétique qui suit un `pointerup` arrive dans la même tâche ou la suivante. */
 const SWALLOW_CLICK_MS = 400;
 
-/** Le ressort iOS (`.spring(response: 0.42, dampingFraction: 0.62)`) approché par une courbe à dépassement. */
-const SPRING_BACK = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+const SPRING_BACK = 'transform var(--motion-morph-duration) var(--motion-morph)';
 
 export function MessageSwipe({
   actions,
@@ -193,7 +192,7 @@ export function MessageSwipe({
             ...(physical > 0 ? { left: 0 } : { right: 0 }),
             width: Math.max(64, Math.abs(offset)),
             opacity: Math.min(1, Math.abs(offset) / 24),
-            color: outcome === null ? 'var(--color-ios-ink-3)' : 'var(--color-ios-brand)',
+            color: outcome === null ? 'var(--color-ios-ink-3)' : 'var(--accent, var(--color-ios-brand))',
           }}
         >
           {outcome === null ? (
@@ -203,7 +202,9 @@ export function MessageSwipe({
             </span>
           ) : (
             <span style={{ transform: `scale(${0.8 + 0.2 * progress})` }}>
-              <GlyphSvg glyph={outcome === 'reply' ? THREAD_STATES_GLYPHS.arrowBendUpLeft : THREAD_STATES_GLYPHS.arrowBendUpRight} size={22} />
+              <span data-message-swipe-armed className="message-swipe-armed">
+                <GlyphSvg glyph={outcome === 'reply' ? THREAD_STATES_GLYPHS.arrowBendUpLeft : THREAD_STATES_GLYPHS.arrowBendUpRight} size={22} />
+              </span>
             </span>
           )}
         </span>

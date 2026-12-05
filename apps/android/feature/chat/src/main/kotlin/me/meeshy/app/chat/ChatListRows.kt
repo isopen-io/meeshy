@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.link.LinkPreviewCache
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -127,10 +128,13 @@ internal fun ChatLoadingOlderIndicator(accentColor: Color) {
             .padding(vertical = MeeshySpacing.sm),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(20.dp),
-            strokeWidth = 2.dp,
-            color = accentColor,
+        MeeshyProgressRing(
+            progress = null,
+            label = null,
+            diameter = 20.dp,
+            sweeps = true,
+            tint = MeeshyProgressRingTint.Solid(accentColor),
+            showsPercent = false,
         )
     }
 }

@@ -4,16 +4,19 @@ import MeeshyUI
 
 // MARK: - Tab Definitions
 
-/// Top-level tabs of the People hub. The three primary surfaces of the
-/// redesigned contact view: the call journal, the dial pad, and the contact
-/// directory (an annuaire filtered by `ContactFilter`) — plus « Cercles »
-/// (#13938), the circles of proximity: my links by level, what is missing to
-/// climb, my level-up requests.
+/// Ce que `Route.contacts` désigne. Le hub People (`ContactsHubView`) ne porte plus que
+/// les appels et le clavier (`hubTabs`). « Mes cercles » (`.circles`) s'ouvre par le bouton
+/// Cercles de l'en-tête de la vue Amis ; « Mes amis » (`.contacts`) vit dans sa section « Amis ».
+/// Leurs routes restent servies pour les liens existants et mènent à leurs écrans
+/// (`PeopleRouteDestination`).
 enum PeopleTab: String, CaseIterable, Hashable {
     case calls = "Appels"
     case keypad = "Clavier"
     case contacts = "Contacts"
     case circles = "Cercles"
+
+    /// Les onglets du hub, dans l'ordre.
+    static let hubTabs: [PeopleTab] = [.calls, .keypad]
 
     var icon: String {
         switch self {
@@ -34,9 +37,9 @@ enum PeopleTab: String, CaseIterable, Hashable {
         case .keypad:
             return String(localized: "contacts.tab.keypad", defaultValue: "Clavier", bundle: .main)
         case .contacts:
-            return String(localized: "contacts.tab.contacts", defaultValue: "Contacts", bundle: .main)
+            return String(localized: "friends.network.friends.title", defaultValue: "Mes amis", bundle: .main)
         case .circles:
-            return String(localized: "contacts.tab.circles", defaultValue: "Cercles", bundle: .main)
+            return String(localized: "friends.network.circles.title", defaultValue: "Mes cercles", bundle: .main)
         }
     }
 }
@@ -50,39 +53,6 @@ enum DiscoveryTab: String, CaseIterable, Hashable {
     case discover = "Decouvrir"
     case requests = "Demandes"
     case blocked = "Bloques"
-}
-
-// MARK: - Filter Enums
-
-/// Filtres de l'annuaire. `online`/`offline` partitionnent sur le flag binaire
-/// backend `isOnline` — contexte LABELLISÉ explicite, distinct de la règle
-/// d'affichage des dots 1/3/5 (`UserPresence.state`) : un contact « Hors
-/// ligne » du filtre peut encore porter un dot orange/gris (< 5 min).
-enum ContactFilter: String, CaseIterable {
-    case all = "Tous"
-    case online = "En ligne"
-    case offline = "Hors ligne"
-    case phonebook = "Repertoire"
-    case affiliates = "Affilies"
-
-    /// Libellé affiché. Le `rawValue` reste la clé stable d'identité et de
-    /// persistance (littéraux FR non accentués) ; ce titre est la SEULE
-    /// surface livrée à l'écran, donc il passe par `String(localized:)`.
-    /// Même doctrine que `PeopleTab.title` et `RequestFilter`.
-    var title: String {
-        switch self {
-        case .all:
-            return String(localized: "contacts.list.filter.all", defaultValue: "Tous", bundle: .main)
-        case .online:
-            return String(localized: "contacts.list.filter.online", defaultValue: "En ligne", bundle: .main)
-        case .offline:
-            return String(localized: "contacts.list.filter.offline", defaultValue: "Hors ligne", bundle: .main)
-        case .phonebook:
-            return String(localized: "contacts.list.filter.phonebook", defaultValue: "Répertoire", bundle: .main)
-        case .affiliates:
-            return String(localized: "contacts.list.filter.affiliates", defaultValue: "Filleuls", bundle: .main)
-        }
-    }
 }
 
 /// Le sens d'une section de demandes de la vue Amis : reçues (« À répondre ») ou envoyées (« En attente »).
@@ -274,6 +244,70 @@ struct ContactsSearchField: View {
         .padding(.vertical, MeeshySpacing.sm)
         .background(theme.inputBackground)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+    }
+}
+
+/// Le rail de sections d'une vue complexe (planche `docs/product/vues-complexes-vue-finale.md`) : la rangée
+/// de puces du kit, « Tout » en tête, le compte dans la puce. La règle est `MeeshySectionRail` ; la
+/// sélection appartient à l'hôte, qui la reçoit par `onSelect`.
+///
+/// Identifiants : `<identifier>` pour le rail, `<identifier>.all` puis `<identifier>.<clé>` pour les puces.
+struct ContactsSectionRail<Section: Hashable & Sendable>: View {
+    let rail: MeeshySectionRail<Section>
+    /// Le nom du rail, lu par VoiceOver. Obligatoire.
+    let label: String
+    let identifier: String
+    let title: (Section) -> String
+    let count: (Section) -> Int?
+    let key: (Section) -> String
+    let onSelect: (MeeshySectionRailItem<Section>) -> Void
+
+    var body: some View {
+        MeeshyChipRow(
+            rail.items.map(chip(for:)),
+            selection: [rail.selection],
+            label: label,
+            surface: .theme,
+            size: .compact,
+            inset: MeeshySpacing.lg,
+            onChange: { _, tapped in onSelect(tapped) }
+        )
+        .padding(.vertical, MeeshySpacing.xs)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func chip(for item: MeeshySectionRailItem<Section>) -> MeeshyChip<MeeshySectionRailItem<Section>> {
+        switch item {
+        case .all:
+            return MeeshyChip(id: item, title: SectionRailCopy.all, accessibilityIdentifier: "\(identifier).all")
+        case .section(let section):
+            let name = title(section)
+            let counted = count(section)
+            return MeeshyChip(
+                id: item,
+                title: SectionRailCopy.title(name, count: counted),
+                accessibilityLabel: SectionRailCopy.spoken(name, count: counted),
+                accessibilityIdentifier: "\(identifier).\(key(section))"
+            )
+        }
+    }
+}
+
+/// Les mots du rail de sections. Le compte suit le libellé (« À répondre · 2 ») et passe par la loi du
+/// compte du kit : « 99+ » au-delà de 99, le vrai nombre dit par VoiceOver.
+enum SectionRailCopy {
+    static var all: String {
+        String(localized: "sections.rail.all", defaultValue: "Tout", bundle: .main)
+    }
+
+    static func title(_ name: String, count: Int?) -> String {
+        guard let count, let shown = MeeshyBadgeCount.text(count) else { return name }
+        return String(format: String(localized: "sections.rail.chip.counted", defaultValue: "%1$@ · %2$@", bundle: .main), name, shown)
+    }
+
+    static func spoken(_ name: String, count: Int?) -> String? {
+        guard let count, let spoken = MeeshyBadgeCount.spoken(count) else { return nil }
+        return String(format: String(localized: "sections.rail.chip.counted-a11y", defaultValue: "%1$@, %2$lld", bundle: .main), name, spoken)
     }
 }
 

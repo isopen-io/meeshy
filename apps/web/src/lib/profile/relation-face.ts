@@ -1,8 +1,8 @@
-import type { RelationLevel, RelationRequestLevel } from '@meeshy/shared/types/relation';
+import { RELATION_LEVELS, type RelationLevel, type RelationRequestLevel } from '@meeshy/shared/types/relation';
 import type { ProfileCapabilityKey, ProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
 
 /**
- * **LA FICHE D'UN AUTRE EST LE PROFIL D'UNE RELATION** (#18879, chantier #18857) — trois faces, et sur
+ * **LA FICHE D'UN AUTRE EST LE PROFIL D'UNE RELATION** (#18879, chantier #18857) — deux faces (#20177), et sur
  * la face Actions chaque opération est offerte ou verrouillée selon le cercle commun.
  *
  * **L'ACCÈS N'EST ÉCRIT NULLE PART ICI.** Chaque état est le verdict que la passerelle a servi
@@ -12,16 +12,17 @@ import type { ProfileCapabilityKey, ProfileCircleView } from '@meeshy/shared/uti
  * vide) la fonction rend `null` : l'écran garde son comportement d'avant et n'invente rien.
  */
 
-export const PROFILE_FACES = ['vitrine', 'liens', 'actions'] as const;
+export const PROFILE_FACES = ['vitrine', 'actions'] as const;
 export type ProfileFace = (typeof PROFILE_FACES)[number];
 
 export const PROFILE_FACE_PARAM = 'face';
 
 const LEGACY_TAB_PARAM = 'tab';
 const LEGACY_ACTIONS_TAB = 'details';
+const LEGACY_LINKS_FACE = 'liens';
 
 export const resolveProfileFace = ({ requested, fallback }: { readonly requested: string | null; readonly fallback: ProfileFace }): ProfileFace =>
-  PROFILE_FACES.find((face) => face === requested) ?? fallback;
+  requested === LEGACY_LINKS_FACE ? 'actions' : (PROFILE_FACES.find((face) => face === requested) ?? fallback);
 
 export type RelationActionId = 'write' | 'call' | 'talkie' | 'together' | 'bring' | 'location' | 'battery' | 'unreachable';
 export type RelationActionGroup = 'speak' | 'together' | 'device';
@@ -115,4 +116,23 @@ export function faceSearch({ search, face, fallback }: { readonly search: URLSea
   if (face === fallback) next.delete(PROFILE_FACE_PARAM);
   else next.set(PROFILE_FACE_PARAM, face);
   return next;
+}
+
+export type NextCircleStep = {
+  readonly level: RelationLevel;
+  readonly opens: readonly RelationActionId[];
+  readonly isNext: boolean;
+};
+
+const EARNED_RUNGS: readonly RelationLevel[] = ['FRIEND', 'CLOSE', 'BLOOD'];
+
+export function nextCirclesOf(view: ProfileCircleView | null): readonly NextCircleStep[] | null {
+  const items = relationActionsOf(view);
+  if (view === null || items === null) return null;
+  const rank = RELATION_LEVELS.indexOf(view.level);
+  return EARNED_RUNGS.filter((rung) => RELATION_LEVELS.indexOf(rung) > rank).map((rung, index) => ({
+    level: rung,
+    opens: items.filter((item) => item.state === 'locked' && item.circle === rung).map((item) => item.id),
+    isNext: index === 0,
+  }));
 }
