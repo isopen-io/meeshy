@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
 import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
+import { PopOn } from '@/components/toggle-pop';
 import { SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
@@ -358,7 +359,9 @@ export function CopyRowAction({
 }) {
   return (
     <RowAction name="copy" label={copied ? translate(language, 'links.detail.copied') : label} tint={copied ? 'var(--color-success)' : tint} onClick={onCopy}>
-      {copied ? <Glyph name="check" size={18} /> : <LinksGlyph name="copy" size={18} />}
+      <PopOn value={copied} className="inline-grid">
+        {copied ? <Glyph name="check" size={18} /> : <LinksGlyph name="copy" size={18} />}
+      </PopOn>
     </RowAction>
   );
 }

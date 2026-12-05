@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
+import { PopOn } from '@/components/toggle-pop';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { CommunitySummary } from '@/lib/api/communities';
 import type { MembershipAction } from '@/lib/communities/view';
@@ -130,9 +131,11 @@ function Stat({ icon, value, label, marker }: { readonly icon: ReactNode; readon
         <span aria-hidden="true" style={{ color: BRAND }}>
           {icon}
         </span>
-        <span {...{ [marker]: '' }} className="text-body font-bold tabular-nums" style={{ color: SECTION_INK }}>
-          {value}
-        </span>
+        <PopOn value={value} className="inline-block">
+          <span {...{ [marker]: '' }} className="text-body font-bold tabular-nums" style={{ color: SECTION_INK }}>
+            {value}
+          </span>
+        </PopOn>
       </span>
       <span className="text-chip" style={{ color: SECTION_INK_2 }}>
         {label}

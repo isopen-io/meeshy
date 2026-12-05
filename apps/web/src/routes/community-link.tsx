@@ -19,6 +19,8 @@ import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflin
 import { useTapGate } from '@/lib/view/tap-gate';
 import { membersLabel, roleLabel, visibilityLabel } from '@/routes/community-links';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
+import { Glyph } from '@/components/glyph';
+import { PopOn } from '@/components/toggle-pop';
 import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
@@ -61,7 +63,11 @@ export function communityLinkActions(
     {
       name: 'copy',
       label: translate(language, copied ? 'links.detail.copied' : 'links.detail.copy'),
-      glyph: <LinksGlyph name="copy" size={20} />,
+      glyph: (
+        <PopOn value={copied} className="inline-grid">
+          {copied ? <Glyph name="check" size={20} /> : <LinksGlyph name="copy" size={20} />}
+        </PopOn>
+      ),
       tint: copied ? 'var(--color-success)' : COMMUNITY_TINT,
       onClick: onCopy,
     },
