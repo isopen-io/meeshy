@@ -19,6 +19,9 @@ struct FeedView: View {
     private var isDark: Bool { colorScheme == .dark }
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.routerCommands) private var routerCommands
     @Environment(\.meeshyRouter) private var meeshyRouter
     @EnvironmentObject private var statusViewModel: StatusViewModel
@@ -506,9 +509,37 @@ struct FeedView: View {
         .accessibilityIdentifier("feed.header.nearby")
     }
 
+    /// « N nouveaux posts » : un bouton de verre du kit, qui monte en `.rise`
+    /// et ramène en haut du fil (#21859, feed-18).
+    private func newPostsPill(scrollProxy: ScrollViewProxy) -> some View {
+        Button {
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
+                scrollProxy.scrollTo("feed-top", anchor: .top)
+            }
+            viewModel.acknowledgeNewPosts()
+            HapticFeedback.light()
+        } label: {
+            HStack(spacing: MeeshySpacing.sm) {
+                Image(systemName: "arrow.up")
+                    .font(.caption.weight(.bold))
+                Text(newPostsBannerText)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(theme.textPrimary)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.vertical, MeeshySpacing.smPlus)
+            .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
+        }
+        .buttonStyle(MeeshyGlassPressStyle())
+        .accessibilityLabel(String(format: String(localized: "a11y.feed.new_posts.label", defaultValue: "%d nouveaux posts", bundle: .main), viewModel.newPostsCount))
+        .accessibilityHint(String(localized: "a11y.feed.new_posts.hint", defaultValue: "Remonte en haut du fil pour les voir", bundle: .main))
+        .padding(.top, 120)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
     // MARK: - Composer Placeholder
     private func openComposer() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             showComposer = true
         }
         HapticFeedback.light()
@@ -652,44 +683,12 @@ struct FeedView: View {
             }
             .modifier(FeedScrollTarget(target: $feedScrollTarget, proxy: scrollProxy))
             .overlay(alignment: .top) {
-                // "New posts" banner
-                if viewModel.newPostsCount > 0 {
-                    Button {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                            scrollProxy.scrollTo("feed-top", anchor: .top)
-                        }
-                        viewModel.acknowledgeNewPosts()
-                        HapticFeedback.light()
-                    } label: {
-                        HStack(spacing: MeeshySpacing.sm) {
-                            Image(systemName: "arrow.up")
-                                .font(.caption.weight(.bold))
-
-                            Text(newPostsBannerText)
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, MeeshySpacing.xl)
-                        .padding(.vertical, MeeshySpacing.smPlus)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [MeeshyColors.indigo300, MeeshyColors.info],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .shadow(color: MeeshyColors.indigo300.opacity(0.5), radius: 12, y: 4)
-                        )
+                ZStack {
+                    if viewModel.newPostsCount > 0 {
+                        newPostsPill(scrollProxy: scrollProxy)
                     }
-                    .buttonStyle(PlainButtonStyle())
-                    .accessibilityLabel(String(format: String(localized: "a11y.feed.new_posts.label", defaultValue: "%d nouveaux posts", bundle: .main), viewModel.newPostsCount))
-                    .accessibilityHint(String(localized: "a11y.feed.new_posts.hint", defaultValue: "Remonte en haut du fil pour les voir", bundle: .main))
-                    .padding(.top, 120)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.newPostsCount)
                 }
+                .meeshyMotion(.rise, value: viewModel.newPostsCount > 0)
             }
         }
         .task {

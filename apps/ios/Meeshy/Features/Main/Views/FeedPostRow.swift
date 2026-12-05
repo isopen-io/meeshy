@@ -99,6 +99,9 @@ struct FeedPostRow: View {
     private var isDark: Bool { colorScheme == .dark }
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.routerCommands) private var router
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         // On iPad/Mac (regular width) the feed lives in a narrow column where a
@@ -117,7 +120,7 @@ struct FeedPostRow: View {
     private func openTappedPost(_ post: FeedPost) {
         guard post.isReel else { return router.openPostDetail(post, from: .feed) }
         HapticFeedback.medium()
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
         }
     }
@@ -155,7 +158,7 @@ struct FeedPostRow: View {
                 reelAutoplay.clear()
                 SharedAVPlayerManager.shared.pause()
                 HapticFeedback.medium()
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
                     ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
                 }
             },

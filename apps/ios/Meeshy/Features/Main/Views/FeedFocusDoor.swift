@@ -35,11 +35,14 @@ struct FeedFocusDoor: ViewModifier {
 struct FeedScrollTarget: ViewModifier {
     @Binding var target: String?
     let proxy: ScrollViewProxy
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     func body(content: Content) -> some View {
         content.adaptiveOnChange(of: target) { _, target in
             guard let target else { return }
-            withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .top) }
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo(target, anchor: .top) }
             self.target = nil
         }
     }
