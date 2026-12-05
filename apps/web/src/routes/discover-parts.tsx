@@ -189,8 +189,9 @@ export function FriendsSection({
   readonly children: ReactNode;
 }) {
   const id = `friends-section-${name}`;
+  const rowRef = useRowExit();
   return (
-    <section data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
+    <section ref={rowRef} data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
       <div id={id} tabIndex={-1} data-friends-section-heading className="px-4 pt-4 pb-1 outline-none">
         <MeeshySectionHeader title={title} count={count} level={2} />
       </div>
@@ -497,6 +498,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
       accent={accent}
       banner={look === undefined ? undefined : { photo: look.bannerUrl, decor: look.profileDecor, height: SUGGESTION_ROW_BANNER_HEIGHT }}
       data-suggestion={person.id}
+      data-row={person.id}
       data-relationship={relationship.kind}
       className={`${GLASS_ROW} grid gap-1 px-3 pb-1.5 ${look === undefined ? 'pt-2.5' : 'pt-3.5'}`}
     >
@@ -562,7 +564,7 @@ export const ReceivedRequestRow = memo(function ReceivedRequestRow({
   const accent = requestAccentOf(request.sender, name);
   const rowRef = useRowExit();
   return (
-    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-row={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={request.sender} name={name} color={accent} />
       <PersonText person={request.sender} name={name}>
         {request.message === null || request.message === undefined ? null : (
@@ -602,7 +604,7 @@ export const SentRequestRow = memo(function SentRequestRow({
   const accent = requestAccentOf(request.receiver, name);
   const rowRef = useRowExit();
   return (
-    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-row={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={request.receiver} name={name} color={accent} />
       <PersonText person={request.receiver} name={name}>
         <span className="flex min-w-0 items-center gap-1.5">
@@ -636,6 +638,19 @@ export const SentRequestRow = memo(function SentRequestRow({
   );
 });
 
+export function BlockedList({ listRef, children }: { readonly listRef: (node: HTMLElement | null) => void; readonly children: ReactNode }) {
+  const exitRef = useRowExit();
+  const attach = (node: HTMLUListElement | null) => {
+    exitRef(node);
+    listRef(node);
+  };
+  return (
+    <ul ref={attach} data-blocked-list data-discover-rise className="flex flex-col">
+      {children}
+    </ul>
+  );
+}
+
 /** Une personne BLOQUÉE — `BlockedTab.blockedRow` : « Débloquer » demande confirmation. */
 export const BlockedPersonRow = memo(function BlockedPersonRow({
   language,
@@ -649,7 +664,7 @@ export const BlockedPersonRow = memo(function BlockedPersonRow({
   const name = personNameOf(person, translate(language, 'discover.unknown'));
   const rowRef = useRowExit();
   return (
-    <li ref={rowRef} data-blocked={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
+    <li ref={rowRef} data-blocked={person.id} data-row={person.id} className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
       <PersonAvatar person={person} name={name} />
       <PersonText person={person} name={name} />
       <button

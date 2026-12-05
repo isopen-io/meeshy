@@ -58,6 +58,7 @@ import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { ExitPresence } from '@/lib/view/exit-presence';
 import { useFocusSuccessor } from '@/lib/view/focus-successor';
+import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
@@ -69,6 +70,7 @@ import { peekProfile } from '@/lib/view/profile-peek';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useSettled } from '@/lib/view/use-settled';
 import {
+  BlockedList,
   BlockedPersonRow,
   DISCOVER_TOP_RESERVE,
   DiscoverEmpty,
@@ -436,7 +438,7 @@ export default function DiscoverScreen() {
     />
   );
 
-  const listBody = (list: ListQuery, count: number, empty: ReactNode, rows: ReactNode) =>
+  const listBody = (list: ListQuery, count: number, rows: ReactNode) =>
     list.data === undefined ? (
       coldStateOf(list) === 'error' ? (
         <DiscoverError language={language} online={online} retrying={list.isFetching} onRetry={() => void list.refetch()} />
@@ -445,11 +447,9 @@ export default function DiscoverScreen() {
       ) : (
         <DiscoverSkeleton />
       )
-    ) : count === 0 ? (
-      empty
     ) : (
       <>
-        {online ? null : <DiscoverOfflineNotice language={language} cold={false} />}
+        {online || count === 0 ? null : <DiscoverOfflineNotice language={language} cold={false} />}
         {rows}
       </>
     );
@@ -500,10 +500,19 @@ export default function DiscoverScreen() {
   const blockedFocus = useFocusSuccessor(nextLanding);
 
   const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length;
+  const rowOrder = useMemo(
+    () =>
+      view === 'blocked'
+        ? blockedRows.map((person) => ({ id: person.id }))
+        : [...receivedRows.map((request) => ({ id: request.id })), ...suggestionRows.map((row) => ({ id: row.person.id })), ...pendingRows.map((request) => ({ id: request.id }))],
+    [view, blockedRows, receivedRows, suggestionRows, pendingRows],
+  );
+  useListReorderFlip(frame, rowOrder);
+  const friendsEmpty = <DiscoverEmpty data="friends" glyph={<DiscoverGlyph name="userCheck" size={44} />} title={translate(language, 'friends.empty.title')} />;
   const sections = (
-    <>
+    <ExitPresence scope="friends-sections" fallback={friendsEmpty}>
       {receivedRows.length === 0 ? null : (
-        <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
+        <FriendsSection key="received" name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
           <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col gap-2 pt-1">
             <ExitPresence scope="received">
               {receivedRows.map((request) => (
@@ -515,7 +524,7 @@ export default function DiscoverScreen() {
         </FriendsSection>
       )}
       {suggestionRows.length === 0 ? null : (
-        <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
+        <FriendsSection key="suggestions" name="suggestions" title={translate(language, 'friends.section.suggestions')}>
           <ul ref={suggestionFocus} data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
             <ExitPresence scope="suggestions">
             {suggestionRows.map((row) => (
@@ -538,7 +547,7 @@ export default function DiscoverScreen() {
         </FriendsSection>
       )}
       {pendingRows.length === 0 ? null : (
-        <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')} count={pendingRows.length}>
+        <FriendsSection key="sent" name="sent" title={translate(language, 'discover.connection.pending')} count={pendingRows.length}>
           <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col gap-2 pt-1">
             <ExitPresence scope="sent">
               {pendingRows.map((request) => (
@@ -549,7 +558,7 @@ export default function DiscoverScreen() {
           </ul>
         </FriendsSection>
       )}
-    </>
+    </ExitPresence>
   );
 
   const panels: Readonly<Record<FriendsView, () => ReactNode>> = {
@@ -566,16 +575,7 @@ export default function DiscoverScreen() {
         ) : null}
         {searching
           ? null
-          : listBody(
-              received,
-              sectionCount,
-              <DiscoverEmpty
-                data="friends"
-                glyph={<DiscoverGlyph name="userCheck" size={44} />}
-                title={translate(language, 'friends.empty.title')}
-              />,
-              sections,
-            )}
+          : listBody(received, sectionCount, sections)}
         <InviteCard language={language} email={email} sentTo={invite.sentTo} status={invite.status} onEmailChange={setEmail} onSubmit={submitInvite} />
       </section>
     ),
@@ -601,19 +601,21 @@ export default function DiscoverScreen() {
         {listBody(
           blocked,
           blockedRows.length,
-          <DiscoverEmpty
-            data="blocked"
-            glyph={<DiscoverGlyph name="handPalm" size={44} />}
-            title={translate(language, 'discover.blocked.empty.title')}
-          />,
-          <ul ref={blockedFocus} data-blocked-list data-discover-rise className="flex flex-col">
-            <ExitPresence scope="blocked">
-              {blockedRows.map((person) => (
-                <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
-              ))}
-            </ExitPresence>
-            {listFooter(blockedTail, blockedRows.length)}
-          </ul>,
+          <ExitPresence
+            scope="blocked-list"
+            fallback={<DiscoverEmpty data="blocked" glyph={<DiscoverGlyph name="handPalm" size={44} />} title={translate(language, 'discover.blocked.empty.title')} />}
+          >
+            {blockedRows.length === 0 ? null : (
+              <BlockedList key="list" listRef={blockedFocus}>
+                <ExitPresence scope="blocked">
+                  {blockedRows.map((person) => (
+                    <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
+                  ))}
+                </ExitPresence>
+                {listFooter(blockedTail, blockedRows.length)}
+              </BlockedList>
+            )}
+          </ExitPresence>,
         )}
       </section>
     ),

@@ -227,6 +227,44 @@ describe('ExitPresence + useExitMotion — la rangée sort en se repliant', () =
     expect(played).toEqual([]);
   });
 
+  const Fallback = ({ ids }: { readonly ids: readonly string[] }): ReactNode =>
+    createElement(
+      'ul',
+      null,
+      createElement(ExitPresence, { scope: 'all', fallback: createElement('li', { 'data-empty': '' }, 'vide'), children: ids.map((id) => createElement(Row, { key: id, id })) }),
+    );
+
+  const mountFallback = (ids: readonly string[]) => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    mounted.push({ root, host });
+    act(() => root.render(createElement(Fallback, { ids })));
+    return { host, rerender: (next: readonly string[]) => act(() => root.render(createElement(Fallback, { ids: next }))) };
+  };
+
+  test('la dernière rangée partie, l’état vide n’arrive qu’une fois sa sortie finie', async () => {
+    const { host, rerender } = mountFallback(['a']);
+    expect(host.querySelector('[data-empty]')).toBeNull();
+    rerender([]);
+    expect(host.querySelector('[data-row="a"]')?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(host.querySelector('[data-empty]')).toBeNull();
+    await act(async () => {
+      played.find((p) => p.id === 'a')?.finish();
+      await Promise.resolve();
+    });
+    expect(rowsOf(host)).toEqual([]);
+    expect(host.querySelector('[data-empty]')).not.toBeNull();
+  });
+
+  test('sous prefers-reduced-motion, l’état vide paraît aussitôt', () => {
+    reduced = true;
+    const { host, rerender } = mountFallback(['a']);
+    rerender([]);
+    expect(rowsOf(host)).toEqual([]);
+    expect(host.querySelector('[data-empty]')).not.toBeNull();
+  });
+
   test('un changement de filtre retire les rangées sans les mettre en scène', () => {
     const { host, rerender } = mount(['a', 'b', 'c']);
     rerender(['a', 'c'], 'unread');
