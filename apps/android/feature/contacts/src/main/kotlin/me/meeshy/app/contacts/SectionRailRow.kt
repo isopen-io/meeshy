@@ -5,14 +5,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.launch
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.rail.RailChoice
 import me.meeshy.sdk.model.rail.RailSection
@@ -40,7 +40,8 @@ internal class SectionRailHost(
  *
  * Toucher une puce remonte [list] en tête : la liste paresseuse garde sinon la ligne qu'elle montrait, et « Tout »
  * rendu après « En attente » laisserait les tuiles et « À répondre » au-dessus de l'écran — la liste d'iOS, elle,
- * repart du haut.
+ * repart du haut. La remontée part APRÈS la recomposition qui pose les sections choisies : partie dans le toucher,
+ * elle se mesurait sur l'ancienne liste, et la liste retrouvait ensuite « En attente » par sa clé.
  */
 @Composable
 internal fun rememberSectionRail(
@@ -49,15 +50,16 @@ internal fun rememberSectionRail(
     list: LazyListState? = null,
 ): SectionRailHost {
     var saved by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    var touches by remember { mutableIntStateOf(0) }
     val selected: RailChoice<String> = saved?.let { RailChoice.Section(it) } ?: RailChoice.All
     val settled = SectionRail.settle(sections, selected, isSearching)
     LaunchedEffect(settled) { saved = settled.keyOrNull() }
+    LaunchedEffect(touches) { if (touches > 0) list?.scrollToItem(0) }
     return SectionRailHost(
         state = SectionRail.resolve(sections, selected, isSearching),
         onSelect = { choice ->
             saved = choice.keyOrNull()
-            list?.let { scope.launch { it.scrollToItem(0) } }
+            touches += 1
         },
     )
 }
