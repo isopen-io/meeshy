@@ -8,6 +8,7 @@ import { decodeAudioFile, MINIMUM_AUDIO_WINDOW, trimmedAudioFileName, type Decod
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import type { PendingAttachment } from '@/lib/send/attachments';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 
 import { CompactAudioPlayer } from './compact-audio-player';
 
@@ -262,7 +263,7 @@ export default function ComposerAudioTrim({
     >
       <div className="glass flex w-full max-w-md flex-col gap-3 rounded-[22px] p-4" style={{ color: 'var(--color-ios-ink)' }}>
         <h2 className="text-body font-bold">{translate(lang, 'story.studio.audioTrim.title')}</h2>
-        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={lang} preload="metadata" showsSpeed={false} onElement={bindPlayer} />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={lang} presentation={audioPresentationOf({ audioKind: attachment.audioKind, originalName: attachment.name })} preload="metadata" showsSpeed={false} onElement={bindPlayer} />
         {failed ? <p role="alert" className="text-caption">{translate(lang, 'story.studio.retouch.failed')}</p> : null}
         {edit !== null ? (
           <div className="flex gap-2" role="group" aria-label={translate(lang, 'story.studio.audioTrim.title')}>

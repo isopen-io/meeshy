@@ -346,6 +346,7 @@ export function Bubble({
         backgroundColor: 'var(--bubble-mine-personal, var(--color-bubble-mine))',
         color: 'var(--color-ios-on-brand)',
         '--color-karaoke-ink': 'var(--color-ios-on-brand)',
+        '--audio-capsule-tint': 'currentColor',
       }
     : { backgroundColor: receivedBg, border: `1px solid ${receivedHairline}`, color: 'var(--color-ios-ink)' };
 
