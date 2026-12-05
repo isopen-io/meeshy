@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import type { SafeStorage } from '@/lib/storage';
 
-import { RECENT_SEARCHES_KEY, forgetRecentSearch, parseRecentSearches, readRecentSearches, rememberRecentSearch, writeRecentSearches } from './recent-searches';
+import { purgeAccountLocalData } from '@/lib/api/accounts';
+
+import { forgetRecentSearch, parseRecentSearches, readRecentSearches, recentSearchesKey, rememberRecentSearch, writeRecentSearches } from './recent-searches';
 
 const memory = (): SafeStorage => {
   const values = new Map<string, string>();
@@ -31,13 +33,32 @@ describe('les recherches récentes, comme GlobalSearchView iOS', () => {
     expect(forgetRecentSearch(['a1', 'b2'], 'a1')).toEqual(['b2']);
   });
 
-  test('la mémoire se relit depuis l’appareil, sous une clé versionnée, et ignore ce qui n’est pas une liste de chaînes', () => {
+  test('la mémoire se relit depuis l’appareil et ignore ce qui n’est pas une liste de chaînes', () => {
     const storage = memory();
-    expect(RECENT_SEARCHES_KEY).toMatch(/\.v\d+$/);
-    writeRecentSearches(['lina', 'deploiement'], storage);
-    expect(readRecentSearches(storage)).toEqual(['lina', 'deploiement']);
+    writeRecentSearches('a1', ['lina', 'deploiement'], storage);
+    expect(readRecentSearches('a1', storage)).toEqual(['lina', 'deploiement']);
     expect(parseRecentSearches('{"x":1}')).toEqual([]);
     expect(parseRecentSearches('pas du json')).toEqual([]);
     expect(parseRecentSearches('["ok", 3, "aussi"]')).toEqual(['ok', 'aussi']);
+  });
+
+  test('chaque compte a sa mémoire : B ne lit pas ce que A a cherché', () => {
+    const storage = memory();
+    writeRecentSearches('a1', ['projet secret'], storage);
+    expect(recentSearchesKey('a1')).toBe('meeshy.search.recent.u_a1');
+    expect(readRecentSearches('b2', storage)).toEqual([]);
+  });
+
+  test('sans compte, rien ne se lit ni ne s’écrit', () => {
+    const storage = memory();
+    writeRecentSearches(null, ['lina'], storage);
+    writeRecentSearches('a1', ['kwame'], storage);
+    expect(readRecentSearches(null, storage)).toEqual([]);
+  });
+
+  test('la déconnexion de A efface sa mémoire, jamais celle de B', () => {
+    const values = new Map<string, string>([[recentSearchesKey('a1'), '["x1"]'], [recentSearchesKey('b2'), '["y2"]']]);
+    purgeAccountLocalData({ storage: { removeItem: (key) => void values.delete(key) }, userId: 'a1', keys: [...values.keys()] });
+    expect([...values.keys()]).toEqual([recentSearchesKey('b2')]);
   });
 });

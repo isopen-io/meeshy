@@ -1,8 +1,10 @@
 import { useMemo, useState, type MouseEvent } from 'react';
+import { useStore } from 'zustand';
 
 import { LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
 import { Glyph } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { globalSearchText, useGlobalSearchCatalog, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -153,11 +155,12 @@ export default function GlobalSearchScreen({
   const ready = useGlobalSearchCatalog(language);
   const [query, setQuery] = useState(initialQuery);
   const [tab, setTab] = useState<SearchTab>(() => searchTabOf(initialTab));
-  const [recent, setRecent] = useState<readonly string[]>(() => readRecentSearches());
+  const viewerId = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user.id : null));
+  const [recent, setRecent] = useState<readonly string[]>(() => readRecentSearches(viewerId));
   const short = query.trim().length < 2;
   const keep = (next: readonly string[]) => {
     setRecent(next);
-    writeRecentSearches(next);
+    writeRecentSearches(viewerId, next);
   };
   const remember = () => keep(rememberRecentSearch(recent, query));
   const rememberOnOpen = (event: MouseEvent<HTMLDivElement>) => {

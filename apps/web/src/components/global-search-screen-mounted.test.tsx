@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadGlobalSearchCatalog } from '@/lib/i18n-global-search-catalog';
-import { RECENT_SEARCHES_KEY, readRecentSearches, writeRecentSearches } from '@/lib/search/recent-searches';
+import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
+import { recentSearchesKey, readRecentSearches, writeRecentSearches } from '@/lib/search/recent-searches';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -14,20 +15,29 @@ import GlobalSearchScreen from './global-search-screen';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
 const noop = () => undefined;
+const ME = 'u-moi';
+const signedInAs = (id: string) =>
+  sessionStore.setState({
+    session: { status: 'authenticated', token: 'jwt', sessionToken: 's', expiresAt: Number.MAX_SAFE_INTEGER, user: { id, username: id, displayName: id } } as unknown as AuthenticatedSession,
+  });
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await Promise.all([loadInterfaceCatalog('fr'), loadGlobalSearchCatalog('fr')]);
+  signedInAs(ME);
 });
 
 afterEach(() => {
   mounter.unmountAll();
-  localStorage.removeItem(RECENT_SEARCHES_KEY);
+  localStorage.removeItem(recentSearchesKey(ME));
+  localStorage.removeItem(recentSearchesKey('u-autre'));
+  signedInAs(ME);
 });
 
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
+  sessionStore.setState({ session: { status: 'anonymous' } });
   await releaseHappyDomIfRegistered();
 });
 
@@ -70,7 +80,7 @@ describe('les recherches récentes', () => {
   });
 
   test('sous deux caractères, la mémoire se montre, une rangée relance la recherche', async () => {
-    writeRecentSearches(['lina', 'deploiement']);
+    writeRecentSearches(ME, ['lina', 'deploiement']);
     const host = await mounter.mount(screen('', null));
     expect(host.querySelector('[data-search-recent]')?.textContent).toContain('Recherches récentes');
     const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-search-recent-query]')];
@@ -80,13 +90,21 @@ describe('les recherches récentes', () => {
   });
 
   test('on en retire une, ou toutes', async () => {
-    writeRecentSearches(['lina', 'deploiement']);
+    writeRecentSearches(ME, ['lina', 'deploiement']);
     const host = await mounter.mount(screen('', null));
     await mounter.click(host.querySelector<HTMLButtonElement>('[aria-label="Retirer de l’historique, lina"]'));
-    expect(readRecentSearches()).toEqual(['deploiement']);
+    expect(readRecentSearches(ME)).toEqual(['deploiement']);
     expect(host.querySelectorAll('[data-search-recent-query]').length).toBe(1);
     await mounter.click(host.querySelector<HTMLButtonElement>('[data-search-recent-clear]'));
-    expect(readRecentSearches()).toEqual([]);
+    expect(readRecentSearches(ME)).toEqual([]);
+    expect(host.querySelector('[data-search-state="hint"]')).not.toBeNull();
+  });
+
+  test('un autre compte de l’appareil ne voit pas ce que j’ai cherché', async () => {
+    writeRecentSearches(ME, ['projet secret']);
+    signedInAs('u-autre');
+    const host = await mounter.mount(screen('', null));
+    expect(host.querySelector('[data-search-recent]')).toBeNull();
     expect(host.querySelector('[data-search-state="hint"]')).not.toBeNull();
   });
 
@@ -95,6 +113,6 @@ describe('les recherches récentes', () => {
     await act(async () => {
       field(host)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
-    expect(readRecentSearches()).toEqual(['kwame']);
+    expect(readRecentSearches(ME)).toEqual(['kwame']);
   });
 });

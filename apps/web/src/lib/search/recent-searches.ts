@@ -4,10 +4,12 @@ import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
  * LES RECHERCHES RÉCENTES (#21983) — la jumelle web de « Recherches récentes »
  * de `GlobalSearchView` (iOS) : sous deux caractères, la recherche générale
  * propose de relancer une requête déjà faite. Gardées sur l'appareil, huit au
- * plus, la plus récente en tête, sans doublon.
+ * plus, la plus récente en tête, sans doublon — et PAR COMPTE : le web tient
+ * plusieurs comptes sur un appareil, et ce qu'un compte a cherché ne se montre
+ * pas à un autre ; sa déconnexion l'efface (`purgeAccountLocalData`).
  */
 
-export const RECENT_SEARCHES_KEY = 'meeshy.search.recent.v1';
+export const recentSearchesKey = (userId: string): string => `meeshy.search.recent.u_${userId}`;
 
 export const RECENT_SEARCHES_MAX = 8;
 
@@ -31,13 +33,14 @@ export function rememberRecentSearch(list: readonly string[], query: string): re
 
 export const forgetRecentSearch = (list: readonly string[], query: string): readonly string[] => list.filter((entry) => entry !== query);
 
-export const readRecentSearches = (storage: SafeStorage = safeLocalStorage()): readonly string[] =>
-  parseRecentSearches(storage.getItem(RECENT_SEARCHES_KEY));
+export const readRecentSearches = (userId: string | null, storage: SafeStorage = safeLocalStorage()): readonly string[] =>
+  userId === null ? [] : parseRecentSearches(storage.getItem(recentSearchesKey(userId)));
 
-export function writeRecentSearches(list: readonly string[], storage: SafeStorage = safeLocalStorage()): void {
+export function writeRecentSearches(userId: string | null, list: readonly string[], storage: SafeStorage = safeLocalStorage()): void {
+  if (userId === null) return;
   if (list.length === 0) {
-    storage.removeItem(RECENT_SEARCHES_KEY);
+    storage.removeItem(recentSearchesKey(userId));
     return;
   }
-  storage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(list));
+  storage.setItem(recentSearchesKey(userId), JSON.stringify(list));
 }
