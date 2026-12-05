@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { Conversation } from '@/lib/api/types';
-import { sessionStore, type AuthenticatedSession, type GuestIdentity } from '@/lib/api/session';
+import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { SPLIT_QUERY } from '@/lib/view/split-query';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -59,10 +59,8 @@ const ACCOUNT = {
   expiresAt: Number.MAX_SAFE_INTEGER,
   user: { id: 'u-moi', username: 'moi', displayName: 'Moi' },
 } as unknown as AuthenticatedSession;
-const GUEST: GuestIdentity = { participantId: 'p-awa', nickname: 'Awa', conversationId: 'c-groupe', link: 'mshy_world', mayWrite: true };
 
 const asAccount = () => sessionStore.setState({ session: ACCOUNT });
-const asGuest = () => sessionStore.setState({ session: { status: 'guest', sessionToken: 'anon', guest: GUEST, expiresAt: Number.MAX_SAFE_INTEGER } });
 
 const CONVERSATION = {
   id: 'c-groupe',

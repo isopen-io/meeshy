@@ -98,20 +98,19 @@ describe('le bouton d’envoi confirme le geste sans retarder l’envoi', () => 
     const cues = listenCues();
     const { el, sent } = await composer();
     type(el, 'Bonjour');
-    const played: { readonly target: Element; readonly frames: Keyframe[] }[] = [];
-    const original = HTMLElement.prototype.animate;
-    HTMLElement.prototype.animate = function animate(this: HTMLElement, keyframes, options) {
-      played.push({ target: this, frames: keyframes as Keyframe[] });
-      return original.call(this, keyframes, options);
+    const played: Keyframe[][] = [];
+    const slot = el.querySelector<HTMLElement>('[data-composer-send-slot]');
+    if (slot === null) throw new Error('place du bouton d’envoi absente');
+    const inherited = slot.animate.bind(slot);
+    slot.animate = (keyframes, options) => {
+      played.push(keyframes as Keyframe[]);
+      return inherited(keyframes, options);
     };
     const send = el.querySelector<HTMLButtonElement>('button[aria-label="Envoyer"]');
     await act(async () => send?.click());
-    HTMLElement.prototype.animate = original;
     expect(sent).toEqual(['Bonjour']);
     expect(cues).toContain('light');
-    const slot = el.querySelector('[data-composer-send-slot]');
-    const rebound = played.find((entry) => entry.target === slot);
-    expect(rebound?.frames.map((frame) => frame.transform)).toEqual(['scale(0.92)', 'scale(1.06)', 'scale(1)']);
+    expect(played[0]?.map((frame) => frame.transform)).toEqual(['scale(0.92)', 'scale(1.06)', 'scale(1)']);
   });
 });
 
