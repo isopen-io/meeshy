@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { ensureHappyDomRegistered } from '@/test-support/happy-dom-environment';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { crossfadeTheme } from './theme-crossfade';
 
-ensureHappyDomRegistered();
+beforeAll(() => {
+  ensureHappyDomRegistered();
+});
+
+afterAll(async () => {
+  await releaseHappyDomIfRegistered();
+});
 
 const host = () => {
   const started: string[] = [];
