@@ -78,6 +78,8 @@ final class ComposerCameraSwitchCoverTests: XCTestCase {
         XCTAssertTrue(modele.contains("self.switchGeneration == generation"),
                       "une couverture peinte après la fin de sa bascule ne se pose pas")
         XCTAssertTrue(modele.contains("ComposerCameraSwitchTiming.report("))
+        XCTAssertTrue(modele.contains("Logger.media.notice(\"\\(rapport, privacy: .public)\")"),
+                      "la recette lit la bascule dans le flux syslog, qui ne porte pas le niveau info (#21767)")
     }
 
     func test_cover_isBlurredAndKeepsTheFrameProportions() throws {
@@ -92,6 +94,8 @@ final class ComposerCameraSwitchCoverTests: XCTestCase {
         XCTAssertTrue(vues.contains("session.camera.switchCover"), "la couverture se pose sur la couche système ET sur Metal")
         let barre = try Self.code("Meeshy/Features/Composer/ComposerSceneCameraBar.swift")
         XCTAssertTrue(barre.contains(".disabled(flipping)"))
+        XCTAssertTrue(barre.contains(".accessibilityIdentifier(\"composer.camera.flip\")"),
+                      "la recette #9778 touche la bascule par son identifiant")
         let chrome = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
         XCTAssertTrue(chrome.contains("flipping: session.barCapture.flipping"))
         let session = try Self.code("Meeshy/Features/Composer/ComposerCaptureSession.swift")
