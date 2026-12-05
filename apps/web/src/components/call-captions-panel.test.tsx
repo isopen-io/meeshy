@@ -295,6 +295,33 @@ describe('les gestes', () => {
     }
   });
 
+  test('les points tombent SEULS quand l’horloge du contrôleur franchit l’échéance : aucun rerendu, le réveil suit l’horloge qu’il lit (#20419)', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    const channel = { readyState: 'open', send: () => undefined, onmessage: null as ((event: { data: string }) => void) | null, onclose: null };
+    h.links[0]?.deps.onChannel?.(channel as unknown as RTCDataChannel);
+    channel.onmessage?.({ data: JSON.stringify({ type: 'transcript-entry', entry: { id: 'w-es', callId: 'call-1', speakerId: PEER, speakerDisplayName: 'Amina', text: 'Hola a todos', language: 'es', capturedAtMs: 5_000, isFinal: true, confidence: 0.9 } }) });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<CallCaptionsPanel call={h.call() as ActiveCall} language="fr" colorOf={colorOf} surface="glass" timer={h.timer} />));
+    try {
+      expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(false);
+      act(() => h.advance(TRANSLATION_WAIT_MS - 1));
+      expect(host.textContent).toContain('Traduction en cours');
+      act(() => h.advance(1));
+      expect(host.querySelector('[data-call-caption-waiting]')?.hasAttribute('data-leaving')).toBe(true);
+      expect(host.textContent).not.toContain('Traduction en cours');
+      expect(host.querySelector('[data-call-caption-languages]')?.textContent).toBe('ES');
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      h.engine.hangup();
+    }
+  });
+
   test('le pied pose le bouton Journal quand l’appel peut l’ouvrir, et il l’ouvre (#17346)', () => {
     const opened: string[] = [];
     const view = mount();
