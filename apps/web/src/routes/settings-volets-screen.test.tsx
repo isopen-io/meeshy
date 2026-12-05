@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { appQueryClient } from '@/lib/api/query-client';
+import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -88,5 +89,20 @@ describe('les volets des réglages', () => {
     const host = await mounter.mount(screen());
     await until(() => host.querySelector('[data-setting="bringEnabled"]') !== null);
     expect(host.querySelector('[data-settings-volet]')?.getAttribute('data-settings-volet')).toBe('notifications');
+  });
+
+  test('chaque bascule d’un volet, désignée par l’adresse, rouvre ce volet', async () => {
+    for (const [panel, first] of [
+      [NOTIFICATIONS_PANEL, 'pushEnabled'],
+      [PRIVACY_PANEL, 'showOnlineStatus'],
+    ] as const) {
+      at(`/settings?volet=${panel}`);
+      const host = await mounter.mount(screen());
+      await until(() => host.querySelector(`[data-setting="${first}"]`) !== null);
+      const keys = switches(host);
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.filter((key) => key === null || settingsPanelIn(`?reglage=${key}`) !== panel)).toEqual([]);
+      mounter.unmountAll();
+    }
   });
 });
