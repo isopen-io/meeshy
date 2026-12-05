@@ -142,7 +142,7 @@ fun ConversationListScreen(
                 onNewConversation = onNewConversation,
                 scrollOffsetDp = pinnedBand?.let { PinnedBandReveal.scrollOffsetDp(listState.firstVisibleItemIndex, with(density) { listState.firstVisibleItemScrollOffset.toDp().value }) },
                 pinnedBand = pinnedBand,
-                pendingFriendRequests = friends.pendingRequests,
+                friendsAttention = friends.attention,
                 onOpenFriendsMap = friends.onOpenMap,
                 onOpenFriends = friends.onOpenFriends,
             )

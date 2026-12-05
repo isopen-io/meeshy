@@ -70,6 +70,37 @@ extension SharedAVPlayerManager {
         pipHandedOff ? .keepsPlayingInPip : .stops
     }
 
+    /// La fermeture lue sur les TROIS signaux d'une fenêtre PiP : le passage de
+    /// témoin demandé par le geste, la fenêtre ouverte (`didStart`), et celle
+    /// qui s'ouvre encore (`willStart`). Ne lire que le premier arrêtait, à la
+    /// croix, un PiP lancé depuis le menu.
+    public nonisolated static func fullscreenCloseDisposition(requestedHandOff: Bool,
+                                                              pipActive: Bool,
+                                                              pipStartingOrEngaged: Bool) -> FullscreenCloseDisposition {
+        fullscreenCloseDisposition(pipHandedOff: requestedHandOff || pipActive || pipStartingOrEngaged)
+    }
+
+    /// Une surface EN LIGNE qui quitte l'écran ne relâche la piste que si elle
+    /// est la sienne et qu'aucun lieu plus haut ne la tient : un plein écran
+    /// qui la présente, ou une fenêtre PiP ouverte ou en train de s'ouvrir.
+    public nonisolated static func mayInlineSurfaceRelease(surfaceMedia: String,
+                                                           activeMedia: String,
+                                                           heldByFullscreen: Bool,
+                                                           pipStartingOrEngaged: Bool) -> Bool {
+        guard !surfaceMedia.isEmpty, surfaceMedia == activeMedia else { return false }
+        return !heldByFullscreen && !pipStartingOrEngaged
+    }
+
+    /// Le compte des plein écrans qui tiennent un média, après une déclaration
+    /// ou un retrait. Un retrait sans déclaration ne descend pas sous zéro.
+    nonisolated static func fullscreenHoldsAfter(_ holds: [String: Int], media: String, delta: Int) -> [String: Int] {
+        guard !media.isEmpty else { return holds }
+        var next = holds
+        let count = max(0, (holds[media] ?? 0) + delta)
+        next[media] = count == 0 ? nil : count
+        return next
+    }
+
     /// Le verdict, lu sur l'état VIVANT du moteur. Les vues qui en dépendent
     /// pour leur rendu passent par la forme statique et leurs miroirs.
     public func mayMountPlayer(role: VideoSurfaceRole, urlString: String) -> Bool {
@@ -97,5 +128,45 @@ extension SharedAVPlayerManager {
                                          activeMedia: activeURL,
                                          isPipActive: isPipActive || isPipEngaged) else { return }
         stopPip()
+    }
+
+    // MARK: - Tenue plein écran et relâchements
+
+    /// Un plein écran déclare qu'il présente ce média. Compté : deux surfaces
+    /// (galerie et lecteur) peuvent se relayer sans se défaire l'une l'autre.
+    public func holdForFullscreen(urlString: String) {
+        fullscreenHolds = Self.fullscreenHoldsAfter(fullscreenHolds, media: urlString, delta: 1)
+    }
+
+    public func releaseFullscreenHold(urlString: String) {
+        fullscreenHolds = Self.fullscreenHoldsAfter(fullscreenHolds, media: urlString, delta: -1)
+    }
+
+    public func isHeldByFullscreen(urlString: String) -> Bool {
+        (fullscreenHolds[urlString] ?? 0) > 0
+    }
+
+    /// Le relâchement d'une surface EN LIGNE (bulle, carrousel, aperçu de
+    /// pièce) : sans effet tant qu'un plein écran ou une fenêtre PiP joue la
+    /// même piste.
+    public func releaseInline(urlString: String) {
+        guard Self.mayInlineSurfaceRelease(
+            surfaceMedia: urlString,
+            activeMedia: activeURL,
+            heldByFullscreen: isHeldByFullscreen(urlString: urlString),
+            pipStartingOrEngaged: isPipActive || isPipStartingOrEngaged) else { return }
+        stop()
+    }
+
+    /// **Le site unique de fermeture d'un plein écran** : la piste s'arrête,
+    /// sauf si une fenêtre PiP la joue ou s'ouvre pour la jouer.
+    @discardableResult
+    public func closeFullscreen(urlString: String, pipHandedOff: Bool = false) -> FullscreenCloseDisposition {
+        let disposition = Self.fullscreenCloseDisposition(
+            requestedHandOff: pipHandedOff,
+            pipActive: isPipActive,
+            pipStartingOrEngaged: isPipStartingOrEngaged)
+        if disposition == .stops { release(urlString: urlString) }
+        return disposition
     }
 }

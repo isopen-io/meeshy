@@ -80,19 +80,14 @@ describe('RedisCacheStore.get — Redis path', () => {
     await store.close();
   });
 
-  it('falls back to memory cache when Redis throws', async () => {
+  it('falls back to memory cache when Redis throws, and keeps reading it while Redis does not have the key (#21502)', async () => {
     mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('circuit open'));
     const store = makeRedisStore();
 
-    // Pre-populate memory cache
     await store.set('k1', 'mem-val', 60);
 
-    // The in-memory set was skipped because Redis was available during that set()
-    // Try get after circuit trips
     const result = await store.get('k1');
-    // With Redis available + circuit tripping on get, falls to memory
-    // memory is empty since set() also went to Redis (and redis.set succeeded)
-    expect(result).toBeNull(); // Redis set succeeded → not in memory fallback
+    expect(result).toBe('mem-val');
     await store.close();
   });
 });

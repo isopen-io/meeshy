@@ -91,7 +91,7 @@ extension ConversationMediaGalleryView {
             VideoTransportControls(
                 manager: videoManager,
                 accentColor: accentColor,
-                controls: [.mute, .speed, .pip],
+                controls: GalleryPlaybackControls.rail,
                 placement: .rail
             )
         }
