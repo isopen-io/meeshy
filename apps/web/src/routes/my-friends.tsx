@@ -10,23 +10,30 @@ import { MeeshyNote } from '@/components/kit/meeshy-note';
 import { MeeshyPersonRow, MeeshyPersonRowSkeleton } from '@/components/kit/meeshy-person-row';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
+import { ContactRenameDialog } from '@/components/contact-rename-dialog';
+import { GlyphSvg } from '@/components/glyph';
+import { ROW_MENU_GLYPHS } from '@/components/glyphs-row-menu';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { RingedAvatar } from '@/components/peer-avatar';
 import { PullIndicator } from '@/components/pull-indicator';
 import { apiDeps } from '@/lib/api/deps';
 import { createDirectConversation } from '@/lib/api/conversations';
+import { cleanContactName } from '@/lib/api/contact-name';
+import { performRenameContact, type FriendActionDeps } from '@/lib/api/friend-actions';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
 import { appQueryClient } from '@/lib/api/query-client';
 import { relationLinksQueryOptions } from '@/lib/api/relations';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { isFriendsSearch, matchingFriends, myFriendsBodyOf, myFriendsOf, presenceWordOf, type MyFriend } from '@/lib/discover/my-friends';
-import { personNameOf } from '@/lib/discover/view';
+import { personNameOf, profileNameOf, shownNameOf } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
+import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { translateMyFriends } from '@/lib/i18n-my-friends-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { useMyFriendsCatalog } from '@/lib/use-my-friends-catalog';
 import { coldStateOf } from '@/lib/view/cold-state';
 import { initialsOf } from '@/lib/view/conversation';
@@ -86,6 +93,7 @@ export default function MyFriendsScreen() {
   const announcer = useLiveAnnouncer(ANNOUNCE_MS);
   const { announce } = announcer;
   const admitTap = useTapGate();
+  const [writingId, setWritingId] = useState<string | null>(null);
   const onWrite = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
@@ -93,12 +101,33 @@ export default function MyFriendsScreen() {
         announce(translate(language, 'discover.announce.offline'), 'error');
         return;
       }
+      setWritingId(person.id);
       void createDirectConversation(apiDeps, person.id).then((result) => {
+        setWritingId(null);
         if (result.ok) navigate(href('thread', { conversation: result.data.id }));
         else announce(translate(language, 'discover.announce.messageFailed'), 'error');
       });
     },
     [admitTap, announce, language],
+  );
+  const circlesReady = useCirclesCatalog(language);
+  const deps: FriendActionDeps = useMemo(
+    () => ({ ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine, viewerId: () => viewerId }),
+    [viewerId],
+  );
+  const [renaming, setRenaming] = useState<PersonSummary | null>(null);
+  const onRename = useCallback((person: PersonSummary) => setRenaming(person), []);
+  const closeRename = useCallback(() => setRenaming(null), []);
+  const saveRename = useCallback(
+    (name: string | null) => {
+      const person = renaming;
+      setRenaming(null);
+      if (person === null || name === cleanContactName(shownNameOf(person))) return;
+      void performRenameContact({ userId: person.id, name, deps }).then((outcome) => {
+        if (outcome !== 'done') announce(translateCircles(language, outcome === 'offline' ? 'circles.rename.offline' : 'circles.rename.failed'), 'error');
+      });
+    },
+    [renaming, deps, announce, language],
   );
   const onOpen = useCallback((person: PersonSummary) => {
     if (!peekProfile(person.username)) navigate(href('userProfile', { username: person.username }));
@@ -126,10 +155,10 @@ export default function MyFriendsScreen() {
         {...(body === 'loading' ? { 'aria-busy': true } : {})}
       >
         <div aria-hidden="true" className="shrink-0" style={{ height: DISCOVER_TOP_RESERVE }} />
+        <div data-discover-search-sticky className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: 0, backgroundColor: 'var(--color-ios-surface)' }}>
+          <DiscoverSearchField language={language} value={typed} onChange={setTyped} label={translateMyFriends(language, 'myFriends.search.label')} />
+        </div>
         <section className="flex flex-1 flex-col gap-2 pb-8">
-          <div className="px-4">
-            <DiscoverSearchField language={language} value={typed} onChange={setTyped} label={translateMyFriends(language, 'myFriends.search.label')} />
-          </div>
           {stale ? (
             <div data-my-friends-stale className="px-4">
               <MeeshyNote kind="warn" form="band" text={translate(language, online ? 'discover.error.title' : 'discover.offline.title')} detail={translate(language, online ? 'discover.error.body' : 'discover.offline.body')} />
@@ -145,10 +174,16 @@ export default function MyFriendsScreen() {
             onRetry={() => void accepted.refetch()}
             onOpen={onOpen}
             onWrite={onWrite}
+            writingId={writingId}
+            renameLabel={circlesReady ? translateCircles(language, 'circles.rename.action') : null}
+            onRename={onRename}
           />
         </section>
       </div>
       <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="myFriends" />
+      {renaming === null || !circlesReady ? null : (
+        <ContactRenameDialog language={language} shownName={shownNameOf(renaming) ?? ''} profileName={profileNameOf(renaming)} onSave={saveRename} onCancel={closeRename} />
+      )}
     </main>
   );
 }
@@ -163,6 +198,10 @@ export type MyFriendsBodyProps = {
   readonly onRetry: () => void;
   readonly onOpen: (person: PersonSummary) => void;
   readonly onWrite: (person: PersonSummary) => void;
+  readonly writingId: string | null;
+  /** « Renommer » d'une ligne, déjà traduit ; `null` tant que le catalogue des cercles n'est pas là. */
+  readonly renameLabel: string | null;
+  readonly onRename: (person: PersonSummary) => void;
 };
 
 /**
@@ -170,7 +209,7 @@ export type MyFriendsBodyProps = {
  * props) : `routes/my-friends.test.tsx` le rend sans requête. Le catalogue
  * « Mes amis » doit être chargé.
  */
-export function MyFriendsBody({ language, body, friends, presences, query, searching, onRetry, onOpen, onWrite }: MyFriendsBodyProps) {
+export function MyFriendsBody({ language, body, friends, presences, query, searching, onRetry, onOpen, onWrite, writingId, renameLabel, onRename }: MyFriendsBodyProps) {
   switch (body) {
     case 'loading':
       return (
@@ -211,7 +250,19 @@ export function MyFriendsBody({ language, body, friends, presences, query, searc
     case 'noMatch':
       return <MeeshyStateBlock kind="empty" size="compact" title={translateMyFriends(language, 'myFriends.search.empty', { query })} />;
     case 'list':
-      return <FriendsList language={language} friends={friends} presences={presences} searching={searching} onOpen={onOpen} onWrite={onWrite} />;
+      return (
+        <FriendsList
+          language={language}
+          friends={friends}
+          presences={presences}
+          searching={searching}
+          onOpen={onOpen}
+          onWrite={onWrite}
+          writingId={writingId}
+          renameLabel={renameLabel}
+          onRename={onRename}
+        />
+      );
   }
 }
 
@@ -222,7 +273,10 @@ function FriendsList({
   searching,
   onOpen,
   onWrite,
-}: Pick<MyFriendsBodyProps, 'language' | 'friends' | 'presences' | 'searching' | 'onOpen' | 'onWrite'>) {
+  writingId,
+  renameLabel,
+  onRename,
+}: Pick<MyFriendsBodyProps, 'language' | 'friends' | 'presences' | 'searching' | 'onOpen' | 'onWrite' | 'writingId' | 'renameLabel' | 'onRename'>) {
   const heading = translateMyFriends(language, 'myFriends.section.onMeeshy');
   return (
     <section data-my-friends-section="on-meeshy" className="flex flex-col">
@@ -231,7 +285,17 @@ function FriendsList({
       </div>
       <ul data-my-friends-list aria-label={heading} {...(searching ? { 'data-searching': '' } : {})} className="flex flex-col">
         {friends.map((friend, index) => (
-          <FriendRow key={friend.person.id} language={language} friend={friend} presence={presences[index] ?? 'offline'} onOpen={onOpen} onWrite={onWrite} />
+          <FriendRow
+            key={friend.person.id}
+            language={language}
+            friend={friend}
+            presence={presences[index] ?? 'offline'}
+            onOpen={onOpen}
+            onWrite={onWrite}
+            writing={writingId === friend.person.id}
+            renameLabel={renameLabel}
+            onRename={onRename}
+          />
         ))}
       </ul>
     </section>
@@ -244,12 +308,18 @@ const FriendRow = memo(function FriendRow({
   presence,
   onOpen,
   onWrite,
+  writing,
+  renameLabel,
+  onRename,
 }: {
   readonly language: InterfaceLanguage;
   readonly friend: MyFriend;
   readonly presence: UserPresenceStatus;
   readonly onOpen: (person: PersonSummary) => void;
   readonly onWrite: (person: PersonSummary) => void;
+  readonly writing: boolean;
+  readonly renameLabel: string | null;
+  readonly onRename: (person: PersonSummary) => void;
 }) {
   const { person, level } = friend;
   const name = personNameOf(person, translate(language, 'discover.unknown'));
@@ -282,6 +352,7 @@ const FriendRow = memo(function FriendRow({
           />
         }
         {...(person.username === '' ? {} : { onPress: () => onOpen(person) })}
+        {...(renameLabel === null ? {} : { trailingActions: [{ title: renameLabel, glyph: <GlyphSvg glyph={ROW_MENU_GLYPHS.pencilSimple} size={18} />, perform: () => onRename(person) }] })}
         trailing={
           <MeeshyGlassButton
             label={translate(language, 'friends.suggestions.messageLabel', { name })}
@@ -289,6 +360,7 @@ const FriendRow = memo(function FriendRow({
             size={40}
             glyphTint="var(--color-ios-brand)"
             data={{ 'data-my-friend-write': person.id }}
+            busy={writing}
             onPress={() => onWrite(person)}
           />
         }

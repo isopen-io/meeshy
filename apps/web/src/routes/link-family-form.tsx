@@ -3,6 +3,7 @@ import type { HTMLAttributes } from 'react';
 import { SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from '@/components/info-hint';
 import { BRAND_BUTTON_STYLE, LinksGlyph } from '@/routes/links-parts';
+import { PendingLabel } from '@/routes/link-page-parts';
 
 /**
  * **LES CHAMPS DES CRÉATIONS DE LIENS** (#6408, #6409) — un champ libellé, qui
@@ -25,8 +26,10 @@ export function Field({
   inputMode,
   dir,
   maxLength,
+  min,
   required = false,
   note,
+  autoComplete = 'off',
 }: {
   readonly id: string;
   readonly label: string;
@@ -35,10 +38,12 @@ export function Field({
   readonly onChange: (value: string) => void;
   readonly help?: string;
   readonly error?: string | null;
-  readonly type?: 'text' | 'url';
+  readonly type?: 'text' | 'url' | 'date' | 'email';
+  readonly autoComplete?: 'off' | 'email';
   readonly inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
   readonly dir?: 'ltr';
   readonly maxLength?: number;
+  readonly min?: string;
   readonly required?: boolean;
   /** Ce que le libellé ne dit pas, derrière un (i) à côté de lui. */
   readonly note?: InfoHint;
@@ -60,7 +65,7 @@ export function Field({
         type={type}
         value={value}
         placeholder={placeholder}
-        autoComplete="off"
+        autoComplete={autoComplete}
         autoCapitalize="off"
         spellCheck={false}
         required={required}
@@ -69,7 +74,8 @@ export function Field({
         {...(inputMode === undefined ? {} : { inputMode })}
         {...(dir === undefined ? {} : { dir })}
         {...(maxLength === undefined ? {} : { maxLength })}
-        onChange={(event) => onChange(event.currentTarget.value)}
+        {...(min === undefined ? {} : { min })}
+        onInput={(event) => onChange(event.currentTarget.value)}
         className="min-w-0 bg-transparent text-body outline-none"
         style={{ minHeight: 44, color: SECTION_INK }}
       />
@@ -87,18 +93,19 @@ export function Field({
   );
 }
 
-export function SubmitButton({ label, disabled }: { readonly label: string; readonly disabled: boolean }) {
+export function SubmitButton({ label, disabled, submitting = false }: { readonly label: string; readonly disabled: boolean; readonly submitting?: boolean }) {
   return (
     <button
       type="submit"
       data-link-submit
       disabled={disabled}
       aria-disabled={disabled}
-      className="flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled ? 0.55 : 1 }}
+      aria-busy={submitting}
+      className="btn-press flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled && !submitting ? 0.55 : 1 }}
     >
-      <LinksGlyph name="link" size={18} />
-      {label}
+      {submitting ? null : <LinksGlyph name="link" size={18} />}
+      <PendingLabel pending={submitting}>{label}</PendingLabel>
     </button>
   );
 }

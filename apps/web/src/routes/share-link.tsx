@@ -3,9 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { Sheet } from '@/components/sheet';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import {
   performDeleteShareLink,
+  performResetShareLinkUses,
   performSetShareLinkActive,
   performUpdateShareLink,
   type LinkActionDeps,
@@ -18,27 +22,33 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { translateInvite } from '@/lib/i18n-invite-catalog';
+import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useLinkSharing } from '@/lib/links/use-link-sharing';
-import { displayNameOf, findShareLink, joinUrlOf, shareLinkDetailState } from '@/lib/links/view';
+import { canReactivate, displayNameOf, findShareLink, joinUrlOf, shareLinkDetailState } from '@/lib/links/view';
+import { takeCreatedAndCopied } from '@/lib/links/created-notice';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { impact, success, warning } from '@/lib/view/haptics';
 import { useTapGate } from '@/lib/view/tap-gate';
-import { LinksAnnouncement, LinksHeader, LinksLoadError, LinksOfflineNotice, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, SHARE_TINT, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
+import { LinkActiveRow } from '@/routes/links-active-row';
+import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, navigate } from '@/routes/route-table';
-import { LinkConfiguration } from '@/routes/share-link-configuration';
-import { ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals } from '@/routes/share-link-detail-parts';
+import { LinkConfiguration, useShareLinkEditing } from '@/routes/share-link-configuration';
+import { InviteLinkCard, LinkBreadcrumb, ShareLinkEntries, ShareLinkResetUses } from '@/routes/share-link-detail-parts';
+import { ShareLinkMeasures } from '@/routes/share-link-measures';
 
 /**
  * **LA PAGE DU CRÉATEUR D'UN LIEN D'INVITATION** (#7797, maquette validée) —
  * détails ET édition, ouverte depuis Liens › Liens de conversation › le lien.
  *
- * Une colonne centrée à toutes les largeurs, empilement iOS (`IosLienDetail`) :
- * carte du lien, Visites / Arrivées / Sans compte, langues des arrivants,
- * arrivés récemment, configuration en lecture ; le formulaire s'ouvre dans une
- * fiche derrière « Modifier » (épure #17595) — la colonne d'édition de droite
- * n'existe plus, et le fil d'Ariane comme le titre suivent la même largeur
- * que le contenu, sans laisser de vide à droite.
+ * Une colonne centrée à toutes les largeurs, empilement iOS
+ * (`ShareLinkDetailView`) : carte du lien et sa rangée Copier · QR · Partager ·
+ * Modifier, interrupteur « Actif », Visites / Arrivées / Sans compte, langues
+ * des arrivants, arrivés récemment, configuration en lecture. Le « ⋯ » de
+ * l'en-tête range Supprimer ; Modifier ouvre le formulaire dans une fiche.
+ * La page se titre par sa FAMILLE, le billet nomme le lien.
  *
  * **Le lien se lit dans la liste de SES liens, jamais par identifiant
  * public** (D-63) : ouvert depuis la liste, il se peint sans attendre ; ouvert
@@ -61,12 +71,7 @@ const TOGGLE_FAILURE: Readonly<Record<Exclude<ShareLinkActionOutcome, 'done' | '
   failed: 'links.announce.toggleFailed',
 };
 
-const SAVE_ANNOUNCE = {
-  done: 'linkDetail.announce.saved',
-  failed: 'linkDetail.announce.saveFailed',
-  offline: 'linkDetail.announce.offline',
-  unchanged: 'linkDetail.edit.unchanged',
-} as const satisfies Readonly<Record<ShareLinkUpdateOutcome, string>>;
+const SAVE_ANNOUNCE = { done: 'linkDetail.announce.saved' } as const satisfies Readonly<Partial<Record<ShareLinkUpdateOutcome, string>>>;
 
 export default function ShareLinkScreen() {
   const { link: linkId } = useParams<'/links/share/$link'>();
@@ -76,7 +81,7 @@ export default function ShareLinkScreen() {
   const enabled = apiDeps.source === 'fixtures' || signedIn;
   const list = useInfiniteQuery({ ...shareLinksQueryOptions(apiDeps), enabled }, appQueryClient);
   const stats = useQuery({ ...shareLinkStatsQueryOptions(apiDeps, linkId), enabled }, appQueryClient);
-  const sharing = useLinkSharing(language);
+  const sharing = useLinkSharing(language, { confirmation: 'inline' });
   const { announce } = sharing.announcer;
   const link = findShareLink(list.data, linkId);
   const state = shareLinkDetailState({
@@ -98,6 +103,11 @@ export default function ShareLinkScreen() {
   }, [missingPolicy, online, refetch]);
 
   const deps: LinkActionDeps = useMemo(() => ({ ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }), []);
+  const createdId = link === undefined ? null : link.linkId;
+  useEffect(() => {
+    if (createdId !== null && takeCreatedAndCopied(createdId)) announce(translateLinkFamilies(language, 'linkFamilies.announce.createdCopied'), 'neutral');
+  }, [announce, createdId, language]);
+
   const admitTap = useTapGate();
   const toggle = useCallback(
     (current: MyShareLink) => {
@@ -105,7 +115,12 @@ export default function ShareLinkScreen() {
       const next = !current.isActive;
       void performSetShareLinkActive({ link: current, isActive: next, deps }).then((outcome) => {
         if (outcome === 'busy') return;
-        announce(translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]));
+        announce(
+          translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]),
+          outcome === 'done' ? 'neutral' : 'error',
+          outcome === 'done' ? 'quiet' : 'toast',
+        );
+        if (outcome !== 'done') warning();
       });
     },
     [admitTap, announce, deps, language],
@@ -114,7 +129,7 @@ export default function ShareLinkScreen() {
   const save = useCallback(
     async (current: MyShareLink, patch: ShareLinkPatch): Promise<ShareLinkUpdateOutcome> => {
       const outcome = await performUpdateShareLink({ link: current, patch, deps });
-      announce(translateInvite(language, SAVE_ANNOUNCE[outcome]), outcome === 'failed' || outcome === 'offline' ? 'error' : 'neutral');
+      if (outcome === 'done') announce(translateInvite(language, SAVE_ANNOUNCE.done), 'neutral');
       return outcome;
     },
     [announce, deps, language],
@@ -137,21 +152,47 @@ export default function ShareLinkScreen() {
     [announce, deps, language],
   );
 
+  const [resetting, setResetting] = useState(false);
+  const resetUses = useCallback(
+    (current: MyShareLink) => {
+      setResetting(false);
+      impact('light');
+      void performResetShareLinkUses({ link: current, deps }).then((outcome) => {
+        if (outcome === 'done') {
+          success();
+          announce(translateInvite(language, 'linkDetail.reset.done'), 'neutral');
+          return;
+        }
+        warning();
+        announce(translateInvite(language, outcome === 'offline' ? 'linkDetail.announce.offline' : 'linkDetail.announce.saveFailed'), 'error');
+      });
+    },
+    [announce, deps, language],
+  );
+
+  const editing = useShareLinkEditing();
+  const [showingCode, setShowingCode] = useState(false);
+  const [showingMore, setShowingMore] = useState(false);
   const now = new Date();
-  const title = link === undefined ? translate(language, 'links.hub.share.title') : displayNameOf(link);
-  const served = stats.data === undefined && stats.isError ? null : stats.data;
+  const title = translateLinkFamilies(language, 'linkFamilies.share.detailTitle');
+  const name = link === undefined ? title : displayNameOf(link);
+  const moreLabel = translateLinkFamilies(language, 'linkFamilies.more');
+  const more = link === undefined ? undefined : <LinksMoreButton label={moreLabel} onPress={() => setShowingMore(true)} />;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <div className="md:hidden">
-        <LinksHeader language={language} back="shareLinks" backLabel={translate(language, 'links.detail.back')} title={title} />
+        <LinksHeader language={language} back="shareLinks" backLabel={translate(language, 'links.detail.back')} title={title} more={more} />
       </div>
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe md:px-10">
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2 md:gap-4 md:pt-7">
-          <LinkBreadcrumb language={language} name={title} />
-          <h1 className="hidden text-screen font-extrabold tracking-tight md:block" style={{ color: 'var(--color-ios-ink)' }}>
-            {title}
-          </h1>
+          <LinkBreadcrumb language={language} name={name} />
+          <div className="hidden items-center justify-between gap-3 md:flex">
+            <h1 className="text-screen font-extrabold tracking-tight" style={{ color: 'var(--color-ios-ink)' }}>
+              {title}
+            </h1>
+            {more}
+          </div>
           {online ? null : <LinksOfflineNotice language={language} />}
           {link !== undefined ? (
             <div data-share-link-layout className="grid gap-5">
@@ -163,30 +204,62 @@ export default function ShareLinkScreen() {
                   copied={sharing.copiedId === link.linkId}
                   onShare={() => sharing.share(link)}
                   onCopy={() => sharing.copy(link)}
+                  onCode={() => setShowingCode(true)}
+                  onEdit={editing.open}
                 />
-                <LinkStatTiles language={language} stats={served} />
-                {served === null || served === undefined ? null : (
-                  <>
-                    <ArrivalLanguages language={language} stats={served} />
-                    <RecentArrivals language={language} linkId={link.linkId} stats={served} now={now} />
-                  </>
-                )}
+                <LinkActiveRow language={language} isActive={link.isActive} tint={SHARE_TINT} inactiveHint={canReactivate(link) ? translateLinkFamilies(language, 'linkFamilies.share.inactiveHint') : undefined} disabled={!online || !(link.isActive || canReactivate(link))} onToggle={() => toggle(link)} />
+                <ShareLinkEntries language={language} link={link} now={now} />
                 <LinkConfiguration
                   key={link.linkId}
                   language={language}
                   link={link}
                   policy={link.policy}
                   now={() => new Date()}
+                  editing={editing.editing}
+                  onClose={editing.close}
                   onSave={(patch) => save(link, patch)}
                   onToggleActive={() => toggle(link)}
                   onDelete={() => setConfirming(true)}
                 />
+                <ShareLinkMeasures language={language} link={link} stats={stats} now={now} />
+                <ShareLinkResetUses language={language} link={link} disabled={!online} onPress={() => setResetting(true)} />
               </div>
               {/* **UNE SEULE CONFIRMATION, PARTOUT** (revue-correction #6149,
                   défaut majeur 2, issue #7858) — `ConfirmDelete` était la
                   TROISIÈME copie divergente, et la seule avec un rayon écrit
                   à la main. `busy` reste posé : cet écran attend encore la
                   réponse réseau avant de fermer (#6411). */}
+              {showingCode ? <LinksCodeSheet language={language} url={joinUrlOf(link, sharing.origin)} label={displayNameOf(link)} onClose={() => setShowingCode(false)} /> : null}
+              {showingMore ? (
+                <Sheet title={displayNameOf(link)} presentation="centered" bodyAs="div" dialogData={{ 'data-links-more-sheet': '' }} onClose={() => setShowingMore(false)}>
+                  <div className="px-4 pb-4 pt-1">
+                    <MeeshyButton
+                      kind="outline"
+                      isDestructive
+                      width="fill"
+                      title={translateInvite(language, 'linkDetail.edit.delete')}
+                      glyph={<LinksGlyph name="trash" size={18} />}
+                      onPress={() => {
+                        setShowingMore(false);
+                        setConfirming(true);
+                      }}
+                      data={{ 'data-links-more-action': 'delete' }}
+                    />
+                  </div>
+                </Sheet>
+              ) : null}
+              {resetting ? (
+                <ConfirmDialog
+                  name="resetShareLinkUses"
+                  title={translateInvite(language, 'linkDetail.reset.action')}
+                  body={translateInvite(language, 'linkDetail.reset.body')}
+                  cancelLabel={translateInvite(language, 'linkDetail.delete.cancel')}
+                  confirmLabel={translateInvite(language, 'linkDetail.reset.action')}
+                  tone="default"
+                  onConfirm={() => resetUses(link)}
+                  onCancel={() => setResetting(false)}
+                />
+              ) : null}
               {confirming ? (
                 <ConfirmDialog
                   name="deleteShareLink"
@@ -204,13 +277,13 @@ export default function ShareLinkScreen() {
           ) : state === 'refused' ? (
             <ShareLinkRefused language={language} />
           ) : state === 'error' ? (
-            <LinksLoadError language={language} onRetry={() => void (list.data === undefined ? list.refetch() : list.fetchNextPage())} />
+            <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void (list.data === undefined ? list.refetch() : list.fetchNextPage())} />
           ) : (
             <ShareLinkDetailSkeleton language={language} />
           )}
         </div>
       </main>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} quiet={sharing.announcer.quiet} marker="links" />
     </div>
   );
 }

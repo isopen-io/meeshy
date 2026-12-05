@@ -9,6 +9,10 @@ que les témoins de `test_served_audio_response_cancel_qa.py` ne visitent pas.
 2. Une annulation native suivie d'une annulation de portée anyio (niveau) pendant
    l'attente : la réponse ne rend la main qu'une fois la lecture en vol terminée
    et le descripteur fermé.
+3. Deux `Task.cancel()` natifs (#21714) : le second traverse l'attente abritée par
+   anyio, et la réponse rend la main pendant que la lecture tourne encore. C'est le
+   protocole `_Descriptor` qui garde le numéro : jamais fermé sous la lecture,
+   fermé une fois quand elle rend, aucune lecture après.
 """
 
 import asyncio
@@ -170,3 +174,54 @@ class TestAnEnclosingCancelDuringTheDrainStillWaitsForTheRead:
         finally:
             release.set()
             timer.cancel()
+
+
+class TestATwiceCancelledRequestIsSafeByTheDescriptorProtocol:
+    async def test_a_second_native_cancel_during_the_drain_never_closes_under_the_read(self, tmp_path, monkeypatch):
+        target = tmp_path / "twice_fr.mp3"
+        target.write_bytes(os.urandom(4 * CHUNK_SIZE))
+        served = _served(target)
+        real_pread, real_close = os.pread, os.close
+        entered, release, seen_open, reads, closes = threading.Event(), threading.Event(), [], [], []
+
+        def pread(fd, length, offset):
+            if fd == served.fd:
+                reads.append(offset)
+                if not entered.is_set():
+                    entered.set()
+                    release.wait(5)
+                    seen_open.append(not _is_closed(fd))
+            return real_pread(fd, length, offset)
+
+        def close(fd):
+            if fd == served.fd:
+                closes.append(fd)
+            return real_close(fd)
+
+        monkeypatch.setattr(os, "pread", pread)
+        monkeypatch.setattr(os, "close", close)
+        response = ServedAudioResponse(served, filename="twice_fr.mp3", media_type="audio/mpeg")
+        task = asyncio.create_task(response(_scope(), _receive, _send))
+        try:
+            await _until(entered.is_set)
+            task.cancel()
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(asyncio.shield(task), 1)
+            assert not _is_closed(served.fd)
+            assert closes == []
+        finally:
+            release.set()
+        await _until(lambda: _is_closed(served.fd))
+        await asyncio.sleep(0.05)
+        assert seen_open == [True]
+        assert closes == [served.fd]
+        assert reads == [0]
+
+
+class TestTheModuleNamesWhatMakesItSafe:
+    def test_the_docstring_credits_the_descriptor_protocol_not_the_shielded_wait(self):
+        doc = served_audio_response.__doc__
+        assert "`_Descriptor`" in doc
+        assert "à l'abri de l'annulation" not in doc

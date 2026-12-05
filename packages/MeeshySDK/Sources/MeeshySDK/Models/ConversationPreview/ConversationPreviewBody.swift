@@ -257,6 +257,7 @@ struct ConversationPreviewBody {
             return ConversationPreviewBody(icon: .sticker, segments: segments, sealed: segments)
         }
         if count == 0 {
+            if let shared = ConversationPreviewSharedContent.body(of: message, text: text, strings: strings) { return shared }
             let segments = text.map { [$0] } ?? []
             return ConversationPreviewBody(icon: nil, segments: segments, sealed: segments)
         }

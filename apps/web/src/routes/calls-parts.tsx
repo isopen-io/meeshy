@@ -201,7 +201,7 @@ export function CallFilterRail({
  */
 export function CallsSearchRow({ language, search }: { readonly language: InterfaceLanguage; readonly search: CallsSearch }) {
   return (
-    <li role="presentation" data-calls-search-row className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: CALLS_TOP_RESERVE, backgroundColor: 'var(--color-ios-bg)' }}>
+    <li role="presentation" data-calls-search-row className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: CALLS_TOP_RESERVE, backgroundColor: 'var(--color-ios-surface)' }}>
       <span
         className="flex min-w-0 items-center gap-1.5 rounded-chip ps-3"
         style={{ height: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)', color: INK_2 }}

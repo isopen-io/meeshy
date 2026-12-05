@@ -229,8 +229,8 @@ nonisolated enum MediaKindLabel {
         }
     }
 
-    /// Depuis le type d'un message. Rend `nil` pour `.text`, qui n'est pas un
-    /// média : c'est à l'appelant de dire ce qu'il affiche à la place, pas à
+    /// Depuis le type d'un message. Rend `nil` pour `.text` et `.poll`, qui ne
+    /// sont pas des médias : c'est à l'appelant de dire ce qu'il affiche à la place, pas à
     /// cette table d'inventer un libellé.
     static func kind(for type: Message.MessageType) -> Kind? {
         switch type {
@@ -239,7 +239,7 @@ nonisolated enum MediaKindLabel {
         case .audio: return .audio
         case .file: return .file
         case .location: return .location
-        case .text: return nil
+        case .text, .poll: return nil
         }
     }
 

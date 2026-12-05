@@ -269,3 +269,75 @@ describe('call:signal — un budget par appareil (#17952)', () => {
     limiter.destroy();
   });
 });
+
+describe('spend / giveBack — un débit dont l\'écriture n\'a pas eu lieu (#21945)', () => {
+  const CONFIG = SOCKET_RATE_LIMITS.MESSAGE_SEND;
+  let limiter: SocketRateLimiter;
+
+  beforeEach(() => {
+    limiter = new SocketRateLimiter();
+  });
+
+  afterEach(() => {
+    limiter.destroy();
+  });
+
+  it('`spend` nomme la FENÊTRE chargée, et deux débits de suite nomment la MÊME', async () => {
+    const first = await limiter.spend('u1', CONFIG);
+    const second = await limiter.spend('u1', CONFIG);
+
+    expect(first.allowed).toBe(true);
+    expect(second.window).toBe(first.window);
+    expect(first.resetInMs).toBeGreaterThan(0);
+  });
+
+  it('`checkLimit` est la PROJECTION booléenne de `spend` — même comptage', async () => {
+    for (let i = 0; i < CONFIG.maxRequests; i += 1) {
+      expect(await limiter.checkLimit('u2', CONFIG)).toBe(true);
+    }
+    expect(await limiter.checkLimit('u2', CONFIG)).toBe(false);
+    expect((await limiter.spend('u2', CONFIG)).allowed).toBe(false);
+  });
+
+  it('un jeton rendu LIBÈRE une place dans sa fenêtre', async () => {
+    const spends = [];
+    for (let i = 0; i < CONFIG.maxRequests; i += 1) {
+      spends.push(await limiter.spend('u3', CONFIG));
+    }
+    expect(await limiter.checkLimit('u3', CONFIG)).toBe(false);
+
+    await limiter.giveBack('u3', CONFIG, spends[0].window);
+    limiter.reset('u3', CONFIG);
+    for (let i = 0; i < CONFIG.maxRequests - 1; i += 1) {
+      await limiter.spend('u3', CONFIG);
+    }
+    const last = await limiter.spend('u3', CONFIG);
+    await limiter.giveBack('u3', CONFIG, last.window);
+    expect(limiter.getRateLimitInfo('u3', CONFIG).remaining).toBe(1);
+  });
+
+  it('un rendu dans une fenêtre ROULÉE est un NO-OP — jamais un crédit gratuit', async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now');
+    clock.mockReturnValue(now);
+
+    const stale = await limiter.spend('u4', CONFIG);
+
+    clock.mockReturnValue(now + CONFIG.windowMs + 1);
+    await limiter.spend('u4', CONFIG);
+    await limiter.giveBack('u4', CONFIG, stale.window);
+
+    expect(limiter.getRateLimitInfo('u4', CONFIG).count).toBe(1);
+    clock.mockRestore();
+  });
+
+  it('un rendu sans entrée, ou sur un seau à zéro, ne descend jamais sous zéro', async () => {
+    await limiter.giveBack('u5-jamais-vu', CONFIG, 1);
+    expect(limiter.getRateLimitInfo('u5-jamais-vu', CONFIG).count).toBe(0);
+
+    const spend = await limiter.spend('u5', CONFIG);
+    await limiter.giveBack('u5', CONFIG, spend.window);
+    await limiter.giveBack('u5', CONFIG, spend.window);
+    expect(limiter.getRateLimitInfo('u5', CONFIG).count).toBe(0);
+  });
+});

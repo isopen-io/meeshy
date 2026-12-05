@@ -15,7 +15,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.conversation.DirectConversationOpener
 import me.meeshy.sdk.conversation.DirectOpenResult
+import me.meeshy.sdk.conversation.PendingComposerLaunchStore
 import me.meeshy.sdk.feedback.FeedbackToastCenter
+import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import org.junit.After
 import org.junit.Before
@@ -42,7 +44,9 @@ class SuggestionWriteViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = SuggestionWriteViewModel(opener, toasts, strings)
+    private val launches = PendingComposerLaunchStore()
+
+    private fun viewModel() = SuggestionWriteViewModel(opener, toasts, strings, launches)
 
     @Test
     fun `writing to a suggested person opens the direct conversation`() = runTest(dispatcher) {
@@ -104,5 +108,39 @@ class SuggestionWriteViewModelTest {
         pending.complete(DirectOpenResult.Failed)
 
         coVerify(exactly = 1) { opener.openOrCreate(any()) }
+    }
+
+    @Test
+    fun `the camera of a friend row opens the conversation with its launch posted for the thread`() = runTest(dispatcher) {
+        coEvery { opener.openOrCreate("zoe") } returns DirectOpenResult.Opened("conv-1", created = false)
+        val vm = viewModel()
+        val opened = mutableListOf<String>()
+        val collector = launch { vm.opened.toList(opened) }
+
+        vm.write("zoe", ComposerLaunch.Camera)
+
+        assertThat(opened).containsExactly("conv-1")
+        assertThat(launches.take("conv-1")).isEqualTo(ComposerLaunch.Camera)
+        collector.cancel()
+    }
+
+    @Test
+    fun `a plain write posts no launch`() = runTest(dispatcher) {
+        coEvery { opener.openOrCreate("zoe") } returns DirectOpenResult.Opened("conv-1", created = false)
+        val vm = viewModel()
+
+        vm.write("zoe")
+
+        assertThat(launches.take("conv-1")).isNull()
+    }
+
+    @Test
+    fun `a queued open posts no launch`() = runTest(dispatcher) {
+        coEvery { opener.openOrCreate("zoe") } returns DirectOpenResult.Queued
+        val vm = viewModel()
+
+        vm.write("zoe", ComposerLaunch.Attachments)
+
+        assertThat(launches.take("conv-1")).isNull()
     }
 }

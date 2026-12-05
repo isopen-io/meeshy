@@ -19,9 +19,7 @@
         {"catalog": "app", "iosKey": "conversationType.channel", "androidName": "share_link_type_channel", "status": "adopted"},
         {"catalog": "app", "iosKey": "conversationType.global", "androidName": "share_link_type_global", "status": "adopted"},
         {"catalog": "app", "iosKey": "conversationType.broadcast", "androidName": "share_link_type_broadcast", "status": "adopted"},
-        {"catalog": "app", "iosKey": "share.link.create.max_uses", "androidName": "share_link_max_uses", "kind": "plurals", "fillMissingQuantities": true, "status": "adopted"},
         {"catalog": "app", "iosKey": "share.link.create.unlimited", "androidName": "share_link_unlimited", "status": "adopted"},
-        {"catalog": "app", "iosKey": "share.link.create.uses_label", "androidName": "share_link_uses_label", "status": "adopted"},
         {"catalog": "app", "iosKey": "share.link.create.field.name.placeholder", "androidName": "share_link_field_name_placeholder", "status": "adopted"},
         {"catalog": "app", "iosKey": "share.link.create.field.description.placeholder", "androidName": "share_link_field_description_placeholder", "status": "adopted"},
         {"catalog": "app", "iosKey": "share.link.create.field.slug.placeholder", "androidName": "share_link_field_slug_placeholder", "status": "adopted"}

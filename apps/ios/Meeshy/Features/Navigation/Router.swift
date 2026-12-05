@@ -499,6 +499,24 @@ final class Router: ObservableObject {
     /// à false par `ConversationView` à l'ouverture.
     @Published var pendingOpenSearch: Bool = false
 
+    /// « Envoyer un fichier » depuis la fiche d'un autre (#21910) : la directe avec CETTE personne, une fois montée,
+    /// présente son sélecteur de fichiers. Scopée par interlocuteur — une autre conversation ne la consomme pas —,
+    /// et consommée une seule fois (`ProfileFilePickerIntent`).
+    @Published var pendingFilePicker: ProfileFilePickerRequest?
+
+    /// La porte du composeur que la prochaine conversation ouverte doit ouvrir (caméra, pièces jointes),
+    /// demandée depuis une ligne d'ami. Ramassée UNE fois, par la conversation qu'elle vise
+    /// (`consumePendingComposerDoor(for:)`).
+    @Published var pendingComposerDoor: ConversationComposerDoorRequest?
+
+    /// Ramasse la porte demandée pour CETTE conversation, une fois. Une demande pour une autre
+    /// conversation reste en place.
+    func consumePendingComposerDoor(for conversationId: String) -> ConversationComposerDoor? {
+        guard let request = pendingComposerDoor, request.conversationId == conversationId else { return nil }
+        pendingComposerDoor = nil
+        return request.door
+    }
+
     /// Demande d'ouverture du COMPOSEUR de post du flux depuis ailleurs (accès
     /// rapides de la liste de conversations, tableau de bord — 2026-08-21).
     /// Même patron que `pendingOpenSearch`.
@@ -671,6 +689,8 @@ final class Router: ObservableObject {
         guard let opening = pendingLockedOpening else { return }
         pendingLockedOpening = nil
         pendingReplyContext = nil
+        pendingFilePicker = nil
+        _ = consumePendingComposerDoor(for: opening.conversation.id)
         guard landsOnMessage(in: opening.conversation.id) else { return }
         pendingHighlightMessageId = nil
         pendingHighlightConversationId = nil

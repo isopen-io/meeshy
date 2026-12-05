@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
@@ -93,7 +94,7 @@ class NewConversationSheetLayoutTest {
         compose.onNodeWithTag(NewConversationTags.GROUP_TOGGLE).performClick()
 
         compose.onNodeWithTag(NewConversationTags.GROUP_TITLE).assertIsDisplayed()
-        compose.onNodeWithTag(NewConversationTags.CREATE).assertIsNotEnabled()
+        compose.onNodeWithTag(NewConversationTags.CREATE).onChild().assertIsNotEnabled()
     }
 
     @Test

@@ -15,7 +15,8 @@ import { BookmarksEmpty } from './bookmarks';
 import { CallsEmpty, CallsSearchRow } from './calls-parts';
 import { KeypadStatusView } from './calls-keypad-parts';
 import { CommunitiesEmpty, CommunityConversationsEmpty, CommunityConversationsSection, PrivacyToggle } from './communities-parts';
-import { CommunityMembersLink, MemberRow } from './community-members-parts';
+import { CommunityStats } from './community-detail-parts';
+import { MemberRow } from './community-members-parts';
 import { CommunityPostsEmpty } from './community-posts';
 import { DiscoverEmpty, DiscoverHeader, ReceivedRequestRow } from './discover-parts';
 import { FeedEmpty } from './feed';
@@ -236,13 +237,10 @@ describe('l’explication d’un état vide passe derrière un (i) nommé par sa
 
 describe('/discover', () => {
   const header = renderToStaticMarkup(<DiscoverHeader language="fr" />);
-  const lists = header.slice(header.indexOf('data-friends-lists'));
 
-  test('la liste à part dit son nom entier, sans icône ni troncature (#21317 : plus d’onglets ; #21589 : les cercles passent à la tuile « Mon réseau »)', () => {
-    expect(seen(lists)).toContain('Bloqués');
-    expect(seen(lists)).not.toContain('Cercles');
-    expect(lists).not.toContain('<svg');
-    expect(lists).not.toContain('truncate');
+  test('l’en-tête au repos ne dit que son titre : la liste à part se range derrière ⋯ (#21317, #21589, #21983)', () => {
+    expect(seen(header)).toBe('Amis');
+    expect(header).not.toContain('Bloqués');
     expect(header).not.toContain('role="tab');
   });
 
@@ -296,9 +294,11 @@ describe('une communauté', () => {
     expect(seen(html)).toBe('');
   });
 
-  test('le nombre de membres passe dans la rangée Membres', () => {
-    const html = renderToStaticMarkup(<CommunityMembersLink language="fr" communityId="c1" count={1284} />);
-    expect(seen(html).replace(/ | /g, ' ')).toBe('Membres 1 284');
+  test('le nombre de membres passe dans la carte des compteurs, une seule fois', () => {
+    const html = renderToStaticMarkup(
+      <CommunityStats language="fr" community={{ id: 'c1', identifier: 'c1', name: 'C', description: null, avatar: null, banner: null, isPrivate: false, createdBy: null, memberCount: 1284, conversationCount: 2 }} />,
+    );
+    expect(seen(html).replace(/ | /g, ' ')).toBe('1 284 Membres 2 Conversations');
   });
 
   test('un membre garde son rôle pour le lecteur d’écran, plus pour l’œil — la section le porte', () => {

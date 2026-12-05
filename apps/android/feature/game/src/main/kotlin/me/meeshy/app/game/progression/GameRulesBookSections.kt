@@ -130,19 +130,33 @@ internal fun RulesList(
 
 /**
  * « Chaque concept, en clair » (iOS `GameRulesGlossarySection`) : chaque concept de Progression et ce qui le complète,
- * un par un — ce que c'est, à quoi ça sert, comment ça se gagne. Aucune entrée ne porte de geste.
+ * un par un — ce que c'est, à quoi ça sert, comment ça se gagne. Aucune entrée ne porte de geste. L'entrée visée par
+ * une ouverture à un concept ([highlighted]) se teinte un instant, comme une règle visée ; sans animation sous
+ * « Réduire les animations ».
  */
 @Composable
-internal fun RulesGlossary(modifier: Modifier = Modifier) {
+internal fun RulesGlossary(
+    modifier: Modifier = Modifier,
+    highlighted: GlossaryKey? = null,
+    reduceMotion: Boolean = false,
+    onEntryPositioned: (GlossaryKey, Float) -> Unit = { _, _ -> },
+) {
     val tokens = MeeshyTheme.tokens
     Column(modifier.fillMaxWidth().testTag(RULES_CONCEPTS_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         SectionTitle(stringResource(R.string.game_rules_section_concepts))
         GameRulesBook.glossary.forEach { key ->
+            val tint by animateFloatAsState(
+                targetValue = if (highlighted == key) GameRulesFocus.TINT_ALPHA else 0f,
+                animationSpec = if (reduceMotion) snap() else tween(GameRulesFocus.FADE_MILLIS),
+                label = "rules.concept.tint",
+            )
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { onEntryPositioned(key, it.positionInParent().y) }
                     .clip(RoundedCornerShape(MeeshyRadius.md))
                     .background(tokens.backgroundSecondary)
+                    .background(MeeshyPalette.Indigo500.copy(alpha = tint))
                     .padding(MeeshySpacing.md)
                     .semantics(mergeDescendants = true) {}
                     .testTag(rulesConceptTag(key)),

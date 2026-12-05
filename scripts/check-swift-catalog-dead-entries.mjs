@@ -611,12 +611,6 @@ const PENDING_CLIENT_ENTRIES = {
   // (#21185) ; la sélection d'un membre côté équipe vit d'abord à la console web (#21183).
   'AuthEndpoint.sessionsRevoke': { issue: 21185, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (iOS)' },
   'AdminEndpoint.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web d’abord)' },
-  // Les sondages (#12638) : la passerelle sert les quatre routes et le web les appelle (#12639) ; iOS les lira
-  // dans #12640.
-  'ConversationsEndpoint.byIdPolls': { issue: 12640, reason: 'POST /conversations/:id/polls — composer un sondage (iOS)' },
-  'ConversationsEndpoint.byIdMessagesByMessageIdPoll': { issue: 12640, reason: 'GET /conversations/:id/messages/:messageId/poll — lire les résultats d’un sondage (iOS)' },
-  'ConversationsEndpoint.byIdMessagesByMessageIdPollVote': { issue: 12640, reason: 'POST …/poll/vote — voter dans le fil (iOS)' },
-  'ConversationsEndpoint.byIdMessagesByMessageIdPollClose': { issue: 12640, reason: 'POST …/poll/close — clore son sondage (iOS)' },
   // Le SOS (#14148, SEC-01) et son escalade (#21115, VIE-02) : la passerelle et le web les servent (#21724),
   // iOS et Android suivent dans leurs propres lots — miroir Swift de `check-ts-catalog-dead-entries.mjs`,
   // dont seuls sosEnd/sosPosition/sosSettings sont en attente côté TS (le web appelle déjà le déclenchement
