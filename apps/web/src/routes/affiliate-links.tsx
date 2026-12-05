@@ -248,7 +248,7 @@ export default function AffiliateLinksScreen() {
   const served = stats.data ?? null;
   const body =
     tokens === null ? (
-      <li>{list.isError ? <LinksLoadError language={language} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} rows={2} />}</li>
+      <li>{list.isError ? <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} rows={2} />}</li>
     ) : tokens.length === 0 ? (
       <li>
         <FamilyEmpty

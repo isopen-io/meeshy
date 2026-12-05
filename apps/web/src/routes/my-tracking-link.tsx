@@ -237,7 +237,7 @@ export default function MyTrackingLinkScreen() {
           ) : state === 'refused' ? (
             <FamilyRefused language={language} back={{ to: 'myTrackingLinks', label: translateLinkFamilies(language, 'linkFamilies.tracking.back') }} />
           ) : state === 'error' ? (
-            <LinksLoadError language={language} onRetry={() => void (list.data === undefined ? list.refetch() : list.fetchNextPage())} />
+            <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void (list.data === undefined ? list.refetch() : list.fetchNextPage())} />
           ) : (
             <DetailSkeleton label={translate(language, 'links.detail.loading')} />
           )}

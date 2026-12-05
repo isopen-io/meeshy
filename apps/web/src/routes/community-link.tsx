@@ -214,7 +214,7 @@ export default function CommunityLinkScreen() {
       );
     }
     if (list.data !== undefined) return <FamilyRefused language={language} back={{ to: 'communityLinks', label: translateLinkFamilies(language, 'linkFamilies.community.back') }} />;
-    if (list.isError) return <LinksLoadError language={language} onRetry={() => void list.refetch()} />;
+    if (list.isError) return <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} />;
     return <DetailSkeleton label={translate(language, 'links.detail.loading')} />;
   })();
 

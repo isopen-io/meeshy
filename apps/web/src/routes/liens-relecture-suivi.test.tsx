@@ -9,6 +9,7 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { LinksLoadError } from './links-parts';
 import { RecentClicks, TrackingMeasures, type MeasureQuery } from './tracking-link-measures';
 import { TrackingClicksChart, TrackingFigures } from './tracking-link-insights';
 
@@ -148,5 +149,12 @@ describe('une fiche de suivi qui n’a pas pu lire ses mesures le dit une fois',
     expect(host.querySelector('[data-tracking-chart]')).not.toBeNull();
     expect(host.querySelector('[data-recent-clicks]')).not.toBeNull();
     expect(host.querySelector('[data-links-section-error]')).toBeNull();
+  });
+});
+
+describe('« Réessayer » après une panne montre qu’il relit', () => {
+  test('pendant la relecture, le bouton de la panne est occupé ; au repos, il ne l’est pas', () => {
+    expect(renderToStaticMarkup(<LinksLoadError language="fr" retrying onRetry={() => undefined} />)).toMatch(/data-links-retry[^>]*aria-busy="true"|aria-busy="true"[^>]*data-links-retry/u);
+    expect(renderToStaticMarkup(<LinksLoadError language="fr" retrying={false} onRetry={() => undefined} />)).not.toContain('aria-busy="true"');
   });
 });

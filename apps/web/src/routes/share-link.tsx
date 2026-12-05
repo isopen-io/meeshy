@@ -271,7 +271,7 @@ export default function ShareLinkScreen() {
           ) : state === 'refused' ? (
             <ShareLinkRefused language={language} />
           ) : state === 'error' ? (
-            <LinksLoadError language={language} onRetry={() => void (list.data === undefined ? list.refetch() : list.fetchNextPage())} />
+            <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void (list.data === undefined ? list.refetch() : list.fetchNextPage())} />
           ) : (
             <ShareLinkDetailSkeleton language={language} />
           )}
