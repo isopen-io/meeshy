@@ -22,7 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
@@ -53,6 +55,8 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
  * **Le rail d'actions du plein écran audio** (iOS `AudioFullscreenPage.actionRail`) : des disques de verre adaptatifs,
@@ -127,25 +131,31 @@ internal fun AudioFullscreenActionRailSlot(
 ) {
     val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions)
     val replyOpen = chrome.isOpen(FullscreenOverlay.Reply)
-    val lift by animateDpAsState(targetValue = if (reactionsOpen) REACTION_STRIP_LIFT else 0.dp, label = "audioFullscreenRailLift")
-    if (replyOpen) return
-    AudioFullscreenActionRail(
-        offer = actions.offer(source),
-        isReactionOpen = reactionsOpen,
-        isReplyOpen = replyOpen,
-        onReact = { onChrome(chrome.toggling(FullscreenOverlay.Reactions)) },
-        onReply = { onChrome(chrome.opening(FullscreenOverlay.Reply)) },
-        onForward = { actions.forward(source) },
-        onCompose = {
-            actions.compose(source)
-            onClose()
-        },
-        modifier = Modifier.padding(bottom = lift),
-        onImager = {
-            actions.imager(source)
-            onClose()
-        },
+    val lift by animateDpAsState(
+        targetValue = if (reactionsOpen) REACTION_STRIP_LIFT else 0.dp,
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = LocalReduceMotion.current),
+        label = "audioFullscreenRailLift",
     )
+    val reduce = LocalReduceMotion.current
+    AnimatedVisibility(visible = !replyOpen, enter = meeshyPopIn(reduce), exit = meeshyPopOut(reduce)) {
+        AudioFullscreenActionRail(
+            offer = actions.offer(source),
+            isReactionOpen = reactionsOpen,
+            isReplyOpen = replyOpen,
+            onReact = { onChrome(chrome.toggling(FullscreenOverlay.Reactions)) },
+            onReply = { onChrome(chrome.opening(FullscreenOverlay.Reply)) },
+            onForward = { actions.forward(source) },
+            onCompose = {
+                actions.compose(source)
+                onClose()
+            },
+            modifier = Modifier.padding(bottom = lift.coerceAtLeast(0.dp)),
+            onImager = {
+                actions.imager(source)
+                onClose()
+            },
+        )
+    }
 }
 
 /**
@@ -194,16 +204,17 @@ internal fun BoxScope.AudioFullscreenActionOverlays(
             }
         }
     }
-    if (chrome.isOpen(FullscreenOverlay.Reply) && offer.reply) {
-        androidx.compose.foundation.layout.Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            actions.ReplyBar(source = source, accent = accent, onClose = { onChrome(chrome.closingOverlay()) })
-        }
+    AnimatedVisibility(
+        visible = chrome.isOpen(FullscreenOverlay.Reply) && offer.reply,
+        enter = meeshyPopIn(LocalReduceMotion.current, transformOrigin = REPLY_BAR_ORIGIN),
+        exit = meeshyPopOut(LocalReduceMotion.current, transformOrigin = REPLY_BAR_ORIGIN),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        actions.ReplyBar(source = source, accent = accent, onClose = { onChrome(chrome.closingOverlay()) })
     }
     if (pickerOpen) {
         MeeshyModalSheet(
@@ -231,3 +242,4 @@ private val REACTION_STRIP_LIFT = 72.dp
 private const val REACTION_STRIP_ENTER_SCALE = 0.85f
 
 private const val GLASS_TINT_ALPHA = 0.35f
+private val REPLY_BAR_ORIGIN = TransformOrigin(0.5f, 1f)

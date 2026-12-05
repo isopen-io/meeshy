@@ -27,6 +27,7 @@ struct ComposerMinimizedButton: View {
                         caption(String(localized: "composer.minimized.voice", defaultValue: "Vocal", bundle: .main))
                     }
                 }
+                .buttonStyle(MeeshyGlassPressStyle())
             }
 
             Button {
@@ -44,30 +45,11 @@ struct ComposerMinimizedButton: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    private var voiceGradient: LinearGradient {
-        LinearGradient(colors: [MeeshyColors.error, MeeshyColors.errorDark],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
+    /// Le disque Vocal : bouton de verre du kit à 44 pt, teinté du rouge
+    /// sémantique de l'enregistrement. Une FACE, jamais un `MeeshyGlassButton`
+    /// imbriqué dans le bouton qui porte aussi la légende.
     private var voiceDisc: some View {
-        ZStack {
-            Circle()
-                .fill(.ultraThinMaterial)
-                .frame(width: 44, height: 44)
-                .overlay(
-                    Circle().stroke(
-                        LinearGradient(
-                            colors: [MeeshyColors.error.opacity(0.5), MeeshyColors.errorDark.opacity(0.3)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing
-                        ), lineWidth: 1
-                    )
-                )
-                .shadow(color: MeeshyColors.error.opacity(0.2), radius: 6, y: 2)
-
-            Image(systemName: "mic.fill")
-                .font(.body.weight(.medium))
-                .foregroundStyle(voiceGradient)
-        }
+        MeeshyGlassButtonFace(systemImage: "mic.fill", size: .s44, tint: MeeshyColors.error)
     }
 
     private var writeDisc: some View {

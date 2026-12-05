@@ -366,11 +366,7 @@ private fun FlatContentSections(
 @Composable
 private fun FlatQuote(content: BubbleContent, accentColor: Color, callbacks: BubbleCallbacks, mentionDisplayNames: Map<String, String>?) {
     if (content.replyToText == null && !content.replyToDeleted) return
-    val mediaLabel = when (content.replyToMediaKind) {
-        ReplyMediaKind.Image -> stringResource(R.string.bubble_reply_photo)
-        ReplyMediaKind.File -> stringResource(R.string.bubble_reply_attachment)
-        ReplyMediaKind.None -> null
-    }
+    val mediaLabel = replyMediaLabel(content.replyToMediaKind)
     val deletedLabel = stringResource(R.string.bubble_message_deleted)
     val reply = remember(content.replyToText, content.replyToDeleted, content.replyToSenderName, content.replyToIsMe, content.replyToThumbnailUrl, mediaLabel, deletedLabel) {
         FocalQuotedReply(

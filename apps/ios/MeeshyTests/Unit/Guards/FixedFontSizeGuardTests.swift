@@ -150,12 +150,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         "Features/Main/Views/ConversationAnimatedBackground.swift",
         "Features/Main/Views/ConversationBackgroundComponents.swift",
         "Features/Main/Views/ConversationHelperViews.swift",
-        // RELOCALISATION pure (colonne iPad étroite, 5681d91a66) : les actions
-        // de l'en-tête de la liste quittent `ConversationListView+Overlays`
-        // pour leur propre fichier, avec leurs glyphes en CADRE FIXE (icônes
-        // `MeeshyIconSize.lg`, chiffre de la pastille). Ni `totalCeiling` ni
-        // `textCeiling` — seul le NOM change.
-        "Features/Main/Views/ConversationListHeaderActions.swift",
         "Features/Main/Views/ConversationMediaFilmstrip.swift",
         // #4014 — RELOCALISATION pure, même forme qu'au #4102 : la galerie est
         // découpée (1259 lignes ⇒ racine / `+Rules` / `+Pages`), et quatre de
@@ -185,7 +179,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // n'en porte plus aucun et sort de la liste.
         "Features/Main/Components/ComposerAttachmentZone.swift",
         "Features/Main/Views/ConversationView+ComposerBanners.swift",
-        "Features/Main/Views/ConversationView+MessageRow.swift",
         "Features/Main/Views/FeedCommentsSheet.swift",
         // #6040 — RELOCALISATION pure, même forme qu'au #4084 et au #4102 : la
         // FEUILLE de composition quitte `FeedView+Attachments.swift` (1 391
@@ -218,7 +211,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         //     posée par-dessus.
         "Features/Main/Views/FeedPostCardCarousel.swift",
         "Features/Main/Views/FeedView.swift",
-        "Features/Main/Views/GlobalSearchView.swift",
         "Features/Main/Views/ReelAudioBackdrop.swift",
         // #7625 — RELOCALISATION pure : la couche audio d'un réel (glyphe héros de
         // 220 pt et bouton de 84 pt, cadres fixes plein écran) quitte l'hôte hors
@@ -253,7 +245,11 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // 26 → 21 (#12568) : cinq initiales d'avatar figées (appel ×4, commentaire
     // de story) laissent la place à `CachedAvatarImage`.
     // 21 → 20 (#17907) : le compteur des onglets de la fiche conversation part avec eux.
-    private static let textCeiling = 20
+    // 20 → 18 (#21692) : la pastille de la cloche de l'en-tête de la liste et celle des onglets
+    // de la recherche globale montent `MeeshyBadge`.
+    // 18 → 17 (#21691) : le micro-libellé de 9 pt de la rangée d'actions de la
+    // barre de réaction rapide, jamais rendue, part avec elle.
+    private static let textCeiling = 17
 
     /// Tous receveurs confondus. **Ne doit que DESCENDRE.** 247 avant le
     /// correctif du 264i, 245 après (le glyphe et le chiffre de la tuile de
@@ -378,7 +374,15 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // passent par `meeshyScaledFont` (−6) ; il ne fige plus que des textes encadrés.
     // 92 → 91 (#17907) : la pastille de compte des onglets de la fiche conversation part avec
     // l'ancienne barre d'onglets (elle ne rendait plus rien) ; le fichier sort de `bearingFiles`.
-    private static let totalCeiling = 91
+    // 91 → 86 (#21692) : les actions de l'en-tête de la liste montent `HeaderActionButton`
+    // (verre du kit, `MeeshyBadge`) ; leurs cinq sites figés partent, le fichier sort de `bearingFiles`.
+    // 86 → 85 (#21692) : la pastille des onglets de la recherche globale, son dernier site figé ;
+    // `GlobalSearchView.swift` sort de `bearingFiles`.
+    // 85 → 81 (#21691) : la rangée d'actions jamais rendue de la barre de réaction
+    // rapide part avec son glyphe et son libellé (`ConversationView+MessageRow.swift`
+    // sort de `bearingFiles`), et les deux ✕ des bandeaux de réponse et d'édition
+    // deviennent des boutons de verre du kit.
+    private static let totalCeiling = 81
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 

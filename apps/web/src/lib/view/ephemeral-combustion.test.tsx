@@ -20,6 +20,8 @@ import {
   useEphemeralDestruction,
   type EphemeralDestruction,
 } from './ephemeral-destruction';
+import { stubReducedMotion } from '../../test-support/match-media';
+import type { RendreGlobal } from '../../test-support/global-patch';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -34,22 +36,17 @@ afterAll(async () => {
 });
 
 const mounter = createActMounter();
-const held: { matchMedia?: typeof window.matchMedia } = {};
+let rendreMouvement: RendreGlobal | undefined;
 
 afterEach(() => {
   mounter.unmountAll();
-  if (held.matchMedia !== undefined) window.matchMedia = held.matchMedia;
+  rendreMouvement?.();
+  rendreMouvement = undefined;
 });
 
 const reduceMotion = (reduced: boolean): void => {
-  held.matchMedia ??= window.matchMedia;
-  window.matchMedia = ((query: string) =>
-    ({
-      matches: reduced && query.includes('prefers-reduced-motion'),
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }) as unknown as MediaQueryList) as typeof window.matchMedia;
+  rendreMouvement?.();
+  rendreMouvement = stubReducedMotion(reduced);
 };
 
 const wait = (ms: number) =>

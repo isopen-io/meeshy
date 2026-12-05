@@ -533,6 +533,7 @@ final class MessageListViewController: UIViewController {
         if changed {
             bubbleSkin = BubbleSkin.resolve(conversationAppearance, isDark: isDark)
             stickyDayState.isDark = isDark
+            stickyDayState.accentHex = accentColor
             // F-086bis (WS-2) : la pilule jour·heure suit le même thème.
             scrollTimePillState.isDark = isDark
             applySnapshot(reconfigure: .allItems)

@@ -1,7 +1,6 @@
 package me.meeshy.ui.component.fullscreen
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.fullscreen.FullscreenActionBounce
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeMetrics
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyMotion
@@ -161,8 +161,7 @@ private fun FloatingActionCell(
             return@LaunchedEffect
         }
         if (reduceMotion) return@LaunchedEffect
-        bounce.animateTo(BOUNCE_PEAK, tween(durationMillis = BOUNCE_UP_MILLIS))
-        bounce.animateTo(1f, MeeshyMotion.bouncySpring())
+        bounce.animateTo(1f, MeeshyMotion.bouncySpring(), initialVelocity = BOUNCE_KICK)
     }
     Column(
         modifier = modifier
@@ -270,8 +269,7 @@ private fun Modifier.glow(tint: Color?): Modifier =
  * Le rebond d'une action flottante ne joue qu'à un CHANGEMENT de son état actif ou de son contour
  * (le son allumé, le cœur posé, un commentaire laissé), jamais au montage.
  */
-private const val BOUNCE_PEAK: Float = 1.18f
-private const val BOUNCE_UP_MILLIS: Int = 80
+private val BOUNCE_KICK: Float = FullscreenActionBounce.kick(response = 0.5f, damping = 0.6f)
 
 /**
  * Le rail d'actions — au bord de FIN, ancré en bas, l'ordre fixé par la charte § 6 : Réagir (ou

@@ -192,7 +192,7 @@ final class CallStackLazyInstantiationTests: XCTestCase {
 
         let client = AppSourceGuard.stripComments(try appSource("Features/Call/Services/WebRTC/P2PWebRTCClient.swift"))
         XCTAssertTrue(
-            client.contains("private(set) lazy var videoFilterPipeline = VideoFilterPipeline()"),
+            client.contains("private(set) lazy var videoFilterPipeline = SkinRetouchSettingStore.seeded(VideoFilterPipeline())"),
             "Vision + CIContext(mtlDevice:) naissent au premier appel vidéo filtré."
         )
     }

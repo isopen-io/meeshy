@@ -644,8 +644,8 @@ public struct EmojiFullPickerSheet: View {
 /// Picker de réactions CATÉGORISÉ présenté en `.sheet` — titre « Reactions »,
 /// onglets `EmojiCategory` (Reactions / Visages / Gestes / Cœurs / Animaux /
 /// Objets) + grille. VOLONTAIREMENT sans bouton « Close » ni champ de recherche
-/// (contrairement au picker clavier standard) et chrome Liquid Glass
-/// (`adaptiveGlass`). Réutilise le tableau `EmojiCategory` (SSOT des catégories),
+/// (contrairement au picker clavier standard) et verre du kit
+/// (`meeshyGlass`). Réutilise le tableau `EmojiCategory` (SSOT des catégories),
 /// partagé avec `EmojiFullPickerSheet` / `EmojiKeyboardPanel`. Pensé pour un
 /// `.sheet(item:)` avec `presentationDetents` fournis par l'appelant.
 public struct CategorizedEmojiPickerSheet: View {
@@ -655,6 +655,9 @@ public struct CategorizedEmojiPickerSheet: View {
 
     @State private var selectedCategory = 0
     @State private var reactedEmoji: String?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     public init(style: Style = .dark, onReact: ((String) -> Void)? = nil) {
         self.style = style; self.onReact = onReact
@@ -672,9 +675,9 @@ public struct CategorizedEmojiPickerSheet: View {
             emojiGrid
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Chrome Liquid Glass (iOS 26) / material avant — la feuille translucide
-        // (`adaptiveSheetGlassBackground`) laisse le verre échantillonner le fond.
-        .adaptiveGlass(in: Rectangle())
+        // Verre du kit — la feuille translucide (`adaptiveSheetGlassBackground`)
+        // laisse le verre échantillonner le fond.
+        .meeshyGlass(in: Rectangle())
         .adaptiveSheetGlassBackground()
         .settling($reactedEmoji, to: nil, after: .milliseconds(300), animation: .default)
     }
@@ -684,7 +687,7 @@ public struct CategorizedEmojiPickerSheet: View {
             HStack(spacing: MeeshySpacing.xxs) {
                 ForEach(Array(EmojiCategory.all.enumerated()), id: \.element.id) { index, category in
                     Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { selectedCategory = index }
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selectedCategory = index }
                     } label: {
                         VStack(spacing: MeeshySpacing.xxs) {
                             Text(category.icon).font(MeeshyFont.relative(MeeshyFont.title3Size))
@@ -715,7 +718,7 @@ public struct CategorizedEmojiPickerSheet: View {
                     Button { selectEmoji(emoji) } label: {
                         Text(emoji).font(.system(size: MeeshyFont.displaySize)).frame(maxWidth: .infinity)
                             .scaleEffect(reactedEmoji == emoji ? 1.35 : 1.0)
-                            .animation(.spring(response: 0.2, dampingFraction: 0.5), value: reactedEmoji)
+                            .meeshyMotion(.morph, value: reactedEmoji)
                     }
                 }
             }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.sm)
@@ -724,7 +727,7 @@ public struct CategorizedEmojiPickerSheet: View {
 
     private func selectEmoji(_ emoji: String) {
         HapticFeedback.light()
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { reactedEmoji = emoji }
         onReact?(emoji)
     }
 }

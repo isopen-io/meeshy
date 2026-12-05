@@ -36,7 +36,6 @@ const GEOMETRY =
 export const KNOWN_GEOMETRY_ANIMATIONS = {
   'components/call-effects-companions.tsx': ['left'],
   'components/feed-carousel-chrome.tsx': ['width'],
-  'components/ios-switch.tsx': ['inset-inline-start'],
   'routes/admin-shell.tsx': ['width'],
   'routes/story-compose-camera-flash.tsx': ['margin', 'width'],
   'styles/thread-protection.css': ['grid-template-rows', 'grid-template-rows', 'grid-template-rows'],

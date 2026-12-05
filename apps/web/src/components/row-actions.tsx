@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { Conversation } from '@/lib/api/types';
@@ -419,6 +419,7 @@ export function RowActions({
     exitMs: mode === 'peek' ? 0 : LAYER_MOTION_MS,
     onScroll: () => setOpen(false),
     onResize: () => setOpen(false),
+    onEscape: () => stepBack(),
   });
 
   /* Refermé, le menu se rouvrira sur sa liste principale ; une loi chargée après la fermeture n'ouvre rien. */
@@ -432,11 +433,33 @@ export function RowActions({
    * ENTRER DANS UN SOUS-MENU, EN SORTIR (#10593) — le panneau se remplace et
    * le focus suit : sur la première entrée en entrant, sur la porte quittée
    * en sortant, pour qu'un lecteur d'écran ne perde jamais sa place.
+   *
+   * ET IL SE POSE AU COMMIT, JAMAIS À L'IMAGE SUIVANTE (#21834).
+   *
+   * Un `requestAnimationFrame` laissait UNE image pendant laquelle le
+   * sous-menu était monté et le focus NULLE PART : échanger les entrées
+   * démonte le bouton focalisé, donc `activeElement` retombe sur `body`.
+   * Mesuré au navigateur sur le `dist` — et une touche qui arrive là a `body`
+   * pour cible, donc elle ne traverse jamais le clavier du menu. Un lecteur
+   * d'écran, lui, perdait sa place le temps de cette image.
+   *
+   * C'est la leçon de #6319, que `roving-menu.ts` tire pour le MONTAGE de la
+   * couche sans l'avoir appliquée à l'ÉCHANGE du sous-menu : « le correctif
+   * est un ORDRE, jamais un délai de grâce ». Les refs sont assignées avant
+   * les effets de mise en page, donc l'effet ci-dessous voit les NOUVEAUX
+   * boutons.
    */
+  const pendingFocus = useRef<number | null>(null);
   const focusAt = (index: number) => {
     setActiveIndex(index);
-    requestAnimationFrame(() => itemRefs.current[index]?.focus());
+    pendingFocus.current = index;
   };
+  useLayoutEffect(() => {
+    const index = pendingFocus.current;
+    if (index === null) return;
+    pendingFocus.current = null;
+    itemRefs.current[index]?.focus();
+  }, [submenu]);
   const show = (next: PanelSubmenu, reading: RowReadingModeMenu | undefined) => {
     setReadingMenu(reading);
     place((next === 'more' ? moreItems.length : submenuItemsOf(next, reading).length) + 1);
@@ -461,6 +484,19 @@ export function RowActions({
     closeAndFocusButton();
   };
 
+  /**
+   * ÉCHAP REMONTE D'UN CRAN — UN SEUL SITE LE DÉCIDE (#21834).
+   *
+   * Le clavier du menu et le repli au document de `useRovingMenu` appellent
+   * CE crochet : écrite deux fois, la loi divergeait, et celle qui ignorait
+   * les sous-menus gagnait dès que le focus sortait du menu.
+   */
+  const stepBack = (): boolean => {
+    if (submenu === null) return false;
+    leave();
+    return true;
+  };
+
   /** Flèche vers la fin de ligne : entrer ; vers le début : sortir — le sens
    * suit l'écriture (l'arabe lit de droite à gauche). */
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -473,10 +509,15 @@ export function RowActions({
       enter(active.submenu);
       return;
     }
-    if ((event.key === backward || event.key === 'Escape') && submenu !== null) {
+    if (event.key === backward && submenu !== null) {
       event.stopPropagation();
       event.preventDefault();
       leave();
+      return;
+    }
+    if (event.key === 'Escape' && stepBack()) {
+      event.stopPropagation();
+      event.preventDefault();
       return;
     }
     if (handleKey(event.key)) event.preventDefault();
