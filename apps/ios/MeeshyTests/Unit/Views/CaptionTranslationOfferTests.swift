@@ -173,6 +173,23 @@ final class CaptionTranslationOfferTests: XCTestCase {
 
         XCTAssertEqual(offre, .languages(codes: ["fr", "EN", "es"], active: nil))
     }
+
+    // MARK: - #21858 — ce que la rangée PEINT à l'emplacement de la légende
+
+    /// Une légende de MESSAGE n'a aucune route de demande : l'offre « traduire »
+    /// y serait une icône inerte (loi 4) — la rangée ne peint rien, et la
+    /// légende ne reçoit aucun emplacement vide.
+    func test_paintsRow_translateWithoutRequestRoute_paintsNothing() {
+        XCTAssertFalse(CaptionTranslationOffer.translate.paintsRow(canRequest: false))
+        XCTAssertTrue(CaptionTranslationOffer.translate.paintsRow(canRequest: true),
+                      "une scène, qui sait demander, garde son icône")
+    }
+
+    func test_paintsRow_languagesAlwaysPaint_noneNever() {
+        let langues = CaptionTranslationOffer.languages(codes: ["en", "fr"], active: "fr")
+        XCTAssertTrue(langues.paintsRow(canRequest: false), "les drapeaux servis basculent sans route de demande")
+        XCTAssertFalse(CaptionTranslationOffer.none.paintsRow(canRequest: true))
+    }
 }
 
 /// **Les traductions ARRIVÉES pendant que le plein écran est ouvert** (#6560).

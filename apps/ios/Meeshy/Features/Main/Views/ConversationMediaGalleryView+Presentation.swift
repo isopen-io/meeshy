@@ -41,7 +41,7 @@ extension ConversationMediaGalleryView {
     ///   l'arbre, pager compris.
     func onEnterStage(_ door: StageEntry) {
         if door == .tap {
-            withAnimation(playPauseFadeAnimation) { playPauseFade = playPauseFade.tappingMedia() }
+            meeshyWithMotion(.rise, reduceMotion: motionReduced) { playPauseFade = playPauseFade.tappingMedia() }
         }
 
         let next = stagePresentation.after(door)

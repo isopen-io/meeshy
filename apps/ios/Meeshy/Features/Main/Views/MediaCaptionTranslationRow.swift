@@ -92,6 +92,19 @@ extension MediaCaptionTranslationRow {
     /// `MediaCaptionOverlay(accessory:)` — `nil` quand l'offre est vide, pour
     /// qu'aucun emplacement fantôme ne s'insère entre le texte et son invite.
     var captionAccessory: AnyView? {
-        offer == .none ? nil : AnyView(self)
+        offer.paintsRow(canRequest: onOpenTranslations != nil) ? AnyView(self) : nil
+    }
+}
+
+extension CaptionTranslationOffer {
+    /// **La rangée peint-elle quelque chose ?** L'icône « traduire » sans route
+    /// de demande serait un contrôle inerte (loi 4) : l'offre `.translate` ne
+    /// peint rien si l'hôte ne sait pas demander.
+    nonisolated func paintsRow(canRequest: Bool) -> Bool {
+        switch self {
+        case .none: return false
+        case .languages: return true
+        case .translate: return canRequest
+        }
     }
 }
