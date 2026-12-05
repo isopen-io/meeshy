@@ -1,12 +1,44 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { impact } from '@/lib/view/haptics';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { deviceComposerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer-fold-memory';
 
 const FOLD_TARGET_PX = 44;
+
+type ComposerFoldOffer = {
+  readonly bodyId: string;
+  readonly foldRef: RefObject<HTMLButtonElement | null>;
+  readonly onFold: () => void;
+};
+
+const ComposerFoldContext = createContext<ComposerFoldOffer | null>(null);
+
+export function ComposerFoldButton({ composing }: { readonly composing: boolean }) {
+  const offer = useContext(ComposerFoldContext);
+  if (offer === null || composing) return null;
+  return (
+    <button
+      ref={offer.foldRef}
+      type="button"
+      data-composer-fold=""
+      aria-label={translate(currentInterfaceLanguage(), 'conversation.composer.fold')}
+      aria-expanded
+      aria-controls={offer.bodyId}
+      onPointerDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={offer.onFold}
+      className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ width: FOLD_TARGET_PX, height: FOLD_TARGET_PX, color: 'var(--composer-icon, var(--color-ios-ink-2))', outlineColor: 'var(--accent, var(--color-ios-brand))' }}
+    >
+      <Glyph name="caretDown" size={14} />
+    </button>
+  );
+}
 
 export type ComposerFoldSpec = {
   readonly conversationId: string;
@@ -22,9 +54,9 @@ export type ComposerFoldSpec = {
  * d'aucun démontage. Une saisie qui commence (le focus entre dans le champ —
  * « Répondre », « dis-lui salut ») rouvre la barre, comme sur iOS.
  *
- * Sous 360 px, le ⌄ n'est pas offert : ses 44 px ramèneraient le champ sous
- * la largeur d'un doigt (`check-phone-frame.mjs`) ; une barre déjà repliée se
- * rouvre toujours par sa bulle.
+ * Le ⌄ vit DANS le verre, à l'angle de la rangée d'outils (`ComposerFoldButton`,
+ * rendu par `ComposerTopRow`), et se retire pendant qu'on compose — champ
+ * focalisé ou vocal en cours —, comme `ConversationComposerFold.offersFoldButton`.
  *
  * L'état est retenu PAR CONVERSATION (#16341) : on le retrouve en revenant, y
  * compris après un rechargement ; une conversation jamais touchée reste dépliée.
@@ -43,6 +75,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
   }, [memory, conversationId]);
 
   const choose = (next: boolean) => {
+    impact('light');
     setFolded(next);
     memory.remember(conversationId, next);
     requestAnimationFrame(() => (next ? unfoldRef : foldRef).current?.focus());
@@ -57,52 +90,33 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
   return (
     <div data-composer-fold-host="" className="flex items-end" style={folded ? { justifyContent: 'center' } : undefined}>
       {folded ? (
-        <button
-          ref={unfoldRef}
-          type="button"
-          data-composer-unfold=""
-          aria-label={translate(language, 'conversation.composer.unfold')}
-          aria-expanded={false}
-          aria-controls={bodyId}
-          onClick={() => choose(false)}
-          className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{
-            width: FOLD_TARGET_PX,
-            height: FOLD_TARGET_PX,
-            background: 'var(--color-ios-card)',
-            color: 'var(--color-ios-ink)',
-            outlineColor: 'var(--color-ios-brand)',
+        <span
+          data-composer-unfold-pop=""
+          className="shrink-0"
+          ref={(element) => {
+            unfoldRef.current = element?.querySelector('button') ?? null;
           }}
         >
-          <GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={20} />
-        </button>
+          <MeeshyGlassButton
+            label={translate(language, 'conversation.composer.unfold')}
+            glyph={<GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={20} />}
+            glyphTint="var(--accent, var(--color-ios-brand))"
+            activation={{ expanded: false, controls: bodyId }}
+            haptic="none"
+            data={{ 'data-composer-unfold': '' }}
+            onPress={() => choose(false)}
+          />
+        </span>
       ) : null}
       <div
         id={bodyId}
         data-composer-fold-body=""
         onFocus={reopenOnTyping}
-        className="min-w-0 flex-1"
+        className="min-w-0 flex-1 transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
-        {children}
+        <ComposerFoldContext.Provider value={folded ? null : { bodyId, foldRef, onFold: () => choose(true) }}>{children}</ComposerFoldContext.Provider>
       </div>
-      {folded ? null : (
-        <button
-          ref={foldRef}
-          type="button"
-          data-composer-fold=""
-          aria-label={translate(language, 'conversation.composer.fold')}
-          aria-expanded
-          aria-controls={bodyId}
-          onPointerDown={(event) => event.preventDefault()}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => choose(true)}
-          className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 max-[359px]:hidden"
-          style={{ width: FOLD_TARGET_PX, height: FOLD_TARGET_PX, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <Glyph name="caretDown" size={14} />
-        </button>
-      )}
     </div>
   );
 }

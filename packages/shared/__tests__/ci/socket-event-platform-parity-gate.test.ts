@@ -197,6 +197,14 @@ const ASYMETRIES: readonly {
     events: ['poll:closed', 'poll:voted'],
   },
   {
+    absents: ['android', 'ios'],
+    raison:
+      "le SOS acquitté et escaladé (#14148, #21115) : le web porte le premier lot client (la bannière des proches, "
+      + "« Je l'ai vu » / « J'arrive », l'état propre de la personne en SOS). iOS et Android ont leurs lots clients "
+      + "ouverts sous les mêmes issues ; d'ici là ils relisent `GET /relations/sos` et `GET /me/sos`.",
+    events: ['sos:ack-received', 'sos:emergency-number-due', 'sos:ended', 'sos:started', 'sos:updated'],
+  },
+  {
     absents: ['ios'],
     raison:
       "`error` était dans la famille d'au-dessus — « surfaces que le WEB SEUL porte » — et c'était FAUX "

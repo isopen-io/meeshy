@@ -2,6 +2,7 @@ package me.meeshy.app.contacts
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -24,6 +25,13 @@ class FriendsTabTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    // Une puce du kit se lit par son nom accessible (`MeeshyChip.name`) : son texte visible est retiré de
+    // l'arbre sémantique (MeeshyChipCell), et une puce comptée dit « libellé, nombre ».
+    private companion object {
+        const val PENDING_CHIP = "Pending, 1"
+        const val ALL_CHIP = "All"
+    }
 
     private fun received(id: String, from: String) = FriendRequest(
         id = id,
@@ -90,7 +98,7 @@ class FriendsTabTest {
         compose.onNodeWithTag(SectionRailTags.RAIL).assertExists()
         compose.onNodeWithText("To answer").assertExists()
 
-        compose.onNodeWithText("Pending · 1").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription(PENDING_CHIP).performSemanticsAction(SemanticsActions.OnClick)
 
         compose.onNodeWithText("To answer").assertDoesNotExist()
         compose.onNodeWithTag(MyNetworkTags.GROUP).assertDoesNotExist()
@@ -99,9 +107,9 @@ class FriendsTabTest {
     @Test
     fun `All brings every section and the tiles back`() {
         show(threeSections, suggesting("zoe"))
-        compose.onNodeWithText("Pending · 1").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription(PENDING_CHIP).performSemanticsAction(SemanticsActions.OnClick)
 
-        compose.onNodeWithText("All").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription(ALL_CHIP).performSemanticsAction(SemanticsActions.OnClick)
 
         compose.onNodeWithText("To answer").assertExists()
         compose.onNodeWithTag(MyNetworkTags.GROUP).assertExists()

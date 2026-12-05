@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { openComposerTools } from '@/test-support/composer-tools';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { QUICK_REACTIONS } from '@/lib/view/message-actions';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { Composer } from './composer';
 import { QUICK_EMOJI_ARRIVAL_MS } from './composer-quick-emoji';
 
@@ -112,6 +113,26 @@ describe('Composer — le cadre des emojis rapides', () => {
       el.querySelector<HTMLButtonElement>(`[aria-label="${label(QUICK_REACTIONS[2])}"]`)!.click();
     });
     expect(sent).toEqual([QUICK_REACTIONS[2]]);
+  });
+
+  test('toucher un emoji confirme l’envoi : haptique légère et rebond du bouton, comme Envoyer', () => {
+    const el = mount();
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const button = el.querySelector<HTMLButtonElement>(`[aria-label="${label(QUICK_REACTIONS[0])}"]`)!;
+    const frames: unknown[] = [];
+    button.animate = ((keyframes: unknown) => (frames.push(keyframes), {} as Animation)) as typeof button.animate;
+    act(() => button.click());
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light']);
+    expect(frames.length).toBe(1);
+    expect(button.className).not.toContain('active:scale-90');
+  });
+
+  test('le cadre des emojis est le verre du kit, teinte carte', () => {
+    const frame = frameOf(mount())!;
+    expect(frame.getAttribute('data-glass-tone')).toBe('theme');
+    expect(frame.getAttribute('data-glass-tint')).toBe('card');
   });
 
   /** EN SÉRIE (#7985) — 😂 😂 😂 sont trois messages, jamais un seul. */

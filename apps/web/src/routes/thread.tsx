@@ -421,6 +421,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     noteProgrammaticScroll: scene.noteProgrammaticScroll,
     detached: threadData.detached,
     onReturnToPresent: threadData.returnToPresent,
+    conversationId,
   });
   /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs. */
   useConversationViewing(conversationId);
@@ -728,6 +729,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         onResetReadingModeToAuto={reading.resetReadingModeToAuto}
         preview={preview !== undefined}
         onJumpToMessage={jump.requestJump}
+        composing={chrome.composerEngaged}
       />
       {/*
         L'ANNONCE LECTEUR D'ÉCRAN (#5813, § 6.3 ; #5814, § 5 étape 5 ;
@@ -865,7 +867,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
       </main>
       <OlderLoadIndicator state={older.state} onRetry={older.retry} />
 
-      <ThreadReturnToBottom chrome={chrome} windowLoading={threadData.windowLoading} newerState={threadData.newerState} />
+      <ThreadReturnToBottom chrome={chrome} windowLoading={threadData.windowLoading} newerState={threadData.newerState} typists={typing.typists} typistAvatarOf={typistAvatarOf} />
 
       <NoticePill text={announcer.text} />
 

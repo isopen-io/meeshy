@@ -106,7 +106,7 @@ describe('#18392 — la bande de réponse du composeur montre l’image citée',
     if (preview === undefined) throw new Error('aucune citation');
     const host = mount(renderToStaticMarkup(<Composer onSend={() => {}} replyTo={preview} />));
     const band = host.querySelector<HTMLElement>('[data-composer-reply]');
-    const thumb = band?.querySelector<HTMLElement>('[data-composer-reply-thumb="image"]');
+    const thumb = band?.querySelector<HTMLElement>('[data-composer-reply-thumb="image"] [data-composer-reply-frame]');
     expect(thumb?.style.width).toBe('40px');
     expect(thumb?.style.height).toBe('40px');
     expect(thumb?.className).toContain('overflow-hidden');

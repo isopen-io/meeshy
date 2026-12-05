@@ -25,6 +25,46 @@ enum MiniAudioPlayerBarStyle {
     static var secondaryForeground: Color { Color.white.opacity(0.72) }
 }
 
+/// **L'avancement du mini-lecteur est un anneau autour de lecture / pause**
+/// (#21526) : la barre linéaire sous le nom a disparu, l'anneau du kit (K09) la
+/// remplace dans le cadre de 44 pt du bouton. Aucun pourcentage touchable ici :
+/// le mini-lecteur n'a pas de plein écran à ouvrir.
+enum MiniAudioPlayerProgressRule {
+    /// Le diamètre de l'anneau, dans le cadre de toucher de 44 pt.
+    static let ringDiameter: CGFloat = 32
+
+    /// La progression que la feuille compare : celle de la recette commune,
+    /// bornée et arrondie au pas. Le tic du moteur (20 Hz) ne redessine
+    /// l'anneau qu'au franchissement d'un pas.
+    static func quantized(_ progress: Double) -> Double {
+        AudioProgressRingRecipe.quantized(progress)
+    }
+
+    /// La valeur dite : le pourcentage de la loi commune (arrondi, comme l'anneau).
+    static func spokenValue(_ progress: Double, locale: Locale = .current) -> String {
+        AudioWaveformChipLaw.spokenPercent(fraction: progress, locale: locale)
+    }
+}
+
+/// Le glyphe lecture / pause dans son anneau d'avancement. Une feuille : elle
+/// ne se redessine qu'au changement d'état ou au franchissement d'un pas.
+struct MiniAudioPlayerPlayGlyph: View, Equatable {
+    let isPlaying: Bool
+    let progress: Double
+
+    var body: some View {
+        ZStack {
+            MeeshyProgressRing(
+                progress: progress, label: nil, diameter: MiniAudioPlayerProgressRule.ringDiameter,
+                tint: .solid(MiniAudioPlayerBarStyle.primaryForeground), showsPercent: false, tone: .deep
+            )
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
+        }
+    }
+}
+
 /// Mini-player flottant qui suit le `ConversationAudioCoordinator.shared`.
 ///
 /// Visibilité contrôlée par `coordinator.activeContext`. Pendant 5s après la fin de
@@ -239,10 +279,6 @@ struct MiniAudioPlayerBar: View {
                         .font(.caption2)
                         .foregroundColor(MiniAudioPlayerBarStyle.secondaryForeground)
                         .lineLimit(1)
-                    ProgressView(value: max(0, min(1, coordinator.progress)))
-                        .progressViewStyle(.linear)
-                        .tint(MiniAudioPlayerBarStyle.primaryForeground)
-                        .frame(height: 2)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -267,9 +303,8 @@ struct MiniAudioPlayerBar: View {
             // another 20 pt of width for no visual gain.
             HStack(spacing: 0) {
                 Button(action: { coordinator.togglePlayPause() }) {
-                    Image(systemName: coordinator.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.body.weight(.bold))
-                        .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
+                    MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress)
+                        .equatable()
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
@@ -355,9 +390,14 @@ struct MiniAudioPlayerBar: View {
         )
     }
 
+    /// L'avancement que la barre MONTRE et DIT : la même projection quantifiée
+    /// nourrit l'anneau et la valeur lue par VoiceOver, qui ne peuvent pas diverger.
+    private var shownProgress: Double {
+        MiniAudioPlayerProgressRule.quantized(coordinator.progress)
+    }
+
     private var progressAccessibilityValue: String {
-        max(0, min(1, coordinator.progress))
-            .formatted(.percent.precision(.fractionLength(0)))
+        MiniAudioPlayerProgressRule.spokenValue(shownProgress)
     }
 
     private var openConversationAccessibilityHint: String {

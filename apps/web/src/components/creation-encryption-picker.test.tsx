@@ -230,3 +230,24 @@ describe('toucher un mode le choisit', () => {
     expect(radio('server')?.checked).toBe(true);
   });
 });
+
+describe('déplié, la phrase du mode retenu ne se dit qu’une fois (#21704)', () => {
+  test('la ligne sous le résumé s’efface quand les modes la disent déjà', async () => {
+    await mount({ platformRole: 'USER', conversationType: 'direct' });
+    const disclosure = document.querySelector<HTMLDetailsElement>('details[data-creation-encryption-disclosure]');
+    await act(async () => {
+      if (disclosure !== null) disclosure.open = true;
+      disclosure?.dispatchEvent(new Event('toggle'));
+    });
+    const phrase = 'Chiffré sur nos serveurs ; traduction, transcription et recherche fonctionnent.';
+    const block = document.querySelector('[data-creation-encryption-block]')?.textContent ?? '';
+    expect(block.split(phrase).length - 1).toBe(1);
+    expect(document.querySelector('[data-creation-encryption-current]')).toBeNull();
+
+    await act(async () => {
+      if (disclosure !== null) disclosure.open = false;
+      disclosure?.dispatchEvent(new Event('toggle'));
+    });
+    expect(document.querySelector('[data-creation-encryption-current]')?.textContent).toBe(phrase);
+  });
+});

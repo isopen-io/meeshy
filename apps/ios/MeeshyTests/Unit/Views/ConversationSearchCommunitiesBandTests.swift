@@ -134,4 +134,79 @@ final class ConversationSearchCommunitiesBandTests: XCTestCase {
         XCTAssertFalse(bar.contains("ConversationFilter.allCases"))
         XCTAssertTrue(bar.contains("ConversationSearchCommunitiesBandLaw.drawsBand(for: userCommunities, queryIsEmpty: searchTextIsEmpty)"))
     }
+
+    // MARK: - #21692 — la barre suit le kit, la recherche globale quitte le repos
+
+    func test_quotedQuery_blankQuery_isNil() {
+        XCTAssertNil(ConversationSearchEverywhereLaw.quotedQuery(""))
+        XCTAssertNil(ConversationSearchEverywhereLaw.quotedQuery("  \n "))
+    }
+
+    func test_quotedQuery_paddedQuery_isTrimmed() {
+        XCTAssertEqual(ConversationSearchEverywhereLaw.quotedQuery("  marché "), "marché")
+    }
+
+    func test_searchBarGlyphs_reach44InHeight_andStayWithinHalfTheGap() {
+        XCTAssertEqual(ConversationSearchBarGlyphs.drawnSide + 2 * ConversationSearchBarGlyphs.verticalMargin, 44)
+        XCTAssertLessThanOrEqual(ConversationSearchBarGlyphs.horizontalMargin, 6)
+    }
+
+    func test_bottomBar_drawsKitGlassAndKitMotion_only() throws {
+        let code = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+BottomBar.swift")
+        )
+        XCTAssertFalse(code.contains(".ultraThinMaterial"), "le verre de la barre et du panneau vient de .meeshyGlass")
+        XCTAssertFalse(code.contains(".spring("), "le mouvement vient des jetons de MeeshyMotion")
+        XCTAssertTrue(code.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus"))
+        XCTAssertTrue(code.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl"))
+        XCTAssertTrue(code.contains("MeeshyMotion.shouldReduce(system:"))
+    }
+
+    func test_globalSearch_leavesTheRestingBar_forTheFocusPanel() throws {
+        let code = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+BottomBar.swift")
+        )
+        let start = try XCTUnwrap(code.range(of: "private var themedSearchBar"))
+        let end = try XCTUnwrap(code.range(of: "nonisolated enum ConversationSearchBarGlyphs"))
+        let bar = String(code[start.upperBound..<end.lowerBound])
+        XCTAssertFalse(bar.contains("showGlobalSearch = true"), "une seule loupe au repos")
+        XCTAssertTrue(code.contains("ConversationSearchEverywhereRow(searchTextModel: conversationViewModel.searchTextModel)"))
+        let empty = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift")
+        )
+        XCTAssertTrue(empty.contains("String(localized: \"search.everywhere\""), "« Aucun résultat » propose d'élargir la recherche")
+    }
+
+    /// #21692, règle 3 — champ actif, le panneau montre déjà « Chercher partout » : l'état vide ne le
+    /// redit pas. Il ne le propose qu'une fois le panneau replié (clavier fermé).
+    func test_noResultsState_offersSearchEverywhere_onlyWhenThePanelDoesNot() throws {
+        let list = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift")
+        )
+        XCTAssertTrue(list.contains("onSearchEverywhere: showSearchOverlay ? nil : { showGlobalSearch = true }"))
+        let empty = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift")
+        )
+        XCTAssertTrue(empty.contains("let onSearchEverywhere: (() -> Void)?"))
+        XCTAssertTrue(empty.contains("actionLabel: onSearchEverywhere.map {"), "sans action, aucun libellé de bouton")
+    }
+
+    /// #21692 — la liste, ses en-têtes de section, ses filtres et le dépôt d'une
+    /// conversation sur une section bougent aux jetons de MeeshyMotion, donc
+    /// sous « Réduire les animations ».
+    func test_listFamily_carriesNoLocalSpringOrEase() throws {
+        let files = ["ConversationListView.swift", "ConversationListView+Overlays.swift", "ConversationListView+DragDrop.swift",
+                     "ConversationListView+SectionHeader.swift", "ConversationListView+FilterChips.swift",
+                     "ConversationListView+Rows.swift", "ConversationRowAvatar.swift"]
+        for file in files {
+            let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/\(file)"))
+            XCTAssertFalse(code.contains(".spring("), "\(file) : ressort local")
+            XCTAssertFalse(code.contains(".easeInOut("), "\(file) : courbe locale")
+        }
+        let helpers = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListHelpers.swift"))
+        let header = String(try XCTUnwrap(helpers.components(separatedBy: "struct ConversationPreviewView").first))
+        XCTAssertFalse(header.contains(".spring(") || header.contains(".easeInOut(") || header.contains(".easeOut("), "SectionHeaderView suit MeeshyMotion")
+        let drop = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+SectionHeader.swift"))
+        XCTAssertTrue(drop.contains("reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+    }
 }

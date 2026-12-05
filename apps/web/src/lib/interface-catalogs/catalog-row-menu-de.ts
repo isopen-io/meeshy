@@ -23,6 +23,7 @@ const de = {
   'rowMenu.peek.failed': 'Nachrichten konnten nicht geladen werden',
   'rowMenu.peek.expand': 'Alle Aktionen',
   'rowMenu.back': 'Zurück',
+  'rowMenu.moreOptions': 'Weitere Optionen',
   'rowMenu.block.title': 'Diesen Benutzer blockieren?',
   'rowMenu.block.message': 'Diese Person kann Ihnen keine Nachrichten mehr senden. Die Unterhaltung wandert in Ihr Archiv.',
   'rowMenu.rename.title': 'Unterhaltung umbenennen',

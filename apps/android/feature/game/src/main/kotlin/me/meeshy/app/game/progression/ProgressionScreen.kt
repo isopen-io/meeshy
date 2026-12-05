@@ -22,6 +22,7 @@ import me.meeshy.app.game.photo.GamePhotoCoordinator
 import me.meeshy.app.game.photo.GamePhotoFlowDialog
 import me.meeshy.sdk.model.game.photo.GamePhotoMoment
 import me.meeshy.sdk.model.game.photo.GamePhotoMoments
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshyTheme
@@ -148,7 +149,14 @@ fun ProgressionScreen(
             }
         }
     }
-    taking?.let { moment -> GamePhotoFlowDialog(moment, photos.notebook, onClose = photos::close) }
+    taking?.let { moment ->
+        GamePhotoFlowDialog(
+            moment,
+            photos.notebook,
+            flame = snapshot?.game?.flame?.let(PhotoReferralFlame::of),
+            onClose = photos::close,
+        )
+    }
 }
 
 /** Une proposition de photo (iOS `ProgressionConceptRow` « Immortaliser ce moment ») : le moment en sous-titre. */

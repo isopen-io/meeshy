@@ -67,6 +67,9 @@ struct AudioFullscreenPage: View, Equatable {
     @Environment(\.contentExitGate) var exitGate
     @Environment(\.isCaptureShielded) private var isCaptureShielded // #9574 : un son protégé ne part pas sur AirPlay
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     init(item: AudioFullscreenSource,
          contactColor: String,
@@ -344,9 +347,9 @@ struct AudioFullscreenPage: View, Equatable {
                     .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.xsPlus)
-                    .adaptiveGlass(in: Capsule())
+                    .meeshyGlass(in: Capsule(), tone: .theme, density: .dense)
                     .contentTransition(.numericText())
-                    .animation(.spring(response: 0.3), value: pageIndex)
+                    .meeshyMotion(.morph, value: pageIndex)
             }
         } trailing: {
             ContentExitGated(contentId: attachment.id) { downloadButton }
@@ -389,12 +392,12 @@ struct AudioFullscreenPage: View, Equatable {
                 // temps écoulé à droite.
                 let total = metadataDuration > 0 ? metadataDuration : snapshot.duration
                 HStack {
-                    Text(MediaFormat.duration(total))
+                    AudioOutlinedText(text: MediaFormat.duration(total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
+                        .equatable()
                     Spacer(minLength: MeeshySpacing.xxl)
-                    Text(MediaFormat.duration(snapshot.progress * total))
+                    AudioOutlinedText(text: MediaFormat.duration(snapshot.progress * total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
+                        .equatable()
                 }
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold, design: .monospaced))
-                .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
                 .frame(width: diameter + AudioFullscreenDialRule.band * 2,
                        height: diameter + AudioFullscreenDialRule.band * 2, alignment: .top)
                 .accessibilityElement(children: .combine)
@@ -474,7 +477,8 @@ struct AudioFullscreenPage: View, Equatable {
         } label: {
             ZStack {
                 if playback.isLoading {
-                    ProgressView().tint(MeeshyColors.textPrimary(isDark: isDark))
+                    MeeshyProgressRing(progress: nil, label: nil, diameter: MeeshyControlSize.compact,
+                                       tint: .solid(MeeshyColors.textPrimary(isDark: isDark)), showsPercent: false, tone: .theme)
                 } else {
                     Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
                         .resizable()
@@ -485,7 +489,7 @@ struct AudioFullscreenPage: View, Equatable {
                 }
             }
             .frame(width: 56, height: 56)
-            .adaptiveGlass(in: Circle(), tint: accent.opacity(0.45), interactive: true)
+            .meeshyGlass(in: Circle(), tone: .theme, tint: accent.opacity(0.45), isInteractive: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(playback.isPlaying
@@ -520,7 +524,7 @@ struct AudioFullscreenPage: View, Equatable {
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
                 .padding(.horizontal, MeeshySpacing.sm)
                 .frame(minWidth: FullscreenChromeMetrics.discDiameter, minHeight: FullscreenChromeMetrics.discDiameter)
-                .adaptiveGlass(in: Capsule(), tint: speed == .x1_0 ? nil : accent.opacity(0.6), interactive: true)
+                .meeshyGlass(in: Capsule(), tone: .theme, tint: speed == .x1_0 ? nil : accent.opacity(0.6), isInteractive: true)
                 .frame(minWidth: FullscreenChromeMetrics.tapTarget, minHeight: FullscreenChromeMetrics.tapTarget)
                 .contentShape(Rectangle())
         }
@@ -541,7 +545,7 @@ struct AudioFullscreenPage: View, Equatable {
             AirPlayRoutePicker(tintColor: UIColor(MeeshyColors.textPrimary(isDark: isDark)),
                                prioritizesVideoDevices: false)
                 .frame(width: FullscreenChromeMetrics.discDiameter, height: FullscreenChromeMetrics.discDiameter)
-                .adaptiveGlass(in: Circle(), interactive: true)
+                .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
                 .frame(width: FullscreenChromeMetrics.tapTarget, height: FullscreenChromeMetrics.tapTarget)
                 .accessibilityLabel(String(localized: "audio.fullscreen.airplay",
                     defaultValue: "Diffuser sur un appareil", bundle: .main))

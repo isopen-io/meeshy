@@ -371,3 +371,14 @@ describe('ROUTES — les positions partagées (#16984)', () => {
     expect(typeof ROUTES.sharedLocations.screen).toBe('function');
   });
 });
+
+describe('ROUTES — « Mes amis » (#21589)', () => {
+  test('myFriends s’apparie à /discover/friends et à rien d’autre, en import() paresseux', () => {
+    const compiled = compile(ROUTES.myFriends.pattern);
+    expect(match(compiled, '/discover/friends')).toEqual({});
+    expect(match(compiled, '/discover')).toBe(null);
+    expect(match(compiled, '/discover/friends/x')).toBe(null);
+    expect(match(compile(ROUTES.discover.pattern), '/discover/friends')).toBe(null);
+    expect(typeof ROUTES.myFriends.screen).toBe('function');
+  });
+});
