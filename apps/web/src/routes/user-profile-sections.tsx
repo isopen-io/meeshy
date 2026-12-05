@@ -3,6 +3,7 @@ import { memo, type ReactNode } from 'react';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyFigure, MeeshyFigureBand, type MeeshyFigureProps } from '@/components/kit/meeshy-figures';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { Link } from '@/routes/route-table';
 import { SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -13,7 +14,8 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ProfileActionKind, ProfileRelation } from '@/lib/profile/relation';
 import type { ProfilePostsFilter, ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
 import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
-import { ActionButton, ContextBanner } from './user-profile-header';
+import { ActionButton, actionText, ContextBanner } from './user-profile-header';
+import { ProfileCopyLinkRow } from './user-profile-card';
 
 /**
  * **LES PIÈCES DU PROFIL PUBLIC** (#7083) — l'écran ORCHESTRE (requêtes, états,
@@ -124,27 +126,50 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
 export function ProfileBlockedCard({
   language,
   name,
+  username,
   online,
   busy,
   onAction,
+  onCopied,
   pending = null,
+  children = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly name: string;
+  readonly username: string;
   readonly online: boolean;
   readonly busy: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
+  readonly onCopied: (message: string, tone: 'neutral' | 'error') => void;
   readonly pending?: ProfileActionKind | null;
+  readonly children?: ReactNode;
 }) {
   return (
-    <div data-profile-blocked className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
-      <p className="text-body font-semibold" style={{ color: INK }}>
-        {translate(language, 'userProfile.blocked.title')}
-      </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {translate(language, 'userProfile.blocked.body')}
-      </p>
-      <ActionButton language={language} kind="unblock" name={name} disabled={busy || !online} isPending={pending === 'unblock'} onAction={onAction} />
+    <div data-profile-blocked="" className="grid gap-6">
+      <MeeshyStateBlock
+        kind="denied"
+        title={translate(language, 'userProfile.blocked.title')}
+        message={translate(language, 'userProfile.blocked.body')}
+        primary={{
+          title: actionText(language, 'unblock', name),
+          isPending: pending === 'unblock',
+          disabled: busy || !online,
+          data: { 'data-profile-action': 'unblock' },
+          perform: () => onAction('unblock'),
+        }}
+        secondary={{
+          title: actionText(language, 'report', name),
+          disabled: busy || !online,
+          data: { 'data-profile-action': 'report' },
+          perform: () => onAction('report'),
+        }}
+        announces={false}
+      />
+      <section data-profile-blocked-remains="" className="grid gap-2" aria-label={translate(language, 'userProfile.blocked.remains')}>
+        <MeeshySectionHeader title={translate(language, 'userProfile.blocked.remains')} level={2} />
+        <ProfileCopyLinkRow language={language} username={username} onCopied={onCopied} />
+        {children}
+      </section>
     </div>
   );
 }

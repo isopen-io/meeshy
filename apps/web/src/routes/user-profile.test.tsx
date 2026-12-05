@@ -310,12 +310,13 @@ describe('les conversations en commun', () => {
     expect(etat?.fetchStatus ?? 'idle').toBe('idle');
   });
 
-  test('sur un compte BLOQUÉ, aucune conversation n’est servie', async () => {
+  test('sur un compte BLOQUÉ, nos conversations restent, en lecture seule, sous « Ce qui reste » (planche Etat-Bloque, #21806)', async () => {
     const el = await mount('yann.legoff');
-    expect(el.querySelector('[data-profile-conversations]')).toBeNull();
     const etat = appQueryClient.getQueryState(sharedConversationsQueryKey('u-yann'));
-    expect(etat?.dataUpdateCount ?? 0).toBe(0);
-    expect(etat?.fetchStatus ?? 'idle').toBe('idle');
+    expect(etat?.status).toBe('success');
+    const rows = el.querySelectorAll('[data-profile-conversations]');
+    expect([...rows].every((node) => node.closest('[data-profile-blocked-remains]') !== null)).toBe(true);
+    expect(el.querySelector('[data-profile-conversations-retry]')).toBeNull();
   });
 });
 
@@ -349,6 +350,27 @@ describe('la ligne de la demande, lue sur le FIL', () => {
 });
 
 describe('bloqué par le lecteur', () => {
+  test('la fiche bloquée est le bloc d’état du kit : « Débloquer », puis « Signaler », puis « Ce qui reste » et « Copier son lien » (#21806)', async () => {
+    const el = await mount('yann.legoff');
+    const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('denied');
+    const unblock = block?.querySelector('[data-profile-action="unblock"]');
+    const report = block?.querySelector('[data-profile-action="report"]');
+    expect(text(unblock)).toBe('Débloquer');
+    expect(text(report)).toBe('Signaler');
+    expect(unblock !== null && unblock !== undefined && report !== null && report !== undefined && Boolean(unblock.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    const remains = el.querySelector('[data-profile-blocked-remains]');
+    expect(text(remains?.querySelector('[data-kit-section-title]'))).toBe('Ce qui reste');
+    expect(text(remains?.querySelector('[data-profile-card-copy]'))).toContain('Copier son lien');
+  });
+
+  test('« Signaler » ouvre la feuille de signalement depuis la fiche bloquée', async () => {
+    const el = await mount('yann.legoff');
+    act(() => (el.querySelector('[data-profile-blocked] [data-profile-action="report"]') as HTMLButtonElement).click());
+    await settle();
+    expect(document.querySelector('[data-report-sheet], dialog[open]')).not.toBeNull();
+  });
+
   test('ni publications ni statistiques — l’identité et « Débloquer », rien d’autre', async () => {
     /* `yann` est dans le panier des bloqués du corpus. */
     const el = await mount('yann.legoff');

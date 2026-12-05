@@ -46,6 +46,7 @@ const enUserProfile = {
   'userProfile.action.blockLabel': 'Block {name}',
   'userProfile.blocked.title': 'You blocked this person',
   'userProfile.blocked.body': 'Their posts and statistics stay hidden while the block lasts.',
+  'userProfile.blocked.remains': 'What remains',
   'userProfile.signin.cta': 'Sign in',
   'userProfile.announce.blocked': 'Person blocked',
   'userProfile.announce.blockFailed': 'Could not block',

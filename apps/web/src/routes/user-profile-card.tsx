@@ -30,6 +30,36 @@ const MINE: CardWording = { card: 'userProfile.self.card', send: 'userProfile.se
 
 const prepareCodeSheet = (language: InterfaceLanguage): Promise<unknown> => Promise.all([CODE_SHEET.preload(), loadLinkFamiliesCatalog(language)]);
 
+const copyProfileLink =
+  (language: InterfaceLanguage, url: string, onCopied: (message: string, tone: 'neutral' | 'error') => void) =>
+  (): void =>
+    void copyPlainText(url).then((outcome) =>
+      onCopied(translate(language, outcome === 'copied' ? 'userProfile.relation.links.copied' : 'userProfile.relation.links.copyFailed'), outcome === 'copied' ? 'neutral' : 'error'),
+    );
+
+export function ProfileCopyLinkRow({
+  language,
+  username,
+  onCopied,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly username: string;
+  readonly onCopied: (message: string, tone: 'neutral' | 'error') => void;
+}) {
+  const url = profileShareUrl(username);
+  return (
+    <MeeshyGlass tone="theme" className="grid overflow-hidden rounded-card">
+      <MeeshyToggleRow
+        title={translate(language, THEIRS.copy)}
+        subtitle={withoutScheme(url)}
+        leading={<GlyphSvg glyph={LINKS_GLYPHS.copy} size={18} />}
+        data={{ 'data-profile-card-copy': '' }}
+        onAction={copyProfileLink(language, url, onCopied)}
+      />
+    </MeeshyGlass>
+  );
+}
+
 export function ProfileCardSection({
   language,
   username,
@@ -54,10 +84,7 @@ export function ProfileCardSection({
     void prepareCode(language).catch(() => undefined);
   }, [prepareCode, language]);
   const url = profileShareUrl(username);
-  const copy = () =>
-    void copyPlainText(url).then((outcome) =>
-      onCopied(translate(language, outcome === 'copied' ? 'userProfile.relation.links.copied' : 'userProfile.relation.links.copyFailed'), outcome === 'copied' ? 'neutral' : 'error'),
-    );
+  const copy = copyProfileLink(language, url, onCopied);
   const openCode = () => {
     if (opening) return;
     setOpening(true);

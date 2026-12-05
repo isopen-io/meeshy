@@ -208,6 +208,15 @@ describe('la feuille montre la personne, ses gestes, et la porte vers la page', 
     expect(text(page)).toBe('Ouvrir le profil complet');
   });
 
+  test('sur un compte bloqué, la feuille montre le même état que la page : « Débloquer », « Signaler », « Ce qui reste » (#21806)', async () => {
+    const el = await mount(<ProfilePeekSheet username="yann.legoff" onClose={() => {}} />);
+    for (let round = 0; round < 10 && el.querySelector('[data-profile-blocked]') === null; round += 1) await settleRound();
+    const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('denied');
+    expect([...(block?.querySelectorAll('[data-profile-action]') ?? [])].map((n) => n.getAttribute('data-profile-action'))).toEqual(['unblock', 'report']);
+    expect(el.querySelector('[data-profile-blocked-remains] [data-profile-card-copy]')).not.toBeNull();
+  });
+
   test('écrire est le bouton rond « Parler » de la page, à côté de la porte vers elle', async () => {
     const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
     const talk = el.querySelector('[data-profile-talk]');

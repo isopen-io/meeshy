@@ -199,12 +199,12 @@ export function UserProfileView({ username }: { readonly username: string }) {
    * (profil lent dans la coque Android) — `subjectId` vient du cache des
    * conversations quand la personne y figure : la lecture part alors dans le
    * même tour que la fiche, au lieu de s'enchaîner derrière elle. Une fiche
-   * servie bloquée la coupe toujours (`showsContent`).
+   * servie bloquée la garde : ces lignes sont « ce qui reste » sous l'état bloqué.
    */
   const shared = useQuery(
     {
       ...sharedConversationsQueryOptions({ ...apiDeps, userId: subjectId }),
-      enabled: subjectId !== '' && showsContent && signedIn && !isSelf,
+      enabled: subjectId !== '' && signedIn && !isSelf,
     },
     appQueryClient,
   );
@@ -309,7 +309,19 @@ export function UserProfileView({ username }: { readonly username: string }) {
               }
             />
             {relation.kind === 'blocked' ? (
-              <ProfileBlockedCard language={language} name={name} online={online} busy={busy} pending={pending} onAction={onAction} />
+              <ProfileBlockedCard language={language} name={name} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
+                {(shared.data?.length ?? 0) > 0 ? (
+                  <ProfileConversationsSection
+                    language={language}
+                    conversations={shared.data ?? []}
+                    viewerId={rowViewerId}
+                    loading={false}
+                    failed={false}
+                    retrying={false}
+                    onRetry={() => undefined}
+                  />
+                ) : null}
+              </ProfileBlockedCard>
             ) : (
               <>
                 <MeeshySegmentedPages selection={face} order={PROFILE_FACES}>

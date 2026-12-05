@@ -46,6 +46,7 @@ const deUserProfile = {
   'userProfile.action.blockLabel': '{name} blockieren',
   'userProfile.blocked.title': 'Sie haben diese Person blockiert',
   'userProfile.blocked.body': 'Ihre Beiträge und Statistiken bleiben verborgen, solange die Blockierung besteht.',
+  'userProfile.blocked.remains': 'Was bleibt',
   'userProfile.signin.cta': 'Anmelden',
   'userProfile.announce.blocked': 'Person blockiert',
   'userProfile.announce.blockFailed': 'Blockieren nicht möglich',

@@ -77,7 +77,7 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                 }
               />
               {relation.kind === 'blocked' ? (
-                <ProfileBlockedCard language={language} name={name} online={online} busy={busy} pending={pending} onAction={onAction} />
+                <ProfileBlockedCard language={language} name={name} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={profile.announce} />
               ) : isSelf ? (
                 <ProfileSelfSection language={language} />
               ) : (

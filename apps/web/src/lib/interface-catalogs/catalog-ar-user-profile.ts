@@ -46,6 +46,7 @@ const arUserProfile = {
   'userProfile.action.blockLabel': 'حظر {name}',
   'userProfile.blocked.title': 'لقد حظرت هذا الشخص',
   'userProfile.blocked.body': 'تبقى منشوراته وإحصاءاته مخفية ما دام الحظر قائمًا.',
+  'userProfile.blocked.remains': 'ما يتبقى',
   'userProfile.signin.cta': 'تسجيل الدخول',
   'userProfile.announce.blocked': 'تم حظر الشخص',
   'userProfile.announce.blockFailed': 'تعذّر الحظر',
