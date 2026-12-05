@@ -58,6 +58,11 @@ final class CommunityPostsViewModel: ObservableObject {
     /// revient après ne se colle plus à la nouvelle liste.
     private var generation = 0
     private var isFetchingFirstPage = false
+    /// Les cartes en attente que le publieur montre encore (#21510).
+    private var followedPending: Set<String> = []
+    /// Les `cmid` que l'écho du serveur a déjà remplacés : le publieur peut
+    /// encore les montrer, ils ne rentrent plus.
+    private var reconciledPending: Set<String> = []
 
     init(
         communityId: String,
@@ -149,7 +154,7 @@ final class CommunityPostsViewModel: ObservableObject {
             let response = try await service.getCommunityPosts(communityId: communityId, cursor: nil, limit: 20)
             let page = converted(response.data)
             guard current == generation else { return }
-            posts = page
+            posts = pendingCards(absentFrom: page) + page
             nextCursor = response.pagination?.nextCursor
             hasMore = response.pagination?.hasMore ?? false
             phase = .loaded
@@ -167,10 +172,19 @@ final class CommunityPostsViewModel: ObservableObject {
         return payload.map { $0.toFeedPost(preferredLanguages: preferred) }
     }
 
-    /// Le SEUL site qui écrit cet onglet dans le cache.
+    /// Une carte en attente reste en tête tant que la page ne la contient pas :
+    /// la file durable n'a peut-être pas encore envoyé la publication.
+    private func pendingCards(absentFrom page: [FeedPost]) -> [FeedPost] {
+        let served = Set(page.map(\.id))
+        return posts.filter { ClientMutationId.isValid($0.id) && !served.contains($0.id) }
+    }
+
+    /// Le SEUL site qui écrit cet onglet dans le cache. Une carte en attente
+    /// n'y entre jamais : la file durable en est la source, et une carte
+    /// relue d'un ancien lancement ne se réconcilierait plus.
     private func persist() async {
         guard let cache = await cacheProvider() else { return }
-        let snapshot = Array(posts.prefix(100))
+        let snapshot = Array(posts.filter { !ClientMutationId.isValid($0.id) }.prefix(100))
         let key = cacheKey
         await bestEffort("communityPostsViewModel.feed.save", category: .cache) {
             try await cache.save(snapshot, for: key)
@@ -204,6 +218,7 @@ final class CommunityPostsViewModel: ObservableObject {
               audience == "PUBLIC" || audience == "COMMUNITY",
               !posts.contains(where: { $0.id == post.id }) else { return }
         let arrived = converted([post])[0]
+        if let cmid = payload.clientMutationId { reconciledPending.insert(cmid) }
         if let cmid = payload.clientMutationId, let index = posts.firstIndex(where: { $0.id == cmid }) {
             var reconciled = arrived
             reconciled.isLiked = posts[index].isLiked
@@ -214,6 +229,26 @@ final class CommunityPostsViewModel: ObservableObject {
         }
         phase = .loaded
         Task { await persist() }
+    }
+
+    // MARK: - Carte optimiste dès l'envoi (#21510)
+
+    /// Suit les cartes en attente du publieur de l'onglet (clées par leur
+    /// `cmid`) : une carte nouvelle entre aussitôt en tête, même hors ligne ;
+    /// une carte que le publieur retire (échec terminal de la file) quitte
+    /// l'onglet ; une carte que l'écho a déjà réconciliée ne rentre plus.
+    /// Une carte publiée (identifiant serveur) n'entre que par la socket.
+    func followPending(_ publisherPosts: [FeedPost]) {
+        let pending = publisherPosts.filter { ClientMutationId.isValid($0.id) }
+        let pendingIds = Set(pending.map(\.id))
+        let withdrawn = followedPending.subtracting(pendingIds)
+        followedPending = pendingIds
+        let shown = Set(posts.map(\.id))
+        let arriving = pending.filter { !shown.contains($0.id) && !reconciledPending.contains($0.id) }
+        let kept = posts.filter { !withdrawn.contains($0.id) }
+        guard !arriving.isEmpty || kept.count != posts.count else { return }
+        posts = arriving + kept
+        if !arriving.isEmpty { phase = .loaded }
     }
 
     // MARK: - Impressions
