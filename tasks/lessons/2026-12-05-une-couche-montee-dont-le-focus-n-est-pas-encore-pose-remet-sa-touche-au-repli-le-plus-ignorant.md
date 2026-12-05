@@ -1,9 +1,9 @@
-# Une couche montée dont le focus n'est pas encore posé remet sa touche au repli le plus IGNORANT
+## Une couche montée dont le focus n'est pas encore posé remet sa touche au repli le plus IGNORANT
 
 **Date** : 2026-12-05 · **Lot** : #21834 (cycle 234) · **Trouvé par** : un rouge
 de `dev` sur `check-list-actions.mjs` (tranche 3), run 47503837918.
 
-## Le symptôme, et ce qu'il avait d'incompréhensible
+### Le symptôme, et ce qu'il avait d'incompréhensible
 
 ```
 · Échap dans « Plus d’options » ramène au menu sans le fermer (null)
@@ -19,7 +19,7 @@ de `dev` sur `check-list-actions.mjs` (tranche 3), run 47503837918.
    `bun test` qui dispatche Échap sur le `[role="menu"]` passe. Il passait
    avant le correctif.
 
-## Ce qui se passait
+### Ce qui se passait
 
 ```
 ArrowRight → les entrées du panneau sont REMPLACÉES
@@ -38,7 +38,7 @@ même séquence avec 150 ms d'attente avant Échap est VERTE. C'est pourquoi le
 banc local passait et la CI rougissait : une image arrive en 14 ms chez nous,
 avant l'aller-retour du témoin.
 
-## La leçon
+### La leçon
 
 > **Une couche modale a des sorties de REPLI — un écouteur au document, un
 > clic hors d'elle — et ces replis sont, par construction, les moins informés
@@ -67,7 +67,7 @@ Deux corollaires, et ils se tiennent :
   repli — c'est de lui faire DEMANDER (`onEscape?: () => boolean`), pour qu'il
   n'y ait qu'un site de décision.
 
-## Ce que le témoin devait dispatcher, et pourquoi c'est le cœur
+### Ce que le témoin devait dispatcher, et pourquoi c'est le cœur
 
 Le témoin qui attrape ce défaut ne dispatche **pas** sur le menu : il
 dispatche sur `document.body`, après avoir retiré le focus. C'est la seule
@@ -79,7 +79,7 @@ document, ne pouvait pas la poser.
 > **« par QUI est-elle traitée quand elle n'arrive pas là où je crois ? »** —
 > et la réponse se mesure en changeant la CIBLE de l'événement, pas sa valeur.
 
-## Comment vérifier que la population est bien d'un seul site
+### Comment vérifier que la population est bien d'un seul site
 
 Avant de conclure que le défaut est local, les consommateurs ont été comptés —
 17 hôtes de `useRovingMenu`, dont **trois** traitent Échap eux-mêmes et **un

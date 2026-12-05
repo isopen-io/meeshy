@@ -61,10 +61,30 @@ class AudioProgressRingTest {
         assertThat(AudioProgressRing.TRACK_ALPHA).isEqualTo(0.2f)
     }
 
+    @Test fun `sous l anneau le pourcentage commence hors du cercle a deux dp du trait`() {
+        assertThat(AudioProgressRing.percentBelowTopDp(discDp = 40f)).isEqualTo(20f + 4f + 2f)
+        assertThat(AudioProgressRing.percentBelowTopDp(discDp = 40f)).isGreaterThan(AudioProgressRing.diameterDp(40f) / 2f)
+    }
+
+    @Test fun `le pourcentage pose sous l anneau s ecrit en petit sans pastille`() {
+        assertThat(AudioProgressRing.BELOW_LABEL_FONT_SP).isEqualTo(9f)
+    }
+
+    @Test fun `l anneau entoure le bouton pret ou a telecharger et laisse la place au transfert en cours`() {
+        assertThat(AudioProgressRing.showsPlaybackRing(me.meeshy.sdk.model.media.AudioAvailability.Ready)).isTrue()
+        assertThat(AudioProgressRing.showsPlaybackRing(me.meeshy.sdk.model.media.AudioAvailability.NeedsDownload)).isTrue()
+        assertThat(AudioProgressRing.showsPlaybackRing(me.meeshy.sdk.model.media.AudioAvailability.Downloading(0.3))).isFalse()
+    }
+
     @Test fun `le compteur a contour se pose au centre de l onde`() {
         assertThat(AudioCounterPlacement.CENTER_FRACTION).isEqualTo(0.5f)
         assertThat(AudioCounterPlacement.OUTLINE_DP).isEqualTo(2f)
         assertThat(AudioCounterPlacement.fontSp(isCompact = false)).isEqualTo(11f)
         assertThat(AudioCounterPlacement.fontSp(isCompact = true)).isEqualTo(10f)
+    }
+
+    @Test fun `le pourcentage sous l anneau tient sur une ligne serree, sans creuser de vide avant la suite`() {
+        assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isLessThan(AudioProgressRing.LABEL_HEIGHT_DP)
+        assertThat(AudioProgressRing.BELOW_LABEL_HEIGHT_DP).isAtLeast(AudioProgressRing.BELOW_LABEL_FONT_SP)
     }
 }

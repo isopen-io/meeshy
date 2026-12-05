@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import ImageIO
 import MeeshySDK
 @testable import Meeshy
 
@@ -710,5 +711,112 @@ final class CommentSendGateTests: XCTestCase {
         let gate = try XCTUnwrap(sheet.range(of: "CommentSendGate.decide("))
         let clear = try XCTUnwrap(sheet.range(of: "commentAttachments = []"))
         XCTAssertLessThan(gate.lowerBound, clear.lowerBound, "La décision précède le vidage du composeur.")
+    }
+}
+
+// MARK: - La photo du viseur garde son EXIF dans un commentaire (OPUS-18)
+
+/// **Une photo prise pour un commentaire part avec les octets de la prise**
+/// (OPUS-18, #4080) : date et appareil gardés, extension lue dans les octets,
+/// repli JPEG seulement sans octets ; le lieu suit la loi d'envoi (OPUS-13).
+@MainActor
+final class CommentCapturePhotoTests: XCTestCase {
+
+    private final class Zone {
+        var pieces: [ComposerAttachment] = []
+        var binding: Binding<[ComposerAttachment]> {
+            Binding(get: { self.pieces }, set: { self.pieces = $0 })
+        }
+    }
+
+    private static let dateDePrise = "2026:10:04 09:30:00"
+
+    private static func pixels() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { contexte in
+            UIColor.red.setFill()
+            contexte.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+    }
+
+    private static func properties(_ data: Data) throws -> [CFString: Any] {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    }
+
+    private static func takenAt(_ data: Data) throws -> String? {
+        let exif = try properties(data)[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        return exif?[kCGImagePropertyExifDateTimeOriginal] as? String
+    }
+
+    private static func policy(keepsLocation: Bool) -> OutgoingImagePolicy {
+        MediaContext.feedPost.outgoingImagePolicy(compresses: false, qualityPercent: 80, keepsLocation: keepsLocation)
+    }
+
+    func test_takeBytes_withTheTakesBytes_areThoseBytes() throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+        let image = Self.pixels()
+
+        XCTAssertEqual(CommentCapturePhoto.takeBytes(image: image, data: prise), prise,
+                       "aucun ré-encodage de l'UIImage : les octets de la prise, EXIF compris")
+    }
+
+    func test_takeBytes_withoutBytes_fallsBackToAJpeg() throws {
+        let image = Self.pixels()
+
+        let repli = try XCTUnwrap(CommentCapturePhoto.takeBytes(image: image, data: nil))
+        XCTAssertEqual(Array(repli.prefix(3)), [0xFF, 0xD8, 0xFF], "le repli est un JPEG")
+        let vide = try XCTUnwrap(CommentCapturePhoto.takeBytes(image: image, data: Data()))
+        XCTAssertEqual(Array(vide.prefix(3)), [0xFF, 0xD8, 0xFF], "des octets vides valent une absence d'octets")
+    }
+
+    func test_outgoing_keepsTheTakeExif_andRemovesTheLocation_byDefault() async throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+
+        let part = try XCTUnwrap(await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: false)))
+        XCTAssertEqual(try Self.takenAt(part), Self.dateDePrise, "la date de prise part avec la photo")
+        XCTAssertNil(try Self.properties(part)[kCGImagePropertyGPSDictionary],
+                     "lieu retiré par défaut à l'envoi (décision OPUS-13)")
+    }
+
+    func test_outgoing_keepsTheLocation_whenTheUserSharesIt() async throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+
+        let part = try XCTUnwrap(await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: true)))
+        XCTAssertEqual(try Self.takenAt(part), Self.dateDePrise)
+        XCTAssertNotNil(try Self.properties(part)[kCGImagePropertyGPSDictionary],
+                        "« Conserver le lieu des photos » allumé : le lieu part")
+    }
+
+    func test_stageCapture_writesTheTakesExif_underAnExtensionReadInTheBytes() async throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+        let zone = Zone()
+
+        CommentAttachmentIntake.stage(capture: .photo(Self.pixels(), data: prise),
+                                      into: zone.binding)
+        XCTAssertEqual(zone.pieces.count, 1, "La pièce apparaît AVANT que son fichier soit écrit.")
+        for _ in 0..<300 where zone.pieces.first?.url == nil && !zone.pieces.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let url = try XCTUnwrap(zone.pieces.first?.url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let ecrit = try Data(contentsOf: url)
+        XCTAssertEqual(try Self.takenAt(ecrit), Self.dateDePrise, "l'EXIF de la prise est dans le fichier écrit")
+        XCTAssertEqual(url.pathExtension, ComposerCapturePayload.fileExtension(of: ecrit),
+                       "l'extension est lue dans les octets")
+    }
+
+    func test_stageCapture_neverReencodesTheUIImage() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let intake = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/CommentAttachmentIntake.swift"),
+            encoding: .utf8))
+        let debut = try XCTUnwrap(intake.range(of: "static func stage(capture:"))
+        let fin = try XCTUnwrap(intake.range(of: "static func stage(sticker", range: debut.upperBound..<intake.endIndex))
+        let corps = intake[debut.upperBound..<fin.lowerBound]
+        XCTAssertFalse(corps.contains("jpegData"), "une prise ne se ré-encode pas depuis son UIImage (OPUS-18)")
+        XCTAssertTrue(corps.contains("CommentCapturePhoto.takeBytes("))
+        XCTAssertTrue(corps.contains("CommentCapturePhoto.outgoing("), "ce qui part passe par la loi d'envoi (lieu, OPUS-13)")
     }
 }
