@@ -7,6 +7,7 @@ import { useStore } from 'zustand/react';
 import type { CreationEncryptionMode } from '@meeshy/shared/utils/conversation-creation-encryption';
 import { CreationEncryptionPicker } from '@/components/creation-encryption-picker';
 import { Glyph } from '@/components/glyph';
+import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from '@/components/info-hint';
 import { createDirectConversation, createGroupConversation, CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
@@ -405,38 +406,15 @@ function GroupToggle({ on, solo, onToggle }: { readonly on: boolean; readonly so
   return (
     <div className="mb-2 shrink-0">
       <div className="mx-4 flex items-center gap-1">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          data-new-group-toggle
-          {...(noted ? { 'aria-describedby': info.id } : {})}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] px-3.5 py-2 text-start focus-visible:outline-2"
-          style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', backgroundColor: 'var(--color-ios-card)' }}
-        >
-          <span
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-full"
-            style={{ color: 'var(--color-ios-brand)', backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)' }}
-          >
-            <Glyph name="users" size={16} />
-          </span>
-          <span className="min-w-0 flex-1 text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-            {translate(language, 'newConversation.title.group')}
-          </span>
-          <span
-            aria-hidden="true"
-            className="grid size-6 shrink-0 place-items-center rounded-full"
-            style={{
-              border: on ? 'none' : '1px solid color-mix(in srgb, var(--color-ios-ink-3) 50%, transparent)',
-              backgroundColor: on ? 'var(--color-ios-brand)' : 'transparent',
-              color: 'var(--color-ios-on-brand)',
-            }}
-          >
-            {on ? <Glyph name="check" size={12} /> : null}
-          </span>
-        </button>
+        <MeeshyToggleRow
+          title={translate(language, 'newConversation.title.group')}
+          accessory={{ type: 'toggle', isOn: on }}
+          leading={<Glyph name="users" size={16} />}
+          data={{ 'data-new-group-toggle': '' }}
+          describedBy={noted ? info.id : undefined}
+          onAction={onToggle}
+          className="min-w-0 flex-1 rounded-[14px]"
+        />
         {noted ? <InfoHintButton hint={hint} state={info} /> : null}
       </div>
       {noted ? <InfoHintText hint={hint} state={info} className="px-4" /> : null}

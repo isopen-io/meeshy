@@ -4,6 +4,7 @@ import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { appQueryClient } from '@/lib/api/query-client';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -237,6 +238,9 @@ describe('passer en GROUPE change ce qu’un tap produit', () => {
     const retrait = el.querySelector<HTMLButtonElement>('[data-group-remove]');
     expect(retrait?.getAttribute('aria-label')).toContain('Retirer');
     await click(retrait);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
 
     expect(chosen(el)).toBeNull();
     expect(firstPerson(el)?.getAttribute('aria-pressed')).toBe('false');
@@ -413,5 +417,41 @@ describe('en direct, la rangée qui s’ouvre le dit (#21704)', () => {
     expect(opening?.querySelector('[data-person-opening]')).not.toBeNull();
     expect(opening?.className).not.toContain('opacity-50');
     await settle();
+  });
+});
+
+describe('la feuille confirme ses gestes de groupe (#21704)', () => {
+  test('l’interrupteur « Nouveau groupe » est la rangée à bascule du kit', async () => {
+    const el = await mount();
+    expect(groupToggle(el)?.classList.contains('kit-row')).toBe(true);
+    expect(groupToggle(el)?.getAttribute('data-accessory')).toBe('toggle');
+  });
+
+  test('le composeur de groupe entre en montée', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    expect(composer(el)?.classList.contains('new-group-composer')).toBe(true);
+  });
+
+  test('une pastille choisie paraît en rebond, et part en fondu avec un retour haptique léger', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const el = await mount();
+      await click(groupToggle(el));
+      await click(firstPerson(el));
+      const pastille = el.querySelector('[data-group-chosen] li');
+      expect(pastille?.classList.contains('new-chosen-chip')).toBe(true);
+      cues.length = 0;
+      await click(el.querySelector<HTMLButtonElement>('[data-group-remove]'));
+      expect(el.querySelector('[data-group-chosen] li')?.hasAttribute('data-leaving')).toBe(true);
+      expect(cues).toEqual(['light']);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 220));
+      });
+      expect(chosen(el)).toBeNull();
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 });

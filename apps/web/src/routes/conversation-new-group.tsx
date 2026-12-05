@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { PeerAvatar } from '@/components/peer-avatar';
 import { Field } from '@/components/field';
 import { Glyph } from '@/components/glyph';
@@ -7,6 +9,7 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LE COMPOSEUR D'UN GROUPE** (#6706) — le nom et qui en est. Le geste qui
@@ -71,7 +74,7 @@ export function GroupComposer({
         event.preventDefault();
         onSubmit();
       }}
-      className="grid gap-3 px-4 pt-3"
+      className="new-group-composer grid gap-3 px-4 pt-3"
     >
       <Field
         id="group-title"
@@ -155,6 +158,16 @@ function ChosenPeople({
   readonly error: string | undefined;
   readonly onRemove: (participantId: string) => void;
 }) {
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
+  const remove = (participantId: string) => {
+    if (leaving.has(participantId)) return;
+    impact('light');
+    setLeaving((current) => new Set([...current, participantId]));
+    setTimeout(() => {
+      setLeaving((current) => new Set([...current].filter((id) => id !== participantId)));
+      onRemove(participantId);
+    }, CHIP_EXIT_MS);
+  };
   if (chosen.length === 0) return error === undefined ? null : <RefusalNote error={error} />;
   return (
     <div className="grid gap-1.5">
@@ -168,11 +181,11 @@ function ChosenPeople({
                cette chip vient d'être choisie. */
             const photo = participantAvatarOf(person);
             return (
-              <li key={person.id}>
+              <li key={person.id} className="new-chosen-chip" {...(leaving.has(person.id) ? { 'data-leaving': '' } : {})}>
                 <button
                   type="button"
                   data-group-remove={person.id}
-                  onClick={() => onRemove(person.id)}
+                  onClick={() => remove(person.id)}
                   aria-label={translate(currentInterfaceLanguage(), 'newConversation.group.remove', { name })}
                   className="flex items-center gap-2 rounded-chip py-1 ps-1 pe-2.5"
                   style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
@@ -198,6 +211,9 @@ function ChosenPeople({
     </div>
   );
 }
+
+/** La sortie d'une pastille : le fondu court du kit (`--motion-reduced-duration`), la pastille reste là jusqu'au bout. */
+const CHIP_EXIT_MS = 160;
 
 function RefusalNote({ error }: { readonly error: string }) {
   return (
