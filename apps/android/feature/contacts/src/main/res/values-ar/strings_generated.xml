@@ -35,9 +35,7 @@
     <string name="contacts_discover_sms_title">دعوة برسالة نصية</string>
     <string name="contacts_discover_sms_unavailable">الرسائل النصية غير متاحة</string>
     <string name="contacts_discover_view_profile">عرض الملف الشخصي</string>
-    <string name="contacts_filter_all">الكل</string>
-    <string name="contacts_filter_offline">غير متصل</string>
-    <string name="contacts_filter_online">متصل</string>
+    <string name="contacts_invite_sms_message">انضم إليّ على Meeshy: ⁦%1$s⁩</string>
     <string name="contacts_list_empty">لا توجد جهات اتصال</string>
     <string name="contacts_list_filtered_empty">لا توجد نتائج</string>
     <string name="contacts_list_retry">إعادة المحاولة</string>
@@ -52,7 +50,6 @@
     <string name="contacts_search_hint">البحث عن جهة اتصال</string>
     <string name="contacts_tab_blocked">المحظورون</string>
     <string name="contacts_tab_calls">المكالمات</string>
-    <string name="contacts_tab_contacts">جهات الاتصال</string>
     <string name="contacts_tab_discover">اكتشاف</string>
     <string name="contacts_tab_keypad">لوحة المفاتيح</string>
     <string name="contacts_tab_requests">الطلبات</string>

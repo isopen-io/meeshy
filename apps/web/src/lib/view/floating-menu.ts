@@ -277,11 +277,11 @@ export type GameRungLabelKey =
  * Posées en variables CSS sur l'échelle (`floating-menus.css`), elles règlent
  * l'entrée et la sortie, qui la rejoue à l'envers, cascade inversée.
  */
-export const FLOATING_RUNG_MS = 320;
+export const FLOATING_RUNG_EXIT_MS = 160;
 
 export const FLOATING_RUNG_STAGGER_MS = 40;
 
 /** Le temps que l'échelle reste montée après sa fermeture : le dernier barreau, retard compris. */
 export function floatingLadderExitMs(rungs: number): number {
-  return rungs <= 0 ? 0 : FLOATING_RUNG_MS + (rungs - 1) * FLOATING_RUNG_STAGGER_MS;
+  return rungs <= 0 ? 0 : FLOATING_RUNG_EXIT_MS + (rungs - 1) * FLOATING_RUNG_STAGGER_MS;
 }
