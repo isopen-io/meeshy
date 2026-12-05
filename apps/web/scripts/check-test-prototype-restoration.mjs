@@ -65,7 +65,14 @@ const TEST_RE = /\.test\.tsx?$/;
 // Le fichier qui IMPLÉMENTE le pas-de-deux : il est le seul autorisé à écrire
 // `Object.defineProperty` sur un prototype sans capturer son descripteur,
 // puisque c'est lui qui le capture pour les autres.
-const SANCTIONED = new Set(['src/test-support/prototype-patch.ts']);
+// Deux fichiers, et deux raisons différentes :
+//   · `prototype-patch.ts` IMPLÉMENTE le pas-de-deux — il est le seul à
+//     capturer un descripteur pour le compte des autres ;
+//   · `prototype-patch.test.ts` DÉMONTRE le défaut sur des classes
+//     synthétiques (`class Descendant extends Ancetre`) pour prouver que le
+//     helper le ferme. Un témoin qui ne peut pas écrire la forme fautive ne
+//     peut pas prouver qu'elle est fautive.
+const SANCTIONED = new Set(['src/test-support/prototype-patch.ts', 'src/test-support/prototype-patch.test.ts']);
 
 const requireFromWeb = createRequire(join(WEB_ROOT, 'package.json'));
 
@@ -82,10 +89,34 @@ const constructorName = (ts, node) => {
 };
 
 /** Rend `'HTMLElement'` pour une expression `HTMLElement.prototype` (ou `window.HTMLElement.prototype`). */
-export const prototypeTarget = (ts, node) => {
-  if (!node || !ts.isPropertyAccessExpression(node)) return null;
+export const prototypeTarget = (ts, node, alias = new Map()) => {
+  if (!node) return null;
+  // `const proto = HTMLElement.prototype; proto.animate = …` — la forme EXACTE
+  // de la leçon d'#21658. Sans la résoudre, le cliquet laisserait passer le
+  // défaut qu'il cite en exemple.
+  if (ts.isIdentifier(node)) return alias.get(node.text) ?? null;
+  if (!ts.isPropertyAccessExpression(node)) return null;
   if (node.name.text !== 'prototype') return null;
   return constructorName(ts, node.expression);
+};
+
+/**
+ * Relève les alias locaux d'un prototype (`const proto = X.prototype`).
+ *
+ * La portée n'est pas suivie : un nom réutilisé dans deux fonctions du même
+ * fichier vaut pour les deux. Un cliquet se trompe du côté qui ROUGIT.
+ */
+export const collectPrototypeAliases = (ts, ast) => {
+  const alias = new Map();
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && node.initializer && ts.isIdentifier(node.name)) {
+      const target = prototypeTarget(ts, node.initializer, alias);
+      if (target) alias.set(node.name.text, target);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  return alias;
 };
 
 const literalKey = (ts, node) => {
@@ -105,6 +136,7 @@ const calleeName = (ts, node) => {
 const DEFINE = new Set(['Object.defineProperty', 'Reflect.defineProperty']);
 const CAPTURE = new Set(['Object.getOwnPropertyDescriptor', 'Reflect.getOwnPropertyDescriptor']);
 const REMOVE = new Set(['Reflect.deleteProperty']);
+const HELPERS = new Set(['patchPrototype', 'stubPrototype', 'patchPrototypes']);
 
 const descriptorAccessors = (ts, node) => {
   if (!node || !ts.isObjectLiteralExpression(node)) return { getter: false, setter: false, known: false };
@@ -128,6 +160,7 @@ const descriptorAccessors = (ts, node) => {
  */
 export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
   const ast = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const alias = collectPrototypeAliases(ts, ast);
   const sites = [];
   const lineOf = (node) => ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
 
@@ -136,10 +169,10 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
       const left = node.left;
       if (ts.isPropertyAccessExpression(left)) {
-        const target = prototypeTarget(ts, left.expression);
+        const target = prototypeTarget(ts, left.expression, alias);
         if (target) sites.push({ kind: 'assign', target, property: left.name.text, line: lineOf(node) });
       } else if (ts.isElementAccessExpression(left)) {
-        const target = prototypeTarget(ts, left.expression);
+        const target = prototypeTarget(ts, left.expression, alias);
         const property = literalKey(ts, left.argumentExpression);
         if (target && property) sites.push({ kind: 'assign', target, property, line: lineOf(node) });
       }
@@ -147,13 +180,13 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
 
     // delete X.prototype.p
     if (ts.isDeleteExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      const target = prototypeTarget(ts, node.expression.expression);
+      const target = prototypeTarget(ts, node.expression.expression, alias);
       if (target) sites.push({ kind: 'remove', target, property: node.expression.name.text, line: lineOf(node) });
     }
 
     if (ts.isCallExpression(node)) {
       const callee = calleeName(ts, node.expression);
-      const target = prototypeTarget(ts, node.arguments[0]);
+      const target = prototypeTarget(ts, node.arguments[0], alias);
       const property = literalKey(ts, node.arguments[1]);
       if (callee && target && property) {
         if (DEFINE.has(callee)) {
@@ -163,6 +196,20 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
         if (CAPTURE.has(callee)) sites.push({ kind: 'capture', target, property, line: lineOf(node) });
         if (REMOVE.has(callee)) sites.push({ kind: 'remove', target, property, line: lineOf(node) });
       }
+      // Le helper sanctionné : `patchPrototype` / `stubPrototype` / `patchPrototypes`.
+      // Un appel dont le `rendre` est JETÉ ne rend rien — il se lit comme un
+      // appel correct, et c'est exactement la forme que ce cliquet existe pour
+      // refuser.
+      if (callee && HELPERS.has(callee)) {
+        sites.push({
+          kind: 'helper',
+          target: callee,
+          property: literalKey(ts, node.arguments[1]) ?? '…',
+          line: lineOf(node),
+          resultUsed: !ts.isExpressionStatement(node.parent),
+        });
+      }
+
       // Object.defineProperties(X.prototype, { p: {...} })
       if (callee === 'Object.defineProperties' && target && node.arguments[1] && ts.isObjectLiteralExpression(node.arguments[1])) {
         for (const entry of node.arguments[1].properties) {
@@ -181,3 +228,259 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
   visit(ast);
   return sites;
 };
+
+/**
+ * Rend les manquements d'UN fichier.
+ *
+ * `appartient(cible, propriete)` rend `true` si la propriété est PROPRE au
+ * prototype nommé, `false` si elle n'y est qu'héritée, `null` si la classe est
+ * introuvable — et une classe introuvable est un ÉCHEC de mesure, pas une
+ * permission : elle se dit, elle ne se tait pas.
+ */
+export const verdict = (sites, appartient) => {
+  const manquements = [];
+  const rendus = new Set(sites.filter((s) => s.kind === 'remove').map((s) => `${s.target}.${s.property}`));
+  const captures = new Set(sites.filter((s) => s.kind === 'capture').map((s) => `${s.target}.${s.property}`));
+
+  for (const site of sites) {
+    if (site.kind === 'helper') {
+      if (!site.resultUsed) {
+        manquements.push({
+          regle: 'rendre-jete',
+          line: site.line,
+          quoi: `${site.target}(…, '${site.property}')`,
+          pourquoi: 'le `rendre` que le helper donne est jeté : rien ne rendra ce prototype.',
+        });
+      }
+      continue;
+    }
+    if (site.kind !== 'assign' && site.kind !== 'define') continue;
+
+    const cle = `${site.target}.${site.property}`;
+    const propre = appartient(site.target, site.property);
+
+    if (propre === null) {
+      manquements.push({
+        regle: 'appartenance-non-mesurable',
+        line: site.line,
+        quoi: cle,
+        pourquoi: `la classe \`${site.target}\` est introuvable dans la fenêtre happy-dom : l'appartenance de \`${site.property}\` ne peut pas être décidée, donc le cliquet ne peut pas garantir l'absence d'ombre.`,
+      });
+      continue;
+    }
+
+    // Poser l'espion PAR AFFECTATION est sain à une condition : que le fichier
+    // le RETIRE par `delete`. C'est ce que `exit-presence.test.tsx` écrit, et
+    // c'est la seule forme correcte sans le helper — un `proto.p = original`
+    // ne rend rien, puisque `original` venait de l'héritage.
+    if (site.kind === 'assign' && !propre && !rendus.has(cle)) {
+      manquements.push({
+        regle: 'ombre',
+        line: site.line,
+        quoi: cle,
+        pourquoi: `\`${site.property}\` n'est PAS une propriété propre de \`${site.target}.prototype\` : cette affectation crée une propriété PROPRE qui masque l'originale pour tout le reste du processus, et aucun \`Reflect.deleteProperty\` ne la retire.`,
+      });
+      continue;
+    }
+
+    if (site.kind === 'define') {
+      if (site.getter && !site.setter) {
+        manquements.push({
+          regle: 'accesseur-sans-mutateur',
+          line: site.line,
+          quoi: cle,
+          pourquoi: `accesseur sans mutateur : en mode strict, toute affectation à \`${site.property}\` LÈVE dans les fichiers suivants, ce qui casse leur rendu.`,
+        });
+      }
+      const rendu = propre ? captures.has(cle) : rendus.has(cle);
+      if (!rendu) {
+        manquements.push({
+          regle: 'non-rendu',
+          line: site.line,
+          quoi: cle,
+          pourquoi: propre
+            ? `le descripteur d'origine de \`${site.property}\` n'est jamais capturé (\`Object.getOwnPropertyDescriptor\`), donc jamais rendu.`
+            : `\`${site.property}\` n'est qu'héritée ici : la seule façon de la rendre est \`Reflect.deleteProperty\`, qui n'apparaît pas.`,
+        });
+      }
+    }
+  }
+
+  return manquements;
+};
+
+const listFiles = (absDir, relDir) =>
+  readdirSync(absDir).flatMap((name) => {
+    const absPath = join(absDir, name);
+    const relPath = `${relDir}/${name}`;
+    if (statSync(absPath).isDirectory()) return name === 'node_modules' ? [] : listFiles(absPath, relPath);
+    return TEST_RE.test(name) ? [relPath] : [];
+  });
+
+/** L'appartenance, MESURÉE sur une fenêtre happy-dom neuve de la version de la suite. */
+const mesurerAppartenance = async () => {
+  const registrator = requireFromWeb.resolve('@happy-dom/global-registrator');
+  const happyDom = createRequire(registrator).resolve('happy-dom');
+  const { Window } = await import(happyDom);
+  const fenetre = new Window();
+  return (nomClasse, propriete) => {
+    const ctor = fenetre[nomClasse] ?? globalThis[nomClasse];
+    if (typeof ctor !== 'function' || !ctor.prototype) return null;
+    return Object.getOwnPropertyDescriptor(ctor.prototype, propriete) !== undefined;
+  };
+};
+
+export const measure = (ts, appartient, root = WEB_ROOT) =>
+  listFiles(join(root, SRC), SRC).flatMap((relPath) => {
+    if (SANCTIONED.has(relPath)) return [];
+    const sites = collectPrototypeSites(ts, readFileSync(join(root, relPath), 'utf8'), relPath);
+    return verdict(sites, appartient).map((m) => ({ ...m, file: relPath }));
+  });
+
+const REMEDE = [
+  '',
+  '  La mutation d’un prototype par un fichier de témoins se rend par DESCRIPTEUR, et le',
+  '  pas-de-deux est écrit UNE fois :',
+  '',
+  "    import { patchPrototype, stubPrototype } from '…/test-support/prototype-patch';",
+  '',
+  "    const rendre = stubPrototype(Element.prototype, 'animate', monEspion);",
+  '    afterEach(() => rendre());',
+  '',
+  '  Il capture le descripteur d’origine, rend par `Object.defineProperty` s’il y en avait',
+  '  un et par `Reflect.deleteProperty` s’il n’y en avait PAS, et pose un mutateur par',
+  '  défaut quand l’appelant n’en donne pas. Écrire `X.prototype.p = original` à la main ne',
+  '  rend rien dès que `p` vient de l’héritage : cela fabrique une ombre (#21658, 200 rouges).',
+  '',
+].join('\n');
+
+const selfTest = (ts) => {
+  const echecs = [];
+  const verifier = (condition, message) => {
+    if (!condition) echecs.push(message);
+  };
+
+  // Une fenêtre synthétique : `animate` est héritée par `HTMLElement`, propre à
+  // `Element` ; `offsetHeight` est propre à `HTMLElement`.
+  const appartient = (cible, propriete) => {
+    const table = {
+      Element: new Set(['animate', 'scrollIntoView', 'getBoundingClientRect']),
+      HTMLElement: new Set(['offsetHeight']),
+      HTMLMediaElement: new Set(['play']),
+    };
+    if (!table[cible]) return null;
+    return table[cible].has(propriete);
+  };
+  const juger = (source) => verdict(collectPrototypeSites(ts, source, 'x.test.tsx'), appartient);
+  const regles = (source) => juger(source).map((m) => m.regle).sort().join(',');
+
+  // 1. La forme JUSTE — par le helper — ne rougit pas.
+  verifier(
+    regles("const rendre = stubPrototype(Element.prototype, 'animate', spy);\nafterEach(rendre);") === '',
+    'la forme juste (helper, `rendre` gardé) ne doit rien rendre.',
+  );
+
+  // 2. L'OMBRE : affectation d'une propriété seulement héritée.
+  verifier(regles('HTMLElement.prototype.animate = original;') === 'ombre', `l'ombre doit être refusée, obtenu « ${regles('HTMLElement.prototype.animate = original;')} ».`);
+  verifier(regles('window.HTMLElement.prototype.animate = original;') === 'ombre', 'l’ombre écrite via `window.` doit être refusée.');
+  verifier(regles("HTMLElement.prototype['animate'] = original;") === 'ombre', 'l’ombre écrite en accès indexé doit être refusée.');
+
+  // 3. Une affectation sur une propriété PROPRE est saine.
+  verifier(regles('HTMLMediaElement.prototype.play = spy;') === '', 'une affectation sur une propriété propre ne doit pas rougir.');
+  verifier(regles('Element.prototype.animate = spy;') === '', 'une affectation sur `Element.prototype.animate` (propre) ne doit pas rougir.');
+
+  // 4. L'ACCESSEUR SANS MUTATEUR, et le non-rendu, sont deux manquements distincts.
+  const accesseur = "Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { return 10; } });";
+  verifier(regles(accesseur) === 'accesseur-sans-mutateur,non-rendu', `accesseur nu : attendu « accesseur-sans-mutateur,non-rendu », obtenu « ${regles(accesseur)} ».`);
+  const avecSet = "const avant = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');\nObject.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { return 10; }, set() {} });";
+  verifier(regles(avecSet) === '', `accesseur capturé et muni d'un mutateur : rien attendu, obtenu « ${regles(avecSet)} ».`);
+
+  // 5. Un `defineProperty` sur une propriété HÉRITÉE ne se rend que par `delete`.
+  const heriteCapture = "const avant = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');\nObject.defineProperty(HTMLElement.prototype, 'animate', { value: spy, configurable: true });";
+  verifier(regles(heriteCapture) === 'non-rendu', `une propriété héritée capturée mais jamais supprimée doit rougir, obtenu « ${regles(heriteCapture)} ».`);
+  const heriteSupprime = `${heriteCapture}\nReflect.deleteProperty(HTMLElement.prototype, 'animate');`;
+  verifier(regles(heriteSupprime) === '', `une propriété héritée supprimée ne doit pas rougir, obtenu « ${regles(heriteSupprime)} ».`);
+  const heriteDelete = "Object.defineProperty(HTMLElement.prototype, 'animate', { value: spy, configurable: true });\ndelete HTMLElement.prototype.animate;";
+  verifier(regles(heriteDelete) === '', `le delete natif doit compter comme une restauration, obtenu « ${regles(heriteDelete)} ».`);
+
+  // 6. `Object.defineProperties` est lu entrée par entrée.
+  const plusieurs = "Object.defineProperties(HTMLElement.prototype, { offsetHeight: { get() { return 1; } }, animate: { value: spy } });";
+  verifier(regles(plusieurs) === 'accesseur-sans-mutateur,non-rendu,non-rendu', `defineProperties : obtenu « ${regles(plusieurs)} ».`);
+
+  // 7. Le `rendre` du helper, s'il est JETÉ, ne rend rien.
+  verifier(regles("stubPrototype(Element.prototype, 'animate', spy);") === 'rendre-jete', `un \`rendre\` jeté doit rougir, obtenu « ${regles("stubPrototype(Element.prototype, 'animate', spy);")} ».`);
+  verifier(regles("const r = patchPrototypes([[Element.prototype, 'animate', { value: spy }]]);") === '', '`patchPrototypes` dont le `rendre` est gardé ne doit pas rougir.');
+
+  // 8. Une classe INTROUVABLE est un échec de mesure, jamais un silence.
+  verifier(
+    regles('ClasseInconnue.prototype.truc = original;') === 'appartenance-non-mesurable',
+    `une classe introuvable doit rougir, obtenu « ${regles('ClasseInconnue.prototype.truc = original;')} ».`,
+  );
+
+  // 7 bis. Poser par AFFECTATION et retirer par `delete` est la forme correcte
+  // sans le helper (`exit-presence.test.tsx`). Sans le `delete`, c'est l'ombre.
+  const poseEtRetire = "const proto = HTMLElement.prototype;\nconst own = Object.getOwnPropertyDescriptor(proto, 'animate');\nproto.animate = spy;\nif (own === undefined) Reflect.deleteProperty(proto, 'animate');";
+  verifier(regles(poseEtRetire) === '', `pose par affectation + retrait par delete : rien attendu, obtenu « ${regles(poseEtRetire)} ».`);
+  const poseEtRend = "const proto = HTMLElement.prototype;\nconst original = proto.animate;\nproto.animate = spy;\nproto.animate = original;";
+  verifier(regles(poseEtRend) === 'ombre,ombre', `pose + « restauration » par affectation : deux ombres attendues, obtenu « ${regles(poseEtRend)} ».`);
+
+  // 8 bis. L'ALIAS LOCAL — la forme exacte de la leçon d'#21658.
+  const parAlias = "const proto = HTMLElement.prototype;\nconst original = proto.animate;\nproto.animate = spy;\nproto.animate = original;";
+  verifier(regles(parAlias) === 'ombre,ombre', `l'ombre posée via un alias local doit être refusée deux fois, obtenu « ${regles(parAlias)} ».`);
+  const aliasDefine = "const proto = HTMLElement.prototype;\nObject.defineProperty(proto, 'animate', { value: spy, configurable: true });";
+  verifier(regles(aliasDefine) === 'non-rendu', `un defineProperty via alias doit rougir, obtenu « ${regles(aliasDefine)} ».`);
+  const aliasSain = "const proto = HTMLMediaElement.prototype;\nproto.play = spy;";
+  verifier(regles(aliasSain) === '', 'un alias vers une propriété propre ne doit pas rougir.');
+  const aliasDeAlias = "const a = HTMLElement.prototype;\nconst b = a;\nb.animate = spy;";
+  verifier(regles(aliasDeAlias) === 'ombre', `un alias d'alias doit être suivi, obtenu « ${regles(aliasDeAlias)} ».`);
+
+  // 9. Ce qui n'est PAS un prototype ne se lit pas.
+  verifier(regles("const s = 'HTMLElement.prototype.animate = x';") === '', 'une chaîne qui contient la forme ne doit pas rougir.');
+  verifier(regles('objet.prototypeFantaisie.animate = x;') === '', 'une propriété qui n’est pas `prototype` ne doit pas rougir.');
+  verifier(regles('instance.animate = x;') === '', 'une affectation sur une INSTANCE ne doit pas rougir.');
+
+  // 10. Le fichier qui IMPLÉMENTE le pas-de-deux est hors lecture.
+  verifier(SANCTIONED.has('src/test-support/prototype-patch.ts'), 'le helper doit être exempté : c’est lui qui capture pour les autres.');
+  verifier(SANCTIONED.has('src/test-support/prototype-patch.test.ts'), 'le témoin du helper doit être exempté : il DÉMONTRE la forme fautive.');
+  verifier(SANCTIONED.size === 2, `l'exemption porte sur DEUX fichiers et pas un de plus, obtenu ${SANCTIONED.size}.`);
+
+  // 11. Les lignes sont rendues, parce qu'un manquement sans ligne ne se corrige pas.
+  const lignes = juger('const a = 1;\nHTMLElement.prototype.animate = original;').map((m) => m.line);
+  verifier(JSON.stringify(lignes) === '[2]', `la ligne du manquement doit être 2, obtenu ${JSON.stringify(lignes)}.`);
+
+  if (echecs.length > 0) {
+    for (const echec of echecs) console.error(`AVEUGLE : ${echec}`);
+    return 1;
+  }
+  console.log('self-test : 27/27 vérifications passées (ombre, alias local, accesseur nu, non-rendu, `rendre` jeté, classe introuvable, lecture AST).');
+  return 0;
+};
+
+const main = async () => {
+  const ts = loadTypeScript();
+  if (process.argv.includes('--self-test')) return selfTest(ts);
+
+  const appartient = await mesurerAppartenance();
+  const manquements = measure(ts, appartient);
+
+  if (manquements.length > 0) {
+    const parRegle = new Map();
+    for (const m of manquements) parRegle.set(m.regle, (parRegle.get(m.regle) ?? 0) + 1);
+    const fichiers = new Set(manquements.map((m) => m.file));
+    console.error(
+      `\n  ${manquements.length} mutation(s) de prototype non rendue(s) dans ${fichiers.size} fichier(s) de témoins :\n`,
+    );
+    for (const m of manquements) console.error(`    · ${m.file}:${m.line} — ${m.quoi}\n      ${m.pourquoi}`);
+    console.error(`\n  Par règle : ${[...parRegle].map(([r, n]) => `${r} ${n}`).join(' · ')}`);
+    console.error(REMEDE);
+    return 1;
+  }
+
+  console.log(
+    '  Aucune mutation de prototype non rendue dans les fichiers de témoins du web :' +
+      ' chaque pose passe par le pas-de-deux du descripteur.',
+  );
+  return 0;
+};
+
+process.exit(await main());
