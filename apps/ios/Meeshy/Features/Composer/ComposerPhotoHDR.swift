@@ -157,8 +157,8 @@ nonisolated enum ComposerHDRPhotoEncoding {
 
     /// Ce qui suit la photo : date, appareil, lieu, légende — jamais ce que la prise dit
     /// de SA carte de gain ou de ses dimensions, que l'encodeur réécrit.
-    static let carriedKeys: Set<CFString> = [
-        kCGImagePropertyExifDictionary, kCGImagePropertyTIFFDictionary,
-        kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary,
-    ]
+    static var carriedKeys: Set<CFString> {
+        [kCGImagePropertyExifDictionary, kCGImagePropertyTIFFDictionary,
+         kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary]
+    }
 }
