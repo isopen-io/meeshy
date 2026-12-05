@@ -560,3 +560,31 @@ describe('FeedPostCard — le RÉEL se reflète en RTL', () => {
     expect(html).toContain('absolute top-1 end-1');
   });
 });
+
+describe('FeedPostCard — l’auteur d’un RÉEL mène à son profil', () => {
+  const reel = (partial: Partial<FeedPost> = {}) =>
+    basePost({ id: 'reel-9', type: 'REEL', author: { id: 'u1', displayName: 'Yann Petit', username: 'yann' }, media: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: 'a.jpg' }], ...partial });
+
+  test('le nom est un lien vers le profil, suivi du @pseudo, dans une rangée qui prend le toucher', () => {
+    const html = renderToStaticMarkup(<FeedPostCard model={modelOf(reel())} />);
+    const row = /<div[^>]*data-feed-reel-identity[^>]*>/.exec(html)?.[0] ?? '';
+    expect(row).toContain('pointer-events-auto');
+    expect(html).toMatch(/<a[^>]*href="\/u\/yann"[^>]*>[^<]*Yann Petit/);
+    expect(html).toContain('@yann');
+  });
+
+  test('l’auteur voit la portée de son réel, un autre lecteur non', () => {
+    const mine = renderToStaticMarkup(<FeedPostCard model={modelOf(reel())} menu={{ ...REEL_MENU, viewerId: 'u1' }} />);
+    const theirs = renderToStaticMarkup(<FeedPostCard model={modelOf(reel())} menu={REEL_MENU} />);
+    expect(mine).toContain('data-feed-post-reach');
+    expect(theirs).not.toContain('data-feed-post-reach');
+  });
+
+  test('la légende traduite d’un réel porte la pastille du Prisme', () => {
+    const html = renderToStaticMarkup(
+      <FeedPostCard model={modelOf(reel({ content: 'Golden hour', originalLanguage: 'en', translations: { fr: { text: 'L’heure dorée' } } }))} />,
+    );
+    expect(html).toContain('L’heure dorée');
+    expect(html).toMatch(/data-reel-caption-prism[\s\S]*data-prism-toggle/);
+  });
+});

@@ -20,6 +20,7 @@ import { FeedCarouselChrome, FeedCarouselDots } from './feed-carousel-chrome';
 import { FeedMediaMosaic } from './feed-media-mosaic';
 import { feedMediaOwnerOf, useFeedMediaViewer, type FeedMediaOwner } from './feed-media-viewer';
 import { FeedPostReach } from './feed-post-reach';
+import { ReelCaption } from './reel-caption';
 import { FeedCommentsPreview } from './feed-comments-preview';
 import { FeedMediaSurface } from './feed-media-surface';
 import { FeedSceneCarousel } from './feed-scene-carousel';
@@ -165,9 +166,8 @@ function FeedPostHeader({ model, storyRing, mood, isDetail, menuHosted, openOrig
   const language = currentInterfaceLanguage();
   return (
     <div className="flex items-center gap-2.5 px-3 pt-3">
-      {/* L'AVATAR OUVRE LE PROFIL (#6396). Posé ICI et pas sur la variante
-          RÉEL : là-bas, la carte entière est déjà un `<Link to="reels">`, et un
-          lien imbriqué dans un lien est invalide. */}
+      {/* L'AVATAR OUVRE LE PROFIL (#6396), ici comme sur la variante RÉEL, où le
+          lien vers le lecteur est un calque FRÈRE de l'identité, jamais son parent. */}
       <PeerAvatar
         presenceKey={model.author.id}
         ringRef={model.author.ring}
@@ -381,6 +381,7 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
   const poster = reelPosterOf(model);
   const ratio = poster?.ratio ?? 1.25;
   const language = currentInterfaceLanguage();
+  const isAuthor = hosts.menu !== undefined && hosts.menu.viewerId === model.author.id;
 
   return (
     <div
@@ -438,18 +439,31 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
         <CardMenu model={model} isDetail={false} tone="overlay" hosts={hosts} />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 p-3">
-        <div className="flex items-center gap-2">
-          <PeerAvatar presenceKey={model.author.id} ringRef={model.author.ring} initials={model.author.initials} color={model.author.accentColor} size={34} {...(model.author.avatarSrc !== undefined ? { src: model.author.avatarSrc } : {})} />
-          <span className="text-body font-semibold text-on-media">{model.author.name}</span>
+        <div data-feed-reel-identity="" className="pointer-events-auto flex items-center gap-2 self-start">
+          <PeerAvatar
+            presenceKey={model.author.id}
+            ringRef={model.author.ring}
+            initials={model.author.initials}
+            color={model.author.accentColor}
+            size={34}
+            name={model.author.name}
+            {...(model.author.avatarSrc !== undefined ? { src: model.author.avatarSrc } : {})}
+            {...(model.author.username !== undefined ? { profileUsername: model.author.username } : {})}
+          />
+          <div className="flex min-w-0 flex-col">
+            <PersonName name={model.author.name} username={model.author.username} className="truncate text-body font-semibold text-on-media" />
+            {model.author.username !== undefined || isAuthor ? (
+              <div className="flex min-w-0 items-center gap-1.5 text-check text-on-media-2">
+                {model.author.username === undefined ? null : <span className="truncate">@{model.author.username}</span>}
+                {isAuthor ? <FeedPostReach postId={model.id} reach={model.reach} language={language} canOpenViewers={hosts.menu?.viewerIsAdministrator === true} ink="var(--color-on-media-2)" /> : null}
+              </div>
+            ) : null}
+          </div>
         </div>
         {model.text !== undefined ? (
-          <p
-            className="text-check text-on-media-2"
-            {...(model.text.language !== '' ? { lang: model.text.language } : {})}
-            style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
-          >
-            {model.text.full}
-          </p>
+          <div className="pointer-events-none">
+            <ReelCaption text={model.text} mentions={model.validatedMentions} language={language} expandable={false} clampLines={2} className="text-check" ink="var(--color-on-media-2)" />
+          </div>
         ) : null}
         <div className="pointer-events-auto">
           <FeedActionsRow postId={model.id} stats={model.stats} viewer={model.viewer} tone="onDark" {...hostsOf(hosts, model)} />

@@ -28,16 +28,18 @@ export function FeedPostReach({
   reach,
   language,
   canOpenViewers,
+  ink = 'var(--color-ios-ink-3)',
 }: {
   readonly postId: string;
   readonly reach: Reach;
   readonly language: InterfaceLanguage;
   readonly canOpenViewers: boolean;
+  readonly ink?: string;
 }) {
   const [viewing, setViewing] = useState(false);
   if (!canOpenViewers) {
     return (
-      <span data-feed-post-reach="" className={FIGURES_CLASS} style={{ color: 'var(--color-ios-ink-3)' }}>
+      <span data-feed-post-reach="" className={FIGURES_CLASS} style={{ color: ink }}>
         <ReachFigures reach={reach} language={language} />
       </span>
     );
@@ -49,7 +51,7 @@ export function FeedPostReach({
         data-feed-post-reach=""
         onClick={() => setViewing(true)}
         className={`${PRESS_FEEDBACK} ${FIGURES_CLASS} rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
-        style={{ color: 'var(--color-ios-ink-3)', minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
+        style={{ color: ink, minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
       >
         <ReachFigures reach={reach} language={language} />
       </button>
