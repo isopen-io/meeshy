@@ -337,9 +337,11 @@ const openMenu = async (row) => {
  * cette borne, le témoin mourait sur une exception de Playwright au lieu de
  * dire ce qui manque — vérifié en débranchant `handleRowAction`.
  */
+const BEHIND_MORE = new Set(['Archiver', 'Désarchiver', 'Bloquer', 'Débloquer', 'Inviter']);
 const act = async (row, label) => {
   await openMenu(row);
   try {
+    if (BEHIND_MORE.has(label)) await page.click(menuItem('Plus d’options'), { timeout: 2000 });
     await page.click(menuItem(label), { timeout: 2000 });
   } catch {
     failures.push(`le menu de « ${row} » n'offre pas la ligne « ${label} » — l'action précédente n'a rien changé`);
@@ -729,7 +731,7 @@ const menuFit = await shortPage.evaluate(() => {
 });
 check(
   menuFit.count === 11 && menuFit.allInView,
-  `à 390×640, les ONZE lignes du menu de la dernière rangée (la tête Épingler · Sourdine · Lu, Détails, Mode de lecture — #11226 —, Renommer, Favori, Déplacer vers… — #10593 —, « Archiver », « Rendre obsolète » — #14653 —, « Supprimer » — #7285 ; ni appel ni Rechercher depuis #17243) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
+  `à 390×640, les ONZE lignes du menu de la dernière rangée (la tête Épingler · Sourdine · Lu, Détails, Mode de lecture — #11226 —, Renommer, Favori, Déplacer vers… — #10593 —, « Plus d’options » — #21704 —, « Rendre obsolète » — #14653 —, « Supprimer » — #7285 ; ni appel ni Rechercher depuis #17243) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
 );
 
 await shortContext.close();
@@ -1077,7 +1079,7 @@ for (const scheme of ['light', 'dark']) {
   const labels = opened ? await enPage.$$eval('[role="menu"] [role="menuitem"]', (els) => els.map((el) => (el.textContent ?? '').trim())) : [];
   check(
     JSON.stringify(labels) ===
-      JSON.stringify(['Pin', 'Mute', 'Read', 'Details', 'Reading mode', 'Favorite', 'Move to…', 'Archive', 'Leave', 'Delete']),
+      JSON.stringify(['Pin', 'Mute', 'Read', 'Details', 'Reading mode', 'Favorite', 'Move to…', 'More options', 'Leave', 'Delete']),
     `en anglais, le menu d'une ligne — ouvert par le clic droit, sous l'aperçu (#11211) — est entièrement anglais, et un simple membre y quitte sans renommer (${JSON.stringify(labels)})`,
   );
   await enContext.close();

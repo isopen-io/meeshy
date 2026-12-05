@@ -73,7 +73,8 @@ export type RowActionGlyph =
   | 'shieldCheck'
   | 'signOut'
   | 'magnifyingGlass'
-  | 'eye';
+  | 'eye'
+  | 'dotsThree';
 
 /** Les entrées qui ouvrent un SOUS-MENU, comme les `Menu` d'iOS. */
 export type RowSubmenu = 'favorite' | 'moveTo' | 'readingMode';
