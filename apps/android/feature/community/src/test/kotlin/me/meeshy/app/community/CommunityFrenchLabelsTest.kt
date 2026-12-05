@@ -28,4 +28,14 @@ class CommunityFrenchLabelsTest {
         assertThat(french.getString(R.string.community_detail_tab_feed)).isEqualTo("Fil")
         assertThat(french.getString(R.string.community_members_title)).isEqualTo("Membres")
     }
+
+    @Test
+    fun `signaler la communauté se dit en français, motifs compris (21976)`() {
+        assertThat(french.getString(R.string.community_report_menu)).isEqualTo("Signaler la communauté")
+        assertThat(french.getString(R.string.community_report_title)).isEqualTo("Pourquoi signalez-vous cette communauté ?")
+        assertThat(french.getString(R.string.community_report_not_found)).isEqualTo("Cette communauté est introuvable.")
+        assertThat(french.getString(R.string.community_report_success)).isEqualTo("Signalement envoyé")
+        assertThat(french.getString(R.string.community_report_reason_impersonation)).isEqualTo("Usurpation d'identité")
+        assertThat(french.getString(R.string.community_detail_menu_more)).isEqualTo("Plus")
+    }
 }

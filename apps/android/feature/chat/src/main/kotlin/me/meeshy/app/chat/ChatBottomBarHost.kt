@@ -2,7 +2,6 @@ package me.meeshy.app.chat
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -17,6 +16,8 @@ import androidx.compose.runtime.remember
 import me.meeshy.feature.chat.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.theme.MeeshyMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +38,14 @@ import me.meeshy.sdk.model.composer.PendingPlace
 @Composable
 internal fun ChatBottomBarHost(host: ChatHostContext) {
     val reduceMotion = LocalReduceMotion.current
-    val ms = if (reduceMotion) 0 else 220
     AnimatedContent(
         targetState = host.selection.isActive,
         transitionSpec = {
-            (slideInVertically(tween(ms)) { it / 2 } + fadeIn(tween(ms))) togetherWith
-                (slideOutVertically(tween(ms)) { it / 2 } + fadeOut(tween(ms)))
+            meeshyContentTransform(
+                reduceMotion,
+                (slideInVertically(MeeshyMotion.springDefault()) { it / 2 } + fadeIn(MeeshyMotion.springDefault())) togetherWith
+                    (slideOutVertically(MeeshyMotion.springDefault()) { it / 2 } + fadeOut(MeeshyMotion.springDefault())),
+            )
         },
         label = "composer-or-selection",
     ) { selecting ->

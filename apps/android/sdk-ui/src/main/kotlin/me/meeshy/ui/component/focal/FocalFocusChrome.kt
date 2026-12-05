@@ -1,5 +1,9 @@
 package me.meeshy.ui.component.focal
 
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -12,6 +16,9 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.sdk.model.reading.focal.FocalScrollPerspective
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 /** Les cotes de l'élu (iOS `FocalMetrics.FocusStrip`, `FocalScrollPerspective`), en dp. */
 internal object ElectedMetrics {
@@ -27,6 +34,17 @@ internal object ElectedMetrics {
 
     /** Ce dont la rangée élue descend en rendu (`electedContentLift`). */
     fun lift(isFirstInGroup: Boolean): Dp = FocalScrollPerspective.electedContentLift(isFirstInGroup).toFloat().dp
+
+    /** L'horloge de la scène (iOS `FocalElectedLoupe`, 250 ms), celle de la loupe et du passage des voisines. */
+    private fun <T> sceneClock(): FiniteAnimationSpec<T> =
+        tween(FocalMetrics.Scene.ENTER_DURATION_MS.toInt(), easing = LinearOutSlowInEasing)
+
+    /** Ce qui BOUGE à l'élection (loupe, descente) : l'horloge de la scène, l'état final immédiat sous réduction. */
+    fun <T> electionMotion(reduce: Boolean): FiniteAnimationSpec<T> = meeshySpec(reduce, sceneClock())
+
+    /** Ce qui FOND à l'élection (chrome qui part, cadre qui arrive) : la même horloge, le fondu de la table sous réduction. */
+    fun <T> electionFade(reduce: Boolean): AnimationSpec<T> =
+        if (reduce) MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = true) else sceneClock()
 }
 
 /**
@@ -38,7 +56,7 @@ internal object ElectedMetrics {
 @Composable
 internal fun FocalElectedFrame(
     contentScale: Float,
-    lift: Dp,
+    lift: () -> Dp,
     contentRect: () -> Rect?,
     card: @Composable () -> Unit,
     identityChip: @Composable () -> Unit,
@@ -55,7 +73,7 @@ internal fun FocalElectedFrame(
         val extra = max(0f, contentScale * rect.width - width)
         val stripTop = max(height.toFloat(), rect.top + contentScale * rect.height) + ElectedMetrics.stripGap.toPx()
         val margin = ElectedMetrics.cardMargin.toPx()
-        val liftPx = lift.toPx()
+        val liftPx = lift().toPx()
         val chip = ElectedMetrics.chipHeight.toPx()
         val cardTop = -(liftPx + margin)
         val cardBottom = stripTop + chip + margin
