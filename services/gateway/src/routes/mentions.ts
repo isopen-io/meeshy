@@ -16,6 +16,7 @@ import { readerAdmittedToConversation } from '../services/conversations/conversa
 import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
 import { mapMessageProtectionFields } from './conversations/messageProtectionProjection.js';
 import { keepAliveForReaderAcrossConversations, withInheritedExpiry } from '../services/messaging/quoteCascade.js';
+import { viewerRequestClause } from '../services/messaging/messageRequests.js';
 import { logError } from '../utils/logger.js';
 import { captureNoticeWithheldFrom } from '../services/messaging/captureNoticeVisibility';
 
@@ -301,7 +302,39 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
       const mentionReaderRows = mentionConversationIds.length === 0
         ? []
         : await prisma.participant.findMany({
-            where: { ...PARTICIPATION_VIVANTE, userId, conversationId: { in: mentionConversationIds } },
+            where: {
+              ...PARTICIPATION_VIVANTE,
+              userId,
+              conversationId: { in: mentionConversationIds },
+              // #20971 — **LA DEMANDE EN ATTENTE, quatrième canal de la même
+              // mention.** La loi de #14107 est qu'une demande non acceptée ne
+              // s'ANNONCE pas : « ni bannière, ni mention, ni réponse ne la lui
+              // annoncent » (`pendingRequestUserIds`). Les trois canaux PUSH
+              // la taisent ; celui-ci, en PULL, la sortait de sa boîte pour la
+              // poser dans la liste des choses qui réclament l'attention du
+              // destinataire. Pour une demande CONTENUE (RG-21, vers un
+              // mineur), la règle écrite est littéralement « aucune
+              // notification ni mention ».
+              //
+              // Ce n'est PAS une fuite de texte, et l'issue le disait : la
+              // boîte de demandes existe pour que le destinataire LISE la
+              // conversation (médias floutés) et puisse répondre, ce qui vaut
+              // accord (#16053). C'est une incohérence de CANAL.
+              //
+              // **`AND`, pas un étalement, et c'est obligatoire** :
+              // `viewerRequestClause` porte une clé `OR`, et
+              // `PARTICIPATION_VIVANTE` aussi (`unsetOrNull('bannedAt')`).
+              // Côte à côte, la seconde gagnerait en SILENCE et retirerait la
+              // garde de bannissement que #20969 vient de poser ici.
+              //
+              // Et c'est la CLAUSE partagée, pas `pendingRequestUserIds` : ce
+              // prédicat répond « quels utilisateurs taire dans UNE
+              // conversation », quand ce lecteur est UN sur PLUSIEURS — son
+              // `User.id` entrerait dans l'ensemble dès qu'une SEULE de ses
+              // conversations porte une demande, et toutes ses mentions
+              // tomberaient. La bonne règle, la mauvaise granularité.
+              AND: [viewerRequestClause('exclude')],
+            },
             select: { id: true, conversationId: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
             // #4165 — borné, et la borne est EXACTE, pas un plafond arbitraire :
             // un utilisateur n'a au plus qu'UNE participation active par

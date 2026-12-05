@@ -66,9 +66,9 @@ internal fun NavGraphBuilder.feedNavGraph(
         }
         // Une instance pour le rail et le geste « tirer » : tirer le fil recharge aussi les stories (iOS `FeedView`).
         val storiesViewModel: StoriesViewModel = hiltViewModel()
-        val pendingFriendRequests = pendingFriendRequestsBadge()
+        val friendsAttention = friendsAttentionBadge()
         FeedScreen(
-            pendingFriendRequests = pendingFriendRequests,
+            friendsAttention = friendsAttention,
             onOpenFriends = { navController.pushFrom(entry, FRIENDS_VIEW_ROUTE) },
             onPostClick = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
             onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },

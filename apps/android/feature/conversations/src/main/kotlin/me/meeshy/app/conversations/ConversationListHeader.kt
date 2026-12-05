@@ -8,8 +8,6 @@ import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoEncryption
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -22,9 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
-import me.meeshy.sdk.model.friend.FriendRequestsBadge
+import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
+import me.meeshy.ui.component.chrome.FriendsAttentionAnchor
 import me.meeshy.ui.icons.MeeshyIcons
 
 private val ACTION_DIAMETER = ConversationHeaderMetrics.ACTION_DIAMETER_DP.dp
@@ -42,7 +41,7 @@ internal fun ConversationListHeader(
     onNewConversation: () -> Unit,
     scrollOffsetDp: Float? = null,
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
-    pendingFriendRequests: Int = 0,
+    friendsAttention: FriendsAttention = FriendsAttention.None,
     onOpenFriendsMap: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
 ) {
@@ -86,7 +85,7 @@ internal fun ConversationListHeader(
                     hapticOnClick = true,
                 )
                 ConversationHeaderAction.FRIENDS -> FriendsHeaderButton(
-                    pendingFriendRequests = pendingFriendRequests,
+                    attention = friendsAttention,
                     onClick = onOpenFriends,
                     enabled = actionsVisible,
                 )
@@ -113,16 +112,23 @@ internal fun ConversationListHeader(
     }
 }
 
-/** Le bouton Amis (#21316) : ouvre la vue Amis et porte la pastille des demandes reçues en attente. */
+/**
+ * Le bouton Amis (#21316, #21604) : ouvre la vue Amis et porte ce qui y attend — le chiffre des demandes reçues et de
+ * l'invitation en duo, la flamme d'un duo dont ma part reste à faire.
+ */
 @Composable
-internal fun FriendsHeaderButton(pendingFriendRequests: Int, onClick: () -> Unit, enabled: Boolean = true) {
-    val badge = FriendRequestsBadge.text(pendingFriendRequests)
-    val label = if (badge == null) {
+internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Unit, enabled: Boolean = true) {
+    val base = if (attention.requests <= 0) {
         stringResource(R.string.conversations_header_friends)
     } else {
-        stringResource(R.string.conversations_header_friends_pending, pendingFriendRequests)
+        stringResource(R.string.conversations_header_friends_pending, attention.requests)
     }
-    BadgedBox(badge = { if (badge != null) Badge { Text(badge) } }) {
+    val label = attention.spoken(
+        base = base,
+        invited = stringResource(R.string.conversations_header_friends_duo_invited),
+        playing = stringResource(R.string.conversations_header_friends_duo_play),
+    )
+    FriendsAttentionAnchor(attention) {
         CollapsibleHeaderActionButton(
             icon = Icons.Filled.People,
             contentDescription = label,
