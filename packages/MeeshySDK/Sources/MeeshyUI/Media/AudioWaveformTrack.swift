@@ -2,22 +2,29 @@ import SwiftUI
 
 // MARK: - La piste du lecteur
 
-/// La piste d'un lecteur audio : la forme d'onde, ou la barre de lecture d'un
-/// fichier audio (#21179), dans le ruban de frottement. Une feuille : elle ne se
-/// redessine qu'au franchissement d'une barre, pas à chaque tic de la lecture
-/// (#21526).
+/// La piste d'un lecteur audio, dans le ruban de frottement, sous la FORME que sa nature lui donne (#21694) :
+/// l'onde d'un vocal, le spectre d'un talkie, la capsule d'un fichier son. Une feuille : l'onde ne se redessine
+/// qu'au franchissement d'une barre, la capsule qu'au changement de pixel, pas à chaque tic de la lecture (#21526).
 struct AudioWaveformTrack: View, Equatable {
+    let track: AudioKindPresentation.Track
     let heights: [CGFloat]
     let fraction: Double
     let playedColor: Color
     let isDark: Bool
-    let drawsProgressBar: Bool
+    var isRightToLeft: Bool = false
+    var spectrum: AudioSpectrumInput = .empty
 
     static func == (lhs: AudioWaveformTrack, rhs: AudioWaveformTrack) -> Bool {
-        guard lhs.drawsProgressBar == rhs.drawsProgressBar, lhs.playedColor == rhs.playedColor,
-              lhs.isDark == rhs.isDark else { return false }
-        if lhs.drawsProgressBar { return lhs.fraction == rhs.fraction }
-        return lhs.heights == rhs.heights && lhs.playedBars == rhs.playedBars
+        guard lhs.track == rhs.track, lhs.playedColor == rhs.playedColor, lhs.isDark == rhs.isDark else { return false }
+        switch lhs.track {
+        case .progressCapsule:
+            return lhs.isRightToLeft == rhs.isRightToLeft
+                && AudioProgressCapsuleGeometry.quantized(lhs.fraction) == AudioProgressCapsuleGeometry.quantized(rhs.fraction)
+        case .spectrum:
+            return lhs.spectrum == rhs.spectrum
+        case .waveform:
+            return lhs.heights == rhs.heights && lhs.playedBars == rhs.playedBars
+        }
     }
 
     private var playedBars: Int {
@@ -27,9 +34,15 @@ struct AudioWaveformTrack: View, Equatable {
     var body: some View {
         GeometryReader { geo in
             Group {
-                if drawsProgressBar {
-                    AudioFileProgressBar(width: geo.size.width, fraction: fraction, playedColor: playedColor, isDark: isDark)
-                } else {
+                switch track {
+                case .progressCapsule:
+                    AudioProgressCapsule(width: geo.size.width, fraction: fraction, playedColor: playedColor,
+                                         isDark: isDark, isRightToLeft: isRightToLeft)
+                case .spectrum:
+                    AudioSpectrumTrack(frames: spectrum.frames, restingFrame: spectrum.restingFrame, hop: spectrum.hop,
+                                       elapsed: spectrum.elapsed, isPlaying: spectrum.isPlaying, rate: spectrum.rate,
+                                       isDark: isDark)
+                case .waveform:
                     AudioWaveformBars(heights: heights, playedBars: playedBars, width: geo.size.width,
                                       playedColor: playedColor, isDark: isDark)
                 }
@@ -37,6 +50,25 @@ struct AudioWaveformTrack: View, Equatable {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
         }
         .frame(height: AudioWaveformStripLayout.stripHeight)
+    }
+}
+
+/// Ce que le spectre lit du lecteur : les trames analysées et la tête de lecture. Comparé sur le NOMBRE de trames
+/// (une analyse ne change qu'en entier), jamais trame par trame.
+struct AudioSpectrumInput: Equatable {
+    let frames: [[Float]]
+    let restingFrame: [Float]
+    let hop: TimeInterval
+    let elapsed: TimeInterval
+    let isPlaying: Bool
+    let rate: Double
+
+    static let empty = AudioSpectrumInput(frames: [], restingFrame: [], hop: AudioSpectrumLaw.minimumHop,
+                                          elapsed: 0, isPlaying: false, rate: 1)
+
+    static func == (lhs: AudioSpectrumInput, rhs: AudioSpectrumInput) -> Bool {
+        lhs.frames.count == rhs.frames.count && lhs.hop == rhs.hop && lhs.elapsed == rhs.elapsed
+            && lhs.isPlaying == rhs.isPlaying && lhs.rate == rhs.rate && lhs.restingFrame == rhs.restingFrame
     }
 }
 

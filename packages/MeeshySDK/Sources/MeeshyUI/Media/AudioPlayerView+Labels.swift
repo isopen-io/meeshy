@@ -46,51 +46,48 @@ nonisolated public struct AudioProgressDisplay: Sendable, Equatable {
     }
 }
 
-/// Le titre d'un audio qui n'est pas un simple vocal (#21179) : glyphe et libellé, lus d'un seul tenant.
+/// Le titre d'un audio qui n'est pas un simple vocal (#21179) : le glyphe et la nature d'un talkie ou d'une
+/// messagerie ; le NOM seul d'un fichier (#21694), dont la nature passe au lecteur d'écran. Quand la forme le
+/// veut (`titleOpensFullscreen`) et que l'hôte ouvre un plein écran, le titre en est le bouton.
 struct AudioKindHeading: View {
     let heading: AudioKindPresentation.Heading
     let accent: Color
     let isDark: Bool
+    var onOpenFullscreen: (() -> Void)? = nil
 
     var body: some View {
+        if let onOpenFullscreen {
+            Button(action: onOpenFullscreen) {
+                row.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(heading.accessibilityTitle)
+            .accessibilityHint(String(localized: "media.audio.open.fullscreen.hint",
+                                      defaultValue: "Affiche la vue plein écran avec les options de sauvegarde",
+                                      bundle: .module))
+        } else {
+            row
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(heading.accessibilityTitle)
+        }
+    }
+
+    private var row: some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: heading.symbol)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(accent)
-                .accessibilityHidden(true)
+            if let symbol = heading.symbol {
+                Image(systemName: symbol)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .accessibilityHidden(true)
+            }
             Text(heading.title)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
+                .foregroundStyle(heading.isFileTitle
+                                 ? MeeshyColors.textPrimary(isDark: isDark)
+                                 : MeeshyColors.textSecondary(isDark: isDark))
                 .lineLimit(1)
-            if let detail = heading.detail {
-                Text(detail)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                    .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+                .truncationMode(heading.isFileTitle ? .middle : .tail)
             Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// La barre de lecture d'un fichier audio (#21179) : une piste, et ce qui a été lu, à l'accent.
-struct AudioFileProgressBar: View {
-    let width: CGFloat
-    let fraction: Double
-    let playedColor: Color
-    let isDark: Bool
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule(style: .continuous)
-                .fill(isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.12))
-            Capsule(style: .continuous)
-                .fill(playedColor)
-                .frame(width: max(0, min(1, fraction)) * width)
-        }
-        .frame(width: width, height: 4)
-        .frame(width: width, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
     }
 }

@@ -73,7 +73,8 @@ struct AudioWaveformStripLayoutTests {
         #expect(track.contains("AudioWaveformStripLayout.stripHeight"))
         #expect(track.contains("AudioWaveformStripLayout.barsHeight"))
         #expect(player.contains("AudioWaveformTrack("))
-        #expect(player.contains(".overlay(alignment: .center) { waveformCounter }"))
+        #expect(player.contains(".overlay(alignment: .center) { if kindPresentation.ornaments.showsCenterCounter { waveformCounter } }"),
+                "le compteur se pose au centre de l'onde, et de l'onde seule (#21694)")
         #expect(!player.contains(".overlay(alignment: .bottomLeading)"), "plus de puce sous les barres")
         #expect(!player.contains("frame(height: 24)"))
         #expect(!player.contains("pow(normalized, 0.65)"))

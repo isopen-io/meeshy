@@ -18,23 +18,24 @@ struct AudioKindPresentationTests {
         }
     }
 
-    @Test("un fichier audio montre son nom, une barre de lecture et sa vitesse")
-    func file_showsItsNameABarAndItsSpeed() {
+    @Test("un fichier audio montre son nom, une capsule d'avancement et sa vitesse")
+    func file_showsItsNameACapsuleAndItsSpeed() {
         let plan = AudioKindPresentation.of(.file, originalName: "Réunion budget 2027.m4a")
         #expect(plan.heading == .file(name: "Réunion budget 2027.m4a"))
-        #expect(plan.heading?.detail == "Réunion budget 2027.m4a")
-        #expect(plan.track == .progressBar)
+        #expect(plan.heading?.fileName == "Réunion budget 2027.m4a")
+        #expect(plan.track == .progressCapsule)
         #expect(plan.forcesSpeed)
     }
 
-    @Test("un talkie et une messagerie gardent l'onde sous leur titre, sans jamais le nom du fichier")
+    @Test("un talkie se lit en spectre, une messagerie en onde, sous leur titre, sans jamais le nom du fichier")
     func talkieAndVoicemail_neverShowTheFileName() {
         let talkie = AudioKindPresentation.of(.talkie, originalName: "talkie_2026-11-30_1012.m4a")
         let voicemail = AudioKindPresentation.of(.voicemail, originalName: "voice.m4a")
         #expect(talkie.heading == .talkie)
         #expect(voicemail.heading == .voicemail)
-        #expect(talkie.track == .waveform && voicemail.track == .waveform)
-        #expect(talkie.heading?.detail == nil && voicemail.heading?.detail == nil)
+        #expect(talkie.track == .spectrum)
+        #expect(voicemail.track == .waveform)
+        #expect(talkie.heading?.fileName == nil && voicemail.heading?.fileName == nil)
     }
 
     @Test("chaque titre a son libellé et son glyphe, jamais une clé brute")
@@ -43,9 +44,10 @@ struct AudioKindPresentationTests {
         for heading in [AudioKindPresentation.Heading.talkie, .voicemail, .file(name: "")] {
             #expect(!heading.title.isEmpty)
             #expect(!heading.title.hasPrefix("media."))
-            #expect(!heading.symbol.isEmpty)
         }
-        #expect(AudioKindPresentation.Heading.file(name: "").detail == nil)
+        #expect(AudioKindPresentation.Heading.talkie.symbol?.isEmpty == false)
+        #expect(AudioKindPresentation.Heading.voicemail.symbol?.isEmpty == false)
+        #expect(AudioKindPresentation.Heading.file(name: "").fileName == nil)
     }
 
     @Test("au-delà d'une heure, la durée se dit en heures")

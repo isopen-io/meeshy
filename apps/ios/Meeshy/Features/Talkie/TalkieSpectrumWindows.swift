@@ -1,4 +1,5 @@
 import Foundation
+import MeeshyUI
 
 /// Le flux d'UNE voix découpé en fenêtres consécutives de 1024 échantillons (#20531), chacune analysée et datée :
 /// un tampon de tap de 4800 trames rend quatre spectres, et non un. Ce qui reste en fin de tampon est REPORTÉ et

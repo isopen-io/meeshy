@@ -43,9 +43,10 @@ struct AudioPlayerSpeedChip: View {
 
 // MARK: - Language Selector
 
-/// Bandeau de pastilles de langue audio (original + pistes traduites).
-/// `onSelect` porte l'effet complet d'un tap (bascule, relais externe,
-/// haptique) — le propriétaire reste seul maître de l'état de langue.
+/// Bandeau de pastilles de langue audio (original + pistes traduites), une rangée de CHOIX du kit (K04,
+/// `MeeshyChipRow`, #21694) teintée à l'accent de la conversation. `onSelect` porte l'effet complet d'un tap
+/// (bascule, relais externe, haptique) — le propriétaire reste seul maître de l'état de langue ; la rangée ne joue
+/// donc pas de retour à son tour.
 struct AudioLanguageStrip: View {
     let translatedAudios: [MessageTranslatedAudio]
     let selectedAudioLanguage: String
@@ -54,38 +55,38 @@ struct AudioLanguageStrip: View {
     let onSelect: (String) -> Void
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                audioLanguagePill(flag: "\u{1F50A}", code: "orig", label: String(localized: "media.audio.original", defaultValue: "Original", bundle: .module),
-                                  isSelected: selectedAudioLanguage == "orig")
+        MeeshyChipRow(
+            chips,
+            selection: [selectedChipId],
+            label: String(localized: "media.audio.languages", defaultValue: "Langue de l'audio", bundle: .module),
+            surface: .theme,
+            size: .compact,
+            inset: MeeshySpacing.sm,
+            haptic: .none,
+            onChange: { _, tapped in onSelect(tapped) }
+        )
+    }
 
-                ForEach(translatedAudios, id: \.id) { audio in
-                    let lang = DetectedLanguage.find(code: audio.targetLanguage)
-                    audioLanguagePill(
-                        flag: lang?.flag ?? "\u{1F310}",
-                        code: audio.targetLanguage,
-                        label: lang?.name ?? audio.targetLanguage,
-                        isSelected: selectedAudioLanguage.lowercased() == audio.targetLanguage.lowercased()
-                    )
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.sm)
+    /// La sentinelle « orig » d'abord, puis une puce par piste traduite ; le drapeau ouvre le titre, le nom de la
+    /// langue est ce que le lecteur d'écran dit.
+    private var chips: [MeeshyChip<String>] {
+        let original = MeeshyChip(
+            id: "orig",
+            title: "\u{1F50A} " + String(localized: "media.audio.original", defaultValue: "Original", bundle: .module),
+            tint: accent,
+            accessibilityLabel: String(localized: "media.audio.original", defaultValue: "Original", bundle: .module))
+        return [original] + translatedAudios.map { audio in
+            let lang = DetectedLanguage.find(code: audio.targetLanguage)
+            let name = lang?.name ?? audio.targetLanguage
+            return MeeshyChip(id: audio.targetLanguage, title: (lang?.flag ?? "\u{1F310}") + " " + name,
+                              tint: accent, accessibilityLabel: name)
         }
     }
 
-    private func audioLanguagePill(flag: String, code: String, label: String, isSelected: Bool) -> some View {
-        Button {
-            onSelect(code)
-        } label: {
-            HStack(spacing: MeeshySpacing.xxs) {
-                Text(flag).font(.system(size: MeeshyFont.smallSize))
-                Text(label).font(.system(size: MeeshyFont.captionSize, weight: isSelected ? .bold : .medium))
-            }
-            .foregroundColor(isSelected ? .white : (isDark ? .white.opacity(0.55) : .black.opacity(0.45)))
-            .padding(.horizontal, MeeshySpacing.sm)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(Capsule().fill(isSelected ? accent : (isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.04))))
-        }
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    /// La puce choisie : la sentinelle, ou la piste dont le code égale la langue sans tenir compte de la casse.
+    private var selectedChipId: String {
+        guard selectedAudioLanguage != "orig" else { return "orig" }
+        return translatedAudios.first { $0.targetLanguage.lowercased() == selectedAudioLanguage.lowercased() }?
+            .targetLanguage ?? selectedAudioLanguage
     }
 }

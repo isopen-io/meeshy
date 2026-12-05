@@ -34,6 +34,9 @@ struct AudioPlayerPlayControl: View {
     let isLive: Bool
     /// Le pourcentage à midi, `nil` quand la durée est inconnue.
     let percent: Int?
+    /// La forme pose-t-elle l'anneau de LECTURE et son pourcentage (`AudioKindPresentation.Ornaments`) ? La capsule
+    /// d'un fichier son dit déjà l'avancement : sans anneau, seul un transfert garde le sien (#21694).
+    var showsPlaybackRing: Bool = true
     let onPlay: () -> Void
     let onDownload: (() -> Void)?
     let onOpenFullscreen: (() -> Void)?
@@ -50,7 +53,7 @@ struct AudioPlayerPlayControl: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.xxs) {
             disc
-                .overlay { if voice == .playback { playbackRing } }
+                .overlay { if AudioProgressRingRecipe.showsRing(voice: voice, showsPlaybackRing: showsPlaybackRing) { playbackRing } }
                 .overlay { percentBadge }
             sizeLabel
         }
@@ -78,7 +81,8 @@ struct AudioPlayerPlayControl: View {
     /// dit l'anneau (`shownPercent`).
     @ViewBuilder
     private var percentBadge: some View {
-        if let percent, let shown = AudioProgressRingRecipe.shownPercent(
+        if let percent, AudioProgressRingRecipe.showsPercent(voice: voice, showsPlaybackRing: showsPlaybackRing),
+           let shown = AudioProgressRingRecipe.shownPercent(
             voice: voice, playbackPercent: percent, transferFraction: transferFraction) {
             let anchor = recipe.percentAnchor
             AudioProgressPercentBadge(percent: shown, playbackPercent: percent, isDark: isDark,

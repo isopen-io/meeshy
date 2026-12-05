@@ -121,12 +121,14 @@ extension AudioPlayerView {
     }
 }
 
-/// Ce qu'un audio montre selon sa nature DÉCLARÉE (#21179, planche « Origine et audios » § 4). Un vocal (et un
-/// audio sans nature, le repli d'avant) garde sa forme d'onde nue ; un talkie et une messagerie la gardent sous
-/// un titre qui dit ce qu'ils sont, sans jamais le nom du fichier ; un fichier audio montre son nom, une barre
-/// de lecture au lieu de la forme d'onde, et toujours sa vitesse.
+/// Ce qu'un audio montre selon sa nature DÉCLARÉE (#21179, planche « Origine et audios » § 4) : une FORME par
+/// nature, jamais une même onde annotée (#21694).
+/// - un vocal, une messagerie, un audio sans nature : la forme d'onde coloriée qui avance ;
+/// - un talkie : un SPECTRE, des barres posées sur une ligne de base qui montrent le son joué à l'instant ;
+/// - un fichier son : son nom et une CAPSULE allongée qui se remplit, avec le temps qui reste.
+/// Chaque forme décide de ses ornements (`Ornaments`) : l'avancement ne se dit jamais deux fois.
 nonisolated public struct AudioKindPresentation: Equatable, Sendable {
-    public enum Track: Equatable, Sendable { case waveform, progressBar }
+    public enum Track: Equatable, Sendable { case waveform, spectrum, progressCapsule }
 
     public enum Heading: Equatable, Sendable {
         case talkie
@@ -134,34 +136,77 @@ nonisolated public struct AudioKindPresentation: Equatable, Sendable {
         case file(name: String)
     }
 
+    /// Ce qui entoure la piste, par forme.
+    /// - `showsPlaybackRing` : l'anneau de LECTURE autour du bouton et son pourcentage à midi. Le spectre n'a pas
+    ///   d'axe de temps (son abscisse est la fréquence) : il les garde, seul marqueur d'avancement et chemin vers
+    ///   le plein écran. La capsule les perd : son remplissage dit déjà l'avancement. L'anneau et le pourcentage
+    ///   d'un TRANSFERT restent dans toutes les formes.
+    /// - `showsCenterCounter` : le compteur contouré au centre de l'onde, sur l'onde seule.
+    /// - `showsRemainingClock` : l'horloge « −m:ss » à côté de la piste, là où il n'y a pas de compteur central.
+    /// - `titleOpensFullscreen` : le titre est le bouton du plein écran, là où le pourcentage n'est plus.
+    public struct Ornaments: Equatable, Sendable {
+        public let showsPlaybackRing: Bool
+        public let showsCenterCounter: Bool
+        public let showsRemainingClock: Bool
+        public let titleOpensFullscreen: Bool
+
+        public static func of(_ track: Track) -> Ornaments {
+            switch track {
+            case .waveform:
+                return Ornaments(showsPlaybackRing: true, showsCenterCounter: true,
+                                 showsRemainingClock: false, titleOpensFullscreen: false)
+            case .spectrum:
+                return Ornaments(showsPlaybackRing: true, showsCenterCounter: false,
+                                 showsRemainingClock: true, titleOpensFullscreen: false)
+            case .progressCapsule:
+                return Ornaments(showsPlaybackRing: false, showsCenterCounter: false,
+                                 showsRemainingClock: true, titleOpensFullscreen: true)
+            }
+        }
+    }
+
     public let heading: Heading?
     public let track: Track
     public let forcesSpeed: Bool
 
+    public var ornaments: Ornaments { .of(track) }
+
+    /// La forme seule, pour les surfaces qui n'ont pas de titre (citation, plein écran, mini-lecteur).
+    public static func track(for audioKind: AudioKind?) -> Track {
+        switch audioKind {
+        case .file?: return .progressCapsule
+        case .talkie?: return .spectrum
+        case .voicemail?, .voice?, nil: return .waveform
+        }
+    }
+
     public static func of(_ audioKind: AudioKind?, originalName: String) -> AudioKindPresentation {
+        let track = track(for: audioKind)
         switch audioKind {
         case .file?:
-            return AudioKindPresentation(heading: .file(name: originalName), track: .progressBar, forcesSpeed: true)
+            return AudioKindPresentation(heading: .file(name: originalName), track: track, forcesSpeed: true)
         case .talkie?:
-            return AudioKindPresentation(heading: .talkie, track: .waveform, forcesSpeed: false)
+            return AudioKindPresentation(heading: .talkie, track: track, forcesSpeed: false)
         case .voicemail?:
-            return AudioKindPresentation(heading: .voicemail, track: .waveform, forcesSpeed: false)
+            return AudioKindPresentation(heading: .voicemail, track: track, forcesSpeed: false)
         case .voice?, nil:
-            return AudioKindPresentation(heading: nil, track: .waveform, forcesSpeed: false)
+            return AudioKindPresentation(heading: nil, track: track, forcesSpeed: false)
         }
     }
 }
 
 extension AudioKindPresentation.Heading {
-    nonisolated var symbol: String {
+    /// Le glyphe du titre ; un fichier n'en a pas : son nom suffit à dire ce qu'il est (#21694).
+    nonisolated var symbol: String? {
         switch self {
         case .talkie: return "antenna.radiowaves.left.and.right"
         case .voicemail: return "recordingtape"
-        case .file: return "music.note"
+        case .file: return nil
         }
     }
 
-    var title: String {
+    /// Le nom de la nature, que le lecteur d'écran dit pour un fichier et que le titre écrit pour les autres.
+    var kindTitle: String {
         switch self {
         case .talkie:
             return String(localized: "media.audio.kind.talkie", defaultValue: "Talkie · pas entendu en direct", bundle: .module)
@@ -172,9 +217,25 @@ extension AudioKindPresentation.Heading {
         }
     }
 
+    /// Le titre VISIBLE : pour un fichier, son nom seul (« Fichier audio » si le nom manque) ; sinon la nature.
+    var title: String { fileName ?? kindTitle }
+
+    /// Ce que le lecteur d'écran dit : la nature, puis le nom d'un fichier.
+    var accessibilityTitle: String {
+        guard let fileName else { return kindTitle }
+        return kindTitle + ", " + fileName
+    }
+
     /// Le nom du fichier, pour un fichier audio seulement : un talkie ou une messagerie ne le montrent jamais.
-    nonisolated var detail: String? {
-        guard case .file(let name) = self, !name.isEmpty else { return nil }
-        return name
+    nonisolated var fileName: String? {
+        guard case .file(let name) = self else { return nil }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Le titre d'un fichier se tronque au milieu, pour garder l'extension ; celui d'une nature, à la fin.
+    nonisolated var isFileTitle: Bool {
+        if case .file = self { return true }
+        return false
     }
 }

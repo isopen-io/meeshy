@@ -107,7 +107,8 @@ struct AudioWaveformChipsTests {
     @Test("le compteur vit au CENTRE de l'onde, contouré, sans fond ni toucher ; les temps ne vivent plus dessous")
     func player_mountsTheCounterOnTheWaveform() throws {
         let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")
-        #expect(player.contains(".overlay(alignment: .center) { waveformCounter }"))
+        #expect(player.contains(".overlay(alignment: .center) { if kindPresentation.ornaments.showsCenterCounter { waveformCounter } }"),
+                "le compteur contouré ne se pose que sur l'onde (#21694)")
         #expect(!player.contains("waveformChips"), "la puce de verre a quitté l'onde (#21526)")
         #expect(!player.contains("var timeRow"))
         #expect(!player.contains("AudioPlayerChipsColumn"))
@@ -130,7 +131,9 @@ struct AudioWaveformChipsTests {
         #expect(control.contains("AudioProgressPercentBadge("))
         #expect(control.contains("recipe.percentAnchor"))
         #expect(control.contains("progress: playbackFraction, label: nil"), "l'anneau de lecture est décoratif : le bouton parle")
-        #expect(control.contains("voice == .playback"), "un seul anneau à la fois")
+        #expect(control.contains("AudioProgressRingRecipe.showsRing(voice: voice, showsPlaybackRing: showsPlaybackRing)"),
+                "un seul anneau à la fois, et celui de la lecture seulement si la forme le veut (#21694)")
+        #expect(control.contains("AudioProgressRingRecipe.showsPercent(voice: voice, showsPlaybackRing: showsPlaybackRing)"))
         #expect(control.contains("AudioProgressRingRecipe.shownPercent("), "le pourcentage dit ce que dit l'anneau")
         let badge = try source("Sources/MeeshyUI/Media/AudioWaveformChips.swift")
         #expect(badge.contains("\"media.audio.open.fullscreen\""))
@@ -139,7 +142,9 @@ struct AudioWaveformChipsTests {
         #expect(badge.contains(".padding(.top, AudioProgressRingRecipe.percentTouchTopInset)"))
         #expect(badge.contains(".dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)"))
         let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")
-        #expect(player.contains("onOpenFullscreen: onFullscreen.map"))
+        #expect(player.contains("onOpenFullscreen: openFullscreen"))
+        #expect(player.contains("private var openFullscreen: (() -> Void)?"))
+        #expect(player.contains("showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing"))
         #expect(player.contains("playbackFraction: displayedProgress.fraction"), "l'anneau lit la progression de l'onde")
         #expect(player.contains("percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration)"),
                 "le pourcentage lit la même progression que l'anneau, et se tait sans durée")

@@ -35,9 +35,7 @@ struct TalkieVoiceBubble: View {
     nonisolated private static let rayWidth: CGFloat = 1
     nonisolated private static let fillOpacity: Double = 0.18
     nonisolated private static let rayOpacity: Double = 0.6
-    nonisolated private static let spectrum = Gradient(colors: [
-        MeeshyColors.orange500, MeeshyColors.amber500, MeeshyColors.info, MeeshyColors.blue500, MeeshyColors.orange500,
-    ])
+    nonisolated private static var spectrum: Gradient { TalkieSpectrumPalette.conic }
 
     /// `direction` nil : les deux sens de la personne (le plus fort, bande par bande) ; sinon, ce sens seul.
     init(userId: String, geometry: TalkieBubbleGeometry, direction: TalkieVoiceDirection? = nil,
@@ -64,7 +62,7 @@ struct TalkieVoiceBubble: View {
     var body: some View {
         let side = Self.frameSide(for: geometry)
         let reduced = reduceMotion
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : nil)) { _ in
+        TimelineView(.animation(minimumInterval: reduced ? AudioSpectrumLaw.reducedMotionFrameInterval : nil)) { _ in
             let bands = Self.bands(stage: stage, userId: userId, direction: direction,
                                    now: TalkieVoiceStage.hostNow() - TalkieVoiceStage.readLag)
             let geometry = geometry
@@ -154,9 +152,7 @@ struct TalkieVoiceRibbon: View {
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     nonisolated private static let fillOpacity: Double = 0.35
-    nonisolated private static let spectrum = Gradient(colors: [
-        MeeshyColors.orange500, MeeshyColors.amber500, MeeshyColors.info, MeeshyColors.blue500,
-    ])
+    nonisolated private static var spectrum: Gradient { TalkieSpectrumPalette.linear }
 
     init(userId: String, direction: TalkieVoiceDirection = .incoming, stage: any TalkieVoiceStageProviding = TalkieVoiceStage.shared) {
         self.userId = userId
@@ -166,7 +162,7 @@ struct TalkieVoiceRibbon: View {
 
     var body: some View {
         let reduced = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : nil)) { _ in
+        TimelineView(.animation(minimumInterval: reduced ? AudioSpectrumLaw.reducedMotionFrameInterval : nil)) { _ in
             let bands = TalkieVoiceBubble.bands(stage: stage, userId: userId, direction: direction,
                                                 now: TalkieVoiceStage.hostNow() - TalkieVoiceStage.readLag)
             Canvas { graphics, size in

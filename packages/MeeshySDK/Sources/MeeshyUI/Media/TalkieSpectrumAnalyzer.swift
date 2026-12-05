@@ -2,15 +2,20 @@ import Accelerate
 import Foundation
 
 /// La voix du talkie lue en 120 bandes de fréquence (#20531), sur le fil audio : 80 Hz à 8 kHz en échelle
-/// logarithmique, chaque bande rendue dans 0…1 — 0 au plancher de `TalkieWaveLaw.floorDecibels`, 1 quand une
-/// sinusoïde à pleine échelle tombe dans la bande.
+/// logarithmique, chaque bande rendue dans 0…1 — 0 au plancher `floorDecibels`, 1 quand une sinusoïde à pleine
+/// échelle tombe dans la bande.
+///
+/// Dans le SDK depuis #21694 : le talkie en direct (app) et le spectre du lecteur (`AudioSpectrogram`) lisent la
+/// MÊME analyse. Accelerate pur, sans singleton.
 ///
 /// Tous les tampons sont préparés à la construction ; une trame n'alloue rien tant que l'appelant respecte le
 /// contrat de `bands(_:)`.
-nonisolated final class TalkieSpectrumAnalyzer {
-    static let bandCount = 120
-    static let lowestFrequency = 80.0
-    static let highestFrequency = 8_000.0
+public nonisolated final class TalkieSpectrumAnalyzer {
+    public static let bandCount = 120
+    public static let lowestFrequency = 80.0
+    public static let highestFrequency = 8_000.0
+    /// En deçà, c'est le silence ; 0 dBFS est le plafond. La seule source du plancher du talkie.
+    public static let floorDecibels: Float = -50
 
     private static let ceilingDecibels: Float = 20
 
@@ -30,7 +35,7 @@ nonisolated final class TalkieSpectrumAnalyzer {
     private let peakDecibels: UnsafeMutablePointer<Float>
     private var output: [Float]
 
-    init(sampleRate: Double, fftSize: Int = 1024) {
+    public init(sampleRate: Double, fftSize: Int = 1024) {
         precondition(fftSize >= 16 && fftSize & (fftSize - 1) == 0, "fftSize doit être une puissance de deux")
         let log2n = vDSP_Length(fftSize.trailingZeroBitCount)
         guard let fft = vDSP.FFT(log2n: log2n, radix: .radix2, ofType: DSPSplitComplex.self) else {
@@ -65,7 +70,7 @@ nonisolated final class TalkieSpectrumAnalyzer {
     }
 
     /// La bande qui contient `frequency`, bornée aux deux extrémités de l'échelle.
-    static func bandIndex(frequency: Double) -> Int {
+    public static func bandIndex(frequency: Double) -> Int {
         guard frequency.isFinite, frequency > lowestFrequency else { return 0 }
         let position = Double(bandCount) * log(frequency / lowestFrequency) / log(highestFrequency / lowestFrequency)
         return min(bandCount - 1, Int((position + 1e-9).rounded(.down)))
@@ -76,7 +81,7 @@ nonisolated final class TalkieSpectrumAnalyzer {
     ///
     /// Contrat : le tableau rendu partage le tampon de sortie de l'analyseur. L'appelant le lâche avant la trame
     /// suivante ; s'il le garde, la trame suivante le copie avant de réécrire, et alloue.
-    func bands(_ samples: UnsafeBufferPointer<Float>) -> [Float] {
+    public func bands(_ samples: UnsafeBufferPointer<Float>) -> [Float] {
         loadWindowedFrame(samples)
         transform()
         let peakCount = locatePeaks()
@@ -90,7 +95,7 @@ nonisolated final class TalkieSpectrumAnalyzer {
                     level = max(level, peakDecibels[inside])
                     inside += 1
                 }
-                let normalized = (level - TalkieWaveLaw.floorDecibels) / -TalkieWaveLaw.floorDecibels
+                let normalized = (level - Self.floorDecibels) / -Self.floorDecibels
                 bands[index] = min(1, max(0, normalized))
             }
         }
@@ -137,9 +142,9 @@ nonisolated final class TalkieSpectrumAnalyzer {
     }
 
     private func toDecibels(_ magnitude: Float) -> Float {
-        guard magnitude > 0 else { return TalkieWaveLaw.floorDecibels - 10 }
+        guard magnitude > 0 else { return Self.floorDecibels - 10 }
         let level = 20 * log10(magnitude / zeroReference)
-        return min(Self.ceilingDecibels, max(TalkieWaveLaw.floorDecibels - 10, level))
+        return min(Self.ceilingDecibels, max(Self.floorDecibels - 10, level))
     }
 
     /// Réponse de la fenêtre de Hann à une sinusoïde décalée de `offset` case, 1 au centre.

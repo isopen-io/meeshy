@@ -474,8 +474,8 @@ extension AudioPlayerView {
                     )
             }
             .buttonStyle(.plain)
-            .animation(.easeInOut(duration: 0.15), value: isActive)
-            .animation(.easeInOut(duration: 0.15), value: isPast)
+            .meeshyMotion(.rise, value: isActive)
+            .meeshyMotion(.rise, value: isPast)
         } else {
             // Activité résolue par le helper partagé : timing réel quand au moins un
             // segment en porte, sinon fallback proportionnel sur `player.progress`
@@ -503,7 +503,7 @@ extension AudioPlayerView {
                             )
                     }
                     .buttonStyle(.plain)
-                    .animation(.easeInOut(duration: 0.15), value: isActive)
+                    .meeshyMotion(.rise, value: isActive)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

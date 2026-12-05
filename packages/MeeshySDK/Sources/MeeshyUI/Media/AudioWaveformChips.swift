@@ -23,6 +23,13 @@ nonisolated public enum AudioWaveformChipLaw {
         MediaFormat.duration(remaining(total: total, elapsed: elapsed), style: .clockPromotingHours, locale: locale)
     }
 
+    /// L'horloge qui DÉCROÎT d'un talkie et d'un fichier son (#21694) : « −1:23 », le signe moins typographique
+    /// (U+2212), borné à « −0:00 » ; « −durée » au repos ; `nil` quand la durée est inconnue.
+    public static func remainingLabel(total: TimeInterval, elapsed: TimeInterval, locale: Locale = .current) -> String? {
+        guard total.isFinite, total > 0 else { return nil }
+        return "\u{2212}" + countdownLabel(total: total, elapsed: elapsed, locale: locale)
+    }
+
     /// Ce qui reste à lire, jamais négatif ; une durée inconnue rend zéro.
     public static func remaining(total: TimeInterval, elapsed: TimeInterval) -> TimeInterval {
         guard total.isFinite, elapsed.isFinite else { return 0 }
@@ -76,6 +83,43 @@ struct AudioWaveformCounter: View, Equatable {
             .equatable()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+    }
+}
+
+// MARK: - L'horloge qui décroît
+
+/// Le temps qui reste, à côté du spectre ou à droite de la capsule (#21694), en chiffres à chasse fixe qui roulent
+/// sous `MeeshyMotion`. Muette pour VoiceOver : la valeur de la piste dit déjà la position, et le lecteur d'écran ne
+/// doit pas lire « moins ».
+struct AudioRemainingClock: View, Equatable {
+    let total: TimeInterval
+    let elapsed: TimeInterval
+    let isCompact: Bool
+    let isDark: Bool
+
+    var body: some View {
+        if let text = AudioWaveformChipLaw.remainingLabel(total: total, elapsed: elapsed) {
+            Text(text)
+                .meeshyScaledFont(isCompact ? MeeshyFont.captionSize : MeeshyFont.smallSize, weight: .semibold)
+                .monospacedDigit()
+                .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
+                .lineLimit(1)
+                .fixedSize()
+                .modifier(AudioCountdownRoll())
+                .meeshyMotion(.rise, value: text)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Les chiffres roulent en décomptant (iOS 17+) ; sur iOS 16, ils changent net.
+private struct AudioCountdownRoll: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.contentTransition(.numericText(countsDown: true))
+        } else {
+            content
         }
     }
 }
