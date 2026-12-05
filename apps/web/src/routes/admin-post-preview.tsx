@@ -7,6 +7,7 @@ import { AdminLink } from '@/components/admin/entity-chip';
 import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { BRAND, EDGE, INK, INK2, SURFACE } from '@/components/admin/tone';
 import { lazyScenePlayer } from '@/components/scene-player-lazy';
+import { CompactAudioPlayer } from '@/components/compact-audio-player';
 import { Sheet } from '@/components/sheet';
 import { interpretPostState, interpretPostType } from '@/lib/admin/interpret/enums';
 import { personLabel } from '@/lib/admin/interpret/labels';
@@ -210,6 +211,8 @@ function PreviewBody({
   );
 }
 
+const PREVIEW_AUDIO_DATA = { 'data-admin-preview-media': 'audio' } as const;
+
 function PreviewMedia({ language, item }: { readonly language: AdminLanguage; readonly item: PreviewMediaItem }) {
   const src = attachmentSrc(item.src);
   const poster = item.poster === null ? undefined : attachmentSrc(item.poster);
@@ -220,7 +223,7 @@ function PreviewMedia({ language, item }: { readonly language: AdminLanguage; re
         <video data-admin-preview-media="video" src={src} poster={poster} controls autoPlay muted playsInline preload="metadata" className="block max-h-[70vh] w-full rounded-card object-contain" style={frame} />
       );
     case 'audio':
-      return <audio data-admin-preview-media="audio" src={src} controls preload="metadata" className="w-full" style={{ minHeight: 44 }} />;
+      return <CompactAudioPlayer src={src} label={translateAdmin(language, 'admin.posts.audio.title')} waveId={item.id} language={language} preload="metadata" audioData={PREVIEW_AUDIO_DATA} />;
     case 'image':
       return <img data-admin-preview-media="image" src={src} alt="" decoding="async" className="block max-h-[80vh] w-full rounded-card object-contain" style={frame} />;
     case 'file':

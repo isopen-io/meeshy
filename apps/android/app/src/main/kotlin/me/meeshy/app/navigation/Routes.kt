@@ -203,6 +203,9 @@ object Routes {
     /** Ouvre l'hôte unique par [origin] ; `null` pour une porte que l'ancien composeur sert encore. */
     fun composer(origin: ComposerOrigin, seedToken: String? = null): String? = ComposerHostRoute.route(origin, seedToken)
 
+    /** Le composeur du fil posé dans la communauté [communityId] (#21456) ; `null` pour un identifiant forgé. */
+    fun communityComposer(communityId: String): String? = ComposerHostRoute.community(communityId)
+
     fun reels(seed: String? = null): String = if (seed == null) "reels" else "reels?seed=$seed"
 
     /** Rouvre la story publiée [storyId] dans le composeur : l'enregistrement la met à jour. */

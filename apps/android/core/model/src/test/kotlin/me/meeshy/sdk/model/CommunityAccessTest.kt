@@ -108,4 +108,12 @@ class CommunityAccessTest {
         assertThat(actions.assignableRoles).containsExactly(MemberRole.MODERATOR, MemberRole.MEMBER).inOrder()
         assertThat(CommunityMemberActions.ASSIGNABLE).doesNotContain(MemberRole.CREATOR)
     }
+
+    @Test
+    fun `publier dans la communaute est offert a tout membre et au createur, jamais a un non-membre (21456)`() {
+        listOf("member", "moderator", "admin").forEach { role -> assertThat(access(role).canPublishPosts).isTrue() }
+        assertThat(CommunityAccess.resolve("me", true, "me", emptyList()).canPublishPosts).isTrue()
+        assertThat(access(null).canPublishPosts).isFalse()
+        assertThat(access(null, isPrivate = true).canPublishPosts).isFalse()
+    }
 }

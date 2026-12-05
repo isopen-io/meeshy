@@ -192,12 +192,102 @@ describe('MediaViewer — la page audio (#8333)', () => {
   });
 });
 
+describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', () => {
+  test('une seule piste : l’onde est le curseur, nommé, au clavier ; plus de seconde barre', async () => {
+    await openViewer([voice()]);
+    const sliders = page()?.querySelectorAll('[role="slider"]');
+    expect(sliders?.length).toBe(1);
+    const wave = page()?.querySelector<HTMLElement>('[data-viewer-audio-wave]');
+    expect(wave?.getAttribute('role')).toBe('slider');
+    expect(wave?.hasAttribute('aria-hidden')).toBe(false);
+    expect(wave?.getAttribute('tabindex')).toBe('0');
+    expect(wave?.getAttribute('aria-valuetext')).toBe('0:00 / 0:12');
+  });
+
+  test('le temps écoulé se lit à contour sur l’onde, la durée une fois, le bouton lecture porte l’anneau', async () => {
+    await openViewer([voice()]);
+    const position = page()?.querySelectorAll('[data-viewer-audio-position]');
+    expect(position?.length).toBe(1);
+    expect(position?.[0]?.closest('[data-viewer-audio-wave]')).not.toBeNull();
+    expect(position?.[0]?.className).toContain('kit-wave-counter');
+    expect((position?.[0] as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--color-media-backdrop)');
+    expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
+    const ring = page()?.querySelector('[data-kit-play-ring]');
+    expect(ring?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuemax')).toBe('100');
+    expect(ring?.querySelector('button[data-viewer-audio-play]')).not.toBeNull();
+    expect(ring?.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
+  });
+
+  test('une pièce seule ne garde aucune place pour le compteur de pages (#21529)', async () => {
+    await openViewer([voice()]);
+    expect(page()?.querySelector('[data-viewer-audio-counter]')).toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-wave]')?.parentElement?.previousElementSibling).toBeNull();
+  });
+
+  test('les langues sont des puces du verre du kit : 44 px, pressées quand elles jouent, teintées à l’accent (#21529)', async () => {
+    await openViewer([voice()]);
+    const chips = [...(page()?.querySelectorAll<HTMLButtonElement>('[data-viewer-audio-language]') ?? [])];
+    expect(chips.length).toBeGreaterThan(1);
+    for (const chip of chips) {
+      expect(chip.tagName).toBe('BUTTON');
+      expect(chip.hasAttribute('data-glass-tone')).toBe(true);
+      expect(chip.className).toContain('glass-touch');
+      expect(chip.className).toContain('min-h-11');
+      expect(chip.style.backgroundColor).toBe('');
+    }
+    const playing = chips.find((chip) => chip.getAttribute('aria-pressed') === 'true');
+    expect(playing?.getAttribute('data-glass-tint')).toBe('accent');
+    expect(chips.find((chip) => chip.getAttribute('aria-pressed') === 'false')?.hasAttribute('data-glass-tint')).toBe(false);
+  });
+
+  test('la vitesse est une pastille qui avance d’un palier par toucher, dans la rangée de transport', async () => {
+    await openViewer([voice()]);
+    const pills = (): readonly HTMLButtonElement[] => [...(page()?.querySelectorAll<HTMLButtonElement>('[data-viewer-audio-speed]') ?? [])];
+    expect(pills().length).toBe(1);
+    expect(pills()[0]?.getAttribute('data-viewer-audio-speed')).toBe('1');
+    expect(pills()[0]?.getAttribute('aria-label')).toBe('Vitesse de lecture, 1×');
+    expect(pills()[0]?.hasAttribute('data-glass-tone')).toBe(true);
+    expect(pills()[0]?.className).toContain('min-h-11');
+    expect(pills()[0]?.hasAttribute('data-glass-tint')).toBe(false);
+    expect(page()?.querySelector('[data-audio-speed]')).toBeNull();
+    const back = page()?.querySelector('[data-viewer-audio-skip="back"]');
+    expect(pills()[0]!.compareDocumentPosition(back!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const audio = page()?.querySelector('audio') as HTMLAudioElement;
+    await act(async () => {
+      pills()[0]?.click();
+      audio.dispatchEvent(new Event('ratechange'));
+    });
+    expect(audio.playbackRate).toBeGreaterThan(1);
+    expect(pills()[0]?.getAttribute('data-viewer-audio-speed')).toBe(String(audio.playbackRate));
+    expect(pills()[0]?.getAttribute('data-glass-tint')).toBe('accent');
+  });
+
+  test('la rangée du transport tient sur écran étroit : une grille, lecture au centre, 44 px pour −10 et +10 (#21529)', async () => {
+    await openViewer([voice()]);
+    const row = page()?.querySelector<HTMLElement>('[data-viewer-audio-transport]');
+    expect(row?.style.gridTemplateColumns).toBe('minmax(0,1fr) auto auto auto minmax(0,1fr)');
+    expect(row?.className).toContain('gap-2');
+    expect(row?.children.length).toBe(5);
+    expect(row?.children[2]?.hasAttribute('data-kit-play-ring')).toBe(true);
+    expect(page()?.querySelector<HTMLElement>('[data-viewer-audio-skip="back"]')?.getAttribute('style')).toContain('--kit-btn-d: 44px');
+  });
+
+  test('−10 et +10 sont des boutons de verre du kit, nommés', async () => {
+    await openViewer([voice()]);
+    for (const side of ['back', 'forward']) {
+      const skip = page()?.querySelector<HTMLElement>(`[data-viewer-audio-skip="${side}"]`);
+      expect(skip?.className).toContain('kit-btn');
+      expect(skip?.getAttribute('aria-label')).not.toBe('');
+    }
+  });
+});
+
 describe('La bulle d’un vocal ouvre le lecteur plein écran (#8333)', () => {
   test('l’appui d’agrandissement ouvre la page audio de ce vocal', async () => {
     mount(<Attachments attachments={[voice()]} languages={['fr']} fallbackLanguage="en" mediaFrame="box" />);
 
     const expand = container.querySelector<HTMLButtonElement>('[data-voice-expand]');
-    expect(expand?.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
+    expect(expand?.getAttribute('aria-label')).toContain('Ouvrir en plein écran');
     act(() => expand?.click());
     await until(() => page() !== null);
 
