@@ -190,10 +190,12 @@ struct AudioMediaView: View, Equatable {
     /// `nil` tant que la résolution du `.task` n'a pas rendu : la disponibilité
     /// se lit alors sur le disque, sans attendre (`availableOnDeviceAtFirstRender`).
     @State private var resolvedAvailability: AudioAvailability?
-    @State private var isAudioPlaying = false
     @State private var showAudioFullscreen = false
     @State private var selectedAudioLangCode: String? = nil
     @StateObject private var downloader = AttachmentDownloader()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// Disponibilité effective : un téléchargement actif prime, puis un
     /// téléchargement terminé, sinon la résolution « au repos » du `.task`.
@@ -417,7 +419,7 @@ struct AudioMediaView: View, Equatable {
             // (nil = original). Le résolveur traduit l'un en l'autre —
             // notamment le retour à nil, qui doit RESTAURER la piste
             // traduite du Prisme, pas retomber sur l'original.
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 selectedAudioLangCode = AudioTrackLanguageResolver.resolve(
                     manualOverride: newLang,
                     originalLanguage: trackOriginLanguage,
@@ -547,7 +549,7 @@ struct AudioMediaView: View, Equatable {
                     onSelectAudioLanguage(code)
                     return
                 }
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     selectedAudioLangCode = (code == origCode) ? nil : code
                 }
             }
@@ -636,9 +638,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -671,9 +670,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -704,9 +700,6 @@ struct AudioMediaView: View, Equatable {
                             attachmentId: attachment.id, force: true
                         )
                     }
-                },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
                 },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,

@@ -62,10 +62,11 @@ const sourcesOfTree = () =>
  * nomment leur réponse d'appui (`DOOR_PRESS_CLASS`) et la porte « Ma Légende » part : 844 ; puis le retour de
  * l'entrée du Monde s'enfonce à l'appui : 843 sur l'arbre fusionné avec dev (90a9ea8735) ; puis les boutons d'état de
  * la liste, les disques flottants et la pastille de catégorie s'enfoncent par le kit : 839 sur l'arbre fusionné avec dev
- * (f6795d7f28). Au #21765, les médias, la portée et l'aperçu des commentaires de la carte du fil répondent à
- * l'appui : 837 sur l'arbre fusionné avec dev (fc0312792f).
+ * (f6795d7f28). Au #21705, les contrôles du fil de conversation répondent à l'appui et ses fondus prennent
+ * les durées nommées du mouvement : 831 et 16 sur l'arbre fusionné avec dev (fc0312792f). Au #21765, les médias, la portée et l'aperçu des commentaires de la carte du
+ * fil répondent à l'appui : 829 sur l'arbre fusionné avec dev (51e371dadd).
  */
-const PLAFOND = { mute: 837, durations: 17 } as const;
+const PLAFOND = { mute: 829, durations: 16 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

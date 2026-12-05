@@ -101,6 +101,7 @@ const arShellLabels = {
   'settings.media_download.videos': 'الفيديوهات',
 
   'composer.reply.cancel': 'إلغاء الرد',
+  'composer.reply.openMedia': 'عرض الوسائط المقتبسة',
   'composer.attach.open': 'فتح قائمة المرفقات',
   'composer.attach.close': 'إغلاق قائمة المرفقات',
   'composer.field.placeholder': 'رسالة…',

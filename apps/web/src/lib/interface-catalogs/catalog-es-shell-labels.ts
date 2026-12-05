@@ -101,6 +101,7 @@ const esShellLabels = {
   'settings.media_download.videos': 'Vídeos',
 
   'composer.reply.cancel': 'Cancelar la respuesta',
+  'composer.reply.openMedia': 'Ver el contenido citado',
   'composer.attach.open': 'Abrir el menú de adjuntos',
   'composer.attach.close': 'Cerrar el menú de adjuntos',
   'composer.field.placeholder': 'Mensaje…',

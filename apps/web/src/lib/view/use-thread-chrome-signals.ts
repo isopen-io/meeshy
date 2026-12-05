@@ -9,7 +9,8 @@ import type { PlacedMessage } from '@/lib/grouping';
 import { createDayPillRevealSubscriber, useDayPillReveal } from '@/lib/view/day-pill-reveal';
 import { composerKeyboard, createScrollerGestureSubscriber, useThreadChrome } from '@/lib/view/use-thread-chrome';
 import { isNearBottom, stickyDayOf, type VirtualRowSpan } from '@/lib/view/thread-chrome';
-import { initialUnreadBelowState, reduceUnreadBelow, unreadPreviewText } from '@/lib/view/unread-below';
+import { initialUnreadBelowState, reduceUnreadBelow, unreadAttachmentPreview, unreadPreviewText, type UnreadAttachmentPreview } from '@/lib/view/unread-below';
+import { useThreadSearchOpen } from '@/lib/view/thread-search-open';
 import { SCROLL_TO_BOTTOM_FRAMES, pinToBottom, type PinToBottomHandle } from '@/lib/view/pin-to-bottom';
 
 /**
@@ -30,6 +31,7 @@ import { SCROLL_TO_BOTTOM_FRAMES, pinToBottom, type PinToBottomHandle } from '@/
 
 export type ThreadChromeSignals = {
   readonly host: RefObject<HTMLDivElement | null>;
+  readonly composerEngaged: boolean;
   readonly onComposerFocus: () => void;
   readonly onComposerBlur: (event: FocusEvent<HTMLElement>) => void;
   readonly dayPillLabel: string | null;
@@ -47,6 +49,7 @@ export type ThreadChromeSignals = {
   readonly scrollButtonUnreadCount: number;
   readonly scrollButtonSenderName: string | null;
   readonly scrollButtonPreviewText: string | null;
+  readonly scrollButtonUnreadAttachment: UnreadAttachmentPreview | null;
   readonly onScrollToBottom: () => void;
 };
 
@@ -64,8 +67,10 @@ export function useThreadChromeSignals(input: {
   readonly detached?: boolean;
   /** #7420 — revenir au présent (`returnToLatest` iOS), avant de poser le fil en bas. */
   readonly onReturnToPresent?: () => void;
+  readonly conversationId?: string;
 }): ThreadChromeSignals {
-  const { scroller, mode, placed, virtualizer, messages, viewerId, group, readerLanguages, noteProgrammaticScroll, detached = false, onReturnToPresent } = input;
+  const { scroller, mode, placed, virtualizer, messages, viewerId, group, readerLanguages, noteProgrammaticScroll, detached = false, onReturnToPresent, conversationId } = input;
+  const searchOpen = useThreadSearchOpen(conversationId);
   const ready = placed.length > 0;
 
   const host = useRef<HTMLDivElement | null>(null);
@@ -77,10 +82,7 @@ export function useThreadChromeSignals(input: {
   const subscribeGesture = useMemo(() => createScrollerGestureSubscriber(scroller, { keyboard: composerKeyboard(host) }), []);
   useThreadChrome(host, {
     mode,
-    // Aucun état de recherche n'existe côté web (`thread-header.tsx`, le
-    // bouton « Rechercher » n'a pas encore d'`onClick`) — issue compagnon,
-    // pas ce lot (§1.5 de la spécification).
-    searchOpen: false,
+    searchOpen,
     composerEngaged,
     subscribeGesture,
     ready,
@@ -201,6 +203,7 @@ export function useThreadChromeSignals(input: {
 
   return {
     host,
+    composerEngaged,
     onComposerFocus,
     onComposerBlur,
     dayPillLabel,
@@ -219,6 +222,7 @@ export function useThreadChromeSignals(input: {
     scrollButtonUnreadCount: unreadBelow.count,
     scrollButtonSenderName: group ? (lastUnreadMessage?.sender?.displayName ?? null) : null,
     scrollButtonPreviewText: unreadPreviewText(lastUnreadMessage, lastUnreadServed?.text, Date.now()),
+    scrollButtonUnreadAttachment: unreadAttachmentPreview(lastUnreadMessage, Date.now()),
     onScrollToBottom,
   };
 }

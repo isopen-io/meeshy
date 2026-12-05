@@ -101,6 +101,7 @@ const itShellLabels = {
   'settings.media_download.videos': 'Video',
 
   'composer.reply.cancel': 'Annulla la risposta',
+  'composer.reply.openMedia': 'Vedi il contenuto citato',
   'composer.attach.open': 'Apri il menu degli allegati',
   'composer.attach.close': 'Chiudi il menu degli allegati',
   'composer.field.placeholder': 'Messaggio…',
