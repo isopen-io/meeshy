@@ -423,14 +423,14 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
           tranche (D-42). */}
       <span
         data-feed-reel-chip
-        className="pointer-events-none absolute top-3 left-3 rounded-chip px-2 py-0.5 text-check font-semibold text-on-media"
+        className="pointer-events-none absolute top-3 start-3 rounded-chip px-2 py-0.5 text-check font-semibold text-on-media"
         style={{ backgroundColor: 'var(--color-scrim)' }}
       >
         {translate(language, 'feed.post.reel.chip')}
       </span>
       {/* LE « ⋯ » EN HAUT À DROITE, AU-DESSUS du lien qui couvre la carte —
           miroir `ReelFeedCard.swift:297-325` (disque sombre sur le média). */}
-      <div className="absolute top-1 right-1">
+      <div className="absolute top-1 end-1">
         <CardMenu model={model} isDetail={false} tone="overlay" hosts={hosts} />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 p-3">

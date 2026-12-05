@@ -134,7 +134,7 @@ export function MoodGrid({
               if (!actif) impact('medium');
               onSelect(emoji);
             }}
-            className="grid place-items-center rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+            className="grid place-items-center rounded-card focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
               minWidth: 44,
               minHeight: 44,
@@ -363,7 +363,6 @@ export default function StatusComposeScreen() {
               type="text"
               value={note}
               maxLength={MOOD_NOTE_MAX_LENGTH}
-              placeholder={translate(language, 'status.compose.note')}
               onInput={(e) => {
                 setNote(e.currentTarget.value);
                 mention.syncCaret(e.currentTarget);

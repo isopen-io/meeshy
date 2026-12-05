@@ -156,9 +156,10 @@ export function CommentSwipe({
             width: offset,
             color: 'var(--color-ios-brand)',
             opacity: armed ? 1 : 0.55 * progress + 0.2,
+            transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)',
           }}
         >
-          <span style={{ transform: `scale(${0.6 + 0.4 * progress})`, transition: 'opacity 150ms ease-in-out' }}>
+          <span style={{ transform: `scale(${0.6 + 0.4 * progress})` }}>
             <GlyphSvg glyph={FEED_GLYPHS.arrowBendUpLeft} size={18} />
           </span>
         </span>

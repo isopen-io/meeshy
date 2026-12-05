@@ -52,3 +52,12 @@ describe('le chrome d’un carrousel du fil', () => {
     expect(counter?.getAttribute('aria-hidden')).toBe('true');
   });
 });
+
+describe('les flèches du carrousel ne masquent pas le média', () => {
+  test('un disque de 36 dans une cible de 44', async () => {
+    const host = await mounter.mount(<Host count={3} />);
+    const button = host.querySelector<HTMLElement>('[data-feed-carousel-arrow="forward"]')?.closest('button') ?? null;
+    expect(button?.style.getPropertyValue('--kit-btn-d')).toBe('36px');
+    expect(button?.style.getPropertyValue('--kit-btn-slack')).toBe('4px');
+  });
+});

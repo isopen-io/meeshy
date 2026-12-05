@@ -218,8 +218,8 @@ export function FeedMediaSurface({ media, playable = false, onOpen }: { readonly
           {...(media.altText !== undefined && media.altTextLanguage !== undefined ? { lang: media.altTextLanguage } : {})}
           loading="lazy"
           onLoad={() => setLoaded(true)}
-          className="absolute inset-0 size-full object-cover transition-opacity duration-300"
-          style={{ opacity: media.placeholder === undefined || loaded ? 1 : 0 }}
+          className="absolute inset-0 size-full object-cover"
+          style={{ opacity: media.placeholder === undefined || loaded ? 1 : 0, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
         />
       </ServedPicture>
       {onOpen === undefined ? null : <MediaOpener label={media.altText ?? translate(currentInterfaceLanguage(), 'attachment.kind.image')} onOpen={onOpen} />}

@@ -348,3 +348,15 @@ describe('CommentComposer — la cible s’annonce, le champ prend la main', () 
     expect(host.querySelector('[data-comment-reply-banner]')).toBeNull();
   });
 });
+
+describe('CommentSwipe — la flèche s’arme en fondu', () => {
+  test('l’indicateur fond son opacité sur les jetons, et la flèche n’a pas de transition morte', async () => {
+    const host = await monter(<CommentSwipe onReply={() => undefined}><p>texte</p></CommentSwipe>);
+    const surface = host.querySelector('[data-comment-swipe]') ?? host;
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 10, 10)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 50, 11)));
+    const indicator = host.querySelector<HTMLElement>('[data-comment-swipe-indicator]');
+    expect(indicator?.style.transition).toBe('opacity var(--motion-reduced-duration) var(--motion-reduced)');
+    expect(indicator?.querySelector<HTMLElement>('span')?.style.transition).toBe('');
+  });
+});

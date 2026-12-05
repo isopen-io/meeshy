@@ -66,7 +66,7 @@ function CarouselArrow({ direction, label, onPress }: { readonly direction: 'bac
         label={label}
         onPress={onPress}
         tone="deep"
-        size={44}
+        size={36}
         data={{ 'data-feed-carousel-arrow': direction }}
         glyph={
           <GlyphSvg

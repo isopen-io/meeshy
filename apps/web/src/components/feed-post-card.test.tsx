@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { FeedPostCard } from './feed-post-card';
+import type { PostMenuHost } from './feed-post-menu';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import type { FeedPost } from '@/lib/api/feed-pages';
 
@@ -532,5 +533,30 @@ describe('FeedPostCard — le texte du post reste AU-DESSUS de la scène', () =>
   test('… et jamais en bandeau de légende dans la scène', () => {
     const html = renderToStaticMarkup(<FeedPostCard model={modelOf(scenePostWithSoleMedia)} />);
     expect(html).not.toContain('data-feed-scene-caption');
+  });
+});
+
+const REEL_MENU: PostMenuHost = {
+  viewerId: 'u2',
+  onCopyText: () => undefined,
+  onPin: () => undefined,
+  onEdit: () => Promise.resolve('done'),
+  onDelete: () => undefined,
+  onReport: () => undefined,
+};
+
+describe('FeedPostCard — le RÉEL se reflète en RTL', () => {
+  test('la puce part du début de ligne et le ⋯ se pose en fin de ligne', () => {
+    const html = renderToStaticMarkup(
+      <FeedPostCard
+        model={modelOf(basePost({ type: 'REEL', author: { id: 'u1', displayName: 'Yann Petit' }, media: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: 'a.jpg' }] }))}
+        menu={REEL_MENU}
+      />,
+    );
+    const chip = /<span[^>]*data-feed-reel-chip[^>]*>/.exec(html)?.[0] ?? '';
+    expect(chip).toContain('start-3');
+    expect(chip).not.toContain('left-3');
+    expect(html).not.toMatch(/absolute top-1 right-1/);
+    expect(html).toContain('absolute top-1 end-1');
   });
 });
