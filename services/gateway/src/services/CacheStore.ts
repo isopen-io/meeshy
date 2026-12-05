@@ -89,6 +89,7 @@ export class RedisCacheStore implements CacheStore {
       this.redis.on('ready', () => {
         logger.info('Redis ready');
         if (this.circuitBreaker.getStats().state !== CircuitState.CLOSED) this.circuitBreaker.reset();
+        this.replayMemoryIntoRedis().catch((error: Error) => logger.warn('Redis back: memory copy failed', { error: error.message }));
       });
 
       this.redis.on('error', (error) => {
@@ -148,6 +149,39 @@ export class RedisCacheStore implements CacheStore {
       value,
       expiresAt: Date.now() + (ttlSeconds ? ttlSeconds * 1000 : 3600000),
     });
+  }
+
+  /**
+   * Au retour de Redis, ce qui a été pris en mémoire pendant la coupure repasse dans Redis (#21670) : un limiteur
+   * ou un dédoublonnage pris par `setnx` sans Redis protège alors aussi l'autre passerelle, et le même processus
+   * après un redémarrage, au lieu de laisser repartir le même envoi depuis un Redis revenu vide. Chaque clé part
+   * avec son échéance RESTANTE et en `NX` : une clé qu'une autre passerelle a posée entre-temps n'est jamais
+   * remplacée, et la copie mémoire reste alors, si bien que le verrou local reste pris. Une copie recopiée est
+   * effacée de la mémoire, Redis redevenant la seule source.
+   */
+  private async replayMemoryIntoRedis(): Promise<void> {
+    const redis = this.redis;
+    if (!redis) return;
+    const outcomes = await Promise.all(
+      [...this.memoryCache.entries()].map(async ([key, entry]) => {
+        const remainingMs = entry.expiresAt - Date.now();
+        if (remainingMs <= 0) return this.forgetMemory(key, entry) && false;
+        try {
+          const written = await redis.set(key, entry.value, 'PX', remainingMs, 'NX');
+          return written === 'OK' && this.forgetMemory(key, entry);
+        } catch {
+          return false;
+        }
+      }),
+    );
+    const replayed = outcomes.filter(Boolean).length;
+    if (replayed > 0) logger.info('Redis back: memory keys copied into Redis', { replayed });
+  }
+
+  private forgetMemory(key: string, entry: MemoryCacheEntry): boolean {
+    if (this.memoryCache.get(key) !== entry) return false;
+    this.memoryCache.delete(key);
+    return true;
   }
 
   /**
