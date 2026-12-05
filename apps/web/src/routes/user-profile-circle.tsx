@@ -144,7 +144,7 @@ function CircleTrailing({
   return (
     <span className="grid shrink-0 items-center justify-items-end [&>*]:[grid-area:1/1]">
       {pendingLevel === null ? null : (
-        <span data-profile-circle-pending={pendingLevel} className="text-end text-caption font-semibold" style={{ color: INK_2 }} {...layerMotion(false)}>
+        <span data-profile-circle-pending={pendingLevel} className="text-end text-caption font-semibold" {...layerMotion(false, { color: INK_2 })}>
           {translateCircles(language, 'circles.pending', { level: relationLevelLabel(language, pendingLevel) })}
         </span>
       )}
