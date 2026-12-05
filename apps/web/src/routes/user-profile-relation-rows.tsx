@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, type ComponentType } from 'react';
 
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { ProfileRelation } from '@/lib/profile/relation';
@@ -8,35 +8,37 @@ import { translate } from '@/lib/i18n-catalog';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { preloadable } from '@/lib/view/preloadable';
 
+const row = <P extends object>(load: () => Promise<ComponentType<P>>) => preloadable<P>(() => load().then((component) => ({ default: component })));
+
 /* Chaque rangée garde son propre chunk, chargé à la demande (#13940, #13936, #16641, #17055, #18345, #14147, #18737, #18738, #18753, #18740, #18742, #18752). */
-const ProfileCircleRow = preloadable(() => import('@/routes/user-profile-circle').then((m) => ({ default: m.ProfileCircleRow })));
-const ProfileBringRow = preloadable(() => import('@/routes/user-profile-bring').then((m) => ({ default: m.ProfileBringRow })));
-const ProfileTalkieRow = preloadable(() => import('@/routes/user-profile-talkie').then((m) => ({ default: m.ProfileTalkieRow })));
-const ProfileTogetherRow = preloadable(() => import('@/routes/user-profile-together').then((m) => ({ default: m.ProfileTogetherRow })));
-const ProfileSendContentRow = preloadable(() => import('@/routes/user-profile-send-content').then((m) => ({ default: m.ProfileSendContentRow })));
-const ProfileShareLocationRow = preloadable(() => import('@/routes/user-profile-share-location').then((m) => ({ default: m.ProfileShareLocationRow })));
-const ProfileBatteryRow = preloadable(() => import('@/components/battery-panel').then((m) => ({ default: m.ProfileBatteryRow })));
-const ProfilePhoneReachabilityRow = preloadable(() => import('@/components/phone-reachability-panel').then((m) => ({ default: m.ProfilePhoneReachabilityRow })));
+const ProfileCircleRow = row(() => import('@/routes/user-profile-circle').then((m) => m.ProfileCircleRow));
+const ProfileBringRow = row(() => import('@/routes/user-profile-bring').then((m) => m.ProfileBringRow));
+const ProfileTalkieRow = row(() => import('@/routes/user-profile-talkie').then((m) => m.ProfileTalkieRow));
+const ProfileTogetherRow = row(() => import('@/routes/user-profile-together').then((m) => m.ProfileTogetherRow));
+const ProfileSendContentRow = row(() => import('@/routes/user-profile-send-content').then((m) => m.ProfileSendContentRow));
+const ProfileShareLocationRow = row(() => import('@/routes/user-profile-share-location').then((m) => m.ProfileShareLocationRow));
+const ProfileBatteryRow = row(() => import('@/components/battery-panel').then((m) => m.ProfileBatteryRow));
+const ProfilePhoneReachabilityRow = row(() => import('@/components/phone-reachability-panel').then((m) => m.ProfilePhoneReachabilityRow));
 /* La chute détectée (#18748) se garde elle-même : rien hors Sang, sauf un épisode que le serveur m'a servi. */
-const ProfileFallRow = preloadable(() => import('@/components/fall-panel').then((m) => ({ default: m.ProfileFallRow })));
+const ProfileFallRow = row(() => import('@/components/fall-panel').then((m) => m.ProfileFallRow));
 /* L'inactivité (#18738) se garde elle-même : rien sous Sang, sauf une alerte que le serveur m'a servie. */
-const ProfileInactivityRow = preloadable(() => import('@/components/inactivity-panel').then((m) => ({ default: m.ProfileInactivityRow })));
+const ProfileInactivityRow = row(() => import('@/components/inactivity-panel').then((m) => m.ProfileInactivityRow));
 /* « En appel » (#18753) se garde lui-même : rien hors Sang et équipe, sauf un état que le serveur m'a servi. */
-const ProfilePhoneCallRow = preloadable(() => import('@/components/phone-call-panel').then((m) => ({ default: m.ProfilePhoneCallRow })));
+const ProfilePhoneCallRow = row(() => import('@/components/phone-call-panel').then((m) => m.ProfilePhoneCallRow));
 /* L'heure locale (#18739) se garde elle-même : rien sans fuseau servi, rien quand l'heure est la même. */
-const ProfileLocalTimeRow = preloadable(() => import('@/components/local-time-panel').then((m) => ({ default: m.ProfileLocalTimeRow })));
+const ProfileLocalTimeRow = row(() => import('@/components/local-time-panel').then((m) => m.ProfileLocalTimeRow));
 /* Le sommeil (#18740) se garde lui-même : rien sous Proche hors équipe, sauf un état que le serveur m'a servi. */
-const ProfileSleepRow = preloadable(() => import('@/components/sleep-panel').then((m) => ({ default: m.ProfileSleepRow })));
+const ProfileSleepRow = row(() => import('@/components/sleep-panel').then((m) => m.ProfileSleepRow));
 /* Le mode de déplacement (#18742) se garde lui-même : rien hors Sang hors équipe, sauf un état que le serveur m'a servi. */
-const ProfileMotionRow = preloadable(() => import('@/components/motion-panel').then((m) => ({ default: m.ProfileMotionRow })));
+const ProfileMotionRow = row(() => import('@/components/motion-panel').then((m) => m.ProfileMotionRow));
 /* La distance (#18752) n'existe que servie : rien sans un état que le serveur m'a servi, aucun réglage. */
-const ProfileDistanceRow = preloadable(() => import('@/components/blood-distance-panel').then((m) => ({ default: m.ProfileDistanceRow })));
+const ProfileDistanceRow = row(() => import('@/components/blood-distance-panel').then((m) => m.ProfileDistanceRow));
 /* « Je ne me sens pas bien » (#18749) se garde lui-même : l'interrupteur au seul Sang, l'état seulement servi. */
-const ProfileUnwellRow = preloadable(() => import('@/components/unwell-panel').then((m) => ({ default: m.ProfileUnwellRow })));
+const ProfileUnwellRow = row(() => import('@/components/unwell-panel').then((m) => m.ProfileUnwellRow));
 /* « Dispo pour un appel » (#18743) se garde lui-même : l'interrupteur dès Ami, l'état seulement servi. */
-const ProfileCallAvailabilityRow = preloadable(() => import('@/components/call-availability-panel').then((m) => ({ default: m.ProfileCallAvailabilityRow })));
+const ProfileCallAvailabilityRow = row(() => import('@/components/call-availability-panel').then((m) => m.ProfileCallAvailabilityRow));
 /* Les pas du jour (#18750) se gardent eux-mêmes : l'interrupteur au seul Sang, l'état seulement servi. */
-const ProfileStepsRow = preloadable(() => import('@/components/steps-panel').then((m) => ({ default: m.ProfileStepsRow })));
+const ProfileStepsRow = row(() => import('@/components/steps-panel').then((m) => m.ProfileStepsRow));
 
 const ROWS = [
   ProfileCircleRow,

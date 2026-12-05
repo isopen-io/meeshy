@@ -234,10 +234,10 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect(card.textContent).not.toContain('demandent un compte');
   });
 
-  test('sans relation : ajouter et écrire au repos ; bloquer et signaler derrière ⋯', () => {
+  test('sans relation : ajouter et écrire au repos ; bloquer et signaler vivent dans la sécurité, pas derrière ⋯', () => {
     const el = relationSection({ relation: { kind: 'none' } });
     expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['add', 'write']);
-    expect(el.querySelector('[data-profile-more]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[data-profile-more]')).toBeNull();
   });
 
   /* AMENDÉ PAR #7122 — la ligne de la demande arrive AVEC l'identité, et ce
@@ -279,7 +279,7 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect(heading?.querySelector('svg')).toBeNull();
   });
 
-  test('un CONTACT ne se redemande pas : écrire au repos, bloquer et signaler derrière ⋯', () => {
+  test('un CONTACT ne se redemande pas : écrire au repos, bloquer et signaler hors de la section', () => {
     const el = relationSection({ relation: { kind: 'friend' } });
     expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['write']);
     expect(el.querySelector('[data-profile-context]')).toBeNull();

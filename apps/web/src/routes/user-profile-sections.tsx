@@ -1,4 +1,4 @@
-import { memo, useId, useState, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyFigure, MeeshyFigureBand, type MeeshyFigureProps } from '@/components/kit/meeshy-figures';
@@ -47,48 +47,8 @@ import { ActionButton, ContextBanner } from './user-profile-header';
    `user-profile-header.tsx` et `user-profile-states.tsx`. Ce qui reste ici rend
    des DONNÉES : la relation et les statistiques. */
 
-/** Le rare passe derrière ⋯ (règle 6) : bloquer et signaler restent atteignables, jamais au repos. */
+/** Bloquer et signaler ne se mêlent pas aux gestes de relation : `ProfileSafetySection` les pose en dernier, visibles. */
 const TUCKED_ACTIONS: readonly ProfileActionKind[] = ['block', 'report'];
-
-function ProfileMoreActions({
-  language,
-  kinds,
-  name,
-  disabled,
-  onAction,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly kinds: readonly ProfileActionKind[];
-  readonly name: string;
-  readonly disabled: boolean;
-  readonly onAction: (kind: ProfileActionKind) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  return (
-    <>
-      <button
-        type="button"
-        data-profile-more
-        aria-expanded={open}
-        {...(open ? { 'aria-controls': panelId } : {})}
-        aria-label={translate(language, 'action.more')}
-        onClick={() => setOpen(!open)}
-        className={`grid w-full place-items-center rounded-card px-4 text-body font-semibold ${FOCUS}`}
-        style={{ minHeight: 48, color: INK_2, outlineColor: BRAND }}
-      >
-        <span aria-hidden="true">⋯</span>
-      </button>
-      {open ? (
-        <div id={panelId} data-profile-more-actions className="grid gap-2">
-          {kinds.map((kind) => (
-            <ActionButton key={kind} language={language} kind={kind} name={name} disabled={disabled} onAction={onAction} />
-          ))}
-        </div>
-      ) : null}
-    </>
-  );
-}
 
 export function ProfileSafetySection({
   language,
@@ -145,7 +105,6 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   readonly pending?: ProfileActionKind | null;
 }) {
   const resting = actions.filter((kind) => !TUCKED_ACTIONS.includes(kind));
-  const tucked = actions.filter((kind) => TUCKED_ACTIONS.includes(kind));
   return (
     <section className="grid gap-2">
       {relation.kind === 'friend' ? null : <MeeshySectionHeader title={translate(language, 'userProfile.relation.circle.title')} level={2} />}
@@ -157,9 +116,6 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
             {resting.map((kind) => (
               <ActionButton key={kind} language={language} kind={kind} name={name} disabled={busy || !online} isPending={pending === kind} onAction={onAction} />
             ))}
-            {tucked.length === 0 ? null : (
-              <ProfileMoreActions language={language} kinds={tucked} name={name} disabled={busy || !online} onAction={onAction} />
-            )}
           </>
         ) : (
           <div data-profile-signin className="grid gap-2 rounded-card px-3.5 py-3.5" style={SECTION_CARD_STYLE}>
