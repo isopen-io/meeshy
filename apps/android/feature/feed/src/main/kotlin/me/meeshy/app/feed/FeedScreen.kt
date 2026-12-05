@@ -239,7 +239,7 @@ fun FeedScreen(
                             modifier = Modifier.animateItem().padding(horizontal = MeeshySpacing.lg),
                         )
                     }
-                    items(state.posts, key = FeedPostPresentation::listKey, contentType = { FEED_POST_CONTENT_TYPE }) { post ->
+                    items(state.posts, key = FeedPostPresentation::listKey, contentType = FeedPostPresentation::feedContentType) { post ->
                         LaunchedEffect(post.id, state.posts.size) {
                             viewModel.loadMoreIfNeeded(post.id)
                         }
@@ -356,6 +356,10 @@ private fun FeedHeadColumn(storyRail: @Composable () -> Unit, composerHead: @Com
 }
 
 private const val FEED_POST_CONTENT_TYPE = "feed_post"
+private const val FEED_REEL_CONTENT_TYPE = "feed_reel"
+
+/** Le type de ligne d'une carte du fil : un réel et une publication ne se recyclent pas l'un dans l'autre (#21922). */
+internal fun FeedPostPresentation.feedContentType(): String = if (showsReelCard) FEED_REEL_CONTENT_TYPE else FEED_POST_CONTENT_TYPE
 private const val FEED_STORY_RAIL_KEY = "feed_story_rail"
 private const val FEED_COMPOSER_HEAD_KEY = "feed_composer_head"
 
