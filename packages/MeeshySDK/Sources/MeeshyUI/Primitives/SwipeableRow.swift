@@ -202,7 +202,7 @@ public struct SwipeableRow<Content: View>: View {
             ZStack {
                 action.color
                 VStack(spacing: 4) {
-                    Image(systemName: action.icon)
+                    Image(meeshySymbol: action.icon)
                         .font(MeeshyFont.relative(18, weight: .semibold))
                     Text(action.label)
                         .font(MeeshyFont.relative(10, weight: .semibold))

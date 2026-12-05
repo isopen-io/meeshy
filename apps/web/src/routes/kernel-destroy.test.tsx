@@ -73,3 +73,47 @@ describe('/kernel/destroy — au clic, sous session', () => {
     expect(script.confirmed).toEqual([]);
   });
 });
+
+/**
+ * LE POIDS DE CES LIBELLÉS NE SE PAIE PAS PAR TOUT LE MONDE (#21532) — la page
+ * est atteinte UNE fois, depuis un courriel d'alerte. Ses onze clés vivent donc
+ * dans un fragment importé par elle seule, hors des catalogues d'interface que
+ * chaque lecteur télécharge (budget `interface_catalogs`).
+ */
+describe('les libellés de /kernel/destroy ne sont pas dans les catalogues d’interface', () => {
+  const LANGUAGES = ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] as const;
+
+  const INTERFACE_CATALOGS: Readonly<Record<(typeof LANGUAGES)[number], () => Promise<{ readonly default: Readonly<Record<string, string>> }>>> = {
+    fr: () => import('@/lib/interface-catalogs/catalog-fr'),
+    en: () => import('@/lib/interface-catalogs/catalog-en'),
+    es: () => import('@/lib/interface-catalogs/catalog-es'),
+    pt: () => import('@/lib/interface-catalogs/catalog-pt'),
+    de: () => import('@/lib/interface-catalogs/catalog-de'),
+    it: () => import('@/lib/interface-catalogs/catalog-it'),
+    ar: () => import('@/lib/interface-catalogs/catalog-ar'),
+  };
+
+  test('aucune clé kernelDestroy.* dans les sept catalogues d’interface', async () => {
+    for (const language of LANGUAGES) {
+      const { default: catalog } = await INTERFACE_CATALOGS[language]();
+      expect(Object.keys(catalog).filter((key) => key.startsWith('kernelDestroy.'))).toEqual([]);
+    }
+  });
+
+  test('les sept fragments de la page portent les mêmes onze clés, toutes servies', async () => {
+    const { KERNEL_DESTROY_KEYS, translateKernelDestroy } = await import('@/lib/i18n-kernel-destroy');
+    expect(KERNEL_DESTROY_KEYS).toHaveLength(11);
+    for (const language of LANGUAGES) {
+      for (const key of KERNEL_DESTROY_KEYS) {
+        const text = translateKernelDestroy(language, key);
+        expect(text.length).toBeGreaterThan(0);
+        expect(text).not.toBe(key);
+      }
+    }
+  });
+
+  test('une langue autre que le français sert bien son propre texte', async () => {
+    const { translateKernelDestroy } = await import('@/lib/i18n-kernel-destroy');
+    expect(translateKernelDestroy('de', 'kernelDestroy.confirm')).not.toBe(translateKernelDestroy('fr', 'kernelDestroy.confirm'));
+  });
+});

@@ -133,8 +133,10 @@ final class ProfileActionsFaceTests: XCTestCase {
         XCTAssertTrue(face.contains("ProfileLinksPresentations("), "les mêmes présentations, jamais redessinées")
         // 2026-12-04 — « Ma carte » doublait « Ma position » (même carte de mes proches) : une seule entrée reste.
         XCTAssertFalse(face.contains("ProfileActionsCopy.myMap"), "la carte de mes proches s'ouvre par « Ma position »")
-        XCTAssertEqual(face.components(separatedBy: "mapOpening = .people").count - 1, 1,
+        XCTAssertEqual(face.components(separatedBy: "mapOpening = .sharing").count - 1, 1,
                        "une seule entrée vers la carte de mes proches sur la face Actions")
+        XCTAssertFalse(face.contains("mapOpening = .people"),
+                       "« Ma position » ouvre la feuille de partage avec la carte, jamais la carte seule (#21559)")
         let ticket = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
         XCTAssertTrue(ticket.contains("presented = .card(.qr)"))
         XCTAssertTrue(ticket.contains("presented = .card(.contactless)"))

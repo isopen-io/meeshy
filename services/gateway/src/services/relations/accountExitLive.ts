@@ -32,6 +32,9 @@ import { reconcileLocalTimeOfAccount, type LocalTimeRelayDeps } from '../localTi
 import { reconcileSleepOfAccount, type SleepRelayDeps } from '../sleep/sleepRelay';
 import { reconcileMotionOfAccount, type MotionRelayDeps } from '../motion/motionRelay';
 import { reconcileBloodDistancesOfAccount, type BloodDistanceDeps } from '../bloodDistance/bloodDistanceRelay';
+import { reconcileUnwellOfAccount, type UnwellRelayDeps } from '../unwell/unwellRelay';
+import { reconcileActivityOfAccount, type ActivityRelayDeps } from '../activity/activityRelay';
+import { forgetCallAvailabilityOf, reconcileCallAvailabilityOfAccount, type CallAvailabilityRelayDeps } from '../callAvailability/callAvailabilityRelay';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
 export type AccountExitDeps = {
@@ -49,6 +52,12 @@ export type AccountExitDeps = {
   readonly motion?: MotionRelayDeps;
   /** La distance d'un Sang (#18752) ; absente, rien ne s'efface de ce côté. */
   readonly bloodDistance?: BloodDistanceDeps;
+  /** Le malaise déclaré (#18749) ; absent, rien ne s'efface de ce côté. */
+  readonly unwell?: UnwellRelayDeps;
+  /** Les pas du jour (#18750) ; absents, rien ne s'efface de ce côté. */
+  readonly activity?: ActivityRelayDeps;
+  /** « Dispo pour un appel » (#18743) ; absent, rien ne s'efface de ce côté. */
+  readonly callAvailability?: CallAvailabilityRelayDeps;
   readonly report: (error: unknown) => void;
 };
 
@@ -95,8 +104,15 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
     if (motion) await attempt(deps, () => reconcileMotionOfAccount(motion, userId));
     const bloodDistance = deps.bloodDistance;
     if (bloodDistance) await attempt(deps, () => reconcileBloodDistancesOfAccount(bloodDistance, userId));
+    const unwell = deps.unwell;
+    if (unwell) await attempt(deps, () => reconcileUnwellOfAccount(unwell, userId, shared));
+    const activity = deps.activity;
+    if (activity) await attempt(deps, () => reconcileActivityOfAccount(activity, userId, shared));
+    const callAvailability = deps.callAvailability;
+    if (callAvailability) await attempt(deps, () => reconcileCallAvailabilityOfAccount(callAvailability, userId));
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
+    if (callAvailability) await attempt(deps, () => forgetCallAvailabilityOf(callAvailability, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
     if (reachabilitySettled) await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
   };
@@ -133,6 +149,9 @@ export function accountExitDepsOf(params: { readonly prisma: PrismaClient; reado
     sleep: relays.sleep,
     motion: relays.motion,
     bloodDistance: relays.bloodDistance,
+    unwell: relays.unwell,
+    activity: relays.activity,
+    callAvailability: relays.callAvailability,
     report: params.report,
   };
 }

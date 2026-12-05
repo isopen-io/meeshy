@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mes pas du jour (#18750, SAN-04) : android-only tant que les clés activity.* ne sont pas au catalogue iOS. Aucun mot de santé, aucune interprétation. -->
+<resources>
+    <string name="daily_activity_today">%1$s Schritte heute</string>
+    <string name="daily_activity_today_distance">%1$s Schritte · %2$s km heute</string>
+    <string name="daily_activity_spoken">%1$s ist heute %2$s Schritte gegangen</string>
+    <string name="daily_activity_spoken_distance">%1$s ist heute %2$s Schritte gegangen, %3$s</string>
+    <string name="daily_activity_share_person">Meine Schritte des Tages mit %1$s teilen</string>
+    <string name="daily_activity_share_person_scope">Schritte und Strecke des Tages, gerundet. Nichts wird länger gespeichert.</string>
+    <string name="daily_activity_share_person_needs_consent">Aktiviere zuerst „Meine Schritte des Tages teilen“ unter Ich.</string>
+    <string name="daily_activity_consent_title">Meine Schritte des Tages teilen</string>
+    <string name="daily_activity_consent_what">Was geteilt wird: deine Schritte und Strecke des Tages, gezählt vom Telefon.</string>
+    <string name="daily_activity_consent_rounding">Gerundet: auf hundert Schritte, auf 100 m.</string>
+    <string name="daily_activity_consent_who">An wen: an alle aus deinem Blut, jetzt und künftig.</string>
+    <string name="daily_activity_consent_exclude">Du kannst jede Person aus deinem Blut in ihrem Profil ausschließen.</string>
+    <string name="daily_activity_consent_duration">Wie lange: nur heute, ohne Verlauf.</string>
+    <string name="daily_activity_consent_server">Meeshy sieht diese Zahlen: Sie sind nicht Ende-zu-Ende-verschlüsselt.</string>
+    <string name="daily_activity_consent_device">Hier zählen nur Schritte, ab dem ersten Öffnen der App heute.</string>
+    <string name="daily_activity_consent_withdraw">Zum Beenden: hier ausschalten. Sofort wirksam, deine Schritte werden bei allen gelöscht.</string>
+    <string name="daily_activity_consent_minor">Erst ab 15 Jahren verfügbar.</string>
+    <string name="daily_activity_consent_stale">Der Text hat sich geändert. Lies ihn erneut und aktiviere ihn dann.</string>
+    <string name="daily_activity_unavailable">Dieses Telefon zählt keine Schritte: Es wird nichts geteilt.</string>
+    <string name="daily_activity_permission">Erlaube „Körperliche Aktivität“ in den Einstellungen, um Schritte zu zählen.</string>
+    <string name="daily_activity_failed">Speichern fehlgeschlagen. Versuch es erneut.</string>
+    <string name="daily_activity_busy">Einen Moment, dann erneut versuchen.</string>
+</resources>

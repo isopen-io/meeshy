@@ -2863,3 +2863,50 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   (`heif-convert`, `avifenc`, `jpegtran`), le budget de taille (corrigé, deux doubles en ligne) et le cliquet `tsc` des
   tests, qui tombe sous la charge de la suite entière et passe seul.
 - Prochain lot : ce qui reste libre du jalon 2 (#21129, #18821, #21097 sont pris par d'autres sessions).
+
+## 2026-12-04 — réveil de 19 h 13 UTC : la passerelle se reconnecte d'elle-même à Redis (#21442)
+
+- Reprise : #21443 fusionnée ; #21434 menée par une autre session (commentaire à 19 h 06, rejeu des jobs en échec) :
+  ce run cède et prend #21442.
+- Lot : `redisReconnectDelay` (`CacheStore.ts`) allonge l'attente de 250 ms en 250 ms jusqu'à 5 s et ne rend jamais
+  `null` : ioredis n'abandonne plus la connexion après ~8 s de coupure. Un verrou pris en MÉMOIRE pendant la coupure
+  reste pris au retour de Redis (`setnx` refuse tant que la mémoire le tient, `del` efface aussi la mémoire). Les
+  erreurs de résolution (`ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`) rejoignent les erreurs tues, la boucle ne
+  journalisant plus sans fin.
+- Témoins sur un vrai `redis-server` (`CacheStore.reconnect-21442.test.ts`) : coupure au-delà de l'ancienne limite
+  puis retour sur le même port, relecture de Redis et sonde `batteryCacheReachable` rouverte sans redémarrage (rouge
+  sur le code d'avant) ; verrou pris en mémoire refusé au retour (rouge sur le premier jet). `redis-server` est en CI
+  depuis #21126.
+- Audit adversarial : aucun bloquant. Corrigés dans le lot : double détention d'un verrou au retour, journaux sans
+  fin, témoin qui affirmait un repli mémoire non exercé. Suivis : #21502 (disjoncteur OUVERT : écritures et verrous
+  perdus, antérieur), #21503 (`AgentAdminRelay` abandonne après 5 tentatives), #21504 (`getStrict` sert une valeur
+  mémoire périmée au retour).
+- Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
+
+- Fusion (réveil de 21 h 13 UTC) : la CI dispatchée sur 34a2b2233 (47412681712) n'avait que des rouges étrangers au
+  lot, tous nés du coffre My Kernel (d109a3316f) : « /kernel/destroy non servie » (voie de parité et Playwright
+  tranche 3, soldé sur `dev` par #21516/#21540/#21547) et `check-any-debt.sh` à 487 pour 481, que `dev` nu mesure
+  aussi (suivi #21513/#21555). `dev` (b9efb736cd) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : 96 suites
+  CacheStore, batterie, Redis et verrous, 998/998 ; `tsc` passerelle 0. #21442 fermée par la fusion.
+- Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
+
+## 2026-12-04 — réveil de 23 h 13 UTC : une liste seule ne ressert rien d'inchangé et ne fait pas reculer le point (#19288)
+
+- Reprise : aucune PR de la routine ouverte (#21505 fusionnée). Lot réservé : #19288 (jalon 2, position temporaire).
+- Lot : une liste seule (`location:share-start` sans position) ne ressert plus rien à qui voit la même chose. Un
+  restant qui avait VU la session remplacée, en avait REÇU un point, et y voyait exactement la même projection
+  (heure, échéance, précision) est noté servi par la nouvelle session sans rien recevoir ; une échéance rapprochée ou
+  une précision baissée part, à lui seul. La prise de la liste seule range l'état DÉFINITIF puis prend le pointeur à
+  condition que la session lue ET son état scellé n'aient pas bougé (script `CLAIM`, quatrième clé) : plus aucune
+  réécriture après la prise, donc un point posé par un autre appareil ne recule plus.
+- Audit adversarial : un bloquant, corrigé dans le lot. « Servi » est noté avant la relecture du pointeur : un point
+  rangé mais pas encore émis rendait un lecteur « à jour ». D'où l'ensemble « reçu » (noté après la relecture), et un
+  éventail qui perd la course réconcilie ceux que le partage courant sert déjà. Une liste seule relit jusqu'à six fois.
+  Restent notés : un cercle changé sans rejeu n'est pas renvoyé par la liste seule (comme la mise à jour, antérieur),
+  et un client qui lit `NOT_SHARING` après une mise à jour rangée.
+- Le relais passait le plafond de 1 000 lignes : la prise au démarrage vit dans `sharedLocationStartClaim.ts`, les
+  échéances des destinataires dans `sharedLocationRecipients.ts`.
+- Gates (arbre fusionné avec `dev` 766ca0db7b) : 8 témoins rouges sur le code d'avant ; témoin Lua sur un vrai
+  `redis-server` ; 192 suites position, relations et cliquets, 3 511/3 511 ; `tsc` passerelle 0. Serveur seul : aucun
+  contrat ni client ne change.
+- Prochain lot : #21502 (disjoncteur Redis), sinon l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351).

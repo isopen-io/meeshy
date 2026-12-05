@@ -57,7 +57,7 @@ public struct FeedbackToastView: View {
 
     public var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Image(systemName: toast.icon)
+            Image(meeshySymbol: toast.icon)
                 .meeshyScaledFont(MeeshyFont.headlineSize, weight: .semibold)
                 .foregroundStyle(Color.white)
 

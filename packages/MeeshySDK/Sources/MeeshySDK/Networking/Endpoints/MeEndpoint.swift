@@ -14,6 +14,7 @@ import Foundation
 public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case accountDeletion
     case birthDate
+    case callAvailability
     case categories
     case categoriesByCategoryId(categoryId: String)
     case categoriesReorder
@@ -24,6 +25,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case deleteAccountCancel
     case deleteAccountConfirm
     case deleteAccountDeleteNow
+    case deviceActivity
+    case deviceActivitySettings
     case deviceAlive
     case deviceBattery
     case deviceBatterySettings
@@ -70,6 +73,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case healthFall
     case healthFallOk
     case healthFallSettings
+    case healthUnwell
+    case healthUnwellSettings
     case kernel
     case kernelAttempts
     case kernelCodeFinish
@@ -124,6 +129,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         switch self {
         case .accountDeletion: return "/api/v1/me/account/deletion"
         case .birthDate: return "/api/v1/me/birth-date"
+        case .callAvailability: return "/api/v1/me/call-availability"
         case .categories: return "/api/v1/me/categories"
         case .categoriesByCategoryId(let categoryId): return "/api/v1/me/categories/\(categoryId)"
         case .categoriesReorder: return "/api/v1/me/categories/reorder"
@@ -134,6 +140,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .deleteAccountCancel: return "/api/v1/me/delete-account/cancel"
         case .deleteAccountConfirm: return "/api/v1/me/delete-account/confirm"
         case .deleteAccountDeleteNow: return "/api/v1/me/delete-account/delete-now"
+        case .deviceActivity: return "/api/v1/me/device/activity"
+        case .deviceActivitySettings: return "/api/v1/me/device/activity/settings"
         case .deviceAlive: return "/api/v1/me/device/alive"
         case .deviceBattery: return "/api/v1/me/device/battery"
         case .deviceBatterySettings: return "/api/v1/me/device/battery/settings"
@@ -180,6 +188,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .healthFall: return "/api/v1/me/health/fall"
         case .healthFallOk: return "/api/v1/me/health/fall/ok"
         case .healthFallSettings: return "/api/v1/me/health/fall/settings"
+        case .healthUnwell: return "/api/v1/me/health/unwell"
+        case .healthUnwellSettings: return "/api/v1/me/health/unwell/settings"
         case .kernel: return "/api/v1/me/kernel"
         case .kernelAttempts: return "/api/v1/me/kernel/attempts"
         case .kernelCodeFinish: return "/api/v1/me/kernel/code/finish"

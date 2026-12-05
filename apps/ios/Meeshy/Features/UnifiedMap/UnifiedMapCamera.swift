@@ -50,7 +50,7 @@ struct UnifiedMapCamera: Equatable {
                                       peopleAreSettled: Bool) -> LocationMapRegion? {
         if let center = opening.center { return around(center) }
         switch opening.kind {
-        case .feed, .place, .me:
+        case .feed, .place, .me, .sharing:
             return me.flatMap { around($0) }
         case .person:
             return peopleAreSettled ? me.flatMap { around($0) } : nil

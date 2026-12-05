@@ -642,6 +642,12 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
               // #18740 — l'accord explicite PROPRE au partage du sommeil, et la version du texte accepté.
               sleepSharingConsentedAt: true,
               sleepSharingConsentVersion: true,
+              // #18749 — l'accord explicite PROPRE au « je ne me sens pas bien », et la version du texte accepté.
+              unwellAlertConsentedAt: true,
+              unwellAlertConsentVersion: true,
+              // #18750 — l'accord explicite PROPRE au partage des pas du jour, et la version du texte accepté.
+              activitySharingConsentedAt: true,
+              activitySharingConsentVersion: true,
               // #18742 — la coupure globale du partage du mode de déplacement.
               motionSharingDisabledAt: true,
               avatar: true,

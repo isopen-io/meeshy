@@ -222,4 +222,22 @@ describe('ComposerTray — chaque pièce porte « Éditer » en son centre (#911
     act(() => document.querySelector<HTMLButtonElement>('[data-audio-trim-cancel]')!.click());
     expect(document.querySelector('[data-composer-audio-trim]')).toBeNull();
   });
+  test('#21529 — l’aperçu d’un son joint : lecteur à l’encre sur le fond média, Fermer en verre du kit, ancré en fin de ligne', () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<ComposerTray variant="above" pending={[pendingAttachmentOf(fileOf('note.webm', 'audio/webm'))]} onRemove={() => {}} notice={null} place={null} onRemovePlace={() => {}} />);
+    });
+    act(() => container.querySelector<HTMLButtonElement>('[data-composer-edit]')!.click());
+    const preview = document.querySelector('[data-composer-media-preview]');
+    expect(preview?.querySelector('[data-kit-play-ring-toggle]')?.getAttribute('data-surface')).toBe('ink');
+    const close = preview?.querySelector<HTMLButtonElement>('[data-composer-media-preview-close]');
+    expect(close?.getAttribute('aria-label')).toBe('Fermer');
+    expect(close?.className).toContain('kit-btn');
+    expect(close?.className).not.toContain('text-white');
+    expect(close?.parentElement?.className).toContain('end-3');
+    act(() => close!.click());
+    expect(document.querySelector('[data-composer-media-preview]')).toBeNull();
+  });
 });

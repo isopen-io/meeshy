@@ -716,6 +716,11 @@ struct RootView: View {
     }
 
     func handlePushNotificationTap(_ payload: NotificationPayload) {
+        let router = self.router
+        if CircleSignalPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                    openConversation: { router.navigateToConversation($0) }) { return }
+        if CallAvailabilityPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                        openConversation: { router.navigateToConversation($0) }) { return }
         notificationNavigator.navigateFromNotification(NotificationNavContext(from: payload))
     }
 

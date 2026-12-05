@@ -39,10 +39,13 @@ describe('les défauts de chaque palier', () => {
 });
 
 describe('le verrou du Sang', () => {
-  it('porte toutes les fonctions à consentement sauf la position temporaire, le sommeil déduit et le mode de déplacement, et Ensemble', () => {
+  it('porte toutes les fonctions à consentement sauf la position temporaire, le sommeil déduit, le mode de déplacement, le malaise déclaré, les pas du jour et « dispo pour un appel », et Ensemble', () => {
     // Le sommeil déduit (#18740) attend une décision du porteur avant tout verrou (analyse de conformité du 2026-11-30, § 4).
     // Le mode de déplacement (#18742) aussi : son entrée au pacte changerait `BLOOD_BUNDLE_VERSION`.
-    const unlocked = new Set(['location.temporary', 'device.sleep', 'device.motion']);
+    // Le malaise déclaré (#18749) : servi par défaut au Sang sous son accord propre, il se retire pour UN Sang.
+    // Les pas du jour (#18750) : même régime que le malaise, sous leur accord propre.
+    // « Dispo pour un appel » (#18743) : une intention déclarée, dès Ami, que l'on retire pour UNE personne.
+    const unlocked = new Set(['location.temporary', 'device.sleep', 'device.motion', 'health.unwell', 'health.activity', 'presence.callAvailability']);
     const expected = new Set([...RELATION_CONSENT_FEATURES].filter((feature) => !unlocked.has(feature)));
     expected.add('together');
     expect(new Set(RELATION_BLOOD_LOCKED_FEATURES)).toEqual(expected);

@@ -45,7 +45,8 @@ struct CallEffectsModeControls: View {
             .padding(.horizontal, MeeshySpacing.lg)
         }
         .onAppear {
-            config = callManager.videoFilters.config
+            // OPUS-15 — la force du lissage et le Teint naturel : le réglage partagé avec le viseur.
+            config = SkinRetouchSettingStore.load().applied(to: callManager.videoFilters.config)
             layers = CallEffectsStackRule.layers(layers, frame: hold.heldFrameId, config: config)
         }
         .task(id: CallEffectsCaptureKey(source: CallCaptureSourceKey(subjects: subjects, tracks: tracks), isArmed: capturesMyImage)) {
@@ -62,6 +63,7 @@ struct CallEffectsModeControls: View {
         }
         .adaptiveOnChange(of: config) { _, newConfig in
             callManager.videoFilters.config = newConfig
+            SkinRetouchSettingStore.save(SkinRetouchSetting(config: newConfig))
             layers = CallEffectsStackRule.layers(layers, frame: hold.heldFrameId, config: newConfig)
         }
         .adaptiveOnChange(of: hold.heldFrameId) { _, held in

@@ -62,7 +62,10 @@ struct UnifiedMapStageView: View {
     @State private var viewport = UnifiedMapViewportHolder()
     @State private var camera = UnifiedMapCamera()
     @State private var selfIsOpen = false
+    @State private var viewerPeople: [String: CirclePerson] = [:]
+    @State private var circleLinks: [RelationLink] = []
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.avatarCircleLevels) private var circleLevels
     @Environment(\.routerCommands) private var router
 
     static let zoneListMaximumHeight: CGFloat = 280
@@ -85,6 +88,7 @@ struct UnifiedMapStageView: View {
             }
         }
         .task { await appear() }
+        .task(id: recipientIds) { await loadSharingPeople() }
         .adaptiveOnChange(of: model.peopleFocus, initial: true) { _, flight in camera.personChosen(flight) }
         .adaptiveOnChange(of: cameraInputs, initial: true) { _, inputs in settle(inputs) }
         .sheet(isPresented: zoneIsOpen) { zoneSheet }
@@ -108,6 +112,7 @@ struct UnifiedMapStageView: View {
         ZStack {
             UnifiedMapCanvas(patches: model.densityPatches, cellSize: model.cellSize,
                              densityOpacity: mounted.densityOpacity, pins: model.publicationPins,
+                             zonePins: model.zonePins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
                              onFrameSettled: { model.frameChanged($0) }, onTouch: { touched($0) })
             UnifiedMapPeoplePins(
@@ -181,18 +186,18 @@ struct UnifiedMapStageView: View {
 
     /// Ma fiche : ce que je partage et avec qui, ce qui part avec, et les réglages sous le pouce.
     private var selfCard: some View {
-        let router = router
-        let openSettings = actions.leaving({ router.push(.settings) })
-        return UnifiedMapSelfCard(
+        UnifiedMapSelfCard(
             model: selfModel, userId: myId ?? "", face: myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title),
-            faces: faces,
+            faces: UnifiedMapPersonFace.viewerFaces(
+                ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyState,
+                presence: { PresenceManager.shared.knownPresenceState(for: $0) }),
             handlers: UnifiedMapSelfHandlers(
                 onManage: { openSharing() },
                 onViewer: { viewerId in
                     actions.sheet = .shareMine(viewerRecipients.filter { $0.userId.lowercased() == viewerId.lowercased() })
                 },
                 onStopAll: { stopSharingWithEveryone() },
-                onSettings: { openSettings?() },
+                onSettings: { actions.sheet = .settings },
                 onClose: { selfIsOpen = false }))
     }
 
@@ -209,8 +214,13 @@ struct UnifiedMapStageView: View {
 
     private var zoneList: some View {
         ScrollView {
-            UnifiedMapZoneList(zones: model.zones, enabled: model.enabledKinds, me: model.myPosition,
-                               onOpen: { model.openZone($0) })
+            UnifiedMapZoneList(
+                zones: model.zones,
+                publications: UnifiedMapZonePublication.rows(
+                    model.listPublications, me: model.myPosition,
+                    preferredLanguages: AuthManagerLanguageProvider().preferredLanguages),
+                enabled: model.enabledKinds, me: model.myPosition,
+                onOpen: { model.openZone($0) }, onOpenPublication: { openPublication($0) })
                 .padding(MeeshySpacing.lg)
         }
         .frame(maxHeight: Self.zoneListMaximumHeight)
@@ -261,6 +271,8 @@ struct UnifiedMapStageView: View {
             ShareMyLocationSheet(recipients: recipients)
         case .history(let userId, let name):
             BloodLocationScreen(userId: userId, displayName: name)
+        case .settings:
+            UnifiedMapLocationSettingsSheet()
         }
     }
 
@@ -269,13 +281,24 @@ struct UnifiedMapStageView: View {
     /// La capsule « N personnes voient ta position » ouvre le partage de CELLES-LÀ : une seule, et « Arrêter » est à
     /// un geste.
     private func openSharing() {
-        actions.sheet = .shareMine(viewerRecipients)
+        actions.sheet = .shareMine(
+            UnifiedMapShareCandidates.make(recipients: viewerRecipients, links: circleLinks, directory: viewerPeople))
+    }
+
+    /// Les personnes de ma fiche et de la feuille de partage : celles qui me voient, et mes cercles d'Ami au Sang,
+    /// nommées par l'annuaire (#21559, #21560).
+    private func loadSharingPeople() async {
+        let links = (try? await RelationsService.shared.links()) ?? []
+        circleLinks = links
+        let circle = links.filter { $0.effectiveLevel >= UnifiedMapShareCandidates.floor }.map(\.userId)
+        viewerPeople = await CirclePeopleDirectory.shared.people(for: Array(Set(recipientIds + circle)))
     }
 
     /// Ceux qui me voient ; sans personne, les personnes de la carte, comme « Partager ma position ».
     private var viewerRecipients: [ShareMyLocationRecipient] {
         UnifiedMapViewerRecipients.make(viewerIds: recipientIds, pins: people.pins, ended: people.ended,
-                                        someone: LocationMapCopy.someone)
+                                        someone: LocationMapCopy.someone, directory: viewerPeople,
+                                        circle: { circleLevels.level(for: $0) })
     }
 
     /// Toucher ma position (épingle ou tête du rail) : ma fiche, et la carte vient sur moi. Sans position connue, le
@@ -304,6 +327,8 @@ struct UnifiedMapStageView: View {
             model.touchedMap(at: point)
         case .stack(let ids):
             model.touchedCluster(ids: ids)
+        case .zone(let point):
+            model.touchedZonePin(at: point)
         case .publication(let id):
             model.touched(.publication)
             openPublication(id)
@@ -347,6 +372,10 @@ struct UnifiedMapStageView: View {
                      leave: { dismiss() }, located: { locate() })
         if let personId = opening.personId { await asks.prepare(personId) }
         await model.appeared()
+        guard opening.opensSharing else { return }
+        await loadSharingPeople()
+        if model.myPosition != nil { openSelf() }
+        openSharing()
     }
 
     private func settle(_ inputs: UnifiedMapCameraInputs) {
@@ -369,7 +398,8 @@ struct UnifiedMapStageView: View {
     private var mounted: UnifiedMapStage {
         UnifiedMapStage.make(mode: model.publicationMode, focus: model.focus, selectedPersonId: model.selectedPersonId,
                              rail: model.rail, railEntryCount: railEntries.filter { $0.kind != .me }.count,
-                             zoneCount: model.zones.count, selfIsOpen: selfIsOpen,
+                             zoneCount: model.zones.count, publicationCount: model.listPublications.count,
+                             selfIsOpen: selfIsOpen,
                              hasMyPosition: model.myPosition != nil)
     }
 

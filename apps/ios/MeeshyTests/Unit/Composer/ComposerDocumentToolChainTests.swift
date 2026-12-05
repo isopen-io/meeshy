@@ -282,7 +282,7 @@ final class ComposerDocumentToolChainTests: XCTestCase {
             transcription: brouillon.mobileTranscription,
             storyEffects: brouillon.storyEffects,
             mediaCaptions: brouillon.mediaCaptions, mediaAlts: brouillon.mediaAlts, mediaObjectIds: brouillon.mediaObjectIds,
-            allowSoundExtraction: brouillon.allowSoundExtraction, commentsDisabled: false
+            allowSoundExtraction: brouillon.allowSoundExtraction, commentsDisabled: false, communityId: nil
         )
         XCTAssertEqual(intent.location, lieu, "Le lieu choisi doit atteindre l'intention publiée, jamais s'y perdre.")
     }
@@ -511,7 +511,7 @@ final class ComposerDocumentToolChainTests: XCTestCase {
             transcription: brouillon.mobileTranscription,
             storyEffects: brouillon.storyEffects,
             mediaCaptions: brouillon.mediaCaptions, mediaAlts: brouillon.mediaAlts, mediaObjectIds: brouillon.mediaObjectIds,
-            allowSoundExtraction: brouillon.allowSoundExtraction, commentsDisabled: false
+            allowSoundExtraction: brouillon.allowSoundExtraction, commentsDisabled: false, communityId: nil
         )
         XCTAssertNotNil(
             intent.mobileTranscription,
@@ -553,7 +553,7 @@ final class ComposerDocumentToolChainTests: XCTestCase {
             discoverabilityPrecision: nil,
             transcription: MobileTranscriptionPayload(text: "Salaam", language: "wo"),
             storyEffects: nil,
-            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: false
+            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: false, communityId: nil
         )
         XCTAssertEqual(
             intent.originalLanguage, "wo",
@@ -581,7 +581,7 @@ final class ComposerDocumentToolChainTests: XCTestCase {
             discoverabilityPrecision: nil,
             transcription: nil,
             storyEffects: nil,
-            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: false
+            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: false, communityId: nil
         )
         XCTAssertEqual(
             intent.originalLanguage, "en",
