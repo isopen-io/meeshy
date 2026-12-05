@@ -236,13 +236,10 @@ describe('l’explication d’un état vide passe derrière un (i) nommé par sa
 
 describe('/discover', () => {
   const header = renderToStaticMarkup(<DiscoverHeader language="fr" />);
-  const lists = header.slice(header.indexOf('data-friends-lists'));
 
-  test('la liste à part dit son nom entier, sans icône ni troncature (#21317 : plus d’onglets ; #21589 : les cercles passent à la tuile « Mon réseau »)', () => {
-    expect(seen(lists)).toContain('Bloqués');
-    expect(seen(lists)).not.toContain('Cercles');
-    expect(lists).not.toContain('<svg');
-    expect(lists).not.toContain('truncate');
+  test('l’en-tête au repos ne dit que son titre : la liste à part se range derrière ⋯ (#21317, #21589, #21983)', () => {
+    expect(seen(header)).toBe('Amis');
+    expect(header).not.toContain('Bloqués');
     expect(header).not.toContain('role="tab');
   });
 

@@ -137,6 +137,7 @@ export default function MyTrackingLinkNewScreen() {
             <FormError text={feedback === null ? null : translateLinkFamilies(language, feedback)} />
             <SubmitButton
               label={translateLinkFamilies(language, submitting ? 'linkFamilies.create.inprogress' : 'linkFamilies.tracking.create.button')}
+              submitting={submitting}
               disabled={submitting || !online || !ready}
             />
           </form>

@@ -1030,6 +1030,8 @@ const LINKS = [
   'heart',
   // « Sa fiche » de la fiche d'un autre : « Son QR » (`qrcode`, `ProfileActionsParts.swift`).
   'qr-code',
+  'pencil-simple',
+  'dots-three',
 ];
 
 emit({
