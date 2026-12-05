@@ -2,7 +2,6 @@ package me.meeshy.ui.component.viewer
 
 import android.os.Build
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -45,6 +44,8 @@ import me.meeshy.sdk.model.fullscreen.ImageViewerDismissLaw
 import me.meeshy.sdk.model.fullscreen.ImageViewerDismissOutcome
 import me.meeshy.sdk.model.fullscreen.GalleryImageLoadPhase
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyMotion
 
 /** Radius of the blurred backdrop shown behind an image that has not resolved to a sharp frame yet (#3878). */
 private val BACKDROP_BLUR_RADIUS = 24.dp
@@ -103,6 +104,7 @@ internal fun ZoomableImagePage(
     val latestOnLongPress by rememberUpdatedState(onLongPress)
     val latestOnDragProgress by rememberUpdatedState(onDragProgress)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val reduceMotion = LocalReduceMotion.current
     val dragStartPx = with(density) { FullscreenVideoGestures.DRAG_START_DISTANCE.dp.toPx() }
 
     LaunchedEffect(isActive) {
@@ -120,7 +122,7 @@ internal fun ZoomableImagePage(
             ImageViewerDismissOutcome.Dismiss -> latestOnDismiss()
             ImageViewerDismissOutcome.SpringBack -> scope.launch {
                 latestOnDragProgress(0f)
-                dragY.animateTo(0f, spring())
+                if (reduceMotion) dragY.snapTo(0f) else dragY.animateTo(0f, MeeshyMotion.springDefault())
             }
         }
     }

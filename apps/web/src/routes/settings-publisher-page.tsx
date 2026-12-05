@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { GlyphSvg } from '@/components/glyph';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
-import { IosSwitch } from '@/components/ios-switch';
+import { SettingsSwitch } from '@/routes/settings-switch';
 import { apiDeps } from '@/lib/api/deps';
 import {
   partnerProfileQueryOptions,
@@ -79,20 +79,7 @@ function ShowOwnerRow({
           {caption}
         </span>
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label={name}
-        aria-describedby={captionId}
-        data-setting="publisher-show-owner"
-        {...(disabled ? { disabled: true } : {})}
-        onClick={() => onToggle(!enabled)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 active:opacity-80"
-        style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(disabled ? { opacity: 0.5 } : {}) }}
-      >
-        <IosSwitch checked={enabled} />
-      </button>
+      <SettingsSwitch name={name} checked={enabled} disabled={disabled} describedBy={captionId} setting="publisher-show-owner" onToggle={onToggle} />
     </div>
   );
 }

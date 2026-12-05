@@ -105,6 +105,7 @@ describe('/settings/notifications — l’état, puis un geste', () => {
     const host = await mount(<EmailNotificationsPage signedIn language="fr" deps={script.deps} />);
 
     expect(host.querySelector('h1')?.textContent).toBe('Hors ligne');
+    expect([...host.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Réglages', '/settings']]);
     await click(buttonNamed(host, 'Réessayer'));
 
     expect(script.loaded).toHaveLength(2);

@@ -498,7 +498,7 @@ const es = {
   'settings.loading': 'Cargando los ajustes',
   'settings.error.title': 'No se pudieron cargar tus ajustes',
   'settings.retry': 'Reintentar',
-  'settings.offline.body': 'Sin conexión: tus ajustes siguen visibles; podrás cambiarlos cuando vuelva la red.',
+  'settings.offline.body': 'Tus ajustes siguen visibles; podrás cambiarlos cuando vuelva la red.',
   'settings.save.error': 'El ajuste no se guardó.',
   'settings.theme.sync_error': 'Tema sin sincronizar',
   'common.cancel': 'Cancelar',

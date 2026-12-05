@@ -68,7 +68,6 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.sdk.model.reading.focal.ScrollTimePillLaw
 import me.meeshy.ui.component.location.LiveLocationBadge
 import me.meeshy.ui.component.location.LocationFullscreen
-import me.meeshy.ui.component.video.MeeshyVideoViewer
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.sdk.model.reading.focal.FocalLiveCalls
@@ -297,7 +296,7 @@ internal fun ChatListHost(
                 val opening = if (bubble != null && file != null) ThreadPieceOpener.of(bubble, file) else ThreadPieceOpening.ExternalFile
                 when (opening) {
                     // Une vidéo du fil se regarde dans le lecteur de Meeshy, avec son PiP (#13822) ; un autre fichier sort par ACTION_VIEW.
-                    is ThreadPieceOpening.Video -> media.open(MediaPresentation.Video(opening.url, opening.secure))
+                    is ThreadPieceOpening.Video -> media.open(MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave))
                     ThreadPieceOpening.ExternalFile -> actions.onFileAttachmentTap(messageId, attachmentId)
                     ThreadPieceOpening.Nothing -> Unit
                 }
@@ -430,7 +429,7 @@ internal fun ChatListHost(
     }
     when (val presented = media.active) {
         is MediaPresentation.Video ->
-            MeeshyVideoViewer(mediaUrl = presented.url, onDismiss = media::close, secure = presented.secure)
+            ChatVideoViewer(mediaUrl = presented.url, secure = presented.secure, mayLeave = presented.mayLeave, onDismiss = media::close)
         is MediaPresentation.Place -> LocationFullscreen(
             place = presented.place,
             accentColor = state.accentColorHex ?: DEFAULT_PLACE_ACCENT,

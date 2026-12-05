@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ComponentProps } from 'react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
@@ -12,8 +13,9 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { copyPlainText } from '@/lib/view/copy-text';
 import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { preloadable } from '@/lib/view/preloadable';
+import type { LinksCodeSheet } from '@/routes/links-code-sheet';
 
-const CODE_SHEET = preloadable(() => import('@/routes/links-code-sheet').then((module) => ({ default: module.LinksCodeSheet })));
+const CODE_SHEET = preloadable<ComponentProps<typeof LinksCodeSheet>>(() => import('@/routes/links-code-sheet').then((module) => ({ default: module.LinksCodeSheet })));
 
 const canShareOut = (): boolean => typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 

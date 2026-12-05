@@ -1011,6 +1011,8 @@
     <string name="game_rank_passeur">Barquero</string>
     <string name="game_rank_polyglotte">Políglota</string>
     <string name="game_rank_voix">Voz</string>
+    <string name="game_referral_flame_days">%1$s d</string>
+    <string name="game_referral_flame_toggle">Mi Llama en la tarjeta</string>
     <string name="game_referral_link_toggle">Mi enlace de invitación en la tarjeta</string>
     <string name="game_referral_share_text">Únete a mí en Meeshy: %1$s</string>
     <string name="game_referral_title">Únete a mí en Meeshy</string>

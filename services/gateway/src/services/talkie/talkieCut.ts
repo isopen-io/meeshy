@@ -21,7 +21,7 @@ const CUT_TTL_SECONDS = Math.ceil((TALKIE_MAX_DURATION_MS + TALKIE_JOIN_WINDOW_M
 const cutKey = (fromUserId: string, toUserId: string) => `talkie:cut:${fromUserId.toLowerCase()}:${toUserId.toLowerCase()}`;
 
 export type TalkieCutDeps = {
-  readonly cache: Pick<CacheStore, 'get' | 'set'>;
+  readonly cache: Pick<CacheStore, 'get' | 'setStrict'>;
   readonly relay: TalkieRelay | null;
   readonly now: () => number;
 };
@@ -63,12 +63,14 @@ export async function readTalkieCut(
 /**
  * Tous les sens d'abord coupés SUR CETTE INSTANCE, puis chaque coupure partagée écrite :
  * une écriture qui échoue n'empêche ni la coupure locale ni l'écriture d'un autre sens,
- * et l'échec remonte à l'appelant une fois tout tenté (#14490).
+ * et l'échec remonte à l'appelant une fois tout tenté (#14490). L'écriture est STRICTE
+ * (#18033) : une coupure que Redis n'a pas prise ne vit pas en silence dans la mémoire
+ * de cette seule instance — elle rejette, et l'appelant le journalise.
  */
 async function cutDirections(deps: TalkieCutDeps, directions: ReadonlyArray<readonly [string, string]>): Promise<void> {
   const at = String(deps.now());
   directions.forEach(([fromUserId, toUserId]) => deps.relay?.cutPair(fromUserId, toUserId));
-  const writes = await Promise.allSettled(directions.map(([fromUserId, toUserId]) => deps.cache.set(cutKey(fromUserId, toUserId), at, CUT_TTL_SECONDS)));
+  const writes = await Promise.allSettled(directions.map(([fromUserId, toUserId]) => deps.cache.setStrict(cutKey(fromUserId, toUserId), at, CUT_TTL_SECONDS)));
   const failed = writes.find((write): write is PromiseRejectedResult => write.status === 'rejected');
   if (failed) throw failed.reason;
 }

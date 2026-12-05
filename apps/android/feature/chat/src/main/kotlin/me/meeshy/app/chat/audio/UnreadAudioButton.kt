@@ -1,21 +1,17 @@
 package me.meeshy.app.chat.audio
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import me.meeshy.app.chat.LocalChatVoicePlayback
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.component.audio.AudioMiniPlayButton
 import me.meeshy.ui.component.bubble.BubbleAudioPlayback
-import me.meeshy.ui.icons.MeeshyIcons
 
 /**
  * Le ▶ / ⏸ de la pastille « dernier message non lu » quand ce message est un vocal (iOS `ConversationScrollControlsView`,
@@ -30,11 +26,12 @@ internal fun UnreadAudioButton(attachmentId: String, accentColor: Color, modifie
     val initial = remember(voice, ids) { voice.currentPlayback(ids) }
     val playback by flow.collectAsStateWithLifecycle(initialValue = initial)
     val isPlaying = playback?.isPlaying == true
-    IconButton(onClick = { voice.tapAttachment(attachmentId) }, modifier = modifier.size(48.dp)) {
-        Icon(
-            imageVector = if (isPlaying) MeeshyIcons.Pause else MeeshyIcons.Play,
-            contentDescription = stringResource(if (isPlaying) R.string.chat_media_pause else R.string.chat_media_play),
-            tint = accentColor,
-        )
-    }
+    AudioMiniPlayButton(
+        isPlaying = isPlaying,
+        progress = { playback?.progress ?: 0f },
+        accent = accentColor,
+        label = stringResource(if (isPlaying) R.string.chat_media_pause else R.string.chat_media_play),
+        onClick = { voice.tapAttachment(attachmentId) },
+        modifier = modifier,
+    )
 }

@@ -70,7 +70,7 @@ export function ProfileFacesBar({
               label={translate(language, 'userProfile.relation.faces.label')}
               value={active}
               onChange={onChange}
-              options={PROFILE_FACES.map((face) => ({ id: face, title: translate(language, `userProfile.relation.face.${face}`), data: { 'data-profile-face-tab': face } }))}
+              options={PROFILE_FACES.map((face) => ({ id: face, title: translate(language, `userProfile.relation.face.${face}`), marker: { name: 'data-profile-face-tab', value: face } }))}
             />
           </div>
         </MeeshyGlass>
