@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react';
 import { feedbackIssuesFor, FEEDBACK_GOOD_RATING, type CallFeedbackIssue, type CallFeedbackPrompt, type CallFeedbackRating } from '@/lib/calls/call-feedback';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
+import '@/styles/call-button-press.css';
+import '@/styles/call-dial.css';
+import '@/styles/kit-motion.css';
+
+import { Arrives } from './call-arrives';
 import { GlyphSvg } from './glyph';
 import { CALL_FEEDBACK_GLYPHS } from './glyphs-call-feedback';
 
@@ -41,6 +47,7 @@ export function CallFeedbackCard({
   }, [rating, onSkip]);
 
   const pick = (value: CallFeedbackRating) => {
+    impact('light');
     if (value >= FEEDBACK_GOOD_RATING) {
       onRate(value, []);
       return;
@@ -82,17 +89,23 @@ export function CallFeedbackCard({
                 aria-label={translate(language, 'callFeedback.stars', { count: String(value) })}
                 aria-pressed={rating === value}
                 onClick={() => pick(value)}
-                className="grid size-11 place-items-center rounded-full transition-transform active:scale-90"
+                className="call-button-press grid size-11 place-items-center rounded-full"
                 style={{ color: lit ? STAR : 'var(--color-ios-ink-3)' }}
                 data-call-feedback-star={value}
               >
-                <GlyphSvg glyph={lit ? CALL_FEEDBACK_GLYPHS.starFill : CALL_FEEDBACK_GLYPHS.star} size={28} />
+                {lit ? (
+                  <span key={rating} className="kit-toggle-pop grid place-items-center">
+                    <GlyphSvg glyph={CALL_FEEDBACK_GLYPHS.starFill} size={28} />
+                  </span>
+                ) : (
+                  <GlyphSvg glyph={CALL_FEEDBACK_GLYPHS.star} size={28} />
+                )}
               </button>
             );
           })}
         </div>
         {rating === null ? null : (
-          <>
+          <Arrives className="flex flex-col gap-3">
             <p className="text-check" style={{ color: 'var(--color-ios-ink-2)' }}>
               {translate(language, 'callFeedback.issuesTitle')}
             </p>
@@ -105,7 +118,7 @@ export function CallFeedbackCard({
                     type="button"
                     aria-pressed={on}
                     onClick={() => toggle(issue)}
-                    className="min-h-11 rounded-chip px-3 text-check"
+                    className="call-press min-h-11 rounded-chip px-3 text-check"
                     style={{
                       backgroundColor: on ? 'var(--color-ios-brand)' : 'var(--color-ios-surface)',
                       color: on ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',
@@ -121,13 +134,13 @@ export function CallFeedbackCard({
               <button
                 type="button"
                 onClick={() => onRate(rating, issues)}
-                className="min-h-11 rounded-full px-5 text-body font-semibold"
+                className="call-press min-h-11 rounded-full px-5 text-body font-semibold"
                 style={{ backgroundColor: 'var(--color-ios-brand)', color: 'var(--color-ios-on-brand)' }}
               >
                 {translate(language, 'callFeedback.send')}
               </button>
             </div>
-          </>
+          </Arrives>
         )}
       </section>
     </div>

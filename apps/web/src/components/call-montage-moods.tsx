@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import type { KeyboardEvent, WheelEvent } from 'react';
 
 import { carouselStep } from '@/lib/calls/call-mode-carousel';
@@ -36,7 +37,7 @@ type Props = {
   readonly scopeToggle?: ScopeToggle | undefined;
 };
 
-const CHIP = 'grid min-h-11 min-w-11 shrink-0 touch-manipulation select-none place-items-center rounded-full px-4 text-mini font-semibold transition-transform duration-100 active:scale-95 motion-reduce:transition-none';
+const CHIP = 'grid min-h-11 min-w-11 shrink-0 touch-manipulation select-none place-items-center rounded-full px-4 text-mini font-semibold call-button-press';
 
 /** Une puce de la rangée : disque blanc quand elle est choisie, verre sinon. */
 const chipClass = (pressed: boolean): string => (pressed ? `bg-on-media text-[var(--ios-indigo-950)] ${CHIP}` : `glass-call text-on-media ${CHIP}`);
