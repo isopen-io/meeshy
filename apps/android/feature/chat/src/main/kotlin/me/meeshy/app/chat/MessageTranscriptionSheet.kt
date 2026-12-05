@@ -12,16 +12,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +36,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -53,6 +49,8 @@ import me.meeshy.sdk.model.MessageTranscriptionFiche.Request
 import me.meeshy.sdk.model.MessageTranscriptionFiche.State
 import me.meeshy.sdk.model.format.LocalizedNumber
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -279,25 +277,15 @@ private fun TranscriptionEmpty(state: State.Empty, accentColor: Color, onTranscr
 @Composable
 private fun TranscribeButton(request: Request, accentColor: Color, onClick: () -> Unit) {
     val inFlight = request == Request.IN_FLIGHT
-    val progress = stringResource(R.string.transcription_fiche_a11y_in_progress)
-    OutlinedButton(
+    MeeshyButton(
+        title = stringResource(if (request == Request.FAILED) R.string.chat_retry else R.string.transcription_fiche_transcribe),
         onClick = onClick,
+        icon = MeeshyIcons.WaveformMic,
+        kind = MeeshyButtonKind.Tinted,
+        tint = accentColor,
+        isPending = inFlight,
         enabled = !inFlight,
-        border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.3f)),
-        modifier = Modifier.heightIn(min = 48.dp).semantics { if (inFlight) stateDescription = progress },
-    ) {
-        if (inFlight) {
-            CircularProgressIndicator(color = accentColor, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-        } else {
-            Icon(MeeshyIcons.WaveformMic, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
-        }
-        Spacer(Modifier.size(MeeshySpacing.sm))
-        Text(
-            stringResource(if (request == Request.FAILED) R.string.chat_retry else R.string.transcription_fiche_transcribe),
-            color = accentColor,
-            fontWeight = FontWeight.Bold,
-        )
-    }
+    )
 }
 
 private fun percent(value: Int): String = java.text.NumberFormat.getPercentInstance().format(value / 100.0)
