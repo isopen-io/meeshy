@@ -119,6 +119,7 @@ const de = {
   'linkFamilies.community.empty.create': 'Community erstellen',
   'linkFamilies.community.back': 'Zurück zu den Community-Links',
   'linkFamilies.community.open': 'Community öffnen',
+  'linkFamilies.community.codeLabel': 'QR-Code der Community',
   'links.create.title': 'Neuer Freigabelink',
   'links.create.intro': 'Dieser Link lässt Gäste in eine Unterhaltung, mit oder ohne Meeshy-Konto.',
   'links.create.section.conversation': 'Unterhaltung',

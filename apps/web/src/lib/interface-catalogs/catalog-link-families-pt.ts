@@ -119,6 +119,7 @@ const pt = {
   'linkFamilies.community.empty.create': 'Criar uma comunidade',
   'linkFamilies.community.back': 'Voltar para os links de comunidade',
   'linkFamilies.community.open': 'Abrir a comunidade',
+  'linkFamilies.community.codeLabel': 'QR da comunidade',
   'links.create.title': 'Novo link de compartilhamento',
   'links.create.intro': 'Este link faz convidados entrarem em uma conversa, com ou sem conta Meeshy.',
   'links.create.section.conversation': 'Conversa',

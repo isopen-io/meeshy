@@ -119,6 +119,7 @@ const ar = {
   'linkFamilies.community.empty.create': 'إنشاء مجتمع',
   'linkFamilies.community.back': 'العودة إلى روابط المجتمع',
   'linkFamilies.community.open': 'فتح المجتمع',
+  'linkFamilies.community.codeLabel': 'رمز QR للمجتمع',
   'links.create.title': 'رابط مشاركة جديد',
   'links.create.intro': 'يُدخل هذا الرابط الضيوف إلى محادثة، بحساب Meeshy أو بدونه.',
   'links.create.section.conversation': 'المحادثة',

@@ -8,11 +8,11 @@ import { addressHost } from '@/lib/links/hub-face';
 import { BRAND_BUTTON_STYLE } from '@/routes/links-parts';
 
 /**
- * Mon QR de profil, en grand (K31) : une feuille modale, Échap, le retour et le fond la ferment (pile du retour, `useBackDismiss`), le focus
+ * Mon QR de profil — ou celui d'une communauté, nommé par `label` (#21932) — en grand (K31) : une feuille modale, Échap, le retour et le fond la ferment (pile du retour, `useBackDismiss`), le focus
  * entre sur « Fermer » et revient au bouton qui l'a ouverte. Le QR encode l'adresse canonique.
  * « Fermer » est le seul arrêt de la feuille : Tab y reste plutôt que de passer, derrière le fond, à l'écran recouvert.
  */
-export function LinksCodeSheet({ language, url, onClose }: { readonly language: InterfaceLanguage; readonly url: string; readonly onClose: () => void }) {
+export function LinksCodeSheet({ language, url, label: named, onClose }: { readonly language: InterfaceLanguage; readonly url: string; readonly label?: string | undefined; readonly onClose: () => void }) {
   const close = useRef<HTMLButtonElement | null>(null);
   useBackDismiss(onClose, { escape: true });
   useEffect(() => {
@@ -20,7 +20,7 @@ export function LinksCodeSheet({ language, url, onClose }: { readonly language: 
     close.current?.focus();
     return () => opener?.focus();
   }, []);
-  const label = translateLinkFamilies(language, 'links.face.profile.codeLabel');
+  const label = named ?? translateLinkFamilies(language, 'links.face.profile.codeLabel');
   const keepFocusInside = (event: { readonly key: string; preventDefault: () => void }) => {
     if (event.key !== 'Tab') return;
     event.preventDefault();

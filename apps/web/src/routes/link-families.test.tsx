@@ -9,7 +9,7 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { compile, match } from '@/lib/router';
 
 import { AffiliateTokenRow, ReferralList } from './affiliate-links';
-import { communityInfoRows, joinLinkToggleAction } from './community-link';
+import { CommunityLinkOpenRow, JoinLinkActiveRow, communityInfoRows, communityLinkActions } from './community-link';
 import { CommunityLinkRow } from './community-links';
 import { BreakdownCard, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
 import { RecentClicks, utmRows } from './my-tracking-link';
@@ -187,22 +187,32 @@ describe('les liens communauté', () => {
     expect(html).toContain('Modérateur');
   });
 
-  test('le détail ne répète ni l’adresse, ni le rôle, ni la visibilité déjà en en-tête, et pas de date qu’on n’a pas', () => {
-    const rows = communityInfoRows('fr', community());
-    expect(rows.map((row) => row.key)).toEqual(['members']);
+  test('le détail ne répète ni l’adresse, ni la visibilité, ni les membres que la ligne de la communauté porte, et pas de date qu’on n’a pas', () => {
+    expect(communityInfoRows('fr', community())).toEqual([]);
   });
 
-  test('un lien d’entrée actif se met en pause depuis la barre de la fiche (#20255)', () => {
-    const [action] = joinLinkToggleAction('fr', community({ joinLinkPaused: false }), noop);
-    expect(action?.name).toBe('toggle');
-    expect(action?.label).toBe('Désactiver');
+  test('la barre de la fiche : Copier · QR · Partager, comme iOS — ni « Ouvrir », ni la pause', () => {
+    const actions = communityLinkActions('fr', { copied: false, onCopy: noop, onCode: noop, onShare: noop });
+    expect(actions.map((action) => action.name)).toEqual(['copy', 'qr', 'share']);
+    expect(actions.map((action) => action.label)).toEqual(['Copier', 'QR', 'Partager']);
   });
 
-  test('un lien en pause se relance', () => {
-    expect(joinLinkToggleAction('fr', community({ joinLinkPaused: true }), noop)[0]?.label).toBe('Activer');
+  test('la communauté s’ouvre par sa ligne : rôle du lecteur · membres ›', () => {
+    const html = renderToStaticMarkup(<CommunityLinkOpenRow language="fr" link={community()} />);
+    expect(html).toContain('href="/communities/cm1"');
+    expect(html).toMatch(/Administrateur\s·\s248 membres/u);
+    expect(html).toContain('rtl:-scale-x-100');
+  });
+
+  test('un lien d’entrée se met en pause par la rangée « Actif » (#20255)', () => {
+    const on = renderToStaticMarkup(<JoinLinkActiveRow language="fr" link={community({ joinLinkPaused: false })} onToggle={noop} />);
+    expect(on).toContain('role="switch"');
+    expect(on).toContain('aria-checked="true"');
+    expect(on).toContain('Actif');
+    expect(renderToStaticMarkup(<JoinLinkActiveRow language="fr" link={community({ joinLinkPaused: true })} onToggle={noop} />)).toContain('aria-checked="false"');
   });
 
   test('une passerelle qui ne sert pas l’état n’offre aucune bascule', () => {
-    expect(joinLinkToggleAction('fr', community({ joinLinkPaused: null }), noop)).toEqual([]);
+    expect(renderToStaticMarkup(<JoinLinkActiveRow language="fr" link={community({ joinLinkPaused: null })} onToggle={noop} />)).toBe('');
   });
 });

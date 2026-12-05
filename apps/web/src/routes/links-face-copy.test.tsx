@@ -65,4 +65,9 @@ describe('la feuille de mon QR de profil', () => {
       expect(document.activeElement).toBe(close);
     }
   });
+
+  test('le QR d’une communauté se nomme par le sien, pas « Mon QR de profil » (#21932)', async () => {
+    const host = await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/join/mshy_paris" label="QR de la communauté" onClose={() => undefined} />);
+    expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('QR de la communauté');
+  });
 });

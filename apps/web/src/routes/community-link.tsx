@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { performSetCommunityJoinLinkPaused, type CommunityJoinLinkDeps } from '@/lib/api/community-join-link';
@@ -17,8 +17,12 @@ import { useParams } from '@/lib/router';
 import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type DetailAction, type InfoRow } from '@/routes/link-families-parts';
 import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
 import { useTapGate } from '@/lib/view/tap-gate';
-import { roleLabel, visibilityLabel } from '@/routes/community-links';
-import { href, navigate } from '@/routes/route-table';
+import { membersLabel, roleLabel, visibilityLabel } from '@/routes/community-links';
+import { LinksCodeSheet } from '@/routes/links-code-sheet';
+import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
+import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { Link } from '@/routes/route-table';
 
 /**
  * **LE LIEN D'UNE COMMUNAUTÉ** (#6410) — miroir `CommunityLinkDetailView.swift` :
@@ -38,12 +42,9 @@ import { href, navigate } from '@/routes/route-table';
  */
 
 export function communityInfoRows(language: InterfaceLanguage, link: CommunityLink): readonly InfoRow[] {
-  return [
-    ...(link.memberCount === null ? [] : [{ key: 'members', label: translateLinkFamilies(language, 'linkFamilies.community.stats.members'), value: new Intl.NumberFormat(language).format(link.memberCount) }]),
-    ...(link.createdAt === null
-      ? []
-      : [{ key: 'createdAt', label: translate(language, 'links.detail.createdAt'), value: new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(link.createdAt)) }]),
-  ];
+  return link.createdAt === null
+    ? []
+    : [{ key: 'createdAt', label: translate(language, 'links.detail.createdAt'), value: new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(link.createdAt)) }];
 }
 
 const TOGGLE_FAILURE: Readonly<Record<Exclude<LinkFamilyOutcome, 'done' | 'busy'>, InterfaceCatalogKey>> = {
@@ -51,18 +52,61 @@ const TOGGLE_FAILURE: Readonly<Record<Exclude<LinkFamilyOutcome, 'done' | 'busy'
   failed: 'links.announce.toggleFailed',
 };
 
-export function joinLinkToggleAction(language: InterfaceLanguage, link: CommunityLink, onToggle: () => void): readonly DetailAction[] {
-  if (link.joinLinkPaused === null) return [];
-  const active = !link.joinLinkPaused;
+/** La barre de la fiche, miroir de `CommunityLinkDetailView.actionsBar` : Copier · QR · Partager. */
+export function communityLinkActions(
+  language: InterfaceLanguage,
+  { copied, onCopy, onCode, onShare }: { readonly copied: boolean; readonly onCopy: () => void; readonly onCode: () => void; readonly onShare: () => void },
+): readonly DetailAction[] {
   return [
     {
-      name: 'toggle',
-      label: translate(language, active ? 'links.detail.disable' : 'links.detail.activate'),
-      glyph: <LinksGlyph name={active ? 'pauseCircle' : 'playCircle'} size={20} />,
-      tint: active ? 'var(--color-warning)' : 'var(--color-success)',
-      onClick: onToggle,
+      name: 'copy',
+      label: translate(language, copied ? 'links.detail.copied' : 'links.detail.copy'),
+      glyph: <LinksGlyph name="copy" size={20} />,
+      tint: copied ? 'var(--color-success)' : COMMUNITY_TINT,
+      onClick: onCopy,
     },
+    { name: 'qr', label: translateLinkFamilies(language, 'links.face.profile.code'), glyph: <LinksGlyph name="qrCode" size={20} />, tint: COMMUNITY_TINT, onClick: onCode },
+    { name: 'share', label: translate(language, 'links.detail.share'), glyph: <LinksGlyph name="export" size={20} />, tint: COMMUNITY_TINT, onClick: onShare },
   ];
+}
+
+/** « Tu l'animes · N membres › » d'iOS : la communauté s'ouvre par sa ligne, qui dit le rôle du lecteur et le nombre de membres. */
+export function CommunityLinkOpenRow({ language, link }: { readonly language: InterfaceLanguage; readonly link: CommunityLink }) {
+  const facts = [roleLabel(language, link), ...(link.memberCount === null ? [] : [membersLabel(language, link.memberCount)])].join(' · ');
+  return (
+    <Link
+      to="community"
+      params={{ community: link.id }}
+      aria-label={`${translateLinkFamilies(language, 'linkFamilies.community.open')} — ${facts}`}
+      data-community-link-open
+      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-3.5 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: SECTION_INK, outlineColor: 'var(--color-ios-brand)' }}
+    >
+      <span aria-hidden="true" style={{ color: COMMUNITY_TINT }}>
+        <LinksGlyph name="usersThree" size={18} />
+      </span>
+      <span className="min-w-0 flex-1 truncate">{facts}</span>
+      <span aria-hidden="true" style={{ color: SECTION_INK_2 }}>
+        <LinksGlyph name="caretRight" size={14} />
+      </span>
+    </Link>
+  );
+}
+
+/** La pause du lien d'entrée (#20255), en rangée « Actif » du kit sous la barre ; rien quand la passerelle ne sert pas l'état. */
+export function JoinLinkActiveRow({ language, link, onToggle }: { readonly language: InterfaceLanguage; readonly link: CommunityLink; readonly onToggle: () => void }) {
+  if (link.joinLinkPaused === null) return null;
+  return (
+    <div className="overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
+      <MeeshyToggleRow
+        title={statusLabel(language, true)}
+        leading={<LinksGlyph name={link.joinLinkPaused ? 'pauseCircle' : 'playCircle'} size={18} />}
+        accessory={{ type: 'toggle', isOn: !link.joinLinkPaused }}
+        data={{ 'data-community-link-active': '' }}
+        onAction={onToggle}
+      />
+    </div>
+  );
 }
 
 export default function CommunityLinkScreen() {
@@ -76,6 +120,7 @@ export default function CommunityLinkScreen() {
   const link = findCommunityLink(list.data, community);
   const deps: CommunityJoinLinkDeps = useMemo(() => ({ ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }), []);
   const admitTap = useTapGate();
+  const [codeOpen, setCodeOpen] = useState(false);
   const toggle = useCallback(
     (current: CommunityLink) => {
       if (!admitTap() || current.joinLinkPaused === null) return;
@@ -101,29 +146,19 @@ export default function CommunityLinkScreen() {
             glyph={<LinksGlyph name="usersThree" size={28} />}
             title={link.name}
             address={url.replace(/^https?:\/\//u, '')}
-            chips={[roleLabel(language, link), visibilityLabel(language, link)]}
-            status={link.joinLinkPaused === null ? null : statusLabel(language, !link.joinLinkPaused)}
+            chips={[visibilityLabel(language, link)]}
+            status={null}
           />
+          <CommunityLinkOpenRow language={language} link={link} />
           <DetailActions
-            actions={[
-              {
-                name: 'copy',
-                label: translate(language, sharing.copiedId === link.id ? 'links.detail.copied' : 'links.detail.copy'),
-                glyph: <LinksGlyph name="copy" size={20} />,
-                tint: sharing.copiedId === link.id ? 'var(--color-success)' : COMMUNITY_TINT,
-                onClick: () => sharing.copy(link.id, url),
-              },
-              { name: 'share', label: translate(language, 'links.detail.share'), glyph: <LinksGlyph name="export" size={20} />, tint: COMMUNITY_TINT, onClick: () => sharing.share(link.name, url) },
-              {
-                name: 'open',
-                label: translateLinkFamilies(language, 'linkFamilies.community.open'),
-                glyph: <LinksGlyph name="arrowSquareOut" size={20} />,
-                tint: 'var(--ios-indigo-500)',
-                onClick: () => navigate(href('community', { community: link.id })),
-              },
-              ...joinLinkToggleAction(language, link, () => toggle(link)),
-            ]}
+            actions={communityLinkActions(language, {
+              copied: sharing.copiedId === link.id,
+              onCopy: () => sharing.copy(link.id, url),
+              onCode: () => setCodeOpen(true),
+              onShare: () => sharing.share(link.name, url),
+            })}
           />
+          <JoinLinkActiveRow language={language} link={link} onToggle={() => toggle(link)} />
           {infoRows.length === 0 ? null : (
             <FamilySection id="community-info-title" title={translate(language, 'links.detail.info')}>
               <InfoList rows={infoRows} />
@@ -146,6 +181,9 @@ export default function CommunityLinkScreen() {
           {content}
         </div>
       </main>
+      {link !== undefined && codeOpen ? (
+        <LinksCodeSheet language={language} url={communityLinkUrl(sharing.origin, link.identifier)} label={translateLinkFamilies(language, 'linkFamilies.community.codeLabel')} onClose={() => setCodeOpen(false)} />
+      ) : null}
       <LinksAnnouncement text={sharing.announcer.text} />
     </div>
   );

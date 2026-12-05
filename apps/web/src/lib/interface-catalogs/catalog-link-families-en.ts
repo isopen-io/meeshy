@@ -119,6 +119,7 @@ const en = {
   'linkFamilies.community.empty.create': 'Create a community',
   'linkFamilies.community.back': 'Back to community links',
   'linkFamilies.community.open': 'Open community',
+  'linkFamilies.community.codeLabel': 'Community QR code',
   'links.create.title': 'New share link',
   'links.create.intro': 'This link lets guests into a conversation, with or without a Meeshy account.',
   'links.create.section.conversation': 'Conversation',
