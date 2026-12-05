@@ -10,6 +10,7 @@ import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 import { STORY_FEED } from '@/lib/api/fixtures-stories';
 import { navigate } from '@/lib/router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { Router } from './route-table';
 
@@ -202,18 +203,14 @@ describe('/story/st-amie-2 — « Composer » au rail de la story d’autrui à 
 });
 
 describe('/story/:id — la légende tronquée se déplie', () => {
-  const overflow = (): (() => void) => {
-    const proto = HTMLElement.prototype;
-    const saved = ['scrollHeight', 'clientHeight'].map((key) => [key, Object.getOwnPropertyDescriptor(proto, key)] as const);
-    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get: () => 240 });
-    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 40 });
-    return () => {
-      for (const [key, descriptor] of saved) {
-        if (descriptor === undefined) Reflect.deleteProperty(proto, key);
-        else Object.defineProperty(proto, key, descriptor);
-      }
-    };
-  };
+  /* Le pas-de-deux du descripteur est écrit UNE fois (#21658) : il pose aussi le
+     MUTATEUR par défaut, sans quoi `scrollHeight` reste un accesseur nu et toute
+     affectation LÈVE dans les fichiers suivants du même processus `bun test`. */
+  const overflow = (): (() => void) =>
+    patchPrototypes([
+      [HTMLElement.prototype, 'scrollHeight', { get: () => 240 }],
+      [HTMLElement.prototype, 'clientHeight', { get: () => 40 }],
+    ]);
 
   test('le tap tient la lecture et efface la scène ; le second la rend', async () => {
     const restore = overflow();
