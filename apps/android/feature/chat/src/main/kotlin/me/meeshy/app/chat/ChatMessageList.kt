@@ -1,6 +1,5 @@
 package me.meeshy.app.chat
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -23,15 +22,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -61,6 +60,7 @@ internal fun ChatMessageList(
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val rowKeys = remember(renderedItems) { layoutKeys(renderedItems) }
+    val reduce = LocalReduceMotion.current
     Box(modifier = modifier) {
         LazyColumn(
             state = listState,
@@ -76,7 +76,11 @@ internal fun ChatMessageList(
             // goes AFTER `items(renderedItems)` (not before, as it did
             // pre-flip) to land above the oldest currently-loaded message.
             itemsIndexed(renderedItems, key = { index, _ -> rowKeys[index] }, contentType = { _, item -> item.contentType }) { _, item ->
-                Box(Modifier.fillMaxWidth().animateItem(fadeInSpec = ARRIVAL_SPEC, placementSpec = PLACEMENT_SPEC, fadeOutSpec = ARRIVAL_SPEC)) {
+                Box(Modifier.fillMaxWidth().animateItem(
+                    fadeInSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                    placementSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                    fadeOutSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                )) {
                     itemContent(item)
                 }
             }
@@ -106,9 +110,6 @@ internal fun ChatMessageList(
     }
 }
 
-/** Le fondu de la pastille de jour flottante (iOS `MessageDayStickyOverlay`, 0,18 s). */
-private const val PINNED_DAY_FADE_MS = 180
-
 /**
  * Le fondu du haut du fil, sous la barre d'état et la bande d'en-tête flottante : le contenu qui
  * remonte s'efface en douceur au lieu de passer net sous le retour et les icônes du système
@@ -136,9 +137,3 @@ private fun Modifier.topEdgeVeil(statusBarHeight: Dp, bandHeight: Dp): Modifier 
                 blendMode = BlendMode.DstIn,
             )
         }
-
-/** L'arrivée d'une bulle : le fondu de 0,18 s des animations non modales d'iOS (`easeOut(0.18)`). */
-private val ARRIVAL_SPEC: FiniteAnimationSpec<Float> = tween(PINNED_DAY_FADE_MS, easing = LinearOutSlowInEasing)
-
-/** Les bulles voisines glissent à leur place avec la même durée, jamais d'un saut. */
-private val PLACEMENT_SPEC: FiniteAnimationSpec<IntOffset> = tween(PINNED_DAY_FADE_MS, easing = LinearOutSlowInEasing)
