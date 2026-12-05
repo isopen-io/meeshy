@@ -10,6 +10,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { ProfileRelationSection, ProfileStatsBand, ProfileStatsSection } from './user-profile-sections';
 import { ProfilePostsEmpty } from './user-profile-states';
+import { ProfileSignInButton } from './user-profile-talk';
 
 /**
  * **LES PIÈCES DU PROFIL PUBLIC, DESSINÉES** (#7083) — ce qu'aucune capture ne
@@ -140,6 +141,15 @@ describe('ProfileStatsSection — le défaut d’iOS qu’on ne copie pas', () =
     expect(el.querySelectorAll('[data-kit-figure][data-state="loading"]').length).toBe(4);
   });
 
+  test('chiffres en échec, chargement fini : « En chiffres » ne reste pas seul au-dessus de rien (#21806)', () => {
+    expect(statsSection(null).querySelector('[data-profile-stats]')).toBeNull();
+  });
+
+  test('aucun compteur servi : la section se retire', () => {
+    const empty: PublicProfileStats = { ...THIRD_PARTY, languagesUsed: null, memberDays: null };
+    expect(statsSection(empty).querySelector('[data-profile-stats]')).toBeNull();
+  });
+
   test('l’ancienneté quitte les statistiques pour la ligne du pseudo ; la tuile « Jours » reste, comme iOS', () => {
     const el = statsSection(THIRD_PARTY);
     expect(el.querySelector('[data-profile-member-since]')).toBeNull();
@@ -171,6 +181,15 @@ describe('ProfilePostsEmpty — le vide d’un FILTRE n’est pas le vide d’un
     expect(reels.querySelector('[data-profile-posts-clear]')?.textContent).toBe('Tout afficher');
     expect(empty('all').querySelector('[data-profile-posts-clear]')).toBeNull();
     expect(empty('posts').textContent).toContain('Aucun poste');
+  });
+
+  test('sur son propre profil, le vide mène au studio : « Nouvelle publication » (#21806)', () => {
+    const own = parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter="all" own onClear={() => undefined} />));
+    const publish = own.querySelector('a[data-profile-posts-publish]');
+    expect(publish?.getAttribute('href')).toBe('/posts/new');
+    expect(publish?.textContent).toBe('Nouvelle publication');
+    expect(empty('all').querySelector('[data-profile-posts-publish]')).toBeNull();
+    expect(parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter="reels" own onClear={() => undefined} />)).querySelector('[data-profile-posts-publish]')).toBeNull();
   });
 });
 
@@ -205,7 +224,6 @@ const relationSection = (params: {
         busy={(params.pending ?? null) !== null}
         pending={params.pending ?? null}
         onAction={noop}
-        onSignIn={noop}
       />,
     ),
   );
@@ -220,18 +238,19 @@ describe('ProfileRelationSection — le geste touché dit qu’il attend', () =>
 });
 
 describe('ProfileRelationSection — un contrôle existe s’il a un effet', () => {
-  test('un lecteur SANS session reçoit une invitation à se connecter, jamais un bouton désactivé', () => {
+  test('un lecteur SANS session : la section se retire, « Se connecter » vit dans la barre des faces (#21806)', () => {
     const el = relationSection({ relation: { kind: 'none' }, signedIn: false });
-    expect(el.querySelector('[data-profile-signin]')).not.toBeNull();
+    expect(el.querySelector('[data-profile-signin]')).toBeNull();
+    expect(el.querySelector('[data-profile-relation]')).toBeNull();
     expect(el.querySelector('[data-profile-action="add"]')).toBeNull();
-    expect(el.querySelector('[data-profile-signin-cta]')?.hasAttribute('disabled')).toBe(false);
   });
 
-  test('la porte du visiteur dit une fois ce qu’elle propose : le titre, puis le geste — pas de seconde phrase qui le répète (épure #17584, règle 2)', () => {
-    const el = relationSection({ relation: { kind: 'none' }, signedIn: false });
-    const card = el.querySelector('[data-profile-signin]') as HTMLElement;
-    expect(card.querySelectorAll('p').length).toBe(1);
-    expect(card.textContent).not.toContain('demandent un compte');
+  test('« Se connecter » est le bouton de verre du kit, nommé, jamais désactivé', () => {
+    const el = parse(renderToStaticMarkup(<ProfileSignInButton language="fr" onSignIn={noop} />));
+    const button = el.querySelector('button[data-profile-signin-cta]');
+    expect(button?.getAttribute('aria-label')).toBe('Se connecter');
+    expect(button?.className).toContain('kit-btn');
+    expect(button?.hasAttribute('disabled')).toBe(false);
   });
 
   test('sans relation : ajouter et écrire au repos ; bloquer et signaler vivent dans la sécurité, pas derrière ⋯', () => {
