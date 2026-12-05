@@ -11,7 +11,7 @@ fun interface TalkieLevelReading {
 /**
  * Le niveau d'une voix du talkie (#17315, iso `TalkieLevelMeter`), écrit par le fil audio et lu par l'onde à chaque image
  * sans rien publier : l'en-tête ne se recompose pas pour lui. [outgoing] = le micro qui capte, [incoming] = le lecteur
- * qui joue la voix reçue.
+ * qui joue la voix reçue, [playback] = le lecteur des vocaux qui joue un message talkie enregistré (#21856).
  */
 class TalkieLevelMeter : TalkieLevelReading {
     private val bits = AtomicInteger(0f.toRawBits())
@@ -30,5 +30,6 @@ class TalkieLevelMeter : TalkieLevelReading {
     companion object {
         val outgoing: TalkieLevelMeter = TalkieLevelMeter()
         val incoming: TalkieLevelMeter = TalkieLevelMeter()
+        val playback: TalkieLevelMeter = TalkieLevelMeter()
     }
 }
