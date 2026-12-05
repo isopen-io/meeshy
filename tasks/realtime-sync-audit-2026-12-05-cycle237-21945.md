@@ -315,6 +315,31 @@ de l'HÉRITAGE.
 
 **La PR n'est pas fusionnée, et aucun gate n'est contourné.**
 
+## Le troisième rouge, que ce cycle a refusé d'attribuer
+
+`Web · gardes navigateur · tranche 3` a échoué sur `check-calls-effects.mjs`
+(« element is not stable » sur un item de carrousel, 320×568 sombre). J'ai
+d'abord conclu « troisième rouge de base » — trois raisons de croire
+convergeaient : mon diff est VIDE dans `apps/web`, les deux derniers commits du
+composant sont des lots de MOUVEMENT fusionnés le jour même (dont un qui passe
+`active:scale-95` à une transition de `scale`, ce qui produit exactement ce
+symptôme), et **aucune branche vivante** n'écrit ces fichiers.
+
+Le gate rejoué localement a rougi. **Ce n'était pas une reproduction** : il
+tombait sur `waiting for locator('[data-row] a')`, sur une douzaine
+d'invariants — une autre cause. Le gate sert `apps/web/dist/`, un bundle
+CONSTRUIT, et le mien était périmé. Après `bun run build` : **VERT, exit 0**.
+
+**Aucune issue ouverte** : pas de cause reproductible, et une issue qui affirme
+une cause non mesurée coûte plus qu'une issue absente. Pas « flake » non plus —
+ce n'est pas une cause racine.
+
+> **Un rouge local qui tombe AILLEURS n'est pas une confirmation**, et le
+> symptôme du faux positif est précis : *trop d'invariants tombent, et pas celui
+> qu'on cherchait*. Leçon :
+> `tasks/lessons/un-rouge-local-qui-tombe-AILLEURS-n-est-pas-une-confirmation.md`,
+> qui ajoute `apps/web/dist` aux trois artefacts du `CLAUDE.md` racine.
+
 ## Suivis ouverts
 
 - **#22044** (neuf) — l'ombre de prototype qui tient `dev` rouge sur `Qualité TS`, sans propriétaire. **Bloque la fusion de ce lot.**
