@@ -203,3 +203,12 @@ describe('Un commentaire VOCAL porte aussi ses drapeaux (#16541)', () => {
     expect(piste()).toContain('voice-es.m4a');
   });
 });
+
+describe('la bascule original ↔ traduction se fond, comme sur iOS', () => {
+  test('au repos le texte est posé ; après le geste il entre en fondu', async () => {
+    const host = await monter(commentaire());
+    expect(host.querySelector('[data-comment-row] p')?.className).not.toContain('kit-fade-in');
+    await act(async () => drapeau(host, 'es')?.click());
+    expect(host.querySelector('[data-comment-row] p')?.className).toContain('kit-fade-in');
+  });
+});

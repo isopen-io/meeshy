@@ -1,7 +1,11 @@
+import type { CSSProperties } from 'react';
+
 import '@/styles/feed-new-posts.css';
 
+import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 /**
  * « N NOUVELLES PUBLICATIONS » (#7182) — le compte de ce que le fil a reçu
@@ -37,12 +41,14 @@ export function FeedNewPostsBanner({
   readonly topPx: number;
   readonly onTap: () => void;
 }) {
-  if (count <= 0) return null;
+  const shown = useLayerPresence(count > 0 ? count : null);
+  if (shown.value === null) return null;
 
   const language = currentInterfaceLanguage();
-  const label = translate(language, count === 1 ? 'feed.newPosts.one' : 'feed.newPosts.other', {
-    count: String(count),
+  const label = translate(language, shown.value === 1 ? 'feed.newPosts.one' : 'feed.newPosts.other', {
+    count: String(shown.value),
   });
+  const motion = layerMotion(shown.leaving, { minHeight: 44, outlineColor: 'var(--color-ios-brand)', '--layer-shift': '0 -12px' } as CSSProperties);
 
   return (
     /* La COUCHE ne capte pas le pointeur — seule la pilule le fait. Sans quoi
@@ -53,9 +59,10 @@ export function FeedNewPostsBanner({
         type="button"
         data-feed-new-posts
         onClick={onTap}
+        {...motion}
         className="feed-new-posts pointer-events-auto flex items-center gap-1.5 rounded-full px-4 text-check font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
       >
+        <Glyph name="arrowUp" size={12} />
         {label}
       </button>
     </div>
