@@ -12,7 +12,7 @@ import { NOTIFICATION_CATEGORIES } from '@/lib/notifications/categories';
 import type { CommunityMember } from '@/lib/api/community-members';
 
 import { BookmarksEmpty } from './bookmarks';
-import { CallFilterRail, CallsEmpty } from './calls-parts';
+import { CallsEmpty, CallsSearchRow } from './calls-parts';
 import { KeypadStatusView } from './calls-keypad-parts';
 import { CommunitiesEmpty, CommunityConversationsEmpty, CommunityConversationsSection, PrivacyToggle } from './communities-parts';
 import { CommunityMembersLink, MemberRow } from './community-members-parts';
@@ -271,7 +271,9 @@ describe('/discover', () => {
 describe('/calls : la recherche tient en un mot', () => {
   test('le champ affiche « Rechercher », son nom accessible garde la précision', () => {
     const html = renderToStaticMarkup(
-      <CallFilterRail language="fr" selected="all" onSelect={() => undefined} search={{ value: '', onChange: () => undefined }} />,
+      <ul>
+        <CallsSearchRow language="fr" search={{ value: '', onChange: () => undefined }} />
+      </ul>,
     );
     expect(html).toContain('placeholder="Rechercher"');
     expect(html).toContain('aria-label="Rechercher un nom"');

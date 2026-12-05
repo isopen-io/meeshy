@@ -26,7 +26,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-call-unfolded-original] {
-    --reduced-fade: 150ms;
+    --reduced-fade: 160ms;
   }
 
   @keyframes call-unfold-in {
