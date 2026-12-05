@@ -237,7 +237,6 @@
     "packages/MeeshySDK/Sources/MeeshyUI/Media/AudioPlayerView.swift::AudioPlayerView.body": 104,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/AudioRecorderSheet.swift::AudioRecorderSheet.body": 92,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/Branding/MeeshyAudioSignature.swift::MeeshyAudioSignature.stampedCopy": 84,
-    "packages/MeeshySDK/Sources/MeeshyUI/Media/ImageViewerView.swift::ImageFullscreen.body": 89,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyVideoPlayer+InlineRenderer.swift::_InlineRenderer.body": 88,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/SharedAVPlayerManager.swift::SharedAVPlayerManager.setupObservers": 118,
     "packages/MeeshySDK/Sources/MeeshyUI/Media/SyntaxHighlighter.swift::LanguageDefinition.definition": 361,
