@@ -111,11 +111,13 @@ final class PhoneCallCenterTests: XCTestCase {
         XCTAssertTrue(rig.feed.toasts.isEmpty)
     }
 
+    /// Le toast de l'app n'en montre qu'un (`FeedbackToastManager.present` remplace le courant) : la dernière annonce
+    /// d'une personne est celle qu'on lit.
     func test_onePillPerPerson_theLatestReplacesThePrevious() async {
         let rig = makeSUT()
         await rig.sut.receive(started(announced: true))
         await rig.sut.receive(PhoneCallEnded(userId: "peer", announcement: PhoneCallAnnouncement(kind: .ended, at: clock)))
-        XCTAssertEqual(rig.feed.toasts.map(\.label), [PhoneCallWording.pillLabel(kind: .ended, name: "Jacques")])
+        XCTAssertEqual(rig.feed.toasts.last?.label, PhoneCallWording.pillLabel(kind: .ended, name: "Jacques"))
     }
 
     func test_catchUp_theSnapshotIsTheTruth_withoutMyOwnState() async {

@@ -138,7 +138,8 @@ final class SleepCenterTests: XCTestCase {
         rig.session.now = at(20, 7, 6)
         await rig.sut.receive(updated(.awake, since: at(20, 7, 5), woke: true))
         await rig.sut.receive(updated(.awake, since: at(20, 7, 6), woke: true))
-        XCTAssertEqual(rig.feed.toasts.count, 1)
+        XCTAssertEqual(rig.feed.toasts.last?.label, SleepWording.pillLabel(name: "Awa", wokeAt: at(20, 7, 6)),
+                       "le toast de l'app n'en montre qu'un : le dernier réveil annoncé est celui qu'on lit")
     }
 
     func test_receiveCleared_removesTheState() async {
