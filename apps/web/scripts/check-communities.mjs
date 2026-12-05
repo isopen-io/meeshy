@@ -306,6 +306,8 @@ try {
       for (const id of ['m-polyglottes', 'm-deploiement', 'm-lecture']) {
         inks[`${id} nom`] = await worstContrastUnderWhite(page, `[data-community-card="${id}"] [data-community-name]`);
         inks[`${id} compteurs`] = await worstContrastUnderWhite(page, `[data-community-card="${id}"] [data-community-counts]`);
+        if ((await page.$(`[data-community-card="${id}"] [data-community-description]`)) !== null)
+          inks[`${id} description`] = await worstContrastUnderWhite(page, `[data-community-card="${id}"] [data-community-description]`);
       }
       await page.evaluate(() => document.getElementById('contenu')?.scrollTo({ top: 0 }));
       /* Le texte d'une carte ne monte jamais dans la bande de l'avatar : un nom de

@@ -78,12 +78,13 @@ describe('la liste', () => {
     expect(html).toMatch(/href="\/communities\/new"[^>]*aria-label="Créer une communauté"|aria-label="Créer une communauté"[^>]*href="\/communities\/new"/);
   });
 
-  test('une carte est un LIEN vers son détail et dit sa confidentialité et ses compteurs, dans la langue', () => {
+  test('une carte est un LIEN vers son détail et dit sa description, sa confidentialité et ses compteurs, dans la langue', () => {
     const html = plain(renderToStaticMarkup(<CommunityCard language="fr" community={community()} />));
     expect(html).toContain('href="/communities/m-polyglottes"');
     expect(html).toContain('Les polyglottes');
-    expect(html).not.toContain('Échanges du jeudi soir');
-    expect(html).not.toContain('data-community-description');
+    expect(html).toMatch(/data-community-description[^>]*>Échanges du jeudi soir</u);
+    expect(html.indexOf('data-community-name')).toBeLessThan(html.indexOf('data-community-description'));
+    expect(html.indexOf('data-community-description')).toBeLessThan(html.indexOf('data-community-counts'));
     expect(html).toContain('Publique');
     expect(html).toContain('1,3 k membres');
     expect(html).toContain('1 conversation<');
@@ -94,6 +95,11 @@ describe('la liste', () => {
     const html = renderToStaticMarkup(<CommunityCard language="en" community={community({ isPrivate: true, description: null, memberCount: 1 })} />);
     expect(html).toContain('Private');
     expect(html).toContain('1 member<');
+    expect(html).not.toContain('data-community-description');
+  });
+
+  test('une description faite de blancs ne pose aucune ligne', () => {
+    const html = renderToStaticMarkup(<CommunityCard language="fr" community={community({ description: '   ' })} />);
     expect(html).not.toContain('data-community-description');
   });
 
