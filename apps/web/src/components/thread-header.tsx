@@ -52,11 +52,13 @@ import { useServedGlobalRole } from '@/lib/view/use-admin-access';
 import { translateNotificationRow } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { EngagementPill } from './engagement-pill';
+import { ThreadHeaderTags } from './thread-header-tags';
 import { GlyphSvg } from './glyph';
 import { MEDIA_GLYPHS } from './glyphs-media';
 import { HeaderFlame } from './header-flame';
 import { ThreadSearchPanel } from './thread-search-panel';
 import { apiDeps } from '@/lib/api/deps';
+import { reactionOf } from '@/lib/api/preferences';
 import { useThreadSearch } from '@/lib/view/use-thread-search';
 import { searchLandingMode } from '@/lib/view/thread-search';
 import { useThreadSearchDoor } from '@/lib/view/thread-search-door';
@@ -252,6 +254,7 @@ export function ThreadHeader({
      flamme du jour, les plus actifs), sans plus rien retirer. */
   const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const besideIdentity = preview || wide || focus;
+  const reaction = reactionOf(conversation);
   const [reopened, setReopened] = useState(false);
   const [leftCompact, setLeftCompact] = useState(false);
   const compact = composing && !preview && !reopened;
@@ -429,6 +432,11 @@ export function ThreadHeader({
                   </AvatarMenuTrigger>
                 </span>
               )}
+              {expanded && !preview && reaction !== undefined ? (
+                <span aria-hidden="true" data-thread-reaction="" className="ms-1">
+                  {reaction}
+                </span>
+              ) : null}
             </h1>
             {/* `--color-ios-ink` et non `-ink-2` (#6308) : l'encre secondaire, semi-
                 transparente (`color-mix(in srgb, #4338ca 80%, transparent)` en clair),
@@ -464,6 +472,7 @@ export function ThreadHeader({
             {group ? null : <ThreadStepsLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
             {/* LA DISTANCE D'UN SANG (#18752) : « à 3,2 km », tant que le serveur la sert. */}
             {group ? null : <ThreadDistanceLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
+            {expanded && !preview ? <ThreadHeaderTags conversation={conversation} enabled={!sessionIsGuest} /> : null}
           </div>
         ) : null}
         {expanded && !preview && !compact ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}
