@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import { ListHeader } from '@/components/list-header';
-import { GlobalSearchOverlay, ListMessageSearchMount } from '@/components/list-search-mounts';
+import { GlobalSearchOverlay, ListMessageSearchMount, messagesSectionShows, type MessageSearchReport } from '@/components/list-search-mounts';
 import { ListSearchBar } from '@/components/list-search-bar';
 import { SearchCommunitiesBand } from '@/components/search-communities-band';
 import { StoryRail } from '@/components/story-rail';
@@ -187,6 +187,8 @@ function ListError({ online, onRetry }: { readonly online: boolean; readonly onR
 export default function ConversationsScreen() {
   const [selection, setSelection] = useState<ListSelection>(NEUTRAL_SELECTION);
   const [search, setSearch] = useState('');
+  const [messagesReport, setMessagesReport] = useState<MessageSearchReport | null>(null);
+  const messagesShown = messagesSectionShows(search, messagesReport);
   const [searchFocused, setSearchFocused] = useState(false);
   const interfaceLanguage = currentInterfaceLanguage();
   const rowNotice = useRowActionNotice();
@@ -697,7 +699,7 @@ export default function ConversationsScreen() {
           du double « Réessayer » qu'iOS documente explicitement éviter.
         */}
         {/* LES MESSAGES QUI CONTIENNENT LA RECHERCHE (#14619) — sous les conversations qu'elle filtre par leur nom. */}
-        <ListMessageSearchMount language={interfaceLanguage} query={search} />
+        <ListMessageSearchMount language={interfaceLanguage} query={search} onReport={setMessagesReport} />
         {visible.length > 0 ? (
           <LensPaginationFooter
             state={paginationState}
@@ -749,7 +751,7 @@ export default function ConversationsScreen() {
             </Suspense>
           </li>
         ) : null}
-        {emptiness === 'empty-filter' ? (
+        {emptiness === 'empty-filter' && !messagesShown ? (
           /* Status vide : jamais un spinner, jamais une phrase seule — un
              contour pointille de CONTROLE, un glyphe, une phrase, une sortie. */
           <li

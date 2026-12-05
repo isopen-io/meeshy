@@ -1,11 +1,14 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { LoadMore, MessageSearchRow, SearchStatus } from '@/components/global-search-results';
+import { searchableQuery } from '@/lib/api/global-search';
 import { globalSearchText, useGlobalSearchCatalog } from '@/lib/i18n-global-search-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { SearchState } from '@/lib/view/global-search-state';
 import { messageSearchRowModel, type MessageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereMessages } from '@/lib/view/use-global-search';
+
+import type { MessageSearchReport } from './list-search-mounts';
 
 /**
  * **LA SECTION « MESSAGES » DE LA RECHERCHE DE LA LISTE** (#14619) — sous les
@@ -15,7 +18,13 @@ import { useEverywhereMessages } from '@/lib/view/use-global-search';
  * caractères ; chaque ligne ouvre le fil SUR le message. La recherche
  * générale (posts et personnes) n'a pas de seconde entrée ici : la barre de
  * recherche la porte en permanence, comme iOS (`list-search-bar.tsx`, #21704).
+ *
+ * Vide terminé, elle ne se monte pas du tout : le vide de la liste répond seul,
+ * comme `ConversationSearchNoResultsGate` sur iOS. Elle dit à l'écran, requête
+ * par requête, si elle se montre, pour que ce vide ne la contredise jamais.
  */
+export const messageSearchShows = ({ state, hitCount }: { readonly state: SearchState; readonly hitCount: number }): boolean =>
+  state === 'loading' || (state !== 'idle' && hitCount > 0);
 
 
 export function MessageSearchSection({
@@ -35,7 +44,7 @@ export function MessageSearchSection({
   readonly onMore: () => void;
   readonly onRetry: () => void;
 }) {
-  if (state === 'idle') return null;
+  if (state === 'idle' || (state === 'ready' && rows.length === 0)) return null;
   return (
     <li data-list-message-search className="mx-2 mt-4 grid gap-1">
       <section aria-label={globalSearchText(language, 'section.messages')} className="grid gap-1">
@@ -56,10 +65,23 @@ export function MessageSearchSection({
   );
 }
 
-export function ListMessageSearch({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
+export function ListMessageSearch({
+  language,
+  query,
+  onReport,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly query: string;
+  readonly onReport: (report: MessageSearchReport) => void;
+}) {
   const ready = useGlobalSearchCatalog(language);
   const search = useEverywhereMessages(query);
   const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language })), [search.hits, language]);
+  const settled = search.query === searchableQuery(query);
+  const shows = !ready || !settled || messageSearchShows({ state: search.state, hitCount: search.hits.length });
+  useEffect(() => {
+    onReport({ query, shows });
+  }, [onReport, query, shows]);
   if (!ready) return null;
   return (
     <MessageSearchSection
