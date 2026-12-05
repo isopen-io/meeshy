@@ -156,6 +156,7 @@ private fun AttachmentTileKind.icon(): ImageVector = when (this) {
     AttachmentTileKind.Location -> Icons.Filled.LocationOn
     AttachmentTileKind.Voice -> Icons.Filled.Mic
     AttachmentTileKind.Emoji -> Icons.Filled.EmojiEmotions
+    AttachmentTileKind.Sticker -> MeeshyIcons.EmojiFilled
 }
 
 private fun AttachmentTileKind.labelRes(): Int = when (this) {
@@ -166,4 +167,5 @@ private fun AttachmentTileKind.labelRes(): Int = when (this) {
     AttachmentTileKind.Location -> R.string.composer_attach_location
     AttachmentTileKind.Voice -> R.string.composer_attach_voice
     AttachmentTileKind.Emoji -> R.string.composer_attach_emoji
+    AttachmentTileKind.Sticker -> R.string.composer_attach_sticker
 }

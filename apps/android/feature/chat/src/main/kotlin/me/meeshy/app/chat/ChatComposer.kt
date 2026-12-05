@@ -205,7 +205,8 @@ internal fun ChatComposer(
     }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration) {
+    val stickerSheet = LocalComposerStickerSheet.current
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, stickerSheet != null) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
@@ -213,6 +214,7 @@ internal fun ChatComposer(
             showContact = guestAllowance.offersContactsAndPlaces,
             showLocation = onLocationRequest != null,
             showEmoji = true,
+            showSticker = stickerSheet != null,
             configuration = configuration,
         )
     }
@@ -333,7 +335,6 @@ internal fun ChatComposer(
         awaitingHostEmpty = true
         onSend()
     }
-    val stickerSheet = LocalComposerStickerSheet.current
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
     val openStickers: (() -> Unit)? = if (stickerSheet != null && affordances.canSendImages) {
         { interact(); haptics.light(); stickerSheetOpen = true }
@@ -646,6 +647,7 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Emoji -> dock.openEmojiPanel()
                                 AttachmentTileKind.Location -> onLocationRequest?.invoke()
                                 AttachmentTileKind.Contact -> pickContactCard()
+                                AttachmentTileKind.Sticker -> openStickers?.invoke()
                             }
                         },
                     )

@@ -7,8 +7,10 @@ import me.meeshy.sdk.model.composer.ComposerConfiguration
 /**
  * The kinds of entry the composer's attachment ladder ("+") can offer, in the
  * fixed order iOS lists them (`UniversalComposerBar+Attachments.carouselTiles`).
+ * Le Sticker ferme la rangée (#21998), à la place que lui donne le web
+ * (`composer-attachment-panel.tsx`) : l'ordre est commun aux trois clients.
  */
-enum class AttachmentTileKind { Photo, Camera, File, Contact, Location, Voice, Emoji }
+enum class AttachmentTileKind { Photo, Camera, File, Contact, Location, Voice, Emoji, Sticker }
 
 /**
  * One ladder entry — its [kind] and the deterministic gradient [colorHex] iOS
@@ -47,6 +49,10 @@ data class AttachmentTile(
  * (the strip already exposes library picking) — iOS's
  * `onPhotoLibrary != nil && onRecentMediaSelected == nil` branch, kept even though
  * Android has no strip yet so parity is preserved the day one lands.
+ *
+ * La tuile Sticker (#21998) suit le droit d'envoyer une image — un sticker part en
+ * image — et [showSticker], fermé par défaut : seul un hôte qui sait ouvrir la
+ * feuille de stickers l'ouvre, donc la tuile ne mène jamais nulle part.
  */
 object ComposerAttachmentLadder {
     fun tiles(
@@ -57,6 +63,7 @@ object ComposerAttachmentLadder {
         showLocation: Boolean = true,
         showVoice: Boolean = true,
         showEmoji: Boolean = true,
+        showSticker: Boolean = false,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
     ): List<AttachmentTile> {
         val canCapture = affordances.canSendImages || affordances.canSendVideos
@@ -76,6 +83,8 @@ object ComposerAttachmentLadder {
                 .takeIf { affordances.canSendAudios && showVoice },
             AttachmentTile(AttachmentTileKind.Emoji, COLOR_EMOJI)
                 .takeIf { affordances.canSendText && showEmoji },
+            AttachmentTile(AttachmentTileKind.Sticker, COLOR_STICKER)
+                .takeIf { affordances.canSendImages && showSticker },
         ).filter { it.kind in offered }
     }
 
@@ -88,6 +97,7 @@ object ComposerAttachmentLadder {
         AttachmentTileKind.Location to ComposerCapability.LOCATION,
         AttachmentTileKind.Voice to ComposerCapability.VOICE,
         AttachmentTileKind.Emoji to ComposerCapability.EMOJI,
+        AttachmentTileKind.Sticker to ComposerCapability.STICKER,
     )
 
     private const val COLOR_PHOTO = "9B59B6"
@@ -97,4 +107,5 @@ object ComposerAttachmentLadder {
     private const val COLOR_LOCATION = "2ECC71"
     private const val COLOR_VOICE = "E74C3C"
     private const val COLOR_EMOJI = "FF9F43"
+    private const val COLOR_STICKER = "6C5CE7"
 }

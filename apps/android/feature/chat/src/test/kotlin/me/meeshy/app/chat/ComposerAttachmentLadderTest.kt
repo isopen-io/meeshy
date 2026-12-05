@@ -172,6 +172,7 @@ class ComposerAttachmentLadderTest {
             showCamera = true,
             showLocation = false,
             showEmoji = true,
+            showSticker = true,
         )
 
         assertThat(kinds(tiles)).containsExactly(
@@ -181,6 +182,7 @@ class ComposerAttachmentLadderTest {
             AttachmentTileKind.Contact,
             AttachmentTileKind.Voice,
             AttachmentTileKind.Emoji,
+            AttachmentTileKind.Sticker,
         ).inOrder()
     }
 
@@ -196,6 +198,60 @@ class ComposerAttachmentLadderTest {
         assertThat(byKind[AttachmentTileKind.Location]).isEqualTo("2ECC71")
         assertThat(byKind[AttachmentTileKind.Voice]).isEqualTo("E74C3C")
         assertThat(byKind[AttachmentTileKind.Emoji]).isEqualTo("FF9F43")
+    }
+
+    @Test
+    fun `un hôte qui sait ouvrir la feuille de stickers reçoit la tuile Sticker, en dernier`() {
+        val tiles = ComposerAttachmentLadder.tiles(ComposerAttachmentPolicy.affordances(null), showSticker = true)
+
+        assertThat(kinds(tiles)).containsExactly(
+            AttachmentTileKind.Photo,
+            AttachmentTileKind.Camera,
+            AttachmentTileKind.File,
+            AttachmentTileKind.Contact,
+            AttachmentTileKind.Location,
+            AttachmentTileKind.Voice,
+            AttachmentTileKind.Emoji,
+            AttachmentTileKind.Sticker,
+        ).inOrder()
+        assertThat(tiles.last().colorHex).isEqualTo("6C5CE7")
+    }
+
+    @Test
+    fun `sans feuille de stickers chez l'hôte, aucune tuile Sticker ne s'affiche`() {
+        val parDefaut = ComposerAttachmentLadder.tiles(affordances())
+        val hostOff = ComposerAttachmentLadder.tiles(affordances(), showSticker = false)
+
+        assertThat(kinds(parDefaut)).doesNotContain(AttachmentTileKind.Sticker)
+        assertThat(kinds(hostOff)).doesNotContain(AttachmentTileKind.Sticker)
+    }
+
+    @Test
+    fun `la tuile Sticker suit le droit d'envoyer une image, un sticker partant en image`() {
+        val sansImages = ComposerAttachmentLadder.tiles(affordances(images = false), showSticker = true)
+        val videosSeules = ComposerAttachmentLadder.tiles(affordances(images = false, videos = true), showSticker = true)
+
+        assertThat(kinds(sansImages)).doesNotContain(AttachmentTileKind.Sticker)
+        assertThat(kinds(videosSeules)).doesNotContain(AttachmentTileKind.Sticker)
+    }
+
+    @Test
+    fun `une conversation de bout en bout n'offre pas la tuile Sticker`() {
+        val state = ChatUiState(encryptionMode = "e2ee")
+
+        assertThat(kinds(ComposerAttachmentLadder.tiles(state.composerAffordances, showSticker = true)))
+            .doesNotContain(AttachmentTileKind.Sticker)
+    }
+
+    @Test
+    fun `un réglage qui ferme la porte sticker retire la tuile`() {
+        val tiles = ComposerAttachmentLadder.tiles(
+            affordances(),
+            showSticker = true,
+            configuration = ComposerConfiguration.COMMENT.withoutAttachments(),
+        )
+
+        assertThat(kinds(tiles)).doesNotContain(AttachmentTileKind.Sticker)
     }
 
     @Test
