@@ -111,6 +111,9 @@ final class ComposerPhotoHDRTests: XCTestCase {
         let prise = try Self.hdrTake(width: 300, height: 400)
         let lumiere = try XCTUnwrap(ComposerPhotoHeadroom.read(prise, size: CGSize(width: 300, height: 400)))
         let (haute, base) = Self.brightCorner(lumiere)
+        // #22074 — expandToHDR relit la prise à un contentHeadroom de 1.0 sous iOS 26 (simulateur) : attente STRICTE,
+        // elle rougit le jour où la lecture rend sa lumière, et se retire alors.
+        XCTExpectFailure("#22074 : expandToHDR ne rend aucune lumière sous iOS 26", options: Self.underIOS26)
         XCTAssertGreaterThan(haute, base * 1.5, "expandToHDR : \(haute) contre \(base) (\(Self.system))")
     }
 
@@ -158,6 +161,12 @@ final class ComposerPhotoHDRTests: XCTestCase {
     }
 
     // MARK: - Fabriques
+
+    private static var underIOS26: XCTExpectedFailure.Options {
+        let options = XCTExpectedFailure.Options()
+        options.isEnabled = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
+        return options
+    }
 
     private static var system: String {
         let version = ProcessInfo.processInfo.operatingSystemVersion
