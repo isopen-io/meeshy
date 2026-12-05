@@ -6,11 +6,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -18,8 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -27,11 +23,13 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.feed.FeedHaloTone
 import me.meeshy.sdk.model.feed.FeedOverlayAppearance
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.chrome.ambientGlow
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
  * Les deux halos du Flux (iOS `ThemedFeedOverlay` : indigo400 300 pt flou 80, erreur 250 pt flou 70), à 6-10 %
- * d'opacité, qui dérivent lentement. Décor pur, masqué à l'accessibilité. Sous « Réduire les animations » aucune
+ * d'opacité, qui dérivent lentement. Peints par [ambientGlow] : un dégradé radial sous l'API 31, jamais un disque
+ * net (#21931). Décor pur, masqué à l'accessibilité. Sous « Réduire les animations » aucune
  * transition infinie n'est créée : les halos restent à leur place de repos.
  */
 @Composable
@@ -44,8 +42,7 @@ internal fun BoxScope.FeedAmbientHalos(isDark: Boolean, reduceMotion: Boolean = 
                 .align(Alignment.Center)
                 .haloDrift(halo, index, phase = { phase.value }, reduceMotion = reduceMotion)
                 .size(halo.sizeDp.dp)
-                .blur(halo.blurDp.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                .background(halo.tone.color().copy(alpha = halo.alpha), CircleShape)
+                .ambientGlow(halo.tone.color().copy(alpha = halo.alpha), halo.blurDp.dp)
                 .clearAndSetSemantics { },
         )
     }

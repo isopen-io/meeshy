@@ -37,7 +37,6 @@ import me.meeshy.sdk.model.AudioTranscriptionPending
 import me.meeshy.sdk.model.AudioTranscriptionBlock
 import me.meeshy.sdk.model.AudioTranscriptionReveal
 import me.meeshy.sdk.model.MediaKind
-import me.meeshy.sdk.model.ServerTranscriptionWait
 import me.meeshy.sdk.model.MessageTranscriptionFiche
 import me.meeshy.sdk.model.media.LocalFileUrl
 import me.meeshy.sdk.model.media.MediaAvailabilityState
@@ -159,9 +158,6 @@ public fun BubbleVoicePlayer(
                             onReveal = haptics::light,
                             onSeek = callbacks.onAudioSeek?.let { seek -> { seconds: Double -> seek(audio, seconds) } },
                             onFullscreen = if (opensFullscreen) ({ latestCallbacks.onAudioFullscreen?.invoke(audio) }) else null,
-                            onRetranscribe = callbacks.onRetranscribe
-                                ?.takeIf { AudioPlayerChromePlan.plan(chrome).showsRetranscribe && !audio.isProtected && audio.url?.let(LocalFileUrl::isLocal) != true }
-                                ?.let { retranscribe -> { haptics.light(); retranscribe(audio) } },
                         )
                     },
                 )
@@ -242,7 +238,6 @@ private fun BubbleVoiceTranscript(
     onReveal: () -> Unit,
     onSeek: ((Double) -> Unit)?,
     onFullscreen: (() -> Unit)?,
-    onRetranscribe: (() -> Unit)? = null,
 ) {
     val segments = remember(audio) { audio.karaokeSegments }
     val live = playback?.takeIf { it.attachmentId == audio.attachmentId }
@@ -269,36 +264,23 @@ private fun BubbleVoiceTranscript(
                 },
             )
         } else {
-            Column {
-                val seek = onSeek?.takeIf { live != null }
-                AudioTranscriptionText(
-                    segments = segments,
-                    chrome = chrome,
-                    activeIndex = frame.activeIndex,
-                    ink = onColor,
-                    accent = accent,
+            val seek = onSeek?.takeIf { live != null }
+            AudioTranscriptionText(
+                segments = segments,
+                chrome = chrome,
+                activeIndex = frame.activeIndex,
+                ink = onColor,
+                accent = accent,
+                onSeek = seek,
+                onFullscreen = onFullscreen,
+            ) { shown, expanded ->
+                KaraokeTranscript(
+                    segments = shown,
+                    frame = frame,
+                    onColor = onColor,
                     onSeek = seek,
-                    onFullscreen = onFullscreen,
-                ) { shown, expanded ->
-                    KaraokeTranscript(
-                        segments = shown,
-                        frame = frame,
-                        onColor = onColor,
-                        onSeek = seek,
-                        maxLines = if (expanded) Int.MAX_VALUE else CARD_COLLAPSED_LINES,
-                    )
-                }
-                if (onRetranscribe != null) {
-                    // En attente de la nouvelle transcription : le bouton se grise jusqu'à ce que le texte change.
-                    var asked by remember(audio.attachmentId, audio.transcriptionText) { mutableStateOf(false) }
-                    LaunchedEffect(asked) {
-                        if (asked) {
-                            delay(ServerTranscriptionWait.SILENCE_CEILING_MS)
-                            asked = false
-                        }
-                    }
-                    RetranscribeButton(onColor = onColor, enabled = !asked, onClick = { asked = true; onRetranscribe() })
-                }
+                    maxLines = if (expanded) Int.MAX_VALUE else CARD_COLLAPSED_LINES,
+                )
             }
         }
     }
