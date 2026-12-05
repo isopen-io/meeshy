@@ -3,7 +3,6 @@ import { useStore } from 'zustand/react';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
-import { PrismPastille } from '@/components/message-blocks';
 import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -34,7 +33,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { resolveStoryMediaCaption } from '@/lib/stories/media-caption';
 import { readerCardFraming } from '@/lib/stories/framing';
 
-import { StoryBottomBar, StoryTopBar } from './story-chrome';
+import { StoryBottomBar, StoryPrismToggle, StoryTopBar } from './story-chrome';
 import { CUBE_FACE_STYLE, StoryCubeFace, StoryCubeShade, storyBackgroundCss, storyCubeNeighbours } from './story-cube-face';
 import { authorLabel, storyViewerIdentity } from './story-identity';
 import { ProgressBars, StoryMediaLayer } from './story-parts';
@@ -900,12 +899,11 @@ export default function StoryScreen() {
                comme le fil et les commentaires. */
             prism={
               languageIndicator === null ? undefined : (
-                <PrismPastille
+                <StoryPrismToggle
                   servedLanguage={languageIndicator.servedLanguage}
                   originalLanguage={languageIndicator.originalLanguage}
-                  active={language.choice.kind === 'original' ? languageIndicator.originalLanguage : null}
+                  originalShown={language.choice.kind === 'original'}
                   language={interfaceLanguage}
-                  subject="post"
                   onToggle={language.toggleOriginal}
                 />
               )

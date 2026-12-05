@@ -118,6 +118,10 @@ const HIDE_KEY = {
   post: 'prism.original.hide.post',
 } as const satisfies Record<PrismSubject, string>;
 
+export function prismToggleLabel(language: InterfaceLanguage, subject: PrismSubject, originalShown: boolean): string {
+  return translate(language, (originalShown ? HIDE_KEY : SHOW_KEY)[subject]);
+}
+
 export function PrismPastille({
   servedLanguage,
   originalLanguage,
@@ -157,7 +161,7 @@ export function PrismPastille({
       data-prism-toggle
       onClick={onToggle}
       aria-pressed={isOpen}
-      aria-label={translate(language, (isOpen ? HIDE_KEY : SHOW_KEY)[subject])}
+      aria-label={prismToggleLabel(language, subject, isOpen)}
       /* `tap-target-22` étend la zone TACTILE par un `::after` en débord
          (`app.css`) sans grandir le DESSIN — élargir visuellement ce bouton
          grandirait chaque message traduit. Défaut #5566 (revue, défaut 11

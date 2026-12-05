@@ -2,19 +2,22 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState, type CSSProperties, 
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
-import { GlyphSvg } from '@/components/glyph';
+import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
+import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
 import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
-import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
+import { prismToggleLabel } from '@/components/message-blocks';
+import { VIEWER_GLASS, ViewerBottomBar, ViewerTopBar, usePopsOn, type ViewerIdentityModel } from '@/components/viewer-chrome';
 import { ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { languageColor } from '@/lib/languages';
 import { impact } from '@/lib/view/haptics';
 
 import type { StoryCaption } from './story-parts';
@@ -112,6 +115,43 @@ function CaptionFold({
         {label}
       </button>
     </>
+  );
+}
+
+export function StoryPrismToggle({
+  servedLanguage,
+  originalLanguage,
+  originalShown,
+  language,
+  onToggle,
+}: {
+  readonly servedLanguage: string;
+  readonly originalLanguage: string;
+  readonly originalShown: boolean;
+  readonly language: InterfaceLanguage;
+  readonly onToggle: () => void;
+}) {
+  const pops = usePopsOn(originalShown);
+  if (servedLanguage === originalLanguage) return null;
+  return (
+    <button
+      type="button"
+      data-prism-toggle=""
+      aria-pressed={originalShown}
+      aria-label={prismToggleLabel(language, 'post', originalShown)}
+      onClick={onToggle}
+      className={`${CHROME_ACTION_HIT_CLASS} pointer-events-auto`}
+    >
+      <span
+        key={pops}
+        data-viewer-disc=""
+        {...(pops === 0 ? {} : { 'data-viewer-pop': '' })}
+        className={`${VIEWER_GLASS} viewer-disc grid place-items-center rounded-full${pops === 0 ? '' : ' viewer-disc-pop'}`}
+        style={{ color: originalShown ? languageColor(originalLanguage) : 'var(--color-on-media)' }}
+      >
+        <Glyph name="translate" size={16} />
+      </span>
+    </button>
   );
 }
 

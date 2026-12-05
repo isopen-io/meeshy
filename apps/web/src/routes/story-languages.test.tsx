@@ -175,6 +175,18 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     expect(host.querySelector('[data-prism-toggle]')?.getAttribute('aria-pressed')).toBe('false');
   });
 
+  test('la pastille de la barre haute est un disque de verre de 44 comme ses voisins, et rebondit quand elle bascule', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    const pastille = host.querySelector<HTMLButtonElement>('[data-story-header] [data-prism-toggle]')!;
+    expect(pastille.className.split(' ')).toContain('chrome-action');
+    const disc = () => host.querySelector('[data-story-header] [data-prism-toggle] [data-viewer-disc]');
+    expect(disc()?.className.split(' ')).toEqual(expect.arrayContaining(['glass-call', 'viewer-disc']));
+    expect(disc()?.hasAttribute('data-viewer-pop')).toBe(false);
+    await act(async () => pastille.click());
+    expect(host.querySelector('[data-story-header] [data-prism-toggle]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(disc()?.hasAttribute('data-viewer-pop')).toBe(true);
+  });
+
   test('barre ouverte, un pointerdown sur le plateau (hors barre) ⇒ elle se ferme et la story N’AVANCE PAS', async () => {
     const host = await mountAt('/story/st-amie-1');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-story-action="translations"]')!.click());
