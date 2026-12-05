@@ -1,5 +1,7 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLink
@@ -17,17 +19,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.model.conversationlist.ConversationHeaderAction
+import me.meeshy.sdk.model.conversationlist.ConversationHeaderMetrics
+import me.meeshy.sdk.model.conversationlist.conversationHeaderActions
 import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.ui.component.chrome.CollapsibleHeader
-import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.FriendsAttentionAnchor
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
 
-private val ACTION_DIAMETER = ConversationHeaderMetrics.ACTION_DIAMETER_DP.dp
-private val ACTION_ICON = ConversationHeaderMetrics.ACTION_ICON_DP.dp
+private fun ConversationHeaderAction.glassSize(): MeeshyGlassButtonSize =
+    if (isPrimary) MeeshyGlassButtonSize.S44 else MeeshyGlassButtonSize.S36
+
+private fun ConversationHeaderAction.spacing(): Modifier =
+    Modifier.padding(horizontal = ConversationHeaderMetrics.marginDp(this).dp)
 
 @Composable
 internal fun ConversationListHeader(
@@ -54,58 +64,45 @@ internal fun ConversationListHeader(
     ) {
         conversationHeaderActions(state.canUnlockAll, state.hasMasterPin).forEach { action ->
             when (action) {
-                // A global "unlock all" affordance surfaces only while at least one
-                // conversation is locked (parity iOS Settings, which offers unlock-all
-                // contextually); hidden otherwise so the header stays quiet.
-                ConversationHeaderAction.UNLOCK_ALL -> CollapsibleHeaderActionButton(
-                    icon = Icons.Filled.LockOpen,
-                    contentDescription = stringResource(R.string.conversations_unlock_all),
-                    onClick = onUnlockAll,
-                    enabled = actionsVisible,
-                    diameter = ACTION_DIAMETER,
-                    iconSize = ACTION_ICON,
-                    hapticOnClick = true,
-                )
-                // Master-PIN management (parity iOS Settings): surfaces once a master PIN
-                // exists; "Remove" additionally hides while any conversation is locked.
                 ConversationHeaderAction.LOCK_SECURITY_MENU -> LockSecurityMenu(
+                    canUnlockAll = state.canUnlockAll,
                     canChange = state.canChangeMasterPin,
                     canRemove = state.canRemoveMasterPin,
+                    onUnlockAll = onUnlockAll,
                     onChange = onChangeMasterPin,
                     onRemove = onRemoveMasterPin,
                     enabled = actionsVisible,
+                    modifier = action.spacing(),
                 )
-                ConversationHeaderAction.FRIENDS_MAP -> CollapsibleHeaderActionButton(
-                    icon = MeeshyIcons.Location, // le pin 📍 (iOS `mappin.and.ellipse`), et non plus le plan replié
-                    contentDescription = stringResource(R.string.conversations_header_friends_map),
+                ConversationHeaderAction.FRIENDS_MAP -> MeeshyGlassButton(
+                    icon = MeeshyIcons.Location,
+                    label = stringResource(R.string.conversations_header_friends_map),
                     onClick = onOpenFriendsMap,
                     enabled = actionsVisible,
-                    diameter = ACTION_DIAMETER,
-                    iconSize = ACTION_ICON,
-                    hapticOnClick = true,
+                    size = action.glassSize(),
+                    modifier = action.spacing(),
                 )
                 ConversationHeaderAction.FRIENDS -> FriendsHeaderButton(
                     attention = friendsAttention,
                     onClick = onOpenFriends,
                     enabled = actionsVisible,
+                    modifier = action.spacing(),
                 )
-                ConversationHeaderAction.CREATE_SHARE_LINK -> CollapsibleHeaderActionButton(
+                ConversationHeaderAction.CREATE_SHARE_LINK -> MeeshyGlassButton(
                     icon = Icons.Filled.AddLink,
-                    contentDescription = stringResource(R.string.conversations_create_share_link),
+                    label = stringResource(R.string.conversations_create_share_link),
                     onClick = onOpenShareLinkPicker,
                     enabled = actionsVisible,
-                    diameter = ACTION_DIAMETER,
-                    iconSize = ACTION_ICON,
-                    hapticOnClick = true,
+                    size = action.glassSize(),
+                    modifier = action.spacing(),
                 )
-                ConversationHeaderAction.NEW_CONVERSATION -> CollapsibleHeaderActionButton(
+                ConversationHeaderAction.NEW_CONVERSATION -> MeeshyGlassButton(
                     icon = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.conversations_new),
+                    label = stringResource(R.string.conversations_new),
                     onClick = onNewConversation,
                     enabled = actionsVisible,
-                    diameter = ACTION_DIAMETER,
-                    iconSize = ACTION_ICON,
-                    hapticOnClick = true,
+                    size = action.glassSize(),
+                    modifier = action.spacing(),
                 )
             }
         }
@@ -117,7 +114,12 @@ internal fun ConversationListHeader(
  * l'invitation en duo, la flamme d'un duo dont ma part reste à faire.
  */
 @Composable
-internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun FriendsHeaderButton(
+    attention: FriendsAttention,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     val base = if (attention.requests <= 0) {
         stringResource(R.string.conversations_header_friends)
     } else {
@@ -128,44 +130,56 @@ internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Uni
         invited = stringResource(R.string.conversations_header_friends_duo_invited),
         playing = stringResource(R.string.conversations_header_friends_duo_play),
     )
-    FriendsAttentionAnchor(attention) {
-        CollapsibleHeaderActionButton(
-            icon = Icons.Filled.People,
-            contentDescription = label,
-            onClick = onClick,
-            enabled = enabled,
-            diameter = ACTION_DIAMETER,
-            iconSize = ACTION_ICON,
-            hapticOnClick = true,
-        )
+    Box(modifier) {
+        FriendsAttentionAnchor(attention) {
+            MeeshyGlassButton(
+                icon = Icons.Filled.People,
+                label = label,
+                onClick = onClick,
+                enabled = enabled,
+                size = ConversationHeaderAction.FRIENDS.glassSize(),
+            )
+        }
     }
 }
 
 /**
- * Master-PIN management overflow (parity iOS Settings → change / remove master PIN).
- * A dumb renderer: the enablement decisions live on [ConversationListUiState]
- * ([ConversationListUiState.canChangeMasterPin] / [canRemoveMasterPin]); this only draws
- * the menu and forwards the intent. Menu-open is local UI state, closed after each pick.
+ * Le menu ⋯ des entrées de sécurité, rares (parité iOS Réglages) : « Tout déverrouiller » tant qu'une conversation est
+ * verrouillée, puis changer ou retirer le code principal. Un rendu bête : les décisions vivent sur
+ * [ConversationListUiState] ; ce menu ne fait que dessiner et transmettre. L'ouverture est un état local, refermé à
+ * chaque choix.
  */
 @Composable
 internal fun LockSecurityMenu(
+    canUnlockAll: Boolean,
     canChange: Boolean,
     canRemove: Boolean,
+    onUnlockAll: () -> Unit,
     onChange: () -> Unit,
     onRemove: () -> Unit,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    CollapsibleHeaderActionButton(
+    MeeshyGlassButton(
         icon = Icons.Filled.MoreVert,
-        contentDescription = stringResource(R.string.conversations_lock_security_menu),
+        label = stringResource(R.string.conversations_lock_security_menu),
         onClick = { expanded = true },
         enabled = enabled,
-        diameter = ACTION_DIAMETER,
-        iconSize = ACTION_ICON,
-        hapticOnClick = true,
+        size = ConversationHeaderAction.LOCK_SECURITY_MENU.glassSize(),
+        modifier = modifier,
     )
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        if (canUnlockAll) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversations_unlock_all)) },
+                leadingIcon = { Icon(Icons.Filled.LockOpen, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onUnlockAll()
+                },
+            )
+        }
         if (canChange) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.conversations_change_master_pin)) },
