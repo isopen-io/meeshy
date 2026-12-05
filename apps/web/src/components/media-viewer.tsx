@@ -59,7 +59,6 @@ import { ViewerInfoLine } from './viewer-info-line';
 import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from './viewer-chrome';
 import type { ViewerVideoMenuModel } from './viewer-video-menu';
 import { useStageFlip, useViewerLeave } from './media-viewer-motion';
-import { ViewerReactionBadge } from './viewer-reaction-badge';
 import { VIEWER_PAGE_PX, useViewerSwipe } from './viewer-chrome-gestures';
 import type { NoticeKey } from './viewer-media-actions';
 import { ViewerScenePage } from './viewer-scene-page';
@@ -71,6 +70,7 @@ import { ViewerScenePage } from './viewer-scene-page';
  * sans action) ne le télécharge jamais, et la visionneuse garde son poids.
  */
 const ViewerMediaActions = lazy(() => import('./viewer-media-actions'));
+const ViewerReactionBadge = lazy(() => import('./viewer-media-actions').then((actions) => ({ default: actions.ViewerReactionBadge })));
 
 /** LA PAGE AUDIO (#8333) — chunk à la demande : une visionneuse de photos ne la télécharge jamais (`budgets.json › viewer_audio_page`). */
 const ViewerAudioPage = lazy(() => import('./viewer-audio-page'));
@@ -1034,11 +1034,13 @@ export default function MediaViewer({
           })}
         </div>
         {floatsRail && !maskedAttachment(current) ? (
-          <ViewerReactionBadge
-            attachment={page?.attachment ?? current}
-            mine={reacted !== null && reacted.attachmentId === current.id ? reacted.mine : null}
-            hidden={chromeHidden || (overlay.rail && overlay.attachmentId === current.id)}
-          />
+          <Suspense fallback={null}>
+            <ViewerReactionBadge
+              attachment={page?.attachment ?? current}
+              mine={reacted !== null && reacted.attachmentId === current.id ? reacted.mine : null}
+              hidden={chromeHidden || (overlay.rail && overlay.attachmentId === current.id)}
+            />
+          </Suspense>
         ) : null}
         {floatingRail !== null ? (
           <div

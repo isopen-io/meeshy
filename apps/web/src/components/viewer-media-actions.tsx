@@ -52,6 +52,7 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
  * échec muet ressemble à un bouton inerte.
  */
 export type { NoticeKey } from '@/lib/media/save-piece';
+export { ViewerReactionBadge } from './viewer-reaction-badge';
 
 /** Une pièce de message se TRANSFÈRE ; une publication ou un média nu se PARTAGE. */
 const sendVerbOf = (language: InterfaceLanguage, share: SendSheetRequest): string =>

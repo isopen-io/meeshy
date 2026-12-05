@@ -162,7 +162,9 @@ export function MediaTransport({ playback, language }: MediaTransportProps) {
         >
           {scrubFraction === null ? '' : elapsedLabel}
         </MeeshyGlass>
-        <span className="media-transport-thumb" aria-hidden />
+        <span className="media-transport-carriage" aria-hidden>
+          <span className="media-transport-thumb" />
+        </span>
       </div>
     </div>
   );
