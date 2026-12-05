@@ -6,6 +6,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { STARRED_GLYPHS } from '@/components/glyphs-starred';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { NoticePill } from '@/components/thread-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import type { StarredPage } from '@/lib/api/starred-messages-cache';
@@ -139,12 +140,7 @@ export function StarredSkeleton({ count }: { readonly count: number }) {
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className="block animate-pulse rounded-[12px]"
-          style={{ height: 96, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)' }}
-        />
+        <MeeshySkeleton key={i} shape={{ kind: 'card', aspect: 3.6, radius: 12 }} />
       ))}
     </>
   );

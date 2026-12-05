@@ -17,7 +17,7 @@ import {
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import StarredMessagesScreen, { StarredMessagesError } from './starred-messages';
+import StarredMessagesScreen, { StarredMessagesError, StarredSkeleton } from './starred-messages';
 
 /**
  * **L'ÉCRAN DES MESSAGES FAVORIS, MONTÉ EN ENTIER** (#7286, second lot) — les
@@ -123,6 +123,15 @@ describe('les quatre états', () => {
     expect(rowIds(el)).toEqual(['m1']);
     await settle();
     expect(rowIds(el)).toEqual(['m1', 'm-amina', 'prot-2', 'arch-12']);
+  });
+});
+
+describe('le chargement à cache vide', () => {
+  test('chaque ligne fantôme est une carte du kit à reflet, sans pulsation hors jetons', () => {
+    const html = renderToStaticMarkup(<StarredSkeleton count={3} />);
+    expect((html.match(/data-kit-skeleton=""/g) ?? []).length).toBe(3);
+    expect(html).toContain('data-shape="card"');
+    expect(html).not.toContain('animate-pulse');
   });
 });
 
