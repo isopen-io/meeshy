@@ -15,10 +15,12 @@ import sys
 
 import pytest
 
+
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TESTS_DIR)
 
 from fifo_bound import call_bounded_by_fifo  # noqa: E402
+
 
 pytestmark = pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="tubes nommés POSIX")
 
