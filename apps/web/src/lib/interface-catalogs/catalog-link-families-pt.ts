@@ -18,7 +18,6 @@ const pt = {
   'linkFamilies.announce.deleteFailed': 'Não foi possível excluir este link',
   'linkFamilies.edit': 'Editar',
   'linkFamilies.save': 'Salvar',
-  'linkFamilies.saving': 'Salvando…',
   'linkFamilies.announce.saved': 'Link salvo',
   'linkFamilies.announce.saveFailed': 'Não foi possível salvar este link',
   'linkFamilies.announce.unchanged': 'Nenhuma alteração para salvar.',

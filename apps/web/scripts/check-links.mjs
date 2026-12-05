@@ -286,6 +286,7 @@ try {
         adresse: '[data-share-link-url]',
         partager: '[data-share-link-action="share"] [data-kit-action-title]',
         copier: '[data-share-link-action="copy"] [data-kit-action-title]',
+        actif: '[data-links-active-toggle] .kit-row__title',
         tuile: '[data-share-link-stat="visits"] strong',
         'tuile sans compte': '[data-share-link-stat="anonymous"] span',
         'configuration, libellé': '[data-share-link-config="uses"] dt',

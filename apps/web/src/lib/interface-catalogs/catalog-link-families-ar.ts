@@ -18,7 +18,6 @@ const ar = {
   'linkFamilies.announce.deleteFailed': 'تعذّر حذف هذا الرابط',
   'linkFamilies.edit': 'تعديل',
   'linkFamilies.save': 'حفظ',
-  'linkFamilies.saving': 'جارٍ الحفظ…',
   'linkFamilies.announce.saved': 'تم حفظ الرابط',
   'linkFamilies.announce.saveFailed': 'تعذّر حفظ هذا الرابط',
   'linkFamilies.announce.unchanged': 'لا توجد تغييرات لحفظها.',

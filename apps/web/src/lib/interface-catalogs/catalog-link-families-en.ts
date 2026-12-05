@@ -18,7 +18,6 @@ const en = {
   'linkFamilies.announce.deleteFailed': 'Could not delete this link',
   'linkFamilies.edit': 'Edit',
   'linkFamilies.save': 'Save',
-  'linkFamilies.saving': 'Saving…',
   'linkFamilies.announce.saved': 'Link saved',
   'linkFamilies.announce.saveFailed': 'Could not save this link',
   'linkFamilies.announce.unchanged': 'No changes to save.',

@@ -72,6 +72,7 @@ describe('la fiche d’un lien de suivi se manie comme sur iOS', () => {
     const toggle = host.querySelector('[data-links-active-toggle]');
     expect(toggle?.getAttribute('role')).toBe('switch');
     expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect((toggle as HTMLElement | null)?.style.getPropertyValue('--kit-row-ink')).toBe('var(--color-ios-ink)');
     const remove = host.querySelector('[data-tracking-delete]');
     expect(remove?.textContent).toContain('Supprimer');
     expect(remove?.compareDocumentPosition(host.querySelector('[data-detail-actions]') as Node)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
@@ -104,6 +105,19 @@ describe('modifier un lien de suivi, comme TrackingLinkEditSheet', () => {
     expect(document.querySelector('dialog[data-tracking-edit-sheet]')).toBeNull();
     expect(host.textContent).toContain('Rentrée 2027');
     expect(host.querySelector('[data-links-announcement]')?.textContent).toBe('Lien enregistré');
+  });
+  test('sans changement, Enregistrer est éteint ; l’échéance ne se pose pas dans le passé', async () => {
+    const host = await open('/links/tracking/rentree');
+    await press(host, 'edit');
+    const sheet = document.querySelector('dialog[data-tracking-edit-sheet]');
+    const save = () => sheet?.querySelector<HTMLButtonElement>('[data-link-submit]');
+    expect(save()?.disabled).toBe(true);
+    const expires = sheet?.querySelector<HTMLInputElement>('#tracking-edit-expires');
+    const today = new Date();
+    expect(expires?.min).toBe(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`);
+    typeInto(sheet?.querySelector<HTMLInputElement>('#tracking-edit-name') ?? null, 'Rentrée 2027');
+    await mounter.settle();
+    expect(save()?.disabled).toBe(false);
   });
 });
 

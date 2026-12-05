@@ -18,7 +18,6 @@ const it = {
   'linkFamilies.announce.deleteFailed': 'Impossibile eliminare questo link',
   'linkFamilies.edit': 'Modifica',
   'linkFamilies.save': 'Salva',
-  'linkFamilies.saving': 'Salvataggio…',
   'linkFamilies.announce.saved': 'Link salvato',
   'linkFamilies.announce.saveFailed': 'Impossibile salvare questo link',
   'linkFamilies.announce.unchanged': 'Nessuna modifica da salvare.',

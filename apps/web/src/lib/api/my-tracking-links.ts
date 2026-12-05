@@ -358,6 +358,8 @@ const dayOf = (iso: string | null): string => {
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 };
 
+export const todayDay = (now: Date = new Date()): string => dayOf(now.toISOString());
+
 export const trackingLinkEditDraft = (link: MyTrackingLink): TrackingLinkEditDraft => ({
   name: link.name ?? '',
   campaign: link.campaign ?? '',

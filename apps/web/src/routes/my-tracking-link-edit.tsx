@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 
 import { SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { Sheet } from '@/components/sheet';
-import { TRACKING_NAME_MAX, TRACKING_UTM_MAX, trackingLinkEditDraft, trackingLinkPatch, type MyTrackingLink, type TrackingLinkEditDraft, type TrackingLinkPatch } from '@/lib/api/my-tracking-links';
+import { TRACKING_NAME_MAX, TRACKING_UTM_MAX, todayDay, trackingLinkEditDraft, trackingLinkPatch, type MyTrackingLink, type TrackingLinkEditDraft, type TrackingLinkPatch } from '@/lib/api/my-tracking-links';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { Field, SubmitButton } from '@/routes/link-family-form';
@@ -26,9 +26,14 @@ export function TrackingLinkEditSheet({
 }) {
   const [draft, setDraft] = useState<TrackingLinkEditDraft>(() => trackingLinkEditDraft(link));
   const edit = (field: keyof TrackingLinkEditDraft, value: string) => setDraft((current) => ({ ...current, [field]: value }));
+  const patch = trackingLinkPatch(link, draft);
+  const unchanged = Object.keys(patch).length === 0;
+  const kept = trackingLinkEditDraft(link).expiresOn;
+  const earliest = kept !== '' && kept < todayDay() ? kept : todayDay();
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave(trackingLinkPatch(link, draft));
+    if (unchanged) return;
+    onSave(patch);
   };
   return (
     <Sheet
@@ -45,9 +50,9 @@ export function TrackingLinkEditSheet({
           <Field id="tracking-edit-campaign" maxLength={TRACKING_UTM_MAX} label={translateLinkFamilies(language, 'linkFamilies.tracking.campaign')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.campaign.placeholder')} value={draft.campaign} onChange={(value) => edit('campaign', value)} />
           <Field id="tracking-edit-source" maxLength={TRACKING_UTM_MAX} label={translateLinkFamilies(language, 'linkFamilies.tracking.source')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.source.placeholder')} value={draft.source} onChange={(value) => edit('source', value)} />
           <Field id="tracking-edit-medium" maxLength={TRACKING_UTM_MAX} label={translateLinkFamilies(language, 'linkFamilies.tracking.medium')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.medium.placeholder')} value={draft.medium} onChange={(value) => edit('medium', value)} />
-          <Field id="tracking-edit-expires" type="date" label={translateLinkFamilies(language, 'linkFamilies.tracking.edit.expiresOn')} placeholder="" value={draft.expiresOn} onChange={(value) => edit('expiresOn', value)} />
+          <Field id="tracking-edit-expires" type="date" min={earliest} label={translateLinkFamilies(language, 'linkFamilies.tracking.edit.expiresOn')} placeholder="" value={draft.expiresOn} onChange={(value) => edit('expiresOn', value)} />
         </div>
-        <SubmitButton label={translateLinkFamilies(language, 'linkFamilies.save')} disabled={false} />
+        <SubmitButton label={translateLinkFamilies(language, 'linkFamilies.save')} disabled={unchanged} />
       </form>
     </Sheet>
   );

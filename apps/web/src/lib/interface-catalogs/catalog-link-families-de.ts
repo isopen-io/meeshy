@@ -18,7 +18,6 @@ const de = {
   'linkFamilies.announce.deleteFailed': 'Dieser Link konnte nicht gelöscht werden',
   'linkFamilies.edit': 'Bearbeiten',
   'linkFamilies.save': 'Speichern',
-  'linkFamilies.saving': 'Wird gespeichert…',
   'linkFamilies.announce.saved': 'Link gespeichert',
   'linkFamilies.announce.saveFailed': 'Dieser Link konnte nicht gespeichert werden',
   'linkFamilies.announce.unchanged': 'Keine Änderungen zu speichern.',

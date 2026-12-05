@@ -26,7 +26,6 @@ const fr = {
   'linkFamilies.announce.deleteFailed': 'Impossible de supprimer ce lien',
   'linkFamilies.edit': 'Modifier',
   'linkFamilies.save': 'Enregistrer',
-  'linkFamilies.saving': 'Enregistrement…',
   'linkFamilies.announce.saved': 'Lien enregistré',
   'linkFamilies.announce.saveFailed': 'Impossible d’enregistrer ce lien',
   'linkFamilies.announce.unchanged': 'Aucune modification à enregistrer.',

@@ -18,7 +18,6 @@ const es = {
   'linkFamilies.announce.deleteFailed': 'No se pudo eliminar este enlace',
   'linkFamilies.edit': 'Editar',
   'linkFamilies.save': 'Guardar',
-  'linkFamilies.saving': 'Guardando…',
   'linkFamilies.announce.saved': 'Enlace guardado',
   'linkFamilies.announce.saveFailed': 'No se pudo guardar este enlace',
   'linkFamilies.announce.unchanged': 'No hay cambios que guardar.',

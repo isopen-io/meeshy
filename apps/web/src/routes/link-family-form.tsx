@@ -25,6 +25,7 @@ export function Field({
   inputMode,
   dir,
   maxLength,
+  min,
   required = false,
   note,
 }: {
@@ -39,6 +40,7 @@ export function Field({
   readonly inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
   readonly dir?: 'ltr';
   readonly maxLength?: number;
+  readonly min?: string;
   readonly required?: boolean;
   /** Ce que le libellé ne dit pas, derrière un (i) à côté de lui. */
   readonly note?: InfoHint;
@@ -69,6 +71,7 @@ export function Field({
         {...(inputMode === undefined ? {} : { inputMode })}
         {...(dir === undefined ? {} : { dir })}
         {...(maxLength === undefined ? {} : { maxLength })}
+        {...(min === undefined ? {} : { min })}
         onInput={(event) => onChange(event.currentTarget.value)}
         className="min-w-0 bg-transparent text-body outline-none"
         style={{ minHeight: 44, color: SECTION_INK }}

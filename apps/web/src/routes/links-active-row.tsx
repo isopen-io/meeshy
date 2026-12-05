@@ -30,6 +30,7 @@ export function LinkActiveRow({
       <MeeshyToggleRow
         title={title ?? translate(language, 'links.status.active')}
         accessory={{ type: 'toggle', isOn: isActive }}
+        tone="theme"
         tint={tint}
         disabled={disabled}
         onAction={onToggle}
