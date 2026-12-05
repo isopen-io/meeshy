@@ -12,6 +12,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
+import { impact } from '@/lib/view/haptics';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -92,8 +93,11 @@ function RedialButton({
       type="button"
       data-call-detail-redial={media}
       aria-label={translate(language, media === 'video' ? 'keypad.call.video.named' : 'keypad.call.audio.named', { name })}
-      onClick={() => onCall(media)}
-      className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-card px-3 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+      onClick={() => {
+        impact('medium');
+        onCall(media);
+      }}
+      className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-card px-3 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-80"
       style={{ backgroundColor: 'var(--ios-indigo-600)', outlineColor: BRAND }}
     >
       {media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={18} /> : <Glyph name="phone" size={18} />}
@@ -118,16 +122,21 @@ function DetailRow({ glyph, label, value, field }: { readonly glyph: ReactNode; 
   );
 }
 
-function ParticipantsRow({ label, names }: { readonly label: string; readonly names: readonly string[] }) {
+/** Les participants d'un appel de groupe : une section sous les détails, une rangée par personne (`CallDetailSheet` d'iOS). */
+function ParticipantsSection({ id, label, names }: { readonly id: string; readonly label: string; readonly names: readonly string[] }) {
   return (
-    <div data-call-detail-row="participants" className="grid gap-1 px-4 py-2.5" style={{ borderBottom: EDGE }}>
-      <dt className="text-body" style={{ color: INK_2 }}>
+    <section aria-labelledby={id} data-call-detail-row="participants" className="overflow-hidden rounded-card" style={CARD}>
+      <h3 id={id} className="px-4 pt-3 text-caption font-semibold" style={{ color: INK_2 }}>
         {label}
-      </dt>
-      <dd className="break-words text-body font-medium" style={{ color: INK }}>
-        {names.join(', ')}
-      </dd>
-    </div>
+      </h3>
+      <ul>
+        {names.map((name, index) => (
+          <li key={`${index}-${name}`} className="flex min-h-11 items-center px-4 text-body font-medium" style={{ color: INK, ...(index === names.length - 1 ? {} : { borderBottom: EDGE }) }}>
+            {name}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -189,7 +198,6 @@ export function CallDetailCard({
         <RedialButton language={language} media="video" name={detail.name} onCall={onCall} />
       </div>
       <dl className="overflow-hidden rounded-card" style={CARD}>
-        {detail.participants.length === 0 ? null : <ParticipantsRow label={translate(language, 'callJoin.detail.participants')} names={detail.participants} />}
         <DetailRow
           field="type"
           glyph={detail.media === 'video' ? glyphOf('videoCamera') : <Glyph name="phone" size={16} />}
@@ -201,6 +209,9 @@ export function CallDetailCard({
         {data === null ? null : <DetailRow field="data" glyph={glyphOf('arrowsDownUp')} label={translate(language, 'callJoin.detail.data')} value={data} />}
         {detail.reactions.length === 0 ? null : <ReactionsRow label={translate(language, 'callJoin.detail.reactions')} reactions={detail.reactions} />}
       </dl>
+      {detail.participants.length === 0 ? null : (
+        <ParticipantsSection id={`participants-${detail.callId}`} label={translate(language, 'callJoin.detail.participants')} names={detail.participants} />
+      )}
       {viewerId === '' ? null : (
         <div className="contents" data-call-detail-network={detail.callId}>
           <Suspense fallback={null}>

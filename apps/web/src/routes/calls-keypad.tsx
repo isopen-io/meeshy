@@ -35,7 +35,8 @@ import {
  * dépassée ne s'affiche jamais, parce que la requête est CLÉE par la saisie.
  *
  * Chaque résultat s'appelle en vocal ou en vidéo : le direct s'ouvre, puis
- * l'appel part (`startCallWithPerson`, miroir `CallStarter`).
+ * l'appel part (`startCallWithPerson`, miroir `CallStarter`). Pendant
+ * l'ouverture, le bouton touché tourne et tous se taisent ; hors ligne aussi.
  */
 
 function useDebounced(query: KeypadQuery): KeypadQuery {
@@ -84,8 +85,11 @@ export default function CallsKeypadScreen() {
     setInput(next);
   }, []);
 
+  const [calling, setCalling] = useState<{ readonly personId: string; readonly media: CallMedia } | null>(null);
+
   const onCall = useCallback((person: PersonSummary, media: CallMedia) => {
     setFailed(false);
+    setCalling({ personId: person.id, media });
     void startCallWithPerson({
       person: { id: person.id, name: person.displayName ?? person.username, avatar: person.avatar },
       media,
@@ -95,7 +99,10 @@ export default function CallsKeypadScreen() {
         return opened.ok ? { ok: true, data: { id: opened.data.id } } : opened;
       },
       start: callActions.start,
-    }).then((outcome) => setFailed(!outcome.ok));
+    }).then((outcome) => {
+      setCalling(null);
+      setFailed(!outcome.ok);
+    });
   }, []);
 
   const people = settled.kind === 'idle' || results.data === undefined ? null : results.data;
@@ -135,7 +142,14 @@ export default function CallsKeypadScreen() {
         ) : (
           <ul data-keypad-results aria-label={translate(language, 'keypad.results')}>
             {(people ?? []).map((person) => (
-              <KeypadResult key={person.id} language={language} person={person} onCall={onCall} />
+              <KeypadResult
+                key={person.id}
+                language={language}
+                person={person}
+                onCall={onCall}
+                busy={calling?.personId === person.id ? calling.media : null}
+                disabled={calling !== null || !online}
+              />
             ))}
           </ul>
         )}

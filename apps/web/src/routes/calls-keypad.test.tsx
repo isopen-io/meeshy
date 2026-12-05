@@ -1,9 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { presenceStore } from '@/lib/api/presence-store';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { CallDetail } from '@/lib/calls/call-detail';
 
@@ -94,12 +96,22 @@ describe('le pavé', () => {
     expect(idle).not.toContain('data-keypad-retry');
   });
 
-  test('un résultat mène au profil et s’appelle en vocal ou en vidéo, nommé', () => {
+  test('un résultat mène au profil et porte UN bouton d’appel nommé, qui ouvre le choix vocal / vidéo', () => {
     const html = renderToStaticMarkup(<KeypadResult language="fr" person={amina} onCall={noop} />);
     expect(html).toContain('href="/u/amina"');
-    expect(html).toContain('aria-label="Appel vocal à Amina Diallo"');
-    expect(html).toContain('aria-label="Appel vidéo à Amina Diallo"');
+    expect(html).toMatch(/<button[^>]*aria-label="Appel vocal à Amina Diallo"[^>]*aria-haspopup="menu"/);
+    expect(html).not.toContain('Appel vidéo à Amina Diallo');
+    expect(html.match(/<button/g)?.length).toBe(1);
     expect(html).toContain('size-11');
+  });
+
+  test('pendant qu’un appel s’ouvre, le bouton touché le dit et tous se taisent ; hors ligne, rien ne s’appelle', () => {
+    const busy = renderToStaticMarkup(<KeypadResult language="fr" person={amina} onCall={noop} busy="video" disabled />);
+    expect(busy).toMatch(/<button[^>]*aria-busy="true"/);
+    expect(busy).toMatch(/<button[^>]*disabled=""/);
+    const idle = renderToStaticMarkup(<KeypadResult language="fr" person={amina} onCall={noop} busy={null} disabled />);
+    expect(idle).not.toContain('aria-busy');
+    expect(idle).toMatch(/<button[^>]*disabled=""/);
   });
 
   /* D-60 LEVÉE (#10955, #10956) : la présence d'un résultat est celle que la
@@ -113,6 +125,24 @@ describe('le pavé', () => {
   test('un résultat porte le contour équipé de la personne (#10946)', () => {
     const ringed: PersonSummary = { ...amina, ring: { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null } };
     expect(renderToStaticMarkup(<KeypadResult language="fr" person={ringed} onCall={noop} />)).toContain('data-avatar-ring="filet"');
+  });
+
+  test('chaque touche du pavé répond d’un haptique léger et d’un voile pressé', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const typed: string[] = [];
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    act(() => root.render(<KeypadPad onKey={(digit) => typed.push(digit)} />));
+    const five = el.querySelector<HTMLButtonElement>('[data-keypad-key="5"]');
+    expect(five?.className).toContain('call-press');
+    act(() => five?.click());
+    expect(typed).toEqual(['5']);
+    expect(cues).toEqual(['light']);
+    act(() => root.unmount());
+    el.remove();
+    installHapticsDriver(null);
   });
 
   test('un appel qui n’a pas démarré se dit', () => {
@@ -161,11 +191,13 @@ describe('la fiche d’un appel', () => {
 
   test('un appel de groupe nomme ses participants dans la fiche (#8066) ; un appel à deux, non', () => {
     const group = renderToStaticMarkup(
-      <CallDetailCard language="fr" detail={detail({ name: 'Équipe', isGroup: true, participants: ['Ada', 'Bruno', 'Chloé'] })} now={NOW} onCall={noop} />,
+      <CallDetailCard language="fr" detail={detail({ name: 'Équipe', isGroup: true, participants: ['Ada', 'Bruno', 'Chloé'] })} now={NOW} onCall={noop} viewerId="u-me" />,
     );
-    expect(group).toContain('data-call-detail-row="participants"');
-    expect(group).toContain('Participants');
-    expect(group).toContain('Ada, Bruno, Chloé');
+    expect(group).toMatch(/<section[^>]*aria-labelledby="[^"]+"[^>]*data-call-detail-row="participants"/);
+    expect(group).toMatch(/<h3[^>]*>Participants<\/h3>/);
+    expect(group).toMatch(/<li[^>]*>Ada<\/li><li[^>]*>Bruno<\/li><li[^>]*>Chloé<\/li>/);
+    expect(group.indexOf('data-call-detail-row="participants"')).toBeGreaterThan(group.indexOf('</dl>'));
+    expect(group.indexOf('data-call-detail-row="participants"')).toBeLessThan(group.indexOf('data-call-detail-network'));
     expect(renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />)).not.toContain('data-call-detail-row="participants"');
   });
 
@@ -190,6 +222,24 @@ describe('la fiche d’un appel', () => {
     online('u-amina');
     expect(renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />)).toContain('data-presence="online"');
     expect(renderToStaticMarkup(<CallDetailCard language="fr" detail={detail({ isGroup: true, peerKey: null })} now={NOW} onCall={noop} />)).not.toContain('data-presence');
+  });
+
+  test('rappeler depuis la fiche répond d’un haptique franc et d’un état pressé', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const called: string[] = [];
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    act(() => root.render(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={(media) => called.push(media)} />));
+    const video = el.querySelector<HTMLButtonElement>('[data-call-detail-redial="video"]');
+    expect(video?.className).toContain('active:opacity-80');
+    act(() => video?.click());
+    expect(called).toEqual(['video']);
+    expect(cues).toEqual(['medium']);
+    act(() => root.unmount());
+    el.remove();
+    installHapticsDriver(null);
   });
 
   test('un appel manqué se lit sans la couleur', () => {

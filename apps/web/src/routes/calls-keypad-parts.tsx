@@ -1,6 +1,7 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { memo } from 'react';
 
+import { CallDialButton } from '@/components/call-dial-button';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -11,6 +12,7 @@ import { KEYPAD_KEYS } from '@/lib/calls/keypad';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { impact } from '@/lib/view/haptics';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -113,8 +115,11 @@ export function KeypadPad({ onKey }: { readonly onKey: (digit: string) => void }
           type="button"
           data-keypad-key={key.digit}
           aria-label={key.digit}
-          onClick={() => onKey(key.digit)}
-          className="mx-auto grid size-14 place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          onClick={() => {
+            impact('light');
+            onKey(key.digit);
+          }}
+          className="call-press mx-auto grid size-14 place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ backgroundColor: 'var(--color-ios-card)', color: INK, outlineColor: BRAND }}
         >
           <span aria-hidden="true" className="grid justify-items-center gap-0.5">
@@ -180,10 +185,14 @@ export const KeypadResult = memo(function KeypadResult({
   language,
   person,
   onCall,
+  busy = null,
+  disabled = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: PersonSummary;
   readonly onCall: (person: PersonSummary, media: CallMedia) => void;
+  readonly busy?: CallMedia | null;
+  readonly disabled?: boolean;
 }) {
   const name = personName(person);
   return (
@@ -206,19 +215,15 @@ export const KeypadResult = memo(function KeypadResult({
           </span>
         </span>
       </Link>
-      {(['audio', 'video'] as const).map((media) => (
-        <button
-          key={media}
-          type="button"
-          data-keypad-call={media}
-          aria-label={translate(language, media === 'video' ? 'keypad.call.video.named' : 'keypad.call.audio.named', { name })}
-          onClick={() => onCall(person, media)}
-          className="grid size-11 shrink-0 place-items-center rounded-full last:me-3 focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ color: BRAND, outlineColor: BRAND }}
-        >
-          {media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={20} /> : <Glyph name="phone" size={20} />}
-        </button>
-      ))}
+      <CallDialButton
+        language={language}
+        media="audio"
+        label={translate(language, 'keypad.call.audio.named', { name })}
+        itemAttribute="data-keypad-call"
+        busy={busy}
+        disabled={disabled}
+        onDial={(media) => onCall(person, media)}
+      />
     </li>
   );
 });

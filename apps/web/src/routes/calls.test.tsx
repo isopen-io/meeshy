@@ -117,6 +117,12 @@ describe('une ligne du journal', () => {
     expect(row({ isVideo: true })).toContain('data-call-back="video"');
   });
 
+  test('« Rappeler » est UN bouton qui ouvre le choix vocal / vidéo, comme CallRowDialButton', () => {
+    const html = row({ isVideo: false });
+    expect(html).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*data-call-back="audio"/);
+    expect(html.match(/data-call-back=/g)?.length).toBe(1);
+  });
+
   test('en anglais, l’annonce est anglaise', async () => {
     await loadInterfaceCatalog('en');
     expect(row({ direction: 'missed', durationSec: 0 }, 'en')).toContain('aria-label="Amina Diallo, missed call, voice call, 3h"');

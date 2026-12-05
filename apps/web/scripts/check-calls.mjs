@@ -261,6 +261,8 @@ try {
         ['call-kwame-video', 'Kwame Mensah'],
       ]) {
         await page.click(`[data-call="${ligne}"] [data-call-back]`);
+        const origin = await page.getAttribute(`[data-call="${ligne}"] [data-call-back]`, 'data-call-back');
+        await page.click(`[data-call="${ligne}"] [data-call-dial="${origin}"]`);
         const opened = await page.waitForSelector('[data-call-screen]', { timeout: 5000 }).then(() => true, () => false);
         const screen = opened
           ? await page.$eval('[data-call-screen]', (el) => ({
