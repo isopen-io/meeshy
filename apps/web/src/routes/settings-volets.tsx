@@ -43,7 +43,7 @@ export function SettingsNotificationsVolet({ language }: { readonly language: In
       <SettingsHeaderBar language={language} back="settings" title={translate(language, 'settings.section.notifications')} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
-          {preferences.online ? null : <SettingsOfflineNotice language={language} />}
+          <SettingsOfflineNotice language={language} online={preferences.online} />
           <NotificationsSection
             language={language}
             device={device}
@@ -69,7 +69,7 @@ export function SettingsPrivacyVolet({ language }: { readonly language: Interfac
       <SettingsHeaderBar language={language} back="settings" title={translate(language, 'settings.privacy.title')} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
-          {preferences.online ? null : <SettingsOfflineNotice language={language} />}
+          <SettingsOfflineNotice language={language} online={preferences.online} />
           <PrivacySection language={language} view={preferences.view} disabled={!preferences.online} onToggle={preferences.toggle} onRetry={preferences.refetch} />
           <PublisherPageSection language={language} enabled={preferences.enabled} online={preferences.online} onOutcome={preferences.reportOutcome} />
         </SettingsContent>
@@ -87,7 +87,7 @@ export function SettingsVoiceVolet({ language }: { readonly language: InterfaceL
       <SettingsHeaderBar language={language} back="settings" title={translateVoiceRights(language, 'voiceRights.title')} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
-          {preferences.online ? null : <SettingsOfflineNotice language={language} />}
+          <SettingsOfflineNotice language={language} online={preferences.online} />
           <VoiceSection language={language} enabled={preferences.sessionUser !== null && apiDeps.source !== 'fixtures'} online={preferences.online} onNotice={preferences.setNotice} />
         </SettingsContent>
       </main>

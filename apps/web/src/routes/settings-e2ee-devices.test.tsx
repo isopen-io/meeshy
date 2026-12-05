@@ -45,6 +45,17 @@ const recordCues = () => {
   return cues;
 };
 
+const whileOfflineMount = async (element: Parameters<typeof mount>[0]) => {
+  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  try {
+    const host = await mount(element);
+    await settle();
+    return host;
+  } finally {
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  }
+};
+
 const whileOffline = async (run: () => Promise<void>) => {
   Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
   try {
@@ -162,6 +173,18 @@ describe('les états dessinés', () => {
     const host = await mount(element);
     expect(host.querySelector('[data-e2ee-devices-loading]')?.getAttribute('aria-label')).toBe('Chargement des appareils chiffrés…');
     expect(host.querySelectorAll('[data-e2ee-devices-loading] [data-kit-skeleton]')).toHaveLength(2);
+  });
+
+  test('le retour du réseau fait sortir le bandeau en fondu, puis le retire', async () => {
+    const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+    const host = await whileOfflineMount(element);
+    expect(host.querySelector('[data-e2ee-devices-offline]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(host.querySelector('[data-e2ee-devices-offline]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
+    expect(host.querySelector('[data-e2ee-devices-offline]')).toBeNull();
   });
 
   test('hors ligne, un échec réseau ne redit pas la coupure : le bandeau la dit, la carte garde « Réessayer »', async () => {

@@ -24,7 +24,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
 import { MediaDownloadRows, type GalleryToggle } from '@/routes/settings-media-download';
 import { loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
-import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
+import { Chevron, IconOf, OfflineFade, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
 import { impact } from '@/lib/view/haptics';
@@ -522,16 +522,18 @@ export function LogoutButton({ language, busy, onPress }: { readonly language: I
   );
 }
 
-export function SettingsOfflineNotice({ language }: { readonly language: InterfaceLanguage }) {
+export function SettingsOfflineNotice({ language, online }: { readonly language: InterfaceLanguage; readonly online: boolean }) {
   return (
-    <div role="status" data-settings-offline className="flex items-start gap-3 rounded-card px-3.5 py-3" style={SECTION_CARD_STYLE}>
-      <span aria-hidden="true" className="pt-0.5" style={{ color: 'var(--color-warning)' }}>
-        <Glyph name="warningCircle" size={18} />
-      </span>
-      <span className="text-caption" style={{ color: SECTION_INK }}>
-        {translate(language, 'settings.offline.body')}
-      </span>
-    </div>
+    <OfflineFade online={online}>
+      <div role="status" data-settings-offline className="flex items-start gap-3 rounded-card px-3.5 py-3" style={SECTION_CARD_STYLE}>
+        <span aria-hidden="true" className="pt-0.5" style={{ color: 'var(--color-warning)' }}>
+          <Glyph name="warningCircle" size={18} />
+        </span>
+        <span className="text-caption" style={{ color: SECTION_INK }}>
+          {translate(language, 'settings.offline.body')}
+        </span>
+      </div>
+    </OfflineFade>
   );
 }
 

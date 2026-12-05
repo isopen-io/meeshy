@@ -31,7 +31,7 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { e2eeDeviceFields, e2eeDeviceTitle } from '@/lib/view/e2ee-devices';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
-import { SettingsCardsSkeleton } from '@/routes/settings-row-parts';
+import { OfflineFade, SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { SECURITY_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
 
 /**
@@ -167,11 +167,11 @@ export function SettingsE2eeDevicesScreen({
       </header>
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-6 pb-24" style={{ paddingTop: 8 }}>
-          {online ? null : (
+          <OfflineFade online={online}>
             <p role="status" data-e2ee-devices-offline className="rounded-card px-3.5 py-3 text-caption" style={{ ...SECTION_CARD_STYLE, color: SECTION_INK }}>
               {t('e2eeDevices.offline')}
             </p>
-          )}
+          </OfflineFade>
           <p
             data-e2ee-devices-here
             className="flex items-start gap-2 rounded-card px-3.5 py-3 text-caption"

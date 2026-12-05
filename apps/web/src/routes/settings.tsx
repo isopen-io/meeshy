@@ -226,7 +226,7 @@ function SettingsHome() {
       <SettingsHeaderBar language={language} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
-          {online ? null : <SettingsOfflineNotice language={language} />}
+          <SettingsOfflineNotice language={language} online={online} />
           <ProfileCard
             language={language}
             user={sessionUser === null ? null : { username: sessionUser.username, displayName: sessionUser.displayName ?? null, avatar: sessionUser.avatar ?? null }}

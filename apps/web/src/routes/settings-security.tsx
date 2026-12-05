@@ -32,7 +32,7 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { orderedSessions, sessionFields, sessionTitle, withoutSessions, type SessionField } from '@/lib/view/sessions';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
-import { SettingsCardsSkeleton } from '@/routes/settings-row-parts';
+import { OfflineFade, SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { sessionsHint } from '@/routes/settings-sessions-hint';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { E2EE_DEVICES_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
@@ -178,11 +178,11 @@ export function SettingsSecurityScreen({
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <InfoHintScope>
         <div className="mx-auto grid max-w-xl gap-6 pb-24" style={{ paddingTop: 8 }}>
-          {online ? null : (
+          <OfflineFade online={online}>
             <p role="status" data-sessions-offline className="rounded-card px-3.5 py-3 text-caption" style={{ ...SECTION_CARD_STYLE, color: SECTION_INK }}>
               {t('sessions.offline')}
             </p>
-          )}
+          </OfflineFade>
           <GroupedSection id="sessions-title" title={t('sessions.section').toLocaleUpperCase(language)} icon={<GlyphSvg glyph={SETTINGS_GLYPHS.shieldCheck} size={12} />} card={false}>
             <p data-sessions-intro className="ps-1 text-caption" style={{ color: SECTION_INK_2 }}>
               {t('sessions.intro')}

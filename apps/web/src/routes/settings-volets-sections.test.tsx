@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ReactElement } from 'react';
+import { act, type ReactElement } from 'react';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -17,7 +18,7 @@ import { VoiceEntrySection } from './settings-voice';
 import { QueryClient } from '@tanstack/react-query';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -203,10 +204,21 @@ describe('hors ligne, la carte des réglages ne redit pas la pastille', () => {
       ['fr', 'Hors ligne'],
       ['en', 'Offline'],
     ] as const) {
-      const text = dom(<SettingsOfflineNotice language={language} />).querySelector('[data-settings-offline]')?.textContent ?? '';
+      const text = dom(<SettingsOfflineNotice language={language} online={false} />).querySelector('[data-settings-offline]')?.textContent ?? '';
       expect(text).not.toBe('');
       expect(text).not.toContain(offline);
     }
+  });
+
+  test('en ligne, la carte sort en fondu puis disparaît ; d’emblée en ligne, elle n’existe pas', async () => {
+    expect(dom(<SettingsOfflineNotice language="fr" online />).querySelector('[data-settings-offline]')).toBeNull();
+    const Host = ({ online }: { readonly online: boolean }) => <SettingsOfflineNotice language="fr" online={online} />;
+    const host = await mount(<Host online={false} />);
+    expect(host.querySelector('[data-settings-offline]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(false);
+    await rerender(host, <Host online />);
+    expect(host.querySelector('[data-settings-offline]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40)));
+    expect(host.querySelector('[data-settings-offline]')).toBeNull();
   });
 });
 

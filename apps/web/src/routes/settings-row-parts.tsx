@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
@@ -6,6 +8,7 @@ import { InfoNoted, type InfoHint } from '@/components/info-hint';
 import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 export type IconSpec = { readonly set: 'socle'; readonly name: GlyphName } | { readonly set: 'ecran'; readonly name: SettingsGlyphName };
 
@@ -89,4 +92,10 @@ export function SettingsCardsSkeleton({ label, marker }: { readonly label: strin
       ))}
     </div>
   );
+}
+
+export function OfflineFade({ online, children }: { readonly online: boolean; readonly children: ReactNode }) {
+  const presence = useLayerPresence(online ? null : true);
+  if (presence.value === null) return null;
+  return <div {...layerMotion(presence.leaving)}>{children}</div>;
 }
