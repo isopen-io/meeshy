@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LiveAnnouncement } from '@/components/live-announcement';
+import { PullIndicator } from '@/components/pull-indicator';
 import { Glyph } from '@/components/glyph';
 import { ApiError } from '@/lib/api/client';
 import { COMMUNITIES_QUERY_PREFIX, communityQueryOptions, type CommunityPage } from '@/lib/api/communities';
@@ -24,7 +25,9 @@ import { useParams } from '@/lib/router';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
+import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityRefused } from '@/routes/communities-parts';
 import { JoinRequestsSection } from '@/routes/community-join-requests-parts';
 import { MemberRow, MemberSection, MembersEmpty, MembersInviteAction, MembersLoadError, MembersSkeleton } from '@/routes/community-members-parts';
@@ -123,6 +126,11 @@ export default function CommunityMembersScreen() {
     enabled: members.hasNextPage && !members.isFetchingNextPage && !members.isFetchNextPageError,
     onReach: () => void members.fetchNextPage(),
   });
+
+  const refetchMembers = members.refetch;
+  const refetchRequests = joinRequests.refetch;
+  const onRefresh = useCallback(() => Promise.all([refetchMembers(), steward ? refetchRequests() : null]).then(() => undefined), [refetchMembers, refetchRequests, steward]);
+  const pull = usePullToRefresh({ root: scroller, onRefresh, threshold: PULL_THRESHOLD });
 
   const actionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine };
 
@@ -253,7 +261,8 @@ export default function CommunityMembersScreen() {
         </div>
         {openInvite === undefined ? null : <MembersInviteAction language={language} onInvite={openInvite} />}
       </header>
-      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto pb-safe">
+      <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
+      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto overscroll-contain pb-safe" style={pullTransform(pull.phase, pull.offsetPx)}>
         <div className="mx-auto grid max-w-xl gap-4 px-4 pb-24 pt-2">
           {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
           {refused ? <CommunityRefused language={language} /> : body}

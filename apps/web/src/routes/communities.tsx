@@ -1,8 +1,9 @@
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { Field } from '@/components/field';
+import { PullIndicator } from '@/components/pull-indicator';
 import { communitiesQueryKey, communitiesQueryOptions, searchTermOf, type CommunityPage } from '@/lib/api/communities';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -11,7 +12,9 @@ import { cachedSearchPlaceholder } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
+import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { useSettled } from '@/lib/view/use-settled';
 import {
   COMMUNITIES_SEARCH_HEIGHT,
@@ -71,6 +74,9 @@ export default function CommunitiesScreen() {
   );
 
   const scroller = useRef<HTMLElement | null>(null);
+  const { refetch } = list;
+  const onRefresh = useCallback(() => refetch().then(() => undefined), [refetch]);
+  const pull = usePullToRefresh({ root: scroller, onRefresh, threshold: PULL_THRESHOLD });
   const communities = list.data?.pages.flatMap((page) => page.communities) ?? null;
   const sentinel = useLoadMoreSentinel({
     root: scroller,
@@ -150,7 +156,8 @@ export default function CommunitiesScreen() {
           )}
         </Field>
       </div>
-      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto px-4 pb-safe">
+      <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
+      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto overscroll-contain px-4 pb-safe" style={pullTransform(pull.phase, pull.offsetPx)}>
         <div className="mx-auto grid max-w-xl gap-4 pb-24" style={{ paddingTop: COMMUNITIES_TOP_RESERVE }}>
           {online ? null : <CommunitiesOfflineNotice language={language} />}
           {body}
