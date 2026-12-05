@@ -472,8 +472,9 @@ function VoiceAttachment({
           </button>
         </div>
       ) : null}
-      {/* « TRANSCRIRE » / « RETRANSCRIRE » (#21749) — en bas à droite du lecteur, la dernière ligne de la carte. */}
-      {onDemand.canTranscribe || (onDemand.canRetranscribe && transcriptShown) ? (
+      {/* « TRANSCRIRE » / « RETRANSCRIRE » (#21749) — en bas à droite du lecteur, la dernière ligne de la carte. « Retranscrire »
+          relance Whisper : il ne s'offre que dans le fil, jamais là où le lecteur n'est que spectateur (admin, médias). */}
+      {onDemand.canTranscribe || (onDemand.canRetranscribe && transcriptShown && thread !== null) ? (
         <VoiceTranscribeZone
           language={uiLanguage}
           busy={onDemand.transcribing}
