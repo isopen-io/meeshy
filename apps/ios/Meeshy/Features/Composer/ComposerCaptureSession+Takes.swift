@@ -303,7 +303,7 @@ extension ComposerCaptureSession {
         let galerie = gallery
         let brut = camera.librarySave
         let precedent = galleryChain
-        let proportions = ComposerTakeAspect.aspect(canvas: canvasAspect, take: image.size)
+        let proportions = ComposerTakeAspect.photo(canvas: canvasAspect, take: image.size)
         beginGallerySave()
         galleryChain = Task { @MainActor [weak self] in
             defer { self?.endGallerySave() }
