@@ -655,7 +655,7 @@ const PENDING_CLIENT_ENTRIES = {
 // commun). Les SEIZE entrées `me.kernel*` du même intervalle, plus `me.deviceActivity`,
 // `me.deviceMotion` et `me.mediaLibrary`, n'entrent pas dans ce compte : toutes couvertes par
 // `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
-const BASELINE_DEAD_ENTRIES = 268;
+const BASELINE_DEAD_ENTRIES = 267;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();
