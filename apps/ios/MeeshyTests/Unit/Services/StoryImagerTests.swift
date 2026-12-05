@@ -309,10 +309,16 @@ final class StoryImagerTests: XCTestCase {
                                 calling: "ImagerMenuButton(action: PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator))")
     }
 
-    func test_thePostDetail_offersImager_rightAfterSave() throws {
-        try assertImagerFollows("\"feed.post.save\"", before: "feed.post.pin",
-                                in: "Meeshy/Features/Main/Views/PostDetailView.swift",
-                                calling: "imager: displayPost.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: mediaSaveCoordinator) }")
+    /// « Imager » a UN chemin au détail, la baguette de la barre (#16541) : le ⋯
+    /// ne garde que « Sauvegarder » le média, sans redire « Imager » ni le
+    /// favori (#21859).
+    func test_thePostDetail_offersImager_onlyFromItsBar_andTheMenuKeepsSaveMedia() throws {
+        let detail = MyStoriesSourceCorpus.strippingComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/PostDetailView.swift"))
+        XCTAssertTrue(detail.contains("imager: nil"), "le ⋯ ne redit pas la baguette de la barre")
+        XCTAssertFalse(detail.contains("\"feed.post.save\""), "le ⋯ ne redit pas le favori de la barre")
+        XCTAssertTrue(detail.contains("ImagerWandButton("), "la baguette de la barre est le chemin d'« Imager »")
+        XCTAssertTrue(detail.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }
 
     func test_theGalleryScene_offersImager_rightAfterSave_andImagesTheOpenScene() throws {

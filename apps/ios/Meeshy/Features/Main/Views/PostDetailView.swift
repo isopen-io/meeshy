@@ -496,20 +496,17 @@ struct PostDetailView: View {
                     Task { if await viewModel.deletePost(postId) { router.closePostDetail() } }
                 }, onRemove: nil)
             } else {
-                PostDetailLinkMenuItems(post: displayPost, sent: $sentPost) { await mintShareLink() }
-                // Dans un MENU, c'est le NOM qui porte l'état du favori — un lecteur
-                // d'écran y entend des commandes, pas des interrupteurs (253i, #4266) ;
-                // la barre d'action de ce fichier varie sur ces mêmes clés.
-                PostSaveMenuItems(
-                    title: canSaveMedia
-                        ? String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main)
-                        : (isPostBookmarked
-                            ? String(localized: "a11y.post.bookmark_remove", defaultValue: "Retirer des favoris", bundle: .main)
-                            : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)),
-                    systemImage: canSaveMedia ? "arrow.down.to.line" : (isPostBookmarked ? "bookmark.fill" : "bookmark"),
-                    save: { canSaveMedia ? requestSaveMedia() : toggleDetailBookmark() },
-                    imager: displayPost.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: mediaSaveCoordinator) }
-                )
+                PostDetailLinkMenuItems { await mintShareLink() }
+                // Le favori, « Envoyer » et « Imager » ont leur bouton dans la barre
+                // d'action : le ⋯ ne garde que « Sauvegarder » le média (#21859).
+                if canSaveMedia {
+                    PostSaveMenuItems(
+                        title: String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main),
+                        systemImage: "arrow.down.to.line",
+                        save: requestSaveMedia,
+                        imager: nil
+                    )
+                }
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {
                     Button {
@@ -552,13 +549,13 @@ struct PostDetailView: View {
                 .padding(-MeeshyTapTarget.inset(forVisualSide: 36))
         }
         .accessibilityLabel(String(localized: "a11y.post.more_options", defaultValue: "Plus d'options", bundle: .main))
-        .accessibilityHint(String(localized: "a11y.post.more_options.hint", defaultValue: "Copier le lien, partager, signaler", bundle: .main))
+        .accessibilityHint(String(localized: "a11y.post.more_options.hint", defaultValue: "Copier le lien, sauvegarder, signaler", bundle: .main))
     }
 
     // MARK: - Author Reach Line
 
     /// `@pseudo` suivi, pour l'auteur uniquement, des compteurs de portée
-    /// (vues puis impressions) — la barre d'actions du bas n'affiche donc plus
+    /// (impressions puis vues, l'ordre du fil) — la barre d'actions du bas n'affiche donc plus
     /// l'œil. Même grammaire visuelle que le feed/réel (`FeedPostCard`,
     /// `ReelFeedCard`) : analytics privées, réservées à l'auteur.
     @ViewBuilder
@@ -576,21 +573,7 @@ struct PostDetailView: View {
                     if hasUsername {
                         MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
                     }
-                    HStack(spacing: MeeshySpacing.xxs) {
-                        ReachMetricLabel(
-                            icon: "eye.fill",
-                            count: post.viewCount,
-                            label: String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main),
-                            tint: theme.textMuted
-                        )
-                        MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
-                        ReachMetricLabel(
-                            icon: "chart.bar.fill",
-                            count: post.impressionCount,
-                            label: String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main),
-                            tint: theme.textMuted
-                        )
-                    }
+                    PostReachMetrics(impressions: post.impressionCount, views: post.viewCount, tint: theme.textMuted)
                 }
             }
         }
@@ -828,28 +811,33 @@ EngagementGlyph(
                 showRepostOptions = true
                 HapticFeedback.light()
             } label: {
-                EngagementGlyph(
-                    // Les flèches nues dans les deux états, comme le fil et le
-                    // réel : `arrow.2.squarepath.circle(.fill)` n'existe pas au
-                    // catalogue SF Symbols, l'état reposté se peignait vide
-                    // (#8939). Le reposté se lit à sa teinte et à son contour
-                    // d'accent.
-                    outline: "arrow.2.squarepath",
-                    filled: "arrow.2.squarepath",
-                    participated: isPostReposted,
-                    accentHex: accentColor,
-                    activeTint: MeeshyColors.success,
-                    inactiveTint: theme.textSecondary,
-                    size: 18
-                )
-                .scaleEffect(isRepostInFlight ? 0.85 : 1.0)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.55), value: isPostReposted)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isRepostInFlight)
+                HStack(spacing: MeeshySpacing.xs) {
+                    EngagementGlyph(
+                        // Les flèches nues dans les deux états, comme le fil et le
+                        // réel : `arrow.2.squarepath.circle(.fill)` n'existe pas au
+                        // catalogue SF Symbols, l'état reposté se peignait vide
+                        // (#8939). Le reposté se lit à sa teinte et à son contour
+                        // d'accent.
+                        outline: "arrow.2.squarepath",
+                        filled: "arrow.2.squarepath",
+                        participated: isPostReposted,
+                        accentHex: accentColor,
+                        activeTint: MeeshyColors.success,
+                        inactiveTint: theme.textSecondary,
+                        size: 18
+                    )
+                    .scaleEffect(isRepostInFlight ? 0.85 : 1.0)
+                    detailCountText(detailRepostCount, tint: isPostReposted ? MeeshyColors.success : theme.textMuted)
+                }
             }
+            .meeshyMotion(.morph, value: isPostReposted)
+            .meeshyMotion(.morph, value: isRepostInFlight)
             .engagementHitArea()
             .disabled(isRepostInFlight)
             .accessibilityLabel(String(localized: "a11y.post.repost", defaultValue: "Republier", bundle: .main))
-            .accessibilityValue(isPostReposted ? String(localized: "a11y.post.reposted", defaultValue: "Republié", bundle: .main) : "")
+            .accessibilityValue(isPostReposted
+                ? String(localized: "a11y.post.reposted", defaultValue: "Republié", bundle: .main)
+                : LocalizedNumber.exact(detailRepostCount))
             .accessibilityHint(String(localized: "a11y.post.repost.hint", defaultValue: "Republier ou citer cette publication", bundle: .main))
             .modifier(RepostChoiceDialog(
                 isPresented: $showRepostOptions,
@@ -864,25 +852,33 @@ EngagementGlyph(
                 toggleDetailBookmark()
                 HapticFeedback.light()
             } label: {
-                EngagementGlyph(
-                    outline: "bookmark",
-                    filled: "bookmark.fill",
-                    participated: isPostBookmarked,
-                    accentHex: accentColor,
-                    activeTint: MeeshyColors.warning,
-                    inactiveTint: theme.textSecondary,
-                    size: 18
-                )
-                .scaleEffect(isBookmarkInFlight ? 0.85 : 1.0)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.55), value: isPostBookmarked)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isBookmarkInFlight)
+                HStack(spacing: MeeshySpacing.xs) {
+                    EngagementGlyph(
+                        outline: "bookmark",
+                        filled: "bookmark.fill",
+                        participated: isPostBookmarked,
+                        accentHex: accentColor,
+                        activeTint: MeeshyColors.warning,
+                        inactiveTint: theme.textSecondary,
+                        size: 18
+                    )
+                    .scaleEffect(isBookmarkInFlight ? 0.85 : 1.0)
+                    detailCountText(detailBookmarkCount, tint: isPostBookmarked ? MeeshyColors.warning : theme.textMuted)
+                }
             }
+            .meeshyMotion(.morph, value: isPostBookmarked)
+            .meeshyMotion(.morph, value: isBookmarkInFlight)
             .engagementHitArea()
             .disabled(isBookmarkInFlight)
             .accessibilityLabel(isPostBookmarked
                 ? String(localized: "a11y.post.bookmark_remove", defaultValue: "Retirer des favoris", bundle: .main)
                 : String(localized: "a11y.post.bookmark_add", defaultValue: "Ajouter aux favoris", bundle: .main))
+            .accessibilityValue(LocalizedNumber.exact(detailBookmarkCount))
             .accessibilityHint(String(localized: "a11y.post.bookmark.hint", defaultValue: "Enregistrer cette publication", bundle: .main))
+
+            Spacer()
+
+            detailSendButton
 
             detailImagerButton
         }
@@ -895,6 +891,49 @@ EngagementGlyph(
                               isDark: theme.mode.isDark,
                               anchor: .bottomLeading,
                               offsetY: -46) { sendDetailReaction($0) }
+    }
+
+    private var detailRepostCount: Int {
+        guard let post = displayPost else { return 0 }
+        return PostEngagementCount.displayed(
+            served: post.repostCount, servedParticipation: post.isRepostedByMe, localParticipation: isPostReposted
+        )
+    }
+
+    private var detailBookmarkCount: Int {
+        guard let post = displayPost else { return 0 }
+        return PostEngagementCount.displayed(
+            served: post.bookmarkCount, servedParticipation: post.isBookmarkedByMe, localParticipation: isPostBookmarked
+        )
+    }
+
+    @ViewBuilder
+    private func detailCountText(_ count: Int, tint: Color) -> some View {
+        if count > 0 {
+            Text("\(count)")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+        }
+    }
+
+    /// « Envoyer » a la même place qu'au fil, entre le marque-page et la
+    /// baguette (#21859) : il ne vit plus dans le ⋯.
+    @ViewBuilder
+    private var detailSendButton: some View {
+        if let post = displayPost {
+            Button {
+                HapticFeedback.light()
+                sentPost = SharedContentWrapper(subject: .publication(post))
+            } label: {
+                Image(systemName: "paperplane")
+                    .font(MeeshyFont.relative(18))
+                    .foregroundStyle(theme.textSecondary)
+            }
+            .engagementHitArea()
+            .accessibilityLabel(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main))
+            .accessibilityHint(String(localized: "a11y.feed.post.send.hint", defaultValue: "Envoie cette publication dans une conversation Meeshy", bundle: .main))
+        }
     }
 
     @ViewBuilder
@@ -919,10 +958,6 @@ EngagementGlyph(
             Text(String(localized: "feed.post.detail.comments", defaultValue: "Commentaires", bundle: .main))
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(theme.textPrimary)
-
-            Text("(\(displayPost?.commentCount ?? 0))")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(theme.textMuted)
 
             Spacer()
         }

@@ -4,8 +4,8 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Le lien d'un post** — « Copier le lien » du menu « … » frappe le lien
-/// suivi ; « Envoyer » ouvre la vue d'envoi Meeshy (#21306), d'où « Partager »
-/// mène hors de Meeshy. Extrait de `PostDetailView.swift` (#10956).
+/// suivi. « Envoyer » a son bouton dans la barre d'action, comme au fil
+/// (#21859). Extrait de `PostDetailView.swift` (#10956).
 extension PostDetailView {
 
     /// Calls `POST /posts/:id/share?generateLink=true`, then copies the short
@@ -25,10 +25,8 @@ extension PostDetailView {
     }
 }
 
-/// « Copier le lien » et « Envoyer » du menu « … ».
+/// « Copier le lien » du menu « … ».
 struct PostDetailLinkMenuItems: View {
-    let post: FeedPost?
-    @Binding var sent: SharedContentWrapper?
     let copyLink: @MainActor () async -> Void
 
     var body: some View {
@@ -36,13 +34,6 @@ struct PostDetailLinkMenuItems: View {
             Task { await copyLink() }
         } label: {
             Label(String(localized: "feed.post.detail.copy_link", defaultValue: "Copier le lien", bundle: .main), systemImage: "link")
-        }
-        Button {
-            guard let post else { return }
-            HapticFeedback.light()
-            sent = SharedContentWrapper(subject: .publication(post))
-        } label: {
-            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
     }
 }

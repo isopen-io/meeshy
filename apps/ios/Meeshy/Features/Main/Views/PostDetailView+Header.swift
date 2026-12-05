@@ -52,21 +52,7 @@ extension PostDetailView {
                                     if reach.pseudo != nil {
                                         MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
                                     }
-                                    HStack(spacing: MeeshySpacing.xxs) {
-                                        ReachMetricLabel(
-                                            icon: "eye.fill",
-                                            count: post.viewCount,
-                                            label: String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main),
-                                            tint: theme.textMuted
-                                        )
-                                        MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
-                                        ReachMetricLabel(
-                                            icon: "chart.bar.fill",
-                                            count: post.impressionCount,
-                                            label: String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main),
-                                            tint: theme.textMuted
-                                        )
-                                    }
+                                    PostReachMetrics(impressions: post.impressionCount, views: post.viewCount, tint: theme.textMuted)
                                     // Stats must always print in full (up to "2.3M") —
                                     // they're the values the user cross-checks against the
                                     // inline reach line. Pin their size + priority so the

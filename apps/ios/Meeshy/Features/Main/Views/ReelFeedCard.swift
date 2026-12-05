@@ -515,27 +515,20 @@ struct ReelFeedCard: View, Equatable {
             }
             if isAuthor {
                 if displayUsername?.isEmpty == false { metaDot }
-                metricInline(icon: "chart.bar.fill", count: post.impressionCount,
-                             a11yLabel: String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main))
-                metaDot
-                metricInline(icon: "eye.fill", count: post.viewCount,
-                             a11yLabel: String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main))
+                PostReachMetrics(
+                    impressions: post.impressionCount, views: post.viewCount,
+                    tint: .white.opacity(MeeshyOpacity.intense),
+                    separatorColor: Color.white.opacity(MeeshyOpacity.strong),
+                    separatorFont: .caption,
+                    iconFont: MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold),
+                    spacing: MeeshySpacing.xs
+                )
             }
         }
     }
 
     private var metaDot: some View {
         MetaSeparator().font(.caption).foregroundStyle(Color.white.opacity(MeeshyOpacity.strong))
-    }
-
-    private func metricInline(icon: String, count: Int, a11yLabel: String) -> some View {
-        ReachMetricLabel(
-            icon: icon,
-            count: count,
-            label: a11yLabel,
-            tint: .white.opacity(MeeshyOpacity.intense),
-            iconFont: MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold)
-        )
     }
 
     private var actionsRow: some View {

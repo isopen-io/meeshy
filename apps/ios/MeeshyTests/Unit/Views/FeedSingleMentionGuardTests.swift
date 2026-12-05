@@ -29,4 +29,41 @@ final class FeedSingleMentionGuardTests: XCTestCase {
         XCTAssertTrue(card.contains("PostDetailSecondaryTranslationPanel("), "un seul panneau pour le fil et le détail")
         XCTAssertFalse(card.contains("\"a11y.feed.post.translation\""), "l'ancien nom accessible ne disait pas la langue")
     }
+
+    // MARK: - feed-06 : l'en-tête des commentaires ne redit pas le nombre de la bulle
+
+    func test_detailCommentsHeader_saysCommentsOnce_theCountStaysInTheBar() throws {
+        let detail = try source(Self.detail)
+        XCTAssertFalse(detail.contains("Text(\"(\\(displayPost?.commentCount ?? 0))\")"), "« (N) » redisait la bulle de la barre")
+        XCTAssertTrue(detail.contains("\"a11y.comment.section_header\""), "l'en-tête garde son nom et sa valeur accessibles")
+    }
+
+    // MARK: - feed-09 : « Envoyer » a la même place qu'au fil
+
+    func test_detailSend_livesInTheBar_betweenBookmarkAndWand_notInTheMenu() throws {
+        let detail = try source(Self.detail)
+        let bookmark = try XCTUnwrap(detail.range(of: "detailCountText(detailBookmarkCount"))
+        let send = try XCTUnwrap(detail.range(of: "detailSendButton\n", range: bookmark.upperBound..<detail.endIndex))
+        let wand = try XCTUnwrap(detail.range(of: "detailImagerButton\n", range: send.upperBound..<detail.endIndex))
+        XCTAssertLessThan(send.lowerBound, wand.lowerBound)
+        let link = try source("Meeshy/Features/Main/Views/PostDetailView+ShareLink.swift")
+        XCTAssertFalse(link.contains("\"feed.post.send\""), "le ⋯ ne redit pas « Envoyer »")
+        XCTAssertTrue(detail.contains("MeeshySendSheet(sent: $sentPost, onSave:"), "la vue d'envoi du détail offre « Enregistrer » le média, comme au fil")
+    }
+
+    // MARK: - feed-10 : une portée, un ordre ; le détail compte comme le fil
+
+    func test_reach_isWrittenByOneComponent_everywhereAPostShowsIt() throws {
+        for path in [Self.detail, "Meeshy/Features/Main/Views/FeedPostCard.swift", "Meeshy/Features/Main/Views/ReelFeedCard.swift"] {
+            let code = try source(path)
+            XCTAssertTrue(code.contains("PostReachMetrics("), "\(path) : la portée passe par le composant unique")
+            XCTAssertFalse(code.contains("icon: \"eye.fill\""), "\(path) : aucun compteur de portée écrit à la main")
+        }
+    }
+
+    func test_detailBar_countsRepostsAndBookmarks_likeTheFeed() throws {
+        let detail = try source(Self.detail)
+        XCTAssertTrue(detail.contains("detailCountText(detailRepostCount"))
+        XCTAssertTrue(detail.contains("detailCountText(detailBookmarkCount"))
+    }
 }

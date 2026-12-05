@@ -30,21 +30,7 @@ extension FeedPostCard {
     }
 
     private var reachMetrics: some View {
-        HStack(spacing: MeeshySpacing.xxs) {
-            ReachMetricLabel(
-                icon: "chart.bar.fill",
-                count: post.impressionCount,
-                label: String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main),
-                tint: theme.textMuted
-            )
-            MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
-            ReachMetricLabel(
-                icon: "eye.fill",
-                count: post.viewCount,
-                label: String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main),
-                tint: theme.textMuted
-            )
-        }
+        PostReachMetrics(impressions: post.impressionCount, views: post.viewCount, tint: theme.textMuted)
     }
 
     // MARK: - Author Header

@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Pure formatter for the author "reach line" (`@pseudo · 👁 vues · 📊 impressions`),
+/// Pure formatter for the author "reach line" (`@pseudo · 📊 impressions · 👁 vues`),
 /// shared by the inline author block (`authorReachLine`) and the collapsed header
 /// reveal (`authorRevealView`). Stats are author-only.
 ///
@@ -29,11 +29,41 @@ enum PostReachFormatter {
         let showsStats: Bool    // author-only
     }
 
+    /// L'ordre UNIQUE des compteurs de portée, celui du fil et des réels :
+    /// « Impressions · Vues » (#21859). Le détail et son en-tête flottant le
+    /// disaient à l'envers.
+    static let metricOrder: [PostReachMetric] = [.impressions, .views]
+
     static func components(username: String?, isAuthor: Bool) -> Components {
         Components(
             pseudo: username.flatMap { $0.isEmpty ? nil : "@\($0)" },
             showsStats: isAuthor
         )
+    }
+}
+
+/// Un compteur de portée : son icône. Le libellé se localise à l'affichage
+/// (`PostReachMetrics`).
+enum PostReachMetric: Equatable {
+    case impressions
+    case views
+
+    var icon: String {
+        switch self {
+        case .impressions: return "chart.bar.fill"
+        case .views: return "eye.fill"
+        }
+    }
+}
+
+/// Le compteur d'une action qu'on peut faire soi-même (repartager, enregistrer),
+/// tel qu'il s'affiche pendant la bascule optimiste : le nombre servi, corrigé
+/// de ma participation locale quand elle diffère de celle que le serveur a déjà
+/// comptée. Partagé par le détail, qui rejoint le fil (#21859).
+enum PostEngagementCount {
+    static func displayed(served: Int, servedParticipation: Bool, localParticipation: Bool) -> Int {
+        let correction = (localParticipation ? 1 : 0) - (servedParticipation ? 1 : 0)
+        return max(0, served + correction)
     }
 }
 

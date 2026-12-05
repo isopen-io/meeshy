@@ -65,7 +65,7 @@ extension PostDetailView {
             .commentMediaGallery(topLevel: viewModel.topLevelComments, replies: viewModel.repliesMap, post: displayPost)
             .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
             .mediaSaveFlow(mediaSaveCoordinator)
-            .modifier(MeeshySendSheet(sent: $sentPost))
+            .modifier(MeeshySendSheet(sent: $sentPost, onSave: canSaveMedia ? { requestSaveMedia() } : nil))
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
     }
 

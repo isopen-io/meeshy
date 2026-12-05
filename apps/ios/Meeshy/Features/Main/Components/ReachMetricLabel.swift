@@ -78,3 +78,48 @@ struct ReachMetricLabel: View {
         LocalizedNumber.exact(count, locale: locale)
     }
 }
+
+/// **La portée d'une publication, écrite d'UNE façon** (#21859) : les compteurs
+/// dans l'ordre de `PostReachFormatter.metricOrder`, séparés par le point du
+/// fil. Le fil, le réel, le détail et son en-tête flottant la montent tous :
+/// trois sites l'écrivaient, dans deux ordres.
+struct PostReachMetrics: View {
+    let impressions: Int
+    let views: Int
+    let tint: Color
+    var separatorColor: Color? = nil
+    var separatorFont: Font = .caption2
+    var iconFont: Font = .caption2.weight(.semibold)
+    var spacing: CGFloat = MeeshySpacing.xxs
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            ForEach(Array(PostReachFormatter.metricOrder.enumerated()), id: \.offset) { index, metric in
+                if index > 0 {
+                    MetaSeparator().font(separatorFont).foregroundStyle(separatorColor ?? tint)
+                }
+                ReachMetricLabel(
+                    icon: metric.icon,
+                    count: count(of: metric),
+                    label: label(of: metric),
+                    tint: tint,
+                    iconFont: iconFont
+                )
+            }
+        }
+    }
+
+    private func count(of metric: PostReachMetric) -> Int {
+        switch metric {
+        case .impressions: return impressions
+        case .views: return views
+        }
+    }
+
+    private func label(of metric: PostReachMetric) -> String {
+        switch metric {
+        case .impressions: return String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main)
+        case .views: return String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main)
+        }
+    }
+}

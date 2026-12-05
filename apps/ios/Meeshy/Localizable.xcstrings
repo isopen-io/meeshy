@@ -64629,43 +64629,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "نسخ الرابط، مشاركة، إبلاغ"
+            "value": "نسخ الرابط، حفظ، إبلاغ"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link kopieren, teilen, melden"
+            "value": "Link kopieren, speichern, melden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy link, share, report"
+            "value": "Copy link, save, report"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copiar enlace, compartir, denunciar"
+            "value": "Copiar el enlace, guardar, denunciar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copier le lien, partager, signaler"
+            "value": "Copier le lien, sauvegarder, signaler"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia il link, condividi, segnala"
+            "value": "Copia il link, salva, segnala"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copiar link, compartilhar, denunciar"
+            "value": "Copiar o link, salvar, denunciar"
           }
         }
       }

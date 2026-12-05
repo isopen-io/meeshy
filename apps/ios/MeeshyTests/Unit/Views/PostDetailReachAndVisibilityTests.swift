@@ -18,6 +18,35 @@ final class PostDetailReachAndVisibilityTests: XCTestCase {
     // Ce qui reste ici est ce que ce type seul décide : le pseudo, et le fait
     // que les statistiques soient réservées à l'auteur.
 
+    // MARK: - Un seul ordre de portée (#21859, feed-10)
+
+    func test_metricOrder_isImpressionsThenViews_likeTheFeedAndTheReels() {
+        XCTAssertEqual(PostReachFormatter.metricOrder, [.impressions, .views])
+    }
+
+    func test_metric_iconsDifferBetweenImpressionsAndViews() {
+        XCTAssertEqual(PostReachMetric.impressions.icon, "chart.bar.fill")
+        XCTAssertEqual(PostReachMetric.views.icon, "eye.fill")
+    }
+
+    // MARK: - Le détail compte comme le fil (#21859, feed-10)
+
+    func test_displayedCount_addsMyParticipation_whenTheServerDidNotCountItYet() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 4, servedParticipation: false, localParticipation: true), 5)
+    }
+
+    func test_displayedCount_removesMyParticipation_whenIUndoIt() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 4, servedParticipation: true, localParticipation: false), 3)
+    }
+
+    func test_displayedCount_isTheServedCount_whenNothingChanged() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 4, servedParticipation: true, localParticipation: true), 4)
+    }
+
+    func test_displayedCount_neverGoesBelowZero() {
+        XCTAssertEqual(PostEngagementCount.displayed(served: 0, servedParticipation: true, localParticipation: false), 0)
+    }
+
     func test_components_author_hasPseudoAndShowsStats() {
         let c = PostReachFormatter.components(username: "marie", isAuthor: true)
         XCTAssertEqual(c.pseudo, "@marie")

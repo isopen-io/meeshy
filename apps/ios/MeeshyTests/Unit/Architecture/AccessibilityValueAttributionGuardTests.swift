@@ -179,9 +179,9 @@ final class AccessibilityValueAttributionGuardTests: XCTestCase {
                 continue
             }
             XCTAssertTrue(
-                readable.contains { $0.contains("ReachMetricLabel(") },
+                readable.contains { $0.contains("ReachMetricLabel(") || $0.contains("PostReachMetrics(") },
                 "La surface « \(host.surface) » rend un compteur de portée à la main et doit " +
-                "utiliser ReachMetricLabel. Si elle vient d'être découpée, inscrire le " +
+                "utiliser ReachMetricLabel ou PostReachMetrics. Si elle vient d'être découpée, inscrire le " +
                 "nouveau fichier dans `reachHosts` — le composant a suivi le code, la garde " +
                 "doit suivre aussi : \(host.files.joined(separator: ", "))"
             )
@@ -194,7 +194,10 @@ final class AccessibilityValueAttributionGuardTests: XCTestCase {
         let sources = swiftSources()
         XCTAssertGreaterThan(sources.count, 400, "Le balayage ne trouve presque aucun fichier Swift")
 
-        let citing = sources.filter { code(of: $0)?.contains("ReachMetricLabel(") == true }
+        let citing = sources.filter {
+            guard let code = code(of: $0) else { return false }
+            return code.contains("ReachMetricLabel(") || code.contains("PostReachMetrics(")
+        }
         XCTAssertGreaterThanOrEqual(
             citing.count, Self.reachHosts.count,
             "Le dépouillement mange le code — les appels au composant ont disparu du balayage"
