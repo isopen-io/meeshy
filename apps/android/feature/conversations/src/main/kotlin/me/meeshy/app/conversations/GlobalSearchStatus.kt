@@ -1,6 +1,5 @@
 package me.meeshy.app.conversations
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -8,7 +7,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -16,6 +14,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.component.kit.MeeshyStateBlock
+import me.meeshy.ui.component.kit.MeeshyStateBlockAction
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
 import me.meeshy.sdk.model.search.SearchLoadState
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -53,18 +54,10 @@ internal fun SearchStateBanner(state: GlobalSearchUiState, onRetry: () -> Unit) 
 /** Rien a montrer ET le reseau est tombe : l'ecran dit la panne et propose de reessayer. */
 @Composable
 internal fun SearchFailureState(onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 60.dp, start = MeeshySpacing.xl, end = MeeshySpacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-    ) {
-        Text(
-            text = stringResource(R.string.global_search_failed_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MeeshyTheme.tokens.textPrimary,
-        )
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.global_search_retry)) }
-    }
+    MeeshyStateBlock(
+        kind = MeeshyStateBlockKind.Error,
+        title = stringResource(R.string.global_search_failed_title),
+        primary = MeeshyStateBlockAction(title = stringResource(R.string.global_search_retry), perform = onRetry),
+        modifier = Modifier.fillMaxWidth().padding(top = 60.dp, start = MeeshySpacing.xl, end = MeeshySpacing.xl),
+    )
 }
