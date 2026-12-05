@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef } from 'react';
+import { useCallback, useId, useMemo, useRef, type ReactNode } from 'react';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -23,8 +23,8 @@ import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useConversationPreferences } from '@/lib/view/use-conversation-preferences';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
-import { returnToOrigin } from '@/lib/view/header-back';
 import { Link } from '@/routes/route-table';
+import { PushedScreenHeader } from '@/routes/pushed-screen-header';
 
 /**
  * **LES MESSAGES FAVORIS** (#7286, second lot) — `/me/starred-messages`,
@@ -56,28 +56,10 @@ import { Link } from '@/routes/route-table';
  * appels pour un geste que personne n'a encore demandé sur le web.
  */
 
-const HEADER_HEIGHT = 64;
 const STARRED_ROW_HEIGHT_ESTIMATE = 128;
 
-export function StarredMessagesHeader() {
-  const language = currentInterfaceLanguage();
-  return (
-    <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: HEADER_HEIGHT }}>
-      <Link
-        to="profile"
-        replace
-        onClick={returnToOrigin}
-        aria-label={translate(language, 'common.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
-      </Link>
-      <h1 className="min-w-0 flex-1 truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, 'starred.messages.title')}
-      </h1>
-    </header>
-  );
+export function StarredMessagesHeader({ trailing }: { readonly trailing?: ReactNode } = {}) {
+  return <PushedScreenHeader to="profile" title={translate(currentInterfaceLanguage(), 'starred.messages.title')} {...(trailing === undefined ? {} : { trailing })} />;
 }
 
 /**

@@ -76,3 +76,26 @@ for (const screen of CASES) {
     });
   });
 }
+
+describe('les deux écrans poussés portent le même en-tête', () => {
+  const signature = (host: HTMLElement) => {
+    const link = host.querySelector<HTMLAnchorElement>('header a');
+    const title = host.querySelector<HTMLHeadingElement>('header h1');
+    return {
+      chevron: link?.querySelector('svg')?.getAttribute('width'),
+      linkClass: link?.className,
+      linkColor: link?.style.color,
+      outline: link?.style.outlineColor,
+      titleClass: title?.className,
+      titleColor: title?.style.color,
+    };
+  };
+
+  test('chevron de 20 px dans une cible de 44 px, titre d’écran à l’encre iOS', async () => {
+    const starred = signature(await mounter.mount(<StarredMessagesHeader />));
+    const positions = signature(await mounter.mount(<SharedLocationsHeader title="Positions" />));
+    expect(positions).toEqual(starred);
+    expect(starred.chevron).toBe('20');
+    expect(starred.titleClass).toContain('text-screen');
+  });
+});
