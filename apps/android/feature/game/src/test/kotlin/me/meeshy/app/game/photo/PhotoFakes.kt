@@ -11,6 +11,7 @@ import me.meeshy.sdk.game.ReferralLinkProviding
 import me.meeshy.sdk.media.CaptureGallery
 import me.meeshy.sdk.model.game.photo.CameraFailure
 import me.meeshy.sdk.model.game.photo.GamePhotoMoment
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 
 internal class FakeCamera(var failure: CameraFailure? = null, var shot: Bitmap? = Bitmap.createBitmap(4, 8, Bitmap.Config.ARGB_8888)) :
     GamePhotoCamera {
@@ -71,6 +72,7 @@ internal val fakeReferralText = PhotoReferralText(
     title = "Rejoins-moi sur Meeshy",
     qrLabel = "QR code de ton lien d'invitation",
     shareText = { link -> "Rejoins-moi sur Meeshy : $link" },
+    flameDays = { days -> "$days j" },
 )
 
 internal fun fakeSession(
@@ -80,10 +82,11 @@ internal fun fakeSession(
     notebook: FakePhotoNotebook = FakePhotoNotebook(),
     gallery: FakeGallery = FakeGallery(),
     referralLinks: FakeReferralLinks? = null,
+    flame: PhotoReferralFlame? = null,
 ) = GamePhotoSession(
     moment, PhotoCanvasText("kicker", "Le titre du moment", "31 oct. 2026"), camera, composer, notebook, gallery,
     strikeMillis = 0, encodeSource = { byteArrayOf(7) },
-    referralLinks = referralLinks, referralText = referralLinks?.let { fakeReferralText },
+    referralLinks = referralLinks, referralText = referralLinks?.let { fakeReferralText }, flame = flame,
 )
 
 private fun pixel(): ImageBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).asImageBitmap()
