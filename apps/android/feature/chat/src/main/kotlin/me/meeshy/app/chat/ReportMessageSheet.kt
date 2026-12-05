@@ -1,12 +1,18 @@
 package me.meeshy.app.chat
 
-import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -14,9 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,17 +29,34 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.ConfirmationSettle
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.report.ReportRequestBuilder
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -45,7 +65,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  * Report-a-message bottom sheet — port of the iOS `ReportMessageSheet`, driven entirely by the pure
  * [ReportMessageForm] state machine in [ChatViewModel]. A radio list of [ReportReason]s (the wider
  * message set), an optional details field with a live counter, and a submit button. On success the
- * sheet confirms with a toast and dismisses; every decision (details cap, submit-guard, error
+ * sheet confirms on the submit button itself, then dismisses; every decision (details cap, submit-guard, error
  * handling) lives in the tested ViewModel + form, so this is coverage-exempt Compose glue.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,10 +80,12 @@ internal fun ReportMessageSheet(
     onCancelConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val reduce = LocalReduceMotion.current
+    val haptics = rememberMeeshyHaptics()
     LaunchedEffect(form.isSubmitted) {
         if (form.isSubmitted) {
-            Toast.makeText(context, context.getString(R.string.report_message_sent), Toast.LENGTH_SHORT).show()
+            haptics.success()
+            delay(ConfirmationSettle.dismissDelayMillis(reduce))
             onDismiss()
         }
     }
@@ -112,29 +134,35 @@ internal fun ReportMessageSheet(
                 )
             }
 
-            if (form.showsDetails) {
-                Text(
-                    stringResource(R.string.report_message_details_header),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MeeshyTheme.tokens.textSecondary,
-                    modifier = Modifier.padding(top = MeeshySpacing.sm),
-                )
+            AnimatedVisibility(
+                visible = form.showsDetails,
+                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springFast())),
+                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+                    Text(
+                        stringResource(R.string.report_message_details_header),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MeeshyTheme.tokens.textSecondary,
+                        modifier = Modifier.padding(top = MeeshySpacing.sm),
+                    )
 
-                OutlinedTextField(
-                    value = form.details,
-                    onValueChange = onDetailsChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = DETAILS_MIN_LINES,
-                    maxLines = DETAILS_MAX_LINES,
-                    placeholder = { Text(stringResource(R.string.report_message_details_placeholder)) },
-                    supportingText = {
-                        Text(
-                            "${form.detailsCount}/${ReportRequestBuilder.MAX_DETAILS_LENGTH}",
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.End,
-                        )
-                    },
-                )
+                    OutlinedTextField(
+                        value = form.details,
+                        onValueChange = onDetailsChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = DETAILS_MIN_LINES,
+                        maxLines = DETAILS_MAX_LINES,
+                        placeholder = { Text(stringResource(R.string.report_message_details_placeholder)) },
+                        supportingText = {
+                            Text(
+                                "${form.detailsCount}/${ReportRequestBuilder.MAX_DETAILS_LENGTH}",
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.End,
+                            )
+                        },
+                    )
+                }
             }
 
             if (form.hasError) {
@@ -146,23 +174,37 @@ internal fun ReportMessageSheet(
                 )
             }
 
-            Button(
-                onClick = onSubmit,
-                enabled = form.canSubmit,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MeeshyPalette.Error),
-            ) {
-                if (form.isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .padding(end = MeeshySpacing.sm),
-                        strokeWidth = 2.dp,
-                        color = MeeshyPalette.White,
-                    )
-                }
-                Text(stringResource(R.string.report_message_submit))
-            }
+            ReportSubmitButton(form = form, reduce = reduce, onSubmit = onSubmit)
+        }
+    }
+}
+
+@Composable
+private fun ReportSubmitButton(form: ReportMessageForm, reduce: Boolean, onSubmit: () -> Unit) {
+    AnimatedContent(
+        targetState = form.isSubmitted,
+        transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+        modifier = Modifier.fillMaxWidth(),
+        label = "reportSubmit",
+    ) { sent ->
+        if (sent) {
+            MeeshyButton(
+                title = stringResource(R.string.report_message_sent),
+                onClick = {},
+                icon = MeeshyIcons.CheckCircleFilled,
+                kind = MeeshyButtonKind.Danger,
+                width = MeeshyButtonWidth.Fill,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        } else {
+            MeeshyButton(
+                title = stringResource(R.string.report_message_submit),
+                onClick = { if (ConfirmationSettle.acceptsTap(form.isSubmitted)) onSubmit() },
+                kind = MeeshyButtonKind.Danger,
+                width = MeeshyButtonWidth.Fill,
+                isPending = form.isSubmitting,
+                enabled = form.canSubmit || form.isSubmitting,
+            )
         }
     }
 }
@@ -182,11 +224,23 @@ private fun ReasonRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
-        Icon(
-            imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (selected) accentColor else MeeshyTheme.tokens.textSecondary,
+        val reduce = LocalReduceMotion.current
+        val tint by animateColorAsState(
+            targetValue = if (selected) accentColor else MeeshyTheme.tokens.textSecondary,
+            animationSpec = meeshySpec(reduce, MeeshyMotion.springFast()),
+            label = "reasonTint",
         )
+        AnimatedContent(
+            targetState = selected,
+            transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+            label = "reasonRadio",
+        ) { on ->
+            Icon(
+                imageVector = if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = tint,
+            )
+        }
         Text(label, color = MeeshyTheme.tokens.textPrimary)
     }
 }
