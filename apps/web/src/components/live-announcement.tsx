@@ -79,7 +79,7 @@ export type AnnouncementMarker = keyof typeof MARKERS;
 const ANNOUNCE_EXIT_MS = 160;
 
 const VISIBLE_CLASS =
-  'live-announce pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
+  'live-announce pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
 
 /**
  * **L'ENCRE DIT LA NATURE : un refus ne se lit pas comme une réussite** — et

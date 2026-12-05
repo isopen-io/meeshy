@@ -16,8 +16,11 @@ import MeeshySDK
 /// courtes plutôt qu'une longue, la colonne garde la largeur du disque.
 ///
 /// L'anneau déborde du cadre du disque sans le changer, et le disque reste
-/// centré sur l'onde : ce qui est dessous allonge la rangée vers le bas
-/// seulement. L'ancre de l'aperçu d'appui long (#11339) est le disque seul.
+/// centré sur l'onde. Ce qui est dessous se POSE sous le disque sans entrer
+/// dans la mise en page (#21889) : il occupe la marge que l'hôte laisse déjà
+/// sous la rangée (`belowClearance`), et la colonne ne s'allonge que de ce qui
+/// manque (`rowBottomReserve`) — plus de vide entre l'onde et la
+/// transcription. L'ancre de l'aperçu d'appui long (#11339) est le disque seul.
 ///
 /// L'haptique est jouée par l'hôte, qui connaît l'effet réel du toucher
 /// (relais au coordinateur, lecture locale, téléchargement) : le bouton n'en
@@ -41,6 +44,8 @@ struct AudioPlayerPlayControl: View {
     let onPlay: () -> Void
     let onDownload: (() -> Void)?
     let onOpenFullscreen: (() -> Void)?
+    /// La marge que l'hôte laisse déjà sous le disque avant le bloc suivant.
+    var belowClearance: CGFloat = 0
 
     private var size: MeeshyGlassButtonSize { isCompact ? .s36 : .s40 }
     private var tone: MeeshyGlassTone { isDark ? .deep : .onLight }
@@ -52,14 +57,32 @@ struct AudioPlayerPlayControl: View {
     }
 
     var body: some View {
+        disc
+            .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
+            .overlay { if voice == .playback { playbackRing } }
+            .overlay(alignment: .top) { underRing }
+            .padding(.bottom, CGFloat(recipe.rowBottomReserve(lines: reservedUnderRingLines, clearance: Double(belowClearance))))
+            .alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }
+    }
+
+    /// Le pourcentage, puis la taille dans un transfert : sous le cadre du
+    /// disque, hors de la mise en page.
+    private var underRing: some View {
         VStack(spacing: 0) {
-            disc
-                .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
-                .overlay { if voice == .playback { playbackRing } }
             percentBadge
             sizeLabel(below: percentIsShown)
         }
-        .alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }
+        .fixedSize()
+        .offset(y: CGFloat(recipe.discDiameter))
+    }
+
+    /// La place réservée sous l'anneau : celle du pourcentage dès que la durée est
+    /// connue, même quand il se tait au repos, pour que la rangée ne saute pas
+    /// quand la lecture démarre.
+    private var reservedUnderRingLines: Int {
+        let sizeLine: Int
+        if case .ready = availability { sizeLine = 0 } else { sizeLine = 1 }
+        return (percent != nil ? 1 : 0) + sizeLine
     }
 
     /// L'anneau de la lecture, frère du bouton : décoratif (le bouton parle),
@@ -81,7 +104,11 @@ struct AudioPlayerPlayControl: View {
 
     private var shownPercent: Int? {
         guard let percent else { return nil }
-        return AudioProgressRingRecipe.shownPercent(voice: voice, playbackPercent: percent, transferFraction: transferFraction)
+        return AudioProgressRingRecipe.shownPercent(
+            voice: voice,
+            isLive: isLive,
+            playbackPercent: percent,
+            transferFraction: transferFraction)
     }
 
     private var percentIsShown: Bool { shownPercent != nil }
