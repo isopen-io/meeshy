@@ -332,14 +332,12 @@ extension PostDetailView {
             ForEach(flags, id: \.self) { code in
                 LanguageFlagChip(code: code, isActive: code == repostSecondaryLangCode) {
                     if code == origLang {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             repostActiveDisplayLangCode = code
                             repostSecondaryLangCode = nil
                         }
                     } else {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            repostSecondaryLangCode = repostSecondaryLangCode == code ? nil : code
-                        }
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { repostSecondaryLangCode = repostSecondaryLangCode == code ? nil : code }
                     }
                 }
             }

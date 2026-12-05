@@ -65,6 +65,6 @@ struct PostDetailCommentThread: View {
                 .fill(Color(hex: accentColor).opacity(highlightedCommentId == comment.id ? 0.12 : 0))
                 .padding(.horizontal, MeeshySpacing.sm)
         )
-        .animation(.easeInOut(duration: 0.4), value: highlightedCommentId)
+        .animation(MeeshyMotion.reducedFade, value: highlightedCommentId)
     }
 }

@@ -76,7 +76,7 @@ extension PostDetailView {
         let isOriginal = langLower == post.originalLanguage?.lowercased()
         let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
         guard hasTranslation else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             activeDisplayLangCode = langLower
             secondaryLangCode = nil
         }

@@ -69,14 +69,10 @@ extension PostDetailView {
         let hasContent = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == code }) == true
         if !hasContent { return }
         if isOriginal {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                activeDisplayLangCode = code; secondaryLangCode = nil
-            }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { activeDisplayLangCode = code; secondaryLangCode = nil }
         } else {
             let isShowing = secondaryLangCode == code
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                secondaryLangCode = isShowing ? nil : code
-            }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { secondaryLangCode = isShowing ? nil : code }
         }
     }
 }

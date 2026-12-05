@@ -16,7 +16,7 @@ extension PostDetailView {
         guard let target = targetCommentId, !target.isEmpty else {
             if showComments && !didScrollToTargetComment {
                 didScrollToTargetComment = true
-                withAnimation { proxy.scrollTo("commentsSection", anchor: .top) }
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("commentsSection", anchor: .top) }
                 composerFocusTrigger.toggle()
             }
             return
@@ -54,15 +54,15 @@ extension PostDetailView {
                 }
                 let found = await viewModel.loadRepliesUntilPresent(target, in: parentId, postId: postId)
                 if found {
-                    withAnimation { proxy.scrollTo("comment-\(target)", anchor: .center) }
+                    meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(target)", anchor: .center) }
                     applyTargetHighlight(target)
                 } else {
-                    withAnimation { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
+                    meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
                     applyTargetHighlight(sectionId)
                 }
             }
         } else {
-            withAnimation { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
             applyTargetHighlight(sectionId)
         }
     }

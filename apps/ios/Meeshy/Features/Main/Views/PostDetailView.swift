@@ -18,6 +18,9 @@ struct PostDetailView: View {
     var targetParentCommentId: String?
 
     @State private var showsReactionPalette = false
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @StateObject var viewModel = PostDetailViewModel()
     /// Autocomplétion @mention pour le composer de commentaire — contexte `.post`,
     /// donc le backend suggère l'auteur du post, les personnes ayant commenté, puis
@@ -476,7 +479,7 @@ struct PostDetailView: View {
                     }
                     composer.foldableComment(isReplying: viewModel.replyingTo != nil).replacedWhenCommentsClosed(viewModel.commentsClosed)
                 }
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: mentionController.activeQuery != nil)
+                .meeshyMotion(.morph, value: mentionController.activeQuery != nil)
             }
         }
         .background(theme.backgroundGradient.ignoresSafeArea())
@@ -583,9 +586,7 @@ struct PostDetailView: View {
 
     private func toggleTextExpansion() {
         guard textTruncation.isTruncated else { return }
-        withAnimation(.easeInOut(duration: 0.25)) {
-            isTextExpanded.toggle()
-        }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded.toggle() }
         guard isTextExpanded else { return }
         EngagementTracker.shared.recordAction(.expandedText, surface: .detail)
     }
@@ -726,10 +727,8 @@ struct PostDetailView: View {
                 guard !postHeartInFlightIds.contains(postId) else { return }
                 toggleDetailPostHeart()
                 HapticFeedback.light()
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                    likeScale = 1.3
-                }
-                delayed.run(after: .milliseconds(150)) { withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { likeScale = 1.0 } }
+                withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)) { likeScale = FeedHeartBurst.scale(bursting: true, liked: false, reduce: reduceMotion) }
+                delayed.run(after: .milliseconds(150)) { meeshyWithMotion(.morph, reduceMotion: reduceMotion) { likeScale = 1.0 } }
             } label: {
                 HStack(spacing: MeeshySpacing.xs) {
                     let heartColor: Color = detailIsLiked ? MeeshyColors.error : (detailLikeCount > 0 ? Color(hex: accentColor) : theme.textSecondary)
@@ -773,7 +772,7 @@ EngagementGlyph(
 
             Button {
                 HapticFeedback.light()
-                withAnimation { scrollProxy.scrollTo("commentsSection", anchor: .top) }
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) { scrollProxy.scrollTo("commentsSection", anchor: .top) }
             } label: {
                 HStack(spacing: MeeshySpacing.xs) {
                     let n = displayPost?.commentCount ?? 0
