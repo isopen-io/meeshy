@@ -294,7 +294,7 @@ export default function ConversationNewScreen() {
           {translate(currentInterfaceLanguage(), 'newConversation.title.direct')}
         </h1>
         {mode === 'group' ? (
-          <GroupCreateButton formId={groupFormId} busy={createGroup.isPending} online={online} />
+          <GroupCreateButton formId={groupFormId} busy={createGroup.isPending} online={online} ready={draft.title.trim() !== ''} />
         ) : (
           <span aria-hidden="true" className="size-11 shrink-0" />
         )}

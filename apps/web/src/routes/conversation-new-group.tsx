@@ -120,8 +120,18 @@ export function GroupComposer({
  * « CRÉER », EN FIN DE BARRE (#21704) — le bouton de `NewConversationView` en mode groupe : désactivé tant qu'on ne
  * peut pas créer, il garde « Créer » pendant l'envoi, l'attente posée par-dessus à largeur stable. Il soumet le composeur par son `id`.
  */
-export function GroupCreateButton({ formId, busy, online }: { readonly formId: string; readonly busy: boolean; readonly online: boolean }) {
-  const disabled = busy || !online;
+export function GroupCreateButton({
+  formId,
+  busy,
+  online,
+  ready,
+}: {
+  readonly formId: string;
+  readonly busy: boolean;
+  readonly online: boolean;
+  readonly ready: boolean;
+}) {
+  const disabled = busy || !online || !ready;
   return (
     <button
       type="submit"

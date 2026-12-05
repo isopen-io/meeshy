@@ -30,12 +30,12 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-const mount = (busy: boolean): HTMLButtonElement => {
+const mount = (busy: boolean, ready = true): HTMLButtonElement => {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
   mounted = { host, root };
-  act(() => root.render(<GroupCreateButton formId="f" busy={busy} online />));
+  act(() => root.render(<GroupCreateButton formId="f" busy={busy} online ready={ready} />));
   return host.querySelector('button') as HTMLButtonElement;
 };
 
@@ -53,5 +53,15 @@ describe('GroupCreateButton — l’envoi ne change pas la largeur du bouton de 
     const pending = busy.querySelector('[data-group-submit-pending]');
     expect(pending?.getAttribute('aria-hidden')).toBe('true');
     expect(pending?.querySelector('.new-person-spinner')).not.toBeNull();
+  });
+});
+
+describe('GroupCreateButton — « Créer » attend un nom de groupe, comme iOS (#21704)', () => {
+  test('brouillon pas prêt : le bouton est désactivé', () => {
+    expect(mount(false, false).disabled).toBe(true);
+  });
+
+  test('brouillon prêt : le bouton est actionnable', () => {
+    expect(mount(false, true).disabled).toBe(false);
   });
 });

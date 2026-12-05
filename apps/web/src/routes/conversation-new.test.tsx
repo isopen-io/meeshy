@@ -259,16 +259,21 @@ describe('passer en GROUPE change ce qu’un tap produit', () => {
 });
 
 describe('un refus se pose sous son champ, et RIEN ne part', () => {
-  test('sans titre : le champ est visé et se déclare invalide', async () => {
+  test('sans titre, « Créer » est désactivé ; un titre saisi l’active', async () => {
     const el = await mount();
     await click(groupToggle(el));
     await click(firstPerson(el));
-    await submitGroup(el);
 
-    expect(composer(el)).not.toBeNull();
-    expect(titleField(el)?.getAttribute('aria-invalid')).toBe('true');
-    const decrit = titleField(el)?.getAttribute('aria-describedby')?.split(' ')[0] ?? '';
-    expect(text(el.querySelector(`#${decrit}`))).toContain('nom');
+    expect(submit(el)?.disabled).toBe(true);
+    expect(titleField(el)?.getAttribute('aria-required')).toBe('true');
+
+    typeInto(titleField(el), '   ');
+    await settle();
+    expect(submit(el)?.disabled).toBe(true);
+
+    typeInto(titleField(el), 'Équipe');
+    await settle();
+    expect(submit(el)?.disabled).toBe(false);
   });
 
   test('sans personne mais avec un titre (#14646) : rien n’est refusé, le groupe de moi seul part', async () => {
@@ -305,7 +310,10 @@ describe('un refus se pose sous son champ, et RIEN ne part', () => {
   test('le bouton nomme le geste, et reste actionnable après un refus', async () => {
     const el = await mount();
     await click(groupToggle(el));
+    typeInto(titleField(el), 'x'.repeat(101));
+    await settle();
     await submitGroup(el);
+    expect(titleField(el)?.getAttribute('aria-invalid')).toBe('true');
 
     expect(text(submit(el))).toBe('Créer');
     expect(submit(el)?.disabled).toBe(false);
