@@ -188,6 +188,9 @@ const en = {
   'links.face.figure.clicks.other': 'clicks',
   'links.face.figure.communities.one': 'community',
   'links.face.figure.communities.other': 'communities',
+  'linkFamilies.share.inactiveHint': 'No one can join through this link anymore',
+  'linkFamilies.tracking.inactiveHint': 'The link no longer redirects anyone',
+  'linkFamilies.community.pausedHint': 'Joining through this link is paused',
 } satisfies LinkFamiliesCatalog;
 
 export default en;

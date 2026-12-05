@@ -16,6 +16,7 @@ export function LinkActiveRow({
   tint,
   disabled,
   title,
+  inactiveHint,
   onToggle,
 }: {
   readonly language: InterfaceLanguage;
@@ -23,12 +24,14 @@ export function LinkActiveRow({
   readonly tint: string;
   readonly disabled: boolean;
   readonly title?: string | undefined;
+  readonly inactiveHint?: string | undefined;
   readonly onToggle: () => void;
 }) {
   return (
     <div className="overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
       <MeeshyToggleRow
         title={title ?? translate(language, 'links.status.active')}
+        subtitle={isActive ? undefined : inactiveHint}
         accessory={{ type: 'toggle', isOn: isActive }}
         tone="theme"
         tint={tint}

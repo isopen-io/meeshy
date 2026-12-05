@@ -184,7 +184,7 @@ export default function ShareLinkScreen() {
                   onCode={() => setShowingCode(true)}
                   onEdit={editing.open}
                 />
-                <LinkActiveRow language={language} isActive={link.isActive} tint={SHARE_TINT} disabled={!online || !(link.isActive || canReactivate(link))} onToggle={() => toggle(link)} />
+                <LinkActiveRow language={language} isActive={link.isActive} tint={SHARE_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.share.inactiveHint')} disabled={!online || !(link.isActive || canReactivate(link))} onToggle={() => toggle(link)} />
                 <LinkStatTiles language={language} stats={served} />
                 {served === null || served === undefined ? null : (
                   <>

@@ -196,6 +196,9 @@ const fr = {
   'links.face.figure.clicks.other': 'clics',
   'links.face.figure.communities.one': 'communauté',
   'links.face.figure.communities.other': 'communautés',
+  'linkFamilies.share.inactiveHint': 'Personne ne peut plus entrer par ce lien',
+  'linkFamilies.tracking.inactiveHint': 'Le lien ne redirige plus personne',
+  'linkFamilies.community.pausedHint': 'Les arrivées par ce lien sont suspendues',
 } as const;
 
 export default fr;

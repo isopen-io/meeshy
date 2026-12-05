@@ -188,6 +188,9 @@ const de = {
   'links.face.figure.clicks.other': 'Klicks',
   'links.face.figure.communities.one': 'Community',
   'links.face.figure.communities.other': 'Communitys',
+  'linkFamilies.share.inactiveHint': 'Über diesen Link kann niemand mehr beitreten',
+  'linkFamilies.tracking.inactiveHint': 'Der Link leitet niemanden mehr weiter',
+  'linkFamilies.community.pausedHint': 'Beitritte über diesen Link sind pausiert',
 } satisfies LinkFamiliesCatalog;
 
 export default de;

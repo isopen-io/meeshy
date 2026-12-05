@@ -188,6 +188,9 @@ const ar = {
   'links.face.figure.clicks.other': 'نقرات',
   'links.face.figure.communities.one': 'مجتمع',
   'links.face.figure.communities.other': 'مجتمعات',
+  'linkFamilies.share.inactiveHint': 'لم يعد بإمكان أحد الدخول عبر هذا الرابط',
+  'linkFamilies.tracking.inactiveHint': 'لم يعد الرابط يعيد توجيه أحد',
+  'linkFamilies.community.pausedHint': 'توقّف الانضمام عبر هذا الرابط مؤقتًا',
 } satisfies LinkFamiliesCatalog;
 
 export default ar;

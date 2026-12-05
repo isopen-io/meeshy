@@ -188,6 +188,9 @@ const es = {
   'links.face.figure.clicks.other': 'clics',
   'links.face.figure.communities.one': 'comunidad',
   'links.face.figure.communities.other': 'comunidades',
+  'linkFamilies.share.inactiveHint': 'Ya nadie puede entrar por este enlace',
+  'linkFamilies.tracking.inactiveHint': 'El enlace ya no redirige a nadie',
+  'linkFamilies.community.pausedHint': 'Las entradas por este enlace están suspendidas',
 } satisfies LinkFamiliesCatalog;
 
 export default es;

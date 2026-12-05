@@ -12,6 +12,7 @@ import { AffiliateTokenRow, ReferralList } from './affiliate-links';
 import { communityInfoRows } from './community-link';
 import { CommunityLinkRow } from './community-links';
 import { BreakdownCard, DetailActions, DetailHero, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
+import { LinkActiveRow } from './links-active-row';
 import { CopyActionGlyph } from './links-parts';
 import { RecentClicks, utmRows } from './my-tracking-link';
 import { TrackingLinkRow } from './my-tracking-links';
@@ -215,5 +216,14 @@ describe('le billet d’une fiche de famille', () => {
     expect(html).not.toContain('aria-pressed');
     expect(html).not.toContain('data-kind="active"');
     expect(html).toContain('link-check');
+  });
+});
+
+describe('l’interrupteur « Actif »', () => {
+  test('inactif, il dit ce que l’arrêt coupe ; actif, il se tait', () => {
+    const off = renderToStaticMarkup(<LinkActiveRow language="fr" isActive={false} tint="red" disabled={false} inactiveHint="Le lien ne redirige plus personne" onToggle={noop} />);
+    expect(off).toContain('Le lien ne redirige plus personne');
+    const on = renderToStaticMarkup(<LinkActiveRow language="fr" isActive tint="red" disabled={false} inactiveHint="Le lien ne redirige plus personne" onToggle={noop} />);
+    expect(on).not.toContain('Le lien ne redirige plus personne');
   });
 });

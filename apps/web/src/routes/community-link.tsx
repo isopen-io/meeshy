@@ -118,7 +118,7 @@ export default function CommunityLinkScreen() {
             ]}
           />
           {link.joinLinkPaused === null ? null : (
-            <LinkActiveRow language={language} isActive={!link.joinLinkPaused} tint={COMMUNITY_TINT} disabled={!online} onToggle={() => toggle(link)} />
+            <LinkActiveRow language={language} isActive={!link.joinLinkPaused} tint={COMMUNITY_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.community.pausedHint')} disabled={!online} onToggle={() => toggle(link)} />
           )}
           {showingCode ? <LinksCodeSheet language={language} url={url} label={link.name} onClose={() => setShowingCode(false)} /> : null}
           {infoRows.length === 0 ? null : (

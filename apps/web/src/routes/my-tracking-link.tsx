@@ -262,7 +262,7 @@ export default function MyTrackingLinkScreen() {
                   { name: 'edit', label: translateLinkFamilies(language, 'linkFamilies.edit'), glyph: <LinksGlyph name="pencilSimple" size={22} />, tint: TRACKING_TINT, onClick: () => setEditing(true), disabled: !online },
                 ]}
               />
-              <LinkActiveRow language={language} isActive={link.isActive} tint={TRACKING_TINT} disabled={!online} onToggle={() => toggle(link)} />
+              <LinkActiveRow language={language} isActive={link.isActive} tint={TRACKING_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.tracking.inactiveHint')} disabled={!online} onToggle={() => toggle(link)} />
               <FamilySection id="tracking-stats-title" title={translate(language, 'links.detail.stats')}>
                 <FamilyStats
                   language={language}
