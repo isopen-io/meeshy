@@ -109,4 +109,11 @@ class InviteLinkDefaultsTest {
         assertThat(InviteLinkDefaults.stepMaxUses(form.withMaxUses(1), -1).maxUses).isEqualTo(1)
         assertThat(InviteLinkDefaults.stepMaxUses(form.withMaxUses(10_000), 1).maxUses).isEqualTo(10_000)
     }
+
+    @Test
+    fun `chaque palier declare porte le pas que l invitation applique`() {
+        val rungs = InviteLinkDefaults.MAX_USES_STEP_RUNGS
+        assertThat(rungs.map { it.first }).isEqualTo(listOf(0, 100))
+        rungs.forEach { (from, step) -> assertThat(InviteLinkDefaults.maxUsesStep(from)).isEqualTo(step) }
+    }
 }

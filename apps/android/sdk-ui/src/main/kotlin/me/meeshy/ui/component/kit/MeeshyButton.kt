@@ -69,6 +69,7 @@ private const val SPINNER_STROKE_DP = 2
  *
  * - [isPending] : l'indicateur prend la place du glyphe, la largeur ne bouge pas, un second toucher ne part pas.
  * - [enabled] faux : contenu à 45 %, ni action ni tic ; [disabledReason] s'écrit sous le bouton et se lit après son nom.
+ * - [onClickLabel] : le verbe que TalkBack annonce pour l'action quand il précise le titre (« Partager le lien d'invitation »).
  * - [isDeferred] : le bouton reste actif, l'action est mise en file par l'app ; l'horloge dit « sera envoyé ».
  * - `hold` : [holdState] est remis par l'hôte, le bouton rapporte [onHoldChange] (maintenu ou relâché), rien d'autre ; un maintien
  *   tenu se relâche quand le bouton s'éteint ou s'en va, qu'il vienne du doigt ou du lecteur d'écran.
@@ -94,6 +95,7 @@ public fun MeeshyButton(
     isDeferred: Boolean = false,
     enabled: Boolean = true,
     disabledReason: String? = null,
+    onClickLabel: String? = null,
     pressed: Boolean? = null,
     holdState: MeeshyButtonHoldState = MeeshyButtonHoldState.Idle,
     onHoldChange: ((Boolean) -> Unit)? = null,
@@ -162,6 +164,7 @@ public fun MeeshyButton(
                             interactionSource = interaction,
                             indication = null,
                             enabled = enabled,
+                            onClickLabel = onClickLabel,
                             role = Role.Button,
                         ) {
                             if (values.firesAction) {
