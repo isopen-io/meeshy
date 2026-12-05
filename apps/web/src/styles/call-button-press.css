@@ -1,0 +1,22 @@
+/*
+ * L'ENFONCEMENT D'UN BOUTON D'APPEL (#21935) — `CallPressFeedback` d'iOS : 0,88
+ * sous le doigt, sans transition, puis un ressort au relâchement sur
+ * `--motion-morph`. `scale`, pas `transform` : le moteur de la pilule anime le
+ * `transform` de ses disques. Sous mouvement réduit, aucune échelle : le voile seul.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .call-button-press {
+    transition: scale var(--motion-morph-duration) var(--motion-morph);
+  }
+
+  .call-button-press:active:not(:disabled) {
+    scale: 0.88;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call-button-press:active:not(:disabled) {
+    opacity: 0.8;
+  }
+}
