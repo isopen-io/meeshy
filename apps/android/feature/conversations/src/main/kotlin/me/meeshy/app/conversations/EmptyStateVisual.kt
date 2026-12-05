@@ -1,5 +1,8 @@
 package me.meeshy.app.conversations
 
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStateBlockSize
+
 /** Icon family for an empty-state card (mapped to a Material glyph in the screen). */
 enum class EmptyStateGlyph { Error, NoResults, NoConversations, SearchNoResults }
 
@@ -67,3 +70,12 @@ data class EmptyStateVisual(
         }
     }
 }
+
+/** Le genre du bloc d'état du kit (K38) qui dessine cette carte : l'échec est une erreur, tout le reste un vide. */
+internal val EmptyStateVisual.stateBlockKind: MeeshyStateBlockKind
+    get() = if (glyph == EmptyStateGlyph.Error) MeeshyStateBlockKind.Error else MeeshyStateBlockKind.Empty
+
+/** Une rangée compacte quand la carte l'est, ou quand elle n'a aucune issue : un vide sans sortie ne prend pas l'écran. */
+internal val EmptyStateVisual.stateBlockSize: MeeshyStateBlockSize
+    get() = if (compact || cta == null) MeeshyStateBlockSize.Compact else MeeshyStateBlockSize.Regular
+

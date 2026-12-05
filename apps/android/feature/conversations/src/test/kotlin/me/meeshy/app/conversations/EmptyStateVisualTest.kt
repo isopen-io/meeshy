@@ -1,6 +1,9 @@
 package me.meeshy.app.conversations
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStateBlockRecipe
+import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 import org.junit.Test
 
 /**
@@ -101,5 +104,37 @@ class EmptyStateVisualTest {
     @Test
     fun `the skeleton arm has no card`() {
         assertThat(EmptyStateVisual.of(ConversationListContent.Skeleton)).isNull()
+    }
+
+    @Test
+    fun `chaque etat non peuple de la liste se dessine par un bloc d'etat resolvable du kit`() {
+        val arms = listOf(
+            ConversationListContent.Error("boom"),
+            ConversationListContent.FilteredEmpty,
+            ConversationListContent.ColdEmpty,
+            ConversationListContent.SearchNoResults,
+        )
+
+        arms.forEach { arm ->
+            val visual = requireNotNull(EmptyStateVisual.of(arm))
+            val block = MeeshyStateBlockRecipe.resolve(
+                kind = visual.stateBlockKind,
+                size = visual.stateBlockSize,
+                hasPrimary = visual.cta != null,
+            )
+            assertThat(block.isResolvable).isTrue()
+        }
+    }
+
+    @Test
+    fun `l'echec est une erreur du kit, un vide sans issue se range en rangee compacte`() {
+        val error = requireNotNull(EmptyStateVisual.of(ConversationListContent.Error("x")))
+        val filtered = requireNotNull(EmptyStateVisual.of(ConversationListContent.FilteredEmpty))
+        val cold = requireNotNull(EmptyStateVisual.of(ConversationListContent.ColdEmpty))
+
+        assertThat(error.stateBlockKind).isEqualTo(MeeshyStateBlockKind.Error)
+        assertThat(filtered.stateBlockKind).isEqualTo(MeeshyStateBlockKind.Empty)
+        assertThat(filtered.stateBlockSize).isEqualTo(MeeshyStateBlockSize.Compact)
+        assertThat(cold.stateBlockSize).isEqualTo(MeeshyStateBlockSize.Regular)
     }
 }

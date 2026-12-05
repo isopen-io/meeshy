@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +35,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -168,12 +169,14 @@ private fun PeekComposer(
             },
             shape = RoundedCornerShape(20.dp),
         )
-        IconButton(onClick = onSend, enabled = state.canSend) {
-            Icon(
-                imageVector = MeeshyIcons.Send,
-                contentDescription = stringResource(R.string.conversation_peek_send),
-                tint = if (state.canSend) accent else MeeshyTheme.tokens.textSecondary,
-            )
-        }
+        MeeshyGlassButton(
+            icon = MeeshyIcons.Send,
+            label = stringResource(R.string.conversation_peek_send),
+            onClick = onSend,
+            enabled = state.canSend,
+            kind = MeeshyGlassButtonKind.Active,
+            tint = accent,
+            size = MeeshyGlassButtonSize.S44,
+        )
     }
 }
