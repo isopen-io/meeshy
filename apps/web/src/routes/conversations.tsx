@@ -881,9 +881,9 @@ export default function ConversationsScreen() {
         reduced={searchMotionReduced}
         barRef={searchBarRef}
         communities={
-          searchCommunitiesShown({ focused: searchFocused, query: search }) ? (
-            <SearchCommunitiesBand language={interfaceLanguage} className="glass-prominent glass-card" />
-          ) : null
+          searchCommunitiesShown({ focused: searchFocused, query: search })
+            ? (glassClass: string) => <SearchCommunitiesBand language={interfaceLanguage} className={glassClass} />
+            : null
         }
       />
       </div>

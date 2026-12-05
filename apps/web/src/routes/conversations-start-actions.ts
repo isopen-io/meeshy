@@ -56,13 +56,13 @@ const go = (key: StartPath) => (): null => {
  * Les héros sont ceux d'iOS, moins « mes contacts » : le web n'a pas d'écran Contacts, et l'envoyer sur
  * `/discover` doublerait « chercher des membres » et la porte « Amis » de l'en-tête. « Inviter » quitte son rang
  * de héros TEMPORAIRE pour sa tuile d'iOS, avec le glyphe `userPlus` : `linkSimple` est déjà celui de « Créer un
- * lien de partage ». Les indices restent en `title`, sans (i) : une tuile n'en porte pas.
+ * lien de partage ». Aucun texte d'explication n'est ajouté (#17584) : les portes nouvelles n'ont que leur libellé, les
+ * indices d'hier restent en `title`, sans (i).
  */
 export const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickAction[] => [
   {
     key: 'findMembers',
     label: translate(language, 'list.quick.findMembers'),
-    hint: translate(language, 'list.quick.findMembers.hint'),
     glyph: 'magnifyingGlass',
     hero: true,
     run: go('findMembers'),
@@ -70,7 +70,6 @@ export const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickA
   {
     key: 'myAffiliates',
     label: translate(language, 'list.quick.myAffiliates'),
-    hint: translate(language, 'list.quick.myAffiliates.hint'),
     glyph: LIST_CHROME_GLYPHS.usersThree,
     hero: true,
     run: go('myAffiliates'),
@@ -78,7 +77,6 @@ export const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickA
   {
     key: 'newMessage',
     label: translate(language, 'list.quick.newMessage'),
-    hint: translate(language, 'list.quick.newMessage.hint'),
     glyph: LIST_CHROME_GLYPHS.notePencil,
     run: go('newMessage'),
   },
@@ -99,7 +97,6 @@ export const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickA
   {
     key: 'post',
     label: translate(language, 'list.quick.post'),
-    hint: translate(language, 'list.quick.post.hint'),
     glyph: LIST_CHROME_GLYPHS.megaphone,
     run: go('post'),
   },
@@ -114,7 +111,6 @@ export const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickA
   {
     key: 'shortcutLink',
     label: translate(language, 'list.quick.shortcutLink'),
-    hint: translate(language, 'list.quick.shortcutLink.hint'),
     glyph: LIST_CHROME_GLYPHS.linkSimpleHorizontal,
     run: go('shortcutLink'),
   },

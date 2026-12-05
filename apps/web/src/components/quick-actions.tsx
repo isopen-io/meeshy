@@ -24,8 +24,8 @@ import type { GlyphName } from './glyphs';
 export type QuickAction = {
   readonly key: string;
   readonly label: string;
-  /** L'explication, derrière un (i) : lue repliée, ouverte au toucher (épure #18361, règle 1). */
-  readonly hint: string;
+  /** L'explication, derrière un (i) : lue repliée, ouverte au toucher (épure #18361, règle 1). Une tuile sans indice n'a que son libellé. */
+  readonly hint?: string;
   /**
    * Le nom accessible du (i) : la QUESTION à laquelle `hint` répond. Seule l'action NOMINALE en porte un ; une porte
    * rangée derrière « Plus » garde son indice en `title`, sans (i) (règle « un (i) n'est pas un dépotoir »).
@@ -155,7 +155,7 @@ export function QuickActions({ moreLabel, actions, conversationCount }: QuickAct
 
 function PrimaryAction({ action, quiet, onRun }: { readonly action: QuickAction; readonly quiet: boolean; readonly onRun: (action: QuickAction) => void }) {
   const state = useInfoHint();
-  const hint = action.hintQuestion === undefined ? null : { text: action.hint, label: action.hintQuestion, glyph: SETTINGS_GLYPHS.info };
+  const hint = action.hintQuestion === undefined || action.hint === undefined ? null : { text: action.hint, label: action.hintQuestion, glyph: SETTINGS_GLYPHS.info };
   return (
     <div className="relative grid gap-1" data-quick-action-primary={quiet ? 'quiet' : 'hero'}>
       <div className="flex items-center gap-1">

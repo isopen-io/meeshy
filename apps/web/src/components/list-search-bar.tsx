@@ -29,14 +29,16 @@ export type ListSearchBarProps = {
   readonly away: boolean;
   readonly reduced: boolean;
   readonly barRef: Ref<HTMLDivElement>;
-  readonly communities: ReactNode;
+  /** La bande de SES communautés, posée sur le verre de la barre ; `null` ⇒ aucune. */
+  readonly communities: ((glassClass: string) => ReactNode) | null;
 };
 
 const BAR_HIDDEN_SHIFT = 'translateY(calc(100% + 16px))';
+const BAR_GLASS = 'glass-prominent glass-card';
 
 export function ListSearchBar({ language, query, onQuery, focused, onFocusChange, away, reduced, barRef, communities }: ListSearchBarProps) {
   const field = useRef<HTMLInputElement | null>(null);
-  const band = useLayerPresence(communities === null || communities === undefined || communities === false ? null : communities);
+  const band = useLayerPresence(communities);
 
   const clear = (): void => {
     onQuery('');
@@ -63,13 +65,13 @@ export function ListSearchBar({ language, query, onQuery, focused, onFocusChange
           inert={band.leaving || undefined}
           className="absolute inset-x-4 bottom-full mb-2"
         >
-          {band.value}
+          {band.value(BAR_GLASS)}
         </div>
       )}
       <div
         data-search-box
         data-focused={focused ? 'true' : 'false'}
-        className="field-box glass-prominent glass-card flex items-center gap-2 py-0.5 ps-4 pe-1"
+        className={`field-box ${BAR_GLASS} flex items-center gap-2 py-0.5 ps-4 pe-1`}
         style={{ borderRadius: 22, border: '1px solid var(--color-edge)' }}
       >
         <span data-search-loupe className="flex shrink-0" style={{ color: 'var(--color-ios-ink-2)' }}>

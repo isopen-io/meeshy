@@ -22,7 +22,7 @@ describe('Meeshy Chats — la barre de recherche et la bande des communautés', 
   });
 
   test('la bande des communautés ne vit qu’au focus, champ vide', () => {
-    expect(source).toMatch(/searchCommunitiesShown\(\{ focused: searchFocused, query: search \}\) \? \(\s*<SearchCommunitiesBand/);
+    expect(source).toMatch(/searchCommunitiesShown\(\{ focused: searchFocused, query: search \}\)\s*\? \(glassClass: string\) => <SearchCommunitiesBand/);
     expect(source).not.toContain('{searchFocused ? <SearchCommunitiesBand');
   });
 

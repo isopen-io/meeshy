@@ -45,11 +45,9 @@ describe('les accès rapides du démarrage', () => {
     paths.forEach((path) => expect(table).toContain(`pattern: '${path}'`));
   });
 
-  test('chaque porte porte un libellé et un indice du catalogue, aucun vide', () => {
-    actionsDeDemarrage('fr').forEach((action) => {
-      expect(action.label.length).toBeGreaterThan(0);
-      expect(action.hint.length).toBeGreaterThan(0);
-    });
+  test('chaque porte porte un libellé du catalogue ; seules story, humeur et inviter gardent leur indice d’hier', () => {
+    actionsDeDemarrage('fr').forEach((action) => expect(action.label.length).toBeGreaterThan(0));
+    expect(actionsDeDemarrage('fr').filter((action) => action.hint !== undefined).map((action) => action.key)).toEqual(['story', 'humeur', 'inviter']);
   });
 
   test('aucun texte d’explication n’est ajouté : inviter, rangé en tuile, perd son (i) et garde son indice en `title`', () => {

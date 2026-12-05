@@ -37,7 +37,7 @@ function Harness({ initial = '', communities = true }: { readonly initial?: stri
       away={false}
       reduced={false}
       barRef={() => {}}
-      communities={communities && focused && query === '' ? <p data-probe-communities>Mes communautés</p> : null}
+      communities={communities && focused && query === '' ? (glassClass: string) => <p data-probe-communities className={glassClass}>Mes communautés</p> : null}
     />
   );
 }
