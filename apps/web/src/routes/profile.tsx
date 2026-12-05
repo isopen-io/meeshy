@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useStore } from 'zustand/react';
+import { PROFILE_LANGUAGES_SECTION, useSectionFocusFromAddress } from '@/lib/view/use-section-focus';
 
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
@@ -158,6 +159,8 @@ const prismOf = (profile: MyProfile | undefined, user: SessionUser | null): Pris
 const withoutKind = (pending: PendingImages, kind: ProfileImageKind): PendingImages =>
   kind === 'avatar' ? (pending.banner === undefined ? {} : { banner: pending.banner }) : pending.avatar === undefined ? {} : { avatar: pending.avatar };
 
+const PROFILE_SECTIONS = { [PROFILE_LANGUAGES_SECTION]: 'profile-languages' } as const;
+
 export default function ProfileScreen() {
   const language = currentInterfaceLanguage();
   const online = useOnline();
@@ -176,6 +179,7 @@ export default function ProfileScreen() {
   const myId = profile?.id ?? sessionUser?.id;
   const mood = useMemo(() => (myId === undefined ? undefined : moodsByAuthor(moodsQuery.data ?? []).get(myId)), [moodsQuery.data, myId]);
   const [tab, selectTab, tabBase] = useProfileTab({ offered: MY_PROFILE_TABS, fallback: 'details' });
+  useSectionFocusFromAddress(PROFILE_SECTIONS);
   const { announcement: gestureAnnouncement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
   const gestures = useMemo(() => ({ onGesture, onShare, onComment, onRepost, menu }), [onGesture, onShare, onComment, onRepost, menu]);
   const announcePosts = useCallback((text: string) => setNotice({ text }), []);
@@ -338,6 +342,7 @@ export default function ProfileScreen() {
                     language={language}
                     authorId={profile?.id ?? sessionUser?.id ?? null}
                     stats={null}
+                    own
                     online={online}
                     gestures={gestures}
                     announce={announcePosts}
@@ -380,7 +385,15 @@ export default function ProfileScreen() {
                         onClear={(rank) => void editPrism({ [rank]: '' })}
                       />
                     )}
-                    <ActivitySection language={language} stats={statsQuery.data ?? null} />
+                    <ActivitySection
+                      language={language}
+                      stats={statsQuery.data ?? null}
+                      loading={statsQuery.isPending}
+                      failed={statsQuery.isError && statsQuery.data === undefined}
+                      retrying={statsQuery.isFetching}
+                      online={online}
+                      onRetry={() => void statsQuery.refetch()}
+                    />
                     <SavedContentSection language={language} />
                     <Suspense fallback={null}>
                       <MeDeviceSections language={language} />

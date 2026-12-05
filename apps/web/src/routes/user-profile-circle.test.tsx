@@ -6,6 +6,7 @@ import type { HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { RELATION_LINKS_QUERY_KEY, type RelationLink } from '@/lib/api/relations';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -20,7 +21,7 @@ import { ProfileCircleRow, ProfileCircleRowView } from './user-profile-circle';
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -96,6 +97,48 @@ describe('la ligne du cercle', () => {
     expect(view({ link: link({ eligibleFor: 'CLOSE' }), pending: 'CLOSE' })).toContain('Demande envoyée · Proche');
     expect(view({ link: link({ eligibleFor: 'CLOSE' }), pending: 'CLOSE' })).not.toContain('data-profile-circle-raise');
     expect(view({ link: link({ effectiveLevel: 'ACQUAINTANCE' }), raisable: false })).not.toContain('data-profile-circle-raise');
+  });
+
+  test('demander : la mention entre en mouvement et le bouton s’efface en fondu, inerte, au lieu de sauter', async () => {
+    const at = (pending: 'CLOSE' | null) => (
+      <ProfileCircleRowView language="fr" name="Ada" link={link({ eligibleFor: 'CLOSE' })} pendingLevel={pending} raisable now={NOW} onRaise={noop} onLower={noop} />
+    );
+    const host = await mount(at(null));
+    expect(host.querySelector('[data-profile-circle-raise]')?.hasAttribute('data-layer-motion')).toBe(false);
+    await rerender(host, at('CLOSE'));
+    const mention = host.querySelector('[data-profile-circle-pending]');
+    expect(mention?.hasAttribute('data-layer-motion')).toBe(true);
+    const leaving = host.querySelector('[data-profile-circle-raise]');
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+  });
+
+  test('au premier rendu, ni le bouton ni la mention ne rebondissent : le rebond confirme un geste, pas l’ouverture (#21806)', async () => {
+    const raise = await mount(
+      <ProfileCircleRowView language="fr" name="Ada" link={link({ eligibleFor: 'CLOSE' })} pendingLevel={null} raisable now={NOW} onRaise={noop} onLower={noop} />,
+    );
+    expect(raise.querySelector('[data-profile-circle-raise]')?.hasAttribute('data-layer-motion')).toBe(false);
+    const pending = await mount(
+      <ProfileCircleRowView language="fr" name="Ada" link={link({ eligibleFor: 'CLOSE' })} pendingLevel="CLOSE" raisable now={NOW} onRaise={noop} onLower={noop} />,
+    );
+    expect(pending.querySelector('[data-profile-circle-pending]')?.hasAttribute('data-layer-motion')).toBe(false);
+    expect(pending.querySelector('[data-profile-circle-pending]')?.getAttribute('style') ?? '').toContain('color');
+  });
+
+  test('en mouvement réduit, le bouton cède sa place à la mention sur-le-champ', async () => {
+    const native = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...native.call(window, query), matches: query.includes('reduce') })) as typeof window.matchMedia;
+    try {
+      const at = (pending: 'CLOSE' | null) => (
+        <ProfileCircleRowView language="fr" name="Ada" link={link({ eligibleFor: 'CLOSE' })} pendingLevel={pending} raisable now={NOW} onRaise={noop} onLower={noop} />
+      );
+      const host = await mount(at(null));
+      await rerender(host, at('CLOSE'));
+      expect(host.querySelector('[data-profile-circle-raise]')).toBeNull();
+      expect(host.querySelector('[data-profile-circle-pending]')).not.toBeNull();
+    } finally {
+      window.matchMedia = native;
+    }
   });
 });
 
@@ -179,8 +222,10 @@ describe('gérer le lien (#14910) — promouvoir si possible, rétrograder d’u
       />,
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(host.querySelector('[data-profile-circle-raise]')).toBeNull();
+    expect(host.querySelector('[data-profile-circle-raise]:not([data-leaving])')).toBeNull();
     expect(host.querySelector('[data-profile-circle-lower="demote"]')).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30));
+    expect(host.querySelector('[data-profile-circle-raise]')).toBeNull();
   });
 
   const transportFor = (lowerResult: unknown, requests: HttpRequest[]): HttpTransport => {

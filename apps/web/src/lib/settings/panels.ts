@@ -12,6 +12,7 @@ export const NOTIFICATIONS_PANEL = 'notifications';
 export const PRIVACY_PANEL = 'confidentialite';
 export const E2EE_DEVICES_PANEL = 'appareils-chiffres';
 export const VOICE_PANEL = 'voix';
+export const MEDIA_PANEL = 'medias';
 export const PACKS_SEGMENT_PARAM = 'type';
 export const PACKS_SHOP_SEGMENT = 'boutique';
 
@@ -25,6 +26,25 @@ export const NOTIFICATIONS_PANEL_SETTINGS: readonly string[] = [
   'talkieEnabled',
   'contactActivityEnabled',
   'bloodProximityEnabled',
+  'newMessageEnabled',
+  'missedCallEnabled',
+  'conversationEnabled',
+  'replyEnabled',
+  'mentionEnabled',
+  'reactionEnabled',
+  'contactRequestEnabled',
+  'groupInviteEnabled',
+  'memberJoinedEnabled',
+  'memberLeftEnabled',
+  'deviceBatteryEnabled',
+  'deviceUnreachableEnabled',
+  'postLikeEnabled',
+  'postCommentEnabled',
+  'postRepostEnabled',
+  'storyReactionEnabled',
+  'commentReplyEnabled',
+  'commentLikeEnabled',
+  'friendContentEnabled',
 ];
 
 export const PRIVACY_PANEL_SETTINGS: readonly string[] = [
@@ -35,6 +55,7 @@ export const PRIVACY_PANEL_SETTINGS: readonly string[] = [
   'showTypingIndicator',
   'hideProfileFromSearch',
   'acceptCallsFromNonContacts',
+  'allowAnalytics',
   'publisher-show-owner',
 ];
 
@@ -42,6 +63,7 @@ const panelForSetting = (key: string | null): string | null => {
   if (key === null) return null;
   if (NOTIFICATIONS_PANEL_SETTINGS.includes(key)) return NOTIFICATIONS_PANEL;
   if (key.startsWith('voice-')) return VOICE_PANEL;
+  if (key === 'saveMediaToGallery') return MEDIA_PANEL;
   return PRIVACY_PANEL_SETTINGS.includes(key) ? PRIVACY_PANEL : null;
 };
 

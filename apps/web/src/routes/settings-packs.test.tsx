@@ -55,7 +55,7 @@ describe('SettingsPacksScreen', () => {
         <SettingsPacksScreen language="fr" />
       </QueryClientProvider>,
     );
-    expect(host.querySelector('h1')?.textContent).toBe('Packs et téléchargements');
+    expect(host.querySelector('h1')?.textContent).toBe('Boutique');
     expect(host.querySelector('[data-packs-segment="shop"]')?.getAttribute('aria-checked')).toBe('true');
     expect(host.querySelector('[data-unified-shop]')).not.toBe(null);
 

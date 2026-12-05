@@ -201,8 +201,10 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
     const script = scripted();
     const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
 
-    expect(host.querySelector('[data-link-result] h2')?.textContent).toBe('Supprimer votre compte');
+    expect(host.querySelector('[data-link-result] :is(h1, h2)')).toBeNull();
+    expect(host.querySelector('[data-link-result]')?.textContent).toContain('seront supprimés');
     expect(host.querySelector('header h1')?.textContent).toBe('Supprimer le compte');
+    expect(host.textContent).not.toContain('Ne rien faire');
     expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
     expect(buttonNamed(host, 'Demander la suppression')?.disabled).toBe(true);
 
@@ -229,6 +231,23 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
 
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Mot de passe incorrect.');
     expect(host.querySelector('#account-deletion-password')).not.toBeNull();
+  });
+
+  test('un mot de passe refusé marque le champ, le relie à l’alerte et y rend le focus ; l’alerte entre en fondu', async () => {
+    const script = scripted({ request: refused(400, 'INVALID_PASSWORD') });
+    const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
+    const field = () => host.querySelector<HTMLInputElement>('#account-deletion-password');
+    expect(field()?.getAttribute('aria-invalid')).not.toBe('true');
+
+    type(host, '#account-deletion-phrase', 'SUPPRIMER MON COMPTE');
+    type(host, '#account-deletion-password', 'mauvais');
+    await submit(host);
+
+    const alert = host.querySelector('[role="alert"]');
+    expect(field()?.getAttribute('aria-invalid')).toBe('true');
+    expect(field()?.getAttribute('aria-describedby')?.split(' ')).toContain(alert?.id ?? '?');
+    expect(document.activeElement).toBe(field());
+    expect(alert?.closest('[data-layer-motion]')).not.toBeNull();
   });
 
   test('un échec réseau puis la coupure : « Hors ligne » ne se dit qu’une fois', async () => {

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -118,11 +119,9 @@ class MiniAudioPlayerBarSemanticsTest {
     }
 
     @Test
-    fun `le pourcentage pose a midi sur l anneau ouvre la suite sans ajouter de bouton pour TalkBack`() {
+    fun `l anneau du mini lecteur n ecrit aucun pourcentage, comme iOS`() {
         show()
-        compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertHasNoClickAction().performClick()
-        assertThat(taps.opens).isEqualTo(1)
-        assertThat(taps.toggles).isEqualTo(0)
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
