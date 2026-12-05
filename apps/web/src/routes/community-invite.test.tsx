@@ -6,7 +6,7 @@ import { communityMembersQueryKey, type CommunityMember, type CommunityMemberPag
 import type { HttpTransport } from '@/lib/api/http';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-catalog';
-import { createActMounter } from '@/test-support/act-mount';
+import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import CommunityInviteSheet from './community-invite';
@@ -79,5 +79,54 @@ describe('CommunityInviteSheet', () => {
     await mounter.settle();
     expect(rows().map((member) => member.userId)).toEqual(['u-bruno']);
     expect(done).toEqual(['1 personne a rejoint la communauté.']);
+  });
+
+  test('une personne choisie reste visible en pastille quand la recherche l’écarte, et la pastille la retire', async () => {
+    await mountSheet({ members: [] });
+    await mounter.click(candidate('u-bruno'));
+    const chip = () => document.querySelector<HTMLButtonElement>('[data-community-new-members-chosen="u-bruno"]');
+    expect(chip()).not.toBeNull();
+    expect(chip()?.getAttribute('aria-label')).toContain('Bruno');
+    typeInto(document.querySelector<HTMLInputElement>('[data-community-invite] input[type="search"]'), 'zzzz');
+    await mounter.settle();
+    expect(candidate('u-bruno')).toBeNull();
+    expect(chip()).not.toBeNull();
+    await mounter.click(chip());
+    expect(chip()).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('[data-community-invite-submit]')?.disabled).toBe(true);
+  });
+
+  test('le focus clavier d’une personne s’entoure de l’encre de marque', async () => {
+    await mountSheet({ members: [] });
+    expect(candidate('u-bruno')?.getAttribute('style')).toContain('outline-color: var(--color-ios-brand)');
+  });
+
+  test('inviter ferme la feuille aussitôt : la personne est déjà dans les membres, le bilan arrive ensuite', async () => {
+    const community = fixtureCommunity('m-polyglottes');
+    if (community === null) throw new Error('fixture absente');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData<InfiniteData<CommunityMemberPage, number>>(communityMembersQueryKey(community.id), { pages: [{ members: [], nextOffset: null }], pageParams: [0] });
+    const gateway = { reached: false };
+    let answer: (value: unknown) => void = () => undefined;
+    const transport = { request: () => new Promise((resolve) => (answer = resolve)) } as unknown as HttpTransport;
+    const deps = {
+      get source() {
+        return gateway.reached ? ('gateway' as const) : ('fixtures' as const);
+      },
+      transport,
+      queryClient,
+      isOnline: () => true,
+    };
+    const events: string[] = [];
+    await mounter.mount(<CommunityInviteSheet community={community} deps={deps} language="fr" onClose={() => events.push('fermée')} onDone={(status) => events.push(status)} />);
+    await mounter.settle();
+    await mounter.click(candidate('u-bruno'));
+    gateway.reached = true;
+    await mounter.click(document.querySelector<HTMLButtonElement>('[data-community-invite-submit]'));
+    expect(events).toEqual(['fermée']);
+    expect(queryClient.getQueryData<InfiniteData<CommunityMemberPage, number>>(communityMembersQueryKey(community.id))?.pages[0]?.members.map((member) => member.userId)).toEqual(['u-bruno']);
+    answer({ ok: true, status: 200, data: null });
+    await mounter.settle();
+    expect(events).toEqual(['fermée', '1 personne a rejoint la communauté.']);
   });
 });

@@ -78,11 +78,11 @@ describe('le parrainage offre « Inviter quelqu’un », comme ReferralInviteShe
     expect(host.querySelector('[data-links-announcement]')?.textContent).toBe('Invitation envoyée à lea@exemple.fr');
   });
 
-  test('hors ligne, le refus se dit en ton d’erreur', async () => {
-    const host = await openSheet();
+  test('hors ligne, le refus se dit en ton d’erreur, dans la feuille restée ouverte', async () => {
+    await openSheet();
     restores.push(stubOnline(false));
     typeInto(field(), 'lea@exemple.fr');
     await send();
-    expect(host.querySelector('[data-links-announcement]')?.getAttribute('data-announce-tone')).toBe('error');
+    expect(sheet()?.querySelector('[data-field-error]')?.textContent).toBe('Hors ligne : reconnecte-toi pour envoyer l’invitation.');
   });
 });

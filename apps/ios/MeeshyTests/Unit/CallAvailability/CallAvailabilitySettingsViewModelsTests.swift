@@ -19,7 +19,7 @@ final class CallAvailabilitySettingsViewModelsTests: XCTestCase {
         let clock = self.clock
         return CallAvailabilityCenter(
             store: CallAvailabilityStateStore(persistence: MemoryCallAvailabilityStatePersistence(), now: { clock }),
-            feed: CallAvailabilityAnnouncementFeed(now: { clock }),
+            announcer: CloseOneAnnouncerSpy(),
             service: service,
             viewerId: { "me" },
             displayName: { _ in nil },

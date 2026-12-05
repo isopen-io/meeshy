@@ -1,6 +1,5 @@
 package me.meeshy.app.conversations
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,17 +13,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,10 +42,12 @@ import me.meeshy.ui.component.people.FriendSuggestionLanguageBadges
 import me.meeshy.ui.component.people.friendSuggestionAccent
 import me.meeshy.ui.component.people.friendSuggestionReasonText
 import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyIconSize
-import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -62,7 +60,6 @@ private val CARD_HEIGHT = 240.dp
 private val CARD_BANNER = 60.dp
 private val CARD_AVATAR = 56.dp
 private val CARD_HEADER = CARD_BANNER + CARD_AVATAR / 2
-private val DISMISS_DISC = 24.dp
 
 /** Les gestes d'une carte de la bande ; chacun reçoit l'identifiant de la personne. */
 data class FriendSuggestionStripActions(
@@ -188,25 +185,14 @@ private fun SuggestionCard(
                 accent = accent,
             )
         }
-        IconButton(
+        MeeshyGlassButton(
+            icon = MeeshyIcons.Close,
+            label = stringResource(R.string.conversations_suggestions_dismiss_a11y, name),
             onClick = { actions.onDismiss(suggestion.id) },
-            modifier = Modifier.align(Alignment.TopEnd),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(DISMISS_DISC)
-                    .clip(CircleShape)
-                    .background(MeeshyTheme.tokens.backgroundPrimary.copy(alpha = MeeshyOpacity.heavy)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MeeshyIcons.Close,
-                    contentDescription = stringResource(R.string.conversations_suggestions_dismiss_a11y, name),
-                    tint = MeeshyTheme.tokens.textPrimary,
-                    modifier = Modifier.size(MeeshyIconSize.xs),
-                )
-            }
-        }
+            size = MeeshyGlassButtonSize.S36,
+            kind = MeeshyGlassButtonKind.Soft,
+            modifier = Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs),
+        )
     }
 }
 

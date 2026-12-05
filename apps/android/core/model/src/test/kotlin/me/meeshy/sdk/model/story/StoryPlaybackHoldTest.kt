@@ -40,4 +40,27 @@ class StoryPlaybackHoldTest {
         }
         assertThat(StoryPlaybackHold.endAction(StoryPlaybackHold.Pause)).isEqualTo(EndAction.Advance)
     }
+
+    @Test
+    fun `le plein ecran seul fait boucler la story au lieu d'avancer`() {
+        val fullscreen = StoryPlaybackCauses(fullscreen = true)
+        assertThat(fullscreen.freezes).isFalse()
+        assertThat(hold(fullscreen)).isEqualTo(StoryPlaybackHold.Loop)
+        assertThat(StoryPlaybackHold.endAction(hold(fullscreen))).isEqualTo(EndAction.RestartInPlace)
+    }
+
+    @Test
+    fun `sortir du plein ecran rend l'avance automatique`() {
+        assertThat(hold(StoryPlaybackCauses(fullscreen = false))).isNull()
+        assertThat(StoryPlaybackHold.endAction(hold(StoryPlaybackCauses(fullscreen = false)))).isEqualTo(EndAction.Advance)
+    }
+
+    @Test
+    fun `en plein ecran la pause l'emporte encore sur la boucle`() {
+        StoryPlaybackCauses(fullscreen = true).let { fullscreen ->
+            assertThat(hold(fullscreen.copy(explicitPause = true))).isEqualTo(StoryPlaybackHold.Pause)
+            assertThat(hold(fullscreen.copy(gestureInFlight = true))).isEqualTo(StoryPlaybackHold.Pause)
+            assertThat(hold(fullscreen.copy(engaged = true))).isEqualTo(StoryPlaybackHold.Loop)
+        }
+    }
 }

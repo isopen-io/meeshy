@@ -143,6 +143,6 @@ describe('la recherche reste à portée (#21935)', () => {
     expect(html).toMatch(/<li[^>]*role="presentation"/);
     expect(html).toMatch(/<li[^>]*class="[^"]*\bsticky\b[^"]*\bz-10\b/);
     expect(html).toContain(`top:${CALLS_TOP_RESERVE}px`);
-    expect(html).toContain('background-color:var(--color-ios-bg)');
+    expect(html).toContain('background-color:var(--color-ios-surface)');
   });
 });

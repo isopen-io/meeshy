@@ -31,33 +31,49 @@ final class StoryCanvasFramingTests: XCTestCase {
         XCTAssertEqual(r.cornerRadius, 0, accuracy: 0.0001)
     }
 
-    /// **`.immersive` COUVRE le viewport depuis le 2026-09-16** (#6806, directive
-    /// porteur : « il faut pas afficher une troisieme couche en plein plein
-    /// écran, mais juste agrandir le canvas à sa taille total du viewport »).
+    /// **`.immersive` est AJUSTÉ depuis le 2026-12-05** (#21966, directive
+    /// porteur, `docs/product/meeshy-reader-modele.md` § « Les deux gestes du
+    /// lecteur de stories » : « la scène n'est jamais agrandie en couverture :
+    /// `immersive` et `free` rendent le même cadre ajusté, coins droits »).
     ///
-    /// Ce témoin exigeait l'identité — et sur un état qui ne décidait alors
-    /// rien, c'était le verdict juste. Il est remplacé plutôt que retiré, avec
-    /// la date qui l'a renversé : sans elle, le prochain qui lit « `.free` et
-    /// `.immersive` court-circuitent tous deux vers l'identité » remettra
-    /// l'ancienne règle en croyant réparer.
-    ///
-    /// Le facteur est une COUVERTURE : le rapport du canvas est préservé, ce qui
-    /// dépasse sort de l'écran. Il ne rétrécit jamais (`max(1, …)`) — un canvas
-    /// PLUS LARGE que le viewport n'a rien à agrandir.
-    func test_resolve_immersive_coversTheViewport() {
-        let r = StoryCanvasFraming.resolve(makeInput(state: .immersive))
-        XCTAssertGreaterThan(r.scale, 1, "le canvas doit grandir jusqu'à couvrir")
-        XCTAssertEqual(r.offset, .zero)
-        XCTAssertEqual(r.cornerRadius, 0, accuracy: 0.0001)
+    /// Ce témoin a exigé l'identité, puis — du 2026-09-16 (#6806) au
+    /// 2026-12-05 — une COUVERTURE (`scale > 1`, la hauteur rendue égale à
+    /// celle du viewport, la largeur débordant). Il est retourné plutôt que
+    /// retiré, avec les deux dates : sans elles, le prochain qui lit « plus un
+    /// point de sol au-dessus ni au-dessous » dans l'histoire du fichier
+    /// remettra la couverture en croyant réparer. La scène rognée était le
+    /// défaut ; les bandes sont habillées par le sol de l'hôte.
+    func test_resolve_immersive_isFittedLikeFree_neverACover() {
+        let immersive = StoryCanvasFraming.resolve(makeInput(state: .immersive))
+        XCTAssertEqual(immersive.scale, 1, accuracy: 0.0001, "ajustée : jamais agrandie")
+        XCTAssertEqual(immersive.offset, .zero)
+        XCTAssertEqual(immersive.cornerRadius, 0, accuracy: 0.0001, "coins droits")
+        XCTAssertEqual(immersive, StoryCanvasFraming.resolve(makeInput(state: .free)),
+                       "`.immersive` et `.free` rendent le MÊME cadre")
+    }
 
-        // La couverture, mesurée : le canvas 9:16 ajusté dans le viewport, puis
-        // agrandi jusqu'à ce que sa HAUTEUR atteigne celle du viewport.
-        let intrinsic = CanvasGeometry.aspectFitSize(in: viewport(),
-                                                     ratio: CanvasGeometry.portraitRatio)
-        XCTAssertEqual(intrinsic.height * r.scale, viewport().height, accuracy: 0.5,
-                       "plus un point de sol au-dessus ni au-dessous")
-        XCTAssertGreaterThanOrEqual(intrinsic.width * r.scale, viewport().width,
-                                    "et la largeur couvre, quitte à déborder")
+    /// **La scène tient ENTIÈRE** : largeur ET hauteur rendues ≤ viewport.
+    ///
+    /// Éprouvé sur les deux côtés du 9:16 (0,5625), parce qu'une couverture ne
+    /// déborde que sur UN axe et que cet axe change avec le viewport : sur un
+    /// écran plus ÉTROIT (iPhone 16 Pro, 0,460) c'est la largeur qui sortait,
+    /// sur un écran plus LARGE (iPad, 0,75) c'est la hauteur. Un témoin posé sur
+    /// un seul des deux laisserait revenir la couverture par l'autre.
+    func test_resolve_immersive_theSceneFitsWhole_onNarrowerAndWiderViewports() {
+        let viewports = [CGSize(width: 402, height: 874),    // plus étroit que 9:16
+                         CGSize(width: 820, height: 1093),   // plus large que 9:16
+                         CGSize(width: 1194, height: 834)]   // paysage, bien plus large
+        for viewport in viewports {
+            for state in [StoryCanvasFraming.Presentation.immersive, .free] {
+                let r = StoryCanvasFraming.resolve(makeInput(viewport: viewport, state: state))
+                let intrinsic = CanvasGeometry.aspectFitSize(in: viewport,
+                                                             ratio: CanvasGeometry.portraitRatio)
+                XCTAssertLessThanOrEqual(intrinsic.width * r.scale, viewport.width + 0.5,
+                                         "\(state) dans \(viewport) : la largeur rendue déborde")
+                XCTAssertLessThanOrEqual(intrinsic.height * r.scale, viewport.height + 0.5,
+                                         "\(state) dans \(viewport) : la hauteur rendue déborde")
+            }
+        }
     }
 
     /// **Le COMPOSER n'est pas touché**, et c'est la moitié qui protège
@@ -196,7 +212,7 @@ final class StoryCanvasFramingTests: XCTestCase {
     }
 
     func test_readerPresentation_normalMode_chromeHidden_isFree() {
-        // Long-press masque le chrome → le canvas épouse le viewport (plein bord 9:16).
+        // Long-press masque le chrome → le canvas 9:16 est ajusté au viewport, entier.
         XCTAssertEqual(
             StoryCanvasFraming.readerPresentation(isFullscreenSession: false, chromeVisible: false),
             .free)
@@ -279,12 +295,13 @@ final class StoryCanvasFramingTests: XCTestCase {
         XCTAssertEqual(input.canvasRatio, CanvasGeometry.portraitRatio, accuracy: 0.0001)
     }
 
-    /// **La session plein écran rend `.immersive` depuis le 2026-09-16** (#6806).
+    /// **La session plein écran rend `.immersive`** (#6806, nom gardé par #21966).
     ///
     /// Ce que le témoin gardait reste vrai et reste gardé : le canvas ne se
-    /// RE-CARDE pas quand le chrome réapparaît au touch-and-hold. Seul le nom de
-    /// l'état change — et il change parce que `.free` ne pouvait plus porter les
-    /// deux sens à la fois, le composer le passant lui aussi.
+    /// RE-CARDE pas en session plein écran, quel que soit le chrome. Depuis
+    /// #21966 `.immersive` ne se distingue plus de `.free` par le cadre (les
+    /// deux sont ajustés) ; il nomme la session de LECTURE plein écran, que
+    /// `.free` ne peut pas nommer puisque le composer le passe aussi.
     func test_readerPresentation_fullscreenSession_alwaysImmersive() {
         XCTAssertEqual(
             StoryCanvasFraming.readerPresentation(isFullscreenSession: true, chromeVisible: true),
@@ -294,9 +311,8 @@ final class StoryCanvasFramingTests: XCTestCase {
             .immersive)
     }
 
-    /// **Hors session plein écran, rien ne bouge** : cardé au repos, plein bord
-    /// au peek. Le peek garde `.free` — un aperçu transitoire qui zoomerait
-    /// ferait respirer l'écran à chaque doigt posé.
+    /// **Hors session plein écran** : cardé au repos, ajusté plein bord sous
+    /// l'appui long (chrome masqué, `.free`).
     func test_readerPresentation_outsideFullscreen_isUnchanged() {
         XCTAssertEqual(
             StoryCanvasFraming.readerPresentation(isFullscreenSession: false, chromeVisible: true),

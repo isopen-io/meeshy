@@ -65,10 +65,14 @@ class StoryVerticalGestureDecisionsTest {
     }
 
     @Test
-    fun `le chrome est masqué au repos en plein écran et révélé au toucher`() {
+    fun `le chrome est visible ni en plein écran ni sous un appui long`() {
         assertThat(StoryFullscreenChrome.chromeVisible(isFullscreen = false, isHeld = false)).isTrue()
         assertThat(StoryFullscreenChrome.chromeVisible(isFullscreen = false, isHeld = true)).isFalse()
         assertThat(StoryFullscreenChrome.chromeVisible(isFullscreen = true, isHeld = false)).isFalse()
-        assertThat(StoryFullscreenChrome.chromeVisible(isFullscreen = true, isHeld = true)).isTrue()
+    }
+
+    @Test
+    fun `aucun appui long ne révèle le chrome en plein écran`() {
+        assertThat(StoryFullscreenChrome.chromeVisible(isFullscreen = true, isHeld = true)).isFalse()
     }
 }

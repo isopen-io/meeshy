@@ -16,7 +16,7 @@ import MeeshyUI
 struct GamePrestigePage: View {
     var body: some View {
         GamePageShell(title: GameText.prestigeTitle, identifier: "game.prestige.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.prestige)) { model, game in
                 GamePrestigeScreen(model: model, game: game)
             }
         }

@@ -1,12 +1,8 @@
 package me.meeshy.app.conversations.links
 
-import android.graphics.Bitmap
 import android.text.format.DateUtils
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,28 +15,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.theme.MeeshyMotionToken
+import me.meeshy.ui.theme.MeeshyMotion
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import me.meeshy.sdk.model.ShareLinkDateFormat
 import me.meeshy.sdk.model.TrackingLink
 import me.meeshy.sdk.model.TrackingLinkClick
@@ -49,9 +47,12 @@ import me.meeshy.sdk.model.links.BreakdownRow
 import me.meeshy.sdk.model.links.ClickDeviceKind
 import me.meeshy.sdk.model.links.RECENT_CLICKS_SHOWN
 import me.meeshy.sdk.model.links.countryFlag
-import me.meeshy.sdk.model.links.displayName
 import me.meeshy.sdk.model.links.redirectConfirmed
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyActionGrid
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -66,25 +67,8 @@ internal fun TrackingHeaderCard(link: TrackingLink, accent: Color) {
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus),
     ) {
         LinkIconBadge(MeeshyIcons.ChartBar, tint, size = 60.dp)
-        Text(link.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MeeshyTheme.tokens.textPrimary)
         Text(link.shortUrl, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = MeeshyTheme.tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus)) {
-            link.campaign?.takeIf { it.isNotBlank() }?.let { UtmTag(it, accent) }
-            link.source?.takeIf { it.isNotBlank() }?.let { UtmTag(it, MeeshyPalette.Indigo500) }
-            link.medium?.takeIf { it.isNotBlank() }?.let { UtmTag(it, MeeshyPalette.Indigo300) }
-        }
     }
-}
-
-@Composable
-private fun UtmTag(text: String, color: Color) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Medium,
-        color = color,
-        modifier = Modifier.clip(CircleShape).background(color.wash(0.15f)).padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xxs),
-    )
 }
 
 @Composable
@@ -96,33 +80,36 @@ internal fun TrackingActionsBar(
     onQr: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
-        LinkActionTile(
-            label = stringResource(R.string.links_tracking_detail_copy),
-            icon = if (copied) MeeshyIcons.Check else MeeshyIcons.Copy,
-            color = if (copied) MeeshyTheme.tokens.success else accent,
-            onClick = onCopy,
-            modifier = Modifier.weight(1f),
-        )
-        LinkActionTile(stringResource(R.string.links_tracking_detail_share), MeeshyIcons.Share, accent, onShare, Modifier.weight(1f))
-        LinkActionTile(stringResource(R.string.links_tracking_detail_qr), MeeshyIcons.QrCode, MeeshyPalette.Indigo500, onQr, Modifier.weight(1f))
-        LinkActionTile(stringResource(R.string.links_tracking_detail_delete), MeeshyIcons.Delete, MeeshyTheme.tokens.error, onDelete, Modifier.weight(1f))
-    }
-}
-
-@Composable
-internal fun LinkActionTile(label: String, icon: ImageVector, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.clickable(role = Role.Button, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        Box(
-            Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(color.wash(0.15f)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = null, tint = color) }
-        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = MeeshyTheme.tokens.textSecondary, maxLines = 1)
-    }
+    val copy = stringResource(R.string.links_tracking_detail_copy)
+    val share = stringResource(R.string.links_tracking_detail_share)
+    val qr = stringResource(R.string.links_tracking_detail_qr)
+    val delete = stringResource(R.string.links_tracking_detail_delete)
+    val copiedWord = stringResource(R.string.shareLink_a11y_copied)
+    MeeshyActionGrid(
+        actions = listOf<@Composable (MeeshyLabeledActionSize) -> Unit>(
+            { size ->
+                MeeshyLabeledAction(
+                    title = copy,
+                    icon = if (copied) MeeshyIcons.Check else MeeshyIcons.Copy,
+                    onClick = onCopy,
+                    size = size,
+                    tint = accent,
+                    value = if (copied) copiedWord else null,
+                )
+            },
+            { size -> MeeshyLabeledAction(title = share, icon = MeeshyIcons.Share, onClick = onShare, size = size, tint = accent) },
+            { size -> MeeshyLabeledAction(title = qr, icon = MeeshyIcons.QrCode, onClick = onQr, size = size, tint = accent) },
+            { size ->
+                MeeshyLabeledAction(
+                    title = delete,
+                    icon = MeeshyIcons.Delete,
+                    onClick = onDelete,
+                    size = size,
+                    kind = MeeshyGlassButtonKind.Destructive,
+                )
+            },
+        ),
+    )
 }
 
 @Composable
@@ -161,15 +148,20 @@ internal fun BreakdownCard(titleRes: Int, rows: List<BreakdownRow>, accent: Colo
                 modifier = Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.sm),
             )
         } else {
-            rows.forEach { row -> BreakdownBar(row, accent, if (showFlag) countryFlag(row.label) else "") }
+            rows.forEachIndexed { index, row -> BreakdownBar(row, accent, if (showFlag) countryFlag(row.label) else "", index) }
         }
     }
 }
 
 @Composable
-private fun BreakdownBar(row: BreakdownRow, color: Color, flag: String) {
+private fun BreakdownBar(row: BreakdownRow, color: Color, flag: String, index: Int) {
     val reduce = LocalReduceMotion.current
-    val fraction by animateFloatAsState(row.fraction, tween(if (reduce) 0 else 600), label = "breakdownBar")
+    var target by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(row.fraction, reduce) {
+        if (!reduce) delay(MeeshyMotion.delayMillis(index).toLong())
+        target = row.fraction
+    }
+    val fraction by animateFloatAsState(target, MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce), label = "breakdownBar")
     Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = if (flag.isEmpty()) row.label else "$flag ${row.label}",
@@ -252,11 +244,11 @@ internal fun UtmInfoCard(link: TrackingLink, accent: Color) {
         LinksSectionTitle(stringResource(R.string.links_tracking_detail_utm_title))
         Column(Modifier.fillMaxWidth().linkSurface(accent, radius = 14.dp)) {
             val rows = buildList {
-                link.campaign?.takeIf { it.isNotBlank() }?.let { add("Campaign" to it) }
-                link.source?.takeIf { it.isNotBlank() }?.let { add("Source" to it) }
-                link.medium?.takeIf { it.isNotBlank() }?.let { add("Medium" to it) }
+                link.campaign?.takeIf { it.isNotBlank() }?.let { add(R.string.links_tracking_create_utm_campaign to it) }
+                link.source?.takeIf { it.isNotBlank() }?.let { add(R.string.links_tracking_create_utm_source to it) }
+                link.medium?.takeIf { it.isNotBlank() }?.let { add(R.string.links_tracking_create_utm_medium to it) }
             }
-            rows.forEach { (label, value) -> InfoRow(label, value); HorizontalDivider(color = MeeshyTheme.tokens.textMuted.copy(alpha = 0.15f)) }
+            rows.forEach { (label, value) -> InfoRow(stringResource(label), value); HorizontalDivider(color = MeeshyTheme.tokens.textMuted.copy(alpha = 0.15f)) }
             InfoRow(stringResource(R.string.links_tracking_detail_destination_url), link.originalUrl)
             isoToEpochMillisOrNull(link.createdAt)?.takeIf { it > 0 }?.let {
                 HorizontalDivider(color = MeeshyTheme.tokens.textMuted.copy(alpha = 0.15f))
@@ -275,21 +267,4 @@ internal fun InfoRow(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary)
         Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MeeshyTheme.tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
-}
-
-@Composable
-internal fun QrDialog(bitmap: Bitmap, onShare: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.links_tracking_detail_qr), fontWeight = FontWeight.SemiBold) },
-        text = {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = stringResource(R.string.links_tracking_detail_qr),
-                modifier = Modifier.fillMaxWidth().height(260.dp),
-            )
-        },
-        confirmButton = { TextButton(onClick = onShare) { Text(stringResource(R.string.links_tracking_detail_share)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.links_common_cancel)) } },
-    )
 }

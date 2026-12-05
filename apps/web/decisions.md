@@ -2421,6 +2421,8 @@ Le poids : `first_paint` était mesuré à 40,5 Ko (plafond 41, D-53) avant ce t
 
 **Ce que ce lot ne fait pas, et où c'est suivi.** Membres (#6375). Invitation (#6376). Réglages (#6377). Rejoindre et quitter (#6378). Publications du détail (#6379). Emoji de la création iOS (#6380). Recette connectée (#6381). File d'écriture hors ligne (#6325). Deux formes de pluriel seulement (#6316).
 
+**Amendement du 2026-12-05 (#21932, passe UI/UX #21522) — un geste, une place.** Trois écarts assumés avec iOS, au nom de D-11. (1) L'état vide de l'onglet Conversations ne porte plus « Ajouter une conversation », et celui de l'écran Membres plus « Inviter » : la tuile du détail et l'action d'en-tête gardent une place STABLE quel que soit le contenu, iOS les double (`CommunityDetailScreen.swift:554-561`), le web non. (2) Le geste d'adhésion d'un non-membre est une tuile de la rangée, à droite de « Membres », comme `joinAction` d'iOS ; sous la rangée ne restent que « Quitter » et la ligne d'avis. (3) Hors ligne, un écran d'UNE communauté ne dit que « Hors ligne » : le corps de la carte de la liste parle d'un geste (créer) que ces écrans n'offrent pas, et « Hors ligne. » sous un bouton déjà inerte le disait une seconde fois.
+
 ## D-61 · Le journal d'appels est un écran SEUL à `/calls`, pas l'onglet d'un hub ; il ne montre pas « Rappeler » tant que le web n'appelle pas ; la direction se lit par un glyphe ET un libellé — 2026-09-13 (#6362)
 
 > **Amendé par D-129 (2026-09-26)** : le web appelle ; le Clavier, la fiche d'un appel et « Rejoindre » sont servis.
@@ -6171,3 +6173,18 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 - **Une réaction posée se lit sur le plateau** (`ViewerReactionBadge`), hors pièce masquée.
 
 **Non fait, une issue par reste.** L'anneau de progression pour la position vidéo (#21630) ; le recentrage animé de la pellicule (#21631) ; les disques d'action en face du kit (#21632) ; la recette de la coque Android et la mesure sur appareil (#21633) : la fluidité est argumentée et rejouée dans Chromium de bureau, non mesurée. Avec #21601 et #21602, elles sont au milestone « Le web se manie comme l'app iOS, vue par vue ».
+
+## D-245 — Le lecteur de stories a deux gestes : tenir fige, glisser vers le haut passe en plein écran qui boucle ; le chrome n'est visible que hors des deux (2026-12-05, #21966 ; supplante la session immersive de #6806, amende D-244 pour la story)
+
+**Le contexte.** Directive porteur du 2026-12-05, `docs/product/meeshy-reader-modele.md` § « Les deux gestes du lecteur de stories », référence iOS. Le web avait quatre écarts : l'appui long n'était pas une bascule ; un appui tenu sur un bord pendant la pause relançait au toucher puis refigeait 450 ms plus tard (le minuteur restait armé) ; glisser vers le haut ne faisait rien ; et `chromeHeld = fullscreen !== chromeHidden` RÉVÉLAIT le chrome et recardait la scène sur un appui long en plein écran.
+
+**La décision.**
+- **L'appui long est une bascule** (`lib/view/use-story-gestures.ts`) : 450 ms, tolérance 24 px. Il fige et masque le chrome ; le relâchement ne relance pas ; un second appui long relance, comme un toucher de bord. Le toucher de bord qui relance n'arme plus le minuteur. Au-delà de 24 px le doigt glisse : il ne fige plus (un glissé vertical lent figeait avant ce lot).
+- **Glisser vers le haut ouvre la session plein écran** (`useViewerSwipe({ onUp })`). Elle survit au changement de story (toucher de bord) et se quitte par le glisser vers le bas, Échap, ou `StoryFullscreenExit` — un bouton monté pendant la session seulement, lisible au lecteur d'écran et visible au focus clavier, miroir de `StoryFullscreenExitAction` d'iOS : le menu « … » n'y est plus atteignable.
+- **Chrome visible ⇔ ni plein écran, ni pause d'appui long** (`lib/stories/reader-session.ts`, `storyChromeHeld`). Les deux causes s'ajoutent ; le double tap et les pauses système n'en sont pas. Sortir du plein écran pendant une pause d'appui long laisse donc le chrome masqué jusqu'à la reprise.
+- **La scène reste ajustée** : `storyReaderPresentation` rend `free` dès que le chrome cède — le 9:16 du viewport entier, jamais en couverture, jamais recardé par un appui long en plein écran (`lib/stories/framing.ts`, inchangé, gardé).
+- **Le focus ne déplace plus la scène.** Le conteneur de la scène passe d'`overflow-hidden` à `overflow-clip` : `hidden` reste un port de défilement, et le fond flou (échelle 1,18) y débordait de 35 × 76 px — mesuré dans Chromium, donner le focus à la croix faisait défiler la scène de (35, 19) trois passes sur quatre, ce que le témoin de la scène ajustée a rendu visible.
+- **Pause l'emporte sur boucle** (`lib/stories/playback-hold.ts`) : le plein écran est une cause de `loop`.
+- **Noms et données.** Le menu lit `story.viewer.fullscreen.enter|exit` (les noms d'iOS), dans les sept catalogues, et n'emprunte plus `call.fullscreen.*`. `hold_pause` part quand l'appui long FIGE ; `swipe_next_author` à l'atterrissage du cube GLISSÉ vers l'auteur suivant. Le toucher de bord qui tourne le cube reste `tap_forward`/`tap_back`, et le glissé vers l'auteur précédent reste `tap_back` : `STORY_ACTIONS` ne nomme pas ce geste.
+
+**Preuve.** Témoins : `use-story-gestures.test.tsx`, `playback-hold.test.ts`, `reader-session.test.ts`, `framing.test.ts`, `story-telemetry.test.tsx`, `story-reader-gestures.test.tsx` et `story-viewer-acts.test.tsx` (route montée) ; `scripts/check-story-scene.mjs` § 3 bis dans Chromium.

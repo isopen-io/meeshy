@@ -8,7 +8,7 @@ import MeeshySDK
 ///   (`answerWellness`, `POST /me/wellness/ok`) ; l'app ouverte sur le téléphone suivi est déjà, côté passerelle, une
 ///   activité ;
 /// - **le Sang** : `inactivity:alert` / `inactivity:cleared` tiennent l'état cache-first (`InactivityAlertStateStore`),
-///   et leur annonce, quand la passerelle en sert une, défile dans la SyncPill (`InactivityAnnouncementFeed`).
+///   et leur annonce, quand la passerelle en sert une, passe en toast (`CloseOneToast`).
 ///
 /// Le serveur a déjà jugé (cercle, partage, délai) : ce centre ne rejuge rien. Mon propre état ne m'est jamais montré.
 /// Un signal n'est JAMAIS un message de conversation.
@@ -16,7 +16,7 @@ import MeeshySDK
 final class InactivityCheckCenter {
 
     let store: InactivityAlertStateStore
-    let feed: InactivityAnnouncementFeed
+    let announcer: CloseOneAnnouncing
 
     private let service: InactivityCheckServiceProviding
     private let viewerId: () -> String?
@@ -29,7 +29,7 @@ final class InactivityCheckCenter {
 
     init(
         store: InactivityAlertStateStore,
-        feed: InactivityAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         service: InactivityCheckServiceProviding,
         viewerId: @escaping () -> String?,
         displayName: @escaping @Sendable @concurrent (String) async -> String?,
@@ -39,7 +39,7 @@ final class InactivityCheckCenter {
         connected: AnyPublisher<Bool, Never>
     ) {
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.service = service
         self.viewerId = viewerId
         self.displayName = displayName
@@ -84,7 +84,8 @@ final class InactivityCheckCenter {
 
     private func announce(_ kind: InactivityAnnouncementKind, of userId: String) async {
         let name = await displayName(userId)
-        feed.post(userId: userId, kind: kind, label: InactivityCheckWording.pillLabel(kind: kind, name: name))
+        announcer.announce(CloseOneToast(userId: userId, name: name, label: InactivityCheckWording.pillLabel(kind: kind, name: name),
+                                         destination: .map, isAlert: kind == .alert))
     }
 
     // MARK: - La personne
@@ -106,7 +107,6 @@ final class InactivityCheckCenter {
     func accountChanged(to userId: String?) {
         guard userId == nil else { return }
         store.reset()
-        feed.reset()
     }
 }
 
@@ -115,7 +115,7 @@ extension InactivityCheckCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = InactivityCheckCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         service: InactivityCheckService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },

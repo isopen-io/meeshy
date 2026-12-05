@@ -81,7 +81,7 @@ public fun AudioPlayerButton(
             showsProgress = AudioProgressRing.showsPlaybackRing(availability),
             onFullscreen = onFullscreen,
             percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.PLAYER),
-            labelFraction = { AudioProgressRing.shownFraction(availability, progressFraction) },
+            labelFraction = { AudioProgressRing.shownFraction(availability, isLive, progressFraction) },
         ) {
             MeeshyGlassButton(
                 label = label,

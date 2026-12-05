@@ -17,7 +17,7 @@ struct GameLeaguePage: View {
 
     var body: some View {
         GamePageShell(title: GameText.leagueTitle, identifier: "game.league.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.league)) { model, game in
                 GameLeagueFocusScreen(model: model, game: game, focus: focus?.leagueWeekKey)
             }
         }

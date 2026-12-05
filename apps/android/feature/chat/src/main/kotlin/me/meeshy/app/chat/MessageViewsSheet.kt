@@ -1,8 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -68,6 +67,12 @@ import me.meeshy.ui.format.RelativeTimeStrings
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.bounceOnTap
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.motion.staggeredAppear
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -118,6 +123,7 @@ internal fun MessageViewsSheet(
         onDispose { viewModel.unbind() }
     }
     val haptics = rememberMeeshyHaptics()
+    val reduce = LocalReduceMotion.current
     val data = state.status.data
     val filter = state.filter
     val sendHistory = remember(state.sendAttempts, bubble.isOutgoing) {
@@ -153,12 +159,13 @@ internal fun MessageViewsSheet(
             targetState = filter,
             transitionSpec = {
                 val forward = targetState.ordinal > initialState.ordinal
-                (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
-                    slideInHorizontally(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) { if (forward) it / 4 else -it / 4 })
-                    .togetherWith(
-                        fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                            slideOutHorizontally(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) { if (forward) -it / 4 else it / 4 },
-                    )
+                meeshyContentTransform(
+                    reduce,
+                    (fadeIn(MeeshyMotion.springDefault()) +
+                        slideInHorizontally(MeeshyMotion.springDefault()) { if (forward) it / 4 else -it / 4 }) togetherWith
+                        (fadeOut(MeeshyMotion.springFast()) +
+                            slideOutHorizontally(MeeshyMotion.springDefault()) { if (forward) -it / 4 else it / 4 }),
+                )
             },
             label = "views-tab",
             modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
@@ -179,10 +186,22 @@ internal fun MessageViewsSheet(
 @Composable
 private fun ViewsTab(tab: MessageViewsFilter, count: Int?, selected: Boolean, accentColor: Color, onClick: () -> Unit) {
     val label = stringResource(tab.labelRes())
+    val reduce = LocalReduceMotion.current
+    val fill by animateColorAsState(
+        if (selected) accentColor.copy(alpha = 0.15f) else MeeshyTheme.tokens.backgroundTertiary.copy(alpha = 0.5f),
+        meeshySpec(reduce, MeeshyMotion.springFast()),
+        label = "viewsTabFill",
+    )
+    val tint by animateColorAsState(
+        if (selected) accentColor else MeeshyTheme.tokens.textMuted,
+        meeshySpec(reduce, MeeshyMotion.springFast()),
+        label = "viewsTabTint",
+    )
     Row(
         modifier = Modifier
+            .bounceOnTap()
             .clip(RoundedCornerShape(MeeshyRadius.pill))
-            .background(if (selected) accentColor.copy(alpha = 0.15f) else MeeshyTheme.tokens.backgroundTertiary.copy(alpha = 0.5f))
+            .background(fill)
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
@@ -194,7 +213,6 @@ private fun ViewsTab(tab: MessageViewsFilter, count: Int?, selected: Boolean, ac
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tint = if (selected) accentColor else MeeshyTheme.tokens.textMuted
         Icon(tab.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = tint)
         if (count != null) Text(count.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = tint)
@@ -290,7 +308,7 @@ private fun ViewerList(
                     accentColor = accentColor,
                     now = now,
                     strings = strings,
-                    modifier = Modifier.animateItem().staggeredAppear(index),
+                    modifier = Modifier.animateItem().staggeredAppear(index.coerceAtMost(STAGGER_CAP)),
                 )
             }
         }

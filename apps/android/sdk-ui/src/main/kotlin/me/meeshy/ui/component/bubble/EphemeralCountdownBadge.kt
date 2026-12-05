@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -27,6 +28,7 @@ import java.time.Instant
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.EphemeralLifecycle
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.ui.R
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -63,7 +65,7 @@ internal fun EphemeralCountdownBadge(
 
     val running = state as? EphemeralLifecycle.State.Running ?: return
     val label = EphemeralLifecycle.format(running.remainingSeconds)
-    val description = "Ephemeral message, expires in $label"
+    val description = stringResource(R.string.bubble_ephemeral_expires_a11y, label)
 
     Row(
         modifier = modifier

@@ -34,7 +34,6 @@
     <string name="global_search_hint">Überall suchen…</string>
     <string name="new_conversation_error_blocked">Du kannst mit diesem Benutzer keine Unterhaltung beginnen.</string>
     <string name="links_community_detail_created_at">Erstellt am</string>
-    <string name="links_community_detail_full_link">Vollständiger Link</string>
     <string name="links_community_detail_identifier">Kennung</string>
     <string name="links_community_detail_informations">INFORMATIONEN</string>
     <string name="links_community_detail_members">Mitglieder</string>
