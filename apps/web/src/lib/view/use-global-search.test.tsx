@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { PersonSummary } from '@/lib/api/friend-requests';
@@ -40,10 +40,10 @@ function PeopleProbe({ raw }: { readonly raw: string }) {
 
 function MessagesProbe({ raw }: { readonly raw: string }) {
   const search = useEverywhereMessages(raw);
-  return <output data-hits={search.hits.map((hit) => hit.messageId).join(',')} data-revalidating={String(search.revalidating)} />;
+  return <output data-hits={search.hits.map((hit) => hit.id).join(',')} data-revalidating={String(search.revalidating)} />;
 }
 
-const wrap = (node: JSX.Element) => <QueryClientProvider client={appQueryClient}>{node}</QueryClientProvider>;
+const wrap = (node: ReactElement) => <QueryClientProvider client={appQueryClient}>{node}</QueryClientProvider>;
 const read = (host: ParentNode, name: string) => host.querySelector('output')?.getAttribute(name);
 
 describe('affiner une recherche déjà servie garde ses résultats et le dit', () => {
@@ -65,7 +65,7 @@ describe('affiner une recherche déjà servie garde ses résultats et le dit', (
 
   test('messages : la requête suivante garde les rangées et signale la relecture', async () => {
     appQueryClient.setQueryData(globalSearchKey('messages', 'plage'), {
-      pages: [{ hits: [{ messageId: 'm-1' }], nextCursor: null }],
+      pages: [{ hits: [{ id: 'm-1' }], nextCursor: null }],
       pageParams: [null],
     });
     void appQueryClient.prefetchInfiniteQuery({ queryKey: globalSearchKey('messages', 'plages'), queryFn: pending, initialPageParam: null });

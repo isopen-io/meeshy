@@ -186,9 +186,11 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
 });
 
 describe('les résultats paraissent en montée décalée, comme staggeredAppear sur iOS', () => {
-  test.each(['messages', 'posts', 'people'])('onglet %s : la liste monte en décalé', async (tab) => {
-    const host = await mounter.mount(screen('plage', tab));
-    expect(host.querySelector('[role="tabpanel"] ul[data-discover-rise]')).not.toBeNull();
+  ['messages', 'posts', 'people'].forEach((tab) => {
+    test(`onglet ${tab} : la liste monte en décalé`, async () => {
+      const host = await mounter.mount(screen('plage', tab));
+      expect(host.querySelector('[role="tabpanel"] ul[data-discover-rise]')).not.toBeNull();
+    });
   });
 });
 
