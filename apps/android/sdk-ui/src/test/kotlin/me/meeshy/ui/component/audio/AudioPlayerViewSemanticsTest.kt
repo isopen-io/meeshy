@@ -2,14 +2,23 @@ package me.meeshy.ui.component.audio
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.AudioPlayerChrome
+import me.meeshy.sdk.model.media.MediaPlayerContext
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.ui.R
 import org.junit.Rule
 import org.junit.Test
@@ -32,10 +41,18 @@ class AudioPlayerViewSemanticsTest {
     }
 
     @Test
-    fun `le bouton annonce Lire l audio et mesure au moins 48 dp`() {
+    fun `le bouton annonce Lire l audio et sa cible mesure au moins 48 dp`() {
         show(AudioPlayerState(durationSeconds = 30.0))
         compose.onNodeWithContentDescription(str(R.string.media_audio_play))
-            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+            .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp).performClick()
+        assertThat(recorded.fullscreens).isEqualTo(0)
+        assertThat(recorded.plays).isEqualTo(1)
+    }
+
+    @Test
+    fun `en lecture le bouton annonce Mettre en pause`() {
+        show(AudioPlayerState(durationSeconds = 30.0, isPlaying = true, liveFraction = 0.1, liveElapsedSeconds = 3.0))
+        compose.onNodeWithContentDescription(str(R.string.media_pauseAudio)).performClick()
         assertThat(recorded.plays).isEqualTo(1)
     }
 
@@ -48,10 +65,50 @@ class AudioPlayerViewSemanticsTest {
     }
 
     @Test
-    fun `la puce pourcentage ouvre le plein ecran avec son libelle`() {
+    fun `le pourcentage pose a midi sur l anneau ouvre le plein ecran avec son libelle`() {
         show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5))
         compose.onNodeWithContentDescription(str(R.string.media_audio_open_fullscreen, 50))
-            .assertWidthIsAtLeast(48.dp).performClick()
+            .assertWidthIsAtLeast(AudioProgressRing.LABEL_MIN_WIDTH_DP.dp).performClick()
+        assertThat(recorded.fullscreens).isEqualTo(1)
+    }
+
+    @Test
+    fun `le pourcentage se lit au dessus du bouton et jamais deux fois`() {
+        show(AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5))
+        val label = compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithContentDescription(str(R.string.media_audio_play)).fetchSemanticsNode().boundsInRoot
+        assertThat(label.top).isLessThan(button.top)
+        assertThat(label.center.x).isWithin(1f).of(button.center.x)
+        compose.onAllNodesWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertCountEquals(1)
+    }
+
+    @Test
+    fun `sans plein ecran le pourcentage reste lisible mais ne se touche pas`() {
+        compose.setContent {
+            AudioPlayerView(
+                state = AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5),
+                context = MediaPlayerContext.FEED_POST,
+                accent = Color(0xFF6366F1),
+                actions = recorded.actions(withFullscreen = false),
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertHasNoClickAction()
+    }
+
+    @Test
+    fun `une rangee minimale garde l anneau et l acces au plein ecran`() {
+        compose.setContent {
+            AudioPlayerView(
+                state = AudioPlayerState(durationSeconds = 30.0, restingFraction = 0.5),
+                context = MediaPlayerContext.MESSAGE_BUBBLE,
+                accent = Color(0xFF6366F1),
+                actions = recorded.actions(),
+                chrome = AudioPlayerChrome.FlatMinimal,
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(str(R.string.media_audio_open_fullscreen, 50)).performClick()
         assertThat(recorded.fullscreens).isEqualTo(1)
     }
 

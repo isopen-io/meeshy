@@ -57,11 +57,10 @@ struct ConversationListHeaderOverlay: View {
                         )
                         .padding(.horizontal, MeeshySpacing.smPlus)
                         .padding(.vertical, MeeshySpacing.xs)
-                        .background(
-                            Capsule()
-                                .fill(MeeshyColors.indigo100.opacity(theme.mode.isDark ? 0.15 : 1))
-                        )
+                        .meeshyGlass(in: Capsule(), isInteractive: true)
+                        .meeshyTouchMargin(vertical: MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight))
                     }
+                    .buttonStyle(PressableButtonStyle())
                 }
             },
             titleView: {
@@ -83,6 +82,7 @@ struct ConversationListHeaderOverlay: View {
                 ViewThatFits(in: .horizontal) {
                     headerActions(spacing: MeeshySpacing.md, onFriendsMap: openFriendsMap)
                     headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)
+                    headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap, secondaryChrome: .plain)
                 }
                 // Loi commune `ScrollMotion` : une vue en mouvement ne montre
                 // pas ses boutons d'action. Le titre, la trail compacte et le
@@ -108,4 +108,10 @@ struct ConversationListHeaderOverlay: View {
     private func openFriendsMap() {
         routerCommands.presentUnifiedMap(.chats)
     }
+}
+
+/// #21692 — la puce « Flux » du volet iPad : verre du kit, et une marge
+/// verticale invisible qui porte sa cible à 44 pt sans élargir l'en-tête.
+nonisolated enum FeedChipMetrics {
+    static let drawnHeight: CGFloat = MeeshyFont.subheadSize * 1.25 + 2 * MeeshySpacing.xs
 }

@@ -36,7 +36,7 @@ enum RootMenuLadderEntry: CaseIterable, Hashable {
     var icon: String {
         switch self {
         case .game: return "trophy.fill"
-        case .links: return "link.badge.plus"
+        case .links: return "link"
         case .notifications: return "bell.fill"
         case .calls: return "phone.fill"
         case .communities: return "person.3.fill"

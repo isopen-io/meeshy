@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.mediahub
 
+import me.meeshy.sdk.model.fullscreen.VideoStageLaw
 import java.net.URI
 import java.util.Locale
 import me.meeshy.app.chat.ChatLinkLaunch
@@ -24,8 +25,9 @@ internal sealed interface MediaHubLaunch {
     /**
  * Une vidéo de la passerelle : lue par le lecteur intégré de Meeshy, pas par l'application système. [shieldsCapture] :
  * le porteur impose la couche sécurisée (#9574) — fenêtre exclue des captures, aucune copie dans le cache disque.
+ * [mayLeave] : le portillon du porteur laisse la vidéo sortir, son menu ⋯ offre Enregistrer et Partager.
  */
-    data class Video(val url: String, val shieldsCapture: Boolean) : MediaHubLaunch
+    data class Video(val url: String, val shieldsCapture: Boolean, val mayLeave: Boolean) : MediaHubLaunch
 
     /** Le portillon de sortie du porteur refuse : un contenu qui disparaît ne sort pas de Meeshy (#9573). */
     data object Refused : MediaHubLaunch
@@ -54,7 +56,7 @@ internal fun mediaHubLaunchFor(
         val url = if (piece.isEncrypted || hasForeignScheme(piece.url)) null else resolveMedia(piece.url)
         when {
             url == null || !isGatewayMedia(url, apiBaseUrl) -> MediaHubLaunch.Ignored
-            piece.isVideo -> MediaHubLaunch.Video(url, exit.shieldsCapture)
+            piece.isVideo -> MediaHubLaunch.Video(url, exit.shieldsCapture, VideoStageLaw.mayExport(exit.shieldsCapture, exit.mayLeave, url))
             exit.mayLeave -> MediaHubLaunch.GatewayFile(url, piece.mimeType)
             else -> MediaHubLaunch.Refused
         }

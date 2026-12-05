@@ -435,7 +435,7 @@ extension ConversationListView {
         let pinnedIsLive = sheetTargets.contextMenu?.userState.isPinned == false
         let target = (hovered == "pinned" && !pinnedIsLive) ? nil : hovered
         if dropTargetSection != target {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 dropTargetSection = target
             }
             if target != nil { HapticFeedback.light() }
@@ -450,7 +450,7 @@ extension ConversationListView {
     private func handleChipDrop(at location: CGPoint) {
         var returnsToSlot = false
         defer {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 dropTargetSection = nil
             }
             dismissContextMenu(chipReturnsToSlot: returnsToSlot)
