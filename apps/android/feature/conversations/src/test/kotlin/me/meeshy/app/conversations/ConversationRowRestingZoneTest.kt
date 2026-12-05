@@ -2,6 +2,7 @@ package me.meeshy.app.conversations
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.conversationlist.ConversationListSectionDefaults
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.theme.MeeshySpacing
 import org.junit.Test
