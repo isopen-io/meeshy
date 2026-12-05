@@ -1,0 +1,77 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import { appQueryClient } from '@/lib/api/query-client';
+import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
+import { createRouter, navigate } from '@/lib/router';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import PostDetailScreen from './post';
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+const ACCOUNT = {
+  status: 'authenticated',
+  token: 'jwt',
+  sessionToken: 's',
+  expiresAt: Number.MAX_SAFE_INTEGER,
+  user: { id: 'u-moi', username: 'moi', displayName: 'Moi' },
+} as unknown as AuthenticatedSession;
+
+beforeAll(() => {
+  ensureHappyDomRegistered({ url: 'http://localhost/post/post-scene-text' });
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+afterAll(async () => {
+  await act(async () => {});
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  sessionStore.setState({ session: { status: 'anonymous' } });
+  await releaseHappyDomIfRegistered();
+});
+
+let mounted: { readonly container: HTMLDivElement; readonly root: Root } | null = null;
+
+afterEach(() => {
+  act(() => mounted?.root.unmount());
+  mounted?.container.remove();
+  mounted = null;
+  appQueryClient.clear();
+});
+
+async function mountDetail(): Promise<HTMLDivElement> {
+  sessionStore.setState({ session: ACCOUNT });
+  const { Router } = createRouter({ post: { pattern: '/post/$post', screen: async () => ({ default: PostDetailScreen }) } }, () => <p>absent</p>);
+  navigate('/post/post-scene-text', true);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  mounted = { container, root };
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={appQueryClient}>
+        <Router wrap={(children) => children} skeleton={null} />
+      </QueryClientProvider>,
+    );
+  });
+  for (let attempt = 0; attempt < 60 && container.querySelector('[data-comment-send], [data-comment-composer="closed"]') === null; attempt += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+  return container;
+}
+
+describe('le détail d’une publication épingle sa saisie de commentaire', () => {
+  test('le champ vit HORS du conteneur qui défile, sous lui', async () => {
+    const el = await mountDetail();
+    const send = el.querySelector('[data-comment-send]');
+    const scroller = el.querySelector('#contenu');
+    expect(send).not.toBeNull();
+    expect(scroller).not.toBeNull();
+    expect(scroller?.contains(send ?? null)).toBe(false);
+    expect(el.querySelector('[data-comment-thread]')).not.toBeNull();
+  });
+});

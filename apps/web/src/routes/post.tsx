@@ -1,6 +1,6 @@
 import { useScrollDepthTelemetry } from '@/lib/telemetry/scroll-depth';
 import { LiveAnnouncement } from '@/components/live-announcement';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CommentThread } from '@/components/comment-thread';
 import { FeedPostCard } from '@/components/feed-post-card';
@@ -179,6 +179,7 @@ export default function PostDetailScreen() {
     state: model !== undefined ? 'served' : isRefusal(post.error) ? 'refused' : 'pending',
   });
   const { visitor, ask } = invitation;
+  const [composerSlot, setComposerSlot] = useState<HTMLDivElement | null>(null);
   const body = postDetailBodyOf({ served: model !== undefined, visitor, refused: isRefusal(post.error), failed: post.isError });
   /* LA LECTURE DU DÉTAIL (#10401) — ouvrir une publication est une
      impression `detail` ET une vue, comptées tout de suite ; la durée et la
@@ -225,7 +226,7 @@ export default function PostDetailScreen() {
           écran n'a aucun chrome à l'intérieur de son défilement — pas de
           plateau de stories à laisser courir de bord à bord. L'en-tête, lui,
           prend la fenêtre, comme celui du fil. */}
-      <main ref={frame} id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-3 pb-safe" style={READING_COLUMN_STYLE}>
+      <main ref={frame} id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-3" style={READING_COLUMN_STYLE}>
         {model !== undefined ? (
           <FeedPostCard
             model={model}
@@ -262,10 +263,11 @@ export default function PostDetailScreen() {
             <h2 className="text-body font-semibold px-1 pb-1" style={{ color: 'var(--color-ios-ink)' }}>
               {commentsTitle}
             </h2>
-            <CommentThread postId={postId} />
+            <CommentThread postId={postId} composerSlot={composerSlot} />
           </div>
         ) : null}
       </main>
+      {model !== undefined && !visitor ? <div ref={setComposerSlot} data-comment-composer-slot="" className="shrink-0 pb-safe" style={READING_COLUMN_STYLE} /> : null}
       {model !== undefined ? (
         <SceneFullscreenGallery
           request={sceneGallery.open}

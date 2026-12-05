@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { CommentComposer, type CommentComposerResult, type CommentUploadReport } from '@/components/comment-composer';
@@ -84,6 +85,8 @@ export type CommentThreadProps = {
    * de son visuel.
    */
   readonly story?: StoryPlaybackStory;
+  /** L'emplacement épinglé de la saisie, hors du défilement de l'hôte ; `null` tant qu'il n'est pas monté. Absent ⇒ sous la liste. */
+  readonly composerSlot?: HTMLElement | null;
 };
 
 export function CommentThread({
@@ -96,6 +99,7 @@ export function CommentThread({
   onComposerChange,
   uploadMedia: injectedUpload,
   story,
+  composerSlot,
 }: CommentThreadProps) {
   const language = currentInterfaceLanguage();
   const online = useOnline();
@@ -482,6 +486,28 @@ export function CommentThread({
     [postId],
   );
 
+  const writing = closed ? (
+    <p data-comment-composer="closed" role="note" className="text-caption px-3 py-3 text-center" style={{ color: 'var(--color-ios-ink-2)' }}>
+      {translate(language, 'comments.closed')}
+    </p>
+  ) : (
+    <CommentComposer
+      key={`${scope ?? ''}:${postId}`}
+      {...(draft === undefined ? {} : { draft })}
+      onDraftChange={keepDraft}
+      language={language}
+      onSend={onSend}
+      onSendSticker={onSendSticker}
+      canWrite={canWrite}
+      mentionSource={mentionSource}
+      replyTo={replyTarget}
+      onCancelReply={() => setReplyTarget(null)}
+      {...(onWritingChange === undefined ? {} : { onWritingChange })}
+      onFoldChange={setComposerFolded}
+      foldOnSend={foldOnSend}
+    />
+  );
+
   return (
     <section
       data-comment-thread={postId}
@@ -519,27 +545,7 @@ export function CommentThread({
       {/* UN VISITEUR ANONYME NE COMMENTE PAS — la passerelle exige un
           `registeredUser` (`comments.ts:184-186`). Offrir le champ puis
           refuser en 401 serait un contrôle qui ment (loi 4). */}
-      {closed ? (
-        <p data-comment-composer="closed" role="note" className="text-caption px-3 py-3 text-center" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(language, 'comments.closed')}
-        </p>
-      ) : (
-        <CommentComposer
-          key={`${scope ?? ''}:${postId}`}
-          {...(draft === undefined ? {} : { draft })}
-          onDraftChange={keepDraft}
-          language={language}
-          onSend={onSend}
-          onSendSticker={onSendSticker}
-          canWrite={canWrite}
-          mentionSource={mentionSource}
-          replyTo={replyTarget}
-          onCancelReply={() => setReplyTarget(null)}
-          {...(onWritingChange === undefined ? {} : { onWritingChange })}
-          onFoldChange={setComposerFolded}
-          foldOnSend={foldOnSend}
-        />
-      )}
+      {composerSlot === undefined ? writing : composerSlot === null ? null : createPortal(writing, composerSlot)}
       <p role="status" aria-live="polite" className="sr-only" data-comment-thread-notice="">
         {notice}
       </p>
