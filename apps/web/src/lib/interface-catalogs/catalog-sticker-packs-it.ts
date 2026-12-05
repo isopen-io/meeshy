@@ -57,7 +57,6 @@ const itStickerPacks = {
   'stickerPacks.problem.longestOverflows': 'Un testo di lunghezza massima uscirebbe: allarga la zona o riduci la lunghezza',
   'stickerPacks.problem.count': 'Un pacchetto ha da 3 a 120 sticker',
   'stickerPacks.problem.packField': 'Dai al pacchetto un nome, una descrizione e una firma',
-  'packs.title': 'Pacchetti e download',
   'packs.segments': 'Tipo di pacchetto',
   'packs.segment.stickers': 'Sticker',
   'packs.segment.frames': 'Cornici del gioco',

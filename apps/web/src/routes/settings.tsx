@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { lazy, Suspense, useState, type ComponentType } from 'react';
 
 import { adminIdentityQueryOptions } from '@/lib/api/admin';
@@ -10,6 +11,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useDeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
+import { loadLicencesCatalog } from '@/lib/i18n-licences-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import {
   currentInterfaceLanguage,
@@ -18,14 +20,13 @@ import {
   setInterfaceLanguage,
   type InterfaceLanguage,
 } from '@/lib/interface-language';
-import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
+import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
-import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
+import { requestSettingFocus, useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
 import { currentThemePreference, setThemePreference, type ThemePreference } from '@/lib/scheme';
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
-import { SettingsAnnounce } from '@/routes/settings-announce';
 import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { preferenceActionDeps, useSettingsPreferences } from '@/routes/settings-preferences';
 import { SettingsStrata } from '@/routes/settings-strata';
@@ -50,6 +51,8 @@ import {
   SettingsContent,
   SettingsPanelFallback,
 } from '@/routes/settings-sections';
+import { flushSync } from 'react-dom';
+import { crossfadeTheme } from '@/lib/view/theme-crossfade';
 
 /**
  * **LES RÉGLAGES** (#5563) — miroir `SettingsView.swift`. Remplace l'écran
@@ -135,6 +138,14 @@ const SettingsVoiceVolet = lazy(() =>
   }),
 );
 
+const SettingsMediaVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsMediaVolet language={language} /> };
+  }),
+);
+
 const PANELS: Readonly<Record<string, ComponentType>> = {
   [SECURITY_PANEL]: SettingsSecurity,
   [E2EE_DEVICES_PANEL]: SettingsE2eeDevices,
@@ -143,6 +154,7 @@ const PANELS: Readonly<Record<string, ComponentType>> = {
   [NOTIFICATIONS_PANEL]: SettingsNotificationsVolet,
   [PRIVACY_PANEL]: SettingsPrivacyVolet,
   [VOICE_PANEL]: SettingsVoiceVolet,
+  [MEDIA_PANEL]: SettingsMediaVolet,
 };
 
 const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto', light: 'light', dark: 'dark' };
@@ -156,6 +168,8 @@ const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto
  * volet ouvre ce volet (`lib/settings/panels.ts`).
  */
 const panelOf = (): string | null => (typeof location === 'object' ? settingsPanelIn(location.search) : null);
+
+const prepareSettingsAnnex = (language: InterfaceLanguage) => Promise.all([loadDeviceTranslationCatalog(language), loadLicencesCatalog(language)]);
 
 export default function SettingsScreen() {
   const panel = panelOf();
@@ -183,7 +197,7 @@ function SettingsHome() {
    */
   const droits = useQuery(adminIdentityQueryOptions(apiDeps));
   const peutAdministrer = canEnterAdmin(droits.data?.permissions ?? null);
-  const { online, sessionUser, enabled, notice, setNotice, view: preferencesView, toggle } = useSettingsPreferences(language);
+  const { online, sessionUser, enabled, notice, setNotice } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
@@ -196,8 +210,10 @@ function SettingsHome() {
   useSettingFocusFromAddress();
 
   const chooseTheme = (preference: ThemePreference) => {
-    setThemePreference(preference);
-    setTheme(preference);
+    crossfadeTheme(() => {
+      setThemePreference(preference);
+      flushSync(() => setTheme(preference));
+    });
     if (!enabled) return;
     void performPreferenceEdit({ patch: { theme: THEME_MODE[preference] }, deps: preferenceActionDeps() }).then((outcome) => {
       if (outcome.status === 'refused') setNotice(translate(language, 'settings.theme.sync_error'));
@@ -206,6 +222,7 @@ function SettingsHome() {
 
   const chooseInterfaceLanguage = (choice: InterfaceLanguage | null) => {
     setInterfaceChoice(choice);
+    requestSettingFocus('interfaceLanguage');
     const change = choice === null ? followBrowserInterfaceLanguage() : setInterfaceLanguage(choice);
     change.catch(() => {
       setInterfaceChoice(interfaceLanguageChoice());
@@ -221,11 +238,11 @@ function SettingsHome() {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <SettingsHeaderBar language={language} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
-          {online ? null : <SettingsOfflineNotice language={language} />}
+          <SettingsOfflineNotice language={language} online={online} />
           <ProfileCard
             language={language}
             user={sessionUser === null ? null : { username: sessionUser.username, displayName: sessionUser.displayName ?? null, avatar: sessionUser.avatar ?? null }}
@@ -233,7 +250,7 @@ function SettingsHome() {
           <SettingsStrata
             language={language}
             initiallyUnfolded={annexRequested}
-            prepareAnnex={loadDeviceTranslationCatalog}
+            prepareAnnex={prepareSettingsAnnex}
             blocks={{
               account: <AccountSection language={language} />,
               notifications: <NotificationsEntrySection language={language} />,
@@ -248,20 +265,7 @@ function SettingsHome() {
                 />
               ),
               voice: sessionUser !== null && apiDeps.source !== 'fixtures' ? <VoiceEntrySection language={language} /> : null,
-              media: (
-                <MediaSection
-                  language={language}
-                  gallery={
-                    enabled
-                      ? {
-                          checked: preferencesView.kind === 'ready' && preferencesView.preferences.saveMediaToGallery,
-                          disabled: !online || preferencesView.kind !== 'ready',
-                          onToggle: (value) => toggle('saveMediaToGallery', value),
-                        }
-                      : null
-                  }
-                />
-              ),
+              media: <MediaSection language={language} />,
               interfaceFeatures: <InterfaceFeaturesSection language={language} deviceTranslation={deviceTranslation} showAdmin={peutAdministrer} />,
               dataStorage: <DataSection language={language} />,
               about: <AboutSection language={language} version={__APP_VERSION__} />,
@@ -306,7 +310,7 @@ function SettingsHome() {
           onCancel={() => setConfirming(false)}
         />
       ) : null}
-      <SettingsAnnounce text={notice ?? ''} data="data-settings-notice" />
+      <LiveAnnouncement text={notice ?? ''} tone="error" marker="settings" />
     </div>
   );
 }

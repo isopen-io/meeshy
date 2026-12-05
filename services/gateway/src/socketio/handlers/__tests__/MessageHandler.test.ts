@@ -388,7 +388,7 @@ describe('MessageHandler', () => {
 
       await handler.handleMessageSend(socket, makeValidSendData(), callback);
 
-      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded' }));
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded', code: 'MESSAGE_RATE_LIMITED', retryAfter: 15 }));
       expect(socket.emit).toHaveBeenCalledWith('error', expect.objectContaining({ message: expect.stringContaining('15') }));
     });
 
@@ -753,7 +753,7 @@ describe('MessageHandler', () => {
 
       await handler.handleMessageSendWithAttachments(socket, validAttachData(), callback);
 
-      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded' }));
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded', code: 'MESSAGE_RATE_LIMITED', retryAfter: 30 }));
     });
 
     it('returns error when content too long', async () => {
@@ -2188,7 +2188,7 @@ describe('MessageHandler', () => {
       await handler.handleMessageSend(socket, makeValidSendData(), callback);
 
       expect(mockCheckLimit).toHaveBeenCalledWith('anon-part-ratelimit', expect.anything());
-      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded' }));
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded', code: 'MESSAGE_RATE_LIMITED', retryAfter: 5 }));
     });
 
     it('emits rate-limit error to socket with NO callback (handleMessageSend, line 151 false branch)', async () => {
@@ -2211,7 +2211,7 @@ describe('MessageHandler', () => {
       await handler.handleMessageSendWithAttachments(socket, data as any, callback);
 
       expect(mockCheckLimit).toHaveBeenCalledWith('anon-attach-part', expect.anything());
-      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded' }));
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded', code: 'MESSAGE_RATE_LIMITED', retryAfter: 5 }));
     });
 
     it('emits rate-limit error to socket with NO callback (handleMessageSendWithAttachments)', async () => {
@@ -3001,7 +3001,7 @@ describe('MessageHandler', () => {
       await handler.handleMessageSend(socket, makeValidSendData(), callback);
 
       expect(callback).toHaveBeenCalledWith(
-        expect.objectContaining({ success: false, error: 'Rate limit exceeded' })
+        expect.objectContaining({ success: false, error: 'Rate limit exceeded', code: 'MESSAGE_RATE_LIMITED', retryAfter: 30 })
       );
       expect(socket.emit).toHaveBeenCalledWith(
         'error',
@@ -3017,7 +3017,7 @@ describe('MessageHandler', () => {
       await handler.handleMessageSendWithAttachments(socket, makeValidSendData(), callback);
 
       expect(callback).toHaveBeenCalledWith(
-        expect.objectContaining({ success: false, error: 'Rate limit exceeded' })
+        expect.objectContaining({ success: false, error: 'Rate limit exceeded', code: 'MESSAGE_RATE_LIMITED', retryAfter: 30 })
       );
     });
 

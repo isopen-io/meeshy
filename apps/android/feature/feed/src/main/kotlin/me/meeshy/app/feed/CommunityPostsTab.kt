@@ -21,8 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,8 +64,14 @@ fun rememberCommunityPostsItems(
     navigation: CommunityPostsNavigation,
 ): LazyListScope.() -> Unit {
     val viewModel: CommunityPostsViewModel = hiltViewModel(key = "community-posts-$communityId")
+    val unsent: UnsentPublicationsViewModel = hiltViewModel()
     LaunchedEffect(communityId) { viewModel.bind(communityId) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val bare by viewModel.state.collectAsStateWithLifecycle()
+    val queued by unsent.cards.collectAsStateWithLifecycle()
+    val pending = CommunityPendingCards.of(queued, communityId, bare.settledSends)
+    val state = bare.alongsidePending(pending.size)
+    PendingFeedbackEffect(unsent, snackbar)
+    val clipboard = LocalClipboardManager.current
     val sheets = rememberListedPostSheets()
     val share = rememberListedPostShare(snackbar)
     ListedPostOverlays(
@@ -83,6 +91,29 @@ fun rememberCommunityPostsItems(
             onRetry = viewModel::retry,
             onCardAppeared = viewModel::loadMoreIfNeeded,
             onCreatePost = navigation.onCreatePost,
+            pending = pending,
+            pendingCard = { card, modifier ->
+                // Reprendre au composeur reste au fil : ici, réessayer et annuler l'envoi (#21891).
+                PostCard(
+                    post = card.post,
+                    onLike = {},
+                    onBookmark = {},
+                    onFlagTap = {},
+                    onClick = { navigation.onOpenPost(card.post.id) },
+                    onOpenPost = {},
+                    onImageTap = {},
+                    isOwn = true,
+                    onCopyText = { clipboard.setText(AnnotatedString(card.post.content)) },
+                    pendingSend = PendingSendActions(
+                        canRetry = card.canRetry,
+                        canReopen = false,
+                        onRetry = { unsent.retry(card.post.id) },
+                        onReopen = {},
+                        onCancel = { unsent.cancelSend(card.post.id) },
+                    ),
+                    modifier = modifier,
+                )
+            },
         ) { post, modifier ->
             ListedPostCard(
                 post = post,
@@ -105,10 +136,15 @@ internal fun LazyListScope.communityPostsItems(
     onRetry: () -> Unit,
     onCardAppeared: (String) -> Unit,
     onCreatePost: (() -> Unit)? = null,
+    pending: List<PendingFeedCard> = emptyList(),
+    pendingCard: @Composable (PendingFeedCard, Modifier) -> Unit = { _, _ -> },
     card: @Composable (FeedPostPresentation, Modifier) -> Unit,
 ) {
-    if (onCreatePost != null && state.posts.isNotEmpty()) {
+    if (onCreatePost != null && (state.posts.isNotEmpty() || pending.isNotEmpty())) {
         item(key = "community-posts-create", contentType = "community-posts-create") { CreatePostButton(onCreatePost) }
+    }
+    items(pending, key = { "community-pending-${it.post.id}" }, contentType = { if (it.post.showsReelCard) "reel" else "post" }) { card ->
+        pendingCard(card, Modifier.padding(horizontal = MeeshySpacing.xl).padding(top = MeeshySpacing.md))
     }
     if (state.showSkeleton) {
         items(SKELETON_CARDS, key = { "community-posts-skeleton-$it" }, contentType = { "community-posts-skeleton" }) { index ->

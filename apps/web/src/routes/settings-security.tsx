@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { LiveAnnouncement, SILENT, type Announcement } from '@/components/live-announcement';
 import { useEffect, useId, useState } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -25,14 +26,14 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { SettingsAnnounce } from '@/routes/settings-announce';
 import { impact, success, warning } from '@/lib/view/haptics';
 import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { restoringRemoved } from '@/lib/view/restoring-removed';
 import { orderedSessions, sessionFields, sessionTitle, withoutSessions, type SessionField } from '@/lib/view/sessions';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
-import { SettingsCardsSkeleton } from '@/routes/settings-row-parts';
+import { Chevron, OfflineFade, ROW_LINK, RowText, SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { sessionsHint } from '@/routes/settings-sessions-hint';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { E2EE_DEVICES_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
@@ -90,8 +91,9 @@ export function SettingsSecurityScreen({
   const t = sessionsTextOf(language);
   const online = useOnline();
   const [pending, setPending] = useState<Pending>(null);
-  const [announce, setAnnounce] = useState('');
+  const [announce, setAnnounce] = useState<Announcement>(SILENT);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [returning, setReturning] = useState<ReadonlySet<string>>(new Set());
   const query = useQuery(
     {
       queryKey: SESSIONS_QUERY_KEY,
@@ -103,8 +105,8 @@ export function SettingsSecurityScreen({
   );
 
   useEffect(() => {
-    if (announce === '') return undefined;
-    const handle = setTimeout(() => setAnnounce(''), 4000);
+    if (announce.text === '') return undefined;
+    const handle = setTimeout(() => setAnnounce(SILENT), 4000);
     return () => clearTimeout(handle);
   }, [announce]);
 
@@ -112,7 +114,9 @@ export function SettingsSecurityScreen({
     setPending(null);
     const snapshot = queryClient.getQueryData<ActiveSessions>(SESSIONS_QUERY_KEY);
     const closes = (session: ActiveSession) => (target.kind === 'one' ? session.id === target.session.id : !session.isCurrent);
-    setLeaving(new Set((snapshot?.sessions ?? []).filter(closes).map((session) => session.id)));
+    const removed = (snapshot?.sessions ?? []).filter(closes);
+    setReturning(new Set());
+    setLeaving(new Set(removed.map((session) => session.id)));
     const request = target.kind === 'one' ? deps.revoke(target.session.id) : deps.revokeOthers();
     await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : LAYER_MOTION_MS));
     queryClient.setQueryData<ActiveSessions | undefined>(SESSIONS_QUERY_KEY, (before) => withoutSessions(before, closes));
@@ -121,19 +125,26 @@ export function SettingsSecurityScreen({
     const settled = result.ok || (target.kind === 'one' && securityFailureOf(result) === 'not-found');
     if (!settled) {
       warning();
-      queryClient.setQueryData(SESSIONS_QUERY_KEY, snapshot);
-      setAnnounce(t(target.kind === 'one' ? 'sessions.revoke.error' : 'sessions.others.error'));
+      queryClient.setQueryData<ActiveSessions | undefined>(SESSIONS_QUERY_KEY, (now) =>
+        snapshot === undefined
+          ? now
+          : { ...(now ?? snapshot), sessions: restoringRemoved({ current: now?.sessions, before: snapshot.sessions, removed, idOf: (session) => session.id }) },
+      );
+      setReturning(new Set(removed.map((session) => session.id)));
+      setAnnounce({ text: t(target.kind === 'one' ? 'sessions.revoke.error' : 'sessions.others.error'), tone: 'error' });
       return;
     }
     const count = result.ok && typeof result.data === 'number' ? result.data : 1;
     success();
-    setAnnounce(
-      target.kind === 'one'
-        ? t('sessions.revoke.done')
-        : count === 1
-          ? t('sessions.others.done.one')
-          : t('sessions.others.done.other', { count: String(count) }),
-    );
+    setAnnounce({
+      text:
+        target.kind === 'one'
+          ? t('sessions.revoke.done')
+          : count === 1
+            ? t('sessions.others.done.one')
+            : t('sessions.others.done.other', { count: String(count) }),
+      tone: 'neutral',
+    });
     void queryClient.invalidateQueries({ queryKey: SESSIONS_QUERY_KEY });
   };
 
@@ -154,12 +165,13 @@ export function SettingsSecurityScreen({
         placeNote={view.geolocation === null ? undefined : sessionsHint(t, 'sessions.field.place.question', 'sessions.attribution.note')}
         disabled={!online}
         leaving={leaving.has(session.id)}
+        returning={returning.has(session.id)}
         onRevoke={() => setPending({ kind: 'one', session })}
       />
     );
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-security>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" data-settings-security>
       <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: 64 }}>
         <Link
           to="settings"
@@ -178,11 +190,11 @@ export function SettingsSecurityScreen({
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <InfoHintScope>
         <div className="mx-auto grid max-w-xl gap-6 pb-24" style={{ paddingTop: 8 }}>
-          {online ? null : (
+          <OfflineFade online={online}>
             <p role="status" data-sessions-offline className="rounded-card px-3.5 py-3 text-caption" style={{ ...SECTION_CARD_STYLE, color: SECTION_INK }}>
               {t('sessions.offline')}
             </p>
-          )}
+          </OfflineFade>
           <GroupedSection id="sessions-title" title={t('sessions.section').toLocaleUpperCase(language)} icon={<GlyphSvg glyph={SETTINGS_GLYPHS.shieldCheck} size={12} />} card={false}>
             <p data-sessions-intro className="ps-1 text-caption" style={{ color: SECTION_INK_2 }}>
               {t('sessions.intro')}
@@ -256,18 +268,13 @@ export function SettingsSecurityScreen({
               search={{ [SECURITY_PANEL_PARAM]: E2EE_DEVICES_PANEL }}
               data-settings-e2ee-devices-row
               onPointerDown={() => void loadE2eeDevicesPanel()}
-              className="flex items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
-              style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}
+              {...ROW_LINK}
             >
               <RowIcon>
                 <Glyph name="lock" size={15} />
               </RowIcon>
-              <span className="min-w-0 flex-1 break-words text-body font-medium" style={{ color: SECTION_INK }}>
-                {t('e2eeDevices.row')}
-              </span>
-              <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
-                <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} className="rtl:-scale-x-100" />
-              </span>
+              <RowText label={t('e2eeDevices.row')} />
+              <Chevron />
             </Link>
           </GroupedSection>
         </div>
@@ -285,7 +292,7 @@ export function SettingsSecurityScreen({
           onCancel={() => setPending(null)}
         />
       )}
-      <SettingsAnnounce text={announce} data="data-sessions-announce" />
+      <LiveAnnouncement text={announce.text} tone={announce.tone} marker="sessions" />
     </div>
   );
 }
@@ -306,6 +313,7 @@ function SessionCard({
   placeNote,
   disabled,
   leaving,
+  returning,
   onRevoke,
 }: {
   readonly session: ActiveSession;
@@ -316,6 +324,7 @@ function SessionCard({
   readonly placeNote: InfoHint | undefined;
   readonly disabled: boolean;
   readonly leaving: boolean;
+  readonly returning: boolean;
   readonly onRevoke: () => void;
 }) {
   const title = sessionTitle(session, t);
@@ -327,7 +336,7 @@ function SessionCard({
       data-session={session.id}
       data-session-current={session.isCurrent ? '' : undefined}
       className="grid gap-2 rounded-card p-4"
-      {...(leaving ? layerMotion(true, cardStyle) : { style: cardStyle })}
+      {...(leaving || returning ? layerMotion(leaving, cardStyle) : { style: cardStyle })}
     >
       <div data-session-heading className="flex flex-wrap items-center gap-2">
         <span id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold" style={{ color: SECTION_INK }}>
@@ -353,17 +362,17 @@ function SessionCard({
         rest={SESSION_REST_FIELDS}
         moreLabel={t('sessions.more')}
         subjectId={titleId}
-        rowOf={(field) => <FieldRow key={field.key} field={field} note={field.key === 'place' ? placeNote : undefined} />}
+        rowOf={(field, { revealed }) => <FieldRow key={field.key} field={field} revealed={revealed} note={field.key === 'place' ? placeNote : undefined} />}
       />
     </li>
   );
 }
 
 /** Une ligne de la fiche ; le lieu porte un (i) qui dit d'où il vient, et sa note se lit dans la définition — un `dl` ne porte que des termes et des définitions. */
-function FieldRow({ field, note }: { readonly field: SessionField; readonly note: InfoHint | undefined }) {
+function FieldRow({ field, revealed, note }: { readonly field: SessionField; readonly revealed: boolean; readonly note: InfoHint | undefined }) {
   const state = useInfoHint();
   return (
-    <div data-session-field={field.key} style={{ display: 'contents' }}>
+    <div data-session-field={field.key} data-more-revealed={revealed ? '' : undefined} style={{ display: 'contents' }}>
       <dt className="flex items-center gap-0.5" style={{ color: SECTION_INK_2 }}>
         {field.label}
         {note === undefined ? null : <InfoHintButton hint={note} state={state} />}

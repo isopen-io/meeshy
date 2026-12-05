@@ -9,9 +9,10 @@ import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { act } from 'react';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { pressEffectOf } from '@/test-support/style-effects';
 
 import { SettingsE2eeDevicesScreen, type E2eeDevicesScreenDeps } from './settings-e2ee-devices';
-import { avecHorsLigne } from '../test-support/navigator-online';
+import { avecHorsLigne, stubOnline } from '../test-support/navigator-online';
 
 /**
  * RÉGLAGES › SÉCURITÉ › MES APPAREILS CHIFFRÉS (#13013, jumelle web de #13009) —
@@ -44,6 +45,17 @@ const recordCues = () => {
   const cues: HapticCue[] = [];
   installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
   return cues;
+};
+
+const whileOfflineMount = async (element: Parameters<typeof mount>[0]) => {
+  const rendre = stubOnline(false);
+  try {
+    const host = await mount(element);
+    await settle();
+    return host;
+  } finally {
+    rendre();
+  }
 };
 
 const whileOffline = avecHorsLigne;
@@ -158,6 +170,18 @@ describe('les états dessinés', () => {
     expect(host.querySelectorAll('[data-e2ee-devices-loading] [data-kit-skeleton]')).toHaveLength(2);
   });
 
+  test('le retour du réseau fait sortir le bandeau en fondu, puis le retire', async () => {
+    const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
+    const host = await whileOfflineMount(element);
+    expect(host.querySelector('[data-e2ee-devices-offline]')).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(host.querySelector('[data-e2ee-devices-offline]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
+    expect(host.querySelector('[data-e2ee-devices-offline]')).toBeNull();
+  });
+
   test('hors ligne, un échec réseau ne redit pas la coupure : le bandeau la dit, la carte garde « Réessayer »', async () => {
     await whileOffline(async () => {
       const { element } = harness({ load: async () => ({ ok: false, status: 0, error: 'réseau' }) });
@@ -220,6 +244,8 @@ describe('retirer', () => {
     expect(calls).toEqual(['retire:1:4242']);
     expect(host.querySelector('[data-e2ee-device="1"]')).toBeNull();
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('Appareil retiré');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.getAttribute('data-announce-tone')).toBe('neutral');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.parentElement?.className).toContain('relative');
     expect(cues).toContain('success');
   });
 
@@ -236,7 +262,29 @@ describe('retirer', () => {
     expect(host.querySelector('[data-e2ee-device="2"]')).not.toBeNull();
     expect(host.querySelector('[data-e2ee-device="2"]')?.hasAttribute('data-leaving')).toBe(false);
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('L’appareil n’a pas pu être retiré. Réessayez.');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.getAttribute('data-announce-tone')).toBe('error');
     expect(cues).toContain('warning');
+  });
+
+  test('un refus ne remet QUE l’appareil retiré, à sa place, sur la relecture arrivée entre-temps ; il rentre en fondu', async () => {
+    const answers: Array<(result: { ok: false; status: number; error: string }) => void> = [];
+    const { element, queryClient } = harness({ retire: () => new Promise((resolve) => answers.push(resolve)) });
+    const host = await mount(element);
+    await settle();
+    const retire = host.querySelector<HTMLButtonElement>('[data-e2ee-device="1"] [data-e2ee-device-retire]');
+    if (retire !== null) await click(retire);
+    const confirm = confirmButton('Retirer cet appareil');
+    if (confirm !== null) await click(confirm);
+    await afterExit();
+    await act(async () => {
+      queryClient.setQueryData<readonly E2eeDevice[]>(E2EE_DEVICES_QUERY_KEY, (before) => [...(before ?? []), device({ deviceId: 3, label: 'iPad' })]);
+    });
+    await act(async () => answers[0]?.({ ok: false, status: 500, error: 'panne' }));
+    await settle();
+    expect([...host.querySelectorAll('[data-e2ee-device]')].map((card) => card.getAttribute('data-e2ee-device')).sort()).toEqual(['1', '2', '3']);
+    const returned = host.querySelector('[data-e2ee-device="1"]');
+    expect(returned?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(returned?.hasAttribute('data-leaving')).toBe(false);
   });
 
   test('un appareil déjà retiré ailleurs (404) est un succès', async () => {
@@ -308,7 +356,7 @@ describe('les gestes enfoncent', () => {
     const { element } = harness();
     const host = await mount(element);
     await settle();
-    for (const selector of ['[data-e2ee-device-retire]']) expect(host.querySelector(selector)?.className).toContain('btn-press');
+    for (const selector of ['[data-e2ee-device-retire]']) expect(pressEffectOf(host.querySelector(selector))).toBe('scale');
   });
 
   test('« Réessayer » enfonce et vibre léger', async () => {
@@ -319,7 +367,7 @@ describe('les gestes enfoncent', () => {
       const host = await mount(element);
       await settle();
       const retry = host.querySelector<HTMLButtonElement>('[data-e2ee-devices-error] button');
-      expect(retry?.className).toContain('btn-press');
+      expect(pressEffectOf(retry)).toBe('scale');
       await click(retry);
       expect(cues).toEqual(['light']);
     } finally {

@@ -2,32 +2,22 @@ package me.meeshy.app.conversations
 
 /** A trailing action rendered in the conversation list's [CollapsibleHeader]. */
 enum class ConversationHeaderAction {
-    UNLOCK_ALL,
-    LOCK_SECURITY_MENU,
     FRIENDS_MAP,
     FRIENDS,
     NEW_CONVERSATION,
 }
 
 /**
- * Composition pure du bandeau d'actions de l'en-tête Chats — source de vérité
- * unique de « quelle action, dans quel ordre ». Les deux verrous de sécurité
- * (Android sans équivalent iOS) mènent quand ils sont actifs ; la carte des
- * amis, la vue Amis (#21316) et la nouvelle conversation (parité iOS) sont
- * TOUJOURS présents et jamais réordonnés. Créer un lien de partage n'a plus de
- * disque : il vit dans le menu d'appui long du « + », comme sur iOS (#21857) —
- * [ConversationHeaderActionsTest] verrouille l'ordre.
+ * Composition pure du bandeau d'actions de l'en-tête Chats — source de vérité unique de « quelle action, dans quel
+ * ordre » — à l'iso d'iOS (#21857) : la carte des amis et des proches, la vue Amis (#21316), puis « + ». Créer un lien
+ * de partage vit dans l'appui long du « + » ; « Tout déverrouiller » et le code maître vivent dans les Réglages
+ * (`SecurityLockSection`), comme sur iOS. [ConversationHeaderActionsTest] verrouille l'ordre.
  */
-fun conversationHeaderActions(
-    canUnlockAll: Boolean,
-    hasMasterPin: Boolean,
-): List<ConversationHeaderAction> = buildList {
-    if (canUnlockAll) add(ConversationHeaderAction.UNLOCK_ALL)
-    if (hasMasterPin) add(ConversationHeaderAction.LOCK_SECURITY_MENU)
-    add(ConversationHeaderAction.FRIENDS_MAP)
-    add(ConversationHeaderAction.FRIENDS)
-    add(ConversationHeaderAction.NEW_CONVERSATION)
-}
+fun conversationHeaderActions(): List<ConversationHeaderAction> = listOf(
+    ConversationHeaderAction.FRIENDS_MAP,
+    ConversationHeaderAction.FRIENDS,
+    ConversationHeaderAction.NEW_CONVERSATION,
+)
 
 /**
  * Gabarit de l'en-tête Chats, à l'iso d'iOS (#21857) : disques de verre `.s40` (40 dp dessinés, cible de 48 dp),

@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { LiveAnnouncement, SILENT, type Announcement } from '@/components/live-announcement';
 import { useEffect, useId, useState } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -24,14 +25,14 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { SettingsAnnounce } from '@/routes/settings-announce';
 import { impact, success, warning } from '@/lib/view/haptics';
 import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { restoringRemoved } from '@/lib/view/restoring-removed';
 import { e2eeDeviceFields, e2eeDeviceTitle } from '@/lib/view/e2ee-devices';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
-import { SettingsCardsSkeleton } from '@/routes/settings-row-parts';
+import { OfflineFade, SettingsCardsSkeleton } from '@/routes/settings-row-parts';
 import { SECURITY_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
 
 /**
@@ -93,8 +94,9 @@ export function SettingsE2eeDevicesScreen({
   const t = sessionsTextOf(language);
   const online = useOnline();
   const [pending, setPending] = useState<E2eeDevice | null>(null);
-  const [announce, setAnnounce] = useState('');
+  const [announce, setAnnounce] = useState<Announcement>(SILENT);
   const [leaving, setLeaving] = useState<number | null>(null);
+  const [returning, setReturning] = useState<number | null>(null);
   const query = useQuery(
     {
       queryKey: E2EE_DEVICES_QUERY_KEY,
@@ -105,8 +107,8 @@ export function SettingsE2eeDevicesScreen({
   );
 
   useEffect(() => {
-    if (announce === '') return undefined;
-    const handle = setTimeout(() => setAnnounce(''), 4000);
+    if (announce.text === '') return undefined;
+    const handle = setTimeout(() => setAnnounce(SILENT), 4000);
     return () => clearTimeout(handle);
   }, [announce]);
 
@@ -114,6 +116,13 @@ export function SettingsE2eeDevicesScreen({
     setPending(null);
     if (target.registrationId === null) return;
     const snapshot = queryClient.getQueryData<readonly E2eeDevice[]>(E2EE_DEVICES_QUERY_KEY);
+    const restore = () => {
+      queryClient.setQueryData<readonly E2eeDevice[] | undefined>(E2EE_DEVICES_QUERY_KEY, (now) =>
+        snapshot === undefined ? now : restoringRemoved({ current: now, before: snapshot, removed: [target], idOf: (device) => String(device.deviceId) }),
+      );
+      setReturning(target.deviceId);
+    };
+    setReturning(null);
     setLeaving(target.deviceId);
     const request = deps.retire({ deviceId: target.deviceId, registrationId: target.registrationId });
     await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 0 : LAYER_MOTION_MS));
@@ -124,19 +133,19 @@ export function SettingsE2eeDevicesScreen({
     const result = await request;
     if (!result.ok && result.code === E2EE_DEVICE_CHANGED) {
       warning();
-      queryClient.setQueryData(E2EE_DEVICES_QUERY_KEY, snapshot);
-      setAnnounce(t('e2eeDevices.retire.changed'));
+      restore();
+      setAnnounce({ text: t('e2eeDevices.retire.changed'), tone: 'error' });
       await queryClient.refetchQueries({ queryKey: E2EE_DEVICES_QUERY_KEY });
       return;
     }
     if (!result.ok && securityFailureOf(result) !== 'not-found') {
       warning();
-      queryClient.setQueryData(E2EE_DEVICES_QUERY_KEY, snapshot);
-      setAnnounce(t('e2eeDevices.retire.error'));
+      restore();
+      setAnnounce({ text: t('e2eeDevices.retire.error'), tone: 'error' });
       return;
     }
     success();
-    setAnnounce(t('e2eeDevices.retire.done'));
+    setAnnounce({ text: t('e2eeDevices.retire.done'), tone: 'neutral' });
     void queryClient.invalidateQueries({ queryKey: E2EE_DEVICES_QUERY_KEY });
   };
 
@@ -148,7 +157,7 @@ export function SettingsE2eeDevicesScreen({
   const failure: SecurityFailure | null = query.error instanceof ApiError ? securityFailureOf(query.error) : query.error === null ? null : 'unavailable';
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-e2ee-devices>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" data-settings-e2ee-devices>
       <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: 64 }}>
         <Link
           to="settings"
@@ -167,11 +176,11 @@ export function SettingsE2eeDevicesScreen({
       </header>
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <div className="mx-auto grid max-w-xl gap-6 pb-24" style={{ paddingTop: 8 }}>
-          {online ? null : (
+          <OfflineFade online={online}>
             <p role="status" data-e2ee-devices-offline className="rounded-card px-3.5 py-3 text-caption" style={{ ...SECTION_CARD_STYLE, color: SECTION_INK }}>
               {t('e2eeDevices.offline')}
             </p>
-          )}
+          </OfflineFade>
           <p
             data-e2ee-devices-here
             className="flex items-start gap-2 rounded-card px-3.5 py-3 text-caption"
@@ -215,6 +224,7 @@ export function SettingsE2eeDevicesScreen({
                     now={now()}
                     disabled={!online || !confirmed}
                     leaving={leaving === device.deviceId}
+                    returning={returning === device.deviceId}
                     onRetire={() => setPending(device)}
                   />
                 ))}
@@ -235,7 +245,7 @@ export function SettingsE2eeDevicesScreen({
           onCancel={() => setPending(null)}
         />
       )}
-      <SettingsAnnounce text={announce} data="data-e2ee-devices-announce" />
+      <LiveAnnouncement text={announce.text} tone={announce.tone} marker="e2eeDevices" />
     </div>
   );
 }
@@ -255,6 +265,7 @@ function DeviceCard({
   now,
   disabled,
   leaving,
+  returning,
   onRetire,
 }: {
   readonly device: E2eeDevice;
@@ -263,6 +274,7 @@ function DeviceCard({
   readonly now: Date;
   readonly disabled: boolean;
   readonly leaving: boolean;
+  readonly returning: boolean;
   readonly onRetire: () => void;
 }) {
   const title = e2eeDeviceTitle(device, t);
@@ -273,7 +285,7 @@ function DeviceCard({
     <li
       data-e2ee-device={String(device.deviceId)}
       className="grid gap-2 rounded-card p-4"
-      {...(leaving ? layerMotion(true, cardStyle) : { style: cardStyle })}
+      {...(leaving || returning ? layerMotion(leaving, cardStyle) : { style: cardStyle })}
     >
       <div data-e2ee-device-heading className="flex flex-wrap items-center gap-2">
         <span id={titleId} className="min-w-0 flex-1 break-words text-body font-semibold" style={{ color: SECTION_INK }} dir="auto">
@@ -306,8 +318,8 @@ function DeviceCard({
         rest={E2EE_DEVICE_REST_FIELDS}
         moreLabel={t('sessions.more')}
         subjectId={titleId}
-        rowOf={(field) => (
-          <div key={field.key} data-e2ee-device-field={field.key} style={{ display: 'contents' }}>
+        rowOf={(field, { revealed }) => (
+          <div key={field.key} data-e2ee-device-field={field.key} data-more-revealed={revealed ? '' : undefined} style={{ display: 'contents' }}>
             <dt style={{ color: SECTION_INK_2 }}>{field.label}</dt>
             <dd className="min-w-0 break-words" style={{ color: SECTION_INK }} {...(field.ltr ? { dir: 'ltr' } : {})}>
               {field.value}

@@ -29,7 +29,7 @@ import {
   type CircleNotifyCatalogKey,
 } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { SettingsRowsSkeleton } from '@/routes/settings-row-parts';
+import { INFORM_FADE, SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 import { relationLevelLabel } from '@/lib/relations/level-labels';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { impact } from '@/lib/view/haptics';
@@ -120,6 +120,7 @@ function ActionRow({
   const selectId = useId();
   const explainId = useId();
   const explanation = explanationKey(value);
+  const presented = useLayerPresence(explanation);
   return (
     <div className="grid gap-1 px-3.5 py-2" style={{ minHeight: 52 }}>
       <div className="flex items-center gap-3">
@@ -146,9 +147,9 @@ function ActionRow({
           ))}
         </select>
       </div>
-      {explanation === null ? null : (
-        <p id={explainId} className="text-caption" style={{ color: SECTION_INK_2 }}>
-          {t(language, explanation)}
+      {presented.value === null ? null : (
+        <p id={explainId} className="text-caption" {...layerMotion(presented.leaving, { ...INFORM_FADE, color: SECTION_INK_2 })}>
+          {t(language, presented.value)}
         </p>
       )}
     </div>
@@ -178,8 +179,11 @@ function FamilyRow({
         data-circle-family={family}
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
-        className="flex w-full items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
+        onClick={() => {
+          impact('light');
+          setOpen((current) => !current);
+        }}
+        className="btn-press flex w-full items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
         style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}
       >
         <span className="min-w-0 flex-1 break-words text-body font-medium" style={{ color: SECTION_INK }}>

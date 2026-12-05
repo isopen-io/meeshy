@@ -523,8 +523,21 @@ public nonisolated enum AudioTranscriptionPending {
         now: Date,
         isLocalDraft: Bool
     ) -> Bool {
-        guard !hasTranscription, !isLocalDraft else { return false }
-        return now.timeIntervalSince(receivedAt) < nominalTimeout
+        remainingReservation(hasTranscription: hasTranscription, receivedAt: receivedAt, now: now, isLocalDraft: isLocalDraft) != nil
+    }
+
+    /// Ce qu'il RESTE de la fenêtre (#21938), `nil` quand rien n'est à réserver :
+    /// l'hôte retire le squelette de lui-même à son terme, au lieu d'attendre
+    /// qu'un parent le reconstruise.
+    public static func remainingReservation(
+        hasTranscription: Bool,
+        receivedAt: Date,
+        now: Date,
+        isLocalDraft: Bool
+    ) -> TimeInterval? {
+        guard !hasTranscription, !isLocalDraft else { return nil }
+        let remaining = nominalTimeout - now.timeIntervalSince(receivedAt)
+        return remaining > 0 ? remaining : nil
     }
 }
 
