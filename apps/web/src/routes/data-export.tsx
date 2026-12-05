@@ -11,7 +11,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 
-import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SignedOutPage } from './link-page-parts';
+import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SETTINGS_EXIT, SignedOutPage } from './link-page-parts';
 
 /**
  * **`/settings/data-export` — EXPORTER SES DONNÉES** (#6725). À la
@@ -90,7 +90,7 @@ export function DataExportPage({
   }
 
   if (state.phase === 'failed') {
-    return <ReachFailurePage language={language} failure={state.failure} onRetry={() => setState({ phase: 'idle' })} />;
+    return <ReachFailurePage language={language} failure={state.failure} onRetry={() => setState({ phase: 'idle' })} exit={SETTINGS_EXIT} />;
   }
 
   const exporting = state.phase === 'exporting';

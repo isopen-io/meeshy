@@ -4,7 +4,7 @@ import { AuthColumn } from '@/components/auth-column';
 import { Glyph } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import type { ReachFailure } from '@/lib/api/link-failure';
-import { translate } from '@/lib/i18n-catalog';
+import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
 
@@ -173,6 +173,12 @@ const REACH_FAILURE_TITLE = {
   unavailable: 'linkPage.unavailable.title',
 } as const satisfies Readonly<Record<ReachFailure, string>>;
 
+export type ReachFailureExit = { readonly to: 'list' | 'settings'; readonly label: InterfaceCatalogKey };
+
+const HOME_EXIT: ReachFailureExit = { to: 'list', label: 'linkPage.home' };
+
+export const SETTINGS_EXIT: ReachFailureExit = { to: 'settings', label: 'linkPage.settings' };
+
 /**
  * La passerelle n'a pas répondu, ou a refusé pour une raison qui ne tient pas
  * au lien : l'état le DIT, et propose de réessayer. Jamais « lien mort » — un
@@ -182,10 +188,12 @@ export function ReachFailurePage({
   language,
   failure,
   onRetry,
+  exit = HOME_EXIT,
 }: {
   readonly language: InterfaceLanguage;
   readonly failure: ReachFailure;
   readonly onRetry: () => void;
+  readonly exit?: ReachFailureExit;
 }) {
   return (
     <LinkPage
@@ -195,8 +203,8 @@ export function ReachFailurePage({
       body={failure === 'rate-limited' ? <LinkText>{translate(language, REACH_FAILURE_LINE[failure])}</LinkText> : undefined}
     >
       <ActionButton onClick={onRetry}>{translate(language, 'linkPage.retry')}</ActionButton>
-      <ActionLink to="list" tone="secondary">
-        {translate(language, 'linkPage.home')}
+      <ActionLink to={exit.to} tone="secondary">
+        {translate(language, exit.label)}
       </ActionLink>
     </LinkPage>
   );

@@ -109,6 +109,16 @@ describe('/settings/data-export — un geste explicite, jamais au montage', () =
     expect(script.downloaded).toEqual([]);
   });
 
+  test('l’échec ramène aux réglages, comme les autres états de la page — jamais à l’accueil', async () => {
+    const script = scripted({ ok: false, status: 503, error: 'x' });
+    const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
+
+    await click(buttonNamed(host, 'Exporter'));
+
+    const exits = [...host.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')]);
+    expect(exits).toEqual([['Réglages', '/settings']]);
+  });
+
   test('hors ligne : le bouton est désactivé', async () => {
     const script = scripted();
     const host = await mount(<DataExportPage signedIn online={false} language="fr" deps={script.deps} />);
