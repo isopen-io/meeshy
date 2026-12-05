@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { FLOATING_BUTTON, FLOATING_SIDE } from '@/lib/view/floating-corridor';
 import { StoryRail } from './story-rail';
 import { RAIL_TILE_COMPACT, RAIL_TILE_GRANDE } from './rail-tile';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
@@ -182,6 +183,12 @@ describe('StoryRail — la grande en flux, la compacte épinglée', () => {
     expect((squelette[0] as HTMLElement).style.width).not.toBe('');
   });
 
+  test('chargement, `grande` ⇒ les tuiles d’attente sont des cercles du squelette du kit à la cote de l’anneau (#21704)', () => {
+    const el = mount({ variant: 'grande', groups: [], loading: true });
+    const cercles = el.querySelectorAll('li[aria-hidden="true"] [data-kit-skeleton][data-shape="circle"]');
+    expect(cercles.length).toBe(4);
+  });
+
   test('chargement + corpus vide, `pinned` ⇒ AUCUN squelette', () => {
     const el = mount({ variant: 'pinned', groups: [], loading: true });
     expect(el.querySelector('ul[data-rail="pinned"]')).toBeNull();
@@ -215,6 +222,24 @@ describe('StoryRail — la grande en flux, la compacte épinglée', () => {
  * portait le MÊME corpus sous le MÊME `aria-label` — un doublon, dans les
  * deux sens.
  */
+describe('StoryRail — le bout du grand rail reste hors du couloir des disques flottants (#21704)', () => {
+  test('une réserve de fin à la largeur du couloir, et un voile qui ne prend aucun geste', () => {
+    const el = mount({ variant: 'grande', groups: [group('a1', 'Awa'), group('b2', 'Bilal')] });
+    const rail = el.querySelector<HTMLElement>('ul[data-rail="grande"]');
+    expect(rail?.style.paddingInlineEnd).toBe(`${FLOATING_BUTTON + FLOATING_SIDE + 16}px`);
+    const voile = el.querySelector<HTMLElement>('[data-rail-veil]');
+    expect(voile?.getAttribute('aria-hidden')).toBe('true');
+    expect(voile?.className ?? '').toContain('pointer-events-none');
+    expect(voile?.querySelector('a, button')).toBeNull();
+    expect(voile?.style.width).toBe(`${FLOATING_BUTTON + FLOATING_SIDE + 16}px`);
+  });
+
+  test('la bande épinglée n’a ni réserve ni voile', () => {
+    const el = mount({ variant: 'pinned', groups: [group('a1', 'Awa')] });
+    expect(el.querySelector('[data-rail-veil]')).toBeNull();
+  });
+});
+
 describe('StoryRail — `inert` retire le grand rail du clavier et de l’accessibilité', () => {
   test('`inert` pose l’attribut HTML natif sur le `<ul>`', () => {
     const el = mount({ variant: 'grande', groups: [group('u-amina', 'Amina Diallo')], inert: true });

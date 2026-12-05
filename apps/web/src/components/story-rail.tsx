@@ -14,6 +14,8 @@ import {
 } from '@/components/rail-tile';
 import { StoryRailSelfTile } from '@/components/story-rail-self-tile';
 import { GLYPH_SIZE } from '@/components/ui-chrome';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { FLOATING_BUTTON, FLOATING_SIDE } from '@/lib/view/floating-corridor';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
@@ -109,6 +111,15 @@ const RAIL = {
   /** L'air au-dessus et au-dessous des anneaux du grand plateau. */
   paddingBlock: 8,
 } as const;
+
+/**
+ * LE BOUT DU GRAND RAIL RESTE HORS DU COULOIR DES DISQUES FLOTTANTS (#21704) — le disque du
+ * menu se pose au coin supérieur de fin (`FloatingButtons.swift:44`, `lib/view/floating-corridor.ts`).
+ * Une réserve de fin à la largeur du couloir laisse la dernière cellule défiler hors de lui, et
+ * un voile, qui ne prend aucun geste, efface les tuiles qui passent dessous : aucun visage n'est
+ * mangé par le disque au repos.
+ */
+const RAIL_END_RESERVE = FLOATING_BUTTON + FLOATING_SIDE + RAIL.padding;
 
 /**
  * LA BANDE ÉPINGLÉE NE PORTE NI LÉGENDE NI BOUTONS — les trois absences sont
@@ -423,6 +434,7 @@ export const StoryRail = forwardRef<
         ...(grande
           ? {
               paddingInline: RAIL.padding,
+              paddingInlineEnd: RAIL_END_RESERVE,
               paddingBlock: RAIL.paddingBlock,
             }
           : {}),
@@ -439,13 +451,11 @@ export const StoryRail = forwardRef<
             <li
               key={i}
               aria-hidden="true"
-              className="shrink-0 rounded-chip"
-              style={{
-                width: railCellWidth(size, grande),
-                height: railRingBox(size),
-                background: 'color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)',
-              }}
-            />
+              className="grid shrink-0 justify-items-center"
+              style={{ width: railCellWidth(size, grande), height: railRingBox(size) }}
+            >
+              <MeeshySkeleton shape={{ kind: 'circle', diameter: railRingBox(size) }} />
+            </li>
           ))
         : autres.map((g) => <StoryTile key={g.authorId} group={g} size={size} showsLabel={grande} language={language} />)}
       {grande && !chargement ? <RailSeeAll size={size} language={language} /> : null}
@@ -489,6 +499,15 @@ export const StoryRail = forwardRef<
   return (
     <section inert={inert} className="relative shrink-0">
       {rail}
+      <span
+        data-rail-veil=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 end-0 rtl:-scale-x-100"
+        style={{
+          width: RAIL_END_RESERVE,
+          background: `linear-gradient(to right, transparent, var(--color-ios-surface) ${RAIL.padding}px)`,
+        }}
+      />
     </section>
   );
 });
