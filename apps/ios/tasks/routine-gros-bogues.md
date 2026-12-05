@@ -46,7 +46,7 @@ Un problème va ici quand il touche la session caméra (`CameraModel`, `CameraIn
 - Proposition détaillée (2026-11-08) : six à huit « Ambiances » en LUT, pavé 2D sous le pouce dans la miniature, protection des teints de peau, looks réversibles ; planche de rendus à valider par Jacques avant code. Voir `/mnt/project-files/frames/08-sota-camera-optimisations.md` § R6.
 
 ## OPUS-3 — Tickets caméra et appel ouverts qui demandent un fil dédié
-- Statut : fait (#PRNUM) — bilan par ticket du 2026-12-05, sans code (tout ce qui se codait sans iPhone est déjà sur `dev`) :
+- Statut : fait (#21710) — bilan par ticket du 2026-12-05, sans code (tout ce qui se codait sans iPhone est déjà sur `dev`) :
   - #16482, #16504, #16506 : fermés. Code fusionné par #16507 (puis #21488) : `CameraPhotoTuning.swift`, `CameraWarmKeeper.swift`, `CameraModel.swift:214` (`configure(filming:)`), `ComposerTakeAspect.swift:15`, `CameraModel+Video.swift:121` ; témoins `CameraShutterSotaTests`, `CameraWarmOpeningTests`, `CameraLandscapeTakeTests`. Leur recette sur iPhone réel est regroupée dans #16505 (ouvert). Décision encore à prendre par Jacques : photo paysage « ajustée » par défaut dans une scène 9:16 (`ComposerTakeAspect.sceneFit`).
   - #9778 : ouvert. Mesure sur iPhone 16 Pro Max (20 bascules, phases « camera switch » de `ComposerCameraPreparedInputs.swift:59-79`) avant de viser la phase qui dépasse ; la piste touche `CameraModel` (autre fil).
   - #9777 : ouvert. Décision de Jacques : réserve des textes du cadre dans l'aperçu seulement, ou chrome déplacé ; puis recette visuelle #9755.
