@@ -35,8 +35,18 @@ final class AudioProgressRingRuleTests: XCTestCase {
         XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: 0, total: 65), 0)
     }
 
-    func test_ringPercent_justBeforeTheEnd_isNotYetAHundred() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: 0.999, total: 65), 99)
+    func test_ringPercent_isRoundedToTheNearestInteger_likeTheKitRing() {
+        XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: 0.374, total: 65), 37)
+        XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: 0.376, total: 65), 38)
+        XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: 0.004, total: 65), 0)
+        XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: 0.994, total: 65), 99)
+        for fraction in [0.0, 0.123, 0.376, 0.5, 0.994, 1.0] {
+            let kit = MeeshyProgressRingRecipe.resolve(
+                progress: fraction, diameter: 44, sweeps: false, showsPercent: true, hasCenter: false,
+                tone: nil, reduceMotion: false, increasedContrast: false).percent
+            XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: fraction, total: 65), kit,
+                           "le pourcentage écrit à midi est celui que l'anneau du kit calcule (\(fraction))")
+        }
     }
 
     func test_ringPercent_atTheEnd_isAHundred() {
@@ -59,10 +69,41 @@ final class AudioProgressRingRuleTests: XCTestCase {
         XCTAssertNotEqual(french, "37%")
     }
 
-    func test_spokenPercent_truncatesLikeTheWrittenOne() {
-        XCTAssertEqual(AudioWaveformChipLaw.spokenPercent(fraction: 0.999, locale: en), "99%")
+    func test_percentText_isTheKitRingFormatting() {
+        for locale in [en, fr, Locale(identifier: "ar_SA")] {
+            XCTAssertEqual(AudioWaveformChipLaw.percentText(62, locale: locale),
+                           MeeshyProgressRingRecipe.percentText(62, locale: locale))
+        }
+    }
+
+    func test_spokenPercent_roundsLikeTheWrittenOne() {
+        XCTAssertEqual(AudioWaveformChipLaw.spokenPercent(fraction: 0.376, locale: en), "38%")
+        XCTAssertEqual(AudioWaveformChipLaw.spokenPercent(fraction: 0.994, locale: en), "99%")
         XCTAssertEqual(AudioWaveformChipLaw.spokenPercent(fraction: 1, locale: en), "100%")
         XCTAssertEqual(AudioWaveformChipLaw.spokenPercent(fraction: .nan, locale: en), "0%")
+    }
+
+    // MARK: - Le pourcentage dit ce que dit l'anneau
+
+    func test_shownPercent_playback_isThePlaybackPercent() {
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .playback, playbackPercent: 37, transferFraction: nil), 37)
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .playback, playbackPercent: 37, transferFraction: 0.6), 37,
+                       "hors transfert, une fraction de transfert traînante ne parle pas")
+    }
+
+    func test_shownPercent_knownTransfer_isTheTransferPercent() {
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: 0, transferFraction: 0.6), 60,
+                       "un anneau à 60 % de téléchargement ne porte pas « 0 % » à midi")
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: 37, transferFraction: 2), 100)
+    }
+
+    func test_shownPercent_sweepingTransfer_keepsThePlaybackPercent() {
+        XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: 37, transferFraction: nil), 37)
+    }
+
+    func test_shownPercent_unknownDuration_staysHidden_evenDuringATransfer() {
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .playback, playbackPercent: nil, transferFraction: nil))
+        XCTAssertNil(AudioProgressRingRecipe.shownPercent(voice: .transfer, playbackPercent: nil, transferFraction: 0.6))
     }
 
     // MARK: - Le compteur ne redit pas le pourcentage
@@ -122,6 +163,76 @@ final class AudioProgressRingRuleTests: XCTestCase {
         let anchor = recipe.percentAnchor
         XCTAssertEqual(anchor.x, 0, accuracy: 0.0001)
         XCTAssertEqual(anchor.y, -18, accuracy: 0.0001)
+    }
+
+    // MARK: - L'anneau inscrit
+
+    func test_inscribed_staysInsideTheFrame_andTightensTheDisc() {
+        for frame in [44.0, 60] {
+            let recipe = AudioProgressRingRecipe.inscribed(frameDiameter: frame)
+            XCTAssertEqual(recipe.ringDiameter, frame, "l'anneau ne sort pas du cadre")
+            XCTAssertEqual(recipe.stroke, MeeshyProgressRingRecipe.strokeWidth(diameter: frame))
+            XCTAssertEqual(recipe.innerDiameter, frame - 2 * recipe.stroke, accuracy: 0.0001)
+            XCTAssertEqual(recipe.discDiameter, recipe.innerDiameter)
+            XCTAssertEqual(recipe.overhang, recipe.stroke, accuracy: 0.0001)
+        }
+        XCTAssertEqual(AudioProgressRingRecipe.inscribed(frameDiameter: 60).innerDiameter, 50)
+        XCTAssertEqual(AudioProgressRingRecipe.inscribed(frameDiameter: 44).innerDiameter, 36)
+    }
+
+    func test_inscribed_degenerateFrames_neverGoNegative() {
+        for frame in [0.0, -8, .nan, .infinity] {
+            let recipe = AudioProgressRingRecipe.inscribed(frameDiameter: frame)
+            XCTAssertEqual(recipe.ringDiameter, 0)
+            XCTAssertEqual(recipe.innerDiameter, 0)
+        }
+    }
+
+    // MARK: - L'arc du kit part bien du midi de la règle
+
+    func test_kitArc_startsWhereTheRuleSaysNoonIs_andSweepsClockwise() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let ring = try String(contentsOf: root.appendingPathComponent("Sources/MeeshyUI/Kit/MeeshyProgressRing.swift"), encoding: .utf8)
+        let start = Int(AudioWaveformChipLaw.ringStartDegrees)
+        XCTAssertEqual(start, -90)
+        XCTAssertTrue(ring.contains(".trim(from: 0, to: fraction)"), "l'arc grandit depuis son origine, dans le sens du tracé (horaire)")
+        XCTAssertTrue(ring.contains(".rotationEffect(.degrees(\(start)))"),
+                      "l'origine de l'arc de K09 est le midi de la règle : c'est lui que les lecteurs dessinent")
+    }
+
+    // MARK: - La cible du pourcentage
+
+    func test_percentTouchTarget_isAsWideAsATapTarget_andReachesUpwardOnly() {
+        XCTAssertEqual(AudioProgressRingRecipe.percentTouchMinWidth, MeeshyControlSize.tapTarget)
+        XCTAssertGreaterThan(AudioProgressRingRecipe.percentTouchTopInset, 0)
+        XCTAssertLessThanOrEqual(AudioProgressRingRecipe.percentTouchTopInset, AudioWaveformStripLayout.flatRowPadding,
+                                 "la cible monte dans la marge de la rangée, pas chez le voisin du dessus")
+        for disc in [36.0, 40] {
+            let beyondDisc = (Double(AudioProgressRingRecipe.percentTouchMinWidth) - disc) / 2
+            XCTAssertLessThan(beyondDisc, 8, "la cible ne rejoint pas la nappe de frottement, à 8 pt du disque au plus près")
+        }
+    }
+
+    func test_percent_doesNotGrowWithTheTextSize() {
+        XCTAssertEqual(AudioProgressRingRecipe.percentMaxDynamicTypeSize, .large)
+    }
+
+    // MARK: - La projection par pas
+
+    func test_quantized_outOfBoundsOrNotANumber_isClamped() {
+        XCTAssertEqual(AudioProgressRingRecipe.quantized(-1), 0)
+        XCTAssertEqual(AudioProgressRingRecipe.quantized(4), 1)
+        XCTAssertEqual(AudioProgressRingRecipe.quantized(.nan), 0)
+        XCTAssertEqual(AudioProgressRingRecipe.quantized(.infinity), 0)
+    }
+
+    func test_quantized_movesOnlyWhenAStepIsCrossed() {
+        XCTAssertEqual(AudioProgressRingRecipe.quantized(0.501), AudioProgressRingRecipe.quantized(0.505))
+        XCTAssertNotEqual(AudioProgressRingRecipe.quantized(0.50), AudioProgressRingRecipe.quantized(0.53))
+        XCTAssertEqual(AudioProgressRingRecipe.quantized(0.5), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(AudioProgressRingRecipe.progressStep, 0.02, accuracy: 0.0001)
     }
 
     func test_percentIsTappable_onlyWithAFullscreenHost() {

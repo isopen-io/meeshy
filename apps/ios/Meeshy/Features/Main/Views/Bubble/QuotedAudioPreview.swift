@@ -126,10 +126,10 @@ struct QuotedAudioPlaybackState: Equatable {
     /// fine redessinerait la citation à chaque tic du moteur pour rien.
     let progress: Double
 
-    static let progressStep: Double = 1.0 / 50.0
+    static let progressStep: Double = AudioProgressRingRecipe.progressStep
 
     static func quantized(_ progress: Double) -> Double {
-        (min(max(progress, 0), 1) / progressStep).rounded() * progressStep
+        AudioProgressRingRecipe.quantized(progress)
     }
 
     /// La projection du coordinateur PARTAGÉ sur le seul message cité. Tant

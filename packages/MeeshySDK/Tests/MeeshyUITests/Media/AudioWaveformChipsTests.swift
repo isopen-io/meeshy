@@ -22,11 +22,13 @@ struct AudioWaveformChipsTests {
         #expect(AudioWaveformChipLaw.countdownLabel(total: 60, elapsed: 12, locale: fr) == "0:48")
     }
 
-    @Test("le pourcentage est borné à 0…100 et tronqué à l'entier")
-    func percentage_isBoundedAndTruncated() {
+    @Test("le pourcentage est borné à 0…100 et arrondi à l'entier le plus proche")
+    func percentage_isBoundedAndRounded() {
         #expect(AudioWaveformChipLaw.percentage(-0.3) == 0)
         #expect(AudioWaveformChipLaw.percentage(1.7) == 100)
-        #expect(AudioWaveformChipLaw.percentage(0.999) == 99)
+        #expect(AudioWaveformChipLaw.percentage(0.374) == 37)
+        #expect(AudioWaveformChipLaw.percentage(0.376) == 38)
+        #expect(AudioWaveformChipLaw.percentage(0.994) == 99)
         #expect(AudioWaveformChipLaw.percentage(.nan) == 0)
         #expect(AudioWaveformChipLaw.percentage(.infinity) == 100)
     }
@@ -82,6 +84,8 @@ struct AudioWaveformChipsTests {
         #expect(plain == AudioProgressPercentBadge(percent: 37, isDark: true, onOpenFullscreen: nil))
         #expect(plain != AudioProgressPercentBadge(percent: 38, isDark: true, onOpenFullscreen: nil))
         #expect(plain != AudioProgressPercentBadge(percent: 37, isDark: true, onOpenFullscreen: {}))
+        #expect(plain != AudioProgressPercentBadge(percent: 37, playbackPercent: 0, isDark: true, onOpenFullscreen: nil),
+                "ce qui est écrit (un transfert) et ce qui est dit (la lecture) se comparent tous deux")
     }
 
     @Test("un texte contouré est une valeur : même texte, même tenue ⇒ égal")
@@ -127,10 +131,18 @@ struct AudioWaveformChipsTests {
         #expect(control.contains("recipe.percentAnchor"))
         #expect(control.contains("progress: playbackFraction, label: nil"), "l'anneau de lecture est décoratif : le bouton parle")
         #expect(control.contains("voice == .playback"), "un seul anneau à la fois")
+        #expect(control.contains("AudioProgressRingRecipe.shownPercent("), "le pourcentage dit ce que dit l'anneau")
         let badge = try source("Sources/MeeshyUI/Media/AudioWaveformChips.swift")
         #expect(badge.contains("\"media.audio.open.fullscreen\""))
+        #expect(badge.contains("lecture \\(playbackPercent)%"), "le nom accessible dit toujours la lecture")
+        #expect(badge.contains(".frame(minWidth: AudioProgressRingRecipe.percentTouchMinWidth)"), "petit à l'œil, large au doigt")
+        #expect(badge.contains(".padding(.top, AudioProgressRingRecipe.percentTouchTopInset)"))
+        #expect(badge.contains(".dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)"))
         let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")
         #expect(player.contains("onOpenFullscreen: onFullscreen.map"))
+        #expect(player.contains("playbackFraction: displayedProgress.fraction"), "l'anneau lit la progression de l'onde")
+        #expect(player.contains("percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration)"),
+                "le pourcentage lit la même progression que l'anneau, et se tait sans durée")
     }
 
     @Test("la commande de lecture est le bouton rond du kit, l'attente son anneau")

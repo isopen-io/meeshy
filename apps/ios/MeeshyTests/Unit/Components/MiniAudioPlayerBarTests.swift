@@ -358,6 +358,14 @@ final class MiniAudioPlayerBarTests: XCTestCase {
         XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(.nan), 0)
     }
 
+    func test_quantized_isTheSharedRingProjection() {
+        for progress in [0.0, 0.013, 0.5, 0.777, 1.0] {
+            XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(progress), AudioProgressRingRecipe.quantized(progress))
+            XCTAssertEqual(QuotedAudioPlaybackState.quantized(progress), AudioProgressRingRecipe.quantized(progress),
+                           "la citation et le mini-lecteur projettent par le même pas")
+        }
+    }
+
     func test_quantized_withinAStep_doesNotMove() {
         XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(0.501), MiniAudioPlayerProgressRule.quantized(0.505))
         XCTAssertNotEqual(MiniAudioPlayerProgressRule.quantized(0.50), MiniAudioPlayerProgressRule.quantized(0.53))
@@ -366,7 +374,8 @@ final class MiniAudioPlayerBarTests: XCTestCase {
     func test_spokenValue_followsTheSharedPercentLaw() {
         let en = Locale(identifier: "en_US")
         XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(0, locale: en), "0%")
-        XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(0.999, locale: en), "99%")
+        XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(0.376, locale: en), "38%")
+        XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(0.994, locale: en), "99%")
         XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(1, locale: en), "100%")
     }
 

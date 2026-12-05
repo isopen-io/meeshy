@@ -8,9 +8,10 @@ import MeeshySDK
 /// anneau (K09) autour de lui. Prêt, l'anneau dit l'avancement de la lecture,
 /// depuis midi dans le sens horaire (#21526) ; pendant un chargement ou un
 /// téléchargement, il dit le transfert, et la lecture se tait
-/// (`AudioProgressRingRecipe.voice`). Le pourcentage repose à midi et ouvre le
-/// plein écran, dans tous les états. La taille du fichier reste dessous dans les
-/// états de transfert, comme la vignette d'une vidéo (`DownloadBadgeView`).
+/// (`AudioProgressRingRecipe.voice`). Le pourcentage repose à midi, dit ce que
+/// dit l'anneau et ouvre le plein écran, dans tous les états. La taille du
+/// fichier reste dessous dans les états de transfert, comme la vignette d'une
+/// vidéo (`DownloadBadgeView`).
 ///
 /// L'anneau et le pourcentage débordent du cadre du disque sans le changer : la
 /// mise en page de la rangée et l'ancre de l'aperçu d'appui long (#11339)
@@ -65,12 +66,23 @@ struct AudioPlayerPlayControl: View {
         )
     }
 
-    /// Le pourcentage, posé à midi sur le bord du disque par la recette.
+    /// La fraction d'un transfert CONNU : un téléchargement qui a commencé à
+    /// compter. Un chargement, ou un téléchargement encore muet, n'en a pas.
+    private var transferFraction: Double? {
+        guard case .downloading(let progress, _, _) = availability, progress > 0 else { return nil }
+        return progress
+    }
+
+    /// Le pourcentage, posé à midi sur le bord du disque par la recette : il
+    /// couvre le trait de l'anneau, n'entre pas dans le disque, et dit ce que
+    /// dit l'anneau (`shownPercent`).
     @ViewBuilder
     private var percentBadge: some View {
-        if let percent {
+        if let percent, let shown = AudioProgressRingRecipe.shownPercent(
+            voice: voice, playbackPercent: percent, transferFraction: transferFraction) {
             let anchor = recipe.percentAnchor
-            AudioProgressPercentBadge(percent: percent, isDark: isDark, onOpenFullscreen: onOpenFullscreen)
+            AudioProgressPercentBadge(percent: shown, playbackPercent: percent, isDark: isDark,
+                                      onOpenFullscreen: onOpenFullscreen)
                 .equatable()
                 .alignmentGuide(HorizontalAlignment.center) { $0[HorizontalAlignment.center] - anchor.x }
                 .alignmentGuide(VerticalAlignment.center) { $0[.bottom] - anchor.y }

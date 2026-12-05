@@ -144,6 +144,6 @@ struct PendingAudioPlayControl: View {
     /// L'avancement que l'anneau dessine : celui du lecteur quand il porte CE
     /// vocal, zéro sinon. Pas de pourcentage : il n'y a rien à ouvrir (#21526).
     static func shownProgress(isLoadedThis: Bool, progress: Double) -> Double {
-        isLoadedThis ? MiniAudioPlayerProgressRule.quantized(progress) : 0
+        isLoadedThis ? AudioProgressRingRecipe.quantized(progress) : 0
     }
 }

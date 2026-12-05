@@ -46,10 +46,11 @@ nonisolated public enum AudioWaveformChipLaw {
     }
 
     /// Le pourcentage entier que l'anneau affiche et que le lecteur d'écran dit :
+    /// ARRONDI au plus proche, comme l'anneau du kit (K09) et le lecteur web ;
     /// borné à 0…100 (un infini se borne comme le reste), NaN vaut zéro.
     public static func percentage(_ fraction: Double) -> Int {
         guard !fraction.isNaN else { return 0 }
-        return Int((max(0, min(1, fraction)) * 100).rounded(.down))
+        return Int((max(0, min(1, fraction)) * 100).rounded())
     }
 }
 
@@ -85,15 +86,29 @@ struct AudioWaveformCounter: View, Equatable {
 /// (#21526). Avec un hôte qui ouvre le plein écran, c'est un bouton nommé ;
 /// sans hôte, un texte que les touchers traversent. Ses glyphes sont contourés :
 /// il couvre le trait de l'anneau.
+///
+/// `percent` est ce qui est ÉCRIT (ce que dit l'anneau : la lecture, ou un
+/// transfert en cours) ; `playbackPercent` ce que le bouton DIT, toujours la
+/// lecture. Petit à l'œil, large au doigt : la cible prend la largeur d'une
+/// cible de toucher et la marge au-dessus (`AudioProgressRingRecipe`), sans
+/// jamais mordre sur le disque dessous.
 struct AudioProgressPercentBadge: View, Equatable {
     let percent: Int
+    let playbackPercent: Int
     let isDark: Bool
     let onOpenFullscreen: (() -> Void)?
 
     @Environment(\.locale) private var locale
 
+    init(percent: Int, playbackPercent: Int? = nil, isDark: Bool, onOpenFullscreen: (() -> Void)?) {
+        self.percent = percent
+        self.playbackPercent = playbackPercent ?? percent
+        self.isDark = isDark
+        self.onOpenFullscreen = onOpenFullscreen
+    }
+
     static func == (lhs: AudioProgressPercentBadge, rhs: AudioProgressPercentBadge) -> Bool {
-        lhs.percent == rhs.percent && lhs.isDark == rhs.isDark
+        lhs.percent == rhs.percent && lhs.playbackPercent == rhs.playbackPercent && lhs.isDark == rhs.isDark
             && (lhs.onOpenFullscreen == nil) == (rhs.onOpenFullscreen == nil)
     }
 
@@ -102,11 +117,13 @@ struct AudioProgressPercentBadge: View, Equatable {
             Button(action: onOpenFullscreen) {
                 glyphs
                     .padding(.horizontal, AudioProgressRingRecipe.percentTouchInset)
+                    .padding(.top, AudioProgressRingRecipe.percentTouchTopInset)
+                    .frame(minWidth: AudioProgressRingRecipe.percentTouchMinWidth)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "media.audio.open.fullscreen",
-                                       defaultValue: "Ouvrir en plein écran, lecture \(percent)%",
+                                       defaultValue: "Ouvrir en plein écran, lecture \(playbackPercent)%",
                                        bundle: .module))
             .accessibilityHint(String(localized: "media.audio.open.fullscreen.hint",
                                       defaultValue: "Affiche la vue plein écran avec les options de sauvegarde",
@@ -125,5 +142,6 @@ struct AudioProgressPercentBadge: View, Equatable {
             isDark: isDark
         )
         .equatable()
+        .dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)
     }
 }

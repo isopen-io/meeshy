@@ -32,17 +32,15 @@ enum MiniAudioPlayerBarStyle {
 enum MiniAudioPlayerProgressRule {
     /// Le diamètre de l'anneau, dans le cadre de toucher de 44 pt.
     static let ringDiameter: CGFloat = 32
-    /// Le pas de la projection : un cinquantième, comme la citation d'un vocal.
-    static let step: Double = 1.0 / 50.0
 
-    /// La progression que la feuille compare : bornée, arrondie au pas. Le tic
-    /// du moteur (20 Hz) ne redessine l'anneau qu'au franchissement d'un pas.
+    /// La progression que la feuille compare : celle de la recette commune,
+    /// bornée et arrondie au pas. Le tic du moteur (20 Hz) ne redessine
+    /// l'anneau qu'au franchissement d'un pas.
     static func quantized(_ progress: Double) -> Double {
-        guard progress.isFinite else { return 0 }
-        return (min(max(progress, 0), 1) / step).rounded() * step
+        AudioProgressRingRecipe.quantized(progress)
     }
 
-    /// La valeur dite : le pourcentage de la loi commune (tronqué, 100 à la fin).
+    /// La valeur dite : le pourcentage de la loi commune (arrondi, comme l'anneau).
     static func spokenValue(_ progress: Double, locale: Locale = .current) -> String {
         AudioWaveformChipLaw.spokenPercent(fraction: progress, locale: locale)
     }

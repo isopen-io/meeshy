@@ -193,6 +193,9 @@ struct AudioMediaView: View, Equatable {
     @State private var showAudioFullscreen = false
     @State private var selectedAudioLangCode: String? = nil
     @StateObject private var downloader = AttachmentDownloader()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// Disponibilité effective : un téléchargement actif prime, puis un
     /// téléchargement terminé, sinon la résolution « au repos » du `.task`.
@@ -416,7 +419,7 @@ struct AudioMediaView: View, Equatable {
             // (nil = original). Le résolveur traduit l'un en l'autre —
             // notamment le retour à nil, qui doit RESTAURER la piste
             // traduite du Prisme, pas retomber sur l'original.
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 selectedAudioLangCode = AudioTrackLanguageResolver.resolve(
                     manualOverride: newLang,
                     originalLanguage: trackOriginLanguage,
@@ -546,7 +549,7 @@ struct AudioMediaView: View, Equatable {
                     onSelectAudioLanguage(code)
                     return
                 }
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     selectedAudioLangCode = (code == origCode) ? nil : code
                 }
             }

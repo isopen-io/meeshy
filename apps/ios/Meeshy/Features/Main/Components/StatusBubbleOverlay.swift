@@ -74,15 +74,15 @@ struct StatusBubbleOverlay: View {
                 thoughtCircle(size: 4)
                     .position(x: anchor.x + dx * 0.08, y: anchor.y + dir * 7)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 0), reduced: Self.appearReduced, value: appearAnimation)
                 thoughtCircle(size: 7)
                     .position(x: anchor.x + dx * 0.22, y: anchor.y + dir * 15)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7).delay(0.03), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 1), reduced: Self.appearReduced, value: appearAnimation)
                 thoughtCircle(size: 10)
                     .position(x: anchor.x + dx * 0.42, y: anchor.y + dir * 24)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7).delay(0.06), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 2), reduced: Self.appearReduced, value: appearAnimation)
                 bubbleContent
                     .frame(width: bubbleW)
                     .fixedSize(horizontal: false, vertical: true)
@@ -105,7 +105,7 @@ struct StatusBubbleOverlay: View {
                     .position(x: bubbleX, y: anchor.y + dir * 52)
                     .scaleEffect(appearAnimation ? 1 : 0.2, anchor: showAbove ? .bottomLeading : .topLeading)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.28, dampingFraction: 0.72).delay(0.05), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 3), reduced: Self.appearReduced, value: appearAnimation)
             }
             // Geste d'échappement VoiceOver (scrub à deux doigts) : la bulle est un overlay ZStack,
             // pas une sheet système — sans ceci, un utilisateur VoiceOver n'a aucun moyen standard
@@ -122,6 +122,17 @@ struct StatusBubbleOverlay: View {
             audioPlayer.stop()
         }
     }
+
+    // MARK: - Apparition
+
+    /// La bulle de pensée paraît en cascade, depuis l'avatar : le rebond discret
+    /// du kit (K26 `rise`), décalé par rang. Sous « Réduire les animations »,
+    /// son fondu court, sans décalage.
+    static func appearCascade(rank: Int) -> Animation? {
+        MeeshyMotion.animation(.rise, reduce: false)?.delay(MeeshyMotion.delay(index: rank))
+    }
+
+    static var appearReduced: Animation? { MeeshyMotion.animation(.rise, reduce: true) }
 
     // MARK: - Thought Circle
 
@@ -225,7 +236,7 @@ struct StatusBubbleOverlay: View {
         } label: {
             StatusAudioPlayGlyph(
                 isPlaying: audioPlayer.isPlaying,
-                progress: MiniAudioPlayerProgressRule.quantized(audioPlayer.progress),
+                progress: AudioProgressRingRecipe.quantized(audioPlayer.progress),
                 tint: avatarTint
             )
             .equatable()
