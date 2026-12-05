@@ -12,8 +12,8 @@ import { useServedGlobalRole } from '@/lib/view/use-admin-access';
  * **« RETIRER » UNE STORY D'UN AUTRE** (#11150) — l'entrée du menu « … » du
  * lecteur, offerte à la modération de plateforme (MODERATOR/ADMIN/BIGBOSS)
  * sur la story d'un autre. Elle ouvre la feuille du motif ; la confirmation
- * referme le lecteur (la story a quitté chaque caisse, `deletePost`) et
- * l'issue s'annonce — un refus de la passerelle la fait revenir au corpus.
+ * attend la passerelle, la feuille occupée : l'issue s'annonce, et seul un
+ * retrait fait referme le lecteur — un refus le laisse sur la story.
  *
  * Le rôle et le geste sont injectables pour les témoins.
  */
@@ -30,23 +30,27 @@ export function useStoryRemoval(params: {
   const role = params.platformRole === undefined ? servedRole : params.platformRole;
   const remove = params.remove ?? deletePostAction;
   const [target, setTarget] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const confirm = useCallback(
     (reason: string) => {
-      if (target === null) return;
-      setTarget(null);
-      onRemoved();
-      void remove(target, reason).then((outcome) =>
-        announce(translate(currentInterfaceLanguage(), outcome === 'done' ? 'moderation.remove.done' : 'moderation.remove.failed')),
-      );
+      if (target === null || busy) return;
+      setBusy(true);
+      void remove(target, reason).then((outcome) => {
+        setBusy(false);
+        setTarget(null);
+        const done = outcome === 'done';
+        announce(translate(currentInterfaceLanguage(), done ? 'moderation.remove.done' : 'moderation.remove.failed'));
+        if (done) onRemoved();
+      });
     },
-    [target, remove, onRemoved, announce],
+    [target, busy, remove, onRemoved, announce],
   );
 
   const offered = storyId !== undefined && !isMine && moderatesPlatformContent(role);
   return {
     onRemove: offered ? () => setTarget(storyId) : undefined,
     open: target !== null,
-    sheet: target === null ? null : <ContentRemovalSheet onConfirm={confirm} onCancel={() => setTarget(null)} />,
+    sheet: target === null ? null : <ContentRemovalSheet busy={busy} onConfirm={confirm} onCancel={() => (busy ? undefined : setTarget(null))} />,
   };
 }

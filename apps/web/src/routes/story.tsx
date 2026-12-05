@@ -36,9 +36,10 @@ import { readerCardFraming } from '@/lib/stories/framing';
 
 import { StoryBottomBar, StoryTopBar } from './story-chrome';
 import { CUBE_FACE_STYLE, StoryCubeFace, StoryCubeShade, storyBackgroundCss, storyCubeNeighbours } from './story-cube-face';
-import { storyViewerIdentity } from './story-identity';
+import { authorLabel, storyViewerIdentity } from './story-identity';
 import { ProgressBars, StoryMediaLayer } from './story-parts';
 import { useStoryCommentSettings } from './story-comment-settings';
+import { useStoryActs } from './story-acts';
 import { useStoryRemoval } from './story-removal';
 import { useStoryScrub } from './use-story-scrub';
 import {
@@ -601,8 +602,15 @@ export default function StoryScreen() {
      mi-phrase). Seule la pause demandée la fige. */
   const [optionsOpen, setOptionsOpen] = useState(false);
   const removal = useStoryRemoval({ storyId: currentStory?.id, isMine: group?.isMine === true, announce, onRemoved: dismissByUser });
+  const acts = useStoryActs({
+    storyId: currentStory?.id,
+    isMine: group?.isMine === true,
+    authorName: group === undefined ? '' : authorLabel(group),
+    announce,
+    onDeleted: dismissByUser,
+  });
   const commentSettings = useStoryCommentSettings({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
-  const engaged = layerOpen || optionsOpen || removal.open;
+  const engaged = layerOpen || optionsOpen || removal.open || acts.open;
   const hold = resolveStoryPlaybackHold({ paused, engaged });
   holdRef.current = hold;
 
@@ -860,6 +868,9 @@ export default function StoryScreen() {
             onToggleComments={commentSettings.onToggle}
             commentsDisabled={commentSettings.disabled}
             onRemove={removal.onRemove}
+            ownStory={group.isMine}
+            onReport={acts.onReport}
+            onDelete={acts.onDelete}
             onOptionsOpenChange={setOptionsOpen}
             /* LE CRÉDIT DU SON (#9678, vue `2f`) — lu sur la scène QUI JOUE : celle
                de la source pour une story repartagée sans effets propres. */
@@ -987,6 +998,7 @@ export default function StoryScreen() {
       <StoryCubeFace side="right" neighbour={cube.sides.right} faceRef={cube.sideRef('right')} />
       {invitation.dialog}
       {removal.sheet}
+      {acts.sheet}
     </div>
   );
 }

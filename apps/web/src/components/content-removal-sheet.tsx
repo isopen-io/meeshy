@@ -22,7 +22,9 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 export function ContentRemovalSheet({
   onConfirm,
   onCancel,
+  busy = false,
 }: {
+  readonly busy?: boolean;
   readonly onConfirm: (reason: string) => void;
   readonly onCancel: () => void;
 }) {
@@ -79,9 +81,10 @@ export function ContentRemovalSheet({
           <button
             type="button"
             data-content-removal="confirm"
-            disabled={reason === null}
+            disabled={reason === null || busy}
+            aria-busy={busy ? 'true' : undefined}
             onClick={() => {
-              if (reason !== null) onConfirm(reason);
+              if (reason !== null && !busy) onConfirm(reason);
             }}
             className={`btn-press rounded-card px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
             style={{ minHeight: 48, backgroundColor: 'var(--color-error)', outlineColor: 'var(--color-ios-brand)' }}

@@ -68,21 +68,62 @@ describe('useStoryRemoval', () => {
     expect((await mounter.mount(<Probe role={null} isMine={false} outcome="done" journal={[]} />)).querySelector('[data-probe-remove]')).toBeNull();
   });
 
-  test('le motif saisi, le lecteur se referme, la story part avec son motif, l’issue s’annonce', async () => {
+  test('le motif saisi, la story part avec son motif, l’issue s’annonce, PUIS le lecteur se referme', async () => {
     const journal: string[] = [];
     const host = await mounter.mount(<Probe role="ADMIN" isMine={false} outcome="done" journal={journal} />);
     await mounter.click(host.querySelector('[data-probe-remove]'));
     await fill(host, ' Nudité ');
     await mounter.settle();
-    expect(journal).toEqual(['closed', 'remove:s-1:Nudité', 'announce:Contenu retiré']);
+    expect(journal).toEqual(['remove:s-1:Nudité', 'announce:Contenu retiré', 'closed']);
   });
 
-  test('un refus de la passerelle se dit', async () => {
+  test('un refus de la passerelle se dit, et le lecteur reste sur la story', async () => {
     const journal: string[] = [];
     const host = await mounter.mount(<Probe role="ADMIN" isMine={false} outcome="failed" journal={journal} />);
     await mounter.click(host.querySelector('[data-probe-remove]'));
     await fill(host, 'Nudité');
     await mounter.settle();
-    expect(journal.at(-1)).toBe('announce:Le retrait a été refusé : le contenu est revenu.');
+    expect(journal).toEqual(['remove:s-1:Nudité', 'announce:Le retrait a été refusé : le contenu est revenu.']);
+  });
+
+  test('pendant l’attente, la feuille est occupée : la confirmation ne repart pas deux fois', async () => {
+    const journal: string[] = [];
+    let answer: (outcome: PostActionOutcome) => void = () => undefined;
+    function Waiting() {
+      const removal = useStoryRemoval({
+        storyId: 's-1',
+        isMine: false,
+        platformRole: 'ADMIN',
+        announce: (message) => journal.push(`announce:${message}`),
+        onRemoved: () => journal.push('closed'),
+        remove: (id) => {
+          journal.push(`remove:${id}`);
+          return new Promise<PostActionOutcome>((resolve) => {
+            answer = resolve;
+          });
+        },
+      });
+      return (
+        <div>
+          {removal.onRemove === undefined ? null : (
+            <button type="button" data-probe-remove onClick={removal.onRemove}>
+              remove
+            </button>
+          )}
+          {removal.sheet}
+        </div>
+      );
+    }
+    const host = await mounter.mount(<Waiting />);
+    await mounter.click(host.querySelector('[data-probe-remove]'));
+    await fill(host, 'Nudité');
+    const confirm = host.ownerDocument.querySelector<HTMLButtonElement>('[data-content-removal="confirm"]');
+    expect(confirm?.disabled).toBe(true);
+    expect(confirm?.getAttribute('aria-busy')).toBe('true');
+    await mounter.click(confirm);
+    expect(journal).toEqual(['remove:s-1']);
+    answer('done');
+    await mounter.settle();
+    expect(journal).toEqual(['remove:s-1', 'announce:Contenu retiré', 'closed']);
   });
 });
