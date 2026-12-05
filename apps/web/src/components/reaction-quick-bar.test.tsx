@@ -97,6 +97,7 @@ describe('la capsule « + » sous le dernier message reçu (#10583)', () => {
     const fire = tiles(bar).find((tile) => tile.textContent === '🔥');
     await act(async () => {
       fire?.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
     });
     expect(journal).toEqual(['react:🔥']);
     expect(document.body.querySelector(BAR)).toBeNull();
@@ -228,6 +229,7 @@ describe('la barre rapide du double toucher d’un message (#10599)', () => {
     const { journal, bar, anchor } = await ouvreSurMessage();
     await act(async () => {
       tiles(bar).find((tile) => tile.textContent === '🔥')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
     });
     expect(journal).toEqual(['react:🔥', 'close']);
     expect(document.body.querySelector(BAR)).toBeNull();

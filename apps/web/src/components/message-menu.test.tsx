@@ -304,15 +304,16 @@ describe('MessageMenu — effets (T10)', () => {
     expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
   });
 
-  test('un tap sur 👍 ⇒ onReact("m2","👍"), le menu se ferme', () => {
+  test('un tap sur 👍 ⇒ la tuile confirme, puis onReact("m2","👍"), le menu se ferme', async () => {
     const seen: string[] = [];
     const el = mount({ events: { onReact: (emoji) => seen.push(emoji) } });
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
     const thumbsUp = document.querySelector('[aria-label="👍"]') as HTMLButtonElement;
-    act(() => {
+    await act(async () => {
       thumbsUp.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
     });
     expect(seen).toEqual(['👍']);
     expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
