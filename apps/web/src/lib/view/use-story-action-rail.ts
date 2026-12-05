@@ -28,6 +28,7 @@ export type StoryActionRailHost = {
   readonly frozen: FrozenStoryActionRail | null;
   readonly handlers: StoryActionRailHandlers;
   readonly shown: boolean;
+  readonly reactions: { readonly open: boolean; readonly pick: (emoji: string) => void; readonly close: () => void };
 };
 
 const NO_REPOST: Pick<StoryActionRailHandlers, 'repost'> = {};
@@ -64,6 +65,8 @@ export function useStoryActionRail(params: {
    * même course entre les effets du parent et ceux de l'enfant.
    */
   const [frozen, setFrozen] = useState<FrozenStoryActionRail | null>(null);
+  const [reactionsFor, setReactionsFor] = useState<string | null>(null);
+  const reactionsOpen = story !== undefined && reactionsFor === story.id;
 
   /* LE GEL — re-résolu au CHANGEMENT de story, et la seule remontée que le
      lecteur apprend ensuite est le SON (le sondage de piste audio conclut
@@ -101,12 +104,7 @@ export function useStoryActionRail(params: {
     const storyId = story.id;
     return {
       ...(showsSound ? { sound: toggleSound } : {}),
-      react: () => {
-        void storyReactionAction(storyId).then((result) => {
-          const key = storyReactionAnnouncement(result);
-          if (key !== null) announce(translate(language, key));
-        });
-      },
+      react: () => setReactionsFor((current) => (current === storyId ? null : storyId)),
       /* « Répondre » (la capsule de la barre basse) et « Commentaires »
          ouvrent la MÊME feuille : une seule zone de saisie, et la réponse
          n'est donc jamais un second composeur (spécification porteur
@@ -133,5 +131,22 @@ export function useStoryActionRail(params: {
      légende qui doit lui laisser la place. */
   const shown = !visitor && story !== undefined && frozen !== null && frozen.storyId === story.id && Object.keys(handlers).length > 0;
 
-  return { frozen, handlers, shown };
+  const storyId = story?.id;
+  const reactions = useMemo(
+    () => ({
+      open: reactionsOpen,
+      close: () => setReactionsFor(null),
+      pick: (emoji: string) => {
+        setReactionsFor(null);
+        if (storyId === undefined) return;
+        void storyReactionAction(storyId, emoji).then((result) => {
+          const key = storyReactionAnnouncement(result);
+          if (key !== null) announce(translate(language, key));
+        });
+      },
+    }),
+    [reactionsOpen, storyId, announce, language],
+  );
+
+  return { frozen, handlers, shown, reactions };
 }

@@ -5,6 +5,7 @@ import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
 import { PrismPastille } from '@/components/message-blocks';
 import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
+import { ViewerReactionTray } from '@/components/viewer-chrome-menu';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
@@ -21,10 +22,10 @@ import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { documentAnnouncesSound } from '@/lib/canvas/document';
 import { useOnline } from '@/lib/net/online';
-import { STORY_DEFAULT_REACTION, hasReactedToStory } from '@/lib/stories/reaction';
 import { storyRailParticipated, usePublicationParticipation } from '@/lib/view/publication-participation';
 import { ADVANCED_STORY, entryAttribution } from '@/lib/view/content-open';
 import { useLayerPresence } from '@/lib/view/layer-presence';
+import { QUICK_REACTIONS } from '@/lib/view/message-actions';
 import { useStoryTelemetry } from '@/lib/telemetry/story-telemetry';
 import { useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
 import { resolveStoryCaption } from '@/lib/stories/caption';
@@ -562,6 +563,10 @@ export default function StoryScreen() {
     layerOpen: sheetOpen,
     swipe: swipe.handlers,
     dismissLayer: () => {
+      if (rail.reactions.open) {
+        rail.reactions.close();
+        return true;
+      }
       if (!language.barOpen) return false;
       language.closeBar();
       return true;
@@ -637,6 +642,8 @@ export default function StoryScreen() {
     repostHandlers: storyRepost.handlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
+
+  const reactionTray = useLayerPresence(rail.reactions.open ? true : null);
 
   const resolvedContent = useMemo(() => {
     if (currentStory === undefined) return null;
@@ -917,7 +924,7 @@ export default function StoryScreen() {
                   counts={{ react: currentStory.reactionCount, comments: currentStory.commentCount, views: currentStory.viewCount }}
                   pressed={{
                     sound: storySoundMuted,
-                    react: hasReactedToStory(currentStory, STORY_DEFAULT_REACTION),
+                    react: rail.reactions.open || (currentStory.currentUserReactions?.length ?? 0) > 0,
                     translations: language.barOpen,
                   }}
                   badges={{ translations: language.badgeCode }}
@@ -927,8 +934,24 @@ export default function StoryScreen() {
                      `ViewerActionRail` garde l'identité DOM du bouton quand
                      elle apparaît, et le focus lui revient à la fermeture
                      (`use-story-language.ts`). */
-                  {...(languageBar.value !== null
+                  {...(reactionTray.value !== null
                     ? {
+                        anchored: {
+                          action: 'react' as const,
+                          node: (
+                            <ViewerReactionTray
+                              label={translate(interfaceLanguage, 'story.action.react')}
+                              reactions={QUICK_REACTIONS}
+                              mine={currentStory.currentUserReactions ?? []}
+                              labelOf={(emoji) => translate(interfaceLanguage, 'message.reaction.add', { emoji })}
+                              onPick={rail.reactions.pick}
+                              leaving={reactionTray.leaving}
+                            />
+                          ),
+                        },
+                      }
+                    : languageBar.value !== null
+                      ? {
                         anchored: {
                           action: 'translations' as const,
                           node: (
@@ -943,7 +966,7 @@ export default function StoryScreen() {
                           ),
                         },
                       }
-                    : {})}
+                      : {})}
                   participated={storyRailParticipated({
                     marks: participationMarks,
                     reacted: (currentStory.currentUserReactions?.length ?? 0) > 0,
