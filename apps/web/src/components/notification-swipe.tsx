@@ -75,10 +75,13 @@ export function NotificationSwipe({
     setOffset(0);
   }, []);
 
-  const onPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse' || !event.isPrimary) return;
-    start.current = { id: event.pointerId, x: event.clientX, y: event.clientY, direction: directionOf(event.currentTarget) };
-  }, []);
+  const onPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (leaving || event.pointerType === 'mouse' || !event.isPrimary) return;
+      start.current = { id: event.pointerId, x: event.clientX, y: event.clientY, direction: directionOf(event.currentTarget) };
+    },
+    [leaving],
+  );
 
   const onPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const origin = start.current;

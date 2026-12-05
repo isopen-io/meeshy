@@ -97,6 +97,20 @@ describe('NotificationSwipe', () => {
     expect(deleted).toBe(1);
   });
 
+  test('un second glissé pendant la sortie ne l’interrompt pas : la rangée part et n’est supprimée qu’une fois', async () => {
+    let deleted = 0;
+    const surface = await monter(() => (deleted += 1));
+    await glisser(surface, [[200, 10], [120, 12]]);
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 200, 10)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 150, 12)));
+    const content = container?.querySelector<HTMLElement>('[data-notification-swipe-content]');
+    expect(content?.hasAttribute('data-notification-swipe-leaving')).toBe(true);
+    expect(content?.style.transition).toContain('var(--motion-rise)');
+    await act(async () => surface.dispatchEvent(pointer('pointerup', 150, 12)));
+    await act(async () => sortieFinie());
+    expect(deleted).toBe(1);
+  });
+
   test('le retour élastique cite le ressort du kit, jamais une courbe écrite à la main', async () => {
     const surface = await monter(() => undefined);
     await glisser(surface, [[200, 10], [160, 10]]);
