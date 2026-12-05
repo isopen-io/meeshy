@@ -47,3 +47,9 @@
 .call-transcript-section:has([data-call-transcript='error'], [data-call-transcript-line], [data-call-transcript-note]) {
   display: grid;
 }
+
+@supports not selector(:has(*)) {
+  .call-transcript-section {
+    display: grid;
+  }
+}

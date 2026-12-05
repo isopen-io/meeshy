@@ -275,6 +275,11 @@ describe('la fiche ne montre pas de transcription vide (#21935)', () => {
     expect(section('')).toMatch(/<section aria-labelledby="t-call-q"[^>]*><h3 id="t-call-q" class="px-4 pt-3 text-caption font-semibold"[^>]*>Transcription de l’appel<\/h3>/);
   });
 
+  test('un moteur sans :has() montre la section plutôt que de cacher une transcription pleine', () => {
+    const sheet = readFileSync(new URL('../styles/call-dial.css', import.meta.url), 'utf8');
+    expect(sheet).toMatch(/@supports not selector\(:has\(\*\)\) \{\s*\.call-transcript-section \{\s*display: grid;/);
+  });
+
   test('les phrases s’alignent sur le titre de la section, pas sur le bord de la carte', () => {
     expect(section('')).toMatch(/<\/h3><div class="px-4"><div><\/div><\/div><\/section>/);
   });
