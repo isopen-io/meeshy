@@ -5,6 +5,8 @@ import { useStore } from 'zustand/react';
 import { CommentComposer, type CommentComposerResult, type CommentUploadReport } from '@/components/comment-composer';
 import { CommentImagePortal } from '@/components/comment-image-sheet-lazy';
 import { CommentList } from '@/components/comment-list';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { CommentReplies } from '@/components/comment-replies';
 import type { CommentGestureHandlers } from '@/components/comment-row';
 import { findCardPost } from '@/lib/api/card-caches';
@@ -87,6 +89,7 @@ export type CommentThreadProps = {
   readonly story?: StoryPlaybackStory;
   /** L'emplacement épinglé de la saisie, hors du défilement de l'hôte ; `null` tant qu'il n'est pas monté. Absent ⇒ sous la liste. */
   readonly composerSlot?: HTMLElement | null;
+  readonly noticeSlot?: HTMLElement | null;
 };
 
 export function CommentThread({
@@ -100,6 +103,7 @@ export function CommentThread({
   uploadMedia: injectedUpload,
   story,
   composerSlot,
+  noticeSlot,
 }: CommentThreadProps) {
   const language = currentInterfaceLanguage();
   const online = useOnline();
@@ -252,9 +256,9 @@ export function CommentThread({
    * envoyé »… s'ANNONCENT : la rangée n'a pas de région vivante, et un geste
    * sans effet visible ne se tait pas.
    */
-  const [notice, setNotice] = useState('');
+  const notice = useLiveAnnouncer();
   const say = (key: 'feed.post.copied' | 'feed.post.copy_failed' | 'report.done' | 'report.throttled' | 'report.failed') =>
-    setNotice(translate(currentInterfaceLanguage(), key));
+    notice.announce(translate(currentInterfaceLanguage(), key), key === 'feed.post.copied' || key === 'report.done' ? 'neutral' : 'error');
   /** LES RACINES DÉPLIÉES — une réponse qu'on vient de poser déplie la sienne, pour qu'elle se VOIE. */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggleReplies = useCallback((rootId: string) => {
@@ -519,7 +523,7 @@ export function CommentThread({
          accessible annonce « Commentaires » plutôt qu'un retour muet au haut
          du document. */
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col outline-none"
+      className="relative flex min-h-0 flex-1 flex-col outline-none"
       style={tone === 'onDark' ? { colorScheme: 'dark' } : undefined}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3" hidden={listHidden} data-comment-thread-list="">
@@ -546,9 +550,11 @@ export function CommentThread({
           `registeredUser` (`comments.ts:184-186`). Offrir le champ puis
           refuser en 401 serait un contrôle qui ment (loi 4). */}
       {composerSlot === undefined ? writing : composerSlot === null ? null : createPortal(writing, composerSlot)}
-      <p role="status" aria-live="polite" className="sr-only" data-comment-thread-notice="">
-        {notice}
-      </p>
+      {noticeSlot === undefined ? (
+        <LiveAnnouncement text={notice.text} tone={notice.tone} marker="comments" />
+      ) : noticeSlot === null ? null : (
+        createPortal(<LiveAnnouncement text={notice.text} tone={notice.tone} marker="comments" {...(composerSlot instanceof HTMLElement ? { bottomOffset: '12px' } : {})} />, noticeSlot)
+      )}
       <CommentImagePortal request={imaging} handle={viewer.handle} onClose={() => setImaging(null)} />
     </section>
   );

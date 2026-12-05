@@ -106,3 +106,15 @@ describe('le détail d’une publication épingle sa saisie de commentaire', () 
     expect(el.querySelector('#contenu [data-feed-post-menu]')).toBeNull();
   });
 });
+
+describe('l’issue d’un geste sur un commentaire du détail', () => {
+  test('se pose dans le cadre fixe, au-dessus de la saisie épinglée, hors du défilement', async () => {
+    const el = await mountDetail();
+    const announce = el.querySelector<HTMLElement>('[data-comments-announce]');
+    const frame = announce?.parentElement ?? null;
+    expect(announce).not.toBeNull();
+    expect(frame?.classList.contains('relative')).toBe(true);
+    expect(el.querySelector('#contenu')?.contains(announce ?? null)).toBe(false);
+    expect(el.querySelector('[data-comment-composer-slot]')?.contains(announce ?? null)).toBe(false);
+  });
+});

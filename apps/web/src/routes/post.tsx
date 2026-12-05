@@ -178,6 +178,7 @@ export default function PostDetailScreen() {
   });
   const { visitor, ask } = invitation;
   const [composerSlot, setComposerSlot] = useState<HTMLDivElement | null>(null);
+  const [noticeSlot, setNoticeSlot] = useState<HTMLDivElement | null>(null);
   const pinsComposer = model !== undefined && !visitor;
   const body = postDetailBodyOf({ served: model !== undefined, visitor, refused: isRefusal(post.error), failed: post.isError });
   /* LA LECTURE DU DÉTAIL (#10401) — ouvrir une publication est une
@@ -221,7 +222,7 @@ export default function PostDetailScreen() {
           ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} /> }
           : {})}
       />
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={setNoticeSlot} className="relative flex min-h-0 flex-1 flex-col">
         <LiveAnnouncement text={announcement} tone={tone} marker="feed" {...(pinsComposer ? { bottomOffset: '12px' } : {})} />
         {/* LA MÊME COLONNE QUE LE FIL (#7449) — cet écran EST la destination du
             geste d'ouverture d'une carte : laissé pleine largeur, il aurait
@@ -268,7 +269,7 @@ export default function PostDetailScreen() {
               <h2 className="text-body font-semibold px-1 pb-1" style={{ color: 'var(--color-ios-ink)' }}>
                 {commentsTitle}
               </h2>
-              <CommentThread postId={postId} composerSlot={composerSlot} />
+              <CommentThread postId={postId} composerSlot={composerSlot} noticeSlot={noticeSlot} />
             </div>
           ) : null}
         </main>
