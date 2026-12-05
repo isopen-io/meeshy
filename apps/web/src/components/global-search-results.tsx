@@ -3,6 +3,8 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { Avatar } from '@/components/avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
+import { GLOBAL_SEARCH_GLYPHS } from '@/components/glyphs-global-search';
+import { RingedAvatar } from '@/components/peer-avatar';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { postSearchTarget } from '@/lib/api/global-search';
 import type { FeedPost } from '@/lib/api/feed-pages';
@@ -11,11 +13,13 @@ import { resolveFeedText } from '@/lib/feed/text';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 import { globalSearchText, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
 import type { SearchState } from '@/lib/view/global-search-state';
 import type { MessageSearchRowModel } from '@/lib/view/message-search-row';
 import { BLUR_RADIUS_PX, surrogateOf } from '@/lib/reading-mode/protection';
 import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
+import { snippetOf } from '@/lib/view/thread-search';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -33,6 +37,28 @@ import { Link } from '@/routes/route-table';
 const text = (language: InterfaceLanguage, key: GlobalSearchCatalogKey) => globalSearchText(language, key);
 
 const POST_TYPE_KEY: Readonly<Record<string, GlobalSearchCatalogKey>> = { POST: 'type.post', REEL: 'type.reel', STORY: 'type.story' };
+
+const POST_TYPE_GLYPH = { POST: GLOBAL_SEARCH_GLYPHS.pencilSimple, REEL: GLOBAL_SEARCH_GLYPHS.playCircle, STORY: GLOBAL_SEARCH_GLYPHS.camera } as const;
+
+const postTypeGlyph = (type: string) => (type === 'REEL' || type === 'STORY' ? POST_TYPE_GLYPH[type] : POST_TYPE_GLYPH.POST);
+
+const ROW_LINK = 'btn-press flex min-w-0 gap-3 rounded-[12px] px-4 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2';
+
+function SearchExcerpt({ text: excerpt, query }: { readonly text: string; readonly query: string }) {
+  if (query.trim() === '') return <>{excerpt}</>;
+  const snippet = snippetOf(excerpt, query.trim());
+  return (
+    <>
+      {snippet.before}
+      {snippet.match === '' ? null : (
+        <mark className="rounded-sm px-0.5 font-semibold" style={{ backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 22%, transparent)', color: 'inherit' }}>
+          {snippet.match}
+        </mark>
+      )}
+      {snippet.after}
+    </>
+  );
+}
 
 export function SearchStatus({
   language,
@@ -115,14 +141,14 @@ function VeiledExcerpt({ length, label }: { readonly length: number; readonly la
   );
 }
 
-export function MessageSearchRow({ model, language }: { readonly model: MessageSearchRowModel; readonly language: InterfaceLanguage }) {
+export function MessageSearchRow({ model, language, query = '' }: { readonly model: MessageSearchRowModel; readonly language: InterfaceLanguage; readonly query?: string }) {
   return (
     <li data-search-message={model.messageId}>
       <Link
         to="thread"
         params={{ conversation: model.conversationId }}
         search={{ [THREAD_ANCHOR_PARAM]: model.messageId }}
-        className="flex min-w-0 gap-3 rounded-[12px] px-4 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={ROW_LINK}
         style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
       >
         <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: model.accent }} />
@@ -140,7 +166,7 @@ export function MessageSearchRow({ model, language }: { readonly model: MessageS
                 {model.mediaGlyph === 'videoCamera' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={14} /> : <Glyph name={model.mediaGlyph} size={14} />}
               </span>
             )}
-            {model.veiled ? <VeiledExcerpt length={model.veilLength} label={text(language, 'message.blurred')} /> : model.excerpt}
+            {model.veiled ? <VeiledExcerpt length={model.veilLength} label={text(language, 'message.blurred')} /> : <SearchExcerpt text={model.excerpt} query={query} />}
           </span>
           {model.translated ? (
             <span className="flex items-center gap-1 text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -158,35 +184,47 @@ export function PostSearchRow({
   post,
   language,
   preferredLanguages,
+  query = '',
+  now,
 }: {
   readonly post: FeedPost;
   readonly language: InterfaceLanguage;
   readonly preferredLanguages: readonly string[];
+  readonly query?: string;
+  readonly now: Date;
 }) {
   const target = postSearchTarget(post);
   const served = resolveFeedText({ preferredLanguages, originalLanguage: post.originalLanguage, translations: post.translations, content: post.content ?? '' });
   const author = post.author?.displayName || post.author?.username || '';
+  const avatar = post.author?.avatar ?? null;
   const first = post.media?.[0];
   const thumbnail = first === undefined ? null : (first.thumbnailUrl ?? (first.mimeType?.startsWith('image/') ? first.fileUrl : null));
+  const createdAt = new Date(post.createdAt);
   return (
     <li data-search-post={post.id} data-search-post-type={post.type}>
-      <Link
-        to={target.to}
-        params={target.params}
-        className="flex min-w-0 gap-3 rounded-[12px] px-4 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
-      >
+      <Link to={target.to} params={target.params} className={ROW_LINK} style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}>
+        <RingedAvatar initials={initialsOf(author)} color={colorForName(author)} size={40} name={author} {...(avatar === null ? {} : { src: avatar })} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-caption font-semibold">{author}</span>
-            <span className="shrink-0 rounded-chip px-2 text-mini font-semibold" style={{ color: 'var(--color-ios-brand)', border: '1px solid currentColor' }}>
-              {text(language, POST_TYPE_KEY[post.type] ?? 'type.post')}
+          <span className="flex items-baseline gap-2">
+            <span data-search-post-author className="min-w-0 flex-1 truncate text-caption font-semibold">
+              {author}
             </span>
+            <time dateTime={createdAt.toISOString()} className="shrink-0 text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
+              {shortRelativeTime(createdAt, now, language)}
+            </time>
           </span>
-          {served.text.trim() === '' ? null : <span className="line-clamp-3 text-body">{served.text}</span>}
+          <span data-search-post-kind className="flex items-center gap-1 text-mini font-semibold" style={{ color: 'var(--color-ios-brand)' }}>
+            <GlyphSvg glyph={postTypeGlyph(post.type)} size={12} />
+            {text(language, POST_TYPE_KEY[post.type] ?? 'type.post')}
+          </span>
+          {served.text.trim() === '' ? null : (
+            <span className="line-clamp-2 text-body">
+              <SearchExcerpt text={served.text} query={query} />
+            </span>
+          )}
         </span>
         {thumbnail === null ? null : (
-          <img src={attachmentSrc(thumbnail)} alt="" loading="lazy" decoding="async" className="size-14 shrink-0 rounded-lg object-cover" />
+          <img src={attachmentSrc(thumbnail)} alt="" loading="lazy" decoding="async" className="size-[52px] shrink-0 rounded-lg object-cover" />
         )}
       </Link>
     </li>
@@ -201,7 +239,7 @@ export function PersonSearchRow({ person }: { readonly person: PersonSummary }) 
       <Link
         to="userProfile"
         params={{ username: person.username }}
-        className="flex min-w-0 items-center gap-3 rounded-[12px] px-4 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${ROW_LINK} items-center`}
         style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
       >
         <Avatar initials={initialsOf(name)} color={colorForName(name)} size={40} name={name} {...(person.avatar === null ? {} : { src: person.avatar })} {...(ring === null ? {} : { ring })} />

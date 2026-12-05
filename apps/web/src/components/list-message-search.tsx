@@ -35,8 +35,10 @@ export function MessageSearchSection({
   busy,
   onMore,
   onRetry,
+  query = '',
 }: {
   readonly language: InterfaceLanguage;
+  readonly query?: string;
   readonly state: SearchState;
   readonly rows: readonly MessageSearchRowModel[];
   readonly hasMore: boolean;
@@ -54,7 +56,7 @@ export function MessageSearchSection({
         {rows.length > 0 ? (
           <ul className="grid gap-0.5">
             {rows.map((model) => (
-              <MessageSearchRow key={model.messageId} model={model} language={language} />
+              <MessageSearchRow key={model.messageId} model={model} language={language} query={query} />
             ))}
           </ul>
         ) : null}
@@ -92,6 +94,7 @@ export function ListMessageSearch({
       busy={search.busy}
       onMore={search.more}
       onRetry={search.retry}
+      query={search.query ?? ''}
     />
   );
 }

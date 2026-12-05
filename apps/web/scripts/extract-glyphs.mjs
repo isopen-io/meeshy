@@ -1324,3 +1324,12 @@ emit({
   constant: 'PACK_PREVIEW_GLYPHS',
   role: "LE JEU du plein ecran d'une decoration de la boutique (#16267) : zoom et element suivant, charge avec le plein ecran, jamais dans le socle.",
 });
+
+const GLOBAL_SEARCH = ['pencil-simple', 'play-circle', 'camera'];
+
+emit({
+  ids: GLOBAL_SEARCH,
+  output: join(HERE, '../src/components/glyphs-global-search.ts'),
+  constant: 'GLOBAL_SEARCH_GLYPHS',
+  role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
+});

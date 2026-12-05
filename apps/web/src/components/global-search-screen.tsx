@@ -1,3 +1,4 @@
+import '@/styles/discover-rows.css';
 import { useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -13,6 +14,7 @@ import { forgetRecentSearch, readRecentSearches, rememberRecentSearch, writeRece
 import { layerMotion } from '@/lib/view/dialog-exit';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
+import { useMinute } from '@/lib/view/use-minute';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
 /**
@@ -43,9 +45,9 @@ function MessagesTab({ language, query }: { readonly language: InterfaceLanguage
   const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language })), [search.hits, language]);
   return (
     <>
-      <ul className="grid gap-0.5">
+      <ul data-discover-rise className="grid gap-0.5">
         {rows.map((model) => (
-          <MessageSearchRow key={model.messageId} model={model} language={language} />
+          <MessageSearchRow key={model.messageId} model={model} language={language} query={search.query ?? ''} />
         ))}
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={rows.length === 0} emptyKey="messages.empty" onRetry={search.retry} />
@@ -57,11 +59,13 @@ function MessagesTab({ language, query }: { readonly language: InterfaceLanguage
 function PostsTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
   const search = useEverywherePosts(query);
   const { languages } = useReaderLanguages();
+  const minute = useMinute();
+  const now = useMemo(() => new Date(), [minute]);
   return (
     <>
-      <ul className="grid gap-0.5">
+      <ul data-discover-rise className="grid gap-0.5">
         {search.posts.map((post) => (
-          <PostSearchRow key={post.id} post={post} language={language} preferredLanguages={languages} />
+          <PostSearchRow key={post.id} post={post} language={language} preferredLanguages={languages} query={search.query ?? ''} now={now} />
         ))}
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={search.posts.length === 0} emptyKey="posts.empty" onRetry={search.retry} />
@@ -74,7 +78,7 @@ function PeopleTab({ language, query }: { readonly language: InterfaceLanguage; 
   const search = useEverywherePeople(query);
   return (
     <>
-      <ul className="grid gap-0.5">
+      <ul data-discover-rise className="grid gap-0.5">
         {search.people.map((person) => (
           <PersonSearchRow key={person.id} person={person} />
         ))}

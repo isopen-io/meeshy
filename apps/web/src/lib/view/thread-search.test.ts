@@ -58,6 +58,11 @@ describe('snippetOf — l’extrait autour de l’occurrence', () => {
     expect(snippetOf('un\n\ndeux  trois', 'deux').before).toBe('un ');
   });
 
+  test('insensible aux accents : « éte » trouve « Été », marqué tel qu’il est écrit', () => {
+    expect(snippetOf('Bel Été à tous', 'ete')).toEqual({ before: 'Bel ', match: 'Été', after: ' à tous' });
+    expect(snippetOf('Un ete pluvieux', 'été')).toEqual({ before: 'Un ', match: 'ete', after: ' pluvieux' });
+  });
+
   test('sans occurrence, le début du texte sans marque', () => {
     expect(snippetOf('rien ici', 'zut')).toEqual({ before: '', match: '', after: 'rien ici' });
   });
