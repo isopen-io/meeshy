@@ -960,6 +960,15 @@
         "source": "Mesure du 2026-09-14 (`bun run build`, puis gzip -9 du fichier produit) : 9 152 o pour `assets/discover-<hash>.js` -- l'ECRAN de la decouverte (`routes/discover.tsx`), ses PIECES (`routes/discover-parts.tsx`), les gestes optimistes `lib/api/friend-actions.ts`, les ports `lib/api/blocks.ts` et `lib/api/invitations.ts`, les regles `lib/discover/view.ts` et le jeu de glyphes `glyphs-discover.ts`, que Rollup range ensemble parce qu'une seule route les emploie. Arrondi au Ko SUPERIEUR (10) + 1 Ko de marge, meme discipline que les chunks voisins. Le motif exige HUIT caracteres apres `discover-`. Hors chunk : `friend-requests-` (le port partage avec le profil et la pastille du barreau, borne ci-dessous), `users-search-` (489 o, partage avec « Nouvelle conversation »), `use-settled-` (194 o, partage avec les communautes), `fixtures-friends-` (1 231 o, corpus de recette elague des builds `VITE_DATA_SOURCE=gateway`)."
       }
     },
+    "my_friends": {
+      "pattern": "^assets/my-friends-[A-Za-z0-9_-]{7,8}\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 5,
+        "status": "CIBLE -- MESUREE PAR #21589, NON ARBITREE",
+        "source": "Mesure du 2026-12-05 (`npx vite build`, puis gzip -9 du fichier produit) : 3 092 o pour `assets/my-friends-<hash>.js` -- l'ECRAN « Mes amis » (`routes/my-friends.tsx`) et ses regles pures (`lib/discover/my-friends.ts`), ouvert depuis la tuile « Amis » de la vue Amis. Arrondi au Ko SUPERIEUR (4) + 1 Ko de marge. Hors chunk : `discover-parts-` (en-tete, champ de recherche, glyphes, partage avec la vue Amis et les cercles) et `use-my-friends-catalog-` (230 o, partage avec la vue Amis)."
+      }
+    },
     "links": {
       "pattern": "^assets/links-(parts-)?[A-Za-z0-9_-]{7}\\.js$",
       "kb": {
@@ -1299,6 +1308,15 @@
         "value": 3,
         "status": "CIBLE -- MESUREE PAR #10715, NON ARBITREE",
         "source": "Mesure du 2026-10-15 (`bun run build` puis `node scripts/measure-weight.mjs`, gzip -9) : 1,84 Ko pour les SEPT catalogues du decor de profil (Banniere, Contour, Photo, Aucun, Plus dans la boutique), charges avec la feuille de choix et jamais au demarrage. Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge."
+      }
+    },
+    "interface_catalogs_my_friends": {
+      "pattern": "^assets/catalog-my-friends-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 4,
+        "status": "CIBLE -- MESUREE PAR #21589, NON ARBITREE",
+        "source": "Mesure du 2026-12-05 (`npx vite build`, gzip -9) : 2,30 Ko pour les SEPT catalogues de « Mes amis » (titre, section « Sur Meeshy », recherche, etat vide, presence, en-tete « Mon reseau » des tuiles de la vue Amis), charges avec la vue Amis et l'ecran « Mes amis », jamais au demarrage : le catalogue d'interface est a son plafond. Arrondi au Ko SUPERIEUR (3) + 1 Ko de marge."
       }
     },
     "emoji_picker_sheet": {
