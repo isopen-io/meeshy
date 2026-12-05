@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fullscreen_page_counter">%1$d / %2$d</string>
+    <string name="media_audio_transcription_see_less">Weniger anzeigen</string>
+    <string name="audio_editor_skip_back">5 Sekunden zurück</string>
+    <string name="audio_editor_skip_forward">5 Sekunden vor</string>
+    <string name="audio_editor_error_dismiss">Meldung ausblenden</string>
+    <string name="audio_editor_mode_label">Bearbeitungsmodus</string>
+    <string name="viewer_share_failed">Teilen nicht möglich. Bitte erneut versuchen.</string>
+</resources>

@@ -187,12 +187,15 @@ describe('ProfileTogetherRow', () => {
     expect(emitted.filter((sent) => sent.event === TOGETHER_CLIENT_EVENTS.TOGETHER_INVITE)).toHaveLength(1);
     expect(film?.disabled).toBe(true);
     expect(film?.getAttribute('aria-busy')).toBe('true');
+    expect(film?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    expect(film?.className).not.toContain('disabled:opacity');
     await act(async () => {
       answer.release({ success: false, error: 'x', code: 'TOGETHER_NOT_ALLOWED' });
     });
     await settle();
     expect(notices).toHaveLength(1);
     expect(node.querySelector<HTMLButtonElement>('[data-together-piece="film"]')?.disabled).toBe(false);
+    expect(node.querySelector('[data-together-piece="film"] [data-kit-progress-ring]')).toBeNull();
   });
 
   test('un refus se dit d’une phrase neutre, sans raison', async () => {

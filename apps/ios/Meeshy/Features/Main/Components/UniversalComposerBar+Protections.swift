@@ -34,11 +34,11 @@ extension UniversalComposerBar {
             HapticFeedback.light()
             if isActive {
                 ephemeralChoice.wrappedValue = nil
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showEphemeralPicker = false
                 }
             } else {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showEffectsPanel = false
                     showEphemeralPicker.toggle()
                 }
@@ -82,7 +82,7 @@ extension UniversalComposerBar {
                             ? String(localized: "composer.ephemeral.active", defaultValue: "Mode éphémère actif: \(EphemeralChoiceCopy.displayLabel(ephemeralChoice.wrappedValue))", bundle: .main)
                             : String(localized: "composer.ephemeral.activate", defaultValue: "Activer le mode éphémère", bundle: .main))
         .accessibilityRemoveTraits(isImposed ? .isButton : [])
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isActive)
+        .meeshyMotion(.rise, value: isActive)
     }
 
     // ========================================================================
@@ -96,7 +96,7 @@ extension UniversalComposerBar {
                 Button {
                     HapticFeedback.light()
                     ephemeralChoice.wrappedValue = nil
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         showEphemeralPicker = false
                     }
                 } label: {
@@ -148,7 +148,7 @@ extension UniversalComposerBar {
         return Button {
             HapticFeedback.light()
             ephemeralChoice.wrappedValue = choice
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 showEphemeralPicker = false
             }
         } label: {
@@ -224,7 +224,7 @@ extension UniversalComposerBar {
                             ? String(localized: "composer.blur.active", defaultValue: "Mode flou actif", bundle: .main)
                             : String(localized: "composer.blur.activate", defaultValue: "Activer le mode flou", bundle: .main))
         .accessibilityRemoveTraits(isImposed ? .isButton : [])
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isActive)
+        .meeshyMotion(.rise, value: isActive)
     }
 
     // ========================================================================
@@ -270,7 +270,7 @@ extension UniversalComposerBar {
         .accessibilityLabel(isActive
                             ? String(localized: "composer.viewonce.active", defaultValue: "Mode vue unique actif", bundle: .main)
                             : String(localized: "composer.viewonce.activate", defaultValue: "Activer le mode vue unique", bundle: .main))
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isActive)
+        .meeshyMotion(.rise, value: isActive)
     }
 
     // ========================================================================
@@ -348,7 +348,7 @@ extension UniversalComposerBar {
             blurred: isBlurEnabled.wrappedValue,
             viewOnce: isViewOnceEnabled.wrappedValue
         )
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if isBlurEnabled.wrappedValue != next.blurred { isBlurEnabled.wrappedValue = next.blurred }
             if isViewOnceEnabled.wrappedValue != next.viewOnce { isViewOnceEnabled.wrappedValue = next.viewOnce }
         }
@@ -363,7 +363,7 @@ extension UniversalComposerBar {
         return Button {
             onAnyInteraction?()
             HapticFeedback.light()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 showEphemeralPicker = false
                 showEffectsPanel.toggle()
             }
@@ -398,7 +398,7 @@ extension UniversalComposerBar {
         .accessibilityLabel(isActive
                             ? String(localized: "composer.effects.active", defaultValue: "\(effectCount) effet(s) actif(s)", bundle: .main)
                             : String(localized: "composer.effects.add", defaultValue: "Ajouter des effets au message", bundle: .main))
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isActive)
+        .meeshyMotion(.rise, value: isActive)
     }
 
     // ========================================================================
@@ -413,7 +413,7 @@ extension UniversalComposerBar {
         return Button {
             onAnyInteraction?()
             HapticFeedback.light()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 showPermanentEffectsPicker.toggle()
             }
         } label: {
@@ -447,7 +447,7 @@ extension UniversalComposerBar {
         .accessibilityLabel(isActive
                             ? String(localized: "composer.effects.permanent.active", defaultValue: "\(activeCount) effet(s) permanent(s) actif(s)", bundle: .main)
                             : String(localized: "composer.effects.permanent.add", defaultValue: "Ajouter des effets permanents", bundle: .main))
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isActive)
+        .meeshyMotion(.rise, value: isActive)
     }
 
     // ========================================================================
@@ -494,7 +494,7 @@ extension UniversalComposerBar {
                                 )
                         )
                     }
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSelected)
+                    .meeshyMotion(.rise, value: isSelected)
                     .accessibilityLabel(String(localized: "composer.effects.item.state", defaultValue: "\(item.label), \(isSelected ? String(localized: "common.active", defaultValue: "actif", bundle: .main) : String(localized: "common.inactive", defaultValue: "inactif", bundle: .main))", bundle: .main))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }

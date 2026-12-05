@@ -70,6 +70,7 @@ export function SceneScrubBar({
   const [scrubbing, setScrubbing] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const fillRef = useRef<HTMLSpanElement | null>(null);
+  const wideFillRef = useRef<HTMLSpanElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
   const fractionRef = useRef(0);
   const draggingRef = useRef(false);
@@ -82,8 +83,9 @@ export function SceneScrubBar({
     const paint: SceneScrubPainter = (value) => {
       const fraction = clampFraction(value);
       fractionRef.current = fraction;
-      const fillEl = fillRef.current;
-      if (fillEl !== null) fillEl.style.transform = `scaleX(${fraction})`;
+      for (const fillEl of [fillRef.current, wideFillRef.current]) {
+        if (fillEl !== null) fillEl.style.transform = `scaleX(${fraction})`;
+      }
       const thumbEl = thumbRef.current;
       if (thumbEl !== null) thumbEl.style.left = `${fraction * 100}%`;
       const rootEl = rootRef.current;
@@ -178,15 +180,14 @@ export function SceneScrubBar({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={onKeyDown}
     >
-      <span className="scene-scrub-rail" aria-hidden="true" {...(rail !== undefined ? { style: { background: rail } } : {})} />
-      <span
-        ref={fillRef}
-        className="scene-scrub-fill"
-        aria-hidden="true"
-        data-scene-scrub-fill
-        {...fillAttributes}
-        style={{ background: fill, transform: 'scaleX(0)' }}
-      />
+      <span className="scene-scrub-track" aria-hidden="true">
+        <span className="scene-scrub-rail" {...(rail !== undefined ? { style: { background: rail } } : {})} />
+        <span ref={fillRef} className="scene-scrub-fill" data-scene-scrub-fill {...fillAttributes} style={{ background: fill, transform: 'scaleX(0)' }} />
+      </span>
+      <span className="scene-scrub-track" data-scene-scrub-wide="" aria-hidden="true">
+        <span className="scene-scrub-rail" {...(rail !== undefined ? { style: { background: rail } } : {})} />
+        <span ref={wideFillRef} className="scene-scrub-fill" style={{ background: fill, transform: 'scaleX(0)' }} />
+      </span>
       <span ref={thumbRef} className="scene-scrub-thumb" aria-hidden="true" data-scene-scrub-thumb style={{ left: '0%' }} />
     </div>
   );

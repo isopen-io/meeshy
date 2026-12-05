@@ -93,9 +93,8 @@ extension UniversalComposerBar {
             }
         }
         .frame(width: showsQuickEmoji ? quickEmojiBandWidth : Self.sendSlotWidth, height: 44)
-        .animation(.spring(response: ComposerSlotMotion.response, dampingFraction: ComposerSlotMotion.damping), value: showsQuickEmoji)
-        .animation(.spring(response: ComposerSlotMotion.response, dampingFraction: ComposerSlotMotion.damping), value: hasContent)
-        .animation(.spring(response: 0.25, dampingFraction: ComposerSlotMotion.damping), value: sendBounce)
+        .meeshyMotion(.rise, value: showsQuickEmoji)
+        .meeshyMotion(.rise, value: hasContent)
         // La feuille vit sur l'EMPLACEMENT, toujours monté, et pas sur la
         // grille : envoyer vide le champ puis remplit l'emplacement d'autre
         // chose — une feuille posée sur la grille disparaîtrait avec elle.
@@ -256,7 +255,7 @@ extension UniversalComposerBar {
                                                                itemCount: emojis.count)
                     let held = QuickEmojiExpansion.heldWidth(after: .released(bandWidth: quickEmojiBandWidth),
                                                              restingWidth: Self.quickEmojiSlotWidth)
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         quickEmojiHeld = held
                         quickEmojiScroll = landing
                         quickEmojiDrag = 0
@@ -307,7 +306,7 @@ extension UniversalComposerBar {
     /// La bande élargie revient au repos, et le champ à sa position (#12440).
     func collapseQuickEmojiBand(after event: QuickEmojiExpansion.Event) {
         guard quickEmojiHeld != 0 else { return }
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             quickEmojiHeld = QuickEmojiExpansion.heldWidth(after: event, restingWidth: Self.quickEmojiSlotWidth)
         }
     }
@@ -327,14 +326,11 @@ extension UniversalComposerBar {
         let colors = isEditMode ? editColors : sendColors
         let icon = isEditMode ? "checkmark" : "paperplane.fill"
 
+        // L'envoi part AU TOUCHER (#21691) : l'envoi optimiste n'attend plus la
+        // fin d'un rebond — le disque qui part ne se voyait de toute façon pas,
+        // le champ se vidant au même instant. Parité avec le web (`composer.tsx`).
         return Button {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) {
-                sendBounce = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                sendBounce = false
-                handleSend()
-            }
+            handleSend()
         } label: {
             ZStack {
                 Circle()
@@ -346,18 +342,17 @@ extension UniversalComposerBar {
                         )
                     )
                     .frame(width: 44, height: 44)
-                    .shadow(color: colors[0].opacity(0.4), radius: sendBounce ? 12 : 8, x: 0, y: 4)
+                    .shadow(color: colors[0].opacity(0.4), radius: 8, x: 0, y: 4)
 
                 Image(systemName: icon)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(Color.white)
-                    .rotationEffect(isEditMode ? .zero : .degrees(sendBounce ? 55 : 45))
+                    .rotationEffect(isEditMode ? .zero : .degrees(45))
                     .offset(
-                        x: isEditMode ? 0 : (sendBounce ? 2 : -1),
-                        y: isEditMode ? 0 : (sendBounce ? -2 : 1)
+                        x: isEditMode ? 0 : -1,
+                        y: isEditMode ? 0 : 1
                     )
             }
-            .scaleEffect(sendBounce ? ComposerSlotMotion.sendBounceScale : 1)
         }
         .frame(width: 44, height: 44)
         // Les cadres à mots de #5326, à un appui long du bouton d'envoi
@@ -488,7 +483,7 @@ extension UniversalComposerBar {
     // ========================================================================
 
     func expandComposer() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             isMinimized = false
         }
         // Show keyboard after a short delay. The attachment carousel and the
@@ -507,7 +502,7 @@ extension UniversalComposerBar {
     /// the keyboard by tapping where they type — even mid-carousel.
     func focusTextField() {
         if showAttachOptions {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 showAttachOptions = false
             }
         }

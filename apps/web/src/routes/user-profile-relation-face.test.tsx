@@ -49,6 +49,15 @@ afterEach(() => {
   sessionStore.getState().clearSession();
 });
 
+async function facesSettled(): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  }
+}
+
 const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -65,7 +74,7 @@ const verdictOf = ({ granted, targetMinor = 'adult' }: { readonly granted: Relat
     targetMinor,
   });
 
-async function mountActions(verdict: ProfileCircleView | null): Promise<HTMLDivElement> {
+async function mountActions(verdict: ProfileCircleView | null, face: 'vitrine' | 'actions' = 'actions'): Promise<HTMLDivElement> {
   sessionStore.getState().establish({ user: { id: VIEWER, username: 'lecteur', displayName: 'Lecteur' }, token: 't', sessionToken: 's', expiresIn: 3600 });
   if (verdict !== null) appQueryClient.setQueryData(profileCircleQueryKey('kwame-mensah', VIEWER), verdict);
   const container = document.createElement('div');
@@ -81,21 +90,22 @@ async function mountActions(verdict: ProfileCircleView | null): Promise<HTMLDivE
   });
   await settle();
   await settle();
-  act(() => container.querySelector<HTMLButtonElement>('[data-profile-faces] [data-kit-chip="actions"]')?.click());
+  if (face === 'vitrine') return container;
+  act(() => container.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
+  await facesSettled();
   await settle();
   return container;
 }
 
 describe('un geste que le cercle commun ferme ne reste offert nulle part', () => {
-  test('appeler un mineur qui n’est pas un Ami : la rangée verrouillée, et AUCUN bouton d’appel à côté', async () => {
+  test('appeler un mineur qui n’est pas un Ami : AUCUN bouton d’appel, et la carte des cercles à gagner', async () => {
     const el = await mountActions(verdictOf({ granted: 'PUBLIC', targetMinor: 'minor' }));
-    expect(el.querySelector('[data-relation-locked-action="call"]')).not.toBeNull();
     expect(el.querySelector('[data-profile-call]')).toBeNull();
+    expect(el.querySelector('[data-profile-next-circles]')).not.toBeNull();
   });
 
   test('appeler un adulte que le cercle ouvre : le bouton d’appel reste', async () => {
     const el = await mountActions(verdictOf({ granted: 'PUBLIC' }));
-    expect(el.querySelector('[data-relation-locked-action="call"]')).toBeNull();
     expect(el.querySelector('[data-profile-call]')).not.toBeNull();
   });
 
@@ -123,5 +133,33 @@ describe('chaque face est nommée', () => {
     const panel = el.querySelector('[role="tabpanel"][data-profile-face]');
     expect(panel?.getAttribute('data-profile-face')).toBe('actions');
     expect(panel?.getAttribute('aria-label')).toBe('Actions');
+  });
+});
+
+describe('la pilule de relation dit le cercle commun dans le héros (planche, loi 3)', () => {
+  test('servie, elle nomme le niveau sur la face d’arrivée et mène à la face Actions', async () => {
+    const el = await mountActions(verdictOf({ granted: 'FRIEND' }), 'vitrine');
+    const pill = el.querySelector<HTMLButtonElement>('[data-user-hero] [data-profile-relation-pill] button');
+    expect(pill?.getAttribute('aria-label')).toBe('Ami');
+    act(() => pill?.click());
+    await facesSettled();
+    await settle();
+    expect(el.querySelector('[data-profile-face-tab="actions"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('sans verdict servi, le héros ne dit rien du cercle', async () => {
+    const el = await mountActions(null, 'vitrine');
+    expect(el.querySelector('[data-profile-relation-pill]')).toBeNull();
+  });
+});
+
+describe('les rangées de relation ne poussent pas les gestes déjà peints', () => {
+  test('elles vivent hors de la section relationnelle, après elle', async () => {
+    const el = await mountActions(verdictOf({ granted: 'PUBLIC' }));
+    const section = el.querySelector('[data-profile-relation]');
+    const rows = el.querySelector('[data-profile-relation-rows]');
+    expect(rows).not.toBeNull();
+    expect(section?.contains(rows)).toBe(false);
+    expect(section !== null && rows !== null && Boolean(section.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 });

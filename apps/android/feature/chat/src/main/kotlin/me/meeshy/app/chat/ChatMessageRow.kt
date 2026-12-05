@@ -138,7 +138,8 @@ internal fun ChatMessageRow(
     /** L'overlay d'appui long présente CETTE cellule : elle s'efface en fondu, la copie élevée prend sa place. */
     hiddenForOverlay: Boolean = false,
 ) {
-    val audioPlayback by rememberBubbleVoicePlayback(audioPlayer, bubble.audios)
+    val followedVoices = remember(bubble.audios, bubble.replyToAudio) { bubble.audios + listOfNotNull(bubble.replyToAudio) }
+    val audioPlayback by rememberBubbleVoicePlayback(audioPlayer, followedVoices)
     val linkContext = LocalContext.current
     val messageId = bubble.messageId
     val offer = remember(bubble, canWrite) { MessageRowOffer.of(bubble, canWrite) }

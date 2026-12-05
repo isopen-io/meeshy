@@ -1,7 +1,6 @@
 package me.meeshy.ui.component.fullscreen
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +31,11 @@ import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeSymbol
 import me.meeshy.sdk.model.fullscreen.FullscreenPlayPauseFadeLaw
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.MEESHY_POP_SCALE
+import me.meeshy.ui.motion.bounceOnTap
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
  * L'état du bouton lecture/pause central, tenu par la loi pure [FullscreenPlayPauseFadeLaw] :
@@ -88,7 +92,6 @@ internal const val PLAY_PAUSE_RELAY_TAG: String = "fullscreen-play-pause-relay"
 
 private val CenterButtonSize = 64.dp
 private val CenterGlyphSize = 32.dp
-private const val CENTER_FADE_MILLIS: Int = 250
 
 /** Le bouton central est translucide : il se pose sur l'image sans la couvrir. */
 public const val FULLSCREEN_CENTER_BUTTON_OPACITY: Float = 0.55f
@@ -113,20 +116,31 @@ public fun FullscreenPlayPauseButton(
     pauseLabel: String = stringResource(R.string.fullscreen_pause),
 ) {
     val label = if (isPlaying) pauseLabel else playLabel
+    val reduceMotion = LocalReduceMotion.current
     val discAlpha by animateFloatAsState(
         targetValue = if (visible) opacity else 0f,
-        animationSpec = tween(durationMillis = CENTER_FADE_MILLIS),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = reduceMotion),
         label = "fullscreenPlayPauseAlpha",
+    )
+    val discScale by animateFloatAsState(
+        targetValue = if (visible) 1f else MEESHY_POP_SCALE,
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, reduce = reduceMotion),
+        label = "fullscreenPlayPauseScale",
     )
     Box(modifier.size(CenterButtonSize), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .fillMaxSize()
                 .testTag(PLAY_PAUSE_DISC_TAG)
-                .graphicsLayer { alpha = discAlpha }
+                .graphicsLayer {
+                    alpha = discAlpha
+                    scaleX = discScale
+                    scaleY = discScale
+                }
                 .then(
                     if (visible) {
                         Modifier
+                            .bounceOnTap()
                             .clip(CircleShape)
                             .clickable(role = Role.Button) { onToggle() }
                             .semantics { contentDescription = label }

@@ -438,14 +438,18 @@ try {
       await page.goto(`${BASE}/u/kwame-mensah?face=actions`, { waitUntil: 'load' });
       await page.waitForSelector('[data-profile-relation]');
 
-      // ------------------------------------------------ 9. l'identité, puis les trois faces (#18879)
+      // ------------------------------------------------ 9. l'identité, puis les deux faces (#18879, #20177)
       check((await textOf(page, '[data-user-hero] p')) === 'Kwame Mensah', `${label} : /u/ porte le nom (« ${await textOf(page, '[data-user-hero] p')} »)`);
       check((await textOf(page, '[data-user-hero] p:nth-of-type(2)')) === '@kwame-mensah', `${label} : /u/ porte l'@identifiant`);
       check((await page.$('[data-user-banner]')) !== null, `${label} : /u/ porte sa bannière`);
-      const publicFaces = await page.$$eval('[data-profile-faces] [role="tab"]', (els) => els.map((el) => `${el.getAttribute('data-kit-chip')}:${el.getAttribute('aria-selected')}`));
+      const publicFaces = await page.$$eval('[data-profile-face-tab]', (els) => els.map((el) => `${el.getAttribute('data-profile-face-tab')}:${el.getAttribute('aria-selected')}`));
       check(
-        JSON.stringify(publicFaces) === JSON.stringify(['vitrine:false', 'liens:false', 'actions:true']),
-        `${label} : /u/ — Vitrine · Liens · Actions, la face de l'adresse ouverte (${JSON.stringify(publicFaces)})`,
+        JSON.stringify(publicFaces) === JSON.stringify(['vitrine:false', 'actions:true']),
+        `${label} : /u/ — Vitrine · Actions, la face de l'adresse ouverte (${JSON.stringify(publicFaces)})`,
+      );
+      check(
+        (await page.$eval('[data-profile-faces-bar]', (el) => el.closest('#contenu') === null)) === true,
+        `${label} : /u/ — la barre des faces vit en bas, hors de la colonne qui défile`,
       );
       check(
         (await page.$eval('[role="tabpanel"][data-profile-face]', (el) => el.getAttribute('aria-label'))) === 'Actions',
@@ -457,14 +461,23 @@ try {
       });
       check(debordementPublic === 0, `${label} : /u/ — le sélecteur de faces n'élargit pas la colonne (débord ${debordementPublic} px)`);
 
-      const publicSections = await page.$$eval('#contenu section h2', (els) => els.map((el) => (el.textContent ?? '').trim()));
+      const publicSections = await page.$$eval('[data-profile-face="actions"] :is(h2, [role="heading"][aria-level="2"])', (els) => els.map((el) => (el.textContent ?? '').trim()));
       check(
-        JSON.stringify(publicSections) === JSON.stringify(['CONNEXION']),
-        `${label} : /u/ — la face Actions porte la connexion, sans bloc du jeu (#10092 : niveau et rang vivent sur la bannière) (${JSON.stringify(publicSections)})`,
+        publicSections[0] === 'Notre cercle' && !publicSections.includes('CONNEXION') && publicSections.filter((title) => title === 'Notre cercle').length === 1,
+        `${label} : /u/ — sans lien servi, la face Actions s'ouvre sur « Notre cercle », dit une fois, sans bloc du jeu (#10092 : niveau et rang vivent sur la bannière) (${JSON.stringify(publicSections)})`,
       );
       await capture(page, `profil-public-${scheme}-${width}x${height}`);
       const detailsRest = await reachAtRest(page, REACH);
-      const detailsBlocked = detailsRest.controls.filter((c) => !c.ok);
+      const underFacesBar = await page.evaluate((selector) => {
+        const barTop = document.querySelector('[data-profile-faces-bar]')?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+        return [...document.querySelectorAll(selector)]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.top >= barTop && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-profile-faces-bar]') != null;
+          })
+          .map((el) => el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40));
+      }, REACH.controls);
+      const detailsBlocked = detailsRest.controls.filter((c) => !c.ok && !underFacesBar.includes(c.nom));
       check(detailsBlocked.length === 0, `${label} : /u/ Détails — aucun contrôle volé à son centre au repos — ${JSON.stringify(detailsBlocked)}`);
       const detailsScrolled = await reachScrolled(page);
       const detailsUnreachable = detailsScrolled.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
@@ -475,29 +488,25 @@ try {
       const detailsInks = {
         nom: await contrastOf(page, '[data-user-hero] p'),
         identifiant: await contrastOf(page, '[data-user-hero] p:nth-of-type(2)'),
-        faceActive: await chipContrastOf(page, '[data-profile-faces] [role="tab"][aria-selected="true"]'),
-        faceRepos: await chipContrastOf(page, '[data-profile-faces] [role="tab"][aria-selected="false"]'),
+        faceActive: await chipContrastOf(page, '[data-profile-face-tab][aria-selected="true"]'),
+        faceRepos: await chipContrastOf(page, '[data-profile-face-tab][aria-selected="false"]'),
         ajouter: await contrastOf(page, '[data-profile-action="add"]'),
-        /* « ÉCRIRE » entre à la revue de #7083 : 3,84 en clair à l'encre
-           `--color-ios-brand`, le geste que l'audience de cet écran vient
-           chercher. */
-        ecrire: await contrastOf(page, '[data-profile-action="write"]'),
-        bloquer: await (async () => {
-          if ((await page.$('[data-profile-action="block"]')) === null) await page.click('[data-profile-more]');
-          return contrastOf(page, '[data-profile-action="block"]');
-        })(),
+        bloquer: await contrastOf(page, '[data-profile-action="block"]'),
       };
       const detailsFaibles = Object.entries(detailsInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(detailsFaibles.length === 0, `${label} : /u/ Actions — chaque texte tient AA — ${JSON.stringify(detailsInks)}`);
 
       // ------------------------------------------------ 9 a. la Vitrine : les compteurs, puis les onglets de `UserProfileSheet` (#6330)
-      await page.click('[data-profile-faces] [data-kit-chip="vitrine"]');
+      await page.click('[data-profile-face-tab="vitrine"]');
       await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');
+      check((await page.$('[data-profile-faces-bar] [data-profile-talk]')) !== null, `${label} : /u/ Vitrine — « Écrire » est le bouton rond à droite des faces`);
+      const parlerGlyphe = await contrastOf(page, '[data-profile-faces-bar] [data-profile-talk] svg');
+      check(parlerGlyphe !== null && parlerGlyphe >= 3, `${label} : /u/ Vitrine — le glyphe de « Parler » tient 3:1 sur son verre (WCAG 1.4.11) (${parlerGlyphe})`);
       check(new URL(page.url()).searchParams.get('face') === null, `${label} : /u/ — revenir à la Vitrine nettoie l'adresse`);
-      const publicTabs = await page.$$eval('[role="tab"][data-profile-tab]', (els) => els.map((el) => `${el.getAttribute('data-profile-tab')}:${el.getAttribute('aria-selected')}`));
+      check((await page.$('[role="tab"][data-profile-tab]')) === null, `${label} : /u/ Vitrine — aucun onglet imbriqué sous les faces`);
       check(
-        JSON.stringify(publicTabs) === JSON.stringify(['conversations:false', 'posts:true']),
-        `${label} : /u/ Vitrine — Conversations · Publications, Publications ouvert d'abord (${JSON.stringify(publicTabs)})`,
+        (await page.$('[data-in-common] [data-profile-conversations]')) !== null && (await page.$('[data-profile-posts-section]')) !== null,
+        `${label} : /u/ Vitrine — les conversations ouvrent « En commun », les publications suivent`,
       );
       /* LE DÉFAUT D'iOS QU'ON NE COPIE PAS : `servedUserStats` retire quatre
          compteurs à un tiers ; iOS les décode en 0 et annonce « 0 Messages ». */
@@ -507,16 +516,12 @@ try {
         `${label} : un compteur ABSENT ne peint AUCUNE tuile — « ${statsText.slice(0, 90)} »`,
       );
       const vitrineInks = {
-        ongletActif: await contrastOf(page, '[role="tab"][data-profile-tab][aria-selected="true"] .whitespace-nowrap'),
-        ongletRepos: await contrastOf(page, '[role="tab"][data-profile-tab][aria-selected="false"] .whitespace-nowrap'),
-        valeurStat: await contrastOf(page, '[data-profile-stat="languagesUsed"] strong'),
-        membreDepuis: await contrastOf(page, '[data-profile-member-since]'),
+        valeurStat: await contrastOf(page, '[data-profile-stat="languagesUsed"] [data-kit-figure-value]'),
+        membreDepuis: await contrastOf(page, '[data-user-hero] [data-profile-membership]'),
       };
       const vitrineFaibles = Object.entries(vitrineInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(vitrineFaibles.length === 0, `${label} : /u/ Vitrine — chaque texte tient AA — ${JSON.stringify(vitrineInks)}`);
       await capture(page, `profil-public-vitrine-${scheme}-${width}x${height}`);
-      await page.click('[data-profile-tab="conversations"]');
-      check(new URL(page.url()).searchParams.get('tab') === 'conversations', `${label} : /u/ — l'onglet ouvert s'inscrit dans l'adresse`);
 
       // ------------------------------------------------ 9 bis. CE QUE VOUS PARTAGEZ DÉJÀ (#7124)
       /* L'onglet Conversations d'iOS (`listSharedWith`), rendu en SECTION.
@@ -554,8 +559,7 @@ try {
         .then(() => page.waitForSelector('main', { timeout: 5000 }))
         .then(() => true, () => false);
       check(filOuvert, `${label} : /u/ — une conversation partagée OUVRE son fil (${premierPartage})`);
-      /* UNE ADRESSE QUI NOMME L'ONGLET L'OUVRE — un lien partagé, un retour
-         arrière, un rechargement retrouvent le même panneau. */
+      /* UN ANCIEN LIEN `?tab=posts` S'OUVRE ENCORE, sur la Vitrine où vivent les publications. */
       await page.goto(`${BASE}/u/kwame-mensah?tab=posts`, { waitUntil: 'load' });
       await page.waitForSelector('[data-profile-posts] [data-feed-card-id]');
       await capture(page, `profil-public-publications-${scheme}-${width}x${height}`);
@@ -715,7 +719,7 @@ try {
          INVERSE est joué dans la foulée : il prouve l'autre moitié de la loi,
          ET il rend la fixture à son état initial, sans quoi les trois
          combinaisons suivantes ouvriraient la fiche déjà « en attente ». */
-      await page.click('[data-profile-faces] [data-kit-chip="actions"]');
+      await page.click('[data-profile-face-tab="actions"]');
       await page.waitForSelector('[data-profile-action="add"]');
       check(new URL(page.url()).searchParams.get('face') === 'actions', `${label} : /u/ — la face ouverte s'inscrit dans l'adresse`);
       const relationTurned = async (selector) =>
@@ -766,9 +770,9 @@ try {
       await context.setOffline(false);
 
       // ------------------------------------------------ 16. « Écrire » mène à un fil
-      await page.goto(`${BASE}/u/kwame-mensah?face=actions`, { waitUntil: 'load' });
-      await page.waitForSelector('[data-profile-action="write"]');
-      await page.click('[data-profile-action="write"]');
+      await page.goto(`${BASE}/u/kwame-mensah`, { waitUntil: 'load' });
+      await page.waitForSelector('[data-profile-faces-bar] [data-profile-talk]');
+      await page.click('[data-profile-faces-bar] [data-profile-talk]');
       await page.waitForFunction(() => window.location.pathname.startsWith('/c/'), undefined, { timeout: 3000 });
       check(page.url().includes('/c/'), `${label} : « Écrire » mène au fil (${page.url().replace(BASE, '')})`);
       check((await page.waitForSelector('main', { timeout: 5000 }).then(() => true, () => false)), `${label} : et le fil s'ouvre`);

@@ -5,8 +5,8 @@ import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.ContentOrigin
 
 /**
- * Comment un audio se montre (#21179, planche « Quatre audios ») : un vocal garde l'onde d'aujourd'hui, un fichier montre
- * son nom et une barre de lecture, une copie de talkie et un message après un appel manqué disent ce qu'ils sont en tête.
+ * Comment un audio se montre (#21179, planche « Quatre audios ») : sa forme de piste suit [AudioTrackShape] (#21701) ;
+ * une copie de talkie et un message après un appel manqué disent en plus ce qu'ils sont en tête.
  * Une nature absente ou inconnue garde le rendu vocal : l'historique ne change pas d'apparence.
  */
 enum class AudioPresentation {
@@ -16,9 +16,8 @@ enum class AudioPresentation {
     VOICEMAIL,
     ;
 
-    val showsWaveform: Boolean get() = this != FILE
-
-    val hasHeader: Boolean get() = this != VOICE
+    /** Le talkie et la messagerie disent ce qu'ils sont en tête ; le fichier porte son titre dans sa capsule (#21701). */
+    val hasHeader: Boolean get() = this == TALKIE || this == VOICEMAIL
 
     companion object {
         fun of(audioKind: String?): AudioPresentation = when (AudioKind.fromWire(audioKind)) {

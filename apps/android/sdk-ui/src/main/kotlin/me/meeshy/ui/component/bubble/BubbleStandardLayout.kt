@@ -233,7 +233,14 @@ private fun BubbleBody(
                 Column(
                     modifier = Modifier.padding(horizontal = MeeshySpacing.mdPlus, vertical = MeeshySpacing.smPlus),
                 ) {
-                    BubbleReplySection(content, onColor, callbacks.onReplyPreviewClick, callbacks.onQuotedAudioClick)
+                    BubbleReplySection(
+                        content = content,
+                        onColor = onColor,
+                        onReplyPreviewClick = callbacks.onReplyPreviewClick,
+                        onQuotedAudioClick = callbacks.onQuotedAudioClick,
+                        quotedPlayback = audioPlayback,
+                        onQuotedAudioFullscreen = callbacks.onQuotedMediaTap,
+                    )
                     if (content.storyReply?.isMood == true) {
                         StoryReplyPreview(
                             story = content.storyReply,

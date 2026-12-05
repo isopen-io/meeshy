@@ -305,7 +305,8 @@ async function runScheme({ colorScheme, locale, dir }) {
   /* « Supprimer » retire la rangée — même le premier tap ouvre la
      confirmation (miroir `MyStoriesDeleteConfirmation.swift`), le second la
      retire réellement (registre optimiste, `story-caches.ts`). */
-  await page.click('[data-my-story-delete]');
+  await page.click('[data-my-story-menu] [data-viewer-menu-button]');
+  await page.click('[data-my-story-menu] [data-viewer-menu-item="delete"]');
   await page.waitForSelector('[data-confirm-dialog="my-story-delete"]', { timeout: 8000 });
   await page.click('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
   /* LA MODALE SE RETIRE AU GESTE, pas à la réponse (revue-correction #6149) :

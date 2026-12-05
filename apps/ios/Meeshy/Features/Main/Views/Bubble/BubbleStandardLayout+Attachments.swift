@@ -168,7 +168,7 @@ extension BubbleStandardLayout {
                 // vers le VM par ThemedMessageBubble) — la piste jouée, le
                 // texte et le drapeau de rangée suivent le même tap.
                 onSelectAudioLanguage: { code in
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         activeDisplayLangCode = code
                     }
                 },

@@ -2,6 +2,9 @@ package me.meeshy.app.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,7 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +38,7 @@ import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.sdk.model.game.GamePlayerBannerOpening
 import me.meeshy.sdk.model.game.GamePlayerBanner
 import me.meeshy.sdk.model.game.GamePlayerBannerPlacement
+import me.meeshy.sdk.model.game.GamePlayerBannerSheen
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 
@@ -70,6 +77,7 @@ internal fun rememberPlayerBannerShown(
  * - L'activité qui passe à l'arrière-plan et revient : une vraie absence rouvre le bandeau.
  * - Chaque pièce ouvre sa fiche (`GameRoutes.concept`) ; l'Offrande prête s'ouvre SUR le bandeau (#21717, iOS
  *   `openOffering`) et son gain y reste dit quatre secondes, avec la vibration du succès.
+ * - Un niveau franchi fait passer le reflet sur l'anneau ; la bannière de profil du joueur passe dessous (#21585).
  */
 @Composable
 internal fun GamePlayerBannerSlot(
@@ -92,6 +100,7 @@ internal fun GamePlayerBannerSlot(
         viewModel.clearOfferingReward()
     }
     val reduceMotion = FeedOverlayTransition.reduceMotion
+    val sheen = rememberLevelSheen(state.sheen, reduceMotion)
     MeeshyAnimatedVisibility(
         value = state.banner?.takeIf { visible },
         enter = playerBannerEnter(reduceMotion),
@@ -110,8 +119,30 @@ internal fun GamePlayerBannerSlot(
             },
             modifier = Modifier.statusBarsPadding().testTag(PLAYER_BANNER_TAG),
             offeringReward = state.offeringReward,
+            sheen = sheen.value,
+            backdrop = state.backdrop,
         )
     }
+}
+
+/**
+ * Le reflet qui traverse l'anneau quand un niveau est franchi (#21585, iOS `PlayerBannerSlot.playSheen`) : UNE
+ * traversée par niveau franchi, aucune sous « Supprimer les animations ». Le dernier passage joué survit à une
+ * rotation de l'écran : la recréer ne rejoue pas un reflet déjà vu.
+ */
+@Composable
+private fun rememberLevelSheen(passes: Int, reduceMotion: Boolean): Animatable<Float, AnimationVector1D> {
+    val sheen = remember { Animatable(0f) }
+    var played by rememberSaveable { mutableIntStateOf(passes) }
+    LaunchedEffect(passes) {
+        if (passes <= played) return@LaunchedEffect
+        played = passes
+        if (reduceMotion) return@LaunchedEffect
+        sheen.snapTo(0f)
+        sheen.animateTo(1f, tween(GamePlayerBannerSheen.DURATION_MS, easing = FastOutSlowInEasing))
+        sheen.snapTo(0f)
+    }
+    return sheen
 }
 
 /**
