@@ -287,6 +287,7 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
       glyph="warningCircle"
       tone="danger"
       title={translate(language, 'accountDeletion.request.title')}
+      restatesFrame
       body={<LinkText>{translate(language, 'accountDeletion.request.body')}</LinkText>}
     >
       <form className="grid gap-3 text-start" noValidate onSubmit={(event) => void send(event)}>

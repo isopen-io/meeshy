@@ -61,6 +61,8 @@ describe('/settings/data-export — ouverte depuis les réglages, comme une feui
     expect(host.querySelector('header h1')?.textContent).toBe('Exporter mes données');
     expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
     expect(host.querySelectorAll('h1')).toHaveLength(1);
+    expect(stateTitle(host)).toBeUndefined();
+    expect(host.querySelectorAll('main a')).toHaveLength(0);
   });
 
   test('terminé, la page ne propose plus de relancer l’export', async () => {

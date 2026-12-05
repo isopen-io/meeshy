@@ -133,6 +133,7 @@ function DataExportStates({ online, language, deps }: DataExportPageProps) {
       glyph="archive"
       tone="brand"
       title={translate(language, 'dataExport.title')}
+      restatesFrame
       busy={exporting}
       body={
         <>

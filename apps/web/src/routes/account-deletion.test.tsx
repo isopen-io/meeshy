@@ -201,8 +201,10 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
     const script = scripted();
     const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
 
-    expect(host.querySelector('[data-link-result] h2')?.textContent).toBe('Supprimer votre compte');
+    expect(host.querySelector('[data-link-result] :is(h1, h2)')).toBeNull();
+    expect(host.querySelector('[data-link-result]')?.textContent).toContain('seront supprimés');
     expect(host.querySelector('header h1')?.textContent).toBe('Supprimer le compte');
+    expect(host.textContent).not.toContain('Ne rien faire');
     expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
     expect(buttonNamed(host, 'Demander la suppression')?.disabled).toBe(true);
 
