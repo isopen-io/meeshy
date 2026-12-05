@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { PeerAvatar } from '@/components/peer-avatar';
 import { Field } from '@/components/field';
@@ -168,34 +168,48 @@ function ChosenPeople({
   readonly error: string | undefined;
   readonly onRemove: (participantId: string) => void;
 }) {
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
-  const remove = (participantId: string) => {
-    if (leaving.has(participantId)) return;
+  const [leaving, setLeaving] = useState<LeavingPeople>(() => new Map());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach((timer) => clearTimeout(timer));
+      pending.clear();
+    };
+  }, []);
+  const shown = withLeaving(chosen, leaving);
+  const remove = (person: PersonSummary) => {
+    if (leaving.has(person.id)) return;
     impact('light');
-    setLeaving((current) => new Set([...current, participantId]));
-    setTimeout(() => {
-      setLeaving((current) => new Set([...current].filter((id) => id !== participantId)));
-      onRemove(participantId);
-    }, CHIP_EXIT_MS);
+    const at = chosen.findIndex((candidate) => candidate.id === person.id);
+    setLeaving((current) => new Map([...current, [person.id, { person, at }]]));
+    onRemove(person.id);
+    timers.current.set(
+      person.id,
+      setTimeout(() => {
+        timers.current.delete(person.id);
+        setLeaving((current) => new Map([...current].filter(([id]) => id !== person.id)));
+      }, CHIP_EXIT_MS),
+    );
   };
-  if (chosen.length === 0) return error === undefined ? null : <RefusalNote error={error} />;
+  if (shown.length === 0) return error === undefined ? null : <RefusalNote error={error} />;
   return (
     <div className="grid gap-1.5">
       <span className="text-caption font-medium" style={{ color: 'var(--color-ios-ink-3)' }}>
         {translate(currentInterfaceLanguage(), chosen.length > 1 ? 'newConversation.group.chosen.other' : 'newConversation.group.chosen.one', { count: String(chosen.length) })}
       </span>
       <ul data-group-chosen className="flex flex-wrap gap-2">
-          {chosen.map((person) => {
+          {shown.map(({ person, isLeaving }) => {
             const name = person.displayName ?? person.username;
             /* LA PHOTO (#6975) — même donnée, même loi que la liste d'où
                cette chip vient d'être choisie. */
             const photo = participantAvatarOf(person);
             return (
-              <li key={person.id} className="new-chosen-chip" {...(leaving.has(person.id) ? { 'data-leaving': '' } : {})}>
+              <li key={person.id} className="new-chosen-chip" {...(isLeaving ? { 'data-leaving': '' } : {})}>
                 <button
                   type="button"
                   data-group-remove={person.id}
-                  onClick={() => remove(person.id)}
+                  onClick={() => remove(person)}
                   aria-label={translate(currentInterfaceLanguage(), 'newConversation.group.remove', { name })}
                   className="flex items-center gap-2 rounded-chip py-1 ps-1 pe-2.5"
                   style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
@@ -219,6 +233,17 @@ function ChosenPeople({
       </ul>
       {error === undefined ? null : <RefusalNote error={error} />}
     </div>
+  );
+}
+
+type LeavingPeople = ReadonlyMap<string, { readonly person: PersonSummary; readonly at: number }>;
+
+function withLeaving(chosen: readonly PersonSummary[], leaving: LeavingPeople): readonly { readonly person: PersonSummary; readonly isLeaving: boolean }[] {
+  const chosenIds = new Set(chosen.map((person) => person.id));
+  const departing = [...leaving.values()].filter(({ person }) => !chosenIds.has(person.id)).sort((a, b) => a.at - b.at);
+  return departing.reduce<readonly { readonly person: PersonSummary; readonly isLeaving: boolean }[]>(
+    (list, { person, at }) => [...list.slice(0, at), { person, isLeaving: true }, ...list.slice(at)],
+    chosen.map((person) => ({ person, isLeaving: false })),
   );
 }
 

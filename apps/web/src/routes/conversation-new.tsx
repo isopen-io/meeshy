@@ -248,6 +248,14 @@ export default function ConversationNewScreen() {
     }
   };
 
+  const unpick = (participantId: string) => {
+    setDraft((current) => ({ ...current, participantIds: current.participantIds.filter((id) => id !== participantId) }));
+    if (groupField === 'participants') {
+      setGroupField(null);
+      setGroupMessage(null);
+    }
+  };
+
   const editTitle = (value: string) => {
     setDraft((current) => ({ ...current, title: value }));
     if (groupField === 'title') {
@@ -354,7 +362,7 @@ export default function ConversationNewScreen() {
             focused={focused}
             onEditTitle={editTitle}
             onFocus={setFocused}
-            onRemove={pick}
+            onRemove={unpick}
             onSubmit={submitGroup}
           />
         ) : null}

@@ -494,3 +494,34 @@ describe('deux personnes choisies font déjà un groupe (#21704)', () => {
     expect(groupToggle(el)?.getAttribute('aria-checked')).toBe('true');
   });
 });
+
+describe('retirer une pastille retire la personne aussitôt (#21704)', () => {
+  test('la rangée se décoche dès l’appui, pendant que la pastille part', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    await click(firstPerson(el));
+    await click(el.querySelector<HTMLButtonElement>('[data-group-remove]'));
+
+    expect(firstPerson(el)?.getAttribute('aria-pressed')).toBe('false');
+    expect(el.querySelector('[data-group-chosen] li')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    expect(firstPerson(el)?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('éteindre le mode groupe pendant la sortie n’ouvre rien et ne recoche rien', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    await click(firstPerson(el));
+    await click(el.querySelector<HTMLButtonElement>('[data-group-remove]'));
+    await click(groupToggle(el));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+
+    expect(el.querySelector('[aria-busy="true"]')).toBeNull();
+    await click(groupToggle(el));
+    expect(firstPerson(el)?.getAttribute('aria-pressed')).toBe('false');
+  });
+});
