@@ -67,7 +67,7 @@ const sourcesOfTree = () =>
  * s'enfoncent à l'appui (`btn-press` sur la bascule, les boutons de session, de lien et de reprise) : 823 sur l'arbre
  * fusionné avec dev (9d9009a7e4).
  */
-const PLAFOND = { mute: 819, durations: 16 } as const;
+const PLAFOND = { mute: 818, durations: 16 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

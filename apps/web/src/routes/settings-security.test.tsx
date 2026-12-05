@@ -160,6 +160,21 @@ describe('la liste', () => {
     expect(card?.querySelector('[data-session-field="ip"] dd')?.getAttribute('dir')).toBe('ltr');
   });
 
+  test('« Plus » tourne son chevron, répond au toucher et fait entrer les champs en fondu', async () => {
+    const cues = recordCues();
+    const { element } = harness();
+    const host = await mount(element);
+    await settle();
+    const card = host.querySelector('[data-session="autre"]');
+    const more = [...(card?.querySelectorAll('button') ?? [])].find((button) => button.textContent === 'Plus') ?? null;
+    expect(more?.querySelector('.settings-caret')?.hasAttribute('data-open')).toBe(false);
+    await click(more);
+    expect(cues).toEqual(['light']);
+    expect(more?.querySelector('.settings-caret')?.hasAttribute('data-open')).toBe(true);
+    expect(card?.querySelector('[data-session-field="ip"]')?.closest('[data-more-revealed]')).not.toBeNull();
+    expect(card?.querySelector('[data-session-field="place"]')?.closest('[data-more-revealed]')).toBeNull();
+  });
+
   test('le (i) du lieu dit d’où il vient, et la fiche reste une liste de termes et de définitions', async () => {
     const { element } = harness();
     const host = await mount(element);
