@@ -20,6 +20,7 @@ import { ThreadSleepLine } from './thread-sleep-line';
 import { ThreadMotionLine } from './thread-motion-line';
 import { ThreadDistanceLine } from './thread-distance-line';
 import { ThreadUnwellLine } from './thread-unwell-line';
+import { ThreadCallAvailabilityLine } from './thread-call-availability-line';
 import { ThreadStepsLine } from './thread-steps-line';
 import { UnreadBadge } from './unread-badge';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
@@ -432,6 +433,8 @@ export function ThreadHeader({
             {group ? null : <ThreadUnwellLine userId={peerKey} language={currentInterfaceLanguage()} />}
             {/* L'ALERTE D'INACTIVITÉ D'UN SANG (#18738) : « Aucune activité depuis 08:00 », tant qu'elle est servie. */}
             {group ? null : <ThreadInactivityLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* « DISPO POUR UN APPEL » D'UN AMI (#18743) : « Dispo pour un appel jusqu'à 18:30 », tant que sa fin n'est pas passée. */}
+            {group ? null : <ThreadCallAvailabilityLine userId={peerKey} language={currentInterfaceLanguage()} />}
             {/* « EN APPEL » D'UN SANG (#18753) : « En appel depuis 12 min », jamais avec qui. */}
             {group ? null : <ThreadPhoneCallLine userId={peerKey} language={currentInterfaceLanguage()} />}
             {/* L'HEURE LOCALE D'UN AMI (#18739) : « Il est 3:10 chez Awa », seulement quand son heure diffère de la mienne. */}

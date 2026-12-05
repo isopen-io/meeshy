@@ -17,6 +17,7 @@ import {
   type CarriedAudio,
 } from '@/lib/view/audio-carry';
 import type { MediaCarrier } from '@/lib/view/media';
+import { pendingAudioFullscreen, requestAudioFullscreen } from '@/lib/view/audio-fullscreen-request';
 import { createMediaCoordinator } from '@/lib/view/media-coordinator';
 import { NO_MEDIA_OFFERS } from '@/lib/view/viewer-page-offers';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -139,6 +140,8 @@ describe('Le toucher ouvre la conversation du vocal, comme iOS (#9279)', () => {
     await act(async () => {});
 
     const open = container.querySelector<HTMLButtonElement>('[data-mini-audio-open]');
+    expect(open?.className).toContain('active:opacity-70');
+    expect(open?.className).toContain('focus-visible:outline-2');
     expect(open?.getAttribute('aria-label')).toBe('Kwame Mensah — Ouvrir la conversation');
     /* Le coordinateur partagé a pu mettre en pause, au montage, un lecteur laissé par un fichier précédent : seul compte ce que l'ouverture ajoute. */
     const pausesBeforeOpen = calls.pause;
@@ -204,7 +207,7 @@ describe('L’aplat indigo porte l’encre blanche d’iOS dans les deux schéma
     await act(async () => {});
 
     expect(bar()?.style.color).toBe('var(--ios-on-brand)');
-    expect(bar()?.querySelector<HTMLElement>('span[aria-hidden]')?.style.backgroundColor).toBe('var(--ios-on-brand)');
+    expect(bar()?.querySelector<HTMLElement>('[data-kit-play-ring]')?.style.getPropertyValue('--kit-play-ring-tint')).toBe('var(--ios-on-brand)');
   });
 });
 
@@ -268,7 +271,7 @@ describe('Dans la conversation du vocal, le mini-lecteur s’efface (#9279)', ()
 });
 
 describe('La bulle du vocal reprend la main (#9279)', () => {
-  const bubbleToggle = (): HTMLButtonElement | null => container.querySelector<HTMLButtonElement>('[data-attachment="a-voice"] button');
+  const bubbleToggle = (): HTMLButtonElement | null => container.querySelector<HTMLButtonElement>('[data-attachment="a-voice"] [data-voice-play]');
 
   test('la bulle reflète la lecture du mini-lecteur et la commande, sans ouvrir un second son', async () => {
     mount(<Attachments attachments={[voice]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />);
@@ -347,5 +350,51 @@ describe('La reprise emporte sa conversation (#9279)', () => {
     expect(audioCarryStore.getState().carried?.conversationId).toBe('c-medias');
     expect(audioCarryStore.getState().carried?.messageId).toBe('m-voice');
     expect(audioCarryStore.getState().carried?.title).toBe('Kwame Mensah');
+  });
+});
+
+describe('Le mini-lecteur porte l’anneau, et son pourcentage rouvre le plein écran (#21529)', () => {
+  test('le bouton lecture est dans l’anneau, l’avancement ne se dit qu’une fois, le temps écoulé seul', async () => {
+    mount(<MiniAudioPlayer carried={carried()} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+
+    const ring = container.querySelector('[data-mini-audio-player] [data-kit-play-ring]');
+    expect(ring?.querySelector('button[data-mini-audio-toggle]')).not.toBeNull();
+    expect(ring?.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(container.querySelector('[data-mini-audio-rule]')).toBeNull();
+    expect(container.querySelector('[data-mini-audio-time]')?.textContent).not.toContain('/');
+    expect(container.querySelector('[data-mini-audio-close]')?.className).toContain('btn-press');
+  });
+
+  test('hors conversation, le pourcentage est un texte : rien à rouvrir', async () => {
+    mount(<MiniAudioPlayerHost />);
+    act(() => carryAudio(carried({ conversationId: null })));
+    await act(async () => {});
+
+    expect(container.querySelector('[data-mini-audio-player] [data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
+  });
+
+  test('toucher le pourcentage ouvre la conversation sur le vocal et y demande son plein écran', async () => {
+    act(() => navigate('/', true));
+    mount(<MiniAudioPlayerHost />);
+    act(() => carryAudio(carried()));
+    await act(async () => {});
+
+    const expand = container.querySelector<HTMLButtonElement>('button[data-mini-audio-expand]');
+    expect(expand?.getAttribute('aria-label')).toContain('Ouvrir en plein écran');
+    act(() => expand?.click());
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/c/c-medias?message=m-voice');
+    expect(pendingAudioFullscreen()).toBe('a-voice');
+    act(() => requestAudioFullscreen(null));
+  });
+
+  test('la bulle du vocal demandé ouvre son plein écran, une fois', async () => {
+    act(() => requestAudioFullscreen('a-voice'));
+    mount(<Attachments attachments={[voice]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />);
+    await until(() => document.body.querySelector('[data-media-viewer]') !== null);
+
+    expect(document.body.querySelector('[data-media-viewer] [data-viewer-audio="a-voice"]')).not.toBeNull();
+    expect(pendingAudioFullscreen()).toBeNull();
   });
 });

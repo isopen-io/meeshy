@@ -8,25 +8,27 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 
+import { CompactAudioPlayer } from './compact-audio-player';
 import { GlyphSvg } from './glyph';
 import { MEDIA_GLYPHS } from './glyphs-media';
 
-/* À LA DEMANDE : le plein écran ne se charge qu'au toucher d'une photo ou au bouton d'une vidéo. */
+/* À LA DEMANDE : le plein écran ne se charge qu'au toucher d'une photo, au bouton d'une vidéo ou au pourcentage d'un son. */
 const CommentMediaViewer = lazy(() => import('./comment-media-viewer'));
 
 /**
  * **LES PHOTOS, VIDÉOS ET SONS D'UN COMMENTAIRE** (#9167, #9318, miroir
  * `CommentMediaView` iOS) — sous le texte, chacune à sa forme, sans
  * recadrage : une photo se voit entière (un GIF s'y anime), une vidéo se lit
- * sur place, un son aussi — par le lecteur natif, comme la vidéo voisine et
- * comme l'aperçu d'un son en attente au plateau (`composer-tray.tsx`). L'image d'un sticker n'en fait pas
+ * sur place, un son aussi — par le lecteur compact partagé (#21529 : anneau
+ * autour de lecture, onde, vitesse), comme l'aperçu d'un son au plateau. L'image d'un sticker n'en fait pas
  * partie (l'hôte la retire : le sticker la peint déjà).
  *
  * Le lecteur natif entre au coordinateur (#9575, `coordinateNativeMedia`) :
  * un seul média joue à la fois, ici comme dans le fil.
  *
- * Une photo se TOUCHE et une vidéo porte son bouton plein écran (#13881) :
- * la visionneuse commune s'ouvre sur la pièce, avec Partager et Imager.
+ * Une photo se TOUCHE, une vidéo porte son bouton plein écran (#13881) et le
+ * pourcentage d'un son ouvre le sien (#21529) : la visionneuse commune
+ * s'ouvre sur la pièce, avec Partager et, pour une image, Imager.
  */
 const MEDIA_MAX_HEIGHT = 220;
 
@@ -62,16 +64,17 @@ export function CommentMedia({
     <div data-comment-media="" className="flex flex-wrap gap-1.5 py-1">
       {shown.map((piece) =>
         isAudio(piece) ? (
-          /* `preload="none"` — une page de commentaires peut porter plusieurs
-             sons ; aucun n'ouvre de connexion avant qu'on le lise. */
-          <audio
+          <CompactAudioPlayer
             key={piece.id}
-            ref={coordinateNativeMedia}
             src={attachmentSrc(prism === undefined ? piece.fileUrl : servedCommentAudio({ media: piece, prism, fallbackLanguage }).url)}
-            controls
-            preload="none"
-            aria-label={translate(language, 'feed.post.media.audio')}
-            className="w-full max-w-xs"
+            label={translate(language, 'feed.post.media.audio')}
+            waveId={piece.id}
+            language={language}
+            durationSeconds={(piece.duration ?? 0) / 1000}
+            className="max-w-xs"
+            onExpand={open(piece)}
+            handOffId={piece.id}
+            data={{ 'data-comment-audio': piece.id }}
           />
         ) : isVideo(piece) ? (
           <div key={piece.id} className="relative max-w-full">

@@ -519,7 +519,7 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
 
   // (d) l'effet : cliquer « Lire l'audio » bascule RÉELLEMENT `audio.paused`.
   const enAudio = attachmentOf(MEDIA_VOICE_EN_ATTACHMENT_ID).locator('audio');
-  const enButton = attachmentOf(MEDIA_VOICE_EN_ATTACHMENT_ID).locator('button').first();
+  const enButton = attachmentOf(MEDIA_VOICE_EN_ATTACHMENT_ID).locator('[data-voice-play]');
   expect(await enAudio.evaluate((el) => el.paused), `[${skin}/${scheme}] le vocal EN est en pause avant tout clic`);
   await enButton.click();
   await mediaPage.waitForFunction(
@@ -532,7 +532,7 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
   // une lecture synchrone, pour ne pas confondre un DÉCALAGE avec une
   // ABSENCE d'effet (défaut mesuré en peau Bulles, flake de timing).
   await mediaPage.waitForFunction(
-    (id) => document.querySelector(`[data-attachment="${id}"] button`)?.getAttribute('aria-label') === 'Mettre en pause',
+    (id) => document.querySelector(`[data-attachment="${id}"] [data-voice-play]`)?.getAttribute('aria-label') === 'Mettre en pause',
     MEDIA_VOICE_EN_ATTACHMENT_ID,
   );
   expect(true, `[${skin}/${scheme}] le libellé devient « ${PAUSE_LABEL} »`);
@@ -609,7 +609,7 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
   );
 
   // (f) un seul à la fois : lire le témoin DE remet le témoin EN en pause.
-  const deButton = attachmentOf(MEDIA_VOICE_DE_ATTACHMENT_ID).locator('button').first();
+  const deButton = attachmentOf(MEDIA_VOICE_DE_ATTACHMENT_ID).locator('[data-voice-play]');
   await deButton.click();
   await mediaPage.waitForFunction(
     (id) => document.querySelector(`[data-attachment="${id}"] audio`)?.paused === false,
@@ -640,7 +640,7 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
     `[${skin}/${scheme}] la boîte de l'image cassée garde un aria-label servi par le Prisme`,
   );
 
-  const brokenVoiceButton = attachmentOf(MEDIA_BROKEN_VOICE_ATTACHMENT_ID).locator('button').first();
+  const brokenVoiceButton = attachmentOf(MEDIA_BROKEN_VOICE_ATTACHMENT_ID).locator('[data-voice-play]');
   await brokenVoiceButton.click();
   await mediaPage.waitForSelector(`[data-attachment="${MEDIA_BROKEN_VOICE_ATTACHMENT_ID}"] [data-audio-status="error"]`);
   expect(true, `[${skin}/${scheme}] le vocal cassé passe en [data-audio-status="error"] après un clic`);
@@ -681,22 +681,22 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
   //     pause — sans effet, sans événement. Le bouton était INERTE jusqu'au
   //     démontage de la rangée.
   const deWidget = mediaPage.locator(`[data-attachment="${MEDIA_VOICE_DE_ATTACHMENT_ID}"]`);
-  await deWidget.locator('button').first().click();
+  await deWidget.locator('[data-voice-play]').click();
   await mediaPage.waitForFunction(
     (id) => document.querySelector(`[data-attachment="${id}"] audio`)?.paused === false,
     MEDIA_VOICE_DE_ATTACHMENT_ID,
   );
   await flagOf('media-3').click();
   await mediaPage.waitForFunction(
-    (id) => document.querySelector(`[data-attachment="${id}"] button`)?.getAttribute('aria-label') === 'Lire l’audio',
+    (id) => document.querySelector(`[data-attachment="${id}"] [data-voice-play]`)?.getAttribute('aria-label') === 'Lire l’audio',
     MEDIA_VOICE_DE_ATTACHMENT_ID,
     { timeout: 3000 },
   ).catch(() => {});
   expect(
-    (await deWidget.locator('button').first().getAttribute('aria-label')) === PLAY_LABEL,
+    (await deWidget.locator('[data-voice-play]').getAttribute('aria-label')) === PLAY_LABEL,
     `[${skin}/${scheme}] changer de piste EN LECTURE remet le bouton sur « ${PLAY_LABEL} » — jamais un libellé qui ment`,
   );
-  await deWidget.locator('button').first().click();
+  await deWidget.locator('[data-voice-play]').click();
   const replayed = await mediaPage
     .waitForFunction(
       (id) => document.querySelector(`[data-attachment="${id}"] audio`)?.paused === false,

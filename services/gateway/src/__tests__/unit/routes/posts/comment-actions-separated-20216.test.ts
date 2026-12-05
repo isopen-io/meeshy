@@ -109,6 +109,14 @@ async function monter(blocage: Blocage): Promise<FastifyInstance> {
     },
     friendRequest: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     userRelation: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
+    /**
+     * LA RÉACTION PROPRE DU LECTEUR — ce que « retirer SON like » veut dire
+     * (#21495). Séparé, le régime `interact-undo` ne passe que s'il y a
+     * réellement quelque chose à défaire : sans cette ligne, le scénario de ce
+     * fichier serait « retirer un like JAMAIS POSÉ », que la porte refuse — et
+     * le témoin attesterait alors le contraire de son nom.
+     */
+    commentReaction: { findFirst: jest.fn(async () => ({ id: 'reaction-du-lecteur' })) },
   } as any;
   app.decorate('prisma', prisma);
   const auth = async (req: FastifyRequest) => {

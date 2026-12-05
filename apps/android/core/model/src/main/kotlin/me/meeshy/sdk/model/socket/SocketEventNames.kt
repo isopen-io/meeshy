@@ -57,6 +57,10 @@ object SocketEventNames {
     const val UNWELL_DECLARED = "unwell:declared"
     const val UNWELL_CLEARED = "unwell:cleared"
 
+    // « dispo pour un appel » (#18743, TEL-07) : serveur -> client, `user:<lecteur>` ; aucun événement montant (PUT|DELETE /me/call-availability)
+    const val CALL_AVAILABILITY_UPDATED = "call-availability:updated"
+    const val CALL_AVAILABILITY_CLEARED = "call-availability:cleared"
+
     // mes pas du jour (#18750, SAN-04) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST /me/device/activity)
     const val ACTIVITY_UPDATED = "activity:updated"
     const val ACTIVITY_CLEARED = "activity:cleared"
@@ -378,6 +382,8 @@ object SocketEventNames {
         MOTION_CLEARED,
         UNWELL_DECLARED,
         UNWELL_CLEARED,
+        CALL_AVAILABILITY_UPDATED,
+        CALL_AVAILABILITY_CLEARED,
         ACTIVITY_UPDATED,
         ACTIVITY_CLEARED,
         BLOOD_DISTANCE_UPDATED,
