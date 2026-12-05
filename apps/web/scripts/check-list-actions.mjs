@@ -728,6 +728,7 @@ const menuFit = await shortPage.evaluate(() => {
   return {
     viewport: window.innerHeight,
     count: items.length,
+    labels: items.map((el) => (el.textContent ?? '').trim()),
     allInView: items.every((el) => {
       const r = el.getBoundingClientRect();
       const cy = r.top + r.height / 2;
@@ -736,8 +737,8 @@ const menuFit = await shortPage.evaluate(() => {
   };
 });
 check(
-  menuFit.count === 11 && menuFit.allInView,
-  `à 390×640, les ONZE lignes du menu de la dernière rangée (la tête Épingler · Sourdine · Lu, Détails, Mode de lecture — #11226 —, Renommer, Favori, Déplacer vers… — #10593 —, « Plus d’options » — #21704 —, « Rendre obsolète » — #14653 —, « Supprimer » — #7285 ; ni appel ni Rechercher depuis #17243) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
+  menuFit.count === 10 && menuFit.allInView,
+  `à 390×640, les DIX lignes du menu de la dernière rangée (la tête Épingler · Sourdine · Lu, Détails, Mode de lecture — #11226 —, Favori, Déplacer vers… — #10593 —, « Plus d’options » qui range Archiver et Bloquer — #21704 —, « Rendre obsolète » — #14653 —, « Supprimer » — #7285 ; ni appel ni Rechercher depuis #17243) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
 );
 
 await shortContext.close();

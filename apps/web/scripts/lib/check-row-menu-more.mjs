@@ -145,8 +145,10 @@ export async function checkRowMenuMore({ browser, base, check }) {
     if ((await page.evaluate(() => document.activeElement?.textContent)) === 'Plus d’options') break;
     await page.keyboard.press('ArrowDown');
   }
+  const beforeMore = await page.evaluate(() => document.activeElement?.textContent ?? null);
   await page.keyboard.press('ArrowRight');
-  await awaitCondition(page, () => document.querySelector('[role="menu"]')?.getAttribute('aria-label') === 'Plus d’options');
+  const enteredMore = await awaitCondition(page, () => document.querySelector('[role="menu"]:not([data-leaving])')?.getAttribute('aria-label') === 'Plus d’options');
+  check(enteredMore, `Flèche droite sur « Plus d’options » ouvre le sous-menu (focus avant : ${JSON.stringify(beforeMore)})`);
   await page.keyboard.press('Escape');
   await awaitCondition(page, () => document.activeElement?.textContent === 'Plus d’options');
   const backFromMore = await page.evaluate(() => document.querySelector('[role="menu"]:not([data-leaving])')?.getAttribute('aria-label') ?? null);
