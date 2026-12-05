@@ -638,7 +638,7 @@ function LensRowImpl({
             {status.magnified && menuMore?.organize === true ? (
               <LensCategoryPill
                 name={categoryName ?? translate(currentInterfaceLanguage(), 'list.row.category.none')}
-                label={translate(currentInterfaceLanguage(), 'rowMenu.moveTo')}
+                label={rowMenuText(currentInterfaceLanguage(), 'rowMenu.moveTo')}
                 onOpen={() => categoryOpener.current?.()}
               />
             ) : null}
