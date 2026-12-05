@@ -186,6 +186,19 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         XCTAssertNotEqual(iPadPanelMotion.animation(reduce: true), iPadPanelMotion.animation(reduce: false))
     }
 
+    func test_feedChip_reaches44Tall_withoutGrowingTheHeader() {
+        let margin = MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight)
+        XCTAssertEqual(FeedChipMetrics.drawnHeight + 2 * margin, 44, accuracy: 0.001)
+        XCTAssertLessThan(FeedChipMetrics.drawnHeight, 44)
+    }
+
+    func test_feedChip_isKitGlass_notAHandmadeCapsule() throws {
+        let header = try source(of: "ConversationListView+HeaderOverlay.swift")
+        XCTAssertTrue(header.contains(".meeshyGlass(in: Capsule(), isInteractive: true)"))
+        XCTAssertTrue(header.contains(".meeshyTouchMargin(vertical: MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight))"))
+        XCTAssertFalse(header.contains(".fill(MeeshyColors.indigo100"))
+    }
+
     func test_iPadPanelSites_passTheReduceMotionOfTheRoot() throws {
         let root = try source(of: "iPadRootView.swift")
         let navigation = try source(of: "iPadRootView+Navigation.swift")
