@@ -1,5 +1,7 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -48,6 +50,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.BlurRevealLifecycle
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
@@ -112,6 +119,7 @@ public fun BubbleBlurReveal(
     var revealToken by remember(spec) { mutableIntStateOf(0) }
     var stage by remember(messageId) { mutableStateOf(BlurRevealLifecycle.ViewOnceStage.Sealed) }
     val consumer = LocalViewOnceConsumer.current
+    val reduce = LocalReduceMotion.current
     val latestStage = rememberUpdatedState(stage)
     val latestConsumer = rememberUpdatedState(consumer)
     val isViewOnceText = request.requiresConsume
@@ -139,7 +147,7 @@ public fun BubbleBlurReveal(
     androidx.compose.runtime.LaunchedEffect(stage) {
         if (!isViewOnceText) return@LaunchedEffect
         val revealed = stage == BlurRevealLifecycle.ViewOnceStage.Revealed
-        reveal.animateTo(if (revealed) 1f else 0f, tween(REVEAL_MILLIS))
+        reveal.animateTo(if (revealed) 1f else 0f, meeshySpec(reduce, tween(REVEAL_MILLIS)))
     }
 
     androidx.compose.runtime.LaunchedEffect(spec, revealToken) {
@@ -149,8 +157,8 @@ public fun BubbleBlurReveal(
             kotlinx.coroutines.delay((step.atMillis - last).coerceAtLeast(0))
             last = step.atMillis
             val dur = step.animationDurationMillis.toInt().coerceAtLeast(1)
-            launch { reveal.animateTo(if (step.isRevealed) 1f else 0f, tween(dur)) }
-            fog.animateTo(step.fogOpacity.toFloat(), tween(dur))
+            launch { reveal.animateTo(if (step.isRevealed) 1f else 0f, meeshySpec(reduce, tween(dur))) }
+            fog.animateTo(step.fogOpacity.toFloat(), meeshySpec(reduce, tween(dur)))
         }
         revealToken = 0
     }
@@ -164,52 +172,61 @@ public fun BubbleBlurReveal(
 
     val opened = isViewOnceText && stage == BlurRevealLifecycle.ViewOnceStage.Opened
     Box(modifier.clip(shape)) {
-        if (opened) {
-            OpenedChip()
-            return@Box
-        }
-        Box(
-            modifier = (
-                if (concealed) {
-                    // Le flou ne cache qu'à l'œil : tant que c'est masqué, le contenu sort
-                    // aussi de l'arbre d'accessibilité, sinon TalkBack le lirait en clair.
-                    Modifier
-                        .featheredEdges()
-                        .blur(CONCEAL_BLUR_RADIUS, BlurredEdgeTreatment.Unbounded)
-                        .graphicsLayer { alpha = BlurVeil.contentAlpha(sdkInt, concealed = true) }
-                        .clearAndSetSemantics {}
-                } else {
-                    Modifier
-                }
-                ).viewOnceRetouch(
-                isActive = BlurRevealLifecycle.retouchGestureActive(isViewOnceText, stage),
-                onRetouch = ::closeViewOnce,
-            ),
-        ) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                me.meeshy.ui.component.focal.LocalFocalMessageRevealed provides (isRevealing && !isViewOnceText),
-            ) { content() }
-        }
-        val awaitsTap = concealed && !isRevealing
-        if (scrimAlpha > 0.01f || awaitsTap) {
-            val revealActionLabel = stringResource(R.string.bubble_blur_reveal_action)
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .featheredEdges()
-                    .background(FOG_COLOR.copy(alpha = scrimAlpha))
-                    .let { base ->
-                        if (isRevealing) base
-                        else base
-                            .semantics { contentDescription = revealActionLabel }
-                            .clickable {
-                                if (isViewOnceText) stage = BlurRevealLifecycle.reveal(stage) else revealToken += 1
+        // La pastille « déjà ouvert » entre en rebond ; le texte qui sort reste flouté et muet.
+        AnimatedContent(
+            targetState = opened,
+            transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+            label = "viewOnceOpened",
+        ) { isOpened ->
+            if (isOpened) {
+                OpenedChip()
+            } else {
+                Box {
+                    Box(
+                        modifier = (
+                            if (concealed || opened) {
+                                // Le flou ne cache qu'à l'œil : tant que c'est masqué, le contenu sort
+                                // aussi de l'arbre d'accessibilité, sinon TalkBack le lirait en clair.
+                                Modifier
+                                    .featheredEdges()
+                                    .blur(CONCEAL_BLUR_RADIUS, BlurredEdgeTreatment.Unbounded)
+                                    .graphicsLayer { alpha = BlurVeil.contentAlpha(sdkInt, concealed = true) }
+                                    .clearAndSetSemantics {}
+                            } else {
+                                Modifier
                             }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (awaitsTap && BlurVeil.showsRevealHint(request.requiresConsume)) {
-                    RevealHint(isViewOnce = request.requiresConsume)
+                            ).viewOnceRetouch(
+                            isActive = BlurRevealLifecycle.retouchGestureActive(isViewOnceText, stage),
+                            onRetouch = ::closeViewOnce,
+                        ),
+                    ) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            me.meeshy.ui.component.focal.LocalFocalMessageRevealed provides (isRevealing && !isViewOnceText),
+                        ) { content() }
+                    }
+                    val awaitsTap = concealed && !isRevealing
+                    if (scrimAlpha > 0.01f || awaitsTap) {
+                        val revealActionLabel = stringResource(R.string.bubble_blur_reveal_action)
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .featheredEdges()
+                                .background(FOG_COLOR.copy(alpha = scrimAlpha))
+                                .let { base ->
+                                    if (isRevealing) base
+                                    else base
+                                        .semantics { contentDescription = revealActionLabel }
+                                        .clickable {
+                                            if (isViewOnceText) stage = BlurRevealLifecycle.reveal(stage) else revealToken += 1
+                                        }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (awaitsTap && BlurVeil.showsRevealHint(request.requiresConsume)) {
+                                RevealHint(isViewOnce = request.requiresConsume)
+                            }
+                        }
+                    }
                 }
             }
         }
