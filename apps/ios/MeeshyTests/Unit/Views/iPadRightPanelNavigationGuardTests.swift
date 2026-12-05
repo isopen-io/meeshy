@@ -179,6 +179,7 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
 
     /// #21692 — les panneaux iPad glissent au jeton `travel` de MeeshyMotion,
     /// et « Réduire les animations » remplace le ressort par son fondu court.
+    @MainActor
     func test_iPadPanelMotion_isTheTravelToken_andHonoursReduceMotion() {
         XCTAssertEqual(iPadPanelMotion.token, .travel)
         XCTAssertEqual(iPadPanelMotion.animation(reduce: false), MeeshyMotion.animation(.travel, reduce: false))
