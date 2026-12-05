@@ -93,7 +93,7 @@ describe('les demandes en attente s’enchaînent', () => {
     const next = host.querySelector<HTMLButtonElement>('[data-community-join-request="jr-2"] [data-community-join-request-accept]');
     expect(next?.disabled).toBe(false);
     await mounter.click(next);
-    expect(calls().filter((req) => req.method === 'POST').map((req) => req.path)).toEqual([expect.stringContaining('jr-1'), expect.stringContaining('jr-2')]);
+    expect(calls().filter((req) => req.method === 'POST').map((req) => req.path)).toEqual(['/api/v1/communities/m-club/join-requests/jr-1/accept', '/api/v1/communities/m-club/join-requests/jr-2/accept']);
   });
 
   test('une demande se déclare rangée animable par son identifiant', async () => {
