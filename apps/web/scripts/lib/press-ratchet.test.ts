@@ -62,9 +62,10 @@ const sourcesOfTree = () =>
  * nomment leur réponse d'appui (`DOOR_PRESS_CLASS`) et la porte « Ma Légende » part : 844 ; puis le retour de
  * l'entrée du Monde s'enfonce à l'appui : 843 sur l'arbre fusionné avec dev (90a9ea8735) ; puis les boutons d'état de
  * la liste, les disques flottants et la pastille de catégorie s'enfoncent par le kit : 839 sur l'arbre fusionné avec dev
- * (f6795d7f28).
+ * (f6795d7f28). Au #21764, la relance des stories et l'accueil de « Mes stories » passent au bouton du kit : 836 sur
+ * l'arbre fusionné avec dev (fc0312792f).
  */
-const PLAFOND = { mute: 839, durations: 17 } as const;
+const PLAFOND = { mute: 836, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
