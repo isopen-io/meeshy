@@ -127,7 +127,6 @@
     <string name="chat_media_play">Play</string>
     <string name="chat_menu_e2ee_notice">End-to-end encrypted: server translation and transcription aren\'t available in this conversation.</string>
     <string name="chat_message_placeholder">Message</string>
-    <string name="chat_offline">Offline</string>
     <string name="chat_pinned_message">Pinned message</string>
     <string name="chat_pinned_sheet_title">Pinned messages</string>
     <string name="chat_pinned_title">Pinned message</string>

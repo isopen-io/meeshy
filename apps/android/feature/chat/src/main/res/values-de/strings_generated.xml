@@ -127,7 +127,6 @@
     <string name="chat_media_play">Abspielen</string>
     <string name="chat_menu_e2ee_notice">Ende-zu-Ende-verschlüsselt: Übersetzung und Transkription durch den Server sind in dieser Unterhaltung nicht verfügbar.</string>
     <string name="chat_message_placeholder">Nachricht</string>
-    <string name="chat_offline">Offline</string>
     <string name="chat_pinned_message">Angeheftete Nachricht</string>
     <string name="chat_pinned_sheet_title">Angeheftete Nachrichten</string>
     <string name="chat_pinned_title">Angeheftete Nachricht</string>

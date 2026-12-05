@@ -215,7 +215,7 @@ const contentK53 = (state: MeeshyKitCatalogState): ReactNode => {
 
 export const MEESHY_KIT_ATOMS_B: readonly MeeshyKitAtomB[] = [
   { entry: entryK33, file: 'meeshy-circle-scale.tsx' },
-  { entry: entryK35, file: 'meeshy-wave-player.tsx', alsoFiles: ['meeshy-audio-play-ring.tsx'] },
+  { entry: entryK35, file: 'meeshy-wave-player.tsx', alsoFiles: ['meeshy-audio-play-ring.tsx', 'meeshy-audio-capsule.tsx', 'meeshy-talkie-spectrum.tsx'] },
   { entry: entryK37, file: 'meeshy-locked-row.tsx' },
   { entry: entryK38, file: 'meeshy-state-block.tsx', alsoFiles: ['meeshy-skeleton.tsx'] },
   { entry: entryK51, file: 'meeshy-translation-mark.tsx' },

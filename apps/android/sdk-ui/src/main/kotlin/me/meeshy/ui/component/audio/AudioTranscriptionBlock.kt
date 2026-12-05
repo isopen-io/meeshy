@@ -41,7 +41,6 @@ import me.meeshy.sdk.model.MessageTranscriptionSegment
 import me.meeshy.sdk.model.TranscriptionKaraokeResolver
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.pressable
@@ -85,7 +84,8 @@ internal fun AudioTranscriptionSlot(
  * **Le texte de la transcription selon la posture du lecteur** (iOS `transcriptionBlock` / `flatTranscriptionBlock`) :
  *  - carte : le flux karaoké coupé à 255 caractères, « Voir plus » le déplie EN LIGNE ;
  *  - bande minimale : une citation plate en italique, 2 lignes, sans geste ;
- *  - bande enrichie : le flux karaoké de segments tappables coupé à ~30 mots, « Voir plus » ouvre le plein écran.
+ *  - bande enrichie : le flux karaoké de segments tappables coupé à ~30 mots ; aucun « Voir plus » (#21749), le plein écran
+ *    s'ouvre déjà par la pastille de pourcentage.
  * Les segments reçus sont déjà ceux de la langue servie par le Prisme (traduction du rang le plus haut, sinon l'original).
  */
 @Composable
@@ -162,30 +162,14 @@ private fun FocusedTranscription(
 ) {
     val cuts = onFullscreen != null && wordLimit != null
     val shown = if (cuts) TranscriptionKaraokeResolver.limitedSegments(segments, wordLimit!!) else segments
-    val truncated = cuts && TranscriptionKaraokeResolver.exceedsWordLimit(segments, wordLimit!!)
-    val haptics = rememberMeeshyHaptics()
-    Column(modifier) {
-        AudioKaraokeFlow(
-            segments = shown,
-            activeIndex = activeIndex,
-            accent = accent,
-            ink = ink,
-            onSeek = { seconds -> onSeek?.invoke(seconds) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (truncated) {
-            SeeMoreButton(
-                label = stringResource(R.string.media_audio_transcription_see_more),
-                description = stringResource(R.string.media_audio_transcription_see_more_a11y),
-                icon = MeeshyIcons.OpenInFull,
-                ink = accent,
-                onClick = {
-                    haptics.light()
-                    onFullscreen?.invoke()
-                },
-            )
-        }
-    }
+    AudioKaraokeFlow(
+        segments = shown,
+        activeIndex = activeIndex,
+        accent = accent,
+        ink = ink,
+        onSeek = { seconds -> onSeek?.invoke(seconds) },
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

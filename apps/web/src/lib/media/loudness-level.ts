@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { mediaImageCrossOrigin } from '@/lib/net/api-runtime-cache';
+import { talkieWaveRms } from '@/lib/talkie/talkie-header-law';
 
 import { loudnessPlan, type LoudnessPlan } from './loudness';
 
@@ -27,7 +28,78 @@ export type LoudnessRoute = {
   readonly release: () => void;
 };
 
-export type LoudnessGraph = { readonly route: (element: HTMLMediaElement, gain: number) => LoudnessRoute | null };
+export type LoudnessGraph = {
+  readonly route: (element: HTMLMediaElement, gain: number) => LoudnessRoute | null;
+  readonly existing?: (element: HTMLMediaElement) => { readonly setGain: (gain: number) => void } | null;
+};
+
+/**
+ * **UNE ROUTE PAR ÉLÉMENT, PARTAGÉE PAR LE GAIN ET LE SPECTRE** (#21693). Le
+ * navigateur refuse une seconde source sur le même élément : le routeur la crée
+ * une fois (source → gain → limiteur → sortie) et la rend à qui la demande. Le
+ * spectre du talkie y branche un analyseur en dérivation ; libérer le gain le
+ * rend à 1 sans débrancher la source, sinon l'élément se tairait.
+ */
+export type MediaLevelTap = { readonly rms: () => number; readonly release: () => void };
+
+export type MediaRouteNodes = {
+  readonly setGain: (gain: number) => void;
+  readonly resume: () => void;
+  readonly tap: () => MediaLevelTap | null;
+};
+
+export type MediaRouter = {
+  readonly route: (element: HTMLMediaElement) => MediaRouteNodes | null;
+  readonly existing: (element: HTMLMediaElement) => MediaRouteNodes | null;
+};
+
+export function createMediaRouter(build: (element: HTMLMediaElement) => MediaRouteNodes | null): MediaRouter {
+  const routes = new WeakMap<HTMLMediaElement, MediaRouteNodes>();
+  const existing = (element: HTMLMediaElement): MediaRouteNodes | null => routes.get(element) ?? null;
+  const route = (element: HTMLMediaElement): MediaRouteNodes | null => {
+    const known = routes.get(element);
+    if (known !== undefined) return known;
+    const built = build(element);
+    if (built === null) return null;
+    routes.set(element, built);
+    element.addEventListener('play', () => built.resume());
+    return built;
+  };
+  return { route, existing };
+}
+
+export function routedLoudnessGraph(router: MediaRouter): LoudnessGraph {
+  return {
+    route: (element, gain) => {
+      const nodes = router.route(element);
+      if (nodes === null) return null;
+      nodes.setGain(gain);
+      return { setGain: nodes.setGain, resume: () => undefined, release: () => nodes.setGain(1) };
+    },
+    existing: (element) => router.existing(element),
+  };
+}
+
+export type MediaLevelTaps = { readonly tap: (element: HTMLMediaElement) => MediaLevelTap | null };
+
+export function createMediaLevelTaps({ router, proven, ready }: {
+  readonly router: MediaRouter;
+  readonly proven: (element: HTMLMediaElement) => boolean;
+  readonly ready: () => boolean;
+}): MediaLevelTaps {
+  return {
+    tap: (element) => {
+      if (!proven(element) || !ready()) return null;
+      const nodes = router.route(element);
+      if (nodes === null) return null;
+      if (element.volume < 1) {
+        nodes.setGain(element.volume);
+        element.volume = 1;
+      }
+      return nodes.tap();
+    },
+  };
+}
 
 type Routed = { readonly route: LoudnessRoute; readonly onPlay: () => void };
 
@@ -47,7 +119,9 @@ export function createLoudnessApplier(graph: LoudnessGraph): LoudnessApplier {
       return;
     }
     if (plan.kind !== 'boost') {
-      element.volume = gainOf(plan);
+      const shared = graph.existing?.(element) ?? null;
+      if (shared !== null) shared.setGain(gainOf(plan));
+      else element.volume = gainOf(plan);
       return;
     }
     const route = graph.route(element, plan.gain);
@@ -86,39 +160,96 @@ function sharedContext(): AudioContext | null {
 
 const LIMITER = { threshold: -1, knee: 0, ratio: 20, attack: 0.003, release: 0.1 } as const;
 
-export const browserLoudnessGraph: LoudnessGraph = {
-  route: (element, gain) => {
-    const context = sharedContext();
-    if (context === null) return null;
-    try {
-      const source = context.createMediaElementSource(element);
-      const amplifier = context.createGain();
-      amplifier.gain.value = gain;
-      const limiter = context.createDynamicsCompressor();
-      limiter.threshold.value = LIMITER.threshold;
-      limiter.knee.value = LIMITER.knee;
-      limiter.ratio.value = LIMITER.ratio;
-      limiter.attack.value = LIMITER.attack;
-      limiter.release.value = LIMITER.release;
-      source.connect(amplifier).connect(limiter).connect(context.destination);
-      return {
-        setGain: (next) => {
-          amplifier.gain.value = next;
-        },
-        resume: () => {
-          if (context.state === 'suspended') void context.resume().catch(() => undefined);
-        },
-        release: () => {
-          source.disconnect();
-          amplifier.disconnect();
-          limiter.disconnect();
-        },
-      };
-    } catch {
-      return null;
-    }
-  },
+const ANALYSER_SIZE = 1024;
+
+const browserRouter = createMediaRouter((element) => {
+  const context = sharedContext();
+  if (context === null) return null;
+  try {
+    const source = context.createMediaElementSource(element);
+    const amplifier = context.createGain();
+    amplifier.gain.value = 1;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = LIMITER.threshold;
+    limiter.knee.value = LIMITER.knee;
+    limiter.ratio.value = LIMITER.ratio;
+    limiter.attack.value = LIMITER.attack;
+    limiter.release.value = LIMITER.release;
+    source.connect(amplifier).connect(limiter).connect(context.destination);
+    return {
+      setGain: (next) => {
+        amplifier.gain.value = next;
+      },
+      resume: () => {
+        if (context.state === 'suspended') void context.resume().catch(() => undefined);
+      },
+      tap: () => {
+        const analyser = context.createAnalyser();
+        analyser.fftSize = ANALYSER_SIZE;
+        source.connect(analyser);
+        const frame = new Float32Array(analyser.fftSize);
+        return {
+          rms: () => {
+            analyser.getFloatTimeDomainData(frame);
+            return talkieWaveRms(frame);
+          },
+          release: () => {
+            try {
+              source.disconnect(analyser);
+            } catch {
+              return;
+            }
+          },
+        };
+      },
+    };
+  } catch {
+    return null;
+  }
+});
+
+export const browserLoudnessGraph: LoudnessGraph = routedLoudnessGraph(browserRouter);
+
+const corsReadable = new WeakSet<HTMLMediaElement>();
+
+/** L'élément est parti en CORS, sur une origine prouvée, et a lu ses métadonnées : un analyseur peut l'écouter sans le taire. */
+export const mediaCorsReadable = (element: HTMLMediaElement): boolean => corsReadable.has(element);
+
+/** Une source de la page (blob créé par elle, data:, ou même origine) ne passe pas par CORS : un analyseur l'écoute sans la taire. */
+export const mediaSameOrigin = ({ src, pageHref }: { readonly src: string; readonly pageHref: string | null }): boolean => {
+  if (src === '' || pageHref === null) return false;
+  if (src.startsWith('data:')) return true;
+  try {
+    return new URL(src, pageHref).origin === new URL(pageHref).origin;
+  } catch {
+    return false;
+  }
 };
+
+export const mediaLevelProof =
+  (pageHref: () => string | null) =>
+  (element: HTMLMediaElement): boolean =>
+    mediaCorsReadable(element) || mediaSameOrigin({ src: element.currentSrc === '' ? element.src : element.currentSrc, pageHref: pageHref() });
+
+const contextRunning = (): boolean => {
+  const context = sharedContext();
+  if (context === null) return false;
+  if (context.state === 'running') return true;
+  void context.resume().catch(() => undefined);
+  return false;
+};
+
+export const resumeMediaLevelContext = (): Promise<void> => {
+  const context = sharedContext();
+  if (context === null || context.state === 'running') return Promise.resolve();
+  return context.resume().catch(() => undefined);
+};
+
+export const browserMediaLevelTaps: MediaLevelTaps = createMediaLevelTaps({
+  router: browserRouter,
+  proven: mediaLevelProof(() => (typeof location === 'object' ? location.href : null)),
+  ready: contextRunning,
+});
 
 const browserApplier = createLoudnessApplier(browserLoudnessGraph);
 
@@ -202,6 +333,8 @@ export function useLoudnessLevel(params: {
   readonly src: string;
   readonly applier?: LoudnessApplier;
   readonly ledger?: CorsLedger;
+  /** Le spectre du talkie veut écouter l'élément : il demande la même preuve que l'amplification. */
+  readonly wantsAnalyser?: boolean;
 }): LoudnessLevel {
   const { element, lufs, playsOriginal, src } = params;
   const applier = params.applier ?? browserApplier;
@@ -214,11 +347,12 @@ export function useLoudnessLevel(params: {
   const streamRoute = mediaImageCrossOrigin(src) === 'anonymous';
   const verdict = ledger.verdict(src);
   const plan = useMemo(() => loudnessPlan({ lufs, playsOriginal, boostable: streamRoute }), [lufs, playsOriginal, streamRoute]);
-  const wantsCors = plan.kind === 'boost' && verdict === 'readable';
+  const wantsGraph = plan.kind === 'boost' || (params.wantsAnalyser === true && streamRoute);
+  const wantsCors = wantsGraph && verdict === 'readable';
   const crossOrigin = load.corsAtLoad ?? wantsCors;
 
   useEffect(() => {
-    if (plan.kind !== 'boost' || verdict !== 'unknown') return undefined;
+    if (!wantsGraph || verdict !== 'unknown') return undefined;
     const alive = { current: true };
     void ledger.probe(src).then(() => {
       if (alive.current) setProbed((count) => count + 1);
@@ -226,7 +360,7 @@ export function useLoudnessLevel(params: {
     return () => {
       alive.current = false;
     };
-  }, [ledger, plan.kind, src, verdict]);
+  }, [ledger, wantsGraph, src, verdict]);
 
   useEffect(() => {
     if (element === null) return undefined;
@@ -239,9 +373,12 @@ export function useLoudnessLevel(params: {
       if (loadRef.current.corsAtLoad === null) update({ ...loadRef.current, corsAtLoad: element.crossOrigin === 'anonymous' });
     };
     const onMetadata = (): void => {
-      if (loadRef.current.corsAtLoad === true) update({ ...loadRef.current, readable: true });
+      if (loadRef.current.corsAtLoad !== true) return;
+      corsReadable.add(element);
+      update({ ...loadRef.current, readable: true });
     };
     const onError = (): void => {
+      corsReadable.delete(element);
       if (loadRef.current.corsAtLoad !== true || loadRef.current.readable) return;
       ledger.refuse(src);
       update({ ...loadRef.current, failed: true });
@@ -251,6 +388,7 @@ export function useLoudnessLevel(params: {
     element.addEventListener('loadedmetadata', onMetadata);
     element.addEventListener('error', onError);
     return () => {
+      corsReadable.delete(element);
       element.removeEventListener('loadstart', onLoadStart);
       element.removeEventListener('loadedmetadata', onMetadata);
       element.removeEventListener('error', onError);

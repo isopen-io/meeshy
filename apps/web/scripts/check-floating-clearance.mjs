@@ -16,10 +16,9 @@
  *     texte), à son CENTRE et à ses QUATRE COINS, rend sa propre carte ;
  *  2. chaque CONTRÔLE du chrome (en-tête, portes du plateau, filtres de la
  *     liste) rend lui-même à son centre ;
- *  3. chaque tuile du grand plateau garde une CIBLE de 44 × 44 entièrement
- *     atteignable — iOS pose le disque sur la première tuile (cible
- *     `targets/feed.*.png`), et une tuile partiellement couverte reste une
- *     tuile tant qu'un pouce y trouve sa place ;
+ *  3. chaque tuile ENTIÈRE de la zone libre du grand plateau (hors du voile
+ *     du bout, #21704) garde une CIBLE de 44 × 44 entièrement atteignable, et
+ *     son VISAGE — le cercle de l'anneau — ne croise aucun disque ;
  *  4. l'en-tête du Flux S'ESCAMOTE : défilé, la bande compacte prend la fente
  *     du titre ; revenu en haut, elle la rend ;
  *  5. les cotes du plateau sont celles d'iOS, NOMMÉES en bornes absolues
@@ -118,10 +117,10 @@ const releve = (page, chrome) =>
         return hit !== null && (hit === el || el.contains(hit));
       };
 
-      /* Les tuiles qui défilent SOUS les portes du plateau sont voilées par
-         construction (`RailActions`) : seule la zone libre compte. */
-      const portesTextes = [...document.querySelectorAll('[aria-label="Créer une story"]')].map((a) => a.getBoundingClientRect().left);
-      const libreTextes = portesTextes.length > 0 ? Math.min(...portesTextes) - 16 : innerWidth;
+      /* Le bout du grand plateau est VOILÉ sous le couloir des disques (#21704, `data-rail-veil`) : les tuiles
+         qui défilent dessous sont effacées par construction, seule la zone libre compte. */
+      const voiles = [...document.querySelectorAll('section:not([inert]) > [data-rail-veil]')].map((v) => v.getBoundingClientRect().left);
+      const libreTextes = voiles.length > 0 ? Math.min(...voiles) : innerWidth;
       /* Les textes mesurés : ceux des cartes du Flux ET les libellés du grand
          plateau — un disque qui mange « Votre story » mange un texte. */
       const conteneurs = '[data-feed-card], [data-rail="grande"] [data-rail-tile]';
@@ -162,15 +161,23 @@ const releve = (page, chrome) =>
         })
         .filter((c) => c !== null);
 
-      /* Les tuiles qui défilent SOUS les portes du plateau sont voilées par
-         construction (`RailActions`) : seules celles de la zone libre comptent. */
-      const portes = [...document.querySelectorAll('[aria-label="Créer une story"]')].map((a) => a.getBoundingClientRect().left);
-      const zoneLibre = portes.length > 0 ? Math.min(...portes) - 16 : innerWidth;
+      /* Une tuile que le BORD de l'écran ou le VOILE du bout coupe est l'amorce du défilement : un glissé la
+         ramène dans la zone libre, elle n'est pas mesurée au repos. Toute tuile entière de la zone libre l'est,
+         et son VISAGE — le cercle de l'anneau — ne croise aucun disque (#21704). */
+      const croise = (cercle, d) => {
+        const px = Math.max(d.left, Math.min(cercle.x, d.left + d.width));
+        const py = Math.max(d.top, Math.min(cercle.y, d.top + d.width));
+        return (cercle.x - px) ** 2 + (cercle.y - py) ** 2 < cercle.r ** 2;
+      };
       const tuiles = [...document.querySelectorAll('[data-rail="grande"] a[data-story-author]')]
         .map((el) => {
           const r = el.getBoundingClientRect();
-          const droite = Math.min(r.right, zoneLibre, innerWidth);
-          if (droite - Math.max(r.left, 0) < cible) return null;
+          if (r.left < 0 || r.right > Math.min(innerWidth, libreTextes)) return null;
+          const anneau = el.closest('[data-rail-tile]')?.querySelector('[data-anneau]') ?? el.querySelector('[data-anneau]');
+          const a = anneau?.getBoundingClientRect() ?? null;
+          const visage = a === null ? null : { x: a.left + a.width / 2, y: a.top + a.height / 2, r: a.width / 2 };
+          const visageCouvert = visage !== null && disques.some((d) => croise(visage, d));
+          const droite = r.right;
           let trouve = null;
           for (let y = Math.max(r.top, clipTop); y + cible <= Math.min(r.bottom, clipBottom) && trouve === null; y += 4) {
             for (let x = Math.max(r.left, 0); x + cible <= droite && trouve === null; x += 4) {
@@ -184,7 +191,7 @@ const releve = (page, chrome) =>
               if (coins.every(([a, b]) => touche(el, a, b))) trouve = { x: Math.round(x), y: Math.round(y) };
             }
           }
-          return { nom: nom(el), trouve };
+          return { nom: nom(el), trouve, visage: visage !== null, visageCouvert };
         })
         .filter((t) => t !== null);
 
@@ -217,6 +224,8 @@ const exigeRepos = (tag, mesure) => {
   }
   for (const t of mesure.tuiles) {
     constate(t.trouve !== null, `${tag} : la tuile « ${t.nom} » n'offre plus aucune cible de ${CIBLE} × ${CIBLE} atteignable`);
+    constate(t.visage, `${tag} : la tuile « ${t.nom} » n'expose pas son anneau (data-anneau)`);
+    constate(!t.visageCouvert, `${tag} : un disque flottant recouvre le visage de la tuile « ${t.nom} »`);
   }
   bilan.controles += mesure.controles.length;
   bilan.tuiles += mesure.tuiles.length;

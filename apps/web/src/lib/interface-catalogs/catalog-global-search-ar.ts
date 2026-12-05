@@ -8,7 +8,6 @@ const ar = {
   'search.label': 'البحث في كل مكان',
   'search.clear': 'مسح البحث',
   'search.back': 'رجوع',
-  'search.everywhere': 'البحث في كل مكان',
   'search.hint': 'اكتب حرفين على الأقل',
   'search.loading': 'جارٍ البحث',
   'search.loadMore': 'عرض المزيد',

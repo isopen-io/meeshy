@@ -3,10 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { buttonNamed, createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { HERO_THRESHOLD, QuickActions, showsHeroes, type QuickAction } from './quick-actions';
+import { HERO_THRESHOLD, QuickActions, showsHeroes, type QuickAction, type QuickFeedback } from './quick-actions';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, click, unmountAll } = createActMounter();
+const { mount, click, settle, unmountAll } = createActMounter();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/chats' });
@@ -105,5 +105,76 @@ describe('QuickActions', () => {
   test('le retour d’un geste invisible a sa zone annoncée', async () => {
     const host = await mount(rendu([action({ hero: true })], 0));
     expect(host.querySelector('[aria-live="polite"]')).not.toBeNull();
+  });
+});
+
+describe('QuickActions — un geste qui attend le réseau le montre, et son retour s’efface (#21704)', () => {
+  const deferred = () => {
+    const box: { resolve: (value: QuickFeedback | null) => void } = { resolve: () => {} };
+    const promise = new Promise<QuickFeedback | null>((resolve) => {
+      box.resolve = resolve;
+    });
+    return { promise, resolve: (value: QuickFeedback | null) => box.resolve(value) };
+  };
+
+  test('pendant l’attente, le focus clavier reste sur l’action lancée, et un second appui ne relance rien', async () => {
+    const wait = deferred();
+    const calls: string[] = [];
+    const host = await mount(rendu([action({ hero: true, run: () => (calls.push('run'), wait.promise) })], 0));
+    const hero = buttonNamed(host, 'Inviter des amis');
+    hero?.focus();
+    await click(hero);
+    expect(hero?.disabled).toBe(false);
+    expect(hero?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(hero);
+    await click(hero);
+    expect(calls).toEqual(['run']);
+    wait.resolve(null);
+    await settle();
+  });
+
+  test('la tuile qui attend est occupée, inerte, et montre l’indicateur du kit à la place de son glyphe', async () => {
+    const wait = deferred();
+    const host = await mount(rendu([action({ hero: true }), story(() => wait.promise)], 0));
+    await click(buttonNamed(host, 'Plus'));
+    const tile = buttonNamed(host, 'Créer une story');
+    await click(tile);
+    expect(tile?.getAttribute('aria-busy')).toBe('true');
+    expect(tile?.getAttribute('aria-disabled')).toBe('true');
+    expect(tile?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    wait.resolve(null);
+    await settle();
+    expect(tile?.getAttribute('aria-busy')).toBeNull();
+    expect(tile?.getAttribute('aria-disabled')).toBeNull();
+    expect(tile?.querySelector('[data-kit-progress-ring]')).toBeNull();
+  });
+
+  test('un retour éphémère s’annonce puis s’efface', async () => {
+    const host = await mount(rendu([action({ hero: true, run: () => ({ text: 'Lien copié.', keep: false }) })], 0));
+    await click(buttonNamed(host, 'Inviter des amis'));
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Lien copié.');
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await settle();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('');
+  });
+
+  test('un lien à copier à la main reste affiché', async () => {
+    const host = await mount(rendu([action({ hero: true, run: () => ({ text: 'Copiez votre lien : https://x', keep: true }) })], 0));
+    await click(buttonNamed(host, 'Inviter des amis'));
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await settle();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Copiez votre lien : https://x');
+  });
+
+  test('« Plus » déplie sa grille en montée, sans `hidden` pendant l’animation', async () => {
+    const host = await mount(rendu([action({ hero: true }), story(), mood()], 0));
+    const more = buttonNamed(host, 'Plus');
+    const grid = document.getElementById(more?.getAttribute('aria-controls') ?? '');
+    await click(more);
+    expect(grid?.hidden).toBe(false);
+    expect(grid?.getAttribute('data-quick-more')).toBe('open');
+    const items = [...(grid?.querySelectorAll('li') ?? [])];
+    expect(items.every((item) => item.classList.contains('quick-action-rise'))).toBe(true);
+    expect(items[1]?.style.getPropertyValue('--quick-action-rank')).toBe('1');
   });
 });
