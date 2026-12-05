@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CommentThread } from '@/components/comment-thread';
 import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
-import { translateFeedCard } from '@/lib/i18n-feed-card';
+import { translateFeedCardCount } from '@/lib/i18n-feed-card';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import { useFlip } from '@/lib/use-flip';
@@ -91,7 +91,7 @@ function useRisingZone(rises: boolean): { readonly stage: CommentsZoneStage; rea
 
 function commentsSheetTitle(language: InterfaceLanguage, count: number | undefined): string {
   if (count === undefined || !Number.isFinite(count) || count <= 0) return translate(language, 'comments.title');
-  return translateFeedCard(language, count === 1 ? 'feed.post.comments.count.one' : 'feed.post.comments.count.other', { count: String(count) });
+  return translateFeedCardCount(language, 'feed.post.comments.count', count);
 }
 
 export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesWithComposer = false, story, commentCount, presentation = 'stage' }: PublicationCommentsSheetProps) {

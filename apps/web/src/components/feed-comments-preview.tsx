@@ -2,7 +2,7 @@ import { PeerAvatar } from './peer-avatar';
 import type { FeedCardModel } from '@/lib/feed/card-model';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
-import { translateFeedCard } from '@/lib/i18n-feed-card';
+import { translateFeedCardCount } from '@/lib/i18n-feed-card';
 
 export function FeedCommentsPreview({ model, onComment }: { readonly model: FeedCardModel; readonly onComment?: ((postId: string) => void) | undefined }) {
   const preview = model.commentsPreview;
@@ -40,7 +40,7 @@ export function FeedCommentsPreview({ model, onComment }: { readonly model: Feed
           className={`${PRESS_FEEDBACK} self-start rounded-chip text-check font-medium focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ color: 'var(--color-ios-ink-2)', minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
         >
-          {translateFeedCard(language, count === 1 ? 'feed.post.comments.viewAll.one' : 'feed.post.comments.viewAll.other', { count: String(count) })}
+          {translateFeedCardCount(language, 'feed.post.comments.viewAll', count)}
         </button>
       )}
     </div>
