@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import me.meeshy.app.chat.fileviewer.FileViewerRequest
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -89,9 +94,12 @@ internal fun FileAttachmentDownloadBanner(
     // `fillMaxSize` (not just width) so `align(BottomCenter)` below has vertical room to
     // work with — this overlay is a screen-wide sibling of `Scaffold`, not nested inside
     // one of its own layout slots.
+    val reduce = LocalReduceMotion.current
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = download != null && FileDownloadBanner.shows(download),
+            enter = meeshyPopIn(reduce, transformOrigin = TransformOrigin(0.5f, 1f)),
+            exit = meeshyPopOut(reduce, transformOrigin = TransformOrigin(0.5f, 1f)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -126,13 +134,12 @@ internal fun FileAttachmentDownloadBanner(
                             Text(stringResource(R.string.chat_retry))
                         }
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.chat_file_download_dismiss),
-                            tint = MeeshyTheme.tokens.textSecondary,
-                        )
-                    }
+                    MeeshyGlassButton(
+                        icon = Icons.Filled.Close,
+                        label = stringResource(R.string.chat_file_download_dismiss),
+                        onClick = onDismiss,
+                        size = MeeshyGlassButtonSize.S36,
+                    )
                 }
             }
         }
