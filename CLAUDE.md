@@ -400,6 +400,23 @@ faite, et c'est la seule qui tranche.
 > **« qu'est-ce que la CI INSTALLE que je n'ai pas ? »**, et elle se répond dans
 > le workflow, jamais dans le dépôt.
 
+**ET « `dev` est-elle verte ? » SE LIT PAR UNE COMMANDE, jamais en remontant la
+liste des runs** (#21661) :
+
+```bash
+node scripts/ci/dev-verte.mjs     # 0 vert · 1 rouge · 3 aucun verdict · 2 lecture impossible
+```
+
+Deux pièges que cet outil existe pour éviter. **Une ANNULATION n'est pas un
+verdict rouge, c'est l'ABSENCE de verdict** : la cadence de fusion évince la
+plupart des runs de `dev` avant qu'ils démarrent — 43 des 50 derniers le
+2026-12-05 — et les compter comme des échecs fait paraître la branche rouge
+quand elle n'a pas été jugée. **Et un verdict porte sur un SHA, pas sur une
+branche** : l'outil dit de combien de commits `dev` a avancé depuis, parce qu'un
+vert à neuf commits de la tête ne dit rien des neuf. Un `schedule` de `ci.yml`
+rend un verdict complet toutes les deux heures hors du groupe des poussées —
+décision, coût et levier dans `infrastructure/verdict-planifie-de-dev.md`.
+
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et
 `node-pre-gyp` rend `Could not parse s3 bucket name from virtual host url` — l'install
