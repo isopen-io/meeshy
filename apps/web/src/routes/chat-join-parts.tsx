@@ -1,3 +1,4 @@
+import '@/styles/link-page-motion.css';
 import { useId, useState } from 'react';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
@@ -377,12 +378,17 @@ export function InvitationFigures({ language, invitation }: { readonly language:
             className="btn-press min-h-11 shrink-0 rounded-chip px-3 text-title font-semibold"
             style={{ color: 'var(--color-ios-brand)' }}
           >
-            <MoreLabel language={language} context={translateInvite(language, 'invite.stats.spoken')} />
+            <span className="inline-flex items-center gap-1">
+              <MoreLabel language={language} context={translateInvite(language, 'invite.stats.spoken')} />
+              <span aria-hidden="true" data-invite-figures-chevron className="link-chevron inline-grid">
+                <Glyph name="caretDown" size={14} />
+              </span>
+            </span>
           </button>
         )}
       </div>
-      {shares.length === 0 || !opened ? null : (
-        <div id={sharesId} className="grid gap-3 rounded-hero p-4 md:p-5" style={INVITE_CARD_STYLE}>
+      {shares.length === 0 ? null : (
+        <div id={sharesId} hidden={!opened} data-open={opened ? '' : undefined} className="link-reveal grid gap-3 rounded-hero p-4 md:p-5" style={INVITE_CARD_STYLE}>
           <LanguageShareBar language={language} shares={shares} compose={(name, percent) => translateInvite(language, 'invite.stats.share', { language: name, percent })} />
         </div>
       )}

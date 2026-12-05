@@ -537,7 +537,7 @@ export function ChatJoin({
         {ended === null && (load.kind === 'loading' || (entering && load.kind === 'ready')) ? <InvitationPending language={language} /> : null}
 
         {ended === null && load.kind === 'refused' ? (
-          <div className="mx-auto grid w-full max-w-md content-center py-8">
+          <div className="link-result mx-auto grid w-full max-w-md content-center py-8">
             <RefusalBanner language={language} refusal={load.refusal} {...(PASSING_REFUSALS.has(load.refusal) && online ? { onRetry: retryLoad } : {})} />
           </div>
         ) : null}
@@ -545,7 +545,7 @@ export function ChatJoin({
         {ended !== null || invitation === null || entering ? null : (
           <div
             data-invite-layout
-            className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:grid-rows-[auto_auto_auto_1fr] md:items-start md:gap-x-8 md:gap-y-4"
+            className="link-result grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:grid-rows-[auto_auto_auto_1fr] md:items-start md:gap-x-8 md:gap-y-4"
           >
             <div className="grid gap-5 md:row-span-4">
               <InviterBlock language={language} invitation={invitation} />
