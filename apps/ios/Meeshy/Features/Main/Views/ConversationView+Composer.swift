@@ -13,10 +13,9 @@ extension ConversationView {
 
     // MARK: - Themed Composer (powered by UniversalComposerBar)
     //
-    // Garde anti-débordement de pile : chaque modificateur système ajoute un
-    // niveau de générique `ModifiedContent<…>`, et la résolution runtime du type
-    // opaque (`swift_getTypeByMangledName`, ~17 Ko de pile par niveau) dépassait
-    // les 1008 Ko du thread principal (device iPhone 16 Pro Max).
+    // Garde anti-débordement de pile : chaque modificateur système ajoute un niveau
+    // de générique `ModifiedContent<…>`, et la résolution runtime du type opaque
+    // (`swift_getTypeByMangledName`, ~17 Ko de pile par niveau) dépassait les 1008 Ko du thread principal.
     // DÉCOUPER DES PROPRIÉTÉS NE DÉCOUPE PAS LE TYPE. La chaîne est donc faite de
     // frontières NOMINALES : une vue (`ConversationComposerCore`) et quatre
     // `ViewModifier` (`ConversationComposerLayers.swift`, `+GuestAttachments`),
@@ -38,7 +37,8 @@ extension ConversationView {
             composerState: $composerState, accentColor: accentColor,
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
             onLocation: { handleLocationSelection($0) }, onContact: { handleContactSelection($0) },
-            onPhotos: { handlePhotoSelection($0) }))
+            onPhotos: { handlePhotoSelection($0) },
+            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil })))
         .modifier(ConversationComposerGuestSheet(
             composerState: $composerState, conversationTitle: liveConversation?.name ?? "",
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))
@@ -96,8 +96,7 @@ extension ConversationView {
     ///
     /// ⚠️ NE PAS câbler `viewModel.isSending` ici : il reste true pendant tout le
     /// cycle REST(12 s)+repli socket(10 s) d'UN message — le bouton d'envoi serait
-    /// mort ~22 s par message en réseau dégradé. Les double-taps
-    /// restent couverts par le champ et le plateau vidés dans le tour du tap (#14696).
+    /// mort ~22 s par message. Les double-taps restent couverts par le champ et le plateau vidés au tap (#14696).
     /// Aucun dédoublonnage par CONTENU : des emojis identiques partent en série (#7985).
     func composerBar(
         textBinding: Binding<String>,
@@ -119,6 +118,7 @@ extension ConversationView {
             onLanguageChange: { composerState.selectedLanguage = $0 },
             onFocusChange: { composerFocusChanged($0) },
             onLocationRequest: guestDoor(guestAttachmentAllowance.offersContactsAndPlaces) { composerState.showLocationPicker = true },
+            onPollRequest: guestDoor(PollComposeDoor.isOffered(allowance: guestAttachmentAllowance, endToEndRefusal: viewModel.endToEndPieceRefusal)) { composerState.showPollComposer = true },
             textBinding: textBinding,
             editBanner: isEditing ? ComposerBarSlot.erase(composerEditBanner) : nil,
             replyBanner: isEditing ? nil : composerState.pendingReplyReference.map { ComposerBarSlot.erase(composerReplyBanner($0)) },

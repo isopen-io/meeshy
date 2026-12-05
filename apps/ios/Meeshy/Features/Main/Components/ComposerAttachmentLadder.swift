@@ -8,6 +8,7 @@ nonisolated enum ComposerAttachmentTileKind: String, Hashable, CaseIterable {
     case camera
     case file
     case contact
+    case poll
     case location
     case voice
     case emoji
@@ -23,6 +24,9 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     var camera: Bool
     var file: Bool
     var contact: Bool
+    /// Fermée en conversation chiffrée de bout en bout et pour un invité
+    /// restreint (`PollComposeDoor`).
+    var poll: Bool
     var location: Bool
     var voice: Bool
     var emoji: Bool
@@ -34,7 +38,7 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
 ///
 /// L'ordre est celui du web (`composer-attachment-panel.tsx`) et de l'Android
 /// (`ComposerAttachmentLadder.kt`) : photo, caméra, fichier, contact,
-/// position, vocal, emoji, sticker. Caméra et Sticker sont revenus dans le
+/// sondage, position, vocal, emoji, sticker. Caméra et Sticker sont revenus dans le
 /// panneau (#21998, qui revient sur #9173) ; leurs portes de la barre du haut
 /// restent. Testée dans `ComposerAttachmentLadderTests`.
 nonisolated enum ComposerAttachmentLadder {
@@ -48,6 +52,7 @@ nonisolated enum ComposerAttachmentLadder {
         case .camera: return offer.camera
         case .file: return offer.file
         case .contact: return offer.contact
+        case .poll: return offer.poll
         case .location: return offer.location
         case .voice: return offer.voice
         case .emoji: return offer.emoji
@@ -65,6 +70,7 @@ nonisolated extension ComposerAttachmentTileKind {
         case .camera: return "camera.fill"
         case .file: return "doc.fill"
         case .contact: return "person.crop.circle.fill"
+        case .poll: return "chart.bar.fill"
         case .location: return "location.fill"
         case .voice: return "mic.fill"
         case .emoji: return "face.smiling.fill"
@@ -78,6 +84,7 @@ nonisolated extension ComposerAttachmentTileKind {
         case .camera: return MeeshyColors.tileSaffronHex
         case .file: return MeeshyColors.tileSkyHex
         case .contact: return "5B8DEF"
+        case .poll: return MeeshyColors.tileTealHex
         case .location: return MeeshyColors.tileEmeraldHex
         case .voice: return "E74C3C"
         case .emoji: return "FF9F43"
@@ -91,6 +98,7 @@ nonisolated extension ComposerAttachmentTileKind {
         case .camera: return String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main)
         case .file: return String(localized: "composer.attach.file", defaultValue: "Fichier", bundle: .main)
         case .contact: return String(localized: "composer.attach.contact", defaultValue: "Contact", bundle: .main)
+        case .poll: return String(localized: "composer.attach.poll", defaultValue: "Sondage", bundle: .main)
         case .location: return String(localized: "composer.attach.location", defaultValue: "Position", bundle: .main)
         case .voice: return String(localized: "composer.attach.voice", defaultValue: "Vocal", bundle: .main)
         case .emoji: return String(localized: "composer.attach.emoji", defaultValue: "Emoji", bundle: .main)

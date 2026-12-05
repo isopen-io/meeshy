@@ -135,6 +135,8 @@ struct ConversationComposerState {
 
     // Misc Pickers
     var showContactPicker = false
+    /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
+    var showPollComposer = false
     /// Feuille « Sources » : Scènes, Pellicule, Conversations et My Kernel.
     var showSourcesSheet = false
     var showTextEmojiPicker = false

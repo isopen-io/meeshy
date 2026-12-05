@@ -69,6 +69,7 @@ struct ConversationComposerPickers: ViewModifier {
     let onLocation: (SharedPlace) -> Void
     let onContact: (CNContact) -> Void
     let onPhotos: ([PhotosPickerItem]) -> Void
+    let poll: PollComposeContext
 
     func body(content: Content) -> some View {
         content
@@ -95,6 +96,9 @@ struct ConversationComposerPickers: ViewModifier {
                     },
                     onCancel: { composerState.showContactPicker = false }
                 )
+            }
+            .sheet(isPresented: $composerState.showPollComposer) {
+                PollComposeSheet(context: poll, accentColor: accentColor)
             }
             .sheet(isPresented: $composerState.showSourcesSheet) {
                 SourcesSheet { urls in onFileImport(.success(urls)) }

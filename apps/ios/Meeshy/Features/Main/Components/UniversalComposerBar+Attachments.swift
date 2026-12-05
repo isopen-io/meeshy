@@ -238,11 +238,8 @@ extension UniversalComposerBar {
         }
     }
 
-    /// The attachment types offered by the carousel. WHICH tiles, in WHAT order
-    /// and how each one looks is `ComposerAttachmentLadder` (pure, tested) ;
-    /// this view only wires the action. A tile exists only when the host wired
-    /// its callback, so no context shows a dead tile. Camera and sticker are
-    /// listed again (#21998 reverses #9173) ; the toolbar doors stay.
+    /// WHICH tiles, in WHAT order, is `ComposerAttachmentLadder` (pure, tested) :
+    /// this view only wires the action, and an unwired door shows no tile.
     private var carouselTiles: [CarouselTile] {
         let offer = ComposerAttachmentOffer(
             photoLibrary: onPhotoLibrary != nil,
@@ -250,6 +247,7 @@ extension UniversalComposerBar {
             camera: resolvedOnCamera != nil,
             file: onFilePicker != nil,
             contact: onContactPicker != nil,
+            poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
             voice: resolvedShowVoice,
             emoji: showEmoji && onRequestTextEmoji != nil,
@@ -267,6 +265,7 @@ extension UniversalComposerBar {
         case .camera: return { fire { resolvedOnCamera?() } }
         case .file: return { fire { onFilePicker?() } }
         case .contact: return { fire { onContactPicker?() } }
+        case .poll: return { fire { onPollRequest?() } }
         case .location: return { fire { onLocationRequest?() } }
         case .voice:
             // Voice records inline (the recording bar takes over the row),

@@ -95,6 +95,7 @@ struct UniversalComposerBar: View {
 
     var onSendMessage: ((String, [ComposerAttachment], String) -> Void)? = nil
     var onLocationRequest: (() -> Void)? = nil
+    var onPollRequest: (() -> Void)? = nil
 
     // MARK: - External text binding (edit mode)
 
