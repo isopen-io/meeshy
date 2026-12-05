@@ -427,6 +427,11 @@ describe('la feuille confirme ses gestes de groupe (#21704)', () => {
     expect(groupToggle(el)?.getAttribute('data-accessory')).toBe('toggle');
   });
 
+  test('la rangée « Nouveau groupe » s’encre du thème, lisible sur la feuille claire comme sombre', async () => {
+    const el = await mount();
+    expect(groupToggle(el)?.style.getPropertyValue('--kit-row-ink')).toBe('var(--color-ios-ink)');
+  });
+
   test('le composeur de groupe entre en montée', async () => {
     const el = await mount();
     await click(groupToggle(el));

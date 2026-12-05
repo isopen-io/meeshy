@@ -409,6 +409,7 @@ function GroupToggle({ on, solo, onToggle }: { readonly on: boolean; readonly so
         <MeeshyToggleRow
           title={translate(language, 'newConversation.title.group')}
           accessory={{ type: 'toggle', isOn: on }}
+          tone="theme"
           leading={<Glyph name="users" size={16} />}
           data={{ 'data-new-group-toggle': '' }}
           describedBy={noted ? info.id : undefined}

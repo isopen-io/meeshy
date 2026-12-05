@@ -137,8 +137,8 @@
       "firstScreen": 63
     },
     "conversations-new": {
-      "total": 21,
-      "firstScreen": 21
+      "total": 22,
+      "firstScreen": 22
     },
     "discover": {
       "total": 119,
@@ -398,6 +398,18 @@
     "u-username": "route paramétrée sans identifiant de fixture désigné"
   },
   "releves": {
+    "conversations-new": {
+      "de": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "a": {
+        "total": 22,
+        "firstScreen": 22
+      },
+      "motif": "Chaque personne se lit par son nom puis son @pseudo, comme NewConversationView.swift:590-599 : la recherche compare aussi le pseudo, et deux homonymes se distinguent",
+      "issue": 21704
+    },
     "links": {
       "de": {
         "total": 38,
