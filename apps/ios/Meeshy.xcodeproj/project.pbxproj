@@ -4718,7 +4718,7 @@
 		E6AD0C76DD45155A66494345 /* ConversationListEndToEndTexts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8734FAD53E283558859E6A19 /* ConversationListEndToEndTexts.swift */; };
 		E6B90708E2146A618798E830 /* NotificationActionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 747D30C3641FE7B1DFBE9EE7 /* NotificationActionHandler.swift */; };
 		E6E330C4737BA6016AA378A0 /* AttachmentReactionOffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525678F4E62572652C1F5B31 /* AttachmentReactionOffer.swift */; };
-		E6F5491901D44C858816D59D /* PhoneReachabilityAnnouncementFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51832D7B062D1DE84861F22F /* PhoneReachabilityAnnouncementFeed.swift */; };
+		E6F5491901D44C858816D59D /* PhoneReachabilityToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51832D7B062D1DE84861F22F /* PhoneReachabilityToast.swift */; };
 		E6F9F6785A58E1EB7D37EA08 /* StickerSheetVitrineLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C9F045BFBF5E427C4E8873C /* StickerSheetVitrineLinkTests.swift */; };
 		E6FE2C3D727974248A5E37C7 /* CameraModelSwitchDuringRecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F52653091B1EC66D1FF596 /* CameraModelSwitchDuringRecordingTests.swift */; };
 		E708BFB8606834EC5E1539B1 /* VoiceConsentGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 066BC2A909D9D75C56B14873 /* VoiceConsentGateTests.swift */; };
@@ -7000,7 +7000,7 @@
 		5143409F14F5BD26ADA2AB3E /* EpureFeedStoriesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpureFeedStoriesTests.swift; sourceTree = "<group>"; };
 		514590449842765DE789FADB /* TalkieVoiceHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkieVoiceHostTests.swift; sourceTree = "<group>"; };
 		515EBBAF195C8B625A36FB17 /* ConversationListView+CommunitiesLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationListView+CommunitiesLoader.swift"; sourceTree = "<group>"; };
-		51832D7B062D1DE84861F22F /* PhoneReachabilityAnnouncementFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneReachabilityAnnouncementFeed.swift; sourceTree = "<group>"; };
+		51832D7B062D1DE84861F22F /* PhoneReachabilityToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneReachabilityToast.swift; sourceTree = "<group>"; };
 		518CBCFDFD3108394BEB8695 /* ComposerAttachmentZone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerAttachmentZone.swift; sourceTree = "<group>"; };
 		51ADEFC80AD395FE32153464 /* StickerLibraryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerLibraryStoreTests.swift; sourceTree = "<group>"; };
 		51B26D941B8F56D7B9B2C09D /* BubbleLinkEmbed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubbleLinkEmbed.swift; sourceTree = "<group>"; };
@@ -16984,7 +16984,7 @@
 		E32A2DCF57E2A10322302A42 /* PhoneReachability */ = {
 			isa = PBXGroup;
 			children = (
-				51832D7B062D1DE84861F22F /* PhoneReachabilityAnnouncementFeed.swift */,
+				51832D7B062D1DE84861F22F /* PhoneReachabilityToast.swift */,
 				3A0AB4D73AA33333CDB71185 /* PhoneReachabilityCenter.swift */,
 				CA6358C60177D66B52813B35 /* PhoneReachabilityGlyph.swift */,
 				8AED756DC5E4194D94E29914 /* PhoneReachabilitySharingSettingsSection.swift */,
@@ -19854,7 +19854,7 @@
 				6A8EAAAFF1B2AEA1F35E9C05 /* PhoneChangeFlowModel.swift in Sources */,
 				9CC5B7EE4B22FB9ABC4F4B2A /* PhonePromptPolicy.swift in Sources */,
 				059BCCB6354AABC584B56ED9 /* PhonePromptSheet.swift in Sources */,
-				E6F5491901D44C858816D59D /* PhoneReachabilityAnnouncementFeed.swift in Sources */,
+				E6F5491901D44C858816D59D /* PhoneReachabilityToast.swift in Sources */,
 				1C3EF595AB0348CC4153BE36 /* PhoneReachabilityCenter.swift in Sources */,
 				2C22AFBC156F68AD4C5AB057 /* PhoneReachabilityGlyph.swift in Sources */,
 				03CB1BEFB8A4C95CE139CB24 /* PhoneReachabilitySharingSettingsSection.swift in Sources */,

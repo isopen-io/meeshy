@@ -365084,190 +365084,190 @@
         }
       }
     },
-    "phoneReachability.pill.unreachable": {
+    "phoneReachability.toast.unreachable": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هاتف %1$@ لا يمكن الوصول إليه منذ %2$@"
+            "value": "تعذّر الوصول إلى %@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Telefon von %1$@ ist seit %2$@ nicht erreichbar"
+            "value": "%@ ist nicht erreichbar"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@'s phone has been unreachable since %2$@"
+            "value": "%@ is unreachable"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El teléfono de %1$@ está inaccesible desde %2$@"
+            "value": "%@ está ilocalizable"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le téléphone de %1$@ est injoignable depuis %2$@"
+            "value": "%@ est injoignable"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il telefono di %1$@ è irraggiungibile da %2$@"
+            "value": "%@ non è raggiungibile"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O telefone de %1$@ está inacessível desde %2$@"
+            "value": "%@ está inacessível"
           }
         }
       }
     },
-    "phoneReachability.pill.unreachableSomeone": {
+    "phoneReachability.toast.unreachableSomeone": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هاتف أحد المقرّبين لا يمكن الوصول إليه منذ %@"
+            "value": "تعذّر الوصول إلى أحد المقرّبين"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Telefon eines Vertrauten ist seit %@ nicht erreichbar"
+            "value": "Eine nahestehende Person ist nicht erreichbar"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A close one's phone has been unreachable since %@"
+            "value": "Someone close is unreachable"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El teléfono de un cercano está inaccesible desde %@"
+            "value": "Un allegado está ilocalizable"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le téléphone d'un proche est injoignable depuis %@"
+            "value": "Un proche est injoignable"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il telefono di un intimo è irraggiungibile da %@"
+            "value": "Una persona vicina non è raggiungibile"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O telefone de um próximo está inacessível desde %@"
+            "value": "Alguém próximo está inacessível"
           }
         }
       }
     },
-    "phoneReachability.pill.reachable": {
+    "phoneReachability.toast.reachable": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هاتف %@ يستجيب من جديد"
+            "value": "يمكن الوصول إلى %@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Telefon von %@ ist wieder erreichbar"
+            "value": "%@ ist erreichbar"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@'s phone is reachable again"
+            "value": "%@ is reachable"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El teléfono de %@ vuelve a responder"
+            "value": "%@ está localizable"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le téléphone de %@ répond de nouveau"
+            "value": "%@ est joignable"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il telefono di %@ risponde di nuovo"
+            "value": "%@ è raggiungibile"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O telefone de %@ voltou a responder"
+            "value": "%@ está acessível"
           }
         }
       }
     },
-    "phoneReachability.pill.reachableSomeone": {
+    "phoneReachability.toast.reachableSomeone": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هاتف أحد المقرّبين يستجيب من جديد"
+            "value": "يمكن الوصول إلى أحد المقرّبين"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Telefon eines Vertrauten ist wieder erreichbar"
+            "value": "Eine nahestehende Person ist erreichbar"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A close one's phone is reachable again"
+            "value": "Someone close is reachable"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El teléfono de un cercano vuelve a responder"
+            "value": "Un allegado está localizable"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le téléphone d'un proche répond de nouveau"
+            "value": "Un proche est joignable"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il telefono di un intimo risponde di nuovo"
+            "value": "Una persona vicina è raggiungibile"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O telefone de um próximo voltou a responder"
+            "value": "Alguém próximo está acessível"
           }
         }
       }

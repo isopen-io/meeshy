@@ -952,6 +952,7 @@ Meeshy a **deux** systemes de toasts in-app, separes par **source d'evenement**.
 2. Tout feedback **resultat d'une action utilisateur locale** (login OK, erreur reseau au like, story publiee, etc.) -> `FeedbackToastManager.shared.showSuccess/.showError/.show`. JAMAIS via `NotificationToastManager`.
 3. Les deux ne **doivent jamais** s'afficher en meme temps pour le meme evenement. Si un evenement declenche les deux, c'est une violation des regles 1 ou 2.
 4. **Aucun appel cross-domain** : un ViewModel n'appelle JAMAIS `NotificationToastManager`, un socket listener n'appelle JAMAIS `FeedbackToastManager`.
+5. **Une annonce de proche SANS entité Notification** (téléphone injoignable ou de nouveau joignable, #21977) passe par le toast d'une ligne de `FeedbackToastManager`, derrière sa couture (`PhoneReachabilityAnnouncing`) : la carte riche de `NotificationToastManager` n'affiche qu'une ligne de la boîte de notifications, et cette annonce n'en crée pas. Le toucher ouvre le profil. C'est la seule exception à la règle 1.
 
 ### Ce qui N'est PAS de ce perimetre (gestion de l'entite Notification)
 

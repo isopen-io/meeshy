@@ -37,8 +37,6 @@ struct ConnectionBanner: View {
     /// Les annonces de batterie des proches (#14147) : des ÉVÉNEMENTS qui passent dans la rotation puis
     /// s'éteignent d'eux-mêmes (`BatteryAnnouncementFeed.lifetime`) ; un nouvel événement les ramène.
     @ObservedObject private var batteryAnnouncements: BatteryAnnouncementFeed
-    /// Le téléphone injoignable d'un proche (#18737) : même nature, même rotation, même extinction.
-    @ObservedObject private var phoneAnnouncements: PhoneReachabilityAnnouncementFeed
     /// L'alerte d'inactivité d'un Sang et son retour (#18738) : même nature, même rotation, même extinction.
     @ObservedObject private var inactivityAnnouncements: InactivityAnnouncementFeed
     /// « En appel » d'un Sang et sa fin (#18753) : même nature, même rotation, même extinction.
@@ -159,7 +157,6 @@ struct ConnectionBanner: View {
         activeConversationId: (() -> String?)? = nil,
         inAppNotices: NotificationToastManager = .shared,
         batteryAnnouncements: BatteryAnnouncementFeed = .shared,
-        phoneAnnouncements: PhoneReachabilityAnnouncementFeed = .shared,
         inactivityAnnouncements: InactivityAnnouncementFeed = .shared,
         phoneCallAnnouncements: PhoneCallAnnouncementFeed = .shared,
         localTimeAnnouncements: LocalTimeAnnouncementFeed = .shared,
@@ -170,7 +167,6 @@ struct ConnectionBanner: View {
     ) {
         self.inAppNotices = inAppNotices
         self.batteryAnnouncements = batteryAnnouncements
-        self.phoneAnnouncements = phoneAnnouncements
         self.inactivityAnnouncements = inactivityAnnouncements
         self.phoneCallAnnouncements = phoneCallAnnouncements
         self.localTimeAnnouncements = localTimeAnnouncements
@@ -272,7 +268,6 @@ struct ConnectionBanner: View {
         result.append(contentsOf: unwellAnnouncements.entries)
         result.append(contentsOf: callAvailabilityAnnouncements.entries)
         result.append(contentsOf: batteryAnnouncements.entries)
-        result.append(contentsOf: phoneAnnouncements.entries)
         result.append(contentsOf: inactivityAnnouncements.entries)
         result.append(contentsOf: phoneCallAnnouncements.entries)
         result.append(contentsOf: localTimeAnnouncements.entries)

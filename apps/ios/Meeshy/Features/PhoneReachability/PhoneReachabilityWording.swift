@@ -1,24 +1,24 @@
 import Foundation
 import MeeshySDK
 
-/// Les mots du téléphone injoignable (#18737) : l'annonce de la SyncPill, l'état durable (en-tête, fiche, profil) et
+/// Les mots du téléphone injoignable (#18737) : le toast d'annonce, l'état durable (en-tête, fiche, profil) et
 /// les réglages. Une seule source pour les sept langues — le catalogue. L'heure se lit dans le fuseau du LECTEUR.
 enum PhoneReachabilityWording {
 
-    /// L'annonce de la SyncPill. Sans nom connu, la phrase parle d'« un proche ».
-    static func pillLabel(kind: PhoneReachabilityAnnouncementKind, name: String?, since: Date?, now: Date = Date()) -> String {
+    /// Le toast d'annonce (#21977) : court, la personne et son état. Sans nom connu, il parle d'« un proche ».
+    static func toastMessage(kind: PhoneReachabilityAnnouncementKind, name: String?) -> String {
+        let known = name.flatMap { $0.isEmpty ? nil : $0 }
         switch kind {
         case .unreachable:
-            let time = since.map { sinceTime($0, now: now) } ?? sinceTime(now, now: now)
-            guard let name else {
-                return String(format: String(localized: "phoneReachability.pill.unreachableSomeone", defaultValue: "Un proche a un téléphone injoignable depuis %@", bundle: .main), time)
+            guard let known else {
+                return String(localized: "phoneReachability.toast.unreachableSomeone", defaultValue: "Un proche est injoignable", bundle: .main)
             }
-            return String(format: String(localized: "phoneReachability.pill.unreachable", defaultValue: "%1$@ a un téléphone injoignable depuis %2$@", bundle: .main), name, time)
+            return String(format: String(localized: "phoneReachability.toast.unreachable", defaultValue: "%@ est injoignable", bundle: .main), known)
         case .reachable:
-            guard let name else {
-                return String(localized: "phoneReachability.pill.reachableSomeone", defaultValue: "Un proche est de nouveau joignable", bundle: .main)
+            guard let known else {
+                return String(localized: "phoneReachability.toast.reachableSomeone", defaultValue: "Un proche est joignable", bundle: .main)
             }
-            return String(format: String(localized: "phoneReachability.pill.reachable", defaultValue: "%@ est de nouveau joignable", bundle: .main), name)
+            return String(format: String(localized: "phoneReachability.toast.reachable", defaultValue: "%@ est joignable", bundle: .main), known)
         }
     }
 
@@ -59,14 +59,6 @@ enum PhoneReachabilityWording {
         if calendar.isDate(date, inSameDayAs: now) { return "jm" }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
         return (0..<7).contains(days) ? "EEEEjm" : "dMMMjm"
-    }
-
-    static func iconName(for kind: PhoneReachabilityAnnouncementKind?) -> String {
-        kind == .reachable ? "iphone" : "iphone.slash"
-    }
-
-    static func dotStyle(for kind: PhoneReachabilityAnnouncementKind?) -> SyncPillDotStyle {
-        kind == .reachable ? .success : .warning
     }
 }
 
