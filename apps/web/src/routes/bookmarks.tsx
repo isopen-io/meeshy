@@ -28,6 +28,9 @@ import { useOnline } from '@/lib/net/online';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { PullIndicator } from '@/components/pull-indicator';
+import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
+import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
 import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
@@ -249,6 +252,13 @@ export default function BookmarksScreen() {
   const listingSessionId = useListingSessionId();
   useListingScrollTelemetry({ frame, surface: 'bookmarks', listingSessionId, loaded: posts.length });
   const { registerScene } = useFeedAutoplayRoot(frame);
+  const pull = usePullToRefresh({
+    root: frame,
+    onRefresh: async () => {
+      await corpus.refetch({ throwOnError: true });
+    },
+    threshold: PULL_THRESHOLD,
+  });
   /** CACHE D'ABORD (§ Instant App Principles) : le squelette n'existe que pour
    * un cache VIDE. `corpus.data` servi, même périmé, se peint sur-le-champ et
    * la revalidation reste silencieuse. */
@@ -280,10 +290,12 @@ export default function BookmarksScreen() {
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <BookmarksHeader />
       <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
+      <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
         ref={frame}
         id="contenu"
         className="scrollbar-none overscroll-contain flex flex-1 flex-col gap-3 overflow-y-auto px-3 pb-safe"
+        style={pullTransform(pull.phase, pull.offsetPx)}
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(language, 'bookmarks.loading') } : {})}
       >
         {corpus.data === undefined && corpus.isError ? (

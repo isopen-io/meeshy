@@ -139,3 +139,26 @@ describe('retirer DEPUIS l’écran', () => {
     expect(dansLeFlux?.isBookmarkedByMe).toBe(false);
   });
 });
+
+const touchEvent = (type: string, clientY: number): Event => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [{ clientY }] });
+  return event;
+};
+
+describe('tirer pour rafraîchir, comme le Fil et comme iOS', () => {
+  test('tirer la liste en haut au-delà du seuil arme puis lance le rafraîchissement', () => {
+    appQueryClient.setQueryData(BOOKMARKS_QUERY_KEY, corpusOf([BOOKMARKED_POSTS[0] as FeedPost]));
+    const el = mountNow();
+    const list = el.querySelector('#contenu');
+    expect(el.querySelector('[data-pull-mark]')).not.toBeNull();
+    act(() => {
+      list?.dispatchEvent(touchEvent('touchstart', 0));
+      list?.dispatchEvent(touchEvent('touchmove', 400));
+    });
+    act(() => {
+      list?.dispatchEvent(touchEvent('touchend', 400));
+    });
+    expect(el.querySelector('[data-pull-ring]')).not.toBeNull();
+  });
+});
