@@ -47,6 +47,7 @@ import { useCallModeration } from '@/lib/calls/use-call-moderation';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { blurCapable, browserColorSupport, cameraSourceOf, effectsOffered, effectsUsedOf, videoEffectsStore } from '@/lib/calls/video-effects';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
@@ -412,6 +413,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const moderation = useCallModeration(call);
   const liveFrame = useLiveFrameState();
   const phase = call.phase.kind;
+  const declineLayer = useLayerPresence(declineOpen && phase === 'incoming' ? true : null);
   const joined = phase === 'connected' || phase === 'reconnecting';
   const statusKey = callStatusKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
@@ -853,11 +855,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           )}
         </HeldSwap>
         {chrome.panel !== null && !panelInThePill(chrome.panel) ? <Suspense fallback={null}>{panelOf(chrome.panel)}</Suspense> : null}
-        {declineOpen && phase === 'incoming' ? (
+        {declineLayer.value === null ? null : (
           <Suspense fallback={null}>
-            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} />
+            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} leaving={declineLayer.leaving} />
           </Suspense>
-        ) : null}
+        )}
       </div>
     </div>
   );

@@ -79,7 +79,7 @@ const sourcesOfTree = () =>
  * de l'appel s'enfonce sur le ressort de la pilule (`call-button-press`, reconnu comme réponse d'appui) : 760 et 11 ; puis le journal, la fiche et le pavé
  * répondent à l'appui (`call-press`) : 757.
  */
-const PLAFOND = { mute: 757, durations: 11 } as const;
+const PLAFOND = { mute: 751, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

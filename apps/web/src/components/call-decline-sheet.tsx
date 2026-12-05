@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import '@/styles/call-dial.css';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { DECLINE_REPLY_KEYS, DECLINE_REPLY_MAX_LENGTH, declineWithReply, type DeclineReplyDeps } from '@/lib/calls/decline-reply';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 /**
@@ -18,17 +21,20 @@ type SheetCall = Parameters<typeof declineWithReply>[0]['call'];
 
 const INK_2 = 'var(--color-on-media-3)';
 const ROW = 'var(--color-media-fill)';
+const RISE = { '--layer-shift': '0 100%', '--layer-scale': '1' } as CSSProperties;
 
 export function CallDeclineSheet({
   call,
   language,
   deps,
   onClose,
+  leaving = false,
 }: {
   readonly call: SheetCall;
   readonly language: InterfaceLanguage;
   readonly deps: DeclineReplyDeps;
   readonly onClose: () => void;
+  readonly leaving?: boolean;
 }) {
   const [draft, setDraft] = useState('');
   useBackDismiss(onClose, { held: true });
@@ -58,14 +64,14 @@ export function CallDeclineSheet({
 
   return (
     <div className="fixed inset-0 z-[220] flex items-end justify-center sm:items-center" data-call-decline="">
-      <button type="button" aria-label={translate(language, 'callDecline.cancel')} tabIndex={-1} onClick={onClose} className="absolute inset-0" style={{ background: 'var(--color-scrim)' }} />
+      <button type="button" aria-label={translate(language, 'callDecline.cancel')} tabIndex={-1} onClick={onClose} className="absolute inset-0" {...layerMotion(leaving, { ...INFORM_FADE, background: 'var(--color-scrim)' })} />
       <div
         ref={panel}
+        {...layerMotion(leaving, { ...RISE, background: 'var(--ios-indigo-950)', color: 'var(--color-on-media)' })}
         role="dialog"
         aria-modal="true"
         aria-labelledby="call-decline-title"
         className="relative flex max-h-[85vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-card p-4 pb-safe sm:rounded-card"
-        style={{ background: 'var(--ios-indigo-950)', color: 'var(--color-on-media)' }}
       >
         <h2 id="call-decline-title" className="text-body font-semibold">
           {translate(language, 'callDecline.title')}
@@ -90,8 +96,11 @@ export function CallDeclineSheet({
               <li key={key}>
                 <button
                   type="button"
-                  onClick={() => reply(text)}
-                  className="flex min-h-11 w-full items-center rounded-card px-3 text-start text-body"
+                  onClick={() => {
+                    impact('light');
+                    reply(text);
+                  }}
+                  className="call-press flex min-h-11 w-full items-center rounded-card px-3 text-start text-body"
                   style={{ background: ROW, color: 'var(--color-on-media)' }}
                   data-call-decline-reply={key}
                 >
