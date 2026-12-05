@@ -3654,3 +3654,9 @@ socket jusqu'au client.
 0. Si la PR du brouillon n'est pas fusionnée, la faire fusionner (lot documentaire, CI verte).
 1. #16615 attend la validation du porteur (6 questions au § 6 du brouillon). **Ne pas ouvrir les issues de livraison avant.**
 2. Sans réponse : #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 109 — 2026-12-05
+
+- **Base** : `origin/dev` @ `1e4827395`. #16615 attend toujours la validation du porteur (aucun retour sur la PR #21830, fusionnée).
+- **Objectif** : **#20419**. Le panneau des sous-titres web fait tomber ses points d'attente SEUL à l'échéance, et un test le prouve sans rerendu manuel.
+- En cours.
