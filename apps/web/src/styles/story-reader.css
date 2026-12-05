@@ -1,0 +1,15 @@
+[data-story-scene] [data-viewer-reply] {
+  transition: scale var(--press-return-ms) var(--press-curve);
+}
+
+[data-story-scene] [data-viewer-reply]:active {
+  scale: var(--press-scale);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-story-scene] [data-viewer-reply]:active {
+    scale: none;
+    opacity: var(--press-reduced-opacity);
+  }
+}

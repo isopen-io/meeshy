@@ -211,7 +211,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
                `StoryTrayActionResolver.avatarAccessibilityLabel`) : le lien
                ouvre une GESTION, « Votre story » annonçait un contenu. */
             aria-label={translate(language, 'storiesMine.manage')}
-            className="rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: 'var(--color-ios-brand)' }}
           >
             {pastille}
@@ -221,7 +221,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
             to="storyCompose"
             data-story-self-create
             aria-label={translate(language, 'stories.create')}
-            className="rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: 'var(--color-ios-brand)' }}
           >
             {pastille}
@@ -235,7 +235,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
           to="storyCompose"
           data-self-create
           aria-label={translate(language, 'stories.self.addStory')}
-          className="absolute top-0 start-0 grid place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press absolute top-0 start-0 grid place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={badgeTarget}
         >
           <span
@@ -265,7 +265,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
               ? translate(language, 'stories.self.mood.add')
               : translate(language, 'stories.self.mood.change', { emoji })
           }
-          className="absolute bottom-0 end-0 grid place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press absolute bottom-0 end-0 grid place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
           style={badgeTarget}
         >
           <span

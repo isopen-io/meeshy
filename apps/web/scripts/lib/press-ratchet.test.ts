@@ -29,7 +29,7 @@ const sourcesOfTree = () =>
   walk(join(APP, 'src')).map((path) => ({ path: relative(APP, path).split('\\').join('/'), text: readFileSync(path, 'utf8') }));
 
 /**
- * LE COMPTE DU JOUR (#18412), mesuré par ce script sur la tête de dev du
+ * LE 797 DU JOUR (#18412), mesuré par ce script sur la tête de dev du
  * commit : 1 105 balises, dont 1 019 sans réponse d'appui ; 21 durées
  * littérales dans 20 fichiers. Il ne descend que par un lot d'écran, et se
  * grave plus bas dans le même commit. 20 durées dans 19 fichiers depuis que
@@ -66,10 +66,13 @@ const sourcesOfTree = () =>
  * les durées nommées du mouvement : 831 et 16 sur l'arbre fusionné avec dev (fc0312792f). Au #21807, les réglages
  * s'enfoncent à l'appui (`btn-press` sur la bascule, les boutons de session, de lien et de reprise) : 823 sur l'arbre
  * fusionné avec dev (9d9009a7e4). Au #21806, les gestes du profil s'enfoncent par la recette du dépôt et ses boutons
- * d'état et ses appels passent au kit : 808 sur l'arbre fusionné avec dev (f644342014). Au #21807 encore, les comptes,
- * la permission de l'appareil et « Plus » répondent à l'appui : 803 sur l'arbre fusionné avec dev (5c2a12b8cb).
+ * d'état et ses appels passent au kit : 808 sur l'arbre fusionné avec dev (f644342014). Au #21764, la relance des
+ * stories et l'accueil de « Mes stories » passent au bouton du kit, puis les tuiles du rail, la cellule « soi », les
+ * lignes et le (+) de /stories, la vignette et la bande de « Mes stories » s'enfoncent à l'appui, et « Retour » d'un
+ * contenu refusé passe au bouton du kit : 797 sur l'arbre fusionné avec dev (5c2a12b8cb). Au #21807 encore, les
+ * comptes, la permission de l'appareil et « Plus » répondent à l’appui : 792 sur l’arbre fusionné avec dev (2754bb77f0).
  */
-const PLAFOND = { mute: 803, durations: 16 } as const;
+const PLAFOND = { mute: 792, durations: 16 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

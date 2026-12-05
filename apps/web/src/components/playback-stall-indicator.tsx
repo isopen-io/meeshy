@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
-import { VIEWER_GLASS } from './viewer-chrome';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 
 /** Un buffer plus court (un seek, un tour de boucle) ne fait rien clignoter —
  * le délai de grâce d'iOS (`stallIndicatorGraceTask`). */
 export const STALL_INDICATOR_GRACE_MS = 350;
+
+const FADE_ONLY = { '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties;
 
 /**
  * L'ATTENTE D'UN MÉDIA EN PLEINE LECTURE (#9277) — miroir de
@@ -27,15 +30,18 @@ export function PlaybackStallIndicator({ stalled, language }: { readonly stalled
     const timer = window.setTimeout(() => setShown(true), STALL_INDICATOR_GRACE_MS);
     return () => window.clearTimeout(timer);
   }, [stalled]);
-  if (!stalled || !shown) return null;
+  const presence = useLayerPresence(stalled && shown ? true : null);
+  if (presence.value === null) return null;
   return (
-    <span
-      data-playback-stall
-      role="status"
-      aria-label={translate(language, 'media.buffering')}
-      className={`${VIEWER_GLASS} pointer-events-none absolute start-1/2 top-1/2 z-10 grid size-13 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full rtl:translate-x-1/2`}
-    >
-      <span aria-hidden="true" className="block size-6 animate-spin rounded-full border-2 border-on-media border-t-transparent motion-reduce:animate-none" />
+    <span className="pointer-events-none absolute start-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rtl:translate-x-1/2">
+      <span
+        data-playback-stall
+        {...(presence.leaving ? {} : { role: 'status', 'aria-label': translate(language, 'media.buffering') })}
+        className="grid place-items-center"
+        {...layerMotion(presence.leaving, FADE_ONLY)}
+      >
+        <MeeshyProgressRing progress={null} label={null} diameter={52} scrim />
+      </span>
     </span>
   );
 }
