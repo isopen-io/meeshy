@@ -4,6 +4,7 @@ import MeeshySDK
 
 /// #21910 — « Envoyer un fichier » depuis la fiche d'un autre : seule la directe avec cette personne présente son
 /// sélecteur, une seule fois, et tant que la demande est fraîche.
+@MainActor
 final class ProfileFilePickerIntentTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_000_000)
