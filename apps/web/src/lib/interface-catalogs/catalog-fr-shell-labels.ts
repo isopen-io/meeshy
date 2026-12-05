@@ -189,6 +189,9 @@ const frShellLabels = {
   'list.row.pinned': 'Épinglée',
   'stories.rail.create': 'Créer une story',
   'stories.rail.all': 'Voir toutes les stories',
+  'stories.rail.tile.many': '{name}, {count} stories',
+  'stories.rail.tile.many.unseen': '{name}, {count} stories, non vues',
+  'stories.rail.tile.one.unseen': '{name}, non vue',
 
   'newConversation.title.direct': 'Nouvelle conversation',
   'newConversation.title.group': 'Nouveau groupe',

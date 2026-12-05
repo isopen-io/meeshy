@@ -181,6 +181,9 @@ const ptShellLabels = {
   'list.row.pinned': 'Fixada',
   'stories.rail.create': 'Criar um story',
   'stories.rail.all': 'Ver todos os stories',
+  'stories.rail.tile.many': '{name}, {count} stories',
+  'stories.rail.tile.many.unseen': '{name}, {count} stories, não vistos',
+  'stories.rail.tile.one.unseen': '{name}, não visto',
 
   'newConversation.title.direct': 'Nova conversa',
   'newConversation.title.group': 'Novo grupo',

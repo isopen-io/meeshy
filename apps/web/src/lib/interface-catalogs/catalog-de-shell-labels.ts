@@ -181,6 +181,9 @@ const deShellLabels = {
   'list.row.pinned': 'Angeheftet',
   'stories.rail.create': 'Story erstellen',
   'stories.rail.all': 'Alle Storys ansehen',
+  'stories.rail.tile.many': '{name}, {count} Storys',
+  'stories.rail.tile.many.unseen': '{name}, {count} Storys, ungesehen',
+  'stories.rail.tile.one.unseen': '{name}, ungesehen',
 
   'newConversation.title.direct': 'Neue Unterhaltung',
   'newConversation.title.group': 'Neue Gruppe',

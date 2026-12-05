@@ -181,6 +181,9 @@ const enShellLabels = {
   'list.row.pinned': 'Pinned',
   'stories.rail.create': 'Create a story',
   'stories.rail.all': 'See all stories',
+  'stories.rail.tile.many': '{name}, {count} stories',
+  'stories.rail.tile.many.unseen': '{name}, {count} stories, unseen',
+  'stories.rail.tile.one.unseen': '{name}, unseen',
 
   'newConversation.title.direct': 'New conversation',
   'newConversation.title.group': 'New group',

@@ -146,8 +146,10 @@ function StoryTile({
   const impressionRef = useMergedRefs(storyRef, moodRef);
   const authorAriaLabel =
     combien > 1
-      ? `${label}, ${combien} stories${group.hasUnseen ? ', non vues' : ''}`
-      : `${label}${group.hasUnseen ? ', non vue' : ''}`;
+      ? translate(language, group.hasUnseen ? 'stories.rail.tile.many.unseen' : 'stories.rail.tile.many', { name: label, count: String(combien) })
+      : group.hasUnseen
+        ? translate(language, 'stories.rail.tile.one.unseen', { name: label })
+        : label;
 
   /* LES PROPRIÉTÉS COMMUNES AUX DEUX DESTINATIONS — une seule écriture de la
      cible tactile, de l'identité focalisable et du focus : les deux liens ne
