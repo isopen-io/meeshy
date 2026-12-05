@@ -53,6 +53,7 @@ export type MeeshyButtonProps = {
   readonly onHoldChange?: ((held: boolean) => void) | undefined;
   readonly scheme?: 'dark' | 'light' | undefined;
   readonly className?: string | undefined;
+  readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
 };
 
 const HOLD_KEY = ' ';
@@ -92,6 +93,7 @@ export function MeeshyButton({
   onHoldChange,
   scheme,
   className,
+  data,
 }: MeeshyButtonProps) {
   const identity = useId();
   const [isPressed, setPressed] = useState(false);
@@ -187,6 +189,7 @@ export function MeeshyButton({
       onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
+      {...data}
     >
       <span className="kit-button__veil" aria-hidden="true" />
       <span className="kit-button__body">

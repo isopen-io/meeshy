@@ -54,7 +54,7 @@ const surfaces = (message: (typeof NATURES)[keyof typeof NATURES]) => {
 describe('menu du message, sous-menu de Transférer et « Plus… » — nature × action', () => {
   test('ORDINAIRE : tout est offert', () => {
     expect(surfaces(NATURES.ordinary)).toEqual({
-      menu: ['reply', 'copy', 'forward', 'translate', 'select', 'export', 'more'],
+      menu: ['reply', 'select', 'copy', 'export', 'forward', 'translate', 'more'],
       forwardSubmenu: ['forward', 'exportDiscussion'],
       plusImager: true,
       plusComposer: 0,
@@ -63,7 +63,7 @@ describe('menu du message, sous-menu de Transférer et « Plus… » — nature 
 
   test('FLAMME À DURÉE : Transférer seul — ni Copier, ni Imager, ni Imager la discussion, ni Composer', () => {
     expect(surfaces(NATURES['timed-flame'])).toEqual({
-      menu: ['reply', 'forward', 'translate', 'select', 'more'],
+      menu: ['reply', 'select', 'forward', 'translate', 'more'],
       forwardSubmenu: ['forward'],
       plusImager: false,
       plusComposer: null,
@@ -72,7 +72,7 @@ describe('menu du message, sous-menu de Transférer et « Plus… » — nature 
 
   test('FLAMME APRÈS LECTURE : aucune sortie — Transférer n’est pas rendu', () => {
     const offered = surfaces(NATURES['after-read-flame']);
-    expect(offered.menu).toEqual(['reply', 'translate', 'select', 'more']);
+    expect(offered.menu).toEqual(['reply', 'select', 'translate', 'more']);
     expect(offered.plusImager).toBe(false);
     expect(offered.plusComposer).toBeNull();
   });
@@ -123,7 +123,7 @@ describe('une réponse qui cite un contenu protégé ne s’image pas', () => {
 
   test('témoin : une citation ordinaire laisse tout offert', () => {
     expect(surfaces(replying(quoted))).toEqual({
-      menu: ['reply', 'copy', 'forward', 'translate', 'select', 'export', 'more'],
+      menu: ['reply', 'select', 'copy', 'export', 'forward', 'translate', 'more'],
       forwardSubmenu: ['forward', 'exportDiscussion'],
       plusImager: true,
       plusComposer: 0,
@@ -133,7 +133,7 @@ describe('une réponse qui cite un contenu protégé ne s’image pas', () => {
   QUOTED_NATURES.forEach(([label, quote]) => {
     test(`citer ${label} : ni Imager, ni Export rapide, ni Imager la discussion — le reste demeure`, () => {
       const ctx = { ...messageMenuContextOf(replying(quote), { now: NOW, scope: SCOPE }), hasDefaultExportFormat: true };
-      expect(messageMenuItems(ctx).map((item) => item.id)).toEqual(['reply', 'copy', 'forward', 'translate', 'select', 'more']);
+      expect(messageMenuItems(ctx).map((item) => item.id)).toEqual(['reply', 'select', 'copy', 'forward', 'translate', 'more']);
       expect(forwardMenuItems(ctx).map((item) => item.id)).toEqual(['forward']);
       expect(imageableOf(ctx)).toBe(false);
       expect(ctx.composableIndex).toBe(0);

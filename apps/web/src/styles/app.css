@@ -510,13 +510,15 @@
  * d'une édition (message-edit-composer) portent le MÊME dégradé de marque,
  * dérivé de l'accent de la conversation (`--accent`, posé au runtime par
  * scope). Il s'éclaircit vers le haut-gauche d'un voile de blanc — l'aplat de
- * marque d'iOS. Jeton composé, comme `--onb-brand` et les `--recording-*`
- * ci-dessus : `var(--accent)` s'y résout paresseusement au site d'usage, donc
- * identique en clair et en sombre. Son encre est `text-ios-on-brand`
+ * marque d'iOS. Le jeton est déclaré SUR LE BOUTON (classe `send-accent-fill`),
+ * jamais sur `:root` : un `var()` dans une propriété personnalisée se résout
+ * là où elle est DÉCLARÉE, et `--accent` n'existe pas sur `:root` — le dégradé
+ * y devenait invalide et le bouton d'envoi transparent, sa flèche blanche
+ * perdue sur le fond. Identique en clair et en sombre. Son encre est `text-ios-on-brand`
  * (= `--ios-on-brand`, #fff). Avant 86w, le dégradé était recopié en trois
  * jumelles divergentes.
  */
-:root {
+.send-accent-fill {
   --send-accent-fill: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 65%, white));
 }
 

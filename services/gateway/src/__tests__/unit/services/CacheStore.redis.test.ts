@@ -124,6 +124,22 @@ describe('RedisCacheStore.getStrict — une lecture qui ne peut pas répondre L�
     await store.close();
   });
 
+  it('une VALEUR écrite en mémoire pendant une panne ne décide pas une lecture stricte : seul un verrou y compte (#21504)', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await store.set('flag', 'memval');
+
+    await expect(store.getStrict('flag')).resolves.toBeNull();
+    await store.close();
+  });
+
+  it('sans Redis configuré, une valeur écrite en mémoire se lit strictement (#21504)', async () => {
+    const store = new RedisCacheStore('');
+    await store.set('flag', 'memval');
+    await expect(store.getStrict('flag')).resolves.toBe('memval');
+    await store.close();
+  });
+
   it('Redis répond : `getStrict` rend sa valeur', async () => {
     const store = makeRedisStore();
     mockRedisInstance.get.mockResolvedValueOnce('jeton');
