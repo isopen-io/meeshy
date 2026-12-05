@@ -3,7 +3,9 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { Avatar } from '@/components/avatar';
 import { Glyph } from '@/components/glyph';
+import { MeeshyBadge } from '@/components/kit/meeshy-badge';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MeeshyFigure, MeeshyFigureBand } from '@/components/kit/meeshy-figures';
 import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { MeeshyMeter } from '@/components/kit/meeshy-meter';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
@@ -16,6 +18,7 @@ import { translateInvite, type InviteCatalogKey } from '@/lib/i18n-invite-catalo
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayUrlOf, flagOf, languageSharesOf } from '@/lib/links/invitation-view';
+import { displayNameOf } from '@/lib/links/view';
 import { classifyRelativeTime } from '@/lib/relative-time';
 import { impact } from '@/lib/view/haptics';
 import { initialsOf } from '@/lib/view/conversation';
@@ -79,6 +82,37 @@ export function LinkBreadcrumb({ language, name }: { readonly language: Interfac
   );
 }
 
+const conversationIdOf = (link: MyShareLink): string | null => (typeof link.conversationId === 'string' && link.conversationId !== '' ? link.conversationId : null);
+
+function LeadsTo({ language, group, conversationId }: { readonly language: InterfaceLanguage; readonly group: string; readonly conversationId: string | null }) {
+  const text = translateInvite(language, 'linkDetail.card.leadsTo', { group });
+  if (conversationId === null) {
+    return (
+      <span data-share-link-leads-to dir="auto" className="truncate text-caption font-semibold" style={{ opacity: 0.92 }}>
+        {text}
+      </span>
+    );
+  }
+  return (
+    <Link
+      to="thread"
+      params={{ conversation: conversationId }}
+      data-share-link-leads-to
+      aria-label={text}
+      onClick={() => impact('light')}
+      className="btn-press-fade -my-2 flex min-w-0 items-center gap-1 self-start rounded-chip text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ minHeight: 44 }}
+    >
+      <span dir="auto" className="min-w-0 truncate">
+        {text}
+      </span>
+      <span aria-hidden="true" className="shrink-0">
+        <LinksGlyph name="caretRight" size={12} />
+      </span>
+    </Link>
+  );
+}
+
 /**
  * La carte du lien — le groupe, la date, l'état, l'adresse `meeshy.me/chat/…`,
  * le message d'invitation, puis Copier · QR · Partager · Modifier. En dégradé quand
@@ -105,12 +139,13 @@ export function InviteLinkCard({
   readonly onCode: () => void;
   readonly onEdit: () => void;
 }) {
-  const group = link.conversationTitle ?? link.name ?? link.linkId;
+  const title = displayNameOf(link);
+  const group = link.conversationTitle ?? title;
   return (
     <div className="grid gap-3.5">
       <section
         data-share-link-hero
-        aria-label={[translateInvite(language, 'linkDetail.title'), group, displayUrlOf(url), statusLabel(language, link.isActive)].join(', ')}
+        aria-label={[title, displayUrlOf(url), statusLabel(language, link.isActive)].join(', ')}
         className="grid gap-3.5 rounded-[28px] p-5 text-ios-on-brand"
         style={{
           /* Le dégradé est une IMAGE : la couleur pleine sous lui est la teinte la
@@ -127,12 +162,13 @@ export function InviteLinkCard({
             className="grid size-14 shrink-0 place-items-center rounded-card text-thread font-extrabold"
             style={{ border: '2px solid var(--color-on-media-3)', backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 45%, transparent)' }}
           >
-            {initialsOf(group)}
+            {initialsOf(title)}
           </span>
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span data-share-link-conversation dir="auto" className="line-clamp-2 break-words text-thread font-extrabold">
-              {group}
+              {title}
             </span>
+            <LeadsTo language={language} group={group} conversationId={conversationIdOf(link)} />
             <span className="text-caption" style={{ opacity: 0.92 }}>
               {translateInvite(language, 'linkDetail.card.created', { date: dateOf(language, link.createdAt) })}
             </span>
@@ -146,11 +182,6 @@ export function InviteLinkCard({
             {displayUrlOf(url)}
           </span>
         </p>
-        {link.isActive ? (
-          <p data-share-link-effect className="text-caption" style={{ opacity: 0.95 }}>
-            {translateInvite(language, 'linkDetail.card.effect')}
-          </p>
-        ) : null}
         {link.inactiveReason === null ? null : (
           <p data-share-link-reason className="text-caption font-semibold">
             {translate(language, REASON_KEY[link.inactiveReason])}
@@ -204,28 +235,81 @@ export function InviteLinkCard({
   );
 }
 
-/** Miroir d'`entriesMeter` d'iOS : un lien plafonné montre son remplissage d'un coup d'œil, sous l'interrupteur. */
-export function ShareLinkEntries({ language, link }: { readonly language: InterfaceLanguage; readonly link: MyShareLink }) {
-  if (link.maxUses === null || link.maxUses <= 0) return null;
+type Expiry = { readonly kind: 'never' } | { readonly kind: 'expired' } | { readonly kind: 'today' } | { readonly kind: 'days'; readonly days: number };
+
+const DAY_MS = 86_400_000;
+const startOfDay = (date: Date): number => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+export function shareLinkExpiry(expiresAt: string | null, now: Date): Expiry {
+  if (expiresAt === null) return { kind: 'never' };
+  const end = new Date(expiresAt);
+  if (end.getTime() <= now.getTime()) return { kind: 'expired' };
+  const days = Math.round((startOfDay(end) - startOfDay(now)) / DAY_MS);
+  return days <= 0 ? { kind: 'today' } : { kind: 'days', days };
+}
+
+const expiryIsSoon = (expiry: Expiry): boolean => expiry.kind === 'today' || (expiry.kind === 'days' && expiry.days <= 7);
+
+function ExpiryBadge({ language, expiry }: { readonly language: InterfaceLanguage; readonly expiry: Expiry }) {
+  if (expiry.kind === 'never') return null;
+  const label =
+    expiry.kind === 'expired'
+      ? translateInvite(language, 'linkDetail.expiry.expired')
+      : expiry.kind === 'today'
+        ? translateInvite(language, 'linkDetail.expiry.today')
+        : expiry.days === 1
+          ? translateInvite(language, 'linkDetail.expiry.tomorrow')
+          : translateInvite(language, 'linkDetail.expiry.days', { count: new Intl.NumberFormat(language).format(expiry.days) });
+  return (
+    <span data-share-link-expiry={expiry.kind} className="shrink-0">
+      <MeeshyBadge
+        content={{ label }}
+        leading={{ glyph: <Glyph name={expiry.kind === 'expired' ? 'warningCircle' : 'timer'} size={13} /> }}
+        surface={expiry.kind === 'expired' ? 'tonal' : 'outline'}
+        kind={expiry.kind === 'expired' ? 'err' : expiryIsSoon(expiry) ? 'warn' : 'neutral'}
+        size={28}
+      />
+    </span>
+  );
+}
+
+/** Miroir d'`entriesMeter` d'iOS : le nombre d'entrées et l'échéance sous l'interrupteur, puis la jauge d'un lien plafonné. */
+export function ShareLinkEntries({ language, link, now }: { readonly language: InterfaceLanguage; readonly link: MyShareLink; readonly now: Date }) {
   const format = new Intl.NumberFormat(language);
-  const fraction = Math.min(1, link.currentUses / link.maxUses);
-  const remaining = Math.max(0, link.maxUses - link.currentUses);
+  const limit = link.maxUses !== null && link.maxUses > 0 ? link.maxUses : null;
   const title = translateInvite(language, 'linkDetail.entries.title');
   return (
     <section data-share-link-entries aria-label={title} className="grid gap-2 px-1">
       <MeeshySectionHeader title={title} form="overline" level={2} />
-      <MeeshyMeter
-        value={fraction}
-        label={title}
-        spokenValue={translateInvite(language, 'linkDetail.entries.spoken', { count: format.format(link.currentUses), max: format.format(link.maxUses) })}
-        kind="accent"
-        fullKind="warn"
-        tint={SHARE_TINT}
-        size={12}
-        startCaption={translateInvite(language, 'linkDetail.entries.share', { percent: new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(fraction) })}
-        endCaption={remaining === 0 ? translateInvite(language, 'linkDetail.entries.full') : translateInvite(language, 'linkDetail.entries.left', { count: format.format(remaining) })}
-      />
+      <div className="flex items-end justify-between gap-3">
+        <MeeshyFigure
+          value={format.format(link.currentUses)}
+          unit={limit === null ? translateInvite(language, 'linkDetail.entries.unit') : translateInvite(language, 'linkDetail.entries.unitOf', { max: format.format(limit) })}
+          tint={SHARE_TINT}
+        />
+        <ExpiryBadge language={language} expiry={shareLinkExpiry(link.expiresAt, now)} />
+      </div>
+      {limit === null ? null : <EntriesMeter language={language} used={link.currentUses} limit={limit} title={title} />}
     </section>
+  );
+}
+
+function EntriesMeter({ language, used, limit, title }: { readonly language: InterfaceLanguage; readonly used: number; readonly limit: number; readonly title: string }) {
+  const format = new Intl.NumberFormat(language);
+  const fraction = Math.min(1, used / limit);
+  const remaining = Math.max(0, limit - used);
+  return (
+    <MeeshyMeter
+      value={fraction}
+      label={title}
+      spokenValue={translateInvite(language, 'linkDetail.entries.spoken', { count: format.format(used), max: format.format(limit) })}
+      kind="accent"
+      fullKind="warn"
+      tint={SHARE_TINT}
+      size={12}
+      startCaption={translateInvite(language, 'linkDetail.entries.share', { percent: new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(fraction) })}
+      endCaption={remaining === 0 ? translateInvite(language, 'linkDetail.entries.full') : translateInvite(language, 'linkDetail.entries.left', { count: format.format(remaining) })}
+    />
   );
 }
 
@@ -264,11 +348,12 @@ const STAT_LABEL: Readonly<Record<StatKey, Extract<InviteCatalogKey, `linkDetail
 };
 
 /**
- * Visites / Arrivées / Sans compte. `stats === null` : la route ne sert pas
- * encore — « — », dit « pas encore mesuré ». `undefined` : première lecture en
- * cours, sans rien en cache — la même forme, marquée occupée.
+ * Visites / Arrivées / Sans compte, en chiffres du kit (`figuresBand` d'iOS).
+ * `stats === null` : la route ne sert pas encore — « — », dit « pas encore
+ * mesuré ». `undefined` : rien de lu — le chiffre scintille pendant la première
+ * lecture, et dit « — » si elle a échoué (l'hôte dit l'échec).
  */
-export function LinkStatTiles({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: ShareLinkStats | null | undefined }) {
+export function LinkStatTiles({ language, stats, isLoading = stats === undefined }: { readonly language: InterfaceLanguage; readonly stats: ShareLinkStats | null | undefined; readonly isLoading?: boolean }) {
   const format = new Intl.NumberFormat(language);
   const values: Readonly<Record<StatKey, number | null>> = {
     visits: stats?.visits ?? null,
@@ -276,33 +361,24 @@ export function LinkStatTiles({ language, stats }: { readonly language: Interfac
     anonymous: stats?.anonymousArrivals ?? null,
   };
   return (
-    <section aria-label={translateInvite(language, 'linkDetail.stats.title')} className="grid gap-2" aria-busy={stats === undefined}>
-      <ul className="grid grid-cols-3 gap-2">
+    <section aria-label={translateInvite(language, 'linkDetail.stats.title')} className="grid gap-2" aria-busy={isLoading}>
+      <MeeshyFigureBand size="compact">
         {(['visits', 'arrivals', 'anonymous'] as const).map((key) => {
           const value = values[key];
-          const highlighted = key === 'anonymous';
           return (
-            <li
-              key={key}
-              data-share-link-stat={key}
-              className="grid gap-0.5 rounded-bubble px-3 py-3.5"
-              style={
-                highlighted
-                  ? { backgroundColor: 'color-mix(in srgb, var(--ios-indigo-500) 12%, var(--color-ios-card))', border: '1.5px solid color-mix(in srgb, var(--ios-indigo-400) 45%, transparent)' }
-                  : SECTION_CARD_STYLE
-              }
-            >
-              <strong className={`text-section font-extrabold ${highlighted ? SECTION_BRAND_INK : ''}`} style={highlighted ? undefined : { color: INK }} {...(value === null ? { 'aria-hidden': true } : {})}>
-                {value === null ? '—' : format.format(value)}
-              </strong>
-              {value === null ? <span className="sr-only">{translateInvite(language, 'linkDetail.stats.unknown')}</span> : null}
-              <span className={`text-caption font-semibold ${highlighted ? SECTION_BRAND_INK : ''}`} style={highlighted ? undefined : { color: INK_2 }}>
-                {translateInvite(language, STAT_LABEL[key])}
-              </span>
-            </li>
+            <div key={key} data-share-link-stat={key} className="contents">
+              <MeeshyFigure
+                unit={translateInvite(language, STAT_LABEL[key])}
+                tint={SHARE_TINT}
+                isLoading={isLoading}
+                isEmphasized={key === 'anonymous'}
+                emptyLabel={translateInvite(language, 'linkDetail.stats.unknown')}
+                {...(value === null ? {} : { value: format.format(value) })}
+              />
+            </div>
           );
         })}
-      </ul>
+      </MeeshyFigureBand>
       {stats === null ? (
         <p data-share-link-stats-unavailable className="ps-1 text-caption" style={{ color: INK_2 }}>
           {translateInvite(language, 'linkDetail.stats.unavailable')}
@@ -562,23 +638,10 @@ export function ConfigurationCard({
             {translateInvite(language, 'linkDetail.config.limits')}
           </h3>
           <dl>
-            {link.maxUses === null ? (
-              <ConfigRow row="uses" label={translateInvite(language, 'linkDetail.config.uses')}>
-                {translateInvite(language, 'linkDetail.config.uses.value', {
-                  count: format.format(link.currentUses),
-                  max: translateInvite(language, 'linkDetail.config.unlimited'),
-                })}
-              </ConfigRow>
-            ) : null}
             <ConfigRow row="concurrent" label={translateInvite(language, 'linkDetail.config.concurrent')}>
               {policy.maxConcurrentUsers === null
                 ? translateInvite(language, 'linkDetail.config.unlimited')
                 : translateInvite(language, 'linkDetail.config.concurrent.value', { count: format.format(policy.maxConcurrentUsers) })}
-            </ConfigRow>
-            <ConfigRow row="expires" label={translateInvite(language, 'linkDetail.config.expires')}>
-              {link.expiresAt === null
-                ? translateInvite(language, 'linkDetail.config.expires.never')
-                : translateInvite(language, 'linkDetail.config.expires.value', { date: dateOf(language, link.expiresAt, true) })}
             </ConfigRow>
           </dl>
           <h3 className={SUB_TITLE_CLASS} style={{ color: INK_2 }}>

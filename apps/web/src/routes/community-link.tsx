@@ -27,7 +27,7 @@ import { membersLabel, roleLabel, visibilityLabel } from '@/routes/community-lin
 import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, Link, navigate } from '@/routes/route-table';
-import { impact, success } from '@/lib/view/haptics';
+import { impact, success, warning } from '@/lib/view/haptics';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
@@ -113,7 +113,7 @@ export default function CommunityLinkScreen() {
           outcome === 'done' ? 'neutral' : 'error',
           outcome === 'done' ? 'quiet' : 'toast',
         );
-        if (outcome === 'done') impact('light');
+        if (outcome !== 'done') warning();
       });
     },
     [admitTap, announce, deps, language],

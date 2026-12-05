@@ -224,6 +224,7 @@ const link = (): MyShareLink => ({
   expiresAt: null,
   createdAt: '2026-09-02T09:00:00.000Z',
   conversationTitle: 'Équipe',
+  conversationId: null,
   inactiveReason: null,
   description: null,
   policy: POLICY,

@@ -83,6 +83,7 @@ const shareLink = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: null,
   createdAt: '2026-09-10T09:00:00.000Z',
   conversationTitle: 'Salle sécurité du réseau',
+  conversationId: null,
   inactiveReason: null,
   description: 'Viens',
   policy: POLICY,
@@ -265,7 +266,7 @@ describe('les tuiles de statistiques', () => {
     const text = seen(host);
     expect(text).toContain('Pas encore mesuré');
     expect(text.join(' | ')).not.toContain('Les statistiques de ce lien');
-    expect(host.querySelectorAll('.sr-only')).toHaveLength(3);
+    expect([...host.querySelectorAll('.sr-only')].filter((node) => node.textContent === 'pas encore mesuré')).toHaveLength(3);
   });
 });
 

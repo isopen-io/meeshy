@@ -100,6 +100,7 @@ const shareLink = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: null,
   createdAt: '2026-09-10T09:00:00.000Z',
   conversationTitle: 'Salle sécurité du réseau',
+  conversationId: null,
   inactiveReason: null,
   description: 'Viens',
   policy: POLICY,
@@ -319,10 +320,9 @@ describe('« Modifier le lien » garde les mêmes repères', () => {
 describe('la carte d’un lien de partage dit ce que fait son adresse', () => {
   const mountCard = (link: MyShareLink) => mount(<InviteLinkCard language="fr" link={link} url="https://meeshy.me/chat/mshy_l1" copied={false} onShare={noop} onCopy={noop} onCode={noop} onEdit={noop} />);
 
-  test('lien actif : qui ouvre l’adresse peut rejoindre', async () => {
+  test('lien actif : le billet ne renvoie plus à une configuration « ci-dessous », qui le suit désormais', async () => {
     const host = await mountCard(shareLink());
-    const text = seen(host);
-    expect(text).toContain('Qui ouvre cette adresse peut rejoindre la conversation, selon la configuration ci-dessous.');
+    expect(seen(host).join(' ')).not.toContain('Qui ouvre cette adresse');
   });
 
   test('lien inactif : la raison remplace la promesse', async () => {

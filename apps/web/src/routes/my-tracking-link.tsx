@@ -32,7 +32,7 @@ import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { shareLinkDetailState } from '@/lib/links/view';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
-import { impact } from '@/lib/view/haptics';
+import { success, warning } from '@/lib/view/haptics';
 import { useTapGate } from '@/lib/view/tap-gate';
 import {
   DetailActions,
@@ -132,7 +132,7 @@ export default function MyTrackingLinkScreen() {
           outcome === 'done' ? 'neutral' : 'error',
           outcome === 'done' ? 'quiet' : 'toast',
         );
-        if (outcome === 'done') impact('light');
+        if (outcome !== 'done') warning();
       });
     },
     [admitTap, announce, deps, language],
@@ -160,12 +160,14 @@ export default function MyTrackingLinkScreen() {
   const save = useCallback(
     (current: MyTrackingLink, patch: TrackingLinkPatch) => {
       setEditing(false);
-      void performUpdateTrackingLink({ link: current, patch, deps }).then((outcome) =>
+      void performUpdateTrackingLink({ link: current, patch, deps }).then((outcome) => {
+        if (outcome === 'done') success();
+        if (outcome === 'failed' || outcome === 'offline') warning();
         announce(
           outcome === 'offline' ? translate(language, 'links.announce.offline') : translateLinkFamilies(language, SAVE_ANNOUNCE[outcome]),
           outcome === 'failed' || outcome === 'offline' ? 'error' : 'neutral',
-        ),
-      );
+        );
+      });
     },
     [announce, deps, language],
   );

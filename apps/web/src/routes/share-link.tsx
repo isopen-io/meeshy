@@ -28,15 +28,15 @@ import { useLinkSharing } from '@/lib/links/use-link-sharing';
 import { canReactivate, displayNameOf, findShareLink, joinUrlOf, shareLinkDetailState } from '@/lib/links/view';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
-import { impact } from '@/lib/view/haptics';
+import { impact, success, warning } from '@/lib/view/haptics';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, SHARE_TINT, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
 import { LinkActiveRow } from '@/routes/links-active-row';
-import { LinksSectionStates } from '@/routes/links-section-states';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, navigate } from '@/routes/route-table';
 import { LinkConfiguration, useShareLinkEditing } from '@/routes/share-link-configuration';
-import { ArrivalCountries, ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from '@/routes/share-link-detail-parts';
+import { InviteLinkCard, LinkBreadcrumb, ShareLinkEntries, ShareLinkResetUses } from '@/routes/share-link-detail-parts';
+import { ShareLinkMeasures } from '@/routes/share-link-measures';
 
 /**
  * **LA PAGE DU CRÉATEUR D'UN LIEN D'INVITATION** (#7797, maquette validée) —
@@ -70,12 +70,7 @@ const TOGGLE_FAILURE: Readonly<Record<Exclude<ShareLinkActionOutcome, 'done' | '
   failed: 'links.announce.toggleFailed',
 };
 
-const SAVE_ANNOUNCE = {
-  done: 'linkDetail.announce.saved',
-  failed: 'linkDetail.announce.saveFailed',
-  offline: 'linkDetail.announce.offline',
-  unchanged: 'linkDetail.edit.unchanged',
-} as const satisfies Readonly<Record<ShareLinkUpdateOutcome, string>>;
+const SAVE_ANNOUNCE = { done: 'linkDetail.announce.saved' } as const satisfies Readonly<Partial<Record<ShareLinkUpdateOutcome, string>>>;
 
 export default function ShareLinkScreen() {
   const { link: linkId } = useParams<'/links/share/$link'>();
@@ -119,7 +114,7 @@ export default function ShareLinkScreen() {
           outcome === 'done' ? 'neutral' : 'error',
           outcome === 'done' ? 'quiet' : 'toast',
         );
-        if (outcome === 'done') impact('light');
+        if (outcome !== 'done') warning();
       });
     },
     [admitTap, announce, deps, language],
@@ -128,7 +123,7 @@ export default function ShareLinkScreen() {
   const save = useCallback(
     async (current: MyShareLink, patch: ShareLinkPatch): Promise<ShareLinkUpdateOutcome> => {
       const outcome = await performUpdateShareLink({ link: current, patch, deps });
-      announce(translateInvite(language, SAVE_ANNOUNCE[outcome]), outcome === 'failed' || outcome === 'offline' ? 'error' : 'neutral');
+      if (outcome === 'done') announce(translateInvite(language, SAVE_ANNOUNCE.done), 'neutral');
       return outcome;
     },
     [announce, deps, language],
@@ -155,11 +150,14 @@ export default function ShareLinkScreen() {
   const resetUses = useCallback(
     (current: MyShareLink) => {
       setResetting(false);
+      impact('light');
       void performResetShareLinkUses({ link: current, deps }).then((outcome) => {
         if (outcome === 'done') {
+          success();
           announce(translateInvite(language, 'linkDetail.reset.done'), 'neutral');
           return;
         }
+        warning();
         announce(translateInvite(language, outcome === 'offline' ? 'linkDetail.announce.offline' : 'linkDetail.announce.saveFailed'), 'error');
       });
     },
@@ -174,7 +172,6 @@ export default function ShareLinkScreen() {
   const name = link === undefined ? title : displayNameOf(link);
   const moreLabel = translateLinkFamilies(language, 'linkFamilies.more');
   const more = link === undefined ? undefined : <LinksMoreButton label={moreLabel} onPress={() => setShowingMore(true)} />;
-  const served = stats.data === undefined && stats.isError ? null : stats.data;
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
@@ -204,25 +201,8 @@ export default function ShareLinkScreen() {
                   onCode={() => setShowingCode(true)}
                   onEdit={editing.open}
                 />
-                <LinkActiveRow language={language} isActive={link.isActive} tint={SHARE_TINT} inactiveHint={translateLinkFamilies(language, 'linkFamilies.share.inactiveHint')} disabled={!online || !(link.isActive || canReactivate(link))} onToggle={() => toggle(link)} />
-                <ShareLinkEntries language={language} link={link} />
-                <LinkStatTiles language={language} stats={served} />
-                <LinksSectionStates
-                  language={language}
-                  name="arrivals"
-                  isPending={stats.isPending}
-                  isError={stats.isError && stats.data === undefined}
-                  hasData={served !== null && served !== undefined}
-                  onRetry={() => void stats.refetch()}
-                >
-                  {served === null || served === undefined ? null : (
-                    <>
-                      <RecentArrivals language={language} linkId={link.linkId} stats={served} now={now} />
-                      <ArrivalCountries language={language} stats={served} />
-                      <ArrivalLanguages language={language} stats={served} />
-                    </>
-                  )}
-                </LinksSectionStates>
+                <LinkActiveRow language={language} isActive={link.isActive} tint={SHARE_TINT} inactiveHint={canReactivate(link) ? translateLinkFamilies(language, 'linkFamilies.share.inactiveHint') : undefined} disabled={!online || !(link.isActive || canReactivate(link))} onToggle={() => toggle(link)} />
+                <ShareLinkEntries language={language} link={link} now={now} />
                 <LinkConfiguration
                   key={link.linkId}
                   language={language}
@@ -235,6 +215,7 @@ export default function ShareLinkScreen() {
                   onToggleActive={() => toggle(link)}
                   onDelete={() => setConfirming(true)}
                 />
+                <ShareLinkMeasures language={language} link={link} stats={stats} now={now} />
                 <ShareLinkResetUses language={language} link={link} disabled={!online} onPress={() => setResetting(true)} />
               </div>
               {/* **UNE SEULE CONFIRMATION, PARTOUT** (revue-correction #6149,
