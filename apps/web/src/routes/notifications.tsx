@@ -22,7 +22,10 @@ import type { NotificationRecord } from '@/lib/notifications/record';
 import { notificationQuickActions, type NotificationQuickAction } from '@/lib/notifications/row-presentation';
 import { useSearch } from '@/lib/router';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { ExitPresence } from '@/lib/view/exit-presence';
+import { useFocusSuccessor } from '@/lib/view/focus-successor';
 import { impact } from '@/lib/view/haptics';
+import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
@@ -120,7 +123,7 @@ export function NotificationsHeader({
         </ChromeActionDisc>
       </Link>
       <div className="flex min-w-0 flex-1 flex-col">
-        <h1 className="truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+        <h1 data-notifications-title tabIndex={-1} className="truncate text-body font-semibold outline-none" style={{ color: 'var(--color-ios-ink)' }}>
           {translate(language, 'root.menu.notifications')}
         </h1>
         {count === null ? null : (
@@ -335,6 +338,14 @@ export default function NotificationsScreen() {
   const category = categoryFromSearch(search.get(CATEGORY_PARAM));
   const frame = useRef<HTMLUListElement | null>(null);
   useScrollportMemory(frame);
+  const keepFocus = useFocusSuccessor(() => document.querySelector<HTMLElement>('[data-notifications-title]'));
+  const attachFrame = useCallback(
+    (node: HTMLUListElement | null) => {
+      frame.current = node;
+      keepFocus(node);
+    },
+    [keepFocus],
+  );
   const online = useOnline();
   /* `minute` est la CLÉ qui refait `now` chaque minute (motif `feed.tsx`) :
      l'heure relative des rangées avance sans que rien d'autre ne bouge. */
@@ -349,6 +360,7 @@ export default function NotificationsScreen() {
   const unread = counts.data?.unread ?? notifications.filter((n) => !n.state.isRead).length;
   const loading = list.data === undefined && !list.isError;
   const paginationState = paginationStateOf(list);
+  useListReorderFlip(frame, notifications);
 
   const onSelect = useCallback(
     (next: NotificationCategory) => {
@@ -406,6 +418,7 @@ export default function NotificationsScreen() {
       <NotificationsEmpty language={language} category={category} />
     ) : (
       <>
+        <ExitPresence scope={category}>
         {notifications.map((notification) => (
           <NotificationRow
             key={notification.id}
@@ -425,6 +438,7 @@ export default function NotificationsScreen() {
                 })}
           />
         ))}
+        </ExitPresence>
         <LensPaginationFooter
           state={paginationState}
           showsAllLoadedHint={showsAllLoadedHint(notifications.length, NOTIFICATIONS_PAGE_SIZE)}
@@ -441,7 +455,7 @@ export default function NotificationsScreen() {
       <NotificationCategoryRail language={language} selected={category} onSelect={onSelect} />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
-        ref={frame}
+        ref={attachFrame}
         id="contenu"
         data-notifications-category={category}
         className="scrollbar-none overscroll-contain flex flex-1 flex-col overflow-y-auto pb-safe"

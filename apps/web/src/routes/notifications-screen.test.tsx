@@ -135,3 +135,21 @@ describe('un geste rapide commence par marquer la notification lue, comme iOS', 
     expect(host.querySelector('[data-read]')?.getAttribute('data-read')).toBe('true');
   });
 });
+
+describe('une notification supprimée se replie et rend le focus à la suivante, comme la liste iOS', () => {
+  test('les rangées sont suivies par le FLIP de la liste, et « Supprimer » du menu passe le focus à la rangée suivante', async () => {
+    seed([joined('fx-notif-message'), joined('fx-notif-mention')]);
+    const host = await ouvrir();
+    const rows = () => [...host.querySelectorAll<HTMLElement>('li[data-notification]')];
+    expect(rows().map((row) => row.getAttribute('data-row'))).toEqual(['fx-notif-message', 'fx-notif-mention']);
+    const menu = rows()[0]?.querySelector<HTMLButtonElement>('[aria-label="Actions de la notification"]');
+    await act(async () => menu?.click());
+    await attendre(() => document.querySelector('[data-notification-action="delete"]') !== null);
+    await act(async () => (document.querySelector('[data-notification-action="delete"]') as HTMLButtonElement).click());
+    const ended = Object.defineProperty(new Event('transitionend', { bubbles: true }), 'propertyName', { value: 'transform' });
+    await act(async () => rows()[0]?.querySelector('[data-notification-swipe-content]')?.dispatchEvent(ended));
+    await attendre(() => rows().every((row) => row.getAttribute('data-notification') !== 'fx-notif-message' || row.hasAttribute('data-row-exiting')));
+    const next = host.querySelector('li[data-notification="fx-notif-mention"]');
+    expect(next?.contains(document.activeElement)).toBe(true);
+  });
+});

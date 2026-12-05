@@ -179,3 +179,67 @@ describe('« Écrire » d’une notification montre que le tap est pris', () => 
     expect(busy).not.toContain('animate-spin');
   });
 });
+
+const deletableRow = (onDelete: (id: string) => void) => (
+  <ul>
+    <NotificationRow
+      notification={invite()}
+      language="fr"
+      now={new Date('2026-09-13T08:05:00.000Z')}
+      onOpen={noop}
+      onMarkRead={noop}
+      onDelete={onDelete}
+      onQuickAction={noop}
+      isFriend={false}
+      connectRequested={false}
+    />
+  </ul>
+);
+
+const touch = (type: string, x: number, y: number) =>
+  new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true });
+
+describe('la rangée de la cloche bouge d’un seul bloc', () => {
+  test('la pastille de non-lu se pose au coin de FIN de l’avatar, en RTL comme en LTR', () => {
+    const html = renderToStaticMarkup(quickRow(false));
+    expect(html).toContain('inset-inline-end:-1px');
+    expect(html).not.toMatch(/right:-1px/);
+  });
+
+  test('les gestes rapides glissent avec la rangée : ils vivent dans son contenu glissant, hors de son lien', async () => {
+    const host = await mounter.mount(quickRow(false));
+    expect(host.querySelector('[data-notification-swipe-content] [data-notification-quick-actions]')).not.toBeNull();
+    expect(host.querySelector('a [data-quick-action], button [data-quick-action]')).toBeNull();
+  });
+
+  test('un appui sur une puce ne démarre pas le glissé de la rangée', async () => {
+    const host = await mounter.mount(quickRow(false));
+    const chip = host.querySelector('[data-quick-action="write"]');
+    const swipe = host.querySelector('[data-notification-swipe]');
+    await act(async () => chip?.dispatchEvent(touch('pointerdown', 200, 20)));
+    await act(async () => chip?.dispatchEvent(touch('pointermove', 120, 22)));
+    expect(swipe?.hasAttribute('data-notification-swipe-active')).toBe(false);
+  });
+
+  test('« Supprimer » du menu part comme le glissé : hors champ en fondu, puis supprime une fois', async () => {
+    const deleted: string[] = [];
+    const host = await mounter.mount(deletableRow((id) => deleted.push(id)));
+    await mounter.click(host.querySelector<HTMLButtonElement>('[aria-label="Actions de la notification"]'));
+    const menu = document.querySelector('[role="menu"]');
+    expect(menu?.hasAttribute('data-layer-motion')).toBe(true);
+    await mounter.click(document.querySelector<HTMLButtonElement>('[data-notification-action="delete"]'));
+    expect(host.querySelector('[data-notification-swipe-leaving]')).not.toBeNull();
+    expect(deleted).toEqual([]);
+    const ended = Object.defineProperty(new Event('transitionend', { bubbles: true }), 'propertyName', { value: 'transform' });
+    await act(async () => host.querySelector('[data-notification-swipe-content]')?.dispatchEvent(ended));
+    expect(deleted).toEqual(['n-awa']);
+  });
+
+  test('fermé, le menu joue sa sortie avant de quitter le DOM', async () => {
+    const host = await mounter.mount(deletableRow(noop));
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-label="Actions de la notification"]');
+    await mounter.click(trigger);
+    await mounter.click(trigger);
+    expect(document.querySelector('[role="menu"]')?.hasAttribute('data-leaving')).toBe(true);
+  });
+});

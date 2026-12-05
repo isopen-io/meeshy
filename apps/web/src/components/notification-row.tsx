@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { memo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import { callActions } from '@/lib/calls/call-actions';
@@ -21,6 +21,7 @@ import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
 import { notificationTarget, type NotificationTarget } from '@/lib/notifications/target';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
+import { useExitMotion } from '@/lib/view/exit-presence';
 import { Link } from '@/routes/route-table';
 
 import { MeeshyButton } from './kit/meeshy-button';
@@ -341,6 +342,8 @@ function NotificationRowView({
   writing = false,
 }: NotificationRowProps) {
   const { id, metadata, state } = notification;
+  const row = useRef<HTMLLIElement | null>(null);
+  useExitMotion(row);
   const accent = notificationAccent(notification.type);
   const unread = !state.isRead;
   const presentation = notificationRowPresentation(notification, { language, now });
@@ -383,7 +386,7 @@ function NotificationRowView({
             <span
               aria-hidden="true"
               className="absolute rounded-full"
-              style={{ top: -1, right: -1, width: 9, height: 9, backgroundColor: accent, boxShadow: '0 0 0 2px var(--color-ios-surface)' }}
+              style={{ top: -1, insetInlineEnd: -1, width: 9, height: 9, backgroundColor: accent, boxShadow: '0 0 0 2px var(--color-ios-surface)' }}
             />
           ) : null}
         </span>
@@ -414,6 +417,8 @@ function NotificationRowView({
 
   return (
     <li
+      ref={row}
+      data-row={id}
       data-notification={id}
       data-notification-type={notification.type}
       data-read={unread ? 'false' : 'true'}
@@ -429,21 +434,25 @@ function NotificationRowView({
         onDelete={() => onDelete(id)}
         background={unread ? `color-mix(in srgb, ${accent} 7%, var(--color-canvas))` : 'var(--color-canvas)'}
       >
-        <div className="relative">
-          {target === null ? (
-            <button type="button" className={surface.className} style={surface.style} onClick={surface.onClick}>
-              {surface.children}
-            </button>
-          ) : (
-            <TargetLink target={target} {...surface} />
-          )}
-          {callBack === null ? null : <CallBackButton language={language} callBack={callBack} />}
-          <NotificationRowMenu language={language} unread={unread} onMarkRead={() => onMarkRead(id)} onDelete={() => onDelete(id)} />
-        </div>
+        {(leave) => (
+          <>
+            <div className="relative">
+              {target === null ? (
+                <button type="button" className={surface.className} style={surface.style} onClick={surface.onClick}>
+                  {surface.children}
+                </button>
+              ) : (
+                <TargetLink target={target} {...surface} />
+              )}
+              {callBack === null ? null : <CallBackButton language={language} callBack={callBack} />}
+              <NotificationRowMenu language={language} unread={unread} onMarkRead={() => onMarkRead(id)} onDelete={leave} />
+            </div>
+            {actions.length === 0 || onQuickAction === undefined ? null : (
+              <QuickActions actions={actions} language={language} connectRequested={connectRequested} writing={writing} onQuickAction={(action) => onQuickAction(id, action)} />
+            )}
+          </>
+        )}
       </NotificationSwipe>
-      {actions.length === 0 || onQuickAction === undefined ? null : (
-        <QuickActions actions={actions} language={language} connectRequested={connectRequested} writing={writing} onQuickAction={(action) => onQuickAction(id, action)} />
-      )}
     </li>
   );
 }
