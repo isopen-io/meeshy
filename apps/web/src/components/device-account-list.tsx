@@ -47,7 +47,7 @@ export function DeviceAccountList({
               aria-current={isActive ? 'true' : undefined}
               disabled={isActive}
               onClick={() => onChoose(account)}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] px-4 py-3 text-start focus-visible:outline-2"
+              className="btn-press flex min-w-0 flex-1 items-center gap-3 rounded-[14px] px-4 py-3 text-start focus-visible:outline-2"
               style={{
                 minHeight: 60,
                 backgroundColor: 'var(--color-ios-card)',
@@ -77,7 +77,7 @@ export function DeviceAccountList({
                 data-device-account-forget={account.user.username}
                 aria-label={translate(language, 'accounts.row.forget', { name })}
                 onClick={() => onForget(account)}
-                className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2"
+                className="btn-press grid shrink-0 place-items-center rounded-full focus-visible:outline-2"
                 style={{ width: 44, height: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
               >
                 <Glyph name="x" size={16} />
