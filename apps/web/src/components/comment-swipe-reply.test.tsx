@@ -329,6 +329,20 @@ describe('CommentComposer — la cible s’annonce, le champ prend la main', () 
     expect(annule).toBe(1);
   });
 
+  test('le bandeau entre en mouvement et, la réponse annulée, sort en gardant son texte', async () => {
+    const host = await monter(composeur(cible()));
+    const bandeau = host.querySelector('[data-comment-reply-banner="c1"]');
+    expect(bandeau?.hasAttribute('data-layer-motion')).toBe(true);
+    await act(async () => root?.render(composeur(null)));
+    const sortant = host.querySelector('[data-comment-reply-banner="c1"]');
+    expect(sortant?.hasAttribute('data-leaving')).toBe(true);
+    expect(sortant?.textContent).toContain('Répondre à Noa Berger');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(host.querySelector('[data-comment-reply-banner]')).toBeNull();
+  });
+
   test('sans cible, aucun bandeau', async () => {
     const host = await monter(composeur(null));
     expect(host.querySelector('[data-comment-reply-banner]')).toBeNull();
