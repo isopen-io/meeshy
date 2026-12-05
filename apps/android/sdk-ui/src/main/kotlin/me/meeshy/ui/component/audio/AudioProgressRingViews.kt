@@ -2,12 +2,12 @@ package me.meeshy.ui.component.audio
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,9 +30,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -70,7 +68,7 @@ public const val AUDIO_PROGRESS_RING_LABEL_TAG: String = "meeshy.audio.progress.
 
 /**
  * **L'anneau d'avancement d'un lecteur** ([AudioProgressRing]) : il entoure le bouton lecture/pause posé par [button],
- * part de midi et tourne dans le sens horaire. Le pourcentage se lit à midi, sur l'anneau ; avec [onFullscreen], le
+ * part de midi et tourne dans le sens horaire. Le pourcentage se lit à midi, posé au-dessus de l'anneau ; avec [onFullscreen], le
  * toucher ouvre la vue plein écran, sinon il n'est qu'un libellé. [isLabelAnnounced] faux : le toucher reste servi mais le
  * lecteur d'écran ne l'entend pas (l'hôte porte déjà ce geste et cette valeur sur un autre nœud).
  *
@@ -117,39 +115,38 @@ internal fun AudioProgressRingFrame(
         Modifier
     }
     val labelTap = if (showsProgress && onFullscreen != null) rememberLabelTap(onFullscreen, withHaptic = isLabelAnnounced) else null
-    Box(modifier.then(labelTap?.gesture ?: Modifier), contentAlignment = Alignment.TopCenter) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(AudioProgressRing.LABEL_HEIGHT_DP.dp), contentAlignment = Alignment.Center) {
+            if (showsProgress) {
+                AudioProgressRingLabel(
+                    percent = percent,
+                    fill = accent,
+                    ink = labelInk,
+                    isAnnounced = isLabelAnnounced,
+                    tap = labelTap,
+                    modifier = Modifier.graphicsLayer { alpha = currentVisibility.value().coerceIn(0f, 1f) },
+                )
+            }
+        }
         Box(
             modifier = Modifier
-                .padding(top = AudioProgressRing.labelReserveDp(disc).dp)
                 .size(AudioProgressRing.diameterDp(disc).dp)
                 .then(ring),
             contentAlignment = Alignment.Center,
         ) {
             button()
         }
-        if (showsProgress) {
-            AudioProgressRingLabel(
-                percent = percent,
-                fill = accent,
-                ink = labelInk,
-                isAnnounced = isLabelAnnounced,
-                tap = labelTap,
-                modifier = Modifier.graphicsLayer { alpha = currentVisibility.value().coerceIn(0f, 1f) },
-            )
-        }
     }
 }
 
 /**
- * Le toucher du pourcentage, lu par le CADRE de l'anneau : le libellé chevauche le bouton, et une cible posée sur lui
- * prendrait le toucher du bouton. Le cadre garde donc pour lui tout appui qui commence dans la bande du libellé (sa
- * hauteur, sur toute la largeur de l'anneau) et laisse le reste au bouton.
+ * Le toucher du pourcentage. Le libellé se pose au-dessus de l'anneau ([AudioProgressRing.DISC_TOP_DP]) : il ne couvre
+ * jamais le bouton, donc son toucher ne prend jamais celui de lecture/pause. C'est un geste, pas une action de
+ * sémantique : quand le libellé n'est pas annoncé, le lecteur d'écran n'y entend aucun bouton de plus.
  */
 @Stable
 private class AudioRingLabelTap(val open: () -> Unit) {
-    var bandHeightPx: Int by mutableIntStateOf(0)
     var pressed: Boolean by mutableStateOf(false)
-    var gesture: Modifier = Modifier
 }
 
 @Composable
@@ -163,25 +160,7 @@ private fun rememberLabelTap(onFullscreen: () -> Unit, withHaptic: Boolean): Aud
                 if (buzz.value) haptics.light()
                 open.value()
             },
-        ).also { tap ->
-            tap.gesture = Modifier.pointerInput(tap) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (down.position.y >= tap.bandHeightPx) return@awaitEachGesture
-                    down.consume()
-                    tap.pressed = true
-                    val up = try {
-                        waitForUpOrCancellation(pass = PointerEventPass.Initial)
-                    } finally {
-                        tap.pressed = false
-                    }
-                    if (up != null) {
-                        up.consume()
-                        tap.open()
-                    }
-                }
-            }
-        }
+        )
     }
 }
 
@@ -219,7 +198,7 @@ private fun AudioProgressRingLabel(
     Box(
         modifier = modifier
             .testTag(AUDIO_PROGRESS_RING_LABEL_TAG)
-            .then(if (tap == null) Modifier else Modifier.onSizeChanged { tap.bandHeightPx = it.height })
+            .then(if (tap == null) Modifier else Modifier.pointerInput(tap) { labelGesture(tap) })
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -243,6 +222,20 @@ private fun AudioProgressRingLabel(
                 .padding(horizontal = LabelSidePadding),
         )
     }
+}
+
+private suspend fun PointerInputScope.labelGesture(tap: AudioRingLabelTap) {
+    detectTapGestures(
+        onPress = {
+            tap.pressed = true
+            try {
+                tryAwaitRelease()
+            } finally {
+                tap.pressed = false
+            }
+        },
+        onTap = { tap.open() },
+    )
 }
 
 /**

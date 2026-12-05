@@ -43,12 +43,11 @@ class AudioProgressRingTest {
         assertThat(AudioProgressRing.radiusDp(48f)).isEqualTo(26.5f)
     }
 
-    @Test fun `le libelle est centre sur l axe du trait a midi`() {
-        val reserve = AudioProgressRing.labelReserveDp(discDp = 40f)
-        val labelCenter = AudioProgressRing.LABEL_HEIGHT_DP / 2f
-        val ringAxisAtNoon = reserve + AudioProgressRing.strokeDp(40f) / 2f
-        assertThat(labelCenter).isWithin(1e-4f).of(ringAxisAtNoon)
-        assertThat(reserve).isGreaterThan(0f)
+    @Test fun `le libelle se pose au dessus de l anneau sans jamais couvrir le disque`() {
+        val discTop = AudioProgressRing.DISC_TOP_DP
+        assertThat(discTop).isEqualTo(AudioProgressRing.LABEL_HEIGHT_DP + AudioProgressRing.OUTSET_DP)
+        assertThat(discTop).isGreaterThan(AudioProgressRing.LABEL_HEIGHT_DP)
+        assertThat(AudioProgressRing.stackHeightDp(discDp = 40f)).isEqualTo(AudioProgressRing.LABEL_HEIGHT_DP + 48f)
     }
 
     @Test fun `le libelle offre une cible plus large que haute qui ne descend pas vers le disque`() {

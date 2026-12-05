@@ -1,11 +1,9 @@
 package me.meeshy.sdk.model.waveform
 
-import kotlin.math.max
-
 /**
  * L'anneau d'avancement d'un lecteur (directive porteur du 2026-12-04, #21523) : il entoure le bouton lecture/pause, part
- * de midi à 0 %, tourne dans le sens horaire et revient à midi à 100 %. Le pourcentage se lit à midi, centré sur l'axe du
- * trait. Pur : l'écran ne fait que dessiner ce que cette loi décide, et tous les lecteurs lisent le même arrondi.
+ * de midi à 0 %, tourne dans le sens horaire et revient à midi à 100 %. Le pourcentage se lit à midi, posé sur
+ * l'anneau sans couvrir le bouton. Pur : l'écran ne fait que dessiner ce que cette loi décide, et tous les lecteurs lisent le même arrondi.
  */
 public object AudioProgressRing {
     public const val START_DEGREES: Float = -90f
@@ -36,8 +34,14 @@ public object AudioProgressRing {
     /** Le rayon de l'axe du trait : le trait reste entier dans l'encombrement de l'anneau. */
     public fun radiusDp(discDp: Float): Float = diameterDp(discDp) / 2f - strokeDp(discDp) / 2f
 
-    /** La hauteur réservée au-dessus de l'anneau pour que le libellé, centré sur l'axe du trait à midi, tienne. */
-    public fun labelReserveDp(discDp: Float): Float = max(0f, LABEL_HEIGHT_DP / 2f - strokeDp(discDp) / 2f)
+    /**
+     * Le libellé se pose AU-DESSUS de l'anneau, à midi, et ne chevauche jamais le disque : un libellé posé sur le bouton
+     * prendrait son toucher. Le disque commence donc sous le libellé et la marge de l'anneau.
+     */
+    public const val DISC_TOP_DP: Float = LABEL_HEIGHT_DP + OUTSET_DP
+
+    /** La hauteur du lecteur cerclé : le libellé puis l'anneau. */
+    public fun stackHeightDp(discDp: Float): Float = LABEL_HEIGHT_DP + diameterDp(discDp)
 
     /** L'arc est franc pendant la lecture, atténué quand il montre la consommation au repos. */
     public fun arcAlpha(isLive: Boolean): Float = if (isLive) 1f else RESTING_ARC_ALPHA
