@@ -183,6 +183,26 @@ final class FriendServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "POST")
     }
 
+    /// L'écran d'invitation lit le code du refus : l'envoi le demande au transport.
+    func test_sendEmailInvitation_asksForTypedRefusals() async throws {
+        let inv = try JSONDecoder().decode(EmailInvitationResponse.self, from: Data(#"{"email":"a@b.co"}"#.utf8))
+        mock.stub("/invitations/email", result: APIResponse<EmailInvitationResponse>(success: true, data: inv, error: nil))
+
+        try await service.sendEmailInvitation(email: "a@b.co")
+
+        XCTAssertEqual(mock.lastRequest?.rejectionPolicy, .structured)
+    }
+
+    /// Un 429 d'une heure ou un 503 d'un service absent ne se rejouent pas.
+    func test_emailInvitationSend_isNeverReplayed_onTheInvitationRoute() {
+        let endpoint = EmailInvitationSend()
+
+        XCTAssertEqual(endpoint.retryPolicy, .never)
+        XCTAssertEqual(endpoint.rejectionPolicy, .structured)
+        XCTAssertEqual(endpoint.path, InvitationsEndpoint.email.path)
+        XCTAssertEqual(EmailVerificationGate.reason(method: "POST", path: endpoint.path), .invite)
+    }
+
     // MARK: - setContactName (#21418)
 
     func test_setContactName_withName_putsTheNameAndReturnsTheServedOne() async throws {

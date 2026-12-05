@@ -24,6 +24,8 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
     var respondResult: Result<FriendRequest, Error> = .failure(NSError(domain: "test", code: 0))
     var deleteResult: Result<Void, Error> = .success(())
     var sendEmailInvitationResult: Result<Void, Error> = .success(())
+    /// Le temps que l'envoi met à revenir : un second toucher peut arriver pendant.
+    var sendEmailInvitationDelay: UInt64 = 0
     /// `nil` par défaut : le serveur rend le nom DEMANDÉ. Posé, il rend ce résultat tel quel.
     var setContactNameResult: Result<String?, Error>?
 
@@ -182,6 +184,7 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
     func sendEmailInvitation(email: String) async throws {
         sendEmailInvitationCallCount += 1
         lastInvitationEmail = email
+        if sendEmailInvitationDelay > 0 { try? await Task.sleep(nanoseconds: sendEmailInvitationDelay) }
         try sendEmailInvitationResult.get()
     }
 

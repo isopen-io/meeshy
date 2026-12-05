@@ -258,10 +258,10 @@ struct PhonebookListView: View {
             )
             return
         }
-        invitationTarget = PhonebookInvitation(
-            phoneNumber: phoneNumber,
-            message: viewModel.invitationMessage(for: contact)
-        )
+        Task {
+            let message = await viewModel.invitationMessage(for: contact)
+            invitationTarget = PhonebookInvitation(phoneNumber: phoneNumber, message: message)
+        }
     }
 }
 
