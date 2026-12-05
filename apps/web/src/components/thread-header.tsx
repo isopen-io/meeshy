@@ -471,24 +471,6 @@ export function ThreadHeader({
             ) : (
               <span className="flex-1" />
             )}
-            {/* LE CHIP DE MODE — SOUS DRAPEAU UNIQUEMENT (D-20, miroir
-                `ConversationView.swift:2391-2430`) : `apiConfig.readingModesEnabled`
-                est un paramètre de CONSTRUCTION, figé au déploiement — quand il
-                est faux, `readingDecision.mode` vaut toujours `bubbles`
-                (`resolveThreadMode`), donc ce chip n'aurait jamais rien d'autre
-                à proposer que le mode déjà affiché. Clic ouvre le menu
-                (§1.7 : écart assumé vs iOS, voir `reading-mode-chip.tsx`).
-                Dans la grappe d'action, comme prescrit par la spécification
-                #5566. */}
-            {apiConfig.readingModesEnabled ? (
-              <ReadingModeChip
-                label={currentRowTitle}
-                isAuto={isAuto}
-                rows={readingMenuRows}
-                onSelect={onSelectReadingMode}
-                onAuto={onResetReadingModeToAuto}
-              />
-            ) : null}
             {/* `shrink-0` (porté par `CHROME_ACTION_HIT_CLASS`) : ces deux
                 cibles ne cèdent JAMAIS. Sur un écran étroit, c'est le chip qui
                 tronque (voir `reading-mode-chip`). Le disque de 28 vient du
@@ -543,6 +525,24 @@ export function ThreadHeader({
                 </ChromeActionDisc>
               </button>
             )}
+            {/* LE CHIP DE MODE — SOUS DRAPEAU UNIQUEMENT (D-20, miroir
+                `ConversationView.swift:2391-2430`) : `apiConfig.readingModesEnabled`
+                est un paramètre de CONSTRUCTION, figé au déploiement — quand il
+                est faux, `readingDecision.mode` vaut toujours `bubbles`
+                (`resolveThreadMode`), donc ce chip n'aurait jamais rien d'autre
+                à proposer que le mode déjà affiché. Clic ouvre le menu
+                (§1.7 : écart assumé vs iOS, voir `reading-mode-chip.tsx`).
+                Dans la grappe d'action (#5566), EN DERNIER comme
+                `ConversationHeaderActionsCluster`. */}
+            {apiConfig.readingModesEnabled ? (
+              <ReadingModeChip
+                label={currentRowTitle}
+                isAuto={isAuto}
+                rows={readingMenuRows}
+                onSelect={onSelectReadingMode}
+                onAuto={onResetReadingModeToAuto}
+              />
+            ) : null}
           </div>
         ) : null}
 
