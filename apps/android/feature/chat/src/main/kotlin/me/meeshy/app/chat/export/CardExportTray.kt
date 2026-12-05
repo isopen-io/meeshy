@@ -45,6 +45,9 @@ import java.util.Locale
 import me.meeshy.feature.chat.R
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.component.MeeshyInfoNoteButton
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -82,6 +85,7 @@ internal class CardTrayActions(
  */
 @Composable
 internal fun CardExportTray(state: CardTrayState, actions: CardTrayActions, modifier: Modifier = Modifier) {
+    val reduce = LocalReduceMotion.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -93,7 +97,9 @@ internal fun CardExportTray(state: CardTrayState, actions: CardTrayActions, modi
         TabBar(state, actions)
         AnimatedContent(
             targetState = state.tab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                meeshyContentTransform(reduce, fadeIn(MeeshyMotion.springFast()) togetherWith fadeOut(MeeshyMotion.springFast()))
+            },
             modifier = Modifier.defaultMinSize(minHeight = 96.dp),
             label = "trayPanel",
         ) { tab -> Panel(tab, state, actions) }
