@@ -14,7 +14,13 @@ import {
   type CommunityPage,
   type CommunitySummary,
   type JoinDoor,
+  type CommunityConversation,
+  type CommunityConversationPage,
+  decodeCommunityConversation,
 } from './communities';
+import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities';
+import { patchConversation } from './conversations';
+import type { Conversation } from './types';
 
 /**
  * **CRÉER UNE COMMUNAUTÉ** (#6364) — miroir `CommunityCreateViewModel.createCommunity`.
@@ -210,4 +216,71 @@ export async function performLeaveCommunity({
   queryClient.removeQueries({ queryKey: communityPostsQueryKey(community.id) });
   void queryClient.invalidateQueries({ queryKey: [...LIST_PREFIX], refetchType: 'none' });
   return { status: 'left' };
+}
+
+/**
+ * **AJOUTER UNE CONVERSATION À LA COMMUNAUTÉ** (#21932) — miroir
+ * `CommunityAddChannelViewModel.addConversation`, OPTIMISTE : la ligne entre
+ * en tête des conversations de la communauté et `conversationCount` monte au
+ * geste ; la réponse de la passerelle remplace la ligne provisoire, un refus
+ * (403, 404, 409) ou une panne rend exactement le cache d'avant. Hors ligne,
+ * rien ne part.
+ */
+export type AddConversationOutcome = { readonly status: 'added' | 'refused' | 'offline' | 'error' };
+
+const REFUSALS: ReadonlySet<number> = new Set([403, 404, 409]);
+
+type ConversationsData = InfiniteData<CommunityConversationPage, number>;
+
+const provisionalRowOf = (conversation: Conversation): CommunityConversation => ({
+  id: conversation.id,
+  identifier: conversation.identifier ?? null,
+  title: conversation.title ?? null,
+  type: conversation.type,
+  avatar: conversation.avatar ?? null,
+  memberCount: conversation.memberCount,
+  lastMessageAt: null,
+});
+
+const withRow = (data: ConversationsData, row: CommunityConversation): ConversationsData => ({
+  ...data,
+  pages: data.pages.map((page, index) =>
+    index === 0 ? { ...page, conversations: [row, ...page.conversations.filter((known) => known.id !== row.id)] } : { ...page, conversations: page.conversations.filter((known) => known.id !== row.id) },
+  ),
+});
+
+async function addConversationToCommunity(deps: CommunityActionDeps, communityId: string, conversationId: string) {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true as const, data: null };
+  return deps.transport.request<unknown>({ method: 'POST', path: communitiesEndpoints.byIdConversationsByConversationId(communityId, conversationId) });
+}
+
+export async function performAddConversationToCommunity({
+  community,
+  conversation,
+  deps,
+}: {
+  readonly community: CommunitySummary;
+  readonly conversation: Conversation;
+  readonly deps: CommunityActionDeps;
+}): Promise<AddConversationOutcome> {
+  if (!deps.isOnline()) return { status: 'offline' };
+  const { queryClient } = deps;
+  const key = communityConversationsQueryKey(community.id);
+  const snapshot: readonly CacheEntry[] = [...snapshotOf(queryClient), [key, queryClient.getQueryData(key)]];
+  void queryClient.cancelQueries({ queryKey: key });
+  const listed = queryClient.getQueryData<ConversationsData>(key);
+  if (listed !== undefined) queryClient.setQueryData(key, withRow(listed, provisionalRowOf(conversation)));
+  patchDetail(queryClient, community.id, (cached) => ({ ...cached, conversationCount: cached.conversationCount + 1 }));
+
+  const result = await addConversationToCommunity(deps, community.id, conversation.id);
+  if (!result.ok) {
+    restore(queryClient, snapshot);
+    return { status: REFUSALS.has(result.status) ? 'refused' : 'error' };
+  }
+  const served = result.data === null ? null : decodeCommunityConversation(result.data);
+  const now = queryClient.getQueryData<ConversationsData>(key);
+  if (served !== null && now !== undefined) queryClient.setQueryData(key, withRow(now, served));
+  patchConversation(queryClient, conversation.id, (known) => ({ ...known, communityId: community.id }));
+  void queryClient.invalidateQueries({ queryKey: [...LIST_PREFIX], refetchType: 'none' });
+  return { status: 'added' };
 }
