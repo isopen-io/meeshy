@@ -10,13 +10,13 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Seuil de l'appui long qui fige une story — iOS `StoryGestureOverlayView` (200 ms). */
-internal const val STORY_HOLD_MILLIS: Long = 200L
+/** Seuil de l'appui long qui fige une story — iOS `StoryGestureOverlayView` (0,45 s, directive 2026-12-05, #21966). */
+internal const val STORY_HOLD_MILLIS: Long = 450L
 
 /**
  * Les gestes de la scène du lecteur, décidés par [StoryGestureDecisions] : un tap court navigue
  * (ou reprend une story figée au toucher, le relâchement suivant étant consommé), un appui tenu
- * [holdMillis] la fige et le relâchement ne fait RIEN, un glissé de plus de 14 dp n'est pas un tap,
+ * [holdMillis] la fige et le relâchement ne fait RIEN, un glissé de plus de 24 dp n'est pas un tap,
  * une surface ouverte ou le composeur engagé reçoivent le premier toucher sans navigation.
  *
  * Un tap dans la bande centrale attend un second toucher pendant le délai système du double

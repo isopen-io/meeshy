@@ -55,6 +55,7 @@ import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.scene.SceneObjectNumbers
 import me.meeshy.sdk.model.scene.SceneLookRecipe
 import me.meeshy.sdk.model.scene.StoryBackgroundObjectTransform
+import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.story.StoryViewerContentRules
 import me.meeshy.sdk.model.story.StoryRepostFailure
@@ -118,11 +119,12 @@ class StoryViewerViewModel @Inject constructor(
 
     private var playback: StoryPlayback = StoryPlayback(groups = emptyList())
 
-    /** Pause de l'appui long — portée par [emit] tant que la story n'a pas repris. */
-    private var isHoldPaused = false
+    /** La pause et sa cause (appui long, double toucher, système, moment de jeu) — portée par [emit]. */
+    private var pause = StoryReaderPause()
+    private val _isHoldPaused = MutableStateFlow(false)
 
-    /** Une célébration du jeu recouvre l'écran : la story se fige dessous (iOS `isGameMomentShown`). */
-    private var isGameMomentShown = false
+    /** La pause vient d'un APPUI LONG : la seule qui masque le chrome (#21966, iOS `isHoldPaused`). */
+    val isHoldPaused: StateFlow<Boolean> = _isHoldPaused.asStateFlow()
 
     /** Son coupé pour toute la session de lecture — porté par [emit]. */
     private var isMuted = false
@@ -200,10 +202,7 @@ class StoryViewerViewModel @Inject constructor(
 
     private fun observeGameMoment() {
         viewModelScope.launch {
-            gameMoment.isPresented.collect {
-                isGameMomentShown = it
-                _state.update { state -> state.copy(isPaused = isHoldPaused || it) }
-            }
+            gameMoment.isPresented.collect { applyPause(pause.withGameMoment(it)) }
         }
     }
 
@@ -401,11 +400,20 @@ class StoryViewerViewModel @Inject constructor(
     /** Le groupe d'auteur à [index] (l'interlude d'identité annonce le voisin), `null` hors bornes. */
     fun groupAt(index: Int): StoryGroupSlides? = playback.groups.getOrNull(index)
 
-    /** Appui long : la story se fige (iOS `explicitPause`). */
-    fun pauseByHold() {
-        if (playback.currentSlide == null || _state.value.isPaused) return
-        isHoldPaused = true
-        _state.update { it.copy(isPaused = true) }
+    /** Appui long : la story se fige et le chrome s'efface (iOS `explicitPause` + `isHoldPaused`). */
+    fun pauseByHold() = pauseBy(StoryReaderPause.Cause.LongPress)
+
+    /** Une interruption qui se dénoue en pause : la story reste figée, le chrome ne bouge pas. */
+    fun pauseBySystem() = pauseBy(StoryReaderPause.Cause.System)
+
+    private fun pauseBy(cause: StoryReaderPause.Cause) {
+        if (playback.currentSlide != null) applyPause(pause.paused(cause))
+    }
+
+    private fun applyPause(next: StoryReaderPause) {
+        pause = next
+        _isHoldPaused.value = next.hidesChrome
+        _state.update { it.copy(isPaused = next.isPaused) }
     }
 
     /**
@@ -414,7 +422,7 @@ class StoryViewerViewModel @Inject constructor(
      * relâchement, lui, ne reprend jamais (c'est le toucher suivant qui le fait, sans naviguer).
      */
     fun toggleByHold() {
-        if (isHoldPaused) resume() else pauseByHold()
+        if (pause.isUserPaused) resume() else pauseByHold()
     }
 
     /**
@@ -424,30 +432,27 @@ class StoryViewerViewModel @Inject constructor(
      */
     fun onCanvasTap(zone: StoryTapZone) {
         if (zone == StoryTapZone.Center) return
-        if (isHoldPaused) {
+        if (pause.isUserPaused) {
             resume()
             return
         }
         if (zone == StoryTapZone.Previous) back() else advance()
     }
 
-    /** Double toucher dans la bande centrale : bascule pause / lecture, sans naviguer. */
+    /** Double toucher dans la bande centrale : bascule pause / lecture, sans naviguer ni masquer le chrome. */
     fun onCanvasDoubleTap() {
-        if (isHoldPaused) resume() else pauseByHold()
+        if (pause.isUserPaused) resume() else pauseBy(StoryReaderPause.Cause.DoubleTap)
     }
 
-    /** Vrai tant qu'un appui long a figé la story (iOS `isLongPressPaused`). */
-    val isHeldPaused: Boolean get() = isHoldPaused
+    /** Vrai tant que l'utilisateur a figé la story, par quelque geste que ce soit (iOS `isLongPressPaused`). */
+    val isUserPaused: Boolean get() = pause.isUserPaused
 
-    /** Le toucher de reprise : relance une story figée par un appui long, sans naviguer. */
+    /** Le toucher de reprise : relance une story figée par l'utilisateur, sans naviguer. */
     fun resumeFromTouch() {
-        if (isHoldPaused) resume()
+        if (pause.isUserPaused) resume()
     }
 
-    private fun resume() {
-        isHoldPaused = false
-        _state.update { it.copy(isPaused = false) }
-    }
+    private fun resume() = applyPause(pause.resumed())
 
     /** Coupe ou rétablit le son de toutes les pistes de la session (iOS `StoryGlobalMute`). */
     fun toggleMute() {
@@ -477,7 +482,7 @@ class StoryViewerViewModel @Inject constructor(
             StorySwipeAction.Dismiss -> playback.dismissed()
             StorySwipeAction.None -> return
         }
-        isHoldPaused = false
+        applyPause(pause.resumed())
         emit()
     }
 
@@ -735,7 +740,7 @@ class StoryViewerViewModel @Inject constructor(
             } else {
                 null
             },
-            isPaused = isHoldPaused || isGameMomentShown,
+            isPaused = pause.isPaused,
             isMuted = isMuted,
             authorAvatarUrl = playback.currentGroup?.avatarUrl,
             groupCount = playback.groups.size,

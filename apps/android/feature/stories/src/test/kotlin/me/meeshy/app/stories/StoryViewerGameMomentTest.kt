@@ -85,6 +85,16 @@ class StoryViewerGameMomentTest {
     }
 
     @Test
+    fun `une celebration fige la story sans masquer le chrome`() = runTest(dispatcher) {
+        val vm = viewer()
+
+        moment.update(true)
+
+        assertThat(vm.state.value.isPaused).isTrue()
+        assertThat(vm.isHoldPaused.value).isFalse()
+    }
+
+    @Test
     fun `a story the viewer froze by hand stays frozen when the celebration leaves`() = runTest(dispatcher) {
         val vm = viewer()
         vm.pauseByHold()

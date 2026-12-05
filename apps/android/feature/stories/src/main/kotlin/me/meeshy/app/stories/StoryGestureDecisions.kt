@@ -28,10 +28,11 @@ internal enum class StoryGestureAction {
 /**
  * Décisions de la scène du lecteur — iOS `StoryGestureDecisions`. Les bords (30 %) naviguent sans
  * attendre un double toucher, la bande centrale appartient au double toucher (pause / lecture),
- * un appui de 200 ms fige, un glissé de plus de [SLOP_DP] n'est pas un tap.
+ * un appui de 450 ms fige, un glissé de plus de [SLOP_DP] n'est pas un tap.
  */
 internal object StoryGestureDecisions {
-    const val SLOP_DP: Float = 14f
+    /** Tolérance de l'appui long, en dp (iOS : 24 pt, #21966). */
+    const val SLOP_DP: Float = 24f
 
     /** Un bord reprend une story figée au toucher ; le centre non, il appartient au double toucher. */
     fun decideTouchDown(context: StoryGestureContext, x: Float, width: Float): StoryGestureAction = when {
