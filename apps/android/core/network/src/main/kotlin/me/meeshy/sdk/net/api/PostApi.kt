@@ -71,6 +71,8 @@ data class CreatePostRequest(
     val discoverabilityPrecision: DiscoverabilityPrecision? = null,
     /** `true` : le post naît commentaires fermés (#16541) ; absent = le défaut du serveur (ouverts). */
     val commentsDisabled: Boolean? = null,
+    /** La communauté où la publication est posée (#21456) ; absente hors d'une communauté, la clé ne part pas. */
+    val communityId: String? = null,
 )
 
 /** Le modèle vit dans :core:model ; ces alias gardent les imports historiques valides. */

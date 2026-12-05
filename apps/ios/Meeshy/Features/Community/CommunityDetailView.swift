@@ -10,7 +10,6 @@ struct CommunityDetailView: View {
     var onOpenMembers: ((String) -> Void)?
     var onInvite: ((String) -> Void)?
     var onDismiss: (() -> Void)?
-    var onCreatePost: (() -> Void)?
 
     init(communityId: String,
          arrivesThroughLink: Bool = false,
@@ -18,8 +17,7 @@ struct CommunityDetailView: View {
          onOpenSettings: ((MeeshyCommunity) -> Void)? = nil,
          onOpenMembers: ((String) -> Void)? = nil,
          onInvite: ((String) -> Void)? = nil,
-         onDismiss: (() -> Void)? = nil,
-         onCreatePost: (() -> Void)? = nil) {
+         onDismiss: (() -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: CommunityDetailViewModel(
             communityId: communityId,
             arrivesThroughLink: arrivesThroughLink,
@@ -30,7 +28,6 @@ struct CommunityDetailView: View {
         self.onOpenMembers = onOpenMembers
         self.onInvite = onInvite
         self.onDismiss = onDismiss
-        self.onCreatePost = onCreatePost
     }
 
     var body: some View {
@@ -53,7 +50,7 @@ struct CommunityDetailView: View {
                 AddChannelSheet(communityId: viewModel.communityId, onAdded: onAdded)
             },
             postsTab: {
-                CommunityPostsTab(communityId: viewModel.communityId, onCreatePost: onCreatePost)
+                CommunityPostsTab(communityId: viewModel.communityId, canPublish: viewModel.mayPublish)
             }
         )
     }

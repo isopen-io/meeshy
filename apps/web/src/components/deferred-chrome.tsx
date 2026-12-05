@@ -17,6 +17,7 @@ import { BloodDistanceMount } from './blood-distance-mount';
 import { SceneExportTray } from './scene-export-tray';
 import { SharedLocationSharingMount } from './shared-location-sharing-mount';
 import { StepsMount } from './steps-mount';
+import { CallAvailabilityMount } from './call-availability-mount';
 import { TalkieMount } from './talkie-mount';
 import { TogetherMount } from './together-mount';
 import { UnwellMount } from './unwell-mount';
@@ -31,7 +32,7 @@ import { UnwellMount } from './unwell-mount';
  * (`together-mount.tsx`, #17055), et mon partage de position qui reprend au chargement (`shared-location-sharing-mount.tsx`, #18345),
  * et le guet qui rappelle le bandeau du joueur quand un acte, l'Offrande ou la Flamme change (`use-banner-recall.ts`, #17366),
  * et la batterie de mes Proches et de mes Sangs (`battery-mount.tsx`, #14147), et leur téléphone injoignable
- * (`phone-reachability-mount.tsx`, #18737), et l'alerte d'inactivité de mes Sangs (`inactivity-mount.tsx`, #18738), et « en appel » (`phone-call-mount.tsx`, #18753), et la chute détectée (`fall-mount.tsx`, #18748), et l'heure locale de mes Amis, la mienne rapportée (`local-time-mount.tsx`, #18739), et le sommeil déduit de mes Proches (`sleep-mount.tsx`, #18740), et le mode de déplacement de mes Sangs (`motion-mount.tsx`, #18742), et leur distance (`blood-distance-mount.tsx`, #18752), et « je ne me sens pas bien » de mes Sangs (`unwell-mount.tsx`, #18749), et leurs pas du jour (`steps-mount.tsx`, #18750).
+ * (`phone-reachability-mount.tsx`, #18737), et l'alerte d'inactivité de mes Sangs (`inactivity-mount.tsx`, #18738), et « en appel » (`phone-call-mount.tsx`, #18753), et la chute détectée (`fall-mount.tsx`, #18748), et l'heure locale de mes Amis, la mienne rapportée (`local-time-mount.tsx`, #18739), et le sommeil déduit de mes Proches (`sleep-mount.tsx`, #18740), et le mode de déplacement de mes Sangs (`motion-mount.tsx`, #18742), et leur distance (`blood-distance-mount.tsx`, #18752), et « je ne me sens pas bien » de mes Sangs (`unwell-mount.tsx`, #18749), et leurs pas du jour (`steps-mount.tsx`, #18750), et « dispo pour un appel » de mes Amis (`call-availability-mount.tsx`, #18743).
  * L'entrée n'en connaît qu'un nom.
  */
 /** Le guet du rappel emporte les lois du Jeu : son chunk se charge à part, et la coquille ne porte même pas son nom. */
@@ -60,6 +61,7 @@ export function DeferredChrome({ routeKey, signedIn }: { readonly routeKey: stri
       <FallMount signedIn={signedIn} />
       <UnwellMount signedIn={signedIn} />
       <StepsMount signedIn={signedIn} />
+      <CallAvailabilityMount signedIn={signedIn} />
       <Suspense fallback={null}>
         <BannerRecallMount signedIn={signedIn} />
       </Suspense>

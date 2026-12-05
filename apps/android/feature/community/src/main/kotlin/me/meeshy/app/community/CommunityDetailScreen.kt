@@ -89,9 +89,9 @@ data class CommunityDetailNavigation(
     /**
      * L'onglet Publications (#16879), injecté par `:app` depuis la feature du fil : il rend les éléments à verser
      * dans le défilement du détail. [SnackbarHostState] reçoit les retours des gestes des cartes. Absent, l'onglet
-     * garde son état vide.
+     * garde son état vide. `canPublish` ([CommunityAccess.canPublishPosts], #21456) décide si l'onglet offre d'y publier.
      */
-    val postsItems: (@Composable (communityId: String, snackbar: SnackbarHostState) -> (LazyListScope.() -> Unit))? = null,
+    val postsItems: (@Composable (communityId: String, canPublish: Boolean, snackbar: SnackbarHostState) -> (LazyListScope.() -> Unit))? = null,
 )
 
 /**
@@ -194,7 +194,7 @@ private fun LoadedDetail(
 ) {
     val accentHex = state.appearance?.color ?: "6366F1"
     val postsSlot = navigation.postsItems
-    val posts = if (state.tab == CommunityDetailTab.FEED && access.canReadPosts && postsSlot != null) postsSlot(community.id, snackbar) else null
+    val posts = if (state.tab == CommunityDetailTab.FEED && access.canReadPosts && postsSlot != null) postsSlot(community.id, access.canPublishPosts, snackbar) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "header", contentType = "header") { DetailHeader(community, accentHex) }
         item(key = "stats", contentType = "stats") { StatsRow(community) }

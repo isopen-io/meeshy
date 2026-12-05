@@ -83,7 +83,7 @@ final class FeedViewModelPendingPublicationTests: XCTestCase {
             declaredType: .post, forcePlainPost: false, content: "Hors ligne", visibility: "PUBLIC",
             visibilityUserIds: nil, originalLanguage: nil, mentions: nil, location: nil,
             discoverabilityPrecision: nil, transcription: nil, storyEffects: nil,
-            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: false
+            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: false, communityId: nil
         ))
 
         XCTAssertEqual(queue.enqueuePostMediaCalls.count, 1)
@@ -104,10 +104,42 @@ final class FeedViewModelPendingPublicationTests: XCTestCase {
             declaredType: .post, forcePlainPost: false, content: "Fermé", visibility: "PUBLIC",
             visibilityUserIds: nil, originalLanguage: nil, mentions: nil, location: nil,
             discoverabilityPrecision: nil, transcription: nil, storyEffects: nil,
-            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: true
+            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil, commentsDisabled: true, communityId: nil
         ))
 
         XCTAssertEqual(queue.enqueuePostMediaCalls.first?.commentsDisabled, true)
+    }
+
+    /// #21455 — la communauté de l'onglet Publications traverse le relais
+    /// jusqu'à la file : sans elle, la publication part hors de la communauté.
+    func test_publish_relaysTheCommunityToTheQueue() async {
+        let (sut, queue, _) = makeSUT()
+
+        await sut.publish(PublishIntent.document(
+            localMedia: [], declaredType: .post, forcePlainPost: false, content: "Bonjour le club",
+            visibility: "COMMUNITY", visibilityUserIds: nil, originalLanguage: nil, mentions: nil,
+            location: nil, discoverabilityPrecision: nil, transcription: nil, storyEffects: nil,
+            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil,
+            commentsDisabled: false, communityId: "507f1f77bcf86cd799439011"
+        ))
+
+        XCTAssertEqual(queue.enqueuePostMediaCalls.first?.communityId, "507f1f77bcf86cd799439011")
+        XCTAssertEqual(queue.enqueuePostMediaCalls.first?.visibility, "COMMUNITY")
+    }
+
+    /// Une story ne part jamais dans une communauté, même composée depuis son onglet.
+    func test_publish_aStory_neverCarriesTheCommunity() async {
+        let (sut, queue, _) = makeSUT()
+
+        await sut.publish(PublishIntent.document(
+            localMedia: [], declaredType: .story, forcePlainPost: false, content: "Une story",
+            visibility: "FRIENDS", visibilityUserIds: nil, originalLanguage: nil, mentions: nil,
+            location: nil, discoverabilityPrecision: nil, transcription: nil, storyEffects: nil,
+            mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil,
+            commentsDisabled: false, communityId: "507f1f77bcf86cd799439011"
+        ))
+
+        XCTAssertNil(queue.enqueuePostMediaCalls.first?.communityId)
     }
 
     func test_rebased_movesAPendingCardsLocalMediaIntoTheCurrentContainer() {

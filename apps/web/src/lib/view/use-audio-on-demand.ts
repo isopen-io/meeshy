@@ -78,7 +78,7 @@ export function useAudioOnDemand({
   readonly readerLanguages: readonly string[];
   readonly deps?: ConversationsDeps;
   readonly stallAfterMs?: number;
-  /** Le serveur peut lire ce vocal (#10700) ; faux ⇒ « Transcrire » n'est pas offert. */
+  /** Le serveur peut lire ce vocal (#10700) ; faux ⇒ ni « Transcrire » ni « Traduire » ne sont offerts. */
   readonly transcribable?: boolean;
   /** Les pannes DITES par le temps réel (#18537) — injectable, le défaut est le magasin du processus. */
   readonly failures?: MediaProcessingFailuresApi;
@@ -110,7 +110,7 @@ export function useAudioOnDemand({
     () => [...new Set([originalLanguage, ...Object.keys(transcriptTranslationTracks(served.translations))])].filter((code) => code !== ''),
     [originalLanguage, served.translations],
   );
-  const offers = useMemo(() => translationOffers({ readerLanguages, versions }), [readerLanguages, versions]);
+  const offers = useMemo(() => (transcribable ? translationOffers({ readerLanguages, versions }) : NO_LANGUAGES), [transcribable, readerLanguages, versions]);
   /**
    * L'ATTENTE SE LÈVE SUR DEUX FAITS DISJOINTS, et il faut les tenir tous les
    * deux : une PREUVE de panne (le temps réel, en ~1 s) ou son ABSENCE prolongée
