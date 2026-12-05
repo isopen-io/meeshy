@@ -17,6 +17,7 @@ import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayUrlOf, flagOf, languageSharesOf } from '@/lib/links/invitation-view';
 import { classifyRelativeTime } from '@/lib/relative-time';
+import { impact } from '@/lib/view/haptics';
 import { initialsOf } from '@/lib/view/conversation';
 import { CopyActionGlyph, LinksGlyph, SHARE_TINT, statusLabel, tinted } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
@@ -462,7 +463,8 @@ export function RecentArrivals({
           to="shareLinkArrivals"
           params={{ link: linkId }}
           data-share-link-arrivals-all
-          className={`flex min-h-11 items-center justify-between gap-2 rounded-chip text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`}
+          onClick={() => impact('light')}
+          className={`btn-press-fade flex min-h-11 items-center justify-between gap-2 rounded-chip text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`}
         >
           <span>{translateInvite(language, 'linkDetail.recent.seeAll', { count: new Intl.NumberFormat(language).format(stats.arrivals) })}</span>
           <span aria-hidden="true">

@@ -197,6 +197,13 @@ describe('les arrivées par pays', () => {
   });
 });
 
+describe('« Voir les N arrivées »', () => {
+  test('répond au toucher avant que la liste arrive', () => {
+    const html = renderToStaticMarkup(<RecentArrivals language="fr" linkId="mshy_l1" stats={{ ...STATS, arrivals: 412 }} now={NOW} />);
+    expect(html).toMatch(/data-share-link-arrivals-all[^>]*class="[^"]*btn-press-fade|class="[^"]*btn-press-fade[^"]*"[^>]*data-share-link-arrivals-all/u);
+  });
+});
+
 describe('Visites / Arrivées / Sans compte', () => {
   test('servies : les trois valeurs, formatées', () => {
     const text = plain(renderToStaticMarkup(<LinkStatTiles language="fr" stats={STATS} />));

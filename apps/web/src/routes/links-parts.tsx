@@ -11,6 +11,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayNameOf } from '@/lib/links/view';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { impact } from '@/lib/view/haptics';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -255,11 +256,12 @@ export function ShareLinkRow({
     ...(expiry === null ? [] : [expiry]),
   ]);
   return (
-    <li data-share-link={link.linkId} data-share-link-active={link.isActive} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: SHARE_LINK_ROW_HEIGHT }}>
+    <li data-share-link={link.linkId} data-share-link-active={link.isActive} className="link-row-press relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: SHARE_LINK_ROW_HEIGHT }}>
       <Link
         to="shareLink"
         params={{ link: link.linkId }}
         aria-label={label}
+        onClick={() => impact('light')}
         className={`flex min-w-0 flex-1 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 ${STRETCHED}`}
         style={{ outlineColor: BRAND }}
       >

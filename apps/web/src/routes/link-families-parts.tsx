@@ -7,6 +7,7 @@ import { SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } fro
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SECTION_TITLE_CLASS, SHARE_TINT, SKELETON_TINT, STRETCHED, tinted } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
 
@@ -126,10 +127,11 @@ export function LinkFamilyCard({
 }) {
   const spec = LINK_FAMILIES[family];
   return (
-    <div data-links-family={family} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: 80 }}>
+    <div data-links-family={family} className="link-row-press relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: 80 }}>
       <Link
         to={spec.open}
         data-links-family-open
+        onClick={() => impact('light')}
         className={`flex min-w-0 flex-1 items-center gap-3.5 py-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 ${STRETCHED}`}
         style={{ outlineColor: BRAND }}
       >
@@ -288,7 +290,7 @@ export function FamilyRow({
     </>
   );
   return (
-    <li data-family-row={rowId} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
+    <li data-family-row={rowId} className={`${target === null ? '' : 'link-row-press '}relative flex items-center gap-1 rounded-card ps-3.5 pe-1`} style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
       {target === null ? (
         <div role="group" aria-label={label} className="flex min-w-0 flex-1 items-center gap-3 py-3">
           {body}
@@ -312,11 +314,11 @@ const ROW_LINK_CLASS = `flex min-w-0 flex-1 items-center gap-3 py-3 focus-visibl
 
 function RowLink({ target, label, children }: { readonly target: RowTarget; readonly label: string; readonly children: ReactNode }) {
   return target.to === 'myTrackingLink' ? (
-    <Link to="myTrackingLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
+    <Link to="myTrackingLink" params={target.params} aria-label={label} onClick={() => impact('light')} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
       {children}
     </Link>
   ) : (
-    <Link to="communityLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
+    <Link to="communityLink" params={target.params} aria-label={label} onClick={() => impact('light')} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
       {children}
     </Link>
   );

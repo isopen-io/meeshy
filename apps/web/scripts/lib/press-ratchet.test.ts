@@ -76,9 +76,10 @@ const sourcesOfTree = () =>
  * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15. Au #21807 encore,
  * les comptes, la permission de l'appareil et « Plus » répondent à l'appui : 765 sur l'arbre fusionné avec dev (791c9f5479).
  * Au #21955, les boutons des liens et de l'adhésion s'enfoncent à l'appui (`btn-press`) et les rangées d'actions des
- * fiches passent au kit : 750 sur l'arbre fusionné avec dev (033f4551cc).
+ * fiches passent au kit : 750 sur l'arbre fusionné avec dev (033f4551cc). Puis « Voir les N arrivées » et la ligne
+ * « rôle · membres » d'une communauté s'enfoncent à l'appui : 749 sur l'arbre fusionné avec dev (30fd292773).
  */
-const PLAFOND = { mute: 750, durations: 15 } as const;
+const PLAFOND = { mute: 749, durations: 15 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

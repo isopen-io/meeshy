@@ -54,3 +54,19 @@
     animation-name: link-fade-in;
   }
 }
+
+.link-row-press {
+  transition: scale var(--press-return-ms) var(--press-curve);
+}
+
+.link-row-press:has(> a:active) {
+  scale: var(--press-scale);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-row-press:has(> a:active) {
+    scale: none;
+    opacity: var(--press-reduced-opacity);
+  }
+}
