@@ -75,6 +75,7 @@ const MARKERS = {
   settings: { 'data-settings-notice': '' },
   sessions: { 'data-sessions-announce': '' },
   e2eeDevices: { 'data-e2ee-devices-announce': '' },
+  links: { 'data-links-announcement': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;
@@ -122,17 +123,23 @@ export function LiveAnnouncement({
   tone,
   marker,
   bottomOffset = DEFAULT_BOTTOM,
+  quiet = false,
 }: {
   readonly text: string;
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
   readonly bottomOffset?: string;
+  readonly quiet?: boolean;
 }) {
   const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
   const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
   const held = presence.value;
-  if (held === null) {
-    return <p role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only" />;
+  if (held === null || quiet) {
+    return (
+      <p role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only">
+        {quiet ? text : null}
+      </p>
+    );
   }
   return (
     <p
