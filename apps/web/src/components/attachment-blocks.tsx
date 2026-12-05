@@ -432,7 +432,7 @@ function VoiceAttachment({
           )}
         </span>
         {presentation.track === 'progress' ? (
-          <AudioRemainingCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} restingFraction={restingFraction} data={VOICE_TIME_DATA} className="self-center" />
+          <AudioRemainingCounter media={playingElement} isPlaying={isPlaying} restingSeconds={seconds} restingFraction={restingFraction} data={VOICE_TIME_DATA} className="flex h-11 items-center" />
         ) : null}
         <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={44} rate={rate} onRate={setRate} language={uiLanguage} />
       </div>

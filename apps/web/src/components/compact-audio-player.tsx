@@ -143,7 +143,7 @@ export function CompactAudioPlayer({ src, label, waveId, language, presentation 
         )}
         {isFile ? null : <AudioWaveCounter media={element} isPlaying={isPlaying} restingSeconds={total} seconds={position} {...(counterStroke === undefined ? {} : { stroke: counterStroke })} />}
       </span>
-      {isFile ? <AudioRemainingCounter media={element} isPlaying={isPlaying} restingSeconds={total} restingFraction={0} className="self-center" /> : null}
+      {isFile ? <AudioRemainingCounter media={element} isPlaying={isPlaying} restingSeconds={total} restingFraction={0} className="flex h-11 items-center" /> : null}
       {showsSpeed ? <AudioSpeedSlot shown={presentation.forcesSpeed || audioSpeedShown({ isPlaying, position, rate })} height={DIAL} rate={rate} onRate={setRate} language={language} /> : null}
     </div>
   );
