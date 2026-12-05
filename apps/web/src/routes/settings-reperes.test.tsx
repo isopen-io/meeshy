@@ -171,7 +171,7 @@ describe('notifications et données', () => {
 
   test('le bandeau hors ligne se lit en entier, sans geste', async () => {
     const host = await mount(<SettingsOfflineNotice language="fr" />);
-    expect(atRest(host)).toContain('vos réglages restent lisibles ; ils se modifieront avec le réseau');
+    expect(atRest(host)).toContain('Vos réglages restent lisibles ; ils se modifieront avec le réseau');
     expect(host.querySelector('button')).toBeNull();
   });
 });

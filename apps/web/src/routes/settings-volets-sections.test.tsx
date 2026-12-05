@@ -10,7 +10,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import type { ApiResult } from '@/lib/api/http';
 
 import { useEmailNotificationsToggle } from './settings-email-toggle';
-import { MediaSection, NotificationsSection, PrivacySection, type PreferencesView } from './settings-sections';
+import { MediaSection, NotificationsSection, PrivacySection, SettingsOfflineNotice, type PreferencesView } from './settings-sections';
 import { NOTIFICATIONS_PANEL_SETTINGS, PRIVACY_PANEL_SETTINGS, settingsPanelIn } from '@/lib/settings/panels';
 import { QueryClient } from '@tanstack/react-query';
 
@@ -20,7 +20,7 @@ const { mount, unmountAll, click } = createActMounter();
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadCircleNotifyCatalog('fr'), loadInterfaceCatalog('fr')]);
+  await Promise.all([loadCircleNotifyCatalog('fr'), loadInterfaceCatalog('fr'), loadInterfaceCatalog('en')]);
 });
 
 afterEach(() => unmountAll());
@@ -192,5 +192,18 @@ describe('l’enregistrement dans la galerie vit avec les médias, comme sur iOS
 
   test('l’adresse de ce réglage reste sur l’accueil', () => {
     expect(settingsPanelIn('?reglage=saveMediaToGallery')).toBeNull();
+  });
+});
+
+describe('hors ligne, la carte des réglages ne redit pas la pastille', () => {
+  test('elle ne dit que la conséquence', () => {
+    for (const [language, offline] of [
+      ['fr', 'Hors ligne'],
+      ['en', 'Offline'],
+    ] as const) {
+      const text = dom(<SettingsOfflineNotice language={language} />).querySelector('[data-settings-offline]')?.textContent ?? '';
+      expect(text).not.toBe('');
+      expect(text).not.toContain(offline);
+    }
   });
 });
