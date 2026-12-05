@@ -96,8 +96,14 @@ export async function checkRowMenuMore({ browser, base, check }) {
     check(name === expected, `« Renommer » avec ${JSON.stringify(typed)} : la ligne lit « ${expected} » (${JSON.stringify(name)})`);
   }
 
-  // d. bloquer un direct
+  // d. bloquer un direct, derrière « Plus d’options » comme sur iOS (#21704)
   await openMenuOf(page, DIRECT);
+  const mainLabels = await page.$$eval('[role="menu"] button', (els) => els.map((el) => el.textContent));
+  check(
+    !mainLabels.includes('Bloquer') && !mainLabels.includes('Archiver') && mainLabels.includes('Plus d’options'),
+    `Archiver et Bloquer vivent sous « Plus d’options », pas au premier niveau (${JSON.stringify(mainLabels)})`,
+  );
+  await pick(page, 'Plus d’options');
   await pick(page, 'Bloquer');
   const asked = await page.waitForSelector('dialog[data-confirm-dialog="conversation-block"]', { timeout: 2000 }).then(() => true, () => false);
   check(asked, '« Bloquer » passe par la confirmation');
@@ -108,6 +114,7 @@ export async function checkRowMenuMore({ browser, base, check }) {
   await page.click('button:text-is("Archivées")');
   await page.waitForSelector(`[data-row="${DIRECT}"]`);
   await openMenuOf(page, DIRECT);
+  await pick(page, 'Plus d’options');
   const unblock = await page.$$eval('[role="menu"] button', (els) => els.map((el) => el.textContent));
   check(unblock.includes('Débloquer') && !unblock.includes('Bloquer'), `aux archives, son menu dit « Débloquer » (${JSON.stringify(unblock)})`);
   await page.keyboard.press('Escape');
@@ -134,6 +141,18 @@ export async function checkRowMenuMore({ browser, base, check }) {
     focus: document.activeElement?.textContent,
   }));
   check(left.menu === 'Actions de conversation' && left.focus === 'Favori', `Flèche gauche ramène au menu, le focus sur « Favori » (${JSON.stringify(left)})`);
+  for (let i = 0; i < 15; i += 1) {
+    if ((await page.evaluate(() => document.activeElement?.textContent)) === 'Plus d’options') break;
+    await page.keyboard.press('ArrowDown');
+  }
+  const beforeMore = await page.evaluate(() => document.activeElement?.textContent ?? null);
+  await page.keyboard.press('ArrowRight');
+  const enteredMore = await awaitCondition(page, () => document.querySelector('[role="menu"]:not([data-leaving])')?.getAttribute('aria-label') === 'Plus d’options');
+  check(enteredMore, `Flèche droite sur « Plus d’options » ouvre le sous-menu (focus avant : ${JSON.stringify(beforeMore)})`);
+  await page.keyboard.press('Escape');
+  await awaitCondition(page, () => document.activeElement?.textContent === 'Plus d’options');
+  const backFromMore = await page.evaluate(() => document.querySelector('[role="menu"]:not([data-leaving])')?.getAttribute('aria-label') ?? null);
+  check(backFromMore === 'Actions de conversation', `Échap dans « Plus d’options » ramène au menu sans le fermer (${JSON.stringify(backFromMore)})`);
   await page.keyboard.press('Escape');
   const closed = await page.evaluate((button) => ({ menu: document.querySelector('[role="menu"]:not([data-leaving])') !== null, focus: document.activeElement?.matches(button) === true }), BUTTON);
   check(!closed.menu && closed.focus, `Échap referme et rend le focus au bouton (${JSON.stringify(closed)})`);

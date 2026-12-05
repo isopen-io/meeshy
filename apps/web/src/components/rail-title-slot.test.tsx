@@ -34,16 +34,17 @@ describe('le grand titre rétrécit plutôt que de se couper (#9221)', () => {
 });
 
 /**
- * **« CHATS » TIENT ENTIER À CÔTÉ DE CINQ PORTES, À 375 PX COMME À 320** (#21315).
+ * **« CHATS » TIENT ENTIER À CÔTÉ DES QUATRE PORTES D'iOS, À 375 PX COMME À 320** (#21315).
  *
- * Le titre court a rendu la place de deux portes — la carte et les amis. Le
+ * Le titre court a rendu la place de deux portes — la carte et les amis ; la
+ * porte « Ma Légende » est partie depuis (#21704, l'échelle flottante la porte). Le
  * témoin refait le calcul de la feuille (`clamp(55 %, 100cqi / (n × 0,6), 100 %)`)
  * sur la géométrie DÉCLARÉE de l'en-tête de la liste (`px-4`, portes de 44,
  * écarts de 4), puis mesure le titre à la chasse du gras le plus large relevé
  * (0,582 em par caractère, #10101) : il doit tenir dans son créneau, sans
  * troncature, à sa taille pleine sur un téléphone de 375 px.
  */
-describe('« Chats » tient à côté des cinq portes de l’en-tête (#21315)', () => {
+describe('« Chats » tient à côté des quatre portes de l’en-tête (#21315, #21704)', () => {
   const LARGE_TITLE_PX = 28;
   const MEASURED_BOLD_EM_PER_CHAR = 0.582;
   const HEADER_PADDING_PX = 16 * 2;
@@ -59,9 +60,9 @@ describe('« Chats » tient à côté des cinq portes de l’en-tête (#21315)',
     return Number(/var\(--title-chars\) \* ([\d.]+)\)/.exec(html)?.[1]);
   };
 
-  test('l’en-tête de la liste porte bien cinq portes de 44 et le titre « Chats »', () => {
+  test('l’en-tête de la liste porte bien quatre portes de 44 et le titre « Chats »', () => {
     expect(LIST_TITLE).toBe('Chats');
-    expect(LIST_HEADER_DOORS).toBe(5);
+    expect(LIST_HEADER_DOORS).toBe(4);
   });
 
   test('à 375, 384 (la colonne de 24rem) et 320 px, le titre rendu tient dans son créneau', () => {
@@ -72,11 +73,9 @@ describe('« Chats » tient à côté des cinq portes de l’en-tête (#21315)',
     });
   });
 
-  test('à 375 px, « Chats » garde sa taille pleine — l’ancien « Meeshy Chats » n’y tiendrait plus', () => {
-    const slot = slotWidth(375);
-    expect(slot).toBe(103);
-    expect(fontSize(slot, LIST_TITLE, estimateOf(LIST_TITLE))).toBe(LARGE_TITLE_PX);
-    const former = 'Meeshy Chats';
-    expect(former.length * MEASURED_BOLD_EM_PER_CHAR * fontSize(slot, former, estimateOf(former))).toBeGreaterThan(slot);
+  test('à 375 px comme à 320 px, « Chats » garde sa taille pleine', () => {
+    expect(slotWidth(375)).toBe(151);
+    expect(fontSize(slotWidth(375), LIST_TITLE, estimateOf(LIST_TITLE))).toBe(LARGE_TITLE_PX);
+    expect(fontSize(slotWidth(320), LIST_TITLE, estimateOf(LIST_TITLE))).toBe(LARGE_TITLE_PX);
   });
 });

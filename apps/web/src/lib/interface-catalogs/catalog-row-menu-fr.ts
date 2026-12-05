@@ -21,6 +21,7 @@ const fr = {
   'rowMenu.peek.failed': 'Impossible de charger les messages',
   'rowMenu.peek.expand': 'Toutes les actions',
   'rowMenu.back': 'Retour',
+  'rowMenu.moreOptions': 'Plus d’options',
   'rowMenu.block.title': 'Bloquer cet utilisateur ?',
   'rowMenu.block.message': 'Cette personne ne pourra plus vous envoyer de messages. La conversation rejoint vos archives.',
   'rowMenu.rename.title': 'Renommer la conversation',
