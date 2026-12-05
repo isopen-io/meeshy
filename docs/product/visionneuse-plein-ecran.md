@@ -98,8 +98,8 @@ Un plein écran, c'est une **scène** toujours sombre, avec trois zones de chrom
 |---|---|---|
 | Glisser vers le bas ≥ 150 px | **ferme**, la scène suit le doigt pendant la descente | `useViewerSwipe({ onDismiss, follow })` |
 | Glisser à l'horizontale ≥ 60 px | élément **suivant** (vers le début de ligne) ou **précédent**, retourné en droite à gauche | `useViewerSwipe({ onNext, onPrevious, rtl })` |
-| Glisser vers le haut ≥ 150 px | remis à l'hôte (`onUp`) : plein cadre pour la visionneuse de médias, rien ailleurs | `useViewerSwipe({ onUp })` |
-| Appui long | **tenir** : pause et chrome masqué, tant que le doigt reste posé | chez l'hôte (`useLongPress`, loi de la story) |
+| Glisser vers le haut ≥ 150 px | remis à l'hôte (`onUp`) : plein cadre pour la visionneuse de médias, **plein écran qui boucle** pour la story (#21966), rien ailleurs | `useViewerSwipe({ onUp })` |
+| Appui long | **tenir** : pause et chrome masqué ; le relâchement ne relance pas, un second appui long ou un toucher de bord relance (#21966) | chez l'hôte (`useLongPress`, loi de la story) |
 | Échap | ferme le menu ou la feuille ouverte s'il y en a une, sinon la visionneuse | `ViewerMenu` consomme Échap en capture |
 | ← → | élément précédent ou suivant | chez l'hôte |
 | Espace | lecture ⇄ pause d'un média qui se lit | chez l'hôte |
