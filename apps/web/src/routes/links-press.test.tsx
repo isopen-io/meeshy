@@ -37,3 +37,16 @@ describe('un bouton plein ou outline des liens s’enfonce sous le doigt', () =>
     ).toBe(true);
   });
 });
+
+describe('un bouton qui attend la passerelle le montre, sans avoir l’air désactivé', () => {
+  const waiting = (html: string) => html.includes('data-kit-progress-ring') && html.includes('aria-busy="true"') && !/opacity:\s*0\.[0-9]/u.test(html);
+
+  test('créer un lien de partage, un lien de suivi ou de parrainage', () => {
+    expect(waiting(renderToStaticMarkup(<CreateLinkButton language="fr" submitting disabled />))).toBe(true);
+    expect(waiting(renderToStaticMarkup(<SubmitButton label="Création…" submitting disabled />))).toBe(true);
+  });
+
+  test('au repos, aucun anneau', () => {
+    expect(renderToStaticMarkup(<CreateLinkButton language="fr" submitting={false} disabled={false} />)).not.toContain('data-kit-progress-ring');
+  });
+});

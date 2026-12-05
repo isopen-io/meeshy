@@ -13,6 +13,7 @@ import { editDraftOf, validateEditDraft, type EditDraftField, type ShareLinkEdit
 import { canReactivate } from '@/lib/links/view';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SHARE_TINT } from '@/routes/links-parts';
 import { ACCESS_RULES, FormSection, PERMISSION_RULES, RuleToggle, RulesSection, ruleLabelId, type RuleKey } from '@/routes/share-link-form';
+import { PendingLabel } from '@/routes/link-page-parts';
 
 /**
  * **L'ÉDITION D'UN LIEN D'INVITATION** (#7797) — la colonne de droite de la
@@ -397,9 +398,9 @@ export function EditLinkForm({ language, link, policy, now, onSave, onToggleActi
           disabled={saving}
           aria-busy={saving}
           className="btn-press flex w-full items-center justify-center gap-2 rounded-bubble text-body font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ ...BRAND_BUTTON_STYLE, minHeight: 52, opacity: saving ? 0.7 : 1 }}
+          style={{ ...BRAND_BUTTON_STYLE, minHeight: 52 }}
         >
-          {translateInvite(language, saving ? 'linkDetail.edit.saving' : 'linkDetail.edit.save')}
+          <PendingLabel pending={saving}>{translateInvite(language, saving ? 'linkDetail.edit.saving' : 'linkDetail.edit.save')}</PendingLabel>
         </button>
       </form>
 

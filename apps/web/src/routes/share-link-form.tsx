@@ -14,6 +14,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SHARE_TINT } from '@/routes/links-parts';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
+import { PendingLabel } from '@/routes/link-page-parts';
 
 /**
  * **LES PIÈCES DE LA CRÉATION D'UN LIEN** (#6361) — miroir de
@@ -441,11 +442,12 @@ export function CreateLinkButton({ language, submitting, disabled }: { readonly 
       data-link-submit
       disabled={disabled}
       aria-disabled={disabled}
+      aria-busy={submitting}
       className="btn-press flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled ? 0.55 : 1 }}
+      style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled && !submitting ? 0.55 : 1 }}
     >
-      <LinksGlyph name="link" size={18} />
-      {translateLinkFamilies(language, submitting ? 'links.create.inprogress' : 'links.create.button')}
+      {submitting ? null : <LinksGlyph name="link" size={18} />}
+      <PendingLabel pending={submitting}>{translateLinkFamilies(language, submitting ? 'links.create.inprogress' : 'links.create.button')}</PendingLabel>
     </button>
   );
 }

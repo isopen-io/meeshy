@@ -3,6 +3,7 @@ import type { HTMLAttributes } from 'react';
 import { SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from '@/components/info-hint';
 import { BRAND_BUTTON_STYLE, LinksGlyph } from '@/routes/links-parts';
+import { PendingLabel } from '@/routes/link-page-parts';
 
 /**
  * **LES CHAMPS DES CRÉATIONS DE LIENS** (#6408, #6409) — un champ libellé, qui
@@ -90,18 +91,19 @@ export function Field({
   );
 }
 
-export function SubmitButton({ label, disabled }: { readonly label: string; readonly disabled: boolean }) {
+export function SubmitButton({ label, disabled, submitting = false }: { readonly label: string; readonly disabled: boolean; readonly submitting?: boolean }) {
   return (
     <button
       type="submit"
       data-link-submit
       disabled={disabled}
       aria-disabled={disabled}
+      aria-busy={submitting}
       className="btn-press flex w-full items-center justify-center gap-2 rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled ? 0.55 : 1 }}
+      style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled && !submitting ? 0.55 : 1 }}
     >
-      <LinksGlyph name="link" size={18} />
-      {label}
+      {submitting ? null : <LinksGlyph name="link" size={18} />}
+      <PendingLabel pending={submitting}>{label}</PendingLabel>
     </button>
   );
 }

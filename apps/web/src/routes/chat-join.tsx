@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 import type { ConversationCard } from '@meeshy/shared/types/conversation-card';
 
 import { LiveAnnouncement } from '@/components/live-announcement';
+import { PendingLabel } from '@/routes/link-page-parts';
 import { endRevokedSession } from '@/lib/api/account-caches';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { cardWithMembership, conversationCardQueryKey, conversationCardsFilter, leaveConversation, loadConversationCard } from '@/lib/api/conversation-card';
@@ -672,9 +673,9 @@ function JoinAction({
         disabled={disabled}
         aria-busy={joining}
         className="btn-press grid w-full place-items-center rounded-bubble text-body font-extrabold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ minHeight: 54, backgroundColor: INVITE_ACTION_FLOOR, backgroundImage: INVITE_ACTION_BACKGROUND, opacity: disabled ? 0.6 : 1, outlineColor: 'var(--color-ios-brand)' }}
+        style={{ minHeight: 54, backgroundColor: INVITE_ACTION_FLOOR, backgroundImage: INVITE_ACTION_BACKGROUND, opacity: disabled && !joining ? 0.6 : 1, outlineColor: 'var(--color-ios-brand)' }}
       >
-        {translateInvite(language, joining ? 'invite.join.joining' : 'invite.join.account')}
+        <PendingLabel pending={joining}>{translateInvite(language, joining ? 'invite.join.joining' : 'invite.join.account')}</PendingLabel>
       </button>
       {online ? null : (
         <p className="text-center text-caption" style={{ color: INK_2 }}>
