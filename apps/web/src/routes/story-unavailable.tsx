@@ -23,7 +23,7 @@ export function StoryUnavailable({
       </p>
       <MeeshyButton
         title={translate(language, 'common.retry')}
-        kind="glass"
+        kind="tinted"
         scheme="dark"
         size={44}
         onPress={onRetry}
