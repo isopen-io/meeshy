@@ -85,13 +85,6 @@ struct BubbleAttachmentView: View {
                             )
                         }
                     },
-                    onRetranscribe: {
-                        Task {
-                            try? await AttachmentService.shared.requestTranscription(
-                                attachmentId: attachment.id, force: true
-                            )
-                        }
-                    },
                     availability: availability,
                     onDownload: onDownload,
                     onPlayRequest: { onPlayAudio?(attachment.id) }

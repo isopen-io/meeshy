@@ -69,10 +69,13 @@ const sourcesOfTree = () =>
  * d'état et ses appels passent au kit : 808 sur l'arbre fusionné avec dev (f644342014). Au #21764, la relance des
  * stories et l'accueil de « Mes stories » passent au bouton du kit, puis les tuiles du rail, la cellule « soi », les
  * lignes et le (+) de /stories, la vignette et la bande de « Mes stories » s'enfoncent à l'appui, et « Retour » d'un
- * contenu refusé passe au bouton du kit : 797 sur l'arbre fusionné avec dev (5c2a12b8cb). Au #21807 encore, les
- * comptes, la permission de l'appareil et « Plus » répondent à l’appui : 792 sur l’arbre fusionné avec dev (2754bb77f0).
+ * contenu refusé passe au bouton du kit : 797 sur l'arbre fusionné avec dev (5c2a12b8cb). Au #21765, les médias, la
+ * portée et l'aperçu des commentaires de la carte du fil, les flèches du carrousel, la feuille des commentaires, l'humeur
+ * et les états d'erreur du fil répondent par le kit, et le fondu d'une image du fil prend la durée nommée : 788 et 15
+ * sur l'arbre fusionné avec dev (2754bb77f0). Au #21807 encore, les comptes, la permission de l'appareil et « Plus »
+ * répondent à l'appui : 782 sur l'arbre fusionné avec dev (59859062c6).
  */
-const PLAFOND = { mute: 792, durations: 16 } as const;
+const PLAFOND = { mute: 782, durations: 15 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

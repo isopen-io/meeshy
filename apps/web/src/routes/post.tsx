@@ -1,8 +1,10 @@
 import { useScrollDepthTelemetry } from '@/lib/telemetry/scroll-depth';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { CommentThread } from '@/components/comment-thread';
 import { FeedPostCard } from '@/components/feed-post-card';
+import { ModelPostMenu } from '@/components/feed-post-menu';
 import { Glyph } from '@/components/glyph';
 import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { RefusedContentBackdrop, RefusedContentNotice, refusalViewOf } from '@/components/refused-content';
@@ -18,6 +20,7 @@ import { useParams, useRoute, useSearch } from '@/lib/router';
 import { COMMENTS_ANCHOR, revealComments, useCommentsReveal } from '@/lib/view/comments-anchor';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { usePublicationRoom } from '@/lib/view/use-publication-room';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { detailImpressionSourceOf, dwellContentTypeOf, useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
@@ -25,6 +28,7 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { Link, href, navigate } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * LE DÉTAIL D'UNE PUBLICATION (#6278, D-48, D-49) — `/post/$post` et
@@ -65,12 +69,14 @@ import { FeedSkeleton } from './feed';
  * propre marche, toutes tenues par #7118.
  */
 
-export function PostDetailHeader() {
+export function PostDetailHeader({ trailing }: { readonly trailing?: ReactNode } = {}) {
   return (
     <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
       <Link
         to="feed"
-        aria-label={translate(currentInterfaceLanguage(), 'feed.backToFeed')}
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(currentInterfaceLanguage(), 'reels.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
@@ -79,30 +85,26 @@ export function PostDetailHeader() {
       <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(currentInterfaceLanguage(), 'post.detail.title')}
       </h1>
+      {trailing === undefined ? null : (
+        <>
+          <span className="flex-1" />
+          {trailing}
+        </>
+      )}
     </header>
   );
 }
 
-export function PostDetailError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
+export function PostDetailError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean }) {
+  const language = currentInterfaceLanguage();
   return (
-    <div role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(currentInterfaceLanguage(), online ? 'post.detail.error' : 'common.offline')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(currentInterfaceLanguage(), online ? 'post.detail.error.body' : 'post.detail.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(currentInterfaceLanguage(), 'common.retry')}
-      </button>
+    <div className="grid flex-1 content-center">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'post.detail.error' : 'common.offline')}
+        message={translate(language, online ? 'post.detail.error.body' : 'post.detail.offline.body')}
+        primary={{ title: translate(language, 'common.retry'), perform: onRetry, isPending }}
+      />
     </div>
   );
 }
@@ -142,7 +144,7 @@ export default function PostDetailScreen() {
      `PostDetailView.swift` (`router.pop()` après `deletePost`) ; vers le FIL,
      comme le retour de l'en-tête, et en REMPLAÇANT l'adresse : un retour
      arrière ne doit pas rouvrir une publication qui n'existe plus. */
-  const { announcement, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({
+  const { announcement, tone, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({
     onDeleted: () => navigate(href('feed'), true),
   });
   const frame = useRef<HTMLElement | null>(null);
@@ -175,6 +177,9 @@ export default function PostDetailScreen() {
     state: model !== undefined ? 'served' : isRefusal(post.error) ? 'refused' : 'pending',
   });
   const { visitor, ask } = invitation;
+  const [composerSlot, setComposerSlot] = useState<HTMLDivElement | null>(null);
+  const [noticeSlot, setNoticeSlot] = useState<HTMLDivElement | null>(null);
+  const pinsComposer = model !== undefined && !visitor;
   const body = postDetailBodyOf({ served: model !== undefined, visitor, refused: isRefusal(post.error), failed: post.isError });
   /* LA LECTURE DU DÉTAIL (#10401) — ouvrir une publication est une
      impression `detail` ET une vue, comptées tout de suite ; la durée et la
@@ -211,59 +216,65 @@ export default function PostDetailScreen() {
   }, [model?.id, model?.scene !== undefined]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
-      <PostDetailHeader />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
-      {/* LA MÊME COLONNE QUE LE FIL (#7449) — cet écran EST la destination du
-          geste d'ouverture d'une carte : laissé pleine largeur, il aurait
-          étiré, à UN tap du fil borné, la carte que le fil venait de borner.
-          Elle est ici sur le SCROLLPORT et non sur les cartes, parce que cet
-          écran n'a aucun chrome à l'intérieur de son défilement — pas de
-          plateau de stories à laisser courir de bord à bord. L'en-tête, lui,
-          prend la fenêtre, comme celui du fil. */}
-      <main ref={frame} id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-3 pb-safe" style={READING_COLUMN_STYLE}>
-        {model !== undefined ? (
-          <FeedPostCard
-            model={model}
-            /* LA FICHE NE MÈNE PAS À ELLE-MÊME (#7284) — cet écran EST la
-               destination du geste d'ouverture ; l'y poser ajouterait un tour
-               de clavier vers la page courante. C'est le SEUL hôte de la carte
-               qui le déclare, et `routes/post-card-hosts.test.ts` le garde. */
-            isDetail
-            onGesture={visitor ? ask : onGesture}
-            onShare={visitor ? ask : onShare}
-            onComment={visitor ? ask : onComment}
-            onRepost={visitor ? ask : onRepost}
-            {...(visitor ? {} : { menu })}
-            preferredLanguages={readerLanguages}
-            onOpenScene={sceneGallery.onOpenScene}
-            registerScene={registerScene}
-          />
-        ) : body === 'visitor-refused' ? (
-          <RefusedContentBackdrop />
-        ) : body === 'refused' ? (
-          <RefusedContentNotice language={currentInterfaceLanguage()} onBack={() => navigate(href('feed'), true)} />
-        ) : body === 'error' ? (
-          <PostDetailError online={online} onRetry={() => void post.refetch()} />
-        ) : (
-          <div aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'post.detail.loading')}>
-            <FeedSkeleton />
-          </div>
-        )}
-        {/* LE FIL — seulement sur une publication SERVIE : l'ouvrir sur un
-            refus (D-6) dirait que la publication existe. Le même argument que
-            la carte elle-même, appliqué à ce qui la suit. */}
-        {model !== undefined && !visitor ? (
-          <div id={COMMENTS_ANCHOR} ref={commentsAnchor} className="flex flex-col pt-2">
-            <h2 className="text-body font-semibold px-1 pb-1" style={{ color: 'var(--color-ios-ink)' }}>
-              {commentsTitle}
-            </h2>
-            <CommentThread postId={postId} />
-          </div>
-        ) : null}
-      </main>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
+      <PostDetailHeader
+        {...(model !== undefined && !visitor && !model.isReel
+          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} /> }
+          : {})}
+      />
+      <div ref={setNoticeSlot} className="relative flex min-h-0 flex-1 flex-col">
+        <LiveAnnouncement text={announcement} tone={tone} marker="feed" {...(pinsComposer ? { bottomOffset: '12px' } : {})} />
+        {/* LA MÊME COLONNE QUE LE FIL (#7449) — cet écran EST la destination du
+            geste d'ouverture d'une carte : laissé pleine largeur, il aurait
+            étiré, à UN tap du fil borné, la carte que le fil venait de borner.
+            Elle est ici sur le SCROLLPORT et non sur les cartes, parce que cet
+            écran n'a aucun chrome à l'intérieur de son défilement — pas de
+            plateau de stories à laisser courir de bord à bord. L'en-tête, lui,
+            prend la fenêtre, comme celui du fil. */}
+        <main ref={frame} id="contenu" className={`scrollbar-none flex flex-1 flex-col overflow-y-auto px-3 ${pinsComposer ? '' : 'pb-safe'}`} style={READING_COLUMN_STYLE}>
+          {model !== undefined ? (
+            <FeedPostCard
+              model={model}
+              /* LA FICHE NE MÈNE PAS À ELLE-MÊME (#7284) — cet écran EST la
+                 destination du geste d'ouverture ; l'y poser ajouterait un tour
+                 de clavier vers la page courante. C'est le SEUL hôte de la carte
+                 qui le déclare, et `routes/post-card-hosts.test.ts` le garde. */
+              isDetail
+              onGesture={visitor ? ask : onGesture}
+              onShare={visitor ? ask : onShare}
+              onComment={visitor ? ask : onComment}
+              onRepost={visitor ? ask : onRepost}
+              {...(visitor ? {} : { menu })}
+              menuHosted={!model.isReel && !visitor}
+              preferredLanguages={readerLanguages}
+              onOpenScene={sceneGallery.onOpenScene}
+              registerScene={registerScene}
+            />
+          ) : body === 'visitor-refused' ? (
+            <RefusedContentBackdrop />
+          ) : body === 'refused' ? (
+            <RefusedContentNotice language={currentInterfaceLanguage()} onBack={() => navigate(href('feed'), true)} />
+          ) : body === 'error' ? (
+            <PostDetailError online={online} onRetry={() => void post.refetch()} isPending={post.isFetching} />
+          ) : (
+            <div aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'post.detail.loading')}>
+              <FeedSkeleton />
+            </div>
+          )}
+          {/* LE FIL — seulement sur une publication SERVIE : l'ouvrir sur un
+              refus (D-6) dirait que la publication existe. Le même argument que
+              la carte elle-même, appliqué à ce qui la suit. */}
+          {model !== undefined && !visitor ? (
+            <div id={COMMENTS_ANCHOR} ref={commentsAnchor} className="flex flex-col pt-2">
+              <h2 className="text-body font-semibold px-1 pb-1" style={{ color: 'var(--color-ios-ink)' }}>
+                {commentsTitle}
+              </h2>
+              <CommentThread postId={postId} composerSlot={composerSlot} noticeSlot={noticeSlot} />
+            </div>
+          ) : null}
+        </main>
+      </div>
+      {pinsComposer ? <div ref={setComposerSlot} data-comment-composer-slot="" className="shrink-0 pb-safe" style={READING_COLUMN_STYLE} /> : null}
       {model !== undefined ? (
         <SceneFullscreenGallery
           request={sceneGallery.open}
