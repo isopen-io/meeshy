@@ -25,7 +25,7 @@ struct ConversationListView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     // Theme stays a direct read (a theme flip should repaint the whole list
     // anyway, and it's infrequent). internal for cross-file extension access.
     var theme: ThemeManager { ThemeManager.shared }

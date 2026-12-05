@@ -176,5 +176,23 @@ final class ConversationSearchCommunitiesBandTests: XCTestCase {
         )
         XCTAssertTrue(empty.contains("String(localized: \"search.everywhere\""), "« Aucun résultat » propose d'élargir la recherche")
     }
-}
 
+    /// #21692 — la liste, ses en-têtes de section, ses filtres et le dépôt d'une
+    /// conversation sur une section bougent aux jetons de MeeshyMotion, donc
+    /// sous « Réduire les animations ».
+    func test_listFamily_carriesNoLocalSpringOrEase() throws {
+        let files = ["ConversationListView.swift", "ConversationListView+Overlays.swift", "ConversationListView+DragDrop.swift",
+                     "ConversationListView+SectionHeader.swift", "ConversationListView+FilterChips.swift",
+                     "ConversationListView+Rows.swift", "ConversationRowAvatar.swift"]
+        for file in files {
+            let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/\(file)"))
+            XCTAssertFalse(code.contains(".spring("), "\(file) : ressort local")
+            XCTAssertFalse(code.contains(".easeInOut("), "\(file) : courbe locale")
+        }
+        let helpers = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListHelpers.swift"))
+        let header = String(try XCTUnwrap(helpers.components(separatedBy: "struct ConversationPreviewView").first))
+        XCTAssertFalse(header.contains(".spring(") || header.contains(".easeInOut(") || header.contains(".easeOut("), "SectionHeaderView suit MeeshyMotion")
+        let drop = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+SectionHeader.swift"))
+        XCTAssertTrue(drop.contains("reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+    }
+}

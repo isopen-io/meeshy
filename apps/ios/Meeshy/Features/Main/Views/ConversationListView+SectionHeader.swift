@@ -22,6 +22,8 @@ struct ConversationListSectionHeader: View {
     let sectionPositionRegistry: LentilleSectionPositionRegistry
     let onToggleSection: (String) -> Void
     let onDropConversation: (String, [NSItemProvider]) -> Bool
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     @ViewBuilder
     var body: some View {
@@ -42,6 +44,7 @@ struct ConversationListSectionHeader: View {
                 .onDrop(of: [.text], delegate: SectionDropDelegate(
                     sectionId: section.id,
                     acceptsDrop: ConversationListView.acceptsSectionDrop(sectionId: section.id),
+                    reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion),
                     dropTargetSection: $dropTargetSection,
                     onDrop: { onDropConversation(section.id, $0) }
                 ))
@@ -50,7 +53,7 @@ struct ConversationListSectionHeader: View {
                     RoundedRectangle(cornerRadius: MeeshyRadius.sm)
                         .fill(Color(hex: MeeshyColors.brandPrimaryHex)
                             .opacity(dragOriginSectionId == section.id ? 0.22 : 0))
-                        .animation(.easeOut(duration: 0.2), value: dragOriginSectionId)
+                        .meeshyMotion(.rise, value: dragOriginSectionId)
                 )
         }
     }
