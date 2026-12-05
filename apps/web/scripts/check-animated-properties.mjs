@@ -39,7 +39,6 @@ export const KNOWN_GEOMETRY_ANIMATIONS = {
   'components/ios-switch.tsx': ['inset-inline-start'],
   'routes/admin-shell.tsx': ['width'],
   'routes/story-compose-camera-flash.tsx': ['margin', 'width'],
-  'styles/scene-scrub.css': ['bottom', 'height', 'margin-top'],
   'styles/thread-protection.css': ['grid-template-rows', 'grid-template-rows', 'grid-template-rows'],
 };
 
