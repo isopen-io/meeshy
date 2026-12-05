@@ -140,7 +140,7 @@ fun ShareLinkDetailScreen(
                     ),
                     title = {
                         Text(
-                            text = state.presentation?.displayName
+                            text = state.presentation?.barTitle
                                 ?: stringResource(R.string.my_share_links_title),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
