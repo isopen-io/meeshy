@@ -1,0 +1,75 @@
+/*
+ * LES PUCES DE LA LISTE CONFIRMENT LEUR BASCULE (#21704) — miroir de `ConversationListView+FilterChips.swift`.
+ *
+ * L'état actif est une couche de fond de marque qui paraît en opacité ; la puce qu'on allume rebondit sur le
+ * ressort `morph` du kit ; les puces que « Plus » révèle montent en décalé (`--motion-rise-step`). La cible
+ * s'étend verticalement à 44 px, dans l'air que la rangée lui laisse. Seuls `transform` et `opacity`
+ * s'animent ; sous mouvement réduit, il ne reste que des fondus.
+ */
+.list-chip {
+  position: relative;
+}
+
+.list-chip::after {
+  content: '';
+  position: absolute;
+  inset-block: -6px;
+  inset-inline: -2px;
+}
+
+.list-chip__fill {
+  position: absolute;
+  inset: -0.5px;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--color-ios-brand);
+  transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+.list-chip[data-popped] {
+  animation: list-chip-pop var(--motion-morph-duration) var(--motion-morph);
+}
+
+.list-chip-rise {
+  animation: list-chip-rise var(--motion-rise-duration) var(--motion-rise) both;
+  animation-delay: calc(var(--list-chip-rank, 0) * var(--motion-rise-step));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-chip[data-popped] {
+    animation: none;
+  }
+
+  .list-chip-rise {
+    animation-name: list-chip-fade;
+  }
+}
+
+@keyframes list-chip-pop {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes list-chip-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes list-chip-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

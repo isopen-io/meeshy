@@ -76,3 +76,42 @@ describe('les puces au repos', () => {
     expect(host.querySelector('[data-list-filter="pinned"]')?.getAttribute('aria-pressed')).toBe('true');
   });
 });
+
+describe('les puces confirment leur bascule (#21704)', () => {
+  const chip = (host: ParentNode, filter: string) => host.querySelector<HTMLButtonElement>(`[data-list-filter="${filter}"]`);
+  const fill = (button: HTMLButtonElement | null) => button?.querySelector<HTMLElement>('[data-list-chip-fill]') ?? null;
+
+  test('aucune transition de couleur : l’état actif est une couche de fond en opacité', async () => {
+    const host = await mount(<Host />);
+    expect(chip(host, 'all')?.className).not.toContain('transition-colors');
+    expect(fill(chip(host, 'all'))?.style.opacity).toBe('1');
+    expect(fill(chip(host, 'unread'))?.style.opacity).toBe('0');
+  });
+
+  test('la puce qu’on allume rebondit, celle qu’on éteint ne rebondit pas', async () => {
+    const host = await mount(<Host />);
+    expect(chip(host, 'all')?.hasAttribute('data-popped')).toBe(false);
+    await click(chip(host, 'unread'));
+    expect(chip(host, 'unread')?.getAttribute('aria-pressed')).toBe('true');
+    expect(chip(host, 'unread')?.hasAttribute('data-popped')).toBe(true);
+    await click(chip(host, 'unread'));
+    expect(chip(host, 'unread')?.hasAttribute('data-popped')).toBe(false);
+  });
+
+  test('les puces que « Plus » révèle entrent en montée décalée, les quatre du repos restent posées', async () => {
+    const host = await mount(<Host />);
+    await click(more(host));
+    expect(chip(host, 'all')?.closest('li')?.classList.contains('list-chip-rise')).toBe(false);
+    const revealed = ['open', 'global', 'channels'].map((filter) => chip(host, filter)?.closest('li') ?? null);
+    revealed.forEach((item, index) => {
+      expect(item?.classList.contains('list-chip-rise')).toBe(true);
+      expect(item?.style.getPropertyValue('--list-chip-rank')).toBe(String(index));
+    });
+  });
+
+  test('chaque puce étend sa cible verticale à 44 px', async () => {
+    const host = await mount(<Host />);
+    expect(chip(host, 'all')?.classList.contains('list-chip')).toBe(true);
+    expect(more(host)?.classList.contains('list-chip')).toBe(true);
+  });
+});
