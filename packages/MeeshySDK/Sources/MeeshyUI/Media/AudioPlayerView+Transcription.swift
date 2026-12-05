@@ -4,9 +4,9 @@ import MeeshySDK
 // MARK: - AudioPlayerView — Transcription block
 //
 // Extrait de AudioPlayerView.swift (budget de taille, #4950 / D-AUDIO-03) :
-// le bloc de transcription (shimmer, texte karaoké, boutons Transcrire /
-// Retranscrire) et ses helpers purs. Tous les `@State` qu'il lit
-// ou mute (`isTranscribing`, `isRetranscribing`, `isTranscriptionExpanded`)
+// le bloc de transcription (shimmer, texte karaoké, bouton Transcrire — le
+// seul, #21889) et ses helpers purs. Tous les `@State` qu'il lit
+// ou mute (`isTranscribing`, `isTranscriptionExpanded`)
 // restent déclarés dans le struct principal
 // (une extension ne peut pas porter de propriété stockée) et sont devenus
 // `internal` là-bas pour rester lisibles/mutables ici — même règle pour
@@ -85,12 +85,13 @@ extension AudioPlayerView {
     /// animée par `withAnimation` sur les state changes) :
     /// 1. `(isTranscribing || reserveTranscriptionHeight) && displaySegments.isEmpty`
     ///    → shimmer skeleton (3 lignes qui pulsent). `isTranscribing` couvre la
-    ///    requête déclenchée localement (tap "Transcrire"/"Retranscrire") ;
+    ///    requête déclenchée localement (tap "Transcrire") ;
     ///    `reserveTranscriptionHeight` (D-AUDIO-03, #4950) couvre la fenêtre
     ///    PASSIVE d'un audio reçu récemment sans transcription encore posée —
     ///    sans elle, le bloc ne rendait RIEN tant que le serveur n'avait pas
     ///    répondu, et la hauteur de la bulle sautait à l'arrivée du texte.
-    /// 2. `!displaySegments.isEmpty` → texte transcrit + bouton "Retranscrire".
+    /// 2. `!displaySegments.isEmpty` → texte transcrit, sans aucun bouton
+    ///    (#21889 : une transcription affichée n'offre pas « Retranscrire »).
     /// 3. `onRequestTranscription != nil` → bouton "Transcrire" initial.
     ///
     /// `isTranscribing` est reset automatiquement par `.onChange(of: transcription)`
@@ -139,17 +140,13 @@ extension AudioPlayerView {
                 if isLongTranscription {
                     expandToggleButton
                 }
-                retranscribeButton(horizontalPadding: MeeshySpacing.md)
             }
             .padding(.bottom, MeeshySpacing.xsPlus)
             .transition(.opacity)
         } else if let onRequest = onRequestTranscription {
-            // No transcription yet AND none in flight: ONLY the initial
-            // "Transcribe" affordance is shown. Re-transcribe is hidden
-            // here — there is nothing to re-transcribe yet, and stacking
-            // both buttons would be confusing. The "Re-transcribe" CTA
-            // reappears in the transcription-present branch above once a
-            // transcription lands.
+            // No transcription yet AND none in flight: the "Transcribe"
+            // affordance, which disappears for good once a transcription
+            // lands (#21889).
             transcriptionCTAButton(
                 transcriptionDisplayed: false,
                 horizontalPadding: MeeshySpacing.md
@@ -196,9 +193,6 @@ extension AudioPlayerView {
                         .lineLimit(chromePlan.flatTranscriptionLineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if chromePlan.showsRetranscribe {
-                    retranscribeButton(horizontalPadding: 0)
                 }
             }
             .padding(.top, MeeshySpacing.xxs)
@@ -296,50 +290,27 @@ extension AudioPlayerView {
 
     // MARK: - Bouton de transcription — en bas à droite, en gras, sans icône (#21749)
 
-    /// « Retranscrire » sous une transcription affichée. L'indicateur
-    /// d'attente se pose à GAUCHE du libellé : le bord droit ne bouge pas.
-    @ViewBuilder
-    private func retranscribeButton(horizontalPadding: CGFloat) -> some View {
-        if let onRetranscribe {
-            transcriptionCTAButton(
-                transcriptionDisplayed: true,
-                horizontalPadding: horizontalPadding,
-                isBusy: isRetranscribing
-            ) {
-                guard !isRetranscribing else { return }
-                isRetranscribing = true
-                onRetranscribe()
-                HapticFeedback.light()
-            }
-            .disabled(isRetranscribing)
-        }
-    }
-
     /// Le SEUL rendu du bouton de transcription : libellé seul, en gras,
-    /// aligné sur le bord droit du bloc. Son libellé suit
-    /// `AudioTranscriptionCTA.kind(transcriptionDisplayed:)`.
+    /// aligné sur le bord droit du bloc. Il n'existe que si
+    /// `AudioTranscriptionCTA.kind(transcriptionDisplayed:)` en rend un.
+    @ViewBuilder
     private func transcriptionCTAButton(
         transcriptionDisplayed: Bool,
         horizontalPadding: CGFloat,
-        isBusy: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        let cta = AudioTranscriptionCTA.kind(transcriptionDisplayed: transcriptionDisplayed)
-        return Button(action: action) {
-            HStack(spacing: MeeshySpacing.xs) {
-                if isBusy {
-                    ProgressView().scaleEffect(0.6)
-                }
+        if let cta = AudioTranscriptionCTA.kind(transcriptionDisplayed: transcriptionDisplayed) {
+            Button(action: action) {
                 Text(cta.localizedLabel)
                     .meeshyScaledFont(MeeshyFont.captionSize, weight: .bold)
+                    .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
+                    .padding(.vertical, MeeshySpacing.xsPlus)
+                    .contentShape(Rectangle())
             }
-            .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-            .padding(.vertical, MeeshySpacing.xsPlus)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, horizontalPadding)
         }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.horizontal, horizontalPadding)
     }
 
     // MARK: - Coupe de la transcription (loi pure, partagée carte / rangée plate)
@@ -531,7 +502,7 @@ public nonisolated enum AudioTranscriptionPending {
     /// pour la fenêtre PASSIVE — celle que personne n'a demandée.
     ///
     /// La règle ne connaît PAS l'attente ACTIVE (`isTranscribing`, posé par le
-    /// tap "Transcrire" / "Retranscrire") : cet état vit dans
+    /// tap "Transcrire") : cet état vit dans
     /// `AudioPlayerView`, qui l'ajoute lui-même à ce booléen
     /// (`isTranscribing || reserveTranscriptionHeight`). Lui en passer une
     /// copie donnerait deux sources pour un même affichage — et un contrat
@@ -552,8 +523,21 @@ public nonisolated enum AudioTranscriptionPending {
         now: Date,
         isLocalDraft: Bool
     ) -> Bool {
-        guard !hasTranscription, !isLocalDraft else { return false }
-        return now.timeIntervalSince(receivedAt) < nominalTimeout
+        remainingReservation(hasTranscription: hasTranscription, receivedAt: receivedAt, now: now, isLocalDraft: isLocalDraft) != nil
+    }
+
+    /// Ce qu'il RESTE de la fenêtre (#21938), `nil` quand rien n'est à réserver :
+    /// l'hôte retire le squelette de lui-même à son terme, au lieu d'attendre
+    /// qu'un parent le reconstruise.
+    public static func remainingReservation(
+        hasTranscription: Bool,
+        receivedAt: Date,
+        now: Date,
+        isLocalDraft: Bool
+    ) -> TimeInterval? {
+        guard !hasTranscription, !isLocalDraft else { return nil }
+        let remaining = nominalTimeout - now.timeIntervalSince(receivedAt)
+        return remaining > 0 ? remaining : nil
     }
 }
 
@@ -584,39 +568,23 @@ public nonisolated enum AudioTranscriptionReveal {
 
 // MARK: - AudioTranscriptionCTA
 
-/// **La loi du libellé du bouton de transcription — #21749.**
+/// **La loi du bouton de transcription — #21889, qui remplace #21749.**
 ///
-/// Un seul bouton, qui dit ce qu'il fera : « Transcrire » tant qu'aucune
-/// transcription n'est affichée (absente, ou masquée par l'opt-out #4956),
-/// « Retranscrire » dès qu'elle l'est.
+/// « Transcrire » tant qu'aucune transcription n'est affichée (absente, ou
+/// masquée par l'opt-out #4956) ; AUCUN bouton dès qu'elle l'est — ni
+/// « Retranscrire », ni rien d'autre.
 public nonisolated enum AudioTranscriptionCTA: Equatable, Sendable {
     case transcribe
-    case retranscribe
 
-    public static func kind(transcriptionDisplayed: Bool) -> AudioTranscriptionCTA {
-        transcriptionDisplayed ? .retranscribe : .transcribe
+    public static func kind(transcriptionDisplayed: Bool) -> AudioTranscriptionCTA? {
+        transcriptionDisplayed ? nil : .transcribe
     }
 
-    public var localizationKey: String {
-        switch self {
-        case .transcribe: "media.audio.transcribe"
-        case .retranscribe: "media.audio.retranscribe"
-        }
-    }
+    public var localizationKey: String { "media.audio.transcribe" }
 
-    public var defaultLabel: String {
-        switch self {
-        case .transcribe: "Transcrire"
-        case .retranscribe: "Retranscrire"
-        }
-    }
+    public var defaultLabel: String { "Transcrire" }
 
     @MainActor public var localizedLabel: String {
-        switch self {
-        case .transcribe:
-            String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module)
-        case .retranscribe:
-            String(localized: "media.audio.retranscribe", defaultValue: "Retranscrire", bundle: .module)
-        }
+        String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module)
     }
 }

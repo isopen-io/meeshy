@@ -3,6 +3,10 @@ import type { UserProfileCatalogSlice } from './catalog-fr-user-profile';
 /** Le profil public de quelqu'un (#7083, #9063) — voir `catalog-fr-user-profile.ts`. */
 const esUserProfile = {
   'userProfile.self.edit': 'Editar mi perfil',
+  'userProfile.self.card': 'Mi perfil',
+  'userProfile.self.send': 'Enviar mi perfil',
+  'userProfile.self.copy': 'Copiar mi enlace',
+  'userProfile.self.qr': 'Mi QR',
   'userProfile.title': 'Perfil',
   'userProfile.loading': 'Cargando el perfil',
   'userProfile.section.relation': 'CONEXIÓN',
@@ -41,7 +45,7 @@ const esUserProfile = {
   'userProfile.action.blockLabel': 'Bloquear a {name}',
   'userProfile.blocked.title': 'Has bloqueado a esta persona',
   'userProfile.blocked.body': 'Sus publicaciones y estadísticas quedan ocultas mientras dure el bloqueo.',
-  'userProfile.signin.title': 'Inicia sesión para conectar',
+  'userProfile.blocked.remains': 'Lo que queda',
   'userProfile.signin.cta': 'Iniciar sesión',
   'userProfile.announce.blocked': 'Persona bloqueada',
   'userProfile.announce.blockFailed': 'No se pudo bloquear',
@@ -114,6 +118,7 @@ const esUserProfile = {
   'userProfile.relation.links.card': 'Su perfil',
   'userProfile.relation.links.shareOut': 'Compartir fuera de Meeshy',
   'userProfile.relation.links.qr': 'Su QR',
+  'userProfile.relation.links.qrFailed': 'No se pudo abrir el QR',
   'userProfile.inCommon.title': 'En común',
   'userProfile.inCommon.summary.conversations': '{count} conversaciones',
   'userProfile.inCommon.summary.communities': '{count} comunidades',

@@ -57,7 +57,6 @@ const ptStickerPacks = {
   'stickerPacks.problem.longestOverflows': 'Um texto de comprimento máximo transbordaria: aumente a área ou reduza o comprimento',
   'stickerPacks.problem.count': 'Um pacote tem entre 3 e 120 figurinhas',
   'stickerPacks.problem.packField': 'Dê ao pacote um nome, uma descrição e uma assinatura',
-  'packs.title': 'Pacotes e downloads',
   'packs.segments': 'Tipo de pacote',
   'packs.segment.stickers': 'Figurinhas',
   'packs.segment.frames': 'Molduras do jogo',

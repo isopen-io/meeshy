@@ -65,17 +65,28 @@ const MARKERS = {
   /* Les publications d'une communauté (#6379) — l'issue d'un geste posé sur
      une carte de l'onglet Publications du détail. */
   communityPosts: { 'data-community-posts-announce': '' },
+  /* Le fil et ses écrans frères (détail, réels, hashtag, enregistrements) —
+     l'issue d'un geste posé sur une publication. */
+  feed: { 'data-feed-announce': '' },
   /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
   myFriends: { 'data-my-friends-announce': '' },
+  comments: { 'data-comments-announce': '' },
+  settings: { 'data-settings-notice': '' },
+  sessions: { 'data-sessions-announce': '' },
+  e2eeDevices: { 'data-e2ee-devices-announce': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;
+
+export type Announcement = { readonly text: string; readonly tone: AnnouncementTone };
+
+export const SILENT: Announcement = { text: '', tone: 'neutral' };
 
 /** La sortie de la pastille : le fondu court du kit (`--motion-reduced-duration`), la pastille reste montée jusqu'au bout. */
 const ANNOUNCE_EXIT_MS = 160;
 
 const VISIBLE_CLASS =
-  'live-announce pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
+  'live-announce pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold';
 
 /**
  * **L'ENCRE DIT LA NATURE : un refus ne se lit pas comme une réussite** — et
@@ -103,14 +114,18 @@ const TONE_STYLE: Readonly<Record<AnnouncementTone, { readonly color: string; re
   error: { color: 'var(--color-on-status)', backgroundColor: 'var(--color-error)' },
 };
 
+const DEFAULT_BOTTOM = 'calc(env(safe-area-inset-bottom, 0px) + 20px)';
+
 export function LiveAnnouncement({
   text,
   tone,
   marker,
+  bottomOffset = DEFAULT_BOTTOM,
 }: {
   readonly text: string;
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
+  readonly bottomOffset?: string;
 }) {
   const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
   const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
@@ -126,7 +141,7 @@ export function LiveAnnouncement({
       data-announce-tone={held.tone}
       {...(presence.leaving ? { 'data-leaving': '' } : {})}
       className={VISIBLE_CLASS}
-      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)', ...TONE_STYLE[held.tone] }}
+      style={{ bottom: bottomOffset, ...TONE_STYLE[held.tone] }}
     >
       {held.text}
     </p>

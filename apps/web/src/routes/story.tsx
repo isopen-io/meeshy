@@ -1010,7 +1010,7 @@ export default function StoryScreen() {
             }
           />
 
-          <CommentsSheetPortal host={commentsHost} risesWithComposer {...(currentStory === undefined ? {} : { story: currentStory })} />
+          <CommentsSheetPortal host={commentsHost} presentation="stage" risesWithComposer {...(currentStory === undefined ? {} : { story: currentStory })} />
           <PublicationViewersSheetPortal host={ownerRail.viewers} viewCount={currentStory?.viewCount} anonymousViewCount={currentStory?.anonymousViewCount} />
           <StoryCubeShade />
         </div>

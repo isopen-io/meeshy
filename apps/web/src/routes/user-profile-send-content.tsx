@@ -6,7 +6,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
-import { BRAND, BRAND_FILL, FOCUS } from './user-profile-style';
+import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS } from './user-profile-style';
 
 /* La feuille, sa grille et le moteur d'envoi ne se chargent qu'au premier toucher. */
 const ProfileSendContentSheet = lazy(() => import('@/components/profile-send-content-sheet').then((m) => ({ default: m.ProfileSendContentSheet })));
@@ -32,15 +32,15 @@ export function ProfileSendContentRow({
   const [open, setOpen] = useState(false);
   if (!ready || viewerId === null || viewerId === '') return null;
   return (
-    <div data-send-content-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_FILL }}>
+    <div data-send-content-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_SOFT }}>
       <button
         type="button"
         data-send-content-open=""
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
-        style={{ minHeight: 52, color: BRAND, border: `1.5px solid ${BRAND}`, outlineColor: BRAND }}
+        className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS} ${BRAND_INK}`}
+        style={{ minHeight: 52, border: `1.5px solid ${BRAND}`, outlineColor: BRAND }}
       >
         <span>
           <span aria-hidden="true">📤 </span>

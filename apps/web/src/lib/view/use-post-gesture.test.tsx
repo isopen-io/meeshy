@@ -225,6 +225,27 @@ describe('usePostGesture — modifier le texte annonce dans la langue d’interf
     expect(texte).toBe(translate('fr', 'feed.post.edit_failed'));
   });
 
+  test('un échec s’annonce à l’encre d’erreur, pour qui voit l’écran', async () => {
+    let tone: string | undefined;
+    function ToneHarness() {
+      const gesture = usePostGesture();
+      tone = gesture.tone;
+      return <button type="button" data-edit onClick={() => void gesture.menu.onEdit('introuvable', 'Texte')} />;
+    }
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<ToneHarness />);
+    });
+    expect(tone).toBe('neutral');
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-edit]')!.click();
+    });
+    await laisserPasser();
+    expect(tone).toBe('error');
+  });
+
   test('la promesse rendue porte l’issue', async () => {
     let issue: string | undefined;
     function CaptureHarness() {

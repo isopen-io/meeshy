@@ -153,7 +153,7 @@
       "firstScreen": 91
     },
     "feed": {
-      "total": 360,
+      "total": 371,
       "firstScreen": 29
     },
     "forgot-password": {
@@ -209,7 +209,7 @@
       "firstScreen": 56
     },
     "me-bookmarks": {
-      "total": 84,
+      "total": 86,
       "firstScreen": 35
     },
     "me-progression": {
@@ -301,15 +301,15 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 53,
-      "firstScreen": 36
+      "total": 51,
+      "firstScreen": 32
     },
     "settings-appareils-chiffres": {
       "total": 71,
       "firstScreen": 71
     },
     "settings-confidentialite": {
-      "total": 134,
+      "total": 139,
       "firstScreen": 99
     },
     "settings-data-export": {
@@ -321,12 +321,12 @@
       "firstScreen": 16
     },
     "settings-notifications-volet": {
-      "total": 153,
-      "firstScreen": 92
+      "total": 188,
+      "firstScreen": 45
     },
     "settings-packs": {
-      "total": 36,
-      "firstScreen": 36
+      "total": 34,
+      "firstScreen": 34
     },
     "settings-securite": {
       "total": 52,
@@ -367,6 +367,10 @@
     "world": {
       "total": 25,
       "firstScreen": 25
+    },
+    "settings-medias": {
+      "total": 9,
+      "firstScreen": 9
     }
   },
   "uncovered": {
@@ -660,15 +664,15 @@
     },
     "settings": {
       "de": {
-        "total": 365,
-        "firstScreen": 61
+        "total": 53,
+        "firstScreen": 36
       },
       "a": {
-        "total": 332,
-        "firstScreen": 70
+        "total": 57,
+        "firstScreen": 32
       },
-      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots ; premier écran à 70 mots, mesuré par le Chromium de la CI (job « Web · gardes navigateur », tranche 2, run 46738836730), qui en loge quatre de plus que le poste (66)",
-      "issue": 18593
+      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
+      "issue": 21807
     },
     "home": {
       "de": {
@@ -745,6 +749,9 @@
     "chats": {"de": {"total": 312, "firstScreen": 100}, "a": {"total": 318, "firstScreen": 100}, "motif": "Les accès rapides du démarrage suivent ceux d'iOS (ConversationListQuickActions, #21704) : « Chercher des membres à qui écrire », « Voir mes filleuls », « Nouveau message », « Publier un post » et « Lien raccourci » sont des portes nommées comme sur iOS, pas de la prose ; l'indice et le (i) d'« Inviter des amis » quittent l'écran ; le premier écran ne bouge pas. Relèvement précédent (#21316, 274 → 312) : La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21704},
     "share": {"de": {"total": 312, "firstScreen": 105}, "a": {"total": 318, "firstScreen": 105}, "motif": "Le partage s'ouvre sur la liste, qui porte les accès rapides d'iOS (même relèvement que « chats », #21704) ; le premier écran ne bouge pas. Relèvement précédent (#21316, 297 → 312) : Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21704},
     "discover": {"de": {"total": 119, "firstScreen": 56}, "a": {"total": 122, "firstScreen": 56}, "motif": "#21589 : la vue Amis ouvre « Mes amis » et les cercles par les deux tuiles « Mon réseau » posées en tête, comme iOS — un titre de section et deux libellés d'un mot (« Amis », « Cercles »), pendant que le lien « Cercles » quitte l'en-tête : trois mots de repère de navigation, pas de prose ; Relèvement précédent (#21317, 38 → 119) : /discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21589},
-    "feed": {"de": {"total": 357, "firstScreen": 29}, "a": {"total": 360, "firstScreen": 29}, "motif": "Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas", "issue": 21529}
+    "me-bookmarks": {"de": {"total": 84, "firstScreen": 35}, "a": {"total": 86, "firstScreen": 35}, "motif": "Un réel enregistré nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose ; le premier écran ne bouge pas", "issue": 21765},
+    "feed": {"de": {"total": 360, "firstScreen": 29}, "a": {"total": 371, "firstScreen": 29}, "motif": "La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas", "issue": 21765},
+    "settings-notifications-volet": {"de": {"total": 153, "firstScreen": 92}, "a": {"total": 188, "firstScreen": 45}, "motif": "Le volet porte les vingt-huit bascules de NotificationSettingsView sur iOS au lieu de neuf : chaque mot ajouté est le LIBELLÉ d'une bascule (réponses, mentions, réactions, demandes de contact, publications, commentaires…) ou le titre de sa section (« Conversations », « Contacts et groupes », « Fil social »), aucune phrase d'explication ; le premier écran descend de 92 à 45", "issue": 21807},
+    "settings-confidentialite": {"de": {"total": 134, "firstScreen": 99}, "a": {"total": 139, "firstScreen": 99}, "motif": "Le volet gagne la section « Données » et sa bascule « Analytique » (PrivacySettingsView sur iOS), et le bloc « Chiffrement » se résume d'une ligne, son détail passé derrière un (i) : des libellés et un résumé, pas de prose ; le premier écran ne bouge pas", "issue": 21807}
   }
 }

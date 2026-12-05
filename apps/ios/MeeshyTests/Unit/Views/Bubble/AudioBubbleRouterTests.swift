@@ -17,7 +17,8 @@ final class AudioBubbleRouterTests: XCTestCase {
         fileUrl: String? = nil,
         createdAt: Date = Date(),
         transcription: MessageTranscription? = nil,
-        autoRevealTranscription: Bool = true
+        autoRevealTranscription: Bool = true,
+        audioKind: AudioKind? = nil
     ) -> AudioBubbleRouter {
         let attachment = MeeshyMessageAttachment(
             id: attachmentId,
@@ -30,7 +31,8 @@ final class AudioBubbleRouterTests: XCTestCase {
             fileUrl: fileUrl ?? "https://cdn/\(attachmentId).m4a",
             duration: 5_000,
             uploadedBy: "sender",
-            createdAt: createdAt
+            createdAt: createdAt,
+            audioKind: audioKind
         )
         return AudioBubbleRouter(
             attachmentId: attachmentId,
@@ -181,6 +183,36 @@ final class AudioBubbleRouterTests: XCTestCase {
         XCTAssertFalse(router.reserveTranscriptionHeight)
     }
 
+    /// #21938 — un squelette dure AU PLUS la fenêtre nominale : le router sait
+    /// ce qu'il lui reste et le retire de lui-même, sans attendre qu'un parent
+    /// le reconstruise.
+    func test_reserveTranscriptionRemaining_freshAudio_isBoundedByTheNominalWindow() throws {
+        let coord = ConversationAudioCoordinator(engine: MockAudioPlaybackEngine())
+        let router = makeRouter(attachmentId: "a1", coordinator: coord, createdAt: Date().addingTimeInterval(-10), transcription: nil)
+        let remaining = try XCTUnwrap(router.reserveTranscriptionRemaining)
+        XCTAssertGreaterThan(remaining, 0)
+        XCTAssertLessThanOrEqual(remaining, AudioTranscriptionPending.nominalTimeout - 10)
+    }
+
+    func test_reserveTranscriptionRemaining_oldAudio_isNil() {
+        let coord = ConversationAudioCoordinator(engine: MockAudioPlaybackEngine())
+        let router = makeRouter(attachmentId: "a1", coordinator: coord, createdAt: Date().addingTimeInterval(-3_600), transcription: nil)
+        XCTAssertNil(router.reserveTranscriptionRemaining)
+    }
+
+    func test_router_dropsTheReservationWhenItsWindowCloses() throws {
+        let source = try String(contentsOf: Self.routerSource, encoding: .utf8)
+        XCTAssertTrue(source.contains("Task.sleep(for: .seconds(remaining))"), "le squelette tombe à la fin de la fenêtre")
+        XCTAssertTrue(source.contains("reserveTranscriptionHeight && !reservationExpired"))
+    }
+
+    private static var routerSource: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views/Bubble/AudioBubbleRouter.swift")
+    }
+
     // MARK: - #4956 — autoRevealTranscription forwarding
 
     /// The router forwards `autoRevealTranscription` verbatim to
@@ -201,5 +233,27 @@ final class AudioBubbleRouterTests: XCTestCase {
         let coord = ConversationAudioCoordinator(engine: engine)
         let router = makeRouter(attachmentId: "a1", coordinator: coord, autoRevealTranscription: false)
         XCTAssertFalse(router.autoRevealTranscription)
+    }
+
+    // MARK: - #21889 : la tenue de la bulle
+
+    func test_talkie_isProgressOnly_andAnimatesItsWave() {
+        let coord = ConversationAudioCoordinator(engine: MockAudioPlaybackEngine())
+        let router = makeRouter(attachmentId: "t1", coordinator: coord, audioKind: .talkie)
+        XCTAssertTrue(router.progressOnly, "un talkie ne dit que son décompte, son pourcentage et sa durée")
+        XCTAssertTrue(router.animatesWaveWithLevel, "un talkie anime son onde sur le son joué")
+    }
+
+    func test_voiceAndUndeclared_keepTheFullPlayer() {
+        let coord = ConversationAudioCoordinator(engine: MockAudioPlaybackEngine())
+        for kind in [AudioKind.voice, .voicemail, .file, nil] {
+            let router = makeRouter(attachmentId: "v1", coordinator: coord, audioKind: kind)
+            XCTAssertFalse(router.progressOnly, "\(String(describing: kind))")
+            XCTAssertFalse(router.animatesWaveWithLevel, "\(String(describing: kind))")
+        }
+    }
+
+    func test_bubbleAudio_neverDrawsItsOwnFrame() {
+        XCTAssertFalse(AudioBubbleRouter.framed, "le cadre de la bulle suffit ; en script et en focal, aucun cadre")
     }
 }

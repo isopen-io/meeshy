@@ -125,6 +125,13 @@ struct AudioWaveformChipsTests {
         #expect(AudioWaveformChipLaw.label(total: 60, elapsed: 12, fraction: 0.2, locale: en)?.contains("%") == false)
     }
 
+    @Test("au repos, aucun pourcentage, et sa place reste réservée : la rangée ne saute pas quand la lecture démarre (#21889)")
+    func playControl_hidesTheRestingPercent_withoutMovingTheRow() throws {
+        let control = try source("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")
+        #expect(control.contains("isLive: isLive,"), "la commande dit à la loi si la lecture est vive")
+        #expect(control.contains("rowBottomReserve(lines: reservedUnderRingLines"))
+    }
+
     @Test("le pourcentage est en petit SOUS l'anneau, hors du cercle, et c'est lui qui ouvre le plein écran (#21749)")
     func playControl_carriesThePercentUnderTheRing() throws {
         let control = try source("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")

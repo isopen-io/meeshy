@@ -1,3 +1,4 @@
+import '@/styles/profile-send-content.css';
 import { memo, useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
@@ -8,6 +9,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { mediaImageCrossOrigin } from '@/lib/net/api-runtime-cache';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { SEND_CONTENT_COLUMNS, inlineVideoOf, sendContentCardRatio, type SendContentKind } from '@/lib/profile/send-content';
 
 import { FeedCarouselChrome } from './feed-carousel-chrome';
@@ -30,11 +32,25 @@ const SELECTED_RING = 'var(--color-ios-brand)';
 const CARD_FILL = 'var(--color-ios-fill)';
 const ON_MEDIA = 'color-mix(in srgb, var(--color-media-backdrop) 55%, transparent)';
 
-const cardStyle = (ratio: number, selected: boolean): CSSProperties => ({
+const cardStyle = (ratio: number): CSSProperties => ({
   aspectRatio: String(ratio),
   backgroundColor: CARD_FILL,
-  boxShadow: selected ? `0 0 0 3px ${SELECTED_RING}` : 'none',
 });
+
+function SelectedCheck({ selected }: { readonly selected: boolean }) {
+  const shown = useLayerPresence(selected ? true : null);
+  if (shown.value === null) return null;
+  return (
+    <span
+      aria-hidden="true"
+      data-send-content-check=""
+      className="pointer-events-none absolute top-1.5 end-1.5 z-10 grid size-[22px] place-items-center rounded-full text-ios-on-brand"
+      {...layerMotion(shown.leaving, { backgroundColor: SELECTED_RING })}
+    >
+      <Glyph name="check" size={12} />
+    </span>
+  );
+}
 
 const cardLabelOf = (model: ContentCardModel, fallback: string): string => {
   const text = model.text?.full ?? '';
@@ -217,8 +233,9 @@ const SendContentCard = memo(function SendContentCard({ post, kind, selected, la
       ref={video === null ? undefined : register}
       data-send-content-card={post.id}
       data-send-content-visual={visual.kind}
-      className="relative overflow-hidden rounded-card"
-      style={cardStyle(sendContentCardRatio(kind), selected)}
+      data-selected={selected ? '' : undefined}
+      className="send-content-card relative overflow-hidden rounded-card"
+      style={cardStyle(sendContentCardRatio(kind))}
     >
       {visual.kind === 'slideshow' ? (
         <Slideshow pages={visual.pages} model={model} readerLanguages={readerLanguages} language={language} select={select} />
@@ -235,6 +252,7 @@ const SendContentCard = memo(function SendContentCard({ post, kind, selected, la
           ),
         )
       )}
+      <SelectedCheck selected={selected} />
     </li>
   );
 });
