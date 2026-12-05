@@ -365,11 +365,14 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             onSignIn={onSignIn}
                             circle={
                               signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
+                                <>
                                 <ProfileRelationRows language={language} person={person} relation={relation} viewerId={viewerId} items={rowItems} announce={announce} />
+                                {ladder !== null && relation.kind === 'friend' ? <CircleLadderCard language={language} ladder={ladder} name={name} compact /> : null}
+                              </>
                               ) : null
                             }
                           />
-                          {ladder === null ? null : <CircleLadderCard language={language} ladder={ladder} name={name} />}
+                          {ladder === null || (signedIn && relation.kind === 'friend') ? null : <CircleLadderCard language={language} ladder={ladder} name={name} />}
                           {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
                       </>
                       {/* APPELER suit le verdict du cercle commun : un appel qu'il ferme a sa rangée verrouillée, jamais un bouton à côté. */}

@@ -46,6 +46,16 @@ describe('« Pour aller plus loin » : les cercles à gagner, jamais un outil fe
 });
 
 describe('Notre cercle', () => {
+  test('posée sous la ligne de cercle d’un ami, la carte ne redit ni son titre ni le niveau commun', () => {
+    const ladder = circleLadderOf(viewOf('FRIEND', 'CLOSE'));
+    if (ladder === null) throw new Error('ladder absent');
+    const root = mount(<CircleLadderCard language="fr" ladder={ladder} name="Léo" compact />);
+    expect(root.querySelector('h2')).toBeNull();
+    expect(text(root)).not.toContain('Cercle commun');
+    expect(text(root.querySelector('[data-relation-granted="target"]'))).toContain('Proche');
+    expect(root.querySelector('[data-relation-circle]')?.getAttribute('aria-label')).toBe('Notre cercle');
+  });
+
   test('dit le niveau commun, ce que chacun accorde, et qui doit accorder pour monter', () => {
     const ladder = circleLadderOf(viewOf('FRIEND', 'ACQUAINTANCE'));
     if (ladder === null) throw new Error('ladder absent');

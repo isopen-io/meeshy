@@ -65,7 +65,7 @@ export function ProfileNextCircles({ language, steps, name }: { readonly languag
 const NEXT_KEY = { FRIEND: 'FRIEND', CLOSE: 'CLOSE', BLOOD: 'BLOOD', PUBLIC: 'FRIEND', COMMUNITY: 'FRIEND', ACQUAINTANCE: 'FRIEND' } as const;
 
 /** « Notre cercle » : le niveau commun, ce que chacun accorde, et ce qui manque pour monter. */
-export function CircleLadderCard({ language, ladder, name }: { readonly language: InterfaceLanguage; readonly ladder: CircleLadder; readonly name: string }) {
+export function CircleLadderCard({ language, ladder, name, compact = false }: { readonly language: InterfaceLanguage; readonly ladder: CircleLadder; readonly name: string; readonly compact?: boolean }) {
   const headingId = useId();
   const level = (value: Parameters<typeof relationLevelLabel>[1]) => relationLevelLabel(language, value);
   const missing = ladder.missing;
@@ -78,11 +78,15 @@ export function CircleLadderCard({ language, ladder, name }: { readonly language
           ? 'userProfile.relation.circle.byViewer'
           : 'userProfile.relation.circle.byTarget';
   return (
-    <section data-relation-circle={ladder.level} aria-labelledby={headingId} className="grid gap-2 rounded-card p-4" style={{ /* harmony-exempt: repli d'un jeton de charte défini (--color-ios-fill), jamais rendu */ backgroundColor: 'var(--color-ios-fill, rgba(127,127,127,.14))' }}>
-      <h2 id={headingId} className="text-body font-bold">
-        {translate(language, 'userProfile.relation.circle.title')}
-      </h2>
-      <p className="text-caption font-semibold">{translate(language, 'userProfile.relation.circle.common', { level: level(ladder.level) })}</p>
+    <section data-relation-circle={ladder.level} {...(compact ? { 'aria-label': translate(language, 'userProfile.relation.circle.title') } : { 'aria-labelledby': headingId })} className={compact ? 'grid gap-1 px-1' : 'grid gap-2 rounded-card p-4'} style={compact ? undefined : { /* harmony-exempt: repli d'un jeton de charte défini (--color-ios-fill), jamais rendu */ backgroundColor: 'var(--color-ios-fill, rgba(127,127,127,.14))' }}>
+      {compact ? null : (
+        <>
+          <h2 id={headingId} className="text-body font-bold">
+            {translate(language, 'userProfile.relation.circle.title')}
+          </h2>
+          <p className="text-caption font-semibold">{translate(language, 'userProfile.relation.circle.common', { level: level(ladder.level) })}</p>
+        </>
+      )}
       <p data-relation-granted="viewer" className="text-caption">
         {translate(language, 'userProfile.relation.circle.grantedByYou', { level: level(ladder.grantedByViewer) })}
       </p>

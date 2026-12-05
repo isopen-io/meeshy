@@ -78,8 +78,12 @@ async function mount(username: string, options: { readonly verdict?: ProfileCirc
 
 async function openFace(el: HTMLElement, face: 'vitrine' | 'actions'): Promise<void> {
   act(() => el.querySelector<HTMLButtonElement>(`[data-profile-face-tab="${face}"]`)?.click());
-  await settle();
-  await settle();
+  const deadline = Date.now() + 2000;
+  while (el.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  }
 }
 
 const faceTabs = (el: Element) => [...el.querySelectorAll('[data-profile-face-tab]')].map((node) => node.getAttribute('data-profile-face-tab'));
@@ -122,11 +126,9 @@ describe('« Parler » : écrire a UNE place, le bouton rond de la Vitrine', () 
 
   test('sur la face Actions, ni le bouton rond ni aucun autre « Écrire »', async () => {
     const el = await mount('kwame-mensah');
-    await openFace(el, 'actions');
+    act(() => el.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
     expect(el.querySelector('[data-profile-talk]')?.closest('[data-layer-motion]')?.hasAttribute('data-leaving')).toBe(true);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 260));
-    });
+    await openFace(el, 'actions');
     expect(el.querySelector('[data-profile-talk]')).toBeNull();
     expect(el.querySelector('[data-profile-action="write"]')).toBeNull();
     expect(el.querySelector('[data-relation-write]')).toBeNull();
@@ -231,3 +233,4 @@ describe('« Pour aller plus loin » remplace les rangées verrouillées (loi 4,
     expect(el.querySelector('[data-profile-next-circles]')).toBeNull();
   });
 });
+
