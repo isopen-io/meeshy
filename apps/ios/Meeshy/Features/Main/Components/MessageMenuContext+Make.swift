@@ -301,6 +301,7 @@ enum MessageKindTarget {
             case .copyLink: return link ? .copyLink : nil
             case .openInMaps: return place ? .openInMaps : nil
             case .copyAddress: return place ? .copyAddress : nil
+            case .viewResults: return message.messageType == .poll ? .viewResults : nil
             default: return nil
             }
         }
