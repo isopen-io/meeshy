@@ -51,6 +51,8 @@ import {
   SettingsContent,
   SettingsPanelFallback,
 } from '@/routes/settings-sections';
+import { flushSync } from 'react-dom';
+import { crossfadeTheme } from '@/lib/view/theme-crossfade';
 
 /**
  * **LES RÉGLAGES** (#5563) — miroir `SettingsView.swift`. Remplace l'écran
@@ -208,8 +210,10 @@ function SettingsHome() {
   useSettingFocusFromAddress();
 
   const chooseTheme = (preference: ThemePreference) => {
-    setThemePreference(preference);
-    setTheme(preference);
+    crossfadeTheme(() => {
+      setThemePreference(preference);
+      flushSync(() => setTheme(preference));
+    });
     if (!enabled) return;
     void performPreferenceEdit({ patch: { theme: THEME_MODE[preference] }, deps: preferenceActionDeps() }).then((outcome) => {
       if (outcome.status === 'refused') setNotice(translate(language, 'settings.theme.sync_error'));

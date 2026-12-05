@@ -150,3 +150,27 @@ describe('le pli des réglages', () => {
     await until(() => isDeviceTranslationCatalogLoaded('fr') && isLicencesCatalogLoaded('fr'));
   });
 });
+
+describe('le thème', () => {
+  test('choisir un thème passe par une transition de vue : l’écran change en fondu, pas d’un coup', async () => {
+    at('/settings');
+    const started: string[] = [];
+    const documentHost = document as unknown as { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
+    const original = documentHost.startViewTransition;
+    documentHost.startViewTransition = (update) => {
+      started.push(document.documentElement.getAttribute('data-theme-crossfade') ?? 'absent');
+      update();
+      return { finished: Promise.resolve() };
+    };
+    try {
+      const host = await mounter.mount(screen());
+      await until(() => host.querySelector('[data-theme-choice="dark"]') !== null);
+      await mounter.click(host.querySelector<HTMLElement>('[data-theme-choice="dark"]'));
+      expect(started).toEqual(['']);
+      expect(host.querySelector('[data-theme-choice="dark"]')?.getAttribute('aria-checked')).toBe('true');
+    } finally {
+      if (original === undefined) delete documentHost.startViewTransition;
+      else documentHost.startViewTransition = original;
+    }
+  });
+});
