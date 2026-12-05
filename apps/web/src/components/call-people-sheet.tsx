@@ -1,3 +1,4 @@
+import '@/styles/kit-motion.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
@@ -51,6 +52,13 @@ type SheetProps = {
   readonly back?: PanelBack | undefined;
 };
 
+/** La personne qui sonne : le pouls du kit derrière son visage, arrêté sous mouvement réduit par `--motion-pulse-play`. */
+const RINGING_HALO = {
+  background: 'var(--color-media-fill)',
+  animation: 'kit-motion-pulse var(--motion-pulse-duration) var(--motion-pulse) infinite',
+  animationPlayState: 'var(--motion-pulse-play)',
+} as const;
+
 /**
  * **UN SEUL VISAGE** (#12571) — le composant central d'avatar, jamais une
  * `<img>` écrite ici : il résout la clé de stockage, rend les initiales si la
@@ -58,7 +66,8 @@ type SheetProps = {
  */
 function Face({ id, tintOf = id, name, avatar, ringing = false }: { readonly id: string | undefined; readonly tintOf?: string | null | undefined; readonly name: string; readonly avatar: string | null; readonly ringing?: boolean }) {
   return (
-    <span aria-hidden className={`shrink-0 ${ringing ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
+    <span aria-hidden className="relative grid shrink-0 place-items-center">
+      {ringing ? <span className="absolute inset-0 rounded-full" style={RINGING_HALO} data-call-ringing-halo="" /> : null}
       <PeerAvatar
         presenceKey={id}
         ringRef={null}

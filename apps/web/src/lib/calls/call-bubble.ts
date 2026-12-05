@@ -94,10 +94,10 @@ export function bubbleTranslate({ origin, drag }: { readonly origin: { readonly 
   return `${origin.left + (drag?.x ?? 0)}px calc(${origin.top + (drag?.y ?? 0)}px + env(safe-area-inset-top))`;
 }
 
-/** L'aimantation au bord ne joue que `translate` (#11314) ; le glissé et le pincement n'en ont pas. #19701 — assez longue et
-    freinée en fin de course pour qu'on VOIE la vignette glisser jusqu'à son bord, comme le ressort d'iOS
-    (`CallBubbleGestureResolver.glideResponse`). « Réduire les animations » la coupe (règle générale d'`app.css`). */
-export const BUBBLE_SETTLE_TRANSITION = 'translate 420ms cubic-bezier(0.22, 1, 0.36, 1)';
+/** L'aimantation au bord ne joue que `translate` (#11314) ; le glissé et le pincement n'en ont pas. #19701 — le ressort
+    d'iOS (`CallBubbleGestureResolver.glideResponse` 0,5 / `glideDamping` 0,82) est le jeton `travel` du kit, pour
+    qu'on VOIE la vignette glisser jusqu'à son bord. « Réduire les animations » la coupe (règle générale d'`app.css`). */
+export const BUBBLE_SETTLE_TRANSITION = 'translate var(--motion-travel-duration) var(--motion-travel)';
 
 /** #19701 — l'élan : la vitesse des derniers instants du doigt (px/ms) se projette sur cette durée. */
 export const GLIDE_PROJECTION_MS = 180;

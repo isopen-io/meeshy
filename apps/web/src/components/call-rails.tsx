@@ -83,13 +83,17 @@ const slotStyle = (side: RailSide, { top, bottom, inline }: RailClearance) => ({
   ...(inline === 0 ? {} : side === 'leading' ? { paddingInlineStart: `${inline}px` } : { paddingInlineEnd: `${inline}px` }),
 });
 
+/** Le ressort d'iOS (`disclosureAnimation`, 0,35 / 0,85), celui de la pilule : le jeton `rise`. */
+const RAIL_MOTION = { transition: 'translate var(--motion-rise-duration) var(--motion-rise), opacity var(--motion-rise-duration) var(--motion-rise)' } as const;
+
 /** Un rail et son mouvement : il glisse depuis son bord, ou fond sous « Réduire les animations ». Touchable jusqu'au bout de sa sortie (iOS garde le hit-test pendant le fondu). */
 function SlidingRail({ side, shown, children }: { readonly side: RailSide; readonly shown: boolean; readonly children: ReactNode }) {
   const ref = useRailFade<HTMLDivElement>(shown);
   return (
     <div
       ref={ref}
-      className={`flex max-h-full transition-[translate,opacity] duration-300 ease-out motion-reduce:translate-x-0 ${shown ? 'translate-x-0 opacity-100' : `${AWAY[side]} opacity-0`}`}
+      className={`flex max-h-full motion-reduce:translate-x-0 ${shown ? 'translate-x-0 opacity-100' : `${AWAY[side]} opacity-0`}`}
+      style={RAIL_MOTION}
       data-call-rail-side={side}
     >
       {children}

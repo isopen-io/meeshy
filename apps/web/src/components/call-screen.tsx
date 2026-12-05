@@ -51,6 +51,7 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { blurCapable, browserColorSupport, cameraSourceOf, effectsOffered, effectsUsedOf, videoEffectsStore } from '@/lib/calls/video-effects';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 
+import '@/styles/kit-motion.css';
 import '@/styles/call-motion.css';
 
 /**

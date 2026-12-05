@@ -1,3 +1,4 @@
+import '@/styles/kit-motion.css';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject, type WheelEvent } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -36,6 +37,7 @@ import { callStatusKey } from '@/lib/calls/call-view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LA BULLE D'APPEL** (#8046, D9) — miroir de `CallBubbleView.swift` : la
@@ -193,6 +195,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
     if (pinch !== null) {
       setPinch(null);
       place({ ...placement, tier: pinchTier(tier, pinch) });
+      impact('light');
       return;
     }
     const moved = drag;
@@ -203,6 +206,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
     const glided = glideBubble(moved, releaseVelocity(trail.current));
     trail.current = [];
     place({ ...placement, ...snapBubble({ x: origin.left + glided.x + size.width / 2, y: origin.top + glided.y + size.height / 2 }, viewport, INSETS, size) });
+    impact('light');
   };
   const onClick = () => {
     if (dragged.current) {

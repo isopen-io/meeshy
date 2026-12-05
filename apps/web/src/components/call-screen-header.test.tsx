@@ -8,6 +8,7 @@ import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallScreenHeader } from './call-screen-header';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /**
  * LA CAPSULE DE L'EN-TÊTE ENTRE ET SORT PAR UNE MISE À L'ÉCHELLE ANCRÉE À DROITE (P9.8, #17509) —
@@ -156,7 +157,7 @@ describe('la capsule de l’en-tête (P9.8)', () => {
     await view.render(false);
     const entries = played.filter((entry) => entry.what === 'capsule');
     expect(entries).toHaveLength(2);
-    expect(entries.every((entry) => entry.duration === 150)).toBe(true);
+    expect(entries.every((entry) => entry.duration === STOW_REDUCED_MS)).toBe(true);
     expect(entries.every((entry) => entry.keyframes.every((frame) => frame.transform === undefined))).toBe(true);
   });
 

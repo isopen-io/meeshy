@@ -102,7 +102,7 @@ export function CallScreenHeader({ call, language, joined, prominent }: HeaderPr
             <CallButton
               key={action}
               label={translate(language, pipActive ? 'call.pip.exit' : 'call.pip.enter')}
-              glyph={<GlyphSvg glyph={CALL_DEVICES_GLYPHS.pictureInPicture} size={20} />}
+              glyph={<GlyphSvg glyph={pipActive ? CALL_DEVICES_GLYPHS.arrowSquareIn : CALL_DEVICES_GLYPHS.pictureInPicture} size={20} />}
               onPress={pipActive ? requestCallPipExit : requestCallPip}
               tone="glass"
               prominent={prominent}

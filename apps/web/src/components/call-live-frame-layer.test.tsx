@@ -11,6 +11,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { CallLiveFrameStatus, CallLiveFrameSurface, LIVE_FRAME_NOTICE_MS, liveFramePaintSize } from './call-live-frame-layer';
 import { CallScreen } from './call-screen';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /**
  * LE CADRE EN DIRECT À L'ÉCRAN (#16943, vues C2 et C3) — la carte de
@@ -324,7 +325,7 @@ describe('la carte et la capsule entrent et repartent en mouvement (C2.1, C2.7, 
     view.rerender(status(proposal, spy()));
     await finish();
     view.rerender(status(none, spy()));
-    expect(slots().map((entry) => entry.duration)).toEqual([150, 150]);
+    expect(slots().map((entry) => entry.duration)).toEqual([STOW_REDUCED_MS, STOW_REDUCED_MS]);
     expect(slots().every((entry) => entry.keyframes.every((frame) => frame.transform === undefined))).toBe(true);
     view.done();
   });

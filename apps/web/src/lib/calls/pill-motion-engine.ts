@@ -1,3 +1,4 @@
+import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 import { bannerCloseKeyframes, GLASS_REGULAR_DENSITY, glassToneKeyframes, glassToneMs, glassVeil, followKeyframes, inlineSlideKeyframes, MORPH_MS, morphKeyframes, type GlassSize, type MorphRect, portraitMorphKeyframes, portraitMorphMs, STAGE_LABEL, STAGE_PORTRAIT, STOW_REDUCED_MS, stowedGlass, stowFadeKeyframes, swapKeyframes, swapMs, type SwapShape, viewSwapKeyframes, viewSwapMs } from './call-pill-motion';
@@ -14,7 +15,8 @@ import { type WindowFrom, windowMotionOf, windowOrigin, windowSwapKeyframes } fr
 /** Le liseré intérieur du verre (`p-1.5`) : ce qu'il garde autour de ses sous-titres rangés. */
 const PILL_PADDING = 6;
 
-const EASING = 'cubic-bezier(0.2, 0.9, 0.3, 1)';
+/** Le ressort d'iOS (`disclosureAnimation`, 0,35 / 0,85) : le jeton `rise` du kit. */
+const EASING = meeshyMotionRecipe('rise').easing;
 
 /** Ce qui se range par le fondu : l'élément lui-même, ou ses descendants que le rangement ambiant gouverne — pas ce qui se range par SON toucher (`data-call-chrome-keep`, U2.4). */
 const STOW_TARGETS = '[data-call-stow]:not([data-call-chrome-keep]), [data-call-chrome-fade]:not([data-call-chrome-keep]), [data-call-pill-rest]';
