@@ -15,6 +15,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import type { MessagesPage } from '@/lib/api/messages-pages';
 import type { Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import type { MediaHubKind } from '@/lib/view/media-hub';
 import { ThreadMediaContext, type ThreadMediaContextValue } from '@/lib/view/thread-media-context';
 import { createActMounter } from '@/test-support/act-mount';
@@ -177,6 +178,26 @@ describe('les segments', () => {
     await until(() => calls().some((call) => call.path.includes('kinds=audio')));
     expect($('[data-media-hub-segment="audio"]')?.getAttribute('aria-selected')).toBe('true');
     expect(calls().map((call) => call.path)).toContain(mediaHubPath({ conversationId: 'c1', kind: 'audio', term: null, before: undefined }));
+  });
+});
+
+describe('le retour d’un segment', () => {
+  test('toucher un autre segment joue l’haptique légère, retoucher le segment choisi ne joue rien', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    mountHub({ replies: { [pathOf('visual')]: 'pending', [pathOf('audio')]: 'pending' } });
+    click($('[data-media-hub-segment="visual"]'));
+    expect(cues).toEqual([]);
+    click($('[data-media-hub-segment="audio"]'));
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('le segment choisi écrit avec l’encre de l’accent et s’enfonce à l’appui', () => {
+    mountHub({ replies: { [pathOf('visual')]: 'pending' } });
+    const chosen = $('[data-media-hub-segment="visual"]');
+    expect(chosen?.getAttribute('style') ?? '').toContain('var(--accent-ink');
+    expect(chosen?.className).toContain('active:scale-[0.97]');
   });
 });
 
