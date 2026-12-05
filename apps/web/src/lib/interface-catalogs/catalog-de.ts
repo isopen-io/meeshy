@@ -497,7 +497,7 @@ const de = {
   'settings.loading': 'Einstellungen werden geladen',
   'settings.error.title': 'Deine Einstellungen konnten nicht geladen werden',
   'settings.retry': 'Erneut versuchen',
-  'settings.offline.body': 'Offline – deine Einstellungen bleiben lesbar; ändern kannst du sie, sobald das Netz zurück ist.',
+  'settings.offline.body': 'Deine Einstellungen bleiben lesbar; ändern kannst du sie, sobald das Netz zurück ist.',
   'settings.save.error': 'Die Einstellung wurde nicht gespeichert.',
   'settings.theme.sync_error': 'Design nicht synchronisiert',
   'common.cancel': 'Abbrechen',

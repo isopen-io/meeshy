@@ -22,6 +22,9 @@ import MeeshyUI
 ///
 /// `focusedSection` (#9640) : la page s'ouvre À UNE SECTION — « Comprendre les badges », de la fiche d'un badge, de
 /// l'étagère ou de la page des badges, mène à la section badges (`GameNavigationMap.badgesGuide`).
+///
+/// Le sommaire (#18424, miroir du web #18423) : Règles · Concepts · Médailles · En images · Sept cartes, sous les deux
+/// mascottes. Toucher une entrée pose sa section sous l'en-tête, au même ancrage qu'une ouverture à une section.
 struct GameRulesPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var theme: ThemeManager { ThemeManager.shared }
@@ -42,16 +45,21 @@ struct GameRulesPage: View {
             ) {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
                     intro
+                    GameRulesTableOfContents { section in jump(to: section, with: proxy) }
                     rules
+                        .id(Self.sectionID(.regles))
                     // « Chaque concept, en clair » (#10540) : aucun concept que Progression affiche n'est absent du carnet.
                     GameRulesGlossarySection()
+                        .id(Self.sectionID(.concepts))
                     // Les badges, dits UN par UN (#9640) : matières et seuils, ruban, empreinte, les vingt par famille.
                     GameRulesBadgesSection()
                         .id(Self.sectionID(.badges))
                     // Les éléments du jeu, DESSINÉS (#9538) : paliers, pièces, trésor, blasons, Flammes, ligues,
                     // médailles, trophées, raretés — Mee et Meo y parlent.
                     GameRulesAtlasView()
+                        .id(Self.sectionID(.atlas))
                     steps
+                        .id(Self.sectionID(.etapes))
                 }
             }
             .task { await focus(on: proxy) }
@@ -76,6 +84,13 @@ struct GameRulesPage: View {
         }
         _ = await cancellableSleep(for: .milliseconds(1600))
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlighted = nil }
+    }
+
+    /// Une entrée du sommaire touchée : sa section se pose sous l'en-tête, sans animation sous « Réduire les animations ».
+    private func jump(to section: GameRulesSection, with proxy: ScrollViewProxy) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+            proxy.scrollTo(Self.sectionID(section), anchor: Self.focusAnchor)
+        }
     }
 
     static func rowID(_ index: Int) -> String { "game-rule-\(index)" }
@@ -134,6 +149,8 @@ struct GameRulesPage: View {
                 .accessibilityElement(children: .contain)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(Self.sectionID(.regles))
     }
 
     private var steps: some View {
@@ -167,6 +184,8 @@ struct GameRulesPage: View {
                 .accessibilityElement(children: .contain)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(Self.sectionID(.etapes))
     }
 
     /// La question porte le numéro de l’étape, avec le mot de « Étape N sur 7 » : sept (i) se distinguent à l’oreille, un seul s’ouvre.
@@ -235,9 +254,53 @@ struct GameRulesGlossarySection: View {
 
 // MARK: - La section badges du carnet (#9640)
 
-/// Les sections du carnet des règles qu'une entrée peut viser (miroir de `BADGES_SECTION_ID`, web).
+/// Les sections du carnet des règles, dans l'ordre de la page : celles que le sommaire nomme et qu'une entrée peut
+/// viser (miroir de `RULES_SECTIONS`, `apps/web/src/lib/game/rules-address.ts` — mêmes valeurs).
 enum GameRulesSection: String, Hashable, CaseIterable {
+    case regles
+    case concepts
     case badges
+    case atlas
+    case etapes
+}
+
+// MARK: - Le sommaire du carnet (#18424)
+
+/// LE SOMMAIRE DU CARNET (#18424, miroir du `nav data-rules-toc` web, #18423) — une entrée par section, dans l'ordre de
+/// la page, nommée d'un mot court qui abrège le titre de sa section. Toucher une entrée la pose à l'écran : la rangée ne
+/// garde aucune sélection, ce sont des actions.
+struct GameRulesTableOfContents: View {
+    let onSelect: (GameRulesSection) -> Void
+
+    static let identifier = "game.rules.toc"
+
+    static var label: String { String(localized: "game.rules.toc.label", defaultValue: "Sommaire", bundle: .main) }
+
+    static var entries: [GameRulesSection] { GameRulesSection.allCases }
+
+    static func title(_ section: GameRulesSection) -> String {
+        switch section {
+        case .regles: String(localized: "game.rules.toc.regles", defaultValue: "Règles", bundle: .main)
+        case .concepts: String(localized: "game.rules.toc.concepts", defaultValue: "Concepts", bundle: .main)
+        case .badges: String(localized: "game.rules.toc.badges", defaultValue: "Médailles", bundle: .main)
+        case .atlas: String(localized: "game.rules.toc.atlas", defaultValue: "En images", bundle: .main)
+        case .etapes: String(localized: "game.rules.toc.etapes", defaultValue: "Sept cartes", bundle: .main)
+        }
+    }
+
+    var body: some View {
+        MeeshyChipRow(
+            Self.entries.map { MeeshyChip(id: $0, title: Self.title($0)) },
+            selection: [],
+            label: Self.label,
+            mode: .actions,
+            layout: .wrap,
+            surface: .theme,
+            onChange: { _, _ in },
+            onAction: onSelect
+        )
+        .accessibilityIdentifier(Self.identifier)
+    }
 }
 
 /// Ce que la section badges du carnet dit — tiré de la loi partagée, jamais recopié : les sept matières dans l'ordre

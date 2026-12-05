@@ -1,9 +1,6 @@
 package me.meeshy.ui.component.bubble
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,6 +56,10 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.DarkMeeshyTokens
 import me.meeshy.ui.theme.LocalMeeshyTokens
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 
 /**
  * La posture du lecteur vocal de la rangée composée, décidée CÔTÉ APPLICATION ([me.meeshy.sdk.model.AudioPlayerChromeElection]) :
@@ -249,9 +250,10 @@ private fun BubbleVoiceTranscript(
         autoReveal = autoReveal,
         manuallyRevealed = revealed,
     )
+    val reduceMotion = LocalReduceMotion.current
     AnimatedContent(
         targetState = showCta,
-        transitionSpec = { fadeIn(tween(TRANSCRIPT_FADE_MILLIS)) togetherWith fadeOut(tween(TRANSCRIPT_FADE_MILLIS)) },
+        transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
         label = "bubbleVoiceTranscriptReveal",
         modifier = Modifier.padding(horizontal = MeeshySpacing.smPlus).padding(bottom = MeeshySpacing.xs),
     ) { cta ->

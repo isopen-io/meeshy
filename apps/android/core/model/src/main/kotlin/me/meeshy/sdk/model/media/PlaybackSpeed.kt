@@ -23,5 +23,8 @@ public enum class PlaybackSpeed(public val rate: Float, public val label: String
 
         /** La vitesse de la grille égale à [rate], `null` si hors grille. */
         public fun fromRate(rate: Float): PlaybackSpeed? = entries.firstOrNull { it.rate == rate }
+
+        /** Le libellé le plus long de [steps] : la pastille de vitesse se dimensionne dessus, et ne bouge plus d'un palier à l'autre. */
+        public fun widestLabel(steps: List<PlaybackSpeed> = entries): String = steps.maxByOrNull { it.label.length }?.label.orEmpty()
     }
 }

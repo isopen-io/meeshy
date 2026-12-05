@@ -494,7 +494,7 @@ const fr = {
   'settings.loading': 'Chargement des réglages',
   'settings.error.title': 'Impossible de charger vos réglages',
   'settings.retry': 'Réessayer',
-  'settings.offline.body': 'Hors ligne — vos réglages restent lisibles ; ils se modifieront avec le réseau.',
+  'settings.offline.body': 'Vos réglages restent lisibles ; ils se modifieront avec le réseau.',
   'settings.save.error': "Le réglage n'a pas été enregistré.",
   'settings.theme.sync_error': 'Thème non synchronisé',
   'common.cancel': 'Annuler',

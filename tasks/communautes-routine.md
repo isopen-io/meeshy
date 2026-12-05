@@ -42,6 +42,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-04 | Un membre publie dans sa communauté depuis l'onglet Publications (iOS) | voir réveil du 2026-12-04 19:37 | #21455 | voir réveil du 2026-12-04 19:37 |
 | 2026-12-05 | Les j'aime, commentaires et traductions d'une publication publique de communauté arrivent en direct à ses membres (passerelle) | voir réveil du 2026-12-05 01:37 | #21487 | voir réveil du 2026-12-05 01:37 |
 | 2026-12-05 | Une publication posée dans une communauté entre en direct dans son onglet (Android) | voir réveil du 2026-12-05 05:37 | #20750 | voir réveil du 2026-12-05 05:37 |
+| 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
+
+## 2026-12-05 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#21711 fusionnée à 07:06 UTC, #20750 fermée), aucune branche sur #21510.
+- Lot : #21510, iOS seul. `CommunityPostsViewModel.followPending(_:)` suit les cartes EN ATTENTE (identifiant `cmid_…`) du publieur de l'onglet (`CommunityPostsTab.publisher`, `.onReceive(publisher.$posts)`) : une carte nouvelle entre en tête dès l'envoi accepté par la file, même hors ligne et sur un onglet vide ; une carte que le publieur retire (échec terminal de la file, `observeOutcome`) quitte l'onglet ; une carte déjà réconciliée par l'écho (`admitArrival`) ne rentre plus ; une carte publiée (identifiant serveur) n'entre que par la socket.
+- La première page revalidée garde en tête les cartes en attente qu'elle ne contient pas ; le cache de l'onglet n'écrit jamais une carte en attente (la file durable en est la source, et une carte relue d'un ancien lancement ne se réconcilierait plus).
+- Témoins : `CommunityPostsViewModelTests` (+6). iOS ne compile pas en conteneur : preuve par la CI iOS de la PR. Gardes de texte iOS vertes (house rules 42/42, cohésion, inscription des tests, couleur d'accent).
+- Android : le miroir est l'onglet de #20750 ; son publieur n'existe pas encore côté onglet (#21456 publie par le composer du fil) — suivi à ouvrir si la carte optimiste y manque.
+- Prochain lot recommandé : le miroir Android de #21510, ou #21108 sur staging.
 
 ## 2026-12-05 — réveil 05:37 UTC
 

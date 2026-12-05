@@ -219,4 +219,12 @@ class BubbleVoiceAvailabilityTest {
         assertThat(BubbleVoiceProjection.waveformLocation(null, isProtected = false) { "/x" }).isNull()
         assertThat(BubbleVoiceProjection.waveformLocation(" ", isProtected = false) { "/x" }).isNull()
     }
+
+    @Test
+    fun `la citation d'un vocal ne suit que son propre vocal`() {
+        assertThat(BubbleVoiceProjection.followsQuote("v1", "v1")).isTrue()
+        assertThat(BubbleVoiceProjection.followsQuote("v2", "v1")).isFalse()
+        assertThat(BubbleVoiceProjection.followsQuote(null, "v1")).isFalse()
+        assertThat(BubbleVoiceProjection.followsQuote(null, null)).isFalse()
+    }
 }

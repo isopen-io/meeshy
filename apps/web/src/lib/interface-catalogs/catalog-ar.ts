@@ -495,7 +495,7 @@ const ar = {
   'settings.loading': 'جارٍ تحميل الإعدادات',
   'settings.error.title': 'تعذّر تحميل إعداداتك',
   'settings.retry': 'إعادة المحاولة',
-  'settings.offline.body': 'غير متصل — تبقى إعداداتك مقروءة، ويمكنك تعديلها عند عودة الشبكة.',
+  'settings.offline.body': 'تبقى إعداداتك مقروءة، ويمكنك تعديلها عند عودة الشبكة.',
   'settings.save.error': 'لم يُحفظ الإعداد.',
   'settings.theme.sync_error': 'المظهر غير متزامن',
   'common.cancel': 'إلغاء',
