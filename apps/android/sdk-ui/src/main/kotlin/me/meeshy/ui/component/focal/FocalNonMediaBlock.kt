@@ -22,11 +22,11 @@ internal fun FocalNonMediaBlock(
     onColor: Color,
     callbacks: BubbleCallbacks,
     audioPlayback: BubbleAudioPlayback?,
-    accentColor: Color = Color.Unspecified,
+    accentColor: Color,
 ) {
     content.sealedPieceIds.forEach { _ ->
         BubbleSealedPieceRow(onColor = onColor, modifier = Modifier.padding(bottom = MeeshySpacing.xs))
     }
-    BubbleNonVisualSections(content, onColor, callbacks, audioPlayback, includeAudios = false)
+    BubbleNonVisualSections(content, onColor, callbacks, audioPlayback, includeAudios = false, accent = accentColor)
     FocalAudioBlock(content, onColor, callbacks, audioPlayback, accentColor = accentColor)
 }

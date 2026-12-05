@@ -14,10 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -491,26 +488,11 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 
     val pickerMessageId = state.emojiPickerMessageId
     if (pickerMessageId != null) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = actions.dismissEmojiPicker,
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { actions.dismissEmojiPicker() } },
-            ) {
-                me.meeshy.ui.component.ReactionCategorySheet(
-                    onReact = { emoji ->
-                        actions.toggleReaction(pickerMessageId, emoji)
-                        actions.dismissEmojiPicker()
-                    },
-                    onDismiss = actions.dismissEmojiPicker,
-                    accentColor = accentColor,
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding(),
-                )
-            }
-        }
+        ChatReactionPickerDialog(
+            accentColor = accentColor,
+            onReact = { emoji -> actions.toggleReaction(pickerMessageId, emoji) },
+            onDismiss = actions.dismissEmojiPicker,
+        )
     }
 
     if (state.isPinnedSheetOpen) {

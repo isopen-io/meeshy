@@ -1,6 +1,7 @@
 package me.meeshy.app.conversations
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,7 +31,11 @@ import me.meeshy.sdk.model.ShareLinkArrivalsSection
 import me.meeshy.sdk.model.ShareLinkStatsState
 import me.meeshy.ui.component.MeeshySkeletonBox
 import me.meeshy.ui.component.chrome.MeeshyCard
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -48,7 +53,8 @@ internal fun ShareLinkArrivalsSection(
     modifier: Modifier = Modifier,
 ) {
     val stats = (state as? ShareLinkStatsState.Loaded)?.stats
-    Column(modifier = modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
+    val reduce = LocalReduceMotion.current
+    Column(modifier = modifier.fillMaxWidth().animateContentSize(meeshySpec(reduce, MeeshyMotion.springDefault())), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {
         Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus), modifier = Modifier.fillMaxWidth()) {
             Tile(stats?.visits, stringResource(R.string.shareLink_detail_visits), state is ShareLinkStatsState.Loading, Modifier.weight(1f))
             Tile(stats?.arrivals, stringResource(R.string.shareLink_detail_arrivals), state is ShareLinkStatsState.Loading, Modifier.weight(1f))
@@ -63,7 +69,9 @@ internal fun ShareLinkArrivalsSection(
         }
         AnimatedContent(
             targetState = stats,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                meeshyContentTransform(reduce, fadeIn(MeeshyMotion.springDefault()) togetherWith fadeOut(MeeshyMotion.springFast()))
+            },
             label = "arrivalsDetails",
         ) { loaded ->
             if (loaded != null) Details(loaded, onSeeAll)
@@ -121,18 +129,25 @@ private fun Details(stats: ShareLinkArrivalStats, onSeeAll: (Int) -> Unit) {
 
 @Composable
 private fun Tile(value: Int?, label: String, loading: Boolean, modifier: Modifier) {
+    val reduce = LocalReduceMotion.current
     MeeshyCard(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs)) {
-            if (loading) {
-                MeeshySkeletonBox(Modifier.padding(vertical = 4.dp).heightIn(min = 24.dp).fillMaxWidth(0.6f))
-            } else {
-                Text(
-                    text = value?.let { NumberFormat.getIntegerInstance().format(it) } ?: "—",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    maxLines = 1,
-                )
+            Crossfade(
+                targetState = loading,
+                animationSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                label = "arrivalsTile",
+            ) { pending ->
+                if (pending) {
+                    MeeshySkeletonBox(Modifier.padding(vertical = 4.dp).heightIn(min = 24.dp).fillMaxWidth(0.6f))
+                } else {
+                    Text(
+                        text = value?.let { NumberFormat.getIntegerInstance().format(it) } ?: "—",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MeeshyTheme.tokens.textPrimary,
+                        maxLines = 1,
+                    )
+                }
             }
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textSecondary, maxLines = 2)
         }

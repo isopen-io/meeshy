@@ -2,7 +2,6 @@ package me.meeshy.app.conversations
 
 import me.meeshy.sdk.lang.ReaderPrism
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -45,7 +44,10 @@ import me.meeshy.sdk.model.resolvedLastMessagePreview
 import me.meeshy.ui.theme.displayPaletteInTheme
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.component.chrome.conversationEngagementDescription
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.LentilleMetrics
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.ui.R as UiR
@@ -118,7 +120,7 @@ internal fun ConversationRowContainer(
     )
     val scale by animateFloatAsState(
         targetValue = ConversationRowAppearance.dragScale(model.isDragging),
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, LocalReduceMotion.current),
         label = "conversationRowDragScale",
     )
 
