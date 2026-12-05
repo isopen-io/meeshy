@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import type { ReactElement } from 'react';
 
-import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -49,10 +49,10 @@ type Case = {
 };
 
 const cases: readonly Case[] = [
-  { name: 'Enregistrements', from: '/me/bookmarks', fallback: '/me', label: 'Retour au profil', render: () => <BookmarksHeader /> },
+  { name: 'Enregistrements', from: '/me/bookmarks', fallback: '/me', label: 'Retour', render: () => <BookmarksHeader /> },
   { name: 'détail d’une publication', from: '/post/p1', fallback: '/feed', label: 'Retour', render: () => <PostDetailHeader /> },
   { name: 'hashtag', from: '/hashtag/voyage', fallback: '/feed', label: 'Retour', render: () => <HashtagHeader tag="voyage" /> },
-  { name: 'humeur', from: '/status/new', fallback: '/chats', label: translate('fr', 'pending.back'), render: () => <StatusComposeHeader language="fr" /> },
+  { name: 'humeur', from: '/status/new', fallback: '/chats', label: 'Retour', render: () => <StatusComposeHeader language="fr" /> },
 ];
 
 async function tapBack(entry: Case) {

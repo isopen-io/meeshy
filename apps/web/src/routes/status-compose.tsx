@@ -82,7 +82,7 @@ export function StatusComposeHeader({ language }: { readonly language: Interface
         to="list"
         replace
         onClick={returnToOrigin}
-        aria-label={translate(language, 'pending.back')}
+        aria-label={translate(language, 'reels.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
