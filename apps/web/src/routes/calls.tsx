@@ -67,10 +67,10 @@ import {
  * premier rendu ; « Manqués » jamais ouvert se peint depuis « Tous » en cache
  * (`seededCallHistory`) ; le squelette ne vient que sur un cache vide.
  *
- * **Ce que la ligne n'offre pas.** iOS pose un bouton « Rappeler » au bout de
- * chaque ligne ; le web n'a aucune pile d'appel, et un bouton sans effet est un
- * contrôle qui ment (loi 4). Il ne s'affiche pas — l'appel depuis le web est
- * suivi par son issue (D-61). La ligne ouvre le FIL de la conversation.
+ * **Ce que la ligne offre.** La ligne mène à la FICHE de son appel
+ * (`/call/:callId`, #6383). Le rappel est le bouton de bout de ligne (#6382),
+ * à l'icône du type de l'appel d'origine, qui ouvre le choix vocal / vidéo
+ * comme `CallRowDialButton` d'iOS.
  *
  * **Effacer et chercher (#8066).** « Modifier » passe les lignes en mode
  * édition (une corbeille au lieu du rappel) et ouvre « Tout effacer », qui
