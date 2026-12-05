@@ -49,7 +49,7 @@ describe('l’en-tête', () => {
     const html = renderToStaticMarkup(
       <ProfileHeaderBar language="fr" editing={false} saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />,
     );
-    expect(html).toContain('aria-label="Revenir aux conversations"');
+    expect(html).toContain('aria-label="Retour"');
     expect(html).toContain('Profil');
     expect(html).toContain('Modifier');
     expect(html).not.toContain('disabled');

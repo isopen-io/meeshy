@@ -157,7 +157,7 @@ export function ProfileHeaderBar({
           to="list"
           replace
           onClick={returnToOrigin}
-          aria-label={translate(language, 'pending.back')}
+          aria-label={translate(language, 'common.back')}
           className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
         >

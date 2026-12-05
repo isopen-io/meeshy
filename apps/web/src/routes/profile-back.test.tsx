@@ -118,3 +118,16 @@ for (const screen of screens) {
     });
   });
 }
+
+for (const screen of screens) {
+  describe(`le retour de ${screen.name} a la forme de tous les retours`, () => {
+    test("il se nomme « Retour » et porte le disque de tête commun", async () => {
+      view().happyDOM?.setURL(screen.at);
+      const host = await mounter.mount(screen.element());
+      const back = host.querySelector<HTMLElement>("header a[aria-label]");
+      expect(back?.getAttribute("aria-label")).toBe("Retour");
+      expect(back?.classList.contains("chrome-action")).toBe(true);
+      expect(host.querySelector("header h1")?.classList.contains("text-body")).toBe(true);
+    });
+  });
+}

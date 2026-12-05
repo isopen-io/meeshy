@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { VisitorVitrine } from '@/components/vitrine-preview';
+import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
 import { MeeshyBadge } from '@/components/kit/meeshy-badge';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
@@ -97,18 +98,20 @@ export { visitorSignInHref } from '@/lib/view/visitor-sign-in';
 
 export function ProfileTopBar({ title }: { readonly title: string }) {
   return (
-    <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
+    <header className="flex shrink-0 items-center gap-1 px-2 pt-3 pb-2">
       <Link
         to="list"
         replace
         onClick={returnToOrigin}
-        aria-label={translate(currentInterfaceLanguage(), 'thread.state.backToList')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        aria-label={translate(currentInterfaceLanguage(), 'common.back')}
+        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+        <ChromeActionDisc>
+          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
+        </ChromeActionDisc>
       </Link>
-      <h1 className="min-w-0 flex-1 truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+      <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {title}
       </h1>
     </header>
