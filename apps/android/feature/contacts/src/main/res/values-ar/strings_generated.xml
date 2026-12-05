@@ -38,6 +38,7 @@
     <string name="contacts_filter_all">الكل</string>
     <string name="contacts_filter_offline">غير متصل</string>
     <string name="contacts_filter_online">متصل</string>
+    <string name="contacts_invite_sms_message">انضم إليّ على Meeshy: ⁦%1$s⁩</string>
     <string name="contacts_list_empty">لا توجد جهات اتصال</string>
     <string name="contacts_list_filtered_empty">لا توجد نتائج</string>
     <string name="contacts_list_retry">إعادة المحاولة</string>

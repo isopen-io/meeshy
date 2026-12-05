@@ -38,6 +38,7 @@
     <string name="contacts_filter_all">All</string>
     <string name="contacts_filter_offline">Offline</string>
     <string name="contacts_filter_online">Online</string>
+    <string name="contacts_invite_sms_message">Join me on Meeshy: %1$s</string>
     <string name="contacts_list_empty">No contacts</string>
     <string name="contacts_list_filtered_empty">No results</string>
     <string name="contacts_list_retry">Retry</string>
