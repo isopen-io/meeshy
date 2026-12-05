@@ -101,6 +101,7 @@ const ptShellLabels = {
   'settings.media_download.videos': 'Vídeos',
 
   'composer.reply.cancel': 'Cancelar a resposta',
+  'composer.reply.openMedia': 'Ver a mídia citada',
   'composer.attach.open': 'Abrir o menu de anexos',
   'composer.attach.close': 'Fechar o menu de anexos',
   'composer.field.placeholder': 'Mensagem…',

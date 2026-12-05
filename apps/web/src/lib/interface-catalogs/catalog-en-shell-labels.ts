@@ -101,6 +101,7 @@ const enShellLabels = {
   'settings.media_download.videos': 'Videos',
 
   'composer.reply.cancel': 'Cancel reply',
+  'composer.reply.openMedia': 'View the quoted media',
   'composer.attach.open': 'Open attachments menu',
   'composer.attach.close': 'Close attachments menu',
   'composer.field.placeholder': 'Message…',
