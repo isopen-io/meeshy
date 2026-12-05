@@ -343,7 +343,10 @@ struct DocumentComposerDoor: View {
             // que le canvas juste au-dessus : la porte jumelle passe la même
             // valeur au même rang.
             allowSoundExtraction: draft.allowSoundExtraction,
-            commentsDisabled: draft.commentsDisabled
+            commentsDisabled: draft.commentsDisabled,
+            // **La communauté de la PORTE** (#21455) : ouverte depuis l'onglet
+            // Publications, la publication y est posée.
+            communityId: intent.communityId
         )
         await viewModel.publish(intent)
 

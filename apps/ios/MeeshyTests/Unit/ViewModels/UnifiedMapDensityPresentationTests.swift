@@ -193,12 +193,12 @@ final class UnifiedMapDensityPresentationTests: XCTestCase {
                      "un type éteint ne laisse pas de zone fantôme à toucher")
     }
 
-    func test_hit_maskedCell_returnsNil() {
+    func test_hit_countlessCell_opensItsZone() {
         let cells = [masked(0)]
 
-        XCTAssertNil(UnifiedMapDensityLayout.hit(UnifiedMapPoint(latitude: 0, longitude: 0), cells: cells,
-                                                 cellSize: .region, enabled: all),
-                     "sous le seuil, la zone se voit en neutre mais ne s'ouvre pas : ni type ni compte")
+        XCTAssertEqual(UnifiedMapDensityLayout.hit(UnifiedMapPoint(latitude: 0, longitude: 0), cells: cells,
+                                                   cellSize: .region, enabled: all)?.latitude, 0,
+                       "toucher une zone qui contient des publications l'ouvre, même servie sans compte (#21598)")
     }
 
     func test_corners_cell_spanOneMeshAroundItsCenter() {

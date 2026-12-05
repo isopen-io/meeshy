@@ -29,7 +29,7 @@ final class UnifiedMapViewModel: ObservableObject {
     @Published private(set) var cellSize: NearbyDensityCellSize?
     /// Les publications servies pour le cadre, quand les épingles se montrent ; vide sinon.
     @Published private(set) var framePublications: [NearbyPost] = []
-    /// La zone touchée, dont la feuille est ouverte ; jamais une cellule sous le seuil.
+    /// La zone touchée, dont la feuille est ouverte.
     @Published private(set) var zone: UnifiedMapZone?
     @Published private(set) var zoneState: LoadState = .idle
     @Published private(set) var myPosition: UnifiedMapPoint?
@@ -91,13 +91,13 @@ final class UnifiedMapViewModel: ObservableObject {
         UnifiedMapDensity.peak(cells, enabled: enabledKinds)
     }
 
-    /// Les épingles se montrent : mode épingles, sur une vue assez serrée pour les montrer toutes.
+    /// Les épingles une à une se montrent : hors du mode liste, sur une vue assez serrée pour les montrer toutes.
     var showsPins: Bool {
         guard let frame else { return false }
         return UnifiedMapPublicationPins.showsPins(mode: publicationMode, radiusKm: frame.radiusKm)
     }
 
-    /// La densité se montre sauf en mode épingles sur une vue serrée : jamais une carte sans publications.
+    /// La nappe de densité se montre hors du mode épingles, qui pose ses épingles à toute échelle.
     var showsDensity: Bool {
         guard let frame else { return true }
         return UnifiedMapPublicationPins.showsDensity(mode: publicationMode, radiusKm: frame.radiusKm)
@@ -131,9 +131,17 @@ final class UnifiedMapViewModel: ObservableObject {
         cellSize.map { UnifiedMapZoneSheetModel.zones(cells, cellSize: $0, enabled: enabledKinds) } ?? []
     }
 
-    /// Les épingles du cadre, pour les types allumés ; vide quand elles cèdent à la densité.
+    /// Les épingles du cadre, pour les types allumés ; vide quand elles cèdent aux épingles de zone ou à la liste.
     var publicationPins: [UnifiedMapPublicationPin] {
         showsPins ? UnifiedMapPublicationPins.shown(framePublications, enabled: enabledKinds) : []
+    }
+
+    /// Une épingle par zone, avec son nombre : le mode épingles sur une vue large (#21599).
+    var zonePins: [UnifiedMapZonePin] {
+        guard let frame, UnifiedMapPublicationPins.showsZonePins(mode: publicationMode, radiusKm: frame.radiusKm) else {
+            return []
+        }
+        return UnifiedMapZonePin.shown(cells, enabled: enabledKinds)
     }
 
     /// Les publications de la zone ouverte : celles qui tombent dans sa cellule, pour les types allumés.
@@ -157,6 +165,14 @@ final class UnifiedMapViewModel: ObservableObject {
         openZone(UnifiedMapZone(cell: cell, cellSize: cellSize))
     }
 
+    /// Une épingle de zone : sa zone s'ouvre et liste ses publications.
+    func touchedZonePin(at point: UnifiedMapPoint) {
+        guard let cellSize,
+              let cell = UnifiedMapDensityLayout.hit(point, cells: cells, cellSize: cellSize, enabled: enabledKinds)
+        else { return }
+        openZone(UnifiedMapZone(cell: cell, cellSize: cellSize))
+    }
+
     /// Une pastille d'épingles empilées sur un même point : leur zone s'ouvre et les liste. Des épingles que la carte
     /// ne montre pas n'ouvrent rien.
     func touchedCluster(ids: [String]) {
@@ -165,9 +181,8 @@ final class UnifiedMapViewModel: ObservableObject {
         openZone(zone)
     }
 
-    /// Ouvre la feuille d'une zone (toucher, ou liste des zones). Une cellule sous le seuil ne s'ouvre jamais.
+    /// Ouvre la feuille d'une zone (toucher, épingle de zone, ou liste des zones), et liste ses publications.
     func openZone(_ zone: UnifiedMapZone) {
-        guard zone.cell.counts != nil else { return }
         touched(.denseZone)
         self.zone = zone
         zoneTask?.cancel()
@@ -238,7 +253,7 @@ final class UnifiedMapViewModel: ObservableObject {
         people.regionChanged(frame.bounds)
     }
 
-    /// Les publications du cadre ne se demandent que sur une vue assez serrée : de loin, aucune page ne part.
+    /// Les publications du cadre se demandent en mode liste à toute échelle, ailleurs sur une vue assez serrée.
     private func refreshFramePublications() {
         guard let frame,
               UnifiedMapPublicationPins.loadsPublications(mode: publicationMode, radiusKm: frame.radiusKm) else {
