@@ -850,11 +850,12 @@ await kbdPage.evaluate(() => {
 });
 const scrollTopAvantTab = await kbdPage.evaluate(() => document.getElementById('contenu')?.scrollTop ?? null);
 
-/* Les cinq arrêts réels de la chaîne, dans l'ordre du DOM de
+/* Les quatre arrêts réels de la chaîne, dans l'ordre du DOM de
    `list-header.tsx` : « Carte des amis », « Amis » (#21315), « Créer un lien
-   de partage », « Nouvelle conversation », « Ma Légende » (ex « Progression », #17769). Chacun doit éviter le grand rail hors
+   de partage », « Nouvelle conversation » — « Ma Légende » a quitté l'en-tête,
+   l'échelle flottante la porte (#21704). Chacun doit éviter le grand rail hors
    champ ET toute tuile de story — jamais seulement le dernier arrêt. */
-const CHAINE = ['Carte des amis', 'Amis', 'Créer un lien de partage', 'Nouvelle conversation', 'Ma Légende'];
+const CHAINE = ['Carte des amis', 'Amis', 'Créer un lien de partage', 'Nouvelle conversation'];
 for (const [index, attendu] of CHAINE.entries()) {
   await kbdPage.keyboard.press('Tab');
   const apres = await kbdPage.evaluate(() => ({

@@ -739,7 +739,7 @@ await shortContext.close();
  * « 0 CONTRÔLE SANS GESTIONNAIRE » SUR L'ÉCRAN (#5652, critère de fin).
  *
  * L'en-tête de la Lentille porte TROIS boutons ronds (lien de partage,
- * nouvelle conversation, Progression) et le rail de stories porte des
+ * nouvelle conversation) et le rail de stories porte des
  * pastilles. La question est la même pour les quatre — « cliquer change-t-il
  * quelque chose ? » — et elle ne se répond pas dans le code : un `onClick`
  * déclaré peut ouvrir une feuille qui ne se monte pas, une route peut ne pas
@@ -891,7 +891,7 @@ await enTetePage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await enTetePage.waitForSelector('[data-row]');
 
 /** 1) « Créer un lien de partage » ⇒ une feuille OUVERTE, et choisir une
- *     conversation éligible produit un RETOUR annoncé (`role="status"`). */
+ *     conversation éligible produit un RETOUR VISIBLE, sur la pastille de l'écran (`data-conversation-rows-announce`, #21704). */
 await enTetePage.click('header button[aria-label="Créer un lien de partage"]');
 await enTetePage.waitForSelector('dialog[open]', { timeout: 3000 }).catch(() => {});
 const feuilleOuverte = await enTetePage.locator('dialog[open]').count();
@@ -902,11 +902,11 @@ check(eligibles >= 1, `la feuille liste au moins une conversation éligible (obt
 if (eligibles >= 1) {
   await enTetePage.locator('dialog[open] li button').first().click();
   await enTetePage
-    .waitForFunction(() => (document.querySelector('[role="status"]')?.textContent ?? '').trim().length > 0, undefined, {
+    .waitForFunction(() => (document.querySelector('[data-conversation-rows-announce]')?.textContent ?? '').trim().length > 0, undefined, {
       timeout: 3000,
     })
     .catch(() => {});
-  const retour = await enTetePage.evaluate(() => (document.querySelector('[role="status"]')?.textContent ?? '').trim());
+  const retour = await enTetePage.evaluate(() => (document.querySelector('[data-conversation-rows-announce]')?.textContent ?? '').trim());
   check(
     retour.length > 0,
     `choisir une conversation ANNONCE le résultat du lien (obtenu : « ${retour} ») — un geste invisible sans retour est un geste perdu`,
@@ -935,16 +935,11 @@ await enTetePage.waitForSelector('ul li button', { timeout: 3000 }).catch(() => 
 const resultats = await enTetePage.locator('ul li button').count();
 check(resultats >= 1, `deux caractères rendent au moins un contact cliquable (obtenu : ${resultats})`);
 
-/** 4) « Ma Légende » (ex « Progression », #17769) ⇒ sa route répond aussi. */
+/** 4) « Ma Légende » n'est plus une porte de l'en-tête : l'échelle flottante la porte déjà (#21704, zéro doublon). */
 await enTetePage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await enTetePage.waitForSelector('[data-row]');
-await enTetePage.click('header a[aria-label^="Ma Légende"]');
-await enTetePage.waitForTimeout(400);
-const apresProgression = await enTetePage.evaluate(() => window.location.pathname);
-check(
-  apresProgression !== '/chats',
-  `« Progression » quitte la liste (obtenu : ${apresProgression})`,
-);
+const portesLegende = await enTetePage.locator('header a[href="/progression"]').count();
+check(portesLegende === 0, `l'en-tête ne double pas « Ma Légende » de l'échelle flottante (portes : ${portesLegende})`);
 
 await enTeteContext.close();
 
