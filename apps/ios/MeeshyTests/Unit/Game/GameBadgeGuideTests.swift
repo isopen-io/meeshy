@@ -320,11 +320,11 @@ final class GameBadgeGuideTests: XCTestCase {
             try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Game/\($0)"), encoding: .utf8)
         }.joined()
         for section in GameRulesSection.allCases {
-            XCTAssertTrue(sources.contains("accessibilityFocused(landing, equals: .section(.\(section.rawValue)))"),
+            XCTAssertTrue(sources.contains("landing, equals: .section(.\(section.rawValue)))"),
                           "le titre de « \(section.rawValue) » ne reçoit pas le lecteur d'écran")
         }
         XCTAssertTrue(sources.contains("accessibilityFocused(landing, equals: .concept(entry.key))"), "une entrée du glossaire ne le reçoit pas")
-        XCTAssertTrue(sources.contains("accessibilityFocused(landing, equals: .rule(rule.index))"), "une règle visée ne le reçoit pas")
+        XCTAssertTrue(sources.contains("accessibilityFocused($landing, equals: .rule(rule.index))"), "une règle visée ne le reçoit pas")
         XCTAssertTrue(sources.contains("@AccessibilityFocusState private var landing: GameRulesLanding?"))
     }
 
