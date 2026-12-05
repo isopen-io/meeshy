@@ -285,7 +285,7 @@ export function CommunitiesLoadError({
   );
 }
 
-export function CommunitiesOfflineNotice({ language }: { readonly language: InterfaceLanguage }) {
+export function CommunitiesOfflineNotice({ language, scope = 'list' }: { readonly language: InterfaceLanguage; readonly scope?: 'list' | 'community' }) {
   return (
     <div role="status" data-community-offline className="flex items-start gap-3 rounded-card px-3.5 py-3" style={CARD_STYLE}>
       <span aria-hidden="true" className="pt-0.5" style={{ color: 'var(--color-warning)' }}>
@@ -295,9 +295,11 @@ export function CommunitiesOfflineNotice({ language }: { readonly language: Inte
         <span className="text-body font-semibold" style={{ color: INK }}>
           {translate(language, 'community.offline.title')}
         </span>
-        <span className="text-caption" style={{ color: INK_2 }}>
-          {translate(language, 'community.offline.body')}
-        </span>
+        {scope === 'list' ? (
+          <span className="text-caption" style={{ color: INK_2 }}>
+            {translate(language, 'community.offline.body')}
+          </span>
+        ) : null}
       </span>
     </div>
   );

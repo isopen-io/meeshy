@@ -199,7 +199,7 @@ export default function CommunityScreen() {
             className="mx-auto grid max-w-xl gap-4 px-4 pb-24"
             style={{ paddingTop: `calc(env(safe-area-inset-top) + ${COMMUNITIES_HEADER_HEIGHT}px)` }}
           >
-            {online ? null : <CommunitiesOfflineNotice language={language} />}
+            {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
             {refused ? (
               <CommunityRefused language={language} />
             ) : detail.isError ? (
@@ -212,7 +212,7 @@ export default function CommunityScreen() {
           <>
             <CommunityHero language={language} community={community} />
             <div className="mx-auto grid max-w-xl gap-5 px-4 pb-24 pt-5">
-              {online ? null : <CommunitiesOfflineNotice language={language} />}
+              {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
               <CommunityStats language={language} community={community} />
               <CommunityActionTiles
                 language={language}

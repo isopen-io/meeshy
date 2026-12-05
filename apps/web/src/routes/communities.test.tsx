@@ -11,6 +11,7 @@ import {
   CommunitiesEmpty,
   CommunitiesHeader,
   CommunitiesLoadError,
+  CommunitiesOfflineNotice,
   CommunitiesSearchEmpty,
   CommunityCard,
   CommunityConversationRow,
@@ -221,5 +222,17 @@ describe('la description d’une carte de communauté', () => {
   test('longue et sans aucune pause : rendue entière, la carte la borne à deux lignes', () => {
     const flat = 'Un très long texte sans la moindre pause qui continue encore et encore';
     expect(communityCardBlurb(flat)).toBe(flat);
+  });
+});
+
+describe('hors ligne', () => {
+  test('la liste dit ce qui reste possible ; un écran d’une communauté ne dit que « Hors ligne »', async () => {
+    await loadInterfaceCatalog('fr');
+    const list = renderToStaticMarkup(<CommunitiesOfflineNotice language="fr" />);
+    expect(list).toContain('Hors ligne');
+    expect(list).toContain('en créer une demande le réseau');
+    const one = renderToStaticMarkup(<CommunitiesOfflineNotice language="fr" scope="community" />);
+    expect(one).toContain('Hors ligne');
+    expect(one).not.toContain('en créer une');
   });
 });

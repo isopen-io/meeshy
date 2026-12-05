@@ -91,10 +91,15 @@ describe('CommunityMembershipAction', () => {
     expect(html).toContain(' disabled="');
   });
 
-  test('hors ligne, le geste est inerte et l’écran dit pourquoi', () => {
+  test('hors ligne, le geste est inerte sans redire « Hors ligne » sous lui : la carte de l’écran le dit déjà', () => {
     const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} online={false} />);
     expect(html).toContain(' disabled="');
-    expect(html).toContain('role="status"');
+    expect(html).not.toContain('data-community-membership-failure');
+  });
+
+  test('un geste refusé faute de réseau se dit encore sous lui', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="leave" {...base} failure="offline" />);
+    expect(html).toContain('data-community-membership-failure="offline"');
     expect(html).toContain('Hors ligne.');
   });
 

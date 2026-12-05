@@ -76,7 +76,7 @@ export function CommunityMembershipAction({
   if (action === 'none') return null;
   const leaving = pending === 'leave';
   const leaveInert = leaving || !online;
-  const shownFailure = online ? failure : 'offline';
+  const shownFailure = failure;
 
   const retryDate = action === 'declined' ? retryDateOf(language, retryAt) : null;
 

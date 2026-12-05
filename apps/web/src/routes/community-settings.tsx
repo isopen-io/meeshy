@@ -363,7 +363,7 @@ export default function CommunitySettingsScreen() {
       </div>
       <main id="contenu" className="flex-1 overflow-y-auto pb-safe">
         <div className="mx-auto grid max-w-xl gap-6 px-4 pb-24 pt-2">
-          {online ? null : <CommunitiesOfflineNotice language={language} />}
+          {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
           {body}
         </div>
       </main>
