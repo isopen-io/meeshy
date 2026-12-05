@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -101,7 +100,7 @@ internal fun MessageHistorySheet(
             title = if (history.isEmpty) {
                 stringResource(R.string.message_detail_edits_none_title)
             } else {
-                pluralStringResource(R.plurals.message_detail_edits_previous, count, count)
+                stringResource(if (count == 1) R.string.message_detail_edits_previous_one else R.string.message_detail_edits_previous_other, count)
             },
             detail = "",
             accent = accentColor,

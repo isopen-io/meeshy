@@ -563,10 +563,8 @@
     <string name="message_action_copyAddress">Copy address</string>
     <string name="message_detail_edits_current">Current</string>
     <string name="message_detail_edits_none_title">No edits</string>
-    <plurals name="message_detail_edits_previous">
-        <item quantity="one">%1$d previous version</item>
-        <item quantity="other">%1$d previous versions</item>
-    </plurals>
+    <string name="message_detail_edits_previous_one">%1$d previous version</string>
+    <string name="message_detail_edits_previous_other">%1$d previous versions</string>
     <string name="message_detail_edits_version_n">Version %1$d</string>
     <string name="message_detail_error_connection">Connection error</string>
     <string name="message_detail_error_server">Server error</string>

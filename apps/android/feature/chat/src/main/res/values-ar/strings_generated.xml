@@ -587,14 +587,8 @@
     <string name="message_action_copyAddress">نسخ العنوان</string>
     <string name="message_detail_edits_current">الحالي</string>
     <string name="message_detail_edits_none_title">لا توجد تعديلات</string>
-    <plurals name="message_detail_edits_previous">
-        <item quantity="zero">%1$d نسخة سابقة</item>
-        <item quantity="one">%1$d نسخة سابقة</item>
-        <item quantity="two">%1$d نسختان سابقتان</item>
-        <item quantity="few">%1$d نسخ سابقة</item>
-        <item quantity="many">%1$d نسخة سابقة</item>
-        <item quantity="other">%1$d نسخة سابقة</item>
-    </plurals>
+    <string name="message_detail_edits_previous_one">%1$d نسخة سابقة</string>
+    <string name="message_detail_edits_previous_other">%1$d نسخ سابقة</string>
     <string name="message_detail_edits_version_n">الإصدار %1$d</string>
     <string name="message_detail_error_connection">خطأ في الاتصال</string>
     <string name="message_detail_error_server">خطأ في الخادم</string>

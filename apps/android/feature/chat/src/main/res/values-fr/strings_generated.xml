@@ -569,11 +569,8 @@
     <string name="message_action_copyAddress">Copier l\'adresse</string>
     <string name="message_detail_edits_current">Actuel</string>
     <string name="message_detail_edits_none_title">Aucune modification</string>
-    <plurals name="message_detail_edits_previous">
-        <item quantity="one">%1$d version précédente</item>
-        <item quantity="many">%1$d de versions précédentes</item>
-        <item quantity="other">%1$d versions précédentes</item>
-    </plurals>
+    <string name="message_detail_edits_previous_one">%1$d version précédente</string>
+    <string name="message_detail_edits_previous_other">%1$d versions précédentes</string>
     <string name="message_detail_edits_version_n">Version %1$d</string>
     <string name="message_detail_error_connection">Erreur de connexion</string>
     <string name="message_detail_error_server">Erreur serveur</string>

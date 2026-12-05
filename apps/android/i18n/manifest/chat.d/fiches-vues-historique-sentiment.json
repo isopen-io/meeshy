@@ -6,7 +6,8 @@
       "entries": [
         { "catalog": "app", "iosKey": "message-detail.edits.current", "status": "adopted" },
         { "catalog": "app", "iosKey": "message-detail.edits.none-title", "status": "adopted" },
-        { "catalog": "app", "iosKey": "message-detail.edits.previous", "kind": "plurals", "status": "adopted" },
+        { "catalog": "app", "iosKey": "message-detail.edits.previous-one", "status": "adopted" },
+        { "catalog": "app", "iosKey": "message-detail.edits.previous-other", "status": "adopted" },
         { "catalog": "app", "iosKey": "message-detail.edits.version-n", "status": "adopted" },
         { "catalog": "app", "iosKey": "message-detail.views.sent", "status": "adopted" },
         { "catalog": "app", "iosKey": "message-detail.views.delivered", "status": "adopted" },
