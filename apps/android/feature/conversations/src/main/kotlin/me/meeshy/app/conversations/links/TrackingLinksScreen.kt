@@ -149,9 +149,7 @@ private fun TrackingRow(link: TrackingLink, accent: Color, onOpen: () -> Unit, o
                 Text(facts, style = MaterialTheme.typography.labelSmall, color = MeeshyTheme.tokens.textMuted, maxLines = 2)
             }
         }
-        IconButton(onClick = onCopy) {
-            Icon(MeeshyIcons.Copy, stringResource(R.string.links_common_copy_link), tint = accent, modifier = Modifier.size(20.dp))
-        }
+        LinkCopyButton(label = stringResource(R.string.links_common_copy_link), onCopy = onCopy, tint = accent)
         Icon(MeeshyIcons.ChevronForward, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(20.dp).padding(end = MeeshySpacing.xxs))
     }
 }
