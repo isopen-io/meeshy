@@ -4,6 +4,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 
@@ -67,73 +68,71 @@ export function SelectionToolbar({
   }, []);
 
   return (
-    <div
-      role="toolbar"
-      aria-label={translate(language, 'message.selection.toolbar')}
-      /* LES MARQUEURS QUE LES GATES VISENT (#7141, appliqué ici par #7555) —
-         le nom accessible et les libellés suivent désormais la langue du
-         lecteur ; un gate qui les épinglerait rougirait en `en-US`, la locale
-         de l'intégration continue, sur une barre pourtant correcte. */
-      data-selection-toolbar
-      className="flex shrink-0 items-center gap-2 border-t px-3 py-2"
-      style={{ borderColor: 'var(--color-edge)', backgroundColor: 'var(--color-ios-surface)' }}
-    >
-      <button
-        ref={cancelRef}
-        type="button"
-        onClick={onEnd}
-        data-selection-cancel
-        className="grid place-items-center rounded-chip px-3 text-body font-semibold"
-        style={{ minHeight: 44, color: 'var(--accent)' }}
+    <div className="flex justify-center pb-safe pt-2">
+      <MeeshyGlass
+        role="toolbar"
+        aria-label={translate(language, 'message.selection.toolbar')}
+        data-selection-toolbar
+        tone="theme"
+        className="flex w-[calc(100%-2rem)] max-w-[560px] items-center gap-2 self-center rounded-full px-2 py-1"
       >
-        {translate(language, 'common.cancel')}
-      </button>
-      <span
-        data-selection-count
-        className="flex-1 text-center text-body font-medium"
-        style={{ color: 'var(--color-ios-ink-2)' }}
-      >
-        {count >= 2
-          ? translate(language, 'message.selection.count', { count: new Intl.NumberFormat(language).format(count) })
-          : ''}
-      </span>
-      {onForward === null ? null : (
         <button
+          ref={cancelRef}
           type="button"
-          onClick={onForward}
-          data-selection-forward
-          disabled={count === 0}
-          className="grid place-items-center rounded-chip px-3 text-body font-semibold disabled:opacity-40"
+          onClick={onEnd}
+          data-selection-cancel
+          className="grid place-items-center rounded-chip px-3 text-body font-semibold"
           style={{ minHeight: 44, color: 'var(--accent)' }}
         >
-          {translate(language, 'message.menu.forward')}
+          {translate(language, 'common.cancel')}
         </button>
-      )}
-      {onCopy === null ? null : (
-        <button
-          type="button"
-          onClick={onCopy}
-          data-selection-copy
-          disabled={count === 0}
-          className="grid place-items-center rounded-chip px-3 text-body font-semibold disabled:opacity-40"
-          style={{ minHeight: 44, color: 'var(--accent)' }}
+        {onDelete === null ? null : (
+          <button
+            type="button"
+            onClick={onDelete}
+            data-selection-delete
+            disabled={count === 0}
+            aria-label={translateMessagePieces(language, 'message.delete.action')}
+            className="grid place-items-center rounded-chip disabled:opacity-40"
+            style={{ minHeight: 44, minWidth: 44, color: 'var(--color-error)' }}
+          >
+            <GlyphSvg glyph={THREAD_MENU_GLYPHS.trash} size={20} />
+          </button>
+        )}
+        <span
+          data-selection-count
+          className="flex-1 text-center text-body font-medium"
+          style={{ color: 'var(--color-ios-ink-2)' }}
         >
-          {translate(language, 'message.menu.copy')}
-        </button>
-      )}
-      {onDelete === null ? null : (
-        <button
-          type="button"
-          onClick={onDelete}
-          data-selection-delete
-          disabled={count === 0}
-          aria-label={translateMessagePieces(language, 'message.delete.action')}
-          className="grid place-items-center rounded-chip disabled:opacity-40"
-          style={{ minHeight: 44, minWidth: 44, color: 'var(--color-error)' }}
-        >
-          <GlyphSvg glyph={THREAD_MENU_GLYPHS.trash} size={20} />
-        </button>
-      )}
+          {count >= 2
+            ? translate(language, 'message.selection.count', { count: new Intl.NumberFormat(language).format(count) })
+            : ''}
+        </span>
+        {onCopy === null ? null : (
+          <button
+            type="button"
+            onClick={onCopy}
+            data-selection-copy
+            disabled={count === 0}
+            className="grid place-items-center rounded-chip px-3 text-body font-semibold disabled:opacity-40"
+            style={{ minHeight: 44, color: 'var(--accent)' }}
+          >
+            {translate(language, 'message.menu.copy')}
+          </button>
+        )}
+        {onForward === null ? null : (
+          <button
+            type="button"
+            onClick={onForward}
+            data-selection-forward
+            disabled={count === 0}
+            className="grid place-items-center rounded-chip px-3 text-body font-semibold disabled:opacity-40"
+            style={{ minHeight: 44, color: 'var(--accent)' }}
+          >
+            {translate(language, 'message.menu.forward')}
+          </button>
+        )}
+      </MeeshyGlass>
     </div>
   );
 }

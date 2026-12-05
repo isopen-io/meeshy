@@ -2962,3 +2962,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   sur la même URL comme deux passerelles) ; 149 suites CacheStore, Redis, verrous, batterie, position, limiteurs et
   relais, 1 798/1 798 ; `tsc` passerelle 0. Un témoin de #21502 (mock sans stockage) précise que sa recopie a échoué.
 - Prochain lot : #21504 (lecture stricte au retour), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 07 h 13 UTC : une lecture stricte ne sert plus qu'un verrou vivant (#21504)
+
+- Reprise : aucune PR de la routine ouverte (#21703 fusionnée). #19682, #18351 et #19385 (via #19419) attendent
+  toujours une décision du porteur : lot pris, #21504, qu'aucune branche n'écrivait.
+- Décision : la mémoire du processus distingue un VERROU (pris par `setnx`) d'une VALEUR (posée par `set`).
+  `getStrict` ne lit la mémoire que pour un verrou encore vivant : c'est ce que `setnx` refuse aussi, et ce que
+  `batteryLockHeld` doit voir. Une valeur que Redis revenu ne connaît pas ne décide plus rien. Au retour de Redis,
+  une valeur que le `NX` de la recopie (#21670) refuse est oubliée : Redis en a une que toutes les passerelles
+  lisent, et la copie locale ressuscitait le jour où l'autre passerelle la retirait. Un verrou refusé reste pris,
+  comme avant. Sans Redis configuré, la mémoire fait toujours foi pour tout.
+- Témoins : 2 rouges sur le code d'avant (lecture stricte d'une valeur de la coupure ; valeur refusée qui
+  ressuscitait, vrai `redis-server`), 1 garde verte (verrou refusé toujours pris quand l'autre libère le sien).
+- Gates (arbre fusionné avec `dev` 90a9ea873) : 172 suites CacheStore, batterie, verrous et gardes racine,
+  1 767/1 767 ; `tsc` passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.

@@ -88,6 +88,8 @@ public enum VitrineLadder {
         .safetyInactivity,
         .deviceCall,
         .healthFall,
+        .safetySos,
+        .safetySosEscalation,
     ]
 
     public static let steps: [Step] = RelationLevel.allCases.map { level in

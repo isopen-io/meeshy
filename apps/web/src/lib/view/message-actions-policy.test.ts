@@ -155,7 +155,7 @@ describe('le TYPE du contenu ajoute ses gestes', () => {
   test('un lieu offre « Ouvrir dans Plans » et « Copier l’adresse »', () => {
     const place = { latitude: 48.8566, longitude: 2.3522, name: 'Hôtel de Ville', address: 'Place de l’Hôtel de Ville, Paris' };
     const ctx = ctxOf(row({ content: '', messageType: 'location', metadata: { location: place } }));
-    expect(ids(messageMenuGroups(ctx).primary)).toEqual(['reply', 'openInMaps', 'copyAddress', 'forward']);
+    expect(ids(messageMenuGroups(ctx).primary)).toEqual(['reply', 'openInMaps', 'copyAddress', 'select', 'forward']);
     expect(ctx.place?.address).toBe('Place de l’Hôtel de Ville, Paris');
   });
 
@@ -184,27 +184,59 @@ describe('le TYPE du contenu ajoute ses gestes', () => {
 });
 
 describe('la forme du menu rapide', () => {
-  test('Répondre ouvre le groupe principal, qui porte au plus six entrées', () => {
+  test('Répondre ouvre le groupe principal, qui porte au plus six entrées ; le surplus quitte la liste comme iOS', () => {
     const ctx = ctxOf(row({ senderId: 'u-viewer', content: 'Voir https://meeshy.me' }), scopeOf(), { canEdit: true, canSave: false });
     const { primary, more } = messageMenuGroups(ctx);
     expect(primary[0]?.id).toBe('reply');
     expect(primary.length).toBeLessThanOrEqual(MAX_PRIMARY_MENU_ACTIONS);
-    expect(ids(primary)).toEqual(['reply', 'openLink', 'copyLink', 'edit', 'copy', 'forward']);
-    expect(ids(more)).toEqual(['translate', 'more']);
+    expect(ids(primary)).toEqual(['reply', 'openLink', 'copyLink', 'edit', 'select', 'forward']);
+    expect(ids(more)).toEqual(['more']);
   });
 
-  test('les groupes se suivent dans l’ordre principal · organiser · plus · modération · destructif', () => {
+  test('un message texte de l’auteur, avec lien et format d’export : six actions, puis Supprimer, puis « Plus… »', () => {
+    const ctx = ctxOf(row({ senderId: 'u-viewer', content: 'Voir https://meeshy.me' }), scopeOf(), { canEdit: true, hasDefaultExportFormat: true });
+    const all = ids(messageMenuItems(ctx));
+    expect(all.length).toBe(MAX_PRIMARY_MENU_ACTIONS + 2);
+    expect(all.slice(-2)).toEqual(['delete', 'more']);
+  });
+
+  test('sous le plafond, Sélectionner suit Modifier, et Imager suit Copier', () => {
+    const ctx = ctxOf(row({ senderId: 'u-viewer', translations: [] }), scopeOf(), { canEdit: true, canSave: false });
+    const primary = ids(messageMenuGroups(ctx).primary);
+    expect(primary.indexOf('select')).toBe(primary.indexOf('edit') + 1);
+    expect(primary.indexOf('export')).toBe(primary.indexOf('copy') + 1);
+  });
+
+  test('les groupes se suivent dans l’ordre principal · destructif · modération · plus, et « Plus… » ferme la liste', () => {
     const ctx = ctxOf(row(), scopeOf({ viewer: { platformRole: 'ADMIN' } }));
-    const groups = messageMenuItems(ctx).map((item) => item.group);
-    const order = ['primary', 'organize', 'more', 'moderation', 'destructive'];
+    const items = messageMenuItems(ctx);
+    const groups = items.map((item) => item.group);
+    const order = ['primary', 'destructive', 'moderation', 'more'];
     expect([...groups].sort((a, b) => order.indexOf(a) - order.indexOf(b))).toEqual([...groups]);
-    expect(new Set(groups)).toEqual(new Set(order));
+    expect(groups).not.toContain('organize');
+    expect(items[items.length - 1]?.id).toBe('more');
   });
 
-  test('« Organiser » range Sélectionner et l’épingle que la loi admet', () => {
-    expect(ids(messageMenuGroups(ctxOf(row())).organize).slice(0, 2)).toEqual(['select', 'pin']);
-    expect(ids(messageMenuGroups(ctxOf(row({ pinnedAt: minutesAgo(5) }))).organize).slice(0, 2)).toEqual(['select', 'unpin']);
-    expect(ids(messageMenuGroups(ctxOf(row(), scopeOf({ viewer: { hasAccount: false, isAnonymous: true } }))).organize)).toEqual(['select', 'export']);
+  test('sur un message vivant, Supprimer vient juste avant « Plus… »', () => {
+    const all = ids(messageMenuItems(ctxOf(row({ senderId: 'u-viewer' }))));
+    expect(all[all.indexOf('more') - 1]).toBe('delete');
+  });
+
+  test('sur une vue unique, Supprimer est le seul geste devant « Plus… »', () => {
+    const all = ids(messageMenuItems(ctxOf(row({ senderId: 'u-viewer', isViewOnce: true }))));
+    expect(all).toEqual(['delete', 'more']);
+  });
+
+  test('l’épingle vit dans « Plus… », jamais dans le menu rapide', () => {
+    expect(ids(messageMenuItems(ctxOf(row())))).not.toContain('pin');
+    expect(ids(messageMenuItems(ctxOf(row({ pinnedAt: minutesAgo(5) }))))).not.toContain('unpin');
+    expect(messageMenuGroups(ctxOf(row())).organize).toEqual([]);
+  });
+
+  test('un invité anonyme garde Sélectionner et Imager dans les gestes principaux', () => {
+    const primary = ids(messageMenuGroups(ctxOf(row(), scopeOf({ viewer: { hasAccount: false, isAnonymous: true } }))).primary);
+    expect(primary).toContain('select');
+    expect(primary).toContain('export');
   });
 
   test('Répondre porte la flèche de réponse, plus la baguette magique (#7564)', () => {
@@ -231,7 +263,7 @@ describe('la forme du menu rapide', () => {
 
   test('« Supprimer » porte la variante destructive, séparée du reste', () => {
     const items = messageMenuItems(ctxOf(row({ senderId: 'u-viewer' })));
-    expect(items.at(-1)).toMatchObject({ id: 'delete', group: 'destructive', glyph: 'trash' });
+    expect(items.at(-2)).toMatchObject({ id: 'delete', group: 'destructive', glyph: 'trash' });
   });
 });
 

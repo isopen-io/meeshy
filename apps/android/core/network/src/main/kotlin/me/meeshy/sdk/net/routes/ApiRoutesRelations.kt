@@ -33,6 +33,7 @@ public object ApiRoutesRelations {
     public const val BY_USER_ID_RITUAL: String = "relations/{userId}/ritual"
     public const val BY_USER_ID_SETTINGS: String = "relations/{userId}/settings"
     public const val BY_USER_ID_SLEEP_SETTINGS: String = "relations/{userId}/sleep/settings"
+    public const val BY_USER_ID_SOS_ACK: String = "relations/{userId}/sos/ack"
     public const val BY_USER_ID_UNWELL_SETTINGS: String = "relations/{userId}/unwell/settings"
     public const val CALL_AVAILABILITY: String = "relations/call-availability"
     public const val CONFIG: String = "relations/config"
@@ -48,6 +49,7 @@ public object ApiRoutesRelations {
     public const val PHONE_REACHABILITY: String = "relations/phone-reachability"
     public const val ROOT: String = "relations"
     public const val SLEEP: String = "relations/sleep"
+    public const val SOS: String = "relations/sos"
     public const val SUMMARY: String = "relations/summary"
     public const val UNWELL: String = "relations/unwell"
 }
