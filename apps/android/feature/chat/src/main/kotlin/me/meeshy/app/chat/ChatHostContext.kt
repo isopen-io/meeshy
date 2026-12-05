@@ -362,6 +362,8 @@ internal class ChatHostActions(
     /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même quand l'écran de fin d'appel l'a demandé. */
     val voicemailAutoStart: StateFlow<Boolean>? = null,
     val voicemailAutoStartConsumed: () -> Unit = {},
+    /** #22022 — ce que le composeur lance de lui-même à l'ouverture (caméra, pièces jointes), pris une fois. */
+    val takeComposerLaunch: () -> me.meeshy.sdk.model.composer.ComposerLaunch? = { null },
 )
 
 internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
@@ -493,6 +495,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     audioFullscreenReplies = controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>(),
     voicemailAutoStart = controllers.find<VoicemailComposerController>()?.autoStart,
     voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
+    takeComposerLaunch = { controllers.find<ComposerLaunchController>()?.take() },
 )
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */

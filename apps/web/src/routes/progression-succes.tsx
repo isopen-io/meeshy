@@ -56,6 +56,7 @@ export default function ProgressionSuccesScreen() {
   const flameDays = cached?.game?.flame.days ?? null;
   return (
     <ProgressionPage
+      regle={{ kind: 'concept', key: 'succes' }}
       titre={gameText('game.concept.succes.name')}
       teinte={UNLOCKED_TINT}
       compte={(p) => `${p.achievements.filter((a) => a.unlocked).length} / ${p.achievements.length}`}

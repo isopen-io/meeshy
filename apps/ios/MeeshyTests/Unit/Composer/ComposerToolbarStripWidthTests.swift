@@ -130,10 +130,18 @@ final class ComposerGlassDoorsTests: XCTestCase {
         XCTAssertFalse(toolbar.contains(".font(.callout.weight(.semibold))"), "Plus de trait semibold sur les portes de verre.")
     }
 
-    func test_attachCarousel_doesNotRepeatTheGlassDoors() throws {
+    /// #21998 revient sur #9173 : Caméra et Sticker sont de nouveau des tuiles
+    /// du (+), branchées sur les MÊMES portes que la barre du haut, qui reste.
+    func test_attachCarousel_servesCameraAndStickerThroughTheGlassDoors() throws {
         let attachments = try source("UniversalComposerBar+Attachments.swift")
-        XCTAssertFalse(attachments.contains("id: \"camera\""), "La caméra vit dans la barre, plus dans le (+).")
-        XCTAssertFalse(attachments.contains("id: \"sticker\""), "Le sticker vit dans la barre, plus dans le (+).")
+        let toolbar = try source("UniversalComposerBar+Toolbar.swift")
+        XCTAssertTrue(attachments.contains("ComposerAttachmentLadder.tiles("), "Le (+) lit la loi des tuiles.")
+        XCTAssertTrue(attachments.contains("camera: resolvedOnCamera != nil"), "La tuile Caméra suit la porte de la barre.")
+        XCTAssertTrue(attachments.contains("sticker: resolvedOnStickerPicker != nil"), "La tuile Sticker suit la porte de la barre.")
+        XCTAssertTrue(attachments.contains("case .camera: return { fire { resolvedOnCamera?() } }"), "La tuile Caméra passe par fire.")
+        XCTAssertTrue(attachments.contains("case .sticker: return { fire { resolvedOnStickerPicker?() } }"), "La tuile Sticker passe par fire.")
+        XCTAssertTrue(toolbar.contains("if let openCamera = resolvedOnCamera"), "La porte Caméra de la barre reste.")
+        XCTAssertTrue(toolbar.contains("if let openStickers = resolvedOnStickerPicker"), "La porte Sticker de la barre reste.")
     }
 }
 

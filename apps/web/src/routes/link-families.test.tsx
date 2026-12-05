@@ -9,9 +9,13 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { compile, match } from '@/lib/router';
 
 import { AffiliateTokenRow, ReferralList } from './affiliate-links';
-import { communityInfoRows, joinLinkToggleAction } from './community-link';
+import { CommunityOpenRow, communityEditAction, communityInfoRows } from './community-link';
 import { CommunityLinkRow } from './community-links';
-import { BreakdownCard, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
+import { BreakdownCard, DetailActions, DetailHero, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
+import { LinkActiveRow } from './links-active-row';
+import { LinksSectionStates } from './links-section-states';
+import { TrackingClicksChart, TrackingFigures } from './tracking-link-insights';
+import { CopyActionGlyph } from './links-parts';
 import { RecentClicks, utmRows } from './my-tracking-link';
 import { TrackingLinkRow } from './my-tracking-links';
 import { ROUTES } from './route-table';
@@ -187,22 +191,126 @@ describe('les liens communauté', () => {
     expect(html).toContain('Modérateur');
   });
 
-  test('le détail ne répète ni l’adresse, ni le rôle, ni la visibilité déjà en en-tête, et pas de date qu’on n’a pas', () => {
-    const rows = communityInfoRows('fr', community());
-    expect(rows.map((row) => row.key)).toEqual(['members']);
+  test('le détail ne répète ni l’adresse, ni le rôle, ni les membres déjà dits, et pas de date qu’on n’a pas', () => {
+    expect(communityInfoRows('fr', community()).map((row) => row.key)).toEqual([]);
+    expect(communityInfoRows('fr', community({ createdAt: '2026-05-10T12:00:00.000Z' })).map((row) => row.key)).toEqual(['createdAt']);
   });
 
-  test('un lien d’entrée actif se met en pause depuis la barre de la fiche (#20255)', () => {
-    const [action] = joinLinkToggleAction('fr', community({ joinLinkPaused: false }), noop);
-    expect(action?.name).toBe('toggle');
-    expect(action?.label).toBe('Désactiver');
+  test('la quatrième action du billet est « Modifier », qui mène aux réglages de la communauté', () => {
+    const action = communityEditAction('fr', community(), noop);
+    expect(action.name).toBe('edit');
+    expect(action.label).toBe('Modifier');
+    expect(action.disabled).toBe(false);
   });
 
-  test('un lien en pause se relance', () => {
-    expect(joinLinkToggleAction('fr', community({ joinLinkPaused: true }), noop)[0]?.label).toBe('Activer');
+  test('sous le billet, une rangée « rôle · membres › » ouvre la communauté', () => {
+    const html = renderToStaticMarkup(<CommunityOpenRow language="fr" link={community()} />);
+    expect(html).toContain('href="/communities/cm1"');
+    expect(html.replace(/<[^>]+>/gu, '')).toContain('Administrateur · 248 membres');
+    expect(html).toContain('min-height:44px');
+  });
+});
+
+describe('le billet d’une fiche de famille', () => {
+  test('l’état n’est pas écrit sur le billet — l’interrupteur le porte — mais il entre dans son nom accessible', () => {
+    const html = renderToStaticMarkup(<DetailHero tint="red" active={false} glyph={null} title="Rentrée" address="meeshy.me/l/rentree" chips={['rentree']} status="Inactif" />);
+    expect(html).not.toContain('data-detail-status');
+    expect(html.replace(/aria-label="[^"]*"/gu, '')).not.toContain('Inactif');
+    expect(html).toContain('aria-label="Rentrée, meeshy.me/l/rentree, Inactif"');
   });
 
-  test('une passerelle qui ne sert pas l’état n’offre aucune bascule', () => {
-    expect(joinLinkToggleAction('fr', community({ joinLinkPaused: null }), noop)).toEqual([]);
+  test('les actions sont du verre de la page, à la teinte de la famille ; copier dit « Copié » par une coche, jamais par un interrupteur', () => {
+    const html = renderToStaticMarkup(
+      <DetailActions
+        actions={[
+          { name: 'copy', label: 'Copié', glyph: <CopyActionGlyph copied size={22} />, tint: 'red', onClick: noop },
+          { name: 'qr', label: 'Code', glyph: null, tint: 'red', onClick: noop },
+        ]}
+      />,
+    );
+    expect(html.match(/data-glass-tone="theme"/gu)?.length).toBe(2);
+    expect(html).not.toContain('aria-pressed');
+    expect(html).not.toContain('data-kind="active"');
+    expect(html).toContain('link-check');
+  });
+});
+
+describe('l’interrupteur « Actif »', () => {
+  test('inactif, il dit ce que l’arrêt coupe ; actif, il se tait', () => {
+    const off = renderToStaticMarkup(<LinkActiveRow language="fr" isActive={false} tint="red" disabled={false} inactiveHint="Le lien ne redirige plus personne" onToggle={noop} />);
+    expect(off).toContain('Le lien ne redirige plus personne');
+    const on = renderToStaticMarkup(<LinkActiveRow language="fr" isActive tint="red" disabled={false} inactiveHint="Le lien ne redirige plus personne" onToggle={noop} />);
+    expect(on).not.toContain('Le lien ne redirige plus personne');
+  });
+});
+
+describe('la fiche d’un lien de suivi, Statistiques', () => {
+  const STATS = { totalClicks: 12, uniqueClicks: 9, countries: [{ label: 'France', count: 8 }, { label: 'Cameroun', count: 4 }], devices: [], browsers: [], socialSources: [] };
+
+  test('une bande de trois chiffres : clics, visiteurs uniques, pays', () => {
+    const text = renderToStaticMarkup(<TrackingFigures language="fr" link={trackingLink()} stats={STATS} isLoading={false} />).replace(/<[^>]+>/gu, '');
+    expect(text).toMatch(/12\s*clics/u);
+    expect(text).toMatch(/9\s*visiteurs uniques/u);
+    expect(text).toMatch(/2\s*pays/u);
+  });
+
+  test('stats pas encore servies : les pays ne s’inventent pas', () => {
+    const html = renderToStaticMarkup(<TrackingFigures language="fr" link={trackingLink({ totalClicks: 3 })} stats={null} isLoading={false} />);
+    expect(html).toContain('—');
+  });
+
+  test('la courbe des clics : une période à choisir, un résumé, le dernier clic en légende', () => {
+    const now = new Date('2026-10-10T12:00:00.000Z');
+    const html = renderToStaticMarkup(
+      <TrackingClicksChart
+        language="fr"
+        clicks={[{ clickedAt: '2026-10-09T12:00:00.000Z' }, { clickedAt: '2026-10-10T08:00:00.000Z' }]}
+        lastClickedAt="2026-10-10T08:00:00.000Z"
+        isLoading={false}
+        now={now}
+      />,
+    );
+    expect(html).toContain('Les clics');
+    expect(html).toContain('7 j');
+    expect(html).toContain('2 clics sur la période');
+    expect(html).toContain('data-tracking-last-click');
+  });
+
+  test('aucun clic : la courbe le dit', () => {
+    const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt={null} isLoading={false} now={new Date()} />);
+    expect(html).toContain('Aucun clic sur la période');
+  });
+
+  test('des clics qui n’ont pas pu se lire ne se disent pas « aucun clic » : la courbe se tait, le dernier clic reste dit', () => {
+    const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt="2026-10-10T08:00:00.000Z" isLoading={false} isError now={new Date()} />);
+    expect(html).not.toContain('Aucun clic sur la période');
+    expect(html).not.toContain('data-tracking-period');
+    expect(html).toContain('data-tracking-last-click');
+  });
+});
+
+describe('une section de mesures dans ses trois temps', () => {
+  const states = (over: { isPending?: boolean; isError?: boolean; hasData?: boolean }) =>
+    renderToStaticMarkup(
+      <LinksSectionStates language="fr" name="recent" isPending={over.isPending ?? false} isError={over.isError ?? false} hasData={over.hasData ?? false} onRetry={noop}>
+        <p data-content="">contenu</p>
+      </LinksSectionStates>,
+    );
+
+  test('première lecture : un squelette du kit à sa place, rien ne surgit ensuite', () => {
+    const html = states({ isPending: true });
+    expect(html).toContain('data-kit-skeleton');
+    expect(html).toContain('aria-busy="true"');
+  });
+
+  test('échec sans cache : « Réessayer », jamais le silence', () => {
+    expect(states({ isError: true })).toContain('Réessayer');
+  });
+
+  test('servie : le contenu entre en fondu', () => {
+    const html = states({ hasData: true, isError: true });
+    expect(html).toContain('data-content');
+    expect(html).toContain('link-fade-in');
+    expect(html).not.toContain('Réessayer');
   });
 });
