@@ -4,12 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Le transport : vitesse par paliers (ajustable par TalkBack), ±10 s, lecture 56 dp et sa roue de chargement. */
+/** Le transport : vitesse par paliers (ajustable par TalkBack), ±10 s, lecture cerclée de son avancement et son état de chargement. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AudioFullscreenTransportTest {
@@ -97,12 +97,12 @@ class AudioFullscreenTransportTest {
     }
 
     @Test
-    fun `la lecture tient 56 dp et la pastille offre une cible d au moins 48 dp`() {
+    fun `la lecture est un disque de 48 dp cercle de son anneau et la pastille offre une cible d au moins 48 dp`() {
         val recorder = Recorder()
         show(recorder)
 
         compose.onNodeWithContentDescription(context.getString(R.string.media_playAudio))
-            .assertHeightIsEqualTo(56.dp)
+            .assertHeightIsEqualTo(48.dp)
             .performClick()
         compose.onNodeWithContentDescription(speedLabel(PlaybackSpeed.X1_0))
             .assertHeightIsAtLeast(48.dp)
@@ -115,7 +115,8 @@ class AudioFullscreenTransportTest {
     fun `pendant le chargement la lecture montre sa roue`() {
         show(Recorder(), isLoading = true)
 
-        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate), useUnmergedTree = true).assertExists()
+        val node = compose.onNodeWithContentDescription(context.getString(R.string.media_playAudio)).fetchSemanticsNode()
+        assertThat(node.config.getOrNull(SemanticsProperties.StateDescription)).isEqualTo(context.getString(R.string.kit_progress_ring_busy))
     }
 
     @Test

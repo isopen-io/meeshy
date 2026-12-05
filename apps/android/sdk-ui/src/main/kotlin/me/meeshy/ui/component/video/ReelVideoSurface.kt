@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -122,6 +123,10 @@ fun ReelVideoSurface(
     onFirstFrame: () -> Unit = {},
     /** Le média est arrivé au bout (sans boucle, ou fenêtre de source épuisée) : l'hôte enchaîne. */
     onPlaybackEnded: () -> Unit = {},
+    /** `false` : le média s'arrête au bout et [onPlaybackEnded] le dit (une vidéo plein écran) ; les réels rebouclent. */
+    loops: Boolean = true,
+    /** Le média n'a pas pu se lire (réseau, fichier illisible) : l'hôte le dit et propose de réessayer. */
+    onPlaybackError: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val mediaCache = remember(context) { MeeshyMediaCache.get(context) }
@@ -157,7 +162,7 @@ fun ReelVideoSurface(
                         .build(),
                 ),
             )
-            repeatMode = Player.REPEAT_MODE_ONE
+            repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             this.volume = if (muted) 0f else volume.coerceIn(0f, 1f)
             playWhenReady = false
             if (painted) setVideoEffects(emptyList())
@@ -165,6 +170,7 @@ fun ReelVideoSurface(
         }
     }
     LaunchedEffect(player, effects) { effects?.let { player?.setVideoEffects(it.effects) } }
+    LaunchedEffect(player, loops) { player?.repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
 
     // Le volume suit [muted] a chaud : le player est memoize par URL, donc la
     // valeur passee au constructeur ne refleterait jamais un toggle ulterieur.
@@ -193,12 +199,15 @@ fun ReelVideoSurface(
     val currentOnAudioFocusLostForGood by rememberUpdatedState(onAudioFocusLostForGood)
     val currentOnFirstFrame by rememberUpdatedState(onFirstFrame)
     val currentOnPlaybackEnded by rememberUpdatedState(onPlaybackEnded)
+    val currentOnPlaybackError by rememberUpdatedState(onPlaybackError)
     DisposableEffect(player) {
         val live = player ?: return@DisposableEffect onDispose { }
         val releaseLease = if (cached) mediaCache.lease(mediaUrl) else ({ })
         currentOnPlayer(ReelPlayerHandle(live))
         val focusListener = object : Player.Listener {
             override fun onRenderedFirstFrame() = currentOnFirstFrame()
+
+            override fun onPlayerError(error: PlaybackException) = currentOnPlaybackError()
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) currentOnPlaybackEnded()
