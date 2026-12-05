@@ -426,3 +426,20 @@ describe('MeeshySegmentedPages', () => {
     expect(shown(container)).toEqual([['liens', 'enter', 'backward', null]]);
   });
 });
+
+describe('MeeshySegmented, une pastille se désigne par ses attributs', () => {
+  test('les attributs data d’une option sont posés sur son segment, et seulement le sien', () => {
+    const container = mount(
+      <MeeshySegmented
+        role="tabs"
+        value="a"
+        onChange={() => {}}
+        options={[
+          { id: 'a', title: 'A', data: { 'data-face': 'a' } },
+          { id: 'b', title: 'B' },
+        ]}
+      />,
+    );
+    expect(segments(container).map((segment) => segment.getAttribute('data-face'))).toEqual(['a', null]);
+  });
+});

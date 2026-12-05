@@ -177,24 +177,13 @@ function Loading({ language }: { readonly language: InterfaceLanguage }) {
   );
 }
 
-function NothingInCommon({ language, onFirstMessage }: { readonly language: InterfaceLanguage; readonly onFirstMessage: (() => void) | undefined }) {
+function NothingInCommon({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <MeeshyGroupCard surface="dashed" layout="content">
       <span data-in-common-empty="" className="grid justify-items-start gap-3">
         <span className="text-sm" style={{ color: 'var(--color-ios-ink-2)' }}>
           {translate(language, 'userProfile.inCommon.empty')}
         </span>
-        {onFirstMessage === undefined ? null : (
-          <button
-            type="button"
-            data-in-common-first-message=""
-            onClick={onFirstMessage}
-            className="min-h-11 rounded-chip px-4 text-sm font-semibold active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-          >
-            {translate(language, 'userProfile.inCommon.firstMessage')}
-          </button>
-        )}
       </span>
     </MeeshyGroupCard>
   );
@@ -205,10 +194,9 @@ export type ProfileInCommonSectionProps = {
   /** `null` tant que les conversations partagées ou la réponse ne sont pas connues. */
   readonly digest: InCommonDigest | null;
   /** Absent quand le lecteur ne peut pas écrire à cette personne : le vide ne propose alors aucun bouton. */
-  readonly onFirstMessage?: (() => void) | undefined;
 };
 
-export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest, onFirstMessage }: ProfileInCommonSectionProps) {
+export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest }: ProfileInCommonSectionProps) {
   const summary = digest === null || digest.figures.length === 0 ? null : digest.figures.map((figure) => translate(language, SUMMARY_KEY[figure.kind], { count: String(figure.count) })).join(' · ');
   return (
     <section data-in-common="" className="grid gap-4">
@@ -223,7 +211,7 @@ export const ProfileInCommonSection = memo(function ProfileInCommonSection({ lan
       {digest === null ? (
         <Loading language={language} />
       ) : digest.isNothingInCommon ? (
-        <NothingInCommon language={language} onFirstMessage={onFirstMessage} />
+        <NothingInCommon language={language} />
       ) : (
         <>
           {digest.communities.length === 0 ? null : <Communities language={language} communities={digest.communities} total={digest.communitiesTotal} />}

@@ -13,7 +13,7 @@ import { ProfileInCommonSection } from './user-profile-in-common';
  * une sortie.
  */
 
-const { mount, act } = kitMount();
+const { mount } = kitMount();
 
 beforeAll(async () => {
   await loadInterfaceCatalog('fr');
@@ -23,8 +23,8 @@ const none: InCommon = { communities: null, friends: null, media: null };
 const club = (id: string, memberCount: number | null = 12) => ({ id, identifier: id, name: `Club ${id}`, avatar: null, isPrivate: false, memberCount });
 const friend = (id: string, displayName: string) => ({ id, username: id, displayName, avatar: null });
 
-const view = (served: InCommon | null, conversations: number | null = 0, extra: { readonly onFirstMessage?: () => void } = {}) =>
-  mount(<ProfileInCommonSection language="fr" digest={inCommonDigestOf({ conversations, served })} {...extra} />);
+const view = (served: InCommon | null, conversations: number | null = 0) =>
+  mount(<ProfileInCommonSection language="fr" digest={inCommonDigestOf({ conversations, served })} />);
 
 describe('ProfileInCommonSection', () => {
   test('les parties ouvertes se montrent : résumé, une carte par communauté, la pile des amis', () => {
@@ -55,16 +55,7 @@ describe('ProfileInCommonSection', () => {
     expect(container.querySelector('[data-in-common-summary]')?.textContent).toBe('3 conversations');
   });
 
-  test('rien en commun : la phrase et le premier message comme sortie', () => {
-    const opened: string[] = [];
-    const container = view(none, 0, { onFirstMessage: () => opened.push('write') });
-    expect(container.querySelector('[data-in-common-empty]')?.textContent).toContain('Vous n’avez encore rien en commun');
-    const button = container.querySelector<HTMLButtonElement>('[data-in-common-first-message]');
-    act(() => button?.click());
-    expect(opened).toEqual(['write']);
-  });
-
-  test('sans moyen d’écrire, le vide ne propose aucun bouton qui mentirait', () => {
+  test('rien en commun : la phrase seule, écrire vit au bouton « Parler » de la Vitrine', () => {
     const container = view(none, 0);
     expect(container.querySelector('[data-in-common-empty]')).not.toBeNull();
     expect(container.querySelector('[data-in-common-first-message]')).toBeNull();

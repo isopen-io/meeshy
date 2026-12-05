@@ -39,6 +39,7 @@ export type MeeshySegmentedOption<T extends MeeshySegmentedId = MeeshySegmentedI
   readonly controls?: string | undefined;
   readonly icon?: ReactNode;
   readonly currentIcon?: ReactNode;
+  readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
 };
 
 export type MeeshySegmentedRole = 'choice' | 'tabs';
@@ -119,6 +120,7 @@ function Segment({ option, index, role, isCurrent, isShown, isPressed, isTabStop
   const glyph = isShown ? (option.currentIcon ?? option.icon) : option.icon;
   return (
     <button
+      {...option.data}
       ref={ref}
       type="button"
       role={isTabs ? 'tab' : 'radio'}

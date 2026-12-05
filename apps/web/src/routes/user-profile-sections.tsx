@@ -88,6 +88,31 @@ function ProfileMoreActions({
   );
 }
 
+export function ProfileSafetySection({
+  language,
+  kinds,
+  name,
+  disabled,
+  onAction,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly kinds: readonly ProfileActionKind[];
+  readonly name: string;
+  readonly disabled: boolean;
+  readonly onAction: (kind: ProfileActionKind) => void;
+}) {
+  if (kinds.length === 0) return null;
+  return (
+    <div data-profile-safety="" className="grid gap-2">
+      {kinds.map((kind) => (
+        <ActionButton key={kind} language={language} kind={kind} name={name} disabled={disabled} onAction={onAction} />
+      ))}
+    </div>
+  );
+}
+
+export const isTuckedAction = (kind: ProfileActionKind): boolean => TUCKED_ACTIONS.includes(kind);
+
 export const ProfileRelationSection = memo(function ProfileRelationSection({
   language,
   relation,

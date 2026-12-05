@@ -82,8 +82,12 @@ describe('Notre cercle', () => {
 });
 
 describe('les faces', () => {
-  test('trois faces, Vitrine d abord', () => {
-    expect(PROFILE_FACES).toEqual(['vitrine', 'liens', 'actions']);
+  test('deux faces, Vitrine d abord : les liens vivent dans Actions (#20177)', () => {
+    expect(PROFILE_FACES).toEqual(['vitrine', 'actions']);
+  });
+
+  test('un lien déjà partagé vers ?face=liens ouvre la face Actions, où vit sa fiche', () => {
+    expect(resolveProfileFace({ requested: 'liens', fallback: 'vitrine' })).toBe('actions');
   });
 
   test('une adresse inconnue retombe sur le défaut', () => {
@@ -95,7 +99,7 @@ describe('les faces', () => {
 describe('les liens déjà partagés', () => {
   test('un ancien ?tab=details mène à la face Actions ; ?face= prime ; sinon rien', () => {
     expect(requestedFaceOf(new URLSearchParams('tab=details'))).toBe('actions');
-    expect(requestedFaceOf(new URLSearchParams('tab=details&face=liens'))).toBe('liens');
+    expect(requestedFaceOf(new URLSearchParams('tab=details&face=vitrine'))).toBe('vitrine');
     expect(requestedFaceOf(new URLSearchParams('tab=posts'))).toBeNull();
   });
 
@@ -103,9 +107,10 @@ describe('les liens déjà partagés', () => {
     const toVitrine = faceSearch({ search: new URLSearchParams('tab=details'), face: 'vitrine', fallback: 'vitrine' });
     expect(requestedFaceOf(toVitrine)).toBeNull();
     expect(toVitrine.toString()).toBe('');
-    const toLiens = faceSearch({ search: new URLSearchParams('tab=details&x=1'), face: 'liens', fallback: 'vitrine' });
-    expect(requestedFaceOf(toLiens)).toBe('liens');
-    expect(toLiens.get('x')).toBe('1');
+    const toActions = faceSearch({ search: new URLSearchParams('tab=details&x=1'), face: 'actions', fallback: 'vitrine' });
+    expect(requestedFaceOf(toActions)).toBe('actions');
+    expect(toActions.get('tab')).toBeNull();
+    expect(toActions.get('x')).toBe('1');
     expect(faceSearch({ search: new URLSearchParams('tab=posts'), face: 'actions', fallback: 'vitrine' }).get('tab')).toBe('posts');
   });
 });

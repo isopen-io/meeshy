@@ -438,14 +438,18 @@ try {
       await page.goto(`${BASE}/u/kwame-mensah?face=actions`, { waitUntil: 'load' });
       await page.waitForSelector('[data-profile-relation]');
 
-      // ------------------------------------------------ 9. l'identité, puis les trois faces (#18879)
+      // ------------------------------------------------ 9. l'identité, puis les deux faces (#18879, #20177)
       check((await textOf(page, '[data-user-hero] p')) === 'Kwame Mensah', `${label} : /u/ porte le nom (« ${await textOf(page, '[data-user-hero] p')} »)`);
       check((await textOf(page, '[data-user-hero] p:nth-of-type(2)')) === '@kwame-mensah', `${label} : /u/ porte l'@identifiant`);
       check((await page.$('[data-user-banner]')) !== null, `${label} : /u/ porte sa bannière`);
-      const publicFaces = await page.$$eval('[data-profile-faces] [role="tab"]', (els) => els.map((el) => `${el.getAttribute('data-kit-chip')}:${el.getAttribute('aria-selected')}`));
+      const publicFaces = await page.$$eval('[data-profile-face-tab]', (els) => els.map((el) => `${el.getAttribute('data-profile-face-tab')}:${el.getAttribute('aria-selected')}`));
       check(
-        JSON.stringify(publicFaces) === JSON.stringify(['vitrine:false', 'liens:false', 'actions:true']),
-        `${label} : /u/ — Vitrine · Liens · Actions, la face de l'adresse ouverte (${JSON.stringify(publicFaces)})`,
+        JSON.stringify(publicFaces) === JSON.stringify(['vitrine:false', 'actions:true']),
+        `${label} : /u/ — Vitrine · Actions, la face de l'adresse ouverte (${JSON.stringify(publicFaces)})`,
+      );
+      check(
+        (await page.$eval('[data-profile-faces-bar]', (el) => el.closest('#contenu') === null)) === true,
+        `${label} : /u/ — la barre des faces vit en bas, hors de la colonne qui défile`,
       );
       check(
         (await page.$eval('[role="tabpanel"][data-profile-face]', (el) => el.getAttribute('aria-label'))) === 'Actions',
@@ -475,24 +479,18 @@ try {
       const detailsInks = {
         nom: await contrastOf(page, '[data-user-hero] p'),
         identifiant: await contrastOf(page, '[data-user-hero] p:nth-of-type(2)'),
-        faceActive: await chipContrastOf(page, '[data-profile-faces] [role="tab"][aria-selected="true"]'),
-        faceRepos: await chipContrastOf(page, '[data-profile-faces] [role="tab"][aria-selected="false"]'),
+        faceActive: await chipContrastOf(page, '[data-profile-face-tab][aria-selected="true"]'),
+        faceRepos: await chipContrastOf(page, '[data-profile-face-tab][aria-selected="false"]'),
         ajouter: await contrastOf(page, '[data-profile-action="add"]'),
-        /* « ÉCRIRE » entre à la revue de #7083 : 3,84 en clair à l'encre
-           `--color-ios-brand`, le geste que l'audience de cet écran vient
-           chercher. */
-        ecrire: await contrastOf(page, '[data-profile-action="write"]'),
-        bloquer: await (async () => {
-          if ((await page.$('[data-profile-action="block"]')) === null) await page.click('[data-profile-more]');
-          return contrastOf(page, '[data-profile-action="block"]');
-        })(),
+        bloquer: await contrastOf(page, '[data-profile-action="block"]'),
       };
       const detailsFaibles = Object.entries(detailsInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(detailsFaibles.length === 0, `${label} : /u/ Actions — chaque texte tient AA — ${JSON.stringify(detailsInks)}`);
 
       // ------------------------------------------------ 9 a. la Vitrine : les compteurs, puis les onglets de `UserProfileSheet` (#6330)
-      await page.click('[data-profile-faces] [data-kit-chip="vitrine"]');
+      await page.click('[data-profile-face-tab="vitrine"]');
       await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');
+      check((await page.$('[data-profile-faces-bar] [data-profile-talk]')) !== null, `${label} : /u/ Vitrine — « Écrire » est le bouton rond à droite des faces`);
       check(new URL(page.url()).searchParams.get('face') === null, `${label} : /u/ — revenir à la Vitrine nettoie l'adresse`);
       const publicTabs = await page.$$eval('[role="tab"][data-profile-tab]', (els) => els.map((el) => `${el.getAttribute('data-profile-tab')}:${el.getAttribute('aria-selected')}`));
       check(
@@ -715,7 +713,7 @@ try {
          INVERSE est joué dans la foulée : il prouve l'autre moitié de la loi,
          ET il rend la fixture à son état initial, sans quoi les trois
          combinaisons suivantes ouvriraient la fiche déjà « en attente ». */
-      await page.click('[data-profile-faces] [data-kit-chip="actions"]');
+      await page.click('[data-profile-face-tab="actions"]');
       await page.waitForSelector('[data-profile-action="add"]');
       check(new URL(page.url()).searchParams.get('face') === 'actions', `${label} : /u/ — la face ouverte s'inscrit dans l'adresse`);
       const relationTurned = async (selector) =>

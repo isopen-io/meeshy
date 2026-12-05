@@ -81,7 +81,7 @@ async function mountActions(verdict: ProfileCircleView | null): Promise<HTMLDivE
   });
   await settle();
   await settle();
-  act(() => container.querySelector<HTMLButtonElement>('[data-profile-faces] [data-kit-chip="actions"]')?.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-profile-face-tab="actions"]')?.click());
   await settle();
   return container;
 }
