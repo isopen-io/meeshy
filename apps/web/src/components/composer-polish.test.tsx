@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -8,6 +8,7 @@ import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Composer } from './composer';
+import { ComposerTopRow } from './composer-top-row';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -77,5 +78,72 @@ describe('démarrer un vocal se sent, comme iOS', () => {
     const el = await composer();
     act(() => el.querySelector<HTMLButtonElement>(`[aria-label="${translate('fr', 'composer.attach.voice.action')}"]`)?.click());
     expect(cues).toEqual(['medium']);
+  });
+});
+
+function ProtectionRow() {
+  const [blurred, setBlurred] = useState(false);
+  const [viewOnce, setViewOnce] = useState(false);
+  return (
+    <ComposerTopRow
+      toolsOpen
+      ephemeralPickerOpen={false}
+      onToggleEphemeral={() => undefined}
+      blurred={blurred}
+      onToggleBlur={() => setBlurred((value) => !value)}
+      viewOnce={viewOnce}
+      onToggleViewOnce={() => setViewOnce((value) => !value)}
+      effectCount={0}
+      effectsPanelOpen={false}
+      onToggleEffects={() => undefined}
+      languageCode="fr"
+      onOpenLanguage={() => undefined}
+      text=""
+    />
+  );
+}
+
+async function protectionRow(): Promise<HTMLDivElement> {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  mounted.push({ root, el });
+  await act(async () => {
+    root.render(<ProtectionRow />);
+  });
+  return el;
+}
+
+describe('les bascules de protection confirment le geste, comme iOS', () => {
+  test('armer le flou vibre léger, fait rebondir son glyphe et fait entrer son libellé en fondu', async () => {
+    const cues = listenCues();
+    const el = await protectionRow();
+    const blur = el.querySelector<HTMLButtonElement>('[data-composer-blur]');
+    const glyph = blur?.querySelector<HTMLElement>('[data-toggle-glyph]');
+    if (glyph === null || glyph === undefined) throw new Error('glyphe absent');
+    const played: Keyframe[][] = [];
+    const inherited = glyph.animate.bind(glyph);
+    glyph.animate = (keyframes, options) => (played.push(keyframes as Keyframe[]), inherited(keyframes, options));
+    await act(async () => blur?.click());
+    expect(cues).toEqual(['light']);
+    expect(played[0]?.map((frame) => frame.transform)).toEqual(['scale(0.92)', 'scale(1.06)', 'scale(1)']);
+    expect(blur?.hasAttribute('data-armed')).toBe(true);
+    expect(blur?.querySelector('.composer-armed-label')).not.toBeNull();
+    await act(async () => blur?.click());
+    expect(cues).toEqual(['light', 'light']);
+    expect(played).toHaveLength(1);
+  });
+
+  test('la vue unique vibre aussi, et le lavis armé ne s’anime qu’en opacité sur une couche', async () => {
+    const cues = listenCues();
+    const el = await protectionRow();
+    const viewOnce = el.querySelector<HTMLButtonElement>('[data-composer-view-once]');
+    await act(async () => viewOnce?.click());
+    expect(cues).toEqual(['light']);
+    expect(viewOnce?.style.backgroundColor).toBe('');
+    expect(viewOnce?.classList.contains('composer-toggle')).toBe(true);
+    const before = /\.composer-toggle::before\s*\{([^}]*)\}/.exec(css())?.[1] ?? '';
+    expect(before).toMatch(/transition:\s*opacity/);
+    expect(css()).toMatch(/\.composer-toggle\[data-armed\]::before\s*\{\s*opacity:\s*1;/);
   });
 });

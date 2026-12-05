@@ -1,4 +1,4 @@
-import { useRef, type Ref } from 'react';
+import { useEffect, useRef, type CSSProperties, type Ref } from 'react';
 
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 import { ComposerLanguagePill } from './composer-language-pill';
@@ -10,6 +10,8 @@ import type { ImposedLocks } from '@/lib/send/reply-contagion';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useScrollsFurtherMark } from '@/lib/view/scrolls-further';
+import { impact } from '@/lib/view/haptics';
+import { MEESHY_MOTION_REBOUND } from './kit/meeshy-motion';
 
 /**
  * L'ÉTAT ARMÉ D'UNE BASCULE (revue-correction #6175, défaut majeur) — le
@@ -36,6 +38,37 @@ const armedStyle = (color: string, fill = 15, ring = 30) => ({
   boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} ${ring}%, transparent)`,
   color: 'var(--color-ios-ink)',
 });
+
+const toggleStyle = (armed: boolean, color: string): CSSProperties =>
+  ({
+    '--armed-fill': `color-mix(in srgb, ${color} 15%, transparent)`,
+    '--armed-ring': `color-mix(in srgb, ${color} 30%, transparent)`,
+    color: armed ? 'var(--color-ios-ink)' : 'var(--composer-icon)',
+  }) as CSSProperties;
+
+const reducedMotion = (): boolean =>
+  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function useArmRebound(armed: boolean) {
+  const glyph = useRef<HTMLSpanElement | null>(null);
+  const was = useRef(armed);
+  useEffect(() => {
+    const flipped = armed && !was.current;
+    was.current = armed;
+    const el = glyph.current;
+    if (!flipped || el === null || reducedMotion() || typeof el.animate !== 'function') return;
+    el.animate(
+      MEESHY_MOTION_REBOUND.scales.map((scale) => ({ transform: `scale(${scale})` })),
+      { duration: MEESHY_MOTION_REBOUND.durationMs, easing: 'ease-out' },
+    );
+  }, [armed]);
+  return glyph;
+}
+
+const felt = (action: () => void) => () => {
+  impact('light');
+  action();
+};
 
 const NO_LOCKS: ImposedLocks = { blurred: false, ephemeral: false };
 
@@ -132,6 +165,11 @@ export function ComposerTopRow({
   const armedEphemeral = ephemeralSeconds === undefined ? undefined : ephemeralDurationLabelOf(ephemeralSeconds);
   const ephemeralDuration = armedEphemeral === undefined ? '' : translate(language, armedEphemeral.displayKey);
   const leadingRef = useRef<HTMLDivElement | null>(null);
+  const ephemeralArmed = ephemeralSeconds !== undefined;
+  const ephemeralGlyph = useArmRebound(ephemeralArmed);
+  const blurGlyph = useArmRebound(blurred);
+  const viewOnceGlyph = useArmRebound(viewOnce);
+  const effectsGlyph = useArmRebound(effectCount > 0);
   useScrollsFurtherMark(leadingRef, 'data-scrolls-further');
 
   return (
@@ -151,14 +189,15 @@ export function ComposerTopRow({
         {toolsOpen || ephemeralSeconds !== undefined || ephemeralPickerOpen || locks.ephemeral ? (
           <button
             type="button"
-            onClick={onToggleEphemeral}
+            onClick={felt(onToggleEphemeral)}
             disabled={locks.ephemeral}
-            aria-pressed={ephemeralSeconds !== undefined}
+            aria-pressed={ephemeralArmed}
             aria-expanded={ephemeralPickerOpen}
             data-composer-ephemeral
+            {...(ephemeralArmed ? { 'data-armed': '' } : {})}
             {...(locks.ephemeral ? { 'data-imposed': '' } : {})}
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2 disabled:cursor-not-allowed"
-            style={ephemeralSeconds !== undefined ? armedStyle('var(--color-error)') : { color: 'var(--composer-icon)' }}
+            className="composer-toggle flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2 disabled:cursor-not-allowed"
+            style={toggleStyle(ephemeralArmed, 'var(--color-error)')}
             aria-label={
               locks.ephemeral
                 ? translate(language, 'composer.protection.imposed.ephemeral', { duration: ephemeralDuration })
@@ -169,15 +208,17 @@ export function ComposerTopRow({
           >
             {/* LA FLAMME-ŒIL (#8304) n'a pas de libellé court : son
                 pictogramme DIT le choix, comme sur iOS. */}
-            {isAfterReadChoice(ephemeralSeconds) ? (
-              <span data-glyph="flameEye" className="inline-flex">
-                <FlameEyeGlyph size={16} />
-              </span>
-            ) : (
-              <Glyph name={ephemeralSeconds !== undefined ? 'flameFill' : 'timer'} size={16} />
-            )}
+            <span ref={ephemeralGlyph} data-toggle-glyph className="inline-flex">
+              {isAfterReadChoice(ephemeralSeconds) ? (
+                <span data-glyph="flameEye" className="inline-flex">
+                  <FlameEyeGlyph size={16} />
+                </span>
+              ) : (
+                <Glyph name={ephemeralArmed ? 'flameFill' : 'timer'} size={16} />
+              )}
+            </span>
             {armedEphemeral !== undefined && armedEphemeral.label !== '' ? (
-              <span className="text-title font-bold">{armedEphemeral.label}</span>
+              <span className="composer-armed-label text-title font-bold">{armedEphemeral.label}</span>
             ) : null}
           </button>
         ) : null}
@@ -185,13 +226,14 @@ export function ComposerTopRow({
         {toolsOpen || blurred || locks.blurred ? (
           <button
             type="button"
-            onClick={onToggleBlur}
+            onClick={felt(onToggleBlur)}
             disabled={locks.blurred}
             aria-pressed={blurred}
             data-composer-blur
+            {...(blurred ? { 'data-armed': '' } : {})}
             {...(locks.blurred ? { 'data-imposed': '' } : {})}
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2 disabled:cursor-not-allowed"
-            style={blurred ? armedStyle('var(--ios-state-concealed)') : { color: 'var(--composer-icon)' }}
+            className="composer-toggle flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2 disabled:cursor-not-allowed"
+            style={toggleStyle(blurred, 'var(--ios-state-concealed)')}
             aria-label={
               locks.blurred
                 ? translate(language, 'composer.protection.imposed.blur')
@@ -200,8 +242,10 @@ export function ComposerTopRow({
                   : translate(language, 'composer.blur.activate')
             }
           >
-            <Glyph name="eyeSlash" size={16} />
-            {blurred ? <span className="text-title font-bold">{translate(language, 'composer.blur.label')}</span> : null}
+            <span ref={blurGlyph} data-toggle-glyph className="inline-flex">
+              <Glyph name="eyeSlash" size={16} />
+            </span>
+            {blurred ? <span className="composer-armed-label text-title font-bold">{translate(language, 'composer.blur.label')}</span> : null}
           </button>
         ) : null}
 
@@ -213,16 +257,19 @@ export function ComposerTopRow({
         {toolsOpen || viewOnce ? (
           <button
             type="button"
-            onClick={onToggleViewOnce}
+            onClick={felt(onToggleViewOnce)}
             aria-pressed={viewOnce}
             data-composer-view-once
             data-glyph={viewOnce ? 'numberCircleOneFill' : 'numberCircleOne'}
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2"
-            style={viewOnce ? armedStyle('var(--ios-state-view-once)') : { color: 'var(--composer-icon)' }}
+            {...(viewOnce ? { 'data-armed': '' } : {})}
+            className="composer-toggle flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2"
+            style={toggleStyle(viewOnce, 'var(--ios-state-view-once)')}
             aria-label={translate(language, viewOnce ? 'composer.viewOnce.active' : 'composer.viewOnce.activate')}
           >
-            <Glyph name={viewOnce ? 'numberCircleOneFill' : 'numberCircleOne'} size={16} />
-            {viewOnce ? <span className="text-title font-bold">{translate(language, 'composer.viewOnce.label')}</span> : null}
+            <span ref={viewOnceGlyph} data-toggle-glyph className="inline-flex">
+              <Glyph name={viewOnce ? 'numberCircleOneFill' : 'numberCircleOne'} size={16} />
+            </span>
+            {viewOnce ? <span className="composer-armed-label text-title font-bold">{translate(language, 'composer.viewOnce.label')}</span> : null}
           </button>
         ) : null}
 
@@ -232,16 +279,19 @@ export function ComposerTopRow({
             onClick={onToggleEffects}
             aria-expanded={effectsPanelOpen}
             data-composer-effects
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2"
-            style={effectCount > 0 ? armedStyle('var(--accent)') : { color: 'var(--composer-icon)' }}
+            {...(effectCount > 0 ? { 'data-armed': '' } : {})}
+            className="composer-toggle flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-chip px-2"
+            style={toggleStyle(effectCount > 0, 'var(--accent)')}
             aria-label={
               effectCount > 0
                 ? translate(language, effectCount === 1 ? 'composer.effects.active.one' : 'composer.effects.active.other', { count: String(effectCount) })
                 : translate(language, 'composer.effects.add')
             }
           >
-            <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={16} />
-            {effectCount > 0 ? <span className="text-title font-bold">{effectCount}</span> : null}
+            <span ref={effectsGlyph} data-toggle-glyph className="inline-flex">
+              <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={16} />
+            </span>
+            {effectCount > 0 ? <span className="composer-armed-label text-title font-bold">{effectCount}</span> : null}
           </button>
         ) : null}
 
