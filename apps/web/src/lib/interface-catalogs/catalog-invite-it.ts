@@ -211,6 +211,15 @@ const it = {
   'world.unavailable': 'L’accesso senza account non è aperto al momento.',
   'world.error.enter': 'Impossibile entrare al momento. Riprova.',
   'world.error.offline': 'Nessuna connessione. Riprova quando sei online.',
+  'linkDetail.entries.title': 'Ingressi',
+  'linkDetail.entries.spoken': '{count} su {max}',
+  'linkDetail.entries.share': '{percent} della quota',
+  'linkDetail.entries.left': 'Posti rimasti: {count}',
+  'linkDetail.entries.full': 'Completo',
+  'linkDetail.reset.action': 'Azzera il contatore',
+  'linkDetail.reset.body': 'Chi è già entrato resta. Solo il contatore riparte da zero.',
+  'linkDetail.reset.done': 'Contatore azzerato',
+  'linkDetail.countries.title': 'Arrivi per paese',
 } satisfies InviteCatalog;
 
 export default it;

@@ -55,6 +55,7 @@ export default function ProgressionVitrineScreen() {
   suspendForGameCatalog(currentInterfaceLanguage(), 'progression');
   return (
     <ProgressionPage
+      regle={{ kind: 'concept', key: 'showcase' }}
       titre={gameText('game.showcase.title')}
       teinte={GAME_BRAND}
       compte={(p) => {

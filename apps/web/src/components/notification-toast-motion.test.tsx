@@ -1,0 +1,100 @@
+import { act } from 'react';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
+import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog';
+import type { NotificationRecord } from '@/lib/notifications/record';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import { NotificationBanner } from './notification-toast';
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const mounter = createActMounter();
+const noop = () => undefined;
+
+beforeAll(async () => {
+  ensureHappyDomRegistered({ url: 'http://localhost/' });
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadNotificationRowCatalog('fr');
+});
+
+afterEach(() => {
+  mounter.unmountAll();
+  installHapticsDriver(null);
+});
+
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+const record: NotificationRecord = {
+  id: 'n1',
+  type: 'new_message',
+  title: 'Grace',
+  content: 'Salut',
+  actor: { id: 'u-grace', username: 'grace', displayName: 'Grace', avatar: null },
+  context: { conversationId: 'c1', conversationTitle: 'Les amateurs', conversationType: 'group' },
+  metadata: {},
+  state: { isRead: false, createdAt: '2026-09-30T09:59:58.000Z' },
+};
+
+const pointer = (type: string, y: number) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: y, pointerId: 4, pointerType: 'touch', isPrimary: true });
+const card = (host: ParentNode) => host.querySelector<HTMLElement>('[data-banner-card]');
+const ended = (property: string) => Object.defineProperty(new Event('transitionend', { bubbles: true }), 'propertyName', { value: property });
+
+describe('la bannière in-app bouge sur les ressorts du kit, comme RootSharedLayers', () => {
+  test('elle entre sur le ressort « travel » du kit, jamais sur une courbe écrite à la main', async () => {
+    const played: KeyframeAnimationOptions[] = [];
+    const original = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = function animate(_frames: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
+      if (typeof options === 'object') played.push(options);
+      return original.call(this, _frames, options);
+    };
+    try {
+      await mounter.mount(<NotificationBanner notification={record} onDismiss={noop} />);
+    } finally {
+      HTMLElement.prototype.animate = original;
+    }
+    const travel = meeshyMotionRecipe('travel');
+    expect(played[0]?.easing).toBe(travel.easing);
+    expect(played[0]?.duration).toBe(travel.durationMs);
+  });
+
+  test('sans doigt posé, la carte revient sur le ressort du kit ; sous le doigt, elle suit sans retard', async () => {
+    const host = await mounter.mount(<NotificationBanner notification={record} onDismiss={noop} />);
+    expect(card(host)?.style.transition).toContain('var(--motion-morph)');
+    await act(async () => card(host)?.dispatchEvent(pointer('pointerdown', 100)));
+    await act(async () => card(host)?.dispatchEvent(pointer('pointermove', 90)));
+    expect(card(host)?.style.transition).toBe('none');
+    await act(async () => card(host)?.dispatchEvent(pointer('pointerup', 92)));
+    expect(card(host)?.style.transition).toContain('var(--motion-morph)');
+  });
+
+  test('fermée, elle remonte hors champ en fondu, puis s’en va, une fois', async () => {
+    let dismissed = 0;
+    const host = await mounter.mount(<NotificationBanner notification={record} onDismiss={() => (dismissed += 1)} />);
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-banner-dismiss]'));
+    expect(dismissed).toBe(0);
+    expect(card(host)?.hasAttribute('data-banner-leaving')).toBe(true);
+    expect(card(host)?.style.transform).toBe('translateY(-110%)');
+    expect(card(host)?.style.opacity).toBe('0');
+    await act(async () => card(host)?.dispatchEvent(ended('transform')));
+    await act(async () => card(host)?.dispatchEvent(ended('opacity')));
+    expect(dismissed).toBe(1);
+  });
+
+  test('tirer vers le bas se sent au franchissement du seuil de l’aperçu, une fois', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const host = await mounter.mount(<NotificationBanner notification={record} onDismiss={noop} />);
+    await act(async () => card(host)?.dispatchEvent(pointer('pointerdown', 100)));
+    await act(async () => card(host)?.dispatchEvent(pointer('pointermove', 120)));
+    expect(cues).toEqual([]);
+    await act(async () => card(host)?.dispatchEvent(pointer('pointermove', 150)));
+    await act(async () => card(host)?.dispatchEvent(pointer('pointermove', 160)));
+    expect(cues).toEqual(['light']);
+  });
+});

@@ -34,16 +34,33 @@ internal class SectionRailHost(
  * `rememberSaveable` : gardée au retour dans la vue (son entrée de pile la conserve), remise à « Tout » à une
  * nouvelle ouverture, qui crée une entrée neuve (loi 10). Une section qui se vide rend la main à « Tout » ; une
  * recherche ne touche pas la sélection (loi 9).
+ *
+ * [openOn] (#22022) : la vue s'ouvre sur cette section. Sa puce devient active dès qu'elle paraît dans le rail
+ * ([SectionRail.opening]) — pas avant : pendant le chargement la section est vide et « Tout » tient. Elle n'est posée
+ * qu'UNE fois par ouverture (gardée elle aussi dans `rememberSaveable`, donc ni rejouée au retour ni après une
+ * rotation), et un choix de l'utilisateur l'annule.
  */
 @Composable
-internal fun rememberSectionRail(sections: List<RailSection<String>>, isSearching: Boolean): SectionRailHost {
+internal fun rememberSectionRail(
+    sections: List<RailSection<String>>,
+    isSearching: Boolean,
+    openOn: String? = null,
+): SectionRailHost {
     var saved by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected: RailChoice<String> = saved?.let { RailChoice.Section(it) } ?: RailChoice.All
+    var opening by rememberSaveable { mutableStateOf(openOn) }
+    val openedNow = opening?.let { SectionRail.opening(sections, it, isSearching) }
+    val selected: RailChoice<String> = openedNow ?: saved?.let { RailChoice.Section(it) } ?: RailChoice.All
     val settled = SectionRail.settle(sections, selected, isSearching)
-    LaunchedEffect(settled) { saved = settled.keyOrNull() }
+    LaunchedEffect(settled, openedNow) {
+        if (openedNow != null) opening = null
+        saved = settled.keyOrNull()
+    }
     return SectionRailHost(
         state = SectionRail.resolve(sections, selected, isSearching),
-        onSelect = { choice -> saved = choice.keyOrNull() },
+        onSelect = { choice ->
+            opening = null
+            saved = choice.keyOrNull()
+        },
     )
 }
 

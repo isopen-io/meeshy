@@ -1,0 +1,40 @@
+/*
+ * LE CHOIX VOCAL / VIDÉO D'UN RAPPEL (#21935) — le menu monte depuis son bouton
+ * sur `--motion-rise`, et la rangée « Tout effacer » du journal entre de même.
+ * Seuls `transform` et `opacity` s'animent ; sous mouvement réduit, le fondu seul.
+ */
+.call-dial-menu,
+.call-rise-in {
+  animation: call-dial-rise var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call-dial-menu,
+  .call-rise-in {
+    animation-name: call-dial-fade;
+  }
+}
+
+.call-press:active:not(:disabled) {
+  opacity: 0.8;
+}
+
+@keyframes call-dial-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes call-dial-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

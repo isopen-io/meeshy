@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -127,12 +128,12 @@ internal fun ConversationRowContainer(
                 .fillMaxWidth()
                 .padding(
                     horizontal = LentilleMetrics.Row.marginHorizontal,
-                    vertical = LentilleMetrics.Row.marginVertical,
+                    vertical = ConversationRowMetrics.verticalMargin,
                 )
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .alpha(ConversationRowAppearance.rowOpacity(isMuted, model.isDragging))
                 .testTag(ROW_TEST_TAG)
-                .heightIn(min = LentilleMetrics.Row.height)
+                .heightIn(min = ConversationRowMetrics.height(LocalDensity.current.fontScale))
                 .clip(RoundedCornerShape(LentilleMetrics.Row.radius))
                 .combinedClickable(
                     onClickLabel = opensHint,

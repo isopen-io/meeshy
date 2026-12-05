@@ -174,7 +174,7 @@ describe('la bulle ne déplace que son `translate` (#11314)', () => {
     expect(html).toContain('left:0');
     expect(html).toContain('top:0');
     expect(html).toContain('translate:');
-    expect(html).toContain('transition:translate 420ms cubic-bezier(0.22, 1, 0.36, 1)');
+    expect(html).toContain('transition:translate var(--motion-travel-duration) var(--motion-travel)');
     expect(html).not.toMatch(/transition:[^;"]*(left|top|width|height)/);
   });
 });

@@ -487,6 +487,9 @@ describe('la légende tronquée se déplie au tap, comme iOS', () => {
   const restores: (() => void)[] = [];
   afterEach(() => restores.splice(0).forEach((restore) => restore()));
 
+  /* Le pas-de-deux du descripteur est écrit UNE fois (#21658) : il pose aussi le
+     MUTATEUR par défaut, sans quoi `scrollHeight` reste un accesseur nu et toute
+     affectation LÈVE dans les fichiers suivants du même processus `bun test`. */
   const overflowing = (scrollHeight: number, clientHeight: number): void => {
     const proto = window.HTMLElement.prototype;
     restores.push(

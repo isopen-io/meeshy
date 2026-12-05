@@ -1,4 +1,7 @@
+import '@/styles/call-button-press.css';
 import type { ReactNode } from 'react';
+
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LE BOUTON ROND DE L'APPEL ENTRANT ET DE L'ÉCRAN DE FIN** (#6382) — neutre,
@@ -46,8 +49,11 @@ export function RoundButton({
         {...(popup ? { 'aria-haspopup': 'dialog' as const } : {})}
         {...(control === undefined ? {} : { 'data-call-control': control })}
         {...data}
-        onClick={onPress}
-        className={`${glass ? 'glass-call ' : ''}grid place-items-center rounded-full transition-transform active:scale-95 motion-reduce:transition-none`}
+        onClick={() => {
+          impact('medium');
+          onPress();
+        }}
+        className={`${glass ? 'glass-call ' : ''}call-button-press grid place-items-center rounded-full`}
         style={tone === 'plain' ? { width: size, height: size } : { width: size, height: size, ...SIGNAL_TONE[tone] }}
       >
         {glyph}

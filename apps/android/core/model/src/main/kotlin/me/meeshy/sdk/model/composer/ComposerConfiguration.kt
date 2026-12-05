@@ -19,6 +19,8 @@ public enum class ComposerCapability {
     CONTACT,
     LOCATION,
     STICKER,
+    /** La tuile « Sondage » du « + » (#21277) : un message d'un genre à part, pas une pièce jointe. */
+    POLL,
     /** Le ⌄ qui replie la barre, à l'angle droit de la rangée d'outils (iOS `foldButton`, #8642). */
     FOLD,
     ;

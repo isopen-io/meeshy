@@ -20,7 +20,7 @@ export const ANNOUNCEMENT_DURATION_MS = 1500;
  * neuf — et c'est voulu : deux échecs identiques à la suite doivent se
  * ré-ÉNONCER, là où l'état `string` d'avant les confondait en silence.
  */
-const SILENT = { text: '', tone: 'neutral' } as const;
+const SILENT = { text: '', tone: 'neutral', quiet: false } as const;
 
 /**
  * **CE QUE L'ANNONCE VAUT, pas seulement ce qu'elle dit** (revue #7083, défaut
@@ -35,16 +35,19 @@ const SILENT = { text: '', tone: 'neutral' } as const;
  */
 export type AnnouncementTone = 'neutral' | 'error';
 
+export type AnnouncementPresentation = 'toast' | 'quiet';
+
 export type Announcer = {
   /** Le texte À LIRE en ce moment — `''` hors annonce, jamais `undefined` :
    * l'hôte le pose tel quel dans son UNIQUE région `role="status"`. */
   readonly text: string;
   /** L'encre de l'annonce COURANTE — `'neutral'` hors annonce. */
   readonly tone: AnnouncementTone;
+  readonly quiet: boolean;
   /** Pose une annonce et réarme son propre effacement — voir le doc-comment
    * ci-dessous : n'importe quelle source peut appeler, la DERNIÈRE gagne.
    * Le ton est optionnel : une annonce qui ne dit pas le sien est neutre. */
-  readonly announce: (message: string, tone?: AnnouncementTone) => void;
+  readonly announce: (message: string, tone?: AnnouncementTone, presentation?: AnnouncementPresentation) => void;
 };
 
 /**
@@ -78,13 +81,13 @@ export type Announcer = {
  * exception du scheduler React APRÈS le démontage de happy-dom (#5888).
  */
 export function useLiveAnnouncer(durationMs: number = ANNOUNCEMENT_DURATION_MS): Announcer {
-  const [current, setCurrent] = useState<{ readonly text: string; readonly tone: AnnouncementTone }>(SILENT);
+  const [current, setCurrent] = useState<{ readonly text: string; readonly tone: AnnouncementTone; readonly quiet: boolean }>(SILENT);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const announce = useCallback(
-    (message: string, tone: AnnouncementTone = 'neutral') => {
+    (message: string, tone: AnnouncementTone = 'neutral', presentation: AnnouncementPresentation = 'toast') => {
       if (timerRef.current !== null) clearTimeout(timerRef.current);
-      setCurrent({ text: message, tone });
+      setCurrent({ text: message, tone, quiet: presentation === 'quiet' });
       timerRef.current = setTimeout(() => setCurrent(SILENT), durationMs);
     },
     [durationMs],
@@ -99,5 +102,5 @@ export function useLiveAnnouncer(durationMs: number = ANNOUNCEMENT_DURATION_MS):
     if (timerRef.current !== null) clearTimeout(timerRef.current);
   }, []);
 
-  return { text: current.text, tone: current.tone, announce };
+  return { text: current.text, tone: current.tone, quiet: current.quiet, announce };
 }

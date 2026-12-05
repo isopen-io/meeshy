@@ -393,6 +393,17 @@ describe('le bouton, monté', () => {
     expect(button(mount(<MeeshyGlassButton label="Parler" glyph={<Glyph />} onPress={() => {}} />)).hasAttribute('aria-busy')).toBe(false);
   });
 
+  test('en attente, le disque montre l’anneau indéterminé à la place de son glyphe, et un second toucher ne relance rien', () => {
+    const calls: string[] = [];
+    const node = button(mount(<MeeshyGlassButton label="Écrire" glyph={<span data-glyphe-propre />} busy onPress={() => calls.push('action')} />));
+    expect(node.querySelector('.kit-btn__glyph [data-kit-progress-ring][data-form="indeterminate"]')).not.toBeNull();
+    expect(node.querySelector('[data-glyphe-propre]')).toBeNull();
+    tap(node);
+    expect(calls).toEqual([]);
+    const idle = button(mount(<MeeshyGlassButton label="Écrire" glyph={<span data-glyphe-propre />} onPress={() => calls.push('action')} />));
+    expect(idle.querySelector('[data-kit-progress-ring]')).toBeNull();
+  });
+
   test('la bascule se dit par aria-pressed et fait passer la tenue à actif', () => {
     const on = button(mount(<MeeshyGlassButton label="Flash" glyph={<Glyph />} activation={{ toggle: true }} onPress={() => {}} />));
     expect(on.getAttribute('aria-pressed')).toBe('true');

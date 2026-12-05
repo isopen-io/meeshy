@@ -160,7 +160,15 @@ const replacesRows = (page, selector) =>
   );
 
 /** Chaque rail : sa famille, son bord, ses boutons, sa place au milieu de l'écran (#17327). */
-const railsOf = (page) =>
+const railButtonsSettled = (page) =>
+  page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-call-rail]')].every((rail) =>
+      rail.getAnimations({ subtree: true }).every((motion) => motion.playState !== 'running' || motion.effect?.getTiming().iterations === Infinity),
+    ),
+  );
+
+const railsOf = async (page) =>
+  (await railButtonsSettled(page)) &&
   page.evaluate(() => {
     const keyOfButton = (button) => button.getAttribute('data-call-control') ?? (button.hasAttribute('data-call-record') ? 'record' : button.hasAttribute('data-call-captions') ? 'captions' : button.hasAttribute('data-call-screen-share') ? 'screen' : (button.getAttribute('aria-label') ?? '?'));
     const pill = document.querySelector('[data-call-control-pill]')?.getBoundingClientRect();
