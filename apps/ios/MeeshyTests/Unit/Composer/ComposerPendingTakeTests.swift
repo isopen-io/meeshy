@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import MeeshySDK
 @testable import Meeshy
 
 /// **Une prise en retouche ne se perd pas avec l'app** (OPUS-16) : copiée dans le
