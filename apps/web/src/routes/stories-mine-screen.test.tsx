@@ -134,7 +134,7 @@ describe('StoriesMineView — la carte ouvre ce qu’iOS ouvre', () => {
     const host = await mountScreen();
     await menuOf(host, 'st-mienne');
     const keys = [...host.querySelectorAll('li[data-my-story="st-mienne"] [data-viewer-menu-item]')].map((el) => el.getAttribute('data-viewer-menu-item'));
-    expect(keys).toEqual(['share', 'edit', 'delete']);
+    expect(keys.filter((key) => key !== 'save')).toEqual(['share', 'edit', 'delete']);
   });
 });
 
@@ -272,6 +272,35 @@ describe('StoriesMineView — un export lancé depuis le lecteur progresse aussi
       expect(card()?.querySelector('[data-story-save-ring]')).toBeNull();
     } finally {
       for (const job of started) job.finish();
+    }
+  });
+});
+
+describe('StoriesMineView — « Enregistrer » au menu « … » de la carte, comme iOS', () => {
+  test('placé entre « Envoyer » et « Modifier », il lance le même export que le rail, dont la carte montre l’anneau', async () => {
+    const host = await mountScreen();
+    const saveEntry = () => host.querySelector('li[data-my-story="st-mienne"] [data-viewer-menu-item="save"]');
+    await menuOf(host, 'st-mienne');
+    for (let tour = 0; tour < 50 && saveEntry() === null; tour++) {
+      await menuOf(host, 'st-mienne');
+      await mounter.settle();
+      await menuOf(host, 'st-mienne');
+    }
+    const items = [...host.querySelectorAll('li[data-my-story="st-mienne"] [role="menuitem"]')].map((el) => el.getAttribute('data-viewer-menu-item'));
+    expect(items.indexOf('save')).toBe(items.indexOf('share') + 1);
+    expect(items.indexOf('edit')).toBe(items.indexOf('save') + 1);
+    const seen: boolean[] = [];
+    const unsubscribe = storySaveStore.subscribe(() => {
+      if (storySaveStore.getState('st-mienne') === null) return;
+      seen.push(host.querySelector('li[data-my-story="st-mienne"] [data-story-save-ring]') !== null);
+    });
+    try {
+      host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-viewer-menu-item="save"]')?.click();
+      expect(seen.length).toBeGreaterThan(0);
+      await mounter.settle();
+    } finally {
+      unsubscribe();
+      storySaveStore.cancel('st-mienne');
     }
   });
 });

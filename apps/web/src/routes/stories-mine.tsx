@@ -8,10 +8,11 @@ import { SaveProgressRing } from '@/components/story-save-ring';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
+import { GLYPHS } from '@/components/glyphs';
 import { GLYPH_SIZE } from '@/components/ui-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
-import { deletePostAction, useStoryTray } from '@/lib/api/query';
+import { deletePostAction, useStoryFeed, useStoryTray } from '@/lib/api/query';
 import { sessionStore } from '@/lib/api/session';
 import type { StoryTrayPost } from '@/lib/api/stories';
 import { resolveViewer } from '@/lib/api/viewer';
@@ -22,6 +23,7 @@ import * as storySaveStore from '@/lib/stories/save-store';
 import { myActiveStories, myStoryDateLabel, myStoryThumbnail, type MyStoryThumbnail } from '@/lib/view/my-stories';
 import { openStorySendSheet } from '@/lib/view/open-story-send';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { storySaveOffer } from '@/lib/view/use-story-owner-rail';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { Link, href, navigate } from '@/routes/route-table';
 
@@ -133,6 +135,7 @@ export function MyStoryCard({
   onOpenViews,
   onOpenComments,
   onSend,
+  onSave,
   onRequestDelete,
   deleteDisabled,
 }: {
@@ -142,6 +145,7 @@ export function MyStoryCard({
   readonly onOpenViews: (postId: string) => void;
   readonly onOpenComments?: ((postId: string) => void) | undefined;
   readonly onSend?: ((story: StoryTrayPost) => void) | undefined;
+  readonly onSave?: (() => void) | undefined;
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
@@ -189,6 +193,12 @@ export function MyStoryCard({
                 label: translate(language, 'story.action.share'),
                 glyph: <GlyphSvg glyph={STORIES_MINE_GLYPHS.paperPlaneTilt} size={18} />,
                 onSelect: onSend === undefined ? undefined : () => onSend(story),
+              },
+              {
+                key: 'save',
+                label: translate(language, 'story.action.save'),
+                glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />,
+                onSelect: onSave,
               },
               {
                 key: 'edit',
@@ -260,6 +270,7 @@ export function MyStoriesList({
   onOpenViews,
   onOpenComments,
   onSend,
+  saveOf,
   onRequestDelete,
   deleteDisabled,
 }: {
@@ -269,6 +280,7 @@ export function MyStoriesList({
   readonly onOpenViews: (postId: string) => void;
   readonly onOpenComments?: ((postId: string) => void) | undefined;
   readonly onSend?: ((story: StoryTrayPost) => void) | undefined;
+  readonly saveOf?: ((postId: string) => (() => void) | undefined) | undefined;
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
@@ -287,6 +299,7 @@ export function MyStoriesList({
           onOpenViews={onOpenViews}
           onOpenComments={onOpenComments}
           onSend={onSend}
+          onSave={saveOf?.(story.id)}
           onRequestDelete={onRequestDelete}
           deleteDisabled={deleteDisabled}
         />
@@ -314,6 +327,13 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [focusTitleTick, setFocusTitleTick] = useState(0);
+
+  const feed = useStoryFeed();
+  const saveOf = useCallback(
+    (postId: string) =>
+      storySaveOffer({ story: feed.data?.find((post) => post.id === postId), online, announce, language }),
+    [feed.data, online, announce, language],
+  );
 
   const mine = useMemo(
     () => myActiveStories({ stories: tray.data ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }),
@@ -377,6 +397,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
             onOpenViews={viewsHost.open}
             onOpenComments={commentsHost.open}
             onSend={send}
+            saveOf={saveOf}
             onRequestDelete={requestDelete}
             deleteDisabled={!online}
           />
