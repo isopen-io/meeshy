@@ -270,6 +270,16 @@ const ASYMETRIES: readonly {
       + '#20544, #20540.',
     events: ['location:blood-proximity'],
   },
+  {
+    absents: ['android', 'ios'],
+    raison:
+      "`relation:settings-changed` — ce que j'accorde à UNE personne (Bring, talkie, ensemble, partages du "
+      + "rituel, batterie, injoignabilité) a changé sur un de MES appareils (#19397). Le web le lit "
+      + "(`lib/relations/settings-changed-live.ts`) et relit la fiche ouverte ; iOS et Android ne l'ont pas "
+      + "encore reçu : c'est un RETARD, pas une décision, et chacun relit ses réglages à l'ouverture de la "
+      + 'fiche d\'ici là. Suivi : #22123.',
+    events: ['relation:settings-changed'],
+  },
 ];
 
 const contract = readContractPayloads();

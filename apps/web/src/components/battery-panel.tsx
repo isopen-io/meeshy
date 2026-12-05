@@ -25,6 +25,7 @@ import { batteryDetailOf, type BatteryDetail } from '@/lib/battery/battery-view'
 import { translateBattery, useBatteryCatalog, type BatteryCatalogKey } from '@/lib/i18n-battery-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
+import { useRelationSettingsLive } from '@/lib/relations/settings-changed-live';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
 import { BatteryGlyph } from './battery-glyph';
@@ -93,6 +94,7 @@ function useRelationLevel(userId: string, deps: BatteryDeps, client: QueryClient
 
 function usePersonSettings(userId: string, deps: BatteryDeps, client: QueryClient, enabled: boolean) {
   const queryKey = batteryPersonSettingsQueryKey(userId);
+  useRelationSettingsLive({ client, watched: { userId, scope: 'battery', queryKey }, enabled });
   const query = useQuery(
     { queryKey, enabled, queryFn: async ({ signal }) => unwrap(await loadBatteryPersonSettings(deps, userId, signal)) },
     client,
