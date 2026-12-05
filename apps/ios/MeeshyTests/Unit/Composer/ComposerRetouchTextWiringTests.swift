@@ -48,7 +48,7 @@ final class ComposerRetouchTextWiringTests: XCTestCase {
         let code = try source("ComposerCaptureViews.swift")
         XCTAssertTrue(code.contains("overlay:session.retouchTexts.previewGlass(canvas:canvas)"))
         let surface = try source("ComposerLiveLookSurface.swift")
-        XCTAssertTrue(surface.contains("still:sourceisComposerStillSource,overlay:overlay)"), "le peintre de l'aperçu reçoit les vitres")
+        XCTAssertTrue(surface.contains("still:sourceisComposerStillSource,overlay:overlay,"), "le peintre de l'aperçu reçoit les vitres")
     }
 
     func test_bothRenders_bakeTheOverlayAtTheOutputCanvas() throws {
