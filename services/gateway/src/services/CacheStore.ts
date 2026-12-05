@@ -78,6 +78,7 @@ export class RedisCacheStore implements CacheStore {
 
       this.redis.on('ready', () => {
         logger.info('Redis ready');
+        if (this.circuitBreaker.getStats().state !== CircuitState.CLOSED) this.circuitBreaker.reset();
       });
 
       this.redis.on('error', (error) => {
@@ -140,10 +141,25 @@ export class RedisCacheStore implements CacheStore {
     });
   }
 
+  /**
+   * Une commande Redis sous le disjoncteur, qui LÈVE quand le disjoncteur est ouvert (#21502) : son repli rend
+   * `null` sans rien demander à Redis, et chaque méthode du store, qui ne repliait sur la mémoire que dans son
+   * `catch`, perdait alors ses écritures et ses verrous pour la durée de la coupure.
+   */
+  private async viaRedis<T>(redis: Redis, command: (client: Redis) => Promise<T>, what = 'command not sent'): Promise<T> {
+    let asked = false;
+    const result = await this.circuitBreaker.execute(() => {
+      asked = true;
+      return command(redis);
+    });
+    if (!asked) throw new Error(`Redis circuit open: ${what}`);
+    return result;
+  }
+
   async get(key: string): Promise<string | null> {
     if (this.redis) {
       try {
-        const value = await this.circuitBreaker.execute(() => this.redis!.get(key));
+        const value = await this.viaRedis(this.redis, (client) => client.get(key));
         return value;
       } catch {
         // fall through to memory
@@ -154,24 +170,16 @@ export class RedisCacheStore implements CacheStore {
 
   async getStrict(key: string): Promise<string | null> {
     if (!this.redis) return this.getMemory(key);
-    let asked = false;
-    const value = await this.circuitBreaker.execute(() => {
-      asked = true;
-      return this.redis!.get(key);
-    });
-    if (!asked) throw new Error(`Redis circuit open: ${key} not read`);
+    const value = await this.viaRedis(this.redis, (client) => client.get(key), `${key} not read`);
     return value ?? this.getMemory(key);
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
     if (this.redis) {
       try {
-        await this.circuitBreaker.execute(() => {
-          if (ttlSeconds) {
-            return this.redis!.set(key, value, 'EX', ttlSeconds);
-          }
-          return this.redis!.set(key, value);
-        });
+        await this.viaRedis(this.redis, (client) =>
+          ttlSeconds ? client.set(key, value, 'EX', ttlSeconds) : client.set(key, value),
+        );
         return;
       } catch {
         // fall through to memory
@@ -184,7 +192,7 @@ export class RedisCacheStore implements CacheStore {
     this.memoryCache.delete(key);
     if (this.redis) {
       try {
-        await this.circuitBreaker.execute(() => this.redis!.del(key));
+        await this.viaRedis(this.redis, (client) => client.del(key));
         return;
       } catch {
         // fall through to memory
@@ -195,7 +203,7 @@ export class RedisCacheStore implements CacheStore {
   async keys(pattern: string): Promise<string[]> {
     if (this.redis) {
       try {
-        const result = await this.circuitBreaker.execute(() => this.redis!.keys(pattern));
+        const result = await this.viaRedis(this.redis, (client) => client.keys(pattern));
         return result as string[];
       } catch {
         // fall through to memory
@@ -221,12 +229,10 @@ export class RedisCacheStore implements CacheStore {
     if (this.redis) {
       try {
         if (ttlSeconds) {
-          const result = await this.circuitBreaker.execute(
-            () => this.redis!.set(key, value, 'EX', ttlSeconds, 'NX')
-          );
+          const result = await this.viaRedis(this.redis, (client) => client.set(key, value, 'EX', ttlSeconds, 'NX'));
           return result === 'OK';
         }
-        const result = await this.circuitBreaker.execute(() => this.redis!.setnx(key, value));
+        const result = await this.viaRedis(this.redis, (client) => client.setnx(key, value));
         return result === 1;
       } catch {
         // fall through to memory
@@ -240,7 +246,7 @@ export class RedisCacheStore implements CacheStore {
   async expire(key: string, seconds: number): Promise<boolean> {
     if (this.redis) {
       try {
-        const result = await this.circuitBreaker.execute(() => this.redis!.expire(key, seconds));
+        const result = await this.viaRedis(this.redis, (client) => client.expire(key, seconds));
         return result === 1;
       } catch {
         // fall through to memory
@@ -274,7 +280,7 @@ export class RedisCacheStore implements CacheStore {
   async info(section?: string): Promise<string> {
     if (this.redis) {
       try {
-        const result = await this.circuitBreaker.execute(() => this.redis!.info(section));
+        const result = await this.viaRedis(this.redis, (client) => client.info(section));
         return result as string;
       } catch {
         // fall through to simulated info
