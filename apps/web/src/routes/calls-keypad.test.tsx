@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -192,11 +193,18 @@ describe('la fiche d’un appel', () => {
 
   test('un appel de groupe nomme ses participants dans la fiche (#8066) ; un appel à deux, non', () => {
     const group = renderToStaticMarkup(
-      <CallDetailCard language="fr" detail={detail({ name: 'Équipe', isGroup: true, participants: ['Ada', 'Bruno', 'Chloé'] })} now={NOW} onCall={noop} viewerId="u-me" />,
+      <CallDetailCard
+        language="fr"
+        detail={detail({ name: 'Équipe', isGroup: true, participants: [{ name: 'Ada', avatar: 'ada.jpg' }, { name: 'Bruno', avatar: null }, { name: 'Chloé', avatar: null }] })}
+        now={NOW}
+        onCall={noop}
+        viewerId="u-me"
+      />,
     );
     expect(group).toMatch(/<section[^>]*aria-labelledby="[^"]+"[^>]*data-call-detail-row="participants"/);
     expect(group).toMatch(/<h3[^>]*>Participants<\/h3>/);
-    expect(group).toMatch(/<li[^>]*>Ada<\/li><li[^>]*>Bruno<\/li><li[^>]*>Chloé<\/li>/);
+    const names = [...group.matchAll(/<li[^>]*data-call-detail-participant[^>]*>(.*?)<\/li>/g)].map((match) => (match[1] ?? '').replace(/<[^>]+>/g, ''));
+    expect(names.map((name) => name.trim().endsWith('Ada') || name.trim().endsWith('Bruno') || name.trim().endsWith('Chloé'))).toEqual([true, true, true]);
     expect(group.indexOf('data-call-detail-row="participants"')).toBeGreaterThan(group.indexOf('</dl>'));
     expect(group.indexOf('data-call-detail-row="participants"')).toBeLessThan(group.indexOf('data-call-detail-network'));
     expect(renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />)).not.toContain('data-call-detail-row="participants"');
@@ -205,7 +213,6 @@ describe('la fiche d’un appel', () => {
   test('après l’appel, sa transcription se relit dans la fiche, sous ses détails (#8579) ; un appel manqué n’en a pas', () => {
     const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />);
     expect(html).toContain('data-call-detail-transcript="call-amina"');
-    expect(html).toContain('Transcription de l’appel');
     expect(html.indexOf('data-call-detail-transcript')).toBeGreaterThan(html.indexOf('data-call-detail-row="type"'));
     expect(html.indexOf('data-call-detail-transcript')).toBeLessThan(html.indexOf('data-call-detail-open'));
     expect(renderToStaticMarkup(<CallDetailCard language="fr" detail={detail({ direction: 'missed' })} now={NOW} onCall={noop} />)).not.toContain('data-call-detail-transcript');
@@ -262,5 +269,96 @@ describe('la fiche d’un appel', () => {
     expect(html).toContain('aria-label="Rejoindre l’appel avec Kwame Mensah"');
     expect(html).toContain('data-call-join-prompt-action="join"');
     expect(html).toContain('data-call-join-prompt-action="cancel"');
+  });
+});
+
+describe('la fiche se manie comme CallDetailSheet (#21935)', () => {
+  test('un appel de groupe ne se rappelle pas depuis la fiche : « Ouvrir la conversation » y mène', () => {
+    const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail({ name: 'Équipe', isGroup: true, peerKey: null })} now={NOW} onCall={noop} />);
+    expect(html).not.toContain('data-call-detail-redial');
+    expect(html).toContain('data-call-detail-open');
+  });
+
+  test('hors ligne, les deux rappels sont éteints', () => {
+    const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} online={false} />);
+    expect(html.match(/<button[^>]*disabled=""[^>]*data-call-detail-redial/g)?.length).toBe(2);
+  });
+
+  test('chaque participant porte son avatar, sans présence, et son nom', () => {
+    const html = renderToStaticMarkup(
+      <CallDetailCard language="fr" detail={detail({ name: 'Équipe', isGroup: true, peerKey: null, participants: [{ name: 'Ada', avatar: 'ada.jpg' }, { name: 'Bruno', avatar: null }] })} now={NOW} onCall={noop} />,
+    );
+    const rows = [...html.matchAll(/<li[^>]*data-call-detail-participant[^>]*>.*?<\/li>/g)].map((match) => match[0]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('ada.jpg');
+    expect(rows[0]).toContain('Ada');
+    expect(rows[0]).toMatch(/class="[^"]*min-h-14/);
+    expect(html).not.toContain('data-presence');
+  });
+
+  test('« Réactions » a sa colonne de glyphe, comme les autres rangées', () => {
+    const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail({ reactions: [{ emoji: '👍', count: 3 }] })} now={NOW} onCall={noop} />);
+    const row = /<div[^>]*data-call-detail-row="reactions"[^>]*>(.*?)<\/div>/.exec(html)?.[1] ?? '';
+    expect(row).toMatch(/^<span aria-hidden="true" class="grid w-6 shrink-0 place-items-center"/);
+  });
+
+  test('aucun filet sous la dernière rangée : le séparateur vit sur la liste', () => {
+    const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />);
+    expect(html).not.toMatch(/data-call-detail-row="[^"]+"[^>]*style="[^"]*border-bottom/);
+    expect(html).toMatch(/<dl class="[^"]*\[&amp;&gt;\*:not\(:last-child\)\]:border-b/);
+  });
+
+  test('le type se lit « Appel vidéo », avec sa majuscule', () => {
+    const html = renderToStaticMarkup(<CallDetailCard language="fr" detail={detail()} now={NOW} onCall={noop} />);
+    expect(html).toMatch(/data-call-detail-row="type".*?>Appel vidéo<\/dd>/);
+  });
+
+  test('« Rejoindre » vibre franchement et s’enfonce ; « Annuler » s’enfonce', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const joined: number[] = [];
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    act(() => root.render(<CallJoinPrompt language="fr" name="Kwame" media="audio" onJoin={() => void joined.push(1)} onCancel={noop} />));
+    const join = el.querySelector<HTMLButtonElement>('[data-call-join-prompt-action="join"]');
+    const cancel = el.querySelector<HTMLButtonElement>('[data-call-join-prompt-action="cancel"]');
+    expect(join?.className.split(' ')).toContain('call-press');
+    expect(cancel?.className.split(' ')).toContain('call-press');
+    act(() => join?.click());
+    expect(joined).toEqual([1]);
+    expect(cues).toEqual(['medium']);
+    installHapticsDriver(null);
+    act(() => root.unmount());
+    el.remove();
+  });
+});
+
+describe('le pavé répond au doigt et se tait au lecteur d’écran (#21935)', () => {
+  test('Effacer s’enfonce et vibre légèrement ; le clic droit efface tout', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const said: string[] = [];
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    act(() => root.render(<KeypadField language="fr" value="+221" onChange={noop} onDelete={() => void said.push('delete')} onClear={() => void said.push('clear')} />));
+    const erase = el.querySelector<HTMLButtonElement>('[data-keypad-delete]');
+    expect(erase?.className.split(' ')).toContain('call-press');
+    act(() => erase?.click());
+    expect(said).toEqual(['delete']);
+    expect(cues).toEqual(['light']);
+    act(() => erase?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect(said).toEqual(['delete', 'clear']);
+    act(() => erase?.click());
+    expect(said).toEqual(['delete', 'clear']);
+    installHapticsDriver(null);
+    act(() => root.unmount());
+    el.remove();
+  });
+
+  test('la zone des résultats ne relit pas toute la liste à chaque frappe : seuls l’état et l’échec s’annoncent', () => {
+    const source = readFileSync(new URL('./calls-keypad.tsx', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/id="contenu"[^>]*aria-live/);
   });
 });

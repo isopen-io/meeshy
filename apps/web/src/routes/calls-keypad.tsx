@@ -135,7 +135,7 @@ export default function CallsKeypadScreen() {
         onDelete={() => onChange(keypadDeleteLast(input))}
         onClear={() => onChange('')}
       />
-      <div id="contenu" className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" aria-live="polite">
+      <div id="contenu" className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         {failed ? <KeypadCallFailed language={language} /> : null}
         {status !== null ? (
           <KeypadStatusView language={language} status={status} onRetry={() => void results.refetch()} />

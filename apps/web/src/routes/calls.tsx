@@ -204,7 +204,7 @@ export default function CallsScreen() {
           />
         ) : null}
         {records.map((record) => (
-          <CallRow key={record.callId} language={language} record={record} now={now} {...(editing ? { onHide } : {})} />
+          <CallRow key={record.callId} language={language} record={record} now={now} online={online} {...(editing ? { onHide } : {})} />
         ))}
         <LensPaginationFooter
           state={paginationState}

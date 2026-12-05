@@ -19,7 +19,6 @@ const frCallsErase = {
   'calls.participants.a11y': 'avec {names}',
   'callJoin.detail.participants': 'Participants',
   'callJoin.detail.reactions': 'Réactions',
-  'calls.filter.videoOnly': 'Appels vidéo seulement',
   'calls.filter.video': 'Vidéo',
 } as const;
 

@@ -416,6 +416,8 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const statusKey = callStatusKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
   const live = phase !== 'ended' && phase !== 'incoming';
+  const rang = useRef(phase === 'incoming');
+  if (phase === 'incoming') rang.current = true;
   const endedClock = phase === 'ended' && call.endedDurationSec !== null && call.endedDurationSec > 0 ? formatCallClock(call.endedDurationSec) : null;
   const arrived = layout === 'grid' ? membersInArrival(call.members) : [];
   const [choice, setChoice] = useSpotlightChoice(autoSharer(arrived, call.remoteStreams)?.userId ?? null);
@@ -799,7 +801,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         {live ? (
           <div ref={controlsPlane} className={`relative z-20 flex flex-col gap-3 ${lowAudio ? 'pb-2' : 'pb-6'} ${mode === null ? '' : 'min-h-0 [@media(max-height:480px)]:pb-2'}`} style={reserveEnd} data-call-plane="" {...reserve}>
             {mode !== null && text === 'captionsAlone' ? standaloneCaptions() : null}
-            <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
+            <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" appear={rang.current} className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
               {() => (
                 <CallControlPill
                   call={call}
@@ -821,7 +823,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
             {mode === null ? null : <Suspense fallback={held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />}>{mode}</Suspense>}
           </div>
         ) : (
-          <div className="pb-6">{phase === 'incoming' ? incomingControls : endedView}</div>
+          <div className="pb-6">
+            <HeldSwap key={phase} value={phase} shape="bottom" appear data-call-phase-controls="">
+              {(held) => (held === 'incoming' ? incomingControls : endedView)}
+            </HeldSwap>
+          </div>
         )}
         {live && chrome.mode === null ? (
           <Suspense fallback={null}>

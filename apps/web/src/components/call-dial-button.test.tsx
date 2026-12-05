@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { CallMedia } from '@/lib/calls/call-store';
@@ -113,5 +114,39 @@ describe('le bouton de rappel ouvre le choix vocal ou vidéo, comme CallRowDialB
     expect(trigger(busy.el).disabled).toBe(true);
     act(() => trigger(busy.el).click());
     expect(busy.el.querySelector('[role="menu"]')).toBeNull();
+  });
+});
+
+describe('le rappel reste entier et se voit (#21935)', () => {
+  const placeAt = (el: HTMLElement, bottom: number) => {
+    const button = trigger(el);
+    button.getBoundingClientRect = () => ({ top: bottom - 44, bottom, left: 0, right: 44, width: 44, height: 44, x: 0, y: bottom - 44, toJSON: () => ({}) }) as DOMRect;
+    return button;
+  };
+
+  test('collé au bas de son conteneur qui défile, le menu s’ouvre au-dessus du bouton', () => {
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    scroller.getBoundingClientRect = () => ({ top: 0, bottom: 400, left: 0, right: 320, width: 320, height: 400, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    document.body.appendChild(scroller);
+    const { el } = mount();
+    scroller.appendChild(el);
+    act(() => placeAt(el, 396).click());
+    const menu = el.querySelector<HTMLElement>('[role="menu"]');
+    expect(menu?.className.split(' ')).toContain('bottom-full');
+    expect(menu?.className.split(' ')).not.toContain('top-full');
+    scroller.remove();
+  });
+
+  test('avec de la place dessous, il s’ouvre dessous', () => {
+    const { el } = mount();
+    act(() => placeAt(el, 100).click());
+    const menu = el.querySelector<HTMLElement>('[role="menu"]');
+    expect(menu?.className.split(' ')).toContain('top-full');
+  });
+
+  test('le glyphe repose sur un disque teinté de la marque, comme le cercle d’iOS', () => {
+    const html = renderToStaticMarkup(<CallDialButton language="fr" media="audio" label="Rappeler Ada" onDial={() => undefined} />);
+    expect(html).toMatch(/aria-haspopup="menu"[^>]*style="[^"]*background-color:color-mix\(in srgb, var\(--color-ios-brand\) 12%, transparent\)/);
   });
 });

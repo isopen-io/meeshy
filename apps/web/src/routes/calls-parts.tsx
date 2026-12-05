@@ -1,6 +1,6 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import '@/styles/call-dial.css';
-import { memo, useRef } from 'react';
+import { memo, useRef, useState } from 'react';
 
 import { CallDialButton } from '@/components/call-dial-button';
 import { PeerAvatar } from '@/components/peer-avatar';
@@ -87,8 +87,11 @@ export function CallsHeader({ language, edit }: { readonly language: InterfaceLa
           type="button"
           data-calls-edit
           aria-pressed={edit.editing}
-          onClick={edit.onToggle}
-          className="grid shrink-0 place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          onClick={() => {
+            impact('light');
+            edit.onToggle();
+          }}
+          className="call-press grid shrink-0 place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
         >
           {translate(language, edit.editing ? 'calls.editDone' : 'calls.edit')}
@@ -136,7 +139,7 @@ function FilterCapsule({ pressed, label }: { readonly pressed: boolean; readonly
   );
 }
 
-const CAPSULE_HIT = 'grid shrink-0 place-items-center rounded-chip focus-visible:outline-2';
+const CAPSULE_HIT = 'call-press grid shrink-0 place-items-center rounded-chip focus-visible:outline-2';
 
 export function CallFilterRail({
   language,
@@ -162,7 +165,10 @@ export function CallFilterRail({
           type="button"
           data-call-filter={filter}
           aria-pressed={filter === selected}
-          onClick={() => onSelect(filter)}
+          onClick={() => {
+            impact('light');
+            onSelect(filter);
+          }}
           className={CAPSULE_HIT}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
@@ -174,8 +180,10 @@ export function CallFilterRail({
           type="button"
           data-call-type-video
           aria-pressed={video.pressed}
-          aria-label={translate(language, 'calls.filter.videoOnly')}
-          onClick={video.onToggle}
+          onClick={() => {
+            impact('light');
+            video.onToggle();
+          }}
           className={CAPSULE_HIT}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
@@ -193,7 +201,7 @@ export function CallFilterRail({
  */
 export function CallsSearchRow({ language, search }: { readonly language: InterfaceLanguage; readonly search: CallsSearch }) {
   return (
-    <li data-calls-search-row className="shrink-0 px-4 pb-2">
+    <li role="presentation" data-calls-search-row className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: CALLS_TOP_RESERVE, backgroundColor: 'var(--color-ios-bg)' }}>
       <span
         className="flex min-w-0 items-center gap-1.5 rounded-chip ps-3"
         style={{ height: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)', color: INK_2 }}
@@ -258,11 +266,13 @@ export const CallRow = memo(function CallRow({
   language,
   record,
   now,
+  online = true,
   onHide,
 }: {
   readonly language: InterfaceLanguage;
   readonly record: CallRecord;
   readonly now: Date;
+  readonly online?: boolean;
   /** Posé en MODE ÉDITION (#8066) : le bouton de bout de ligne efface au lieu de rappeler. */
   readonly onHide?: (callId: string) => void;
 }) {
@@ -281,7 +291,13 @@ export const CallRow = memo(function CallRow({
     ...(duration === '' ? [] : [translate(language, 'calls.duration', { duration })]),
   ].join(', ');
   const self = useRef<HTMLLIElement | null>(null);
+  const leaving = useRef(false);
+  const [exiting, setExiting] = useState(false);
+  const redial = record.conversationType === 'direct' && record.peer !== null;
   const hide = (callId: string, done: (callId: string) => void) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setExiting(true);
     impact('medium');
     const row = self.current;
     const rtl = row !== null && typeof getComputedStyle === 'function' && getComputedStyle(row).direction === 'rtl';
@@ -333,9 +349,12 @@ export const CallRow = memo(function CallRow({
           </span>
         </span>
       </Link>
-      {onHide === undefined ? (
+      {onHide === undefined && !redial ? (
+        <span aria-hidden className="me-3 size-11 shrink-0" />
+      ) : onHide === undefined ? (
         <CallDialButton
           language={language}
+          disabled={!online}
           media={record.isVideo ? 'video' : 'audio'}
           label={translate(language, 'call.callBack.named', { name })}
           triggerData={{ 'data-call-back': record.isVideo ? 'video' : 'audio' }}
@@ -355,8 +374,9 @@ export const CallRow = memo(function CallRow({
           type="button"
           data-call-hide
           aria-label={translate(language, 'calls.hide.named', { name })}
+          disabled={exiting}
           onClick={() => hide(record.callId, onHide)}
-          className="me-3 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="call-rise-in call-press me-3 grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ color: MISSED_INK, outlineColor: MISSED_INK }}
         >
           <CallGlyph name="trash" size={20} />

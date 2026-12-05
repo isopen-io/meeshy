@@ -16,11 +16,12 @@ const SITES = [
 const sourceOf = (file: string): string => readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
 
 describe('un seul enfoncement sur l’écran d’appel : le ressort de la pilule (#21935)', () => {
-  test.each(SITES)('%s s’enfonce sur call-button-press, jamais sur l’échelle Tailwind', (file) => {
-    const source = sourceOf(file);
-    expect(source).not.toMatch(/active:scale-\d+/);
-    expect(source).not.toMatch(/(?<![\w-])duration-\d+(?![\w-])/);
-    expect(source).toContain("import '@/styles/call-button-press.css';");
-    expect(source).toContain('call-button-press');
-  });
+  for (const file of SITES)
+    test(`${file} s’enfonce sur call-button-press, jamais sur l’échelle Tailwind`, () => {
+      const source = sourceOf(file);
+      expect(source).not.toMatch(/active:scale-\d+/);
+      expect(source).not.toMatch(/(?<![\w-])duration-\d+(?![\w-])/);
+      expect(source).toContain("import '@/styles/call-button-press.css';");
+      expect(source).toContain('call-button-press');
+    });
 });

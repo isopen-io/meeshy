@@ -1,6 +1,6 @@
 import '@/styles/kit-motion.css';
 import '@/styles/call-dial.css';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
@@ -18,6 +18,22 @@ import { useRovingMenu } from '@/lib/view/roving-menu';
  */
 const BRAND = 'var(--color-ios-brand)';
 const MEDIA: readonly CallMedia[] = ['audio', 'video'];
+const DISC = 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)';
+const MENU_ESTIMATE = 100;
+const BELOW = 'top-full mt-1 origin-top-right rtl:origin-top-left';
+const ABOVE = 'bottom-full mb-1 origin-bottom-right rtl:origin-bottom-left';
+
+const scrollsVertically = (element: Element): boolean => {
+  const overflow = getComputedStyle(element).overflowY;
+  return overflow === 'auto' || overflow === 'scroll';
+};
+
+const floorOf = (button: HTMLElement): number => {
+  const ancestors = (node: Element | null): readonly Element[] => (node === null ? [] : [node, ...ancestors(node.parentElement)]);
+  const scroller = ancestors(button.parentElement).find(scrollsVertically);
+  const viewport = globalThis.innerHeight;
+  return scroller === undefined ? viewport : Math.min(scroller.getBoundingClientRect().bottom, viewport);
+};
 
 function MediaGlyph({ media, size }: { readonly media: CallMedia; readonly size: number }) {
   return media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={size} /> : <Glyph name="phone" size={size} />;
@@ -44,9 +60,18 @@ export function CallDialButton({
 }) {
   const { open, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({ itemCount: MEDIA.length });
 
+  const [above, setAbove] = useState(false);
+
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled, setOpen]);
+
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    if (!open || button === null) return;
+    const height = Math.max(menuRef.current?.getBoundingClientRect().height ?? 0, MENU_ESTIMATE);
+    setAbove(button.getBoundingClientRect().bottom + height > floorOf(button));
+  }, [open, buttonRef, menuRef]);
 
   const dial = (chosen: CallMedia) => {
     impact('medium');
@@ -67,7 +92,7 @@ export function CallDialButton({
         {...triggerData}
         onClick={() => setOpen((value) => !value)}
         className="call-press grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-        style={{ color: BRAND, outlineColor: BRAND }}
+        style={{ color: BRAND, outlineColor: BRAND, backgroundColor: DISC }}
       >
         {busy === null ? <MediaGlyph media={media} size={20} /> : <MeeshyProgressRing progress={null} label={null} diameter={20} />}
       </button>
@@ -77,7 +102,7 @@ export function CallDialButton({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="call-dial-menu absolute end-0 top-full z-50 mt-1 grid min-w-44 origin-top-right overflow-hidden rounded-card py-1 shadow-lg rtl:origin-top-left"
+          className={`call-dial-menu absolute end-0 z-50 grid min-w-44 overflow-hidden rounded-card py-1 shadow-lg ${above ? ABOVE : BELOW}`}
           style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
         >
           {MEDIA.map((choice, index) => (

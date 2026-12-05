@@ -19,7 +19,6 @@ const esCallsErase = {
   'calls.participants.a11y': 'con {names}',
   'callJoin.detail.participants': 'Participantes',
   'callJoin.detail.reactions': 'Reacciones',
-  'calls.filter.videoOnly': 'Solo videollamadas',
   'calls.filter.video': 'Vídeo',
 } as const;
 

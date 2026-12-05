@@ -1,5 +1,6 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { memo } from 'react';
+import '@/styles/call-dial.css';
+import { memo, useRef } from 'react';
 
 import { CallDialButton } from '@/components/call-dial-button';
 import { PeerAvatar } from '@/components/peer-avatar';
@@ -13,6 +14,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { impact } from '@/lib/view/haptics';
+import { useLongPress } from '@/lib/view/long-press';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -55,6 +57,8 @@ export function KeypadHeader({ language }: { readonly language: InterfaceLanguag
   );
 }
 
+const CLEAR_CLICK_GRACE_MS = 600;
+
 export function KeypadField({
   language,
   value,
@@ -68,6 +72,13 @@ export function KeypadField({
   readonly onDelete: () => void;
   readonly onClear: () => void;
 }) {
+  const clearedAt = useRef(0);
+  const clearAll = useLongPress({
+    onOpen: () => {
+      clearedAt.current = Date.now();
+      onClear();
+    },
+  });
   return (
     <div className="flex shrink-0 items-center gap-2 px-4 pb-2">
       <input
@@ -91,12 +102,13 @@ export function KeypadField({
           type="button"
           data-keypad-delete
           aria-label={translate(language, 'keypad.delete')}
-          onClick={onDelete}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            onClear();
+          {...clearAll}
+          onClick={() => {
+            if (Date.now() - clearedAt.current < CLEAR_CLICK_GRACE_MS) return;
+            impact('light');
+            onDelete();
           }}
-          className="grid size-12 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="call-press grid size-12 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ color: INK_2, outlineColor: BRAND }}
         >
           <GlyphSvg glyph={CALLS_GLYPHS.backspace} size={22} />
