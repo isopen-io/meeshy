@@ -100,6 +100,9 @@ struct FeedPostCard: View {
     @State var fullscreenSceneIndex: Int = 0
     @State var showFullscreenGallery = false
     @State private var isTextExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Lieu du post ouvert plein écran (tap sur le sticker ou la carte).
     @State var fullscreenPlace: BubbleFullscreenPlace?
     /// Flux « Enregistrer en local » du menu « … » — déclenché uniquement
@@ -238,13 +241,13 @@ struct FeedPostCard: View {
         }
 
         if isOriginal {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                 activeDisplayLangCode = code
                 secondaryLangCode = nil
             }
         } else {
             let isShowing = secondaryLangCode == code
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 secondaryLangCode = isShowing ? nil : code
             }
         }
@@ -406,9 +409,7 @@ struct FeedPostCard: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundColor(theme.textMuted)
                             .onTapGesture {
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    isTextExpanded = false
-                                }
+                                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = false }
                             }
                             .accessibilityAddTraits(.isButton)
                             .accessibilityHint(String(localized: "a11y.feed.post.see_less.hint", defaultValue: "Réduit le texte", bundle: .main))
@@ -437,9 +438,7 @@ struct FeedPostCard: View {
                                     TapGesture()
                                         .onEnded {
                                             HapticFeedback.light()
-                                            withAnimation(.easeInOut(duration: 0.25)) {
-                                                isTextExpanded = true
-                                            }
+                                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = true }
                                             onSeeMore?()
                                         }
                                 )
@@ -684,7 +683,7 @@ struct FeedPostCard: View {
                     let isOriginal = langLower == post.originalLanguage?.lowercased()
                     let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
                     if hasTranslation {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             activeDisplayLangCode = langLower
                             secondaryLangCode = nil
                         }

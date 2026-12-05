@@ -357,7 +357,9 @@ struct PostPointsMark: View, Equatable {
     let points: Int
     let color: Color
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     static func == (lhs: PostPointsMark, rhs: PostPointsMark) -> Bool {
         lhs.points == rhs.points && lhs.color == rhs.color
@@ -378,7 +380,7 @@ struct PostPointsMark: View, Equatable {
         .foregroundColor(color)
         .lineLimit(1)
         .fixedSize()
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: points)
+        .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: points)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityText(points))
     }

@@ -148,3 +148,34 @@ final class PostStatAccessibilityTests: XCTestCase {
         XCTAssertNotEqual(replies, likes)
     }
 }
+
+/// L'éclat du cœur du fil (#21859, feed-13) : rebond et anneau hors réduction,
+/// repli fixe sous « Réduire les animations » — ni rotation, ni éclat.
+final class FeedHeartBurstTests: XCTestCase {
+
+    func test_scale_whileBursting_withoutReduce_isTheRebound() {
+        XCTAssertEqual(FeedHeartBurst.scale(bursting: true, liked: true, reduce: false), 1.3)
+    }
+
+    func test_scale_whileBursting_underReduce_isTheRestingLikedScale() {
+        XCTAssertEqual(FeedHeartBurst.scale(bursting: true, liked: true, reduce: true), 1.1)
+        XCTAssertEqual(FeedHeartBurst.scale(bursting: true, liked: false, reduce: true), 1.0)
+    }
+
+    func test_scale_atRest_marksTheLikedHeart() {
+        XCTAssertEqual(FeedHeartBurst.scale(bursting: false, liked: true, reduce: false), 1.1)
+        XCTAssertEqual(FeedHeartBurst.scale(bursting: false, liked: false, reduce: false), 1.0)
+    }
+
+    func test_rotation_tiltsOnlyWhileBursting_andNeverUnderReduce() {
+        XCTAssertEqual(FeedHeartBurst.rotation(bursting: true, reduce: false), -15)
+        XCTAssertEqual(FeedHeartBurst.rotation(bursting: true, reduce: true), 0)
+        XCTAssertEqual(FeedHeartBurst.rotation(bursting: false, reduce: false), 0)
+    }
+
+    func test_ring_showsOnlyForALikedHeart_andNeverUnderReduce() {
+        XCTAssertTrue(FeedHeartBurst.showsRing(liked: true, reduce: false))
+        XCTAssertFalse(FeedHeartBurst.showsRing(liked: true, reduce: true))
+        XCTAssertFalse(FeedHeartBurst.showsRing(liked: false, reduce: false))
+    }
+}

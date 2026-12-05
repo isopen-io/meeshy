@@ -47,6 +47,9 @@ struct FeedPostActionsBar: View, Equatable {
     private var theme: ThemeManager { ThemeManager.shared }
     @State private var showRepostOptions = false
     @State private var likeAnimating = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var sent: SharedContentWrapper?
 
     init(
@@ -132,7 +135,7 @@ struct FeedPostActionsBar: View, Equatable {
         PublishedPostActionsRow(postId: postId) {
             // Like with heart burst animation (socket-driven — see FeedView.postLikedIds)
             Button {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) {
+                withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)) {
                     likeAnimating = true
                 }
                 delayed.run(after: .milliseconds(300)) {
@@ -144,27 +147,27 @@ struct FeedPostActionsBar: View, Equatable {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     ZStack {
                         // Burst ring behind heart
-                        if isLikedByMe {
+                        if FeedHeartBurst.showsRing(liked: isLikedByMe, reduce: reduceMotion) {
                             Circle()
                                 .stroke(MeeshyColors.error.opacity(likeAnimating ? 0.6 : 0), lineWidth: likeAnimating ? 2 : 0)
                                 .frame(width: likeAnimating ? 32 : 18, height: likeAnimating ? 32 : 18)
-                                .animation(.easeOut(duration: 0.4), value: likeAnimating)
+                                .animation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion), value: likeAnimating)
                         }
 
                         let heartColor: Color = isLikedByMe ? MeeshyColors.error : (likeCount > 0 ? Color(hex: accentColor) : theme.textSecondary)
                         Image(systemName: isLikedByMe || likeCount > 0 ? "heart.fill" : "heart")
                             .font(MeeshyFont.relative(MeeshyIconSize.lg))
                             .foregroundStyle(heartColor)
-                            .scaleEffect(likeAnimating ? 1.3 : (isLikedByMe ? 1.1 : 1.0))
-                            .rotationEffect(.degrees(likeAnimating ? -15 : 0))
+                            .scaleEffect(FeedHeartBurst.scale(bursting: likeAnimating, liked: isLikedByMe, reduce: reduceMotion))
+                            .rotationEffect(.degrees(FeedHeartBurst.rotation(bursting: likeAnimating, reduce: reduceMotion)))
                             .opacity(isHeartInFlight ? 0.5 : 1.0)
                         // Accent BORDER on the glyph when the current user liked.
                         if isLikedByMe {
                             Image(systemName: "heart")
                                 .font(MeeshyFont.relative(MeeshyIconSize.lg))
                                 .foregroundStyle(Color(hex: accentColor))
-                                .scaleEffect(likeAnimating ? 1.3 : 1.1)
-                                .rotationEffect(.degrees(likeAnimating ? -15 : 0))
+                                .scaleEffect(FeedHeartBurst.scale(bursting: likeAnimating, liked: true, reduce: reduceMotion))
+                                .rotationEffect(.degrees(FeedHeartBurst.rotation(bursting: likeAnimating, reduce: reduceMotion)))
                         }
                     }
 
@@ -177,7 +180,7 @@ struct FeedPostActionsBar: View, Equatable {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
             .disabled(isHeartInFlight)
-            .animation(.easeOut(duration: 0.2), value: isLikedByMe)
+            .meeshyMotion(.morph, value: isLikedByMe)
             .accessibilityLabel(String(localized: "a11y.feed.post.like", defaultValue: "Aimer", bundle: .main))
             .accessibilityValue(PostStatAccessibility.likesLabel(likeCount))
             .accessibilityAddTraits(isLikedByMe ? .isSelected : [])
@@ -239,8 +242,8 @@ struct FeedPostActionsBar: View, Equatable {
                     }
                 }
                 .foregroundColor(isBookmarked ? MeeshyColors.warning : theme.textSecondary)
-                .animation(.spring(response: 0.35, dampingFraction: 0.55), value: isBookmarked)
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isBookmarkInFlight)
+                .meeshyMotion(.morph, value: isBookmarked)
+                .meeshyMotion(.morph, value: isBookmarkInFlight)
             }
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
@@ -276,7 +279,7 @@ struct FeedPostActionsBar: View, Equatable {
                     }
                 }
                 .foregroundColor(theme.textSecondary)
-                .animation(.easeInOut(duration: 0.2), value: isShareInFlight)
+                .meeshyMotion(.morph, value: isShareInFlight)
             }
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
@@ -339,8 +342,8 @@ struct FeedPostActionsBar: View, Equatable {
                 }
             }
             .foregroundColor(isReposted ? MeeshyColors.success : theme.textSecondary)
-            .animation(.spring(response: 0.35, dampingFraction: 0.55), value: isReposted)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isRepostInFlight)
+            .meeshyMotion(.morph, value: isReposted)
+            .meeshyMotion(.morph, value: isRepostInFlight)
         }
         // Cible tactile 44x44 (HIG) : les glyphes font 17-18 pt, la zone de hit se
         // limitait au tracé — le marque-page ratait un tap sur deux a l'usage.
@@ -370,5 +373,22 @@ struct PublishedPostActionsRow<Content: View>: View {
         if !PendingPublicationMarker.isPending(postId: postId) {
             HStack(spacing: 0, content: content)
         }
+    }
+}
+
+/// L'éclat du cœur (#21859) : rebond incliné et anneau hors réduction ; sous
+/// « Réduire les animations », le cœur reste à sa taille de repos, sans éclat.
+enum FeedHeartBurst {
+    static func scale(bursting: Bool, liked: Bool, reduce: Bool) -> CGFloat {
+        if bursting && !reduce { return 1.3 }
+        return liked ? 1.1 : 1.0
+    }
+
+    static func rotation(bursting: Bool, reduce: Bool) -> Double {
+        bursting && !reduce ? -15 : 0
+    }
+
+    static func showsRing(liked: Bool, reduce: Bool) -> Bool {
+        liked && MeeshyMotion.showsParticles(.celebrate, reduce: reduce)
     }
 }
