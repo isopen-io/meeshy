@@ -1,5 +1,10 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,9 +41,14 @@ import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -76,6 +86,7 @@ internal fun StoryCitationCard(
     Column(
         modifier = modifier
             .width(CARD_WIDTH)
+            .then(if (armed != null) Modifier.pressable() else Modifier)
             .clip(RoundedCornerShape(MeeshyRadius.lg))
             .then(if (armed != null) Modifier.clickable(onClickLabel = openHint, onClick = armed) else Modifier)
             .clearAndSetSemantics {
@@ -83,7 +94,13 @@ internal fun StoryCitationCard(
                 if (armed != null) role = Role.Button
             },
     ) {
-        if (!story.isUnavailable) StoryCitationScene(story, sceneText, accentColor, isDark)
+        val reduce = LocalReduceMotion.current
+        AnimatedVisibility(
+            visible = !story.isUnavailable,
+            enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+            exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springDefault()) + fadeOut(MeeshyMotion.springDefault())),
+            label = "story-citation-scene",
+        ) { StoryCitationScene(story, sceneText, accentColor, isDark) }
         StoryCitationStrip(story, answerLabel, unavailableLabel, accentColor, isDark)
     }
 }
