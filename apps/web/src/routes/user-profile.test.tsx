@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { authorPostsQueryKey } from '@/lib/api/author-posts';
 import { BLOCKED_USERS_QUERY_KEY } from '@/lib/api/blocks';
-import { VIEWER_ID } from '@/lib/api/fixtures';
+import { sharedConversationsWith, VIEWER_ID } from '@/lib/api/fixtures';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { friendRequestsQueryKey } from '@/lib/api/friend-requests';
 import { fixtureAuthorPosts } from '@/lib/api/fixtures-rich-text';
@@ -13,7 +13,6 @@ import { sharedConversationsQueryKey } from '@/lib/api/shared-conversations';
 import { presenceStore } from '@/lib/api/presence-store';
 import { sessionStore } from '@/lib/api/session';
 import { appQueryClient } from '@/lib/api/query-client';
-import { sendSheetStore } from '@/lib/send/send-sheet-store';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { UserProfileView, visitorSignInHref } from './user-profile';
@@ -58,12 +57,21 @@ afterEach(() => {
   setOnline(true);
 });
 
+async function facesSettled(): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (document.querySelector('.kit-seg-pages__page[data-phase="exit"]') !== null && Date.now() < deadline) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  }
+}
+
 const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-async function mount(username: string, tab?: 'posts' | 'conversations' | 'actions' | 'liens'): Promise<HTMLDivElement> {
+async function mount(username: string, tab?: 'posts' | 'conversations' | 'actions'): Promise<HTMLDivElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -78,8 +86,9 @@ async function mount(username: string, tab?: 'posts' | 'conversations' | 'action
   await settle();
   await settle();
   if (tab === undefined) return container;
-  const target = tab === 'actions' || tab === 'liens' ? `[data-profile-faces] [data-kit-chip="${tab}"]` : `[data-profile-tab="${tab}"]`;
-  act(() => (container.querySelector(target) as HTMLButtonElement).click());
+  if (tab !== 'actions') return container;
+  act(() => (container.querySelector('[data-profile-face-tab="actions"]') as HTMLButtonElement).click());
+  await facesSettled();
   await settle();
   await settle();
   return container;
@@ -93,21 +102,24 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace
  * chaque liste longue a son onglet au lieu de pousser la suivante sous la
  * ligne de flottaison.
  */
-describe('la fiche se lit en trois faces', () => {
+describe('la fiche se lit en deux faces', () => {
   const tabs = (el: Element) => [...el.querySelectorAll('[role="tab"][data-profile-tab]')].map((node) => node.getAttribute('data-profile-tab'));
-  const selected = (el: Element) => el.querySelector('[role="tab"][data-profile-tab][aria-selected="true"]')?.getAttribute('data-profile-tab');
-  const faces = (el: Element) => [...el.querySelectorAll('[data-profile-faces] [data-kit-chip]')].map((node) => node.getAttribute('data-kit-chip'));
+  const faces = (el: Element) => [...el.querySelectorAll('[data-profile-face-tab]')].map((node) => node.getAttribute('data-profile-face-tab'));
 
-  test('trois faces dans l’ordre de la planche, Vitrine d’abord', async () => {
+  test('deux faces comme iOS (#20177), Vitrine d’abord', async () => {
     const el = await mount('kwame-mensah');
-    expect(faces(el)).toEqual(['vitrine', 'liens', 'actions']);
+    expect(faces(el)).toEqual(['vitrine', 'actions']);
     expect(el.querySelector('[data-profile-face]')?.getAttribute('data-profile-face')).toBe('vitrine');
   });
 
-  test('la Vitrine porte les publications et les conversations en commun, et les compteurs — sans la relation', async () => {
+  test('la Vitrine porte, sans onglets imbriqués, les conversations en tête d’« En commun » puis les publications — sans la relation', async () => {
     const el = await mount('kwame-mensah');
-    expect(tabs(el)).toEqual(['conversations', 'posts']);
-    expect(selected(el)).toBe('posts');
+    expect(tabs(el)).toEqual([]);
+    expect(el.querySelector('[data-in-common] [data-profile-conversations]')).not.toBeNull();
+    const inCommon = el.querySelector('[data-in-common]');
+    const posts = el.querySelector('[data-profile-face="vitrine"] [data-profile-posts-section]');
+    expect(posts?.textContent).toContain('Publications');
+    expect(inCommon !== null && posts !== null && Boolean(inCommon.compareDocumentPosition(posts) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(el.querySelector('[data-profile-stats]')).not.toBeNull();
     expect(el.querySelector('[data-profile-relation]')).toBeNull();
   });
@@ -121,22 +133,17 @@ describe('la fiche se lit en trois faces', () => {
     expect(el.querySelector('[data-profile-face="actions"]')).not.toBeNull();
   });
 
-  test('la face Liens donne l’adresse canonique de la fiche, à copier', async () => {
-    const el = await mount('kwame-mensah', 'liens');
-    expect(text(el.querySelector('[data-profile-links]'))).toContain('https://meeshy.me/u/kwame-mensah');
-  });
-
   test('toucher Publications ouvre le listing de CET auteur et son bandeau servi', async () => {
     const el = await mount('kwame-mensah', 'posts');
-    expect(selected(el)).toBe('posts');
     expect(el.querySelector('[data-profile-relation]')).toBeNull();
     expect(text(el.querySelector('[data-profile-tile="postsCount"]'))).toContain('3');
     expect([...el.querySelectorAll('[data-feed-card-id]')].length).toBeGreaterThan(0);
   });
 
-  test('sur SA PROPRE fiche, pas d’onglet Conversations', async () => {
+  test('sur SA PROPRE fiche, pas de conversations en commun', async () => {
     const el = await mount('vous');
-    expect(tabs(el)).toEqual(['posts']);
+    expect(el.querySelector('[data-profile-conversations]')).toBeNull();
+    expect(el.querySelector('[data-profile-posts-section]')).not.toBeNull();
   });
 
   test('sur un compte BLOQUÉ, aucune face : l’identité et « Débloquer »', async () => {
@@ -149,13 +156,11 @@ describe('la relation servie', () => {
   /* `report` a rejoint la liste au 2026-09-21 (#7187) — le port existait sans
      appelant. L'inventaire reste EXHAUSTIF et ORDONNÉ : c'est lui qui dirait
      qu'une action a disparu, ou qu'une s'est glissée sans décision. */
-  test('la relation servie « aucune » offre Ajouter et Écrire au repos, Bloquer et Signaler derrière ⋯', async () => {
+  test('la relation servie « aucune » offre Ajouter, puis Bloquer et Signaler en fin de face ; Écrire vit au bouton « Parler »', async () => {
     const el = await mount('kwame-mensah', 'actions');
     expect(el.querySelector('[data-profile-relation]')?.getAttribute('data-profile-relation')).toBe('none');
     const actions = (): (string | null)[] => [...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'));
-    expect(actions()).toEqual(['add', 'write']);
-    await act(async () => el.querySelector<HTMLButtonElement>('[data-profile-more]')?.click());
-    expect(actions()).toEqual(['add', 'write', 'block', 'report']);
+    expect(actions()).toEqual(['add', 'block', 'report']);
   });
 });
 
@@ -235,13 +240,30 @@ describe('le filtre et la pagination', () => {
   });
 });
 
+describe('« Parler » montre qu’il ouvre la conversation', () => {
+  test('pendant la création de la directe, le bouton rond porte un anneau et aria-busy', async () => {
+    const el = await mount('kwame-mensah');
+    act(() => el.querySelector<HTMLButtonElement>('[data-profile-talk]')?.click());
+    expect(el.querySelector('[data-profile-talk]')?.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('[data-profile-talk] [data-kit-progress-ring]')).not.toBeNull();
+    await settle();
+    await settle();
+  });
+});
+
 describe('sa PROPRE fiche', () => {
   test('n’offre AUCUNE action relationnelle — on ne se demande pas en ami', async () => {
     const el = await mount('vous');
     expect(text(el.querySelector('[data-user-hero] p'))).toBe('Awa Diallo');
     expect(el.querySelector('[data-profile-relation]')).toBeNull();
     /* Et les compteurs INTIMES, que le serveur ne sert qu'à soi. */
-    expect(text(el.querySelector('[data-profile-stat="totalMessages"]'))).toContain('1204');
+    expect(text(el.querySelector('[data-profile-stat="totalMessages"]')).replace(/\s/gu, '')).toContain('1204');
+  });
+
+  test('envoyer et copier son profil restent atteignables depuis sa Vitrine', async () => {
+    const el = await mount('vous');
+    expect(el.querySelector('[data-profile-face="vitrine"] [data-profile-card-send]')).not.toBeNull();
+    expect(el.querySelector('[data-profile-face="vitrine"] [data-profile-card-copy]')).not.toBeNull();
   });
 });
 
@@ -255,7 +277,8 @@ describe('une demande REÇUE', () => {
     expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual([
       'accept',
       'reject',
-      'write',
+      'block',
+      'report',
     ]);
     expect(text(el.querySelector('[data-profile-context]'))).toContain('Amina Diallo');
   });
@@ -287,12 +310,13 @@ describe('les conversations en commun', () => {
     expect(etat?.fetchStatus ?? 'idle').toBe('idle');
   });
 
-  test('sur un compte BLOQUÉ, aucune conversation n’est servie', async () => {
+  test('sur un compte BLOQUÉ, nos conversations restent, en lecture seule, sous « Ce qui reste » (planche Etat-Bloque, #21806)', async () => {
+    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), sharedConversationsWith('u-kwame'));
     const el = await mount('yann.legoff');
-    expect(el.querySelector('[data-profile-conversations]')).toBeNull();
-    const etat = appQueryClient.getQueryState(sharedConversationsQueryKey('u-yann'));
-    expect(etat?.dataUpdateCount ?? 0).toBe(0);
-    expect(etat?.fetchStatus ?? 'idle').toBe('idle');
+    const rows = el.querySelectorAll('[data-profile-conversations]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect([...rows].every((node) => node.closest('[data-profile-blocked-remains]') !== null)).toBe(true);
+    expect(el.querySelector('[data-profile-conversations-retry]')).toBeNull();
   });
 });
 
@@ -326,6 +350,28 @@ describe('la ligne de la demande, lue sur le FIL', () => {
 });
 
 describe('bloqué par le lecteur', () => {
+  test('la fiche bloquée est le bloc d’état du kit : « Débloquer », puis « Signaler », puis « Ce qui reste » et « Copier son lien » (#21806)', async () => {
+    const el = await mount('yann.legoff');
+    const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('denied');
+    expect(block?.querySelector('[data-kit-state-ghost]')).toBeNull();
+    const unblock = block?.querySelector('[data-profile-action="unblock"]');
+    const report = block?.querySelector('[data-profile-action="report"]');
+    expect(text(unblock)).toBe('Débloquer');
+    expect(text(report)).toBe('Signaler');
+    expect(unblock !== null && unblock !== undefined && report !== null && report !== undefined && Boolean(unblock.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    const remains = el.querySelector('[data-profile-blocked-remains]');
+    expect(text(remains?.querySelector('[data-kit-section-title]'))).toBe('Ce qui reste');
+    expect(text(remains?.querySelector('[data-profile-card-copy]'))).toContain('Copier son lien');
+  });
+
+  test('« Signaler » ouvre la feuille de signalement depuis la fiche bloquée', async () => {
+    const el = await mount('yann.legoff');
+    act(() => (el.querySelector('[data-profile-blocked] [data-profile-action="report"]') as HTMLButtonElement).click());
+    await settle();
+    expect(document.querySelector('[data-report-sheet], dialog[open]')).not.toBeNull();
+  });
+
   test('ni publications ni statistiques — l’identité et « Débloquer », rien d’autre', async () => {
     /* `yann` est dans le panier des bloqués du corpus. */
     const el = await mount('yann.legoff');
@@ -517,6 +563,15 @@ describe('l’annonce d’un geste relationnel', () => {
     expect(text(region)).toBe('Demande envoyée');
     expect(region?.getAttribute('class')).not.toBe('sr-only');
   });
+
+  test('elle se pose AU-DESSUS de la barre des faces, jamais sous son verre (#21806)', async () => {
+    const el = await mount('kwame-mensah', 'actions');
+    act(() => (el.querySelector('[data-profile-action="add"]') as HTMLButtonElement).click());
+    await settle();
+    const region = el.querySelector('[data-profile-announce]') as HTMLElement;
+    expect(region.style.bottom).toContain('96px');
+    expect(region.getAttribute('class') ?? '').toContain('z-20');
+  });
 });
 
 /**
@@ -586,7 +641,7 @@ describe('la fiche rend les gestes qui lui manquaient (#7188)', () => {
    * aucun chemin vers `/me`, donc un cul-de-sac.
    */
   test('sur sa propre fiche, un chemin mène à l’édition', async () => {
-    const el = await mount('vous', 'actions');
+    const el = await mount('vous');
 
     const lien = el.querySelector('[data-profile-self] a');
     expect(lien).not.toBe(null);
@@ -598,6 +653,12 @@ describe('la fiche rend les gestes qui lui manquaient (#7188)', () => {
     const el = await mount('vous');
 
     expect(el.querySelector('[data-profile-face="vitrine"] [data-profile-self] a')?.getAttribute('href')).toBe('/me');
+  });
+
+  test('sur sa propre fiche, « Ma fiche » parle à la première personne (#21806)', async () => {
+    const el = await mount('vous');
+    expect(text(el.querySelector('[data-profile-card] [data-kit-section-title]'))).toBe('Ma fiche');
+    expect(text(el.querySelector('[data-profile-card-copy]'))).toContain('Copier mon lien');
   });
 
   /**
@@ -633,7 +694,6 @@ describe('signaler ouvre la feuille des motifs (#7187)', () => {
   test('le bouton « Signaler » la fait apparaître, avec les HUIT motifs', async () => {
     const el = await mount('kwame-mensah', 'actions');
 
-    await act(async () => el.querySelector<HTMLButtonElement>('[data-profile-more]')?.click());
     const bouton = el.querySelector<HTMLButtonElement>('[data-profile-action="report"]');
     expect(bouton).not.toBe(null);
     await act(async () => bouton?.click());
@@ -659,28 +719,10 @@ describe('signaler ouvre la feuille des motifs (#7187)', () => {
   test('elle dit à qui le signalement s’adresse', async () => {
     const el = await mount('kwame-mensah', 'actions');
 
-    await act(async () => el.querySelector<HTMLButtonElement>('[data-profile-more]')?.click());
     await act(async () => el.querySelector<HTMLButtonElement>('[data-profile-action="report"]')?.click());
     await settle();
 
     expect(text(document.querySelector('[data-report-body]'))).toContain('modération');
-  });
-});
-
-/** D15 (#10949) — « Envoyer le profil » ouvre l'écran de partage unique, avec la carte profil. */
-describe('Envoyer le profil', () => {
-  test('le bouton ouvre l’écran de partage avec la carte de CE profil', async () => {
-    const el = await mount('kwame-mensah');
-    const button = el.querySelector<HTMLButtonElement>('[data-profile-send]');
-    expect(button?.getAttribute('aria-label')).toBe('Envoyer le profil');
-    act(() => button?.click());
-    expect(sendSheetStore.getState().request?.payload).toMatchObject({ kind: 'profile', url: 'https://meeshy.me/u/kwame-mensah' });
-    sendSheetStore.getState().close();
-  });
-
-  test('un compte bloqué n’offre pas d’envoyer son profil', async () => {
-    const blocked = await mount('yann.legoff');
-    expect(blocked.querySelector('[data-profile-send]')).toBeNull();
   });
 });
 

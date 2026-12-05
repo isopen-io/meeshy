@@ -1,13 +1,12 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 
-import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
-import { MeeshyLockedRow } from '@/components/kit/meeshy-locked-row';
-import { GlyphSvg } from '@/components/glyph';
-import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
+import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { fillProfileNext, loadedProfileNextCatalog, loadProfileNextCatalog, type ProfileNextCatalog } from '@/lib/i18n-profile-next-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { relationLevelLabel } from '@/lib/relations/level-labels';
-import type { CircleLadder, RelationActionGroup, RelationActionId, RelationActionItem } from '@/lib/profile/relation-face';
+import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import type { CircleLadder, NextCircleStep, RelationActionId } from '@/lib/profile/relation-face';
 
 /**
  * **LES PIÈCES DE LA FACE ACTIONS D'UN AUTRE** (#18879, chantier #18857) — faites du kit : l'écriture est
@@ -29,74 +28,61 @@ const ACT_LABEL: Readonly<Record<RelationActionId, InterfaceCatalogKey>> = {
   unreachable: 'userProfile.relation.act.unreachable',
 };
 
-const GROUP_LABEL: Readonly<Record<RelationActionGroup, InterfaceCatalogKey>> = {
-  speak: 'userProfile.relation.group.speak',
-  together: 'userProfile.relation.group.together',
-  device: 'userProfile.relation.group.device',
-};
-
-const lockedWords = (language: InterfaceLanguage) => ({
-  locked: translate(language, 'userProfile.vitrine.words.locked'),
-  unlocked: translate(language, 'userProfile.vitrine.words.unlocked'),
-  pending: translate(language, 'userProfile.vitrine.words.pending'),
-});
-
-/** « Écrire » (ou « Demander à écrire » au cercle Public) : la première action de la face. */
-export function RelationWriteAction({
-  language,
-  item,
-  disabled,
-  onWrite,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly item: RelationActionItem;
-  readonly disabled: boolean;
-  readonly onWrite: () => void;
-}) {
-  if (item.state !== 'open') return null;
-  const title = translate(language, item.request === true ? 'userProfile.relation.act.writeRequest' : ACT_LABEL.write);
-  return (
-    <div data-relation-lead="">
-      <MeeshyActionGrid>
-        <MeeshyLabeledAction title={title} glyph={<GlyphSvg glyph={PROFILE_GLYPHS.chatCircle} size={24} />} disabled={disabled} onPress={onWrite} />
-      </MeeshyActionGrid>
-    </div>
-  );
+function useProfileNextCatalog(language: InterfaceLanguage): ProfileNextCatalog | null {
+  const [catalog, setCatalog] = useState(() => loadedProfileNextCatalog(language));
+  useEffect(() => {
+    let live = true;
+    loadProfileNextCatalog(language).then(
+      (ready) => {
+        if (live) setCatalog(ready);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [language]);
+  return catalog;
 }
 
-/** Ce que le cercle commun ferme : une rangée par action, groupées, avec le cercle qui l'ouvre. Rien d'autre. */
-export function RelationLockedRows({ language, items }: { readonly language: InterfaceLanguage; readonly items: readonly RelationActionItem[] }) {
-  const locked = items.filter((item) => item.state === 'locked');
-  const headingId = useId();
-  if (locked.length === 0) return null;
-  const groups = (['speak', 'together', 'device'] as const).filter((group) => locked.some((item) => item.group === group));
+export function ProfileNextCircles({ language, steps, name }: { readonly language: InterfaceLanguage; readonly steps: readonly NextCircleStep[]; readonly name: string }) {
+  const catalog = useProfileNextCatalog(language);
+  if (steps.length === 0 || catalog === null) return null;
+  const list = (step: NextCircleStep): string | null => {
+    if (step.level === 'BLOOD') return fillProfileNext(catalog, 'profileNext.BLOOD.opens');
+    if (step.opens.length === 0) return null;
+    return fillProfileNext(catalog, 'profileNext.opens', { list: new Intl.ListFormat(language, { type: 'conjunction' }).format(step.opens.map((id) => translate(language, ACT_LABEL[id]))) });
+  };
   return (
-    <section data-relation-locked="" aria-labelledby={headingId} className="grid gap-3">
-      <h2 id={headingId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
-        {translate(language, 'userProfile.vitrine.visitor.locked')}
-      </h2>
-      {groups.map((group) => (
-        <div key={group} data-relation-group={group} className="grid gap-2">
-          <h3 className="text-caption font-semibold">{translate(language, GROUP_LABEL[group])}</h3>
-          {locked
-            .filter((item) => item.group === group)
-            .map((item) => (
-              <div key={item.id} data-relation-locked-action={item.id}>
-                <MeeshyLockedRow
-                  title={translate(language, ACT_LABEL[item.id])}
-                  requirement={translate(language, 'userProfile.vitrine.opensAt', { level: relationLevelLabel(language, item.circle) })}
-                  words={lockedWords(language)}
-                />
-              </div>
-            ))}
-        </div>
-      ))}
+    <section data-profile-next-circles="" aria-label={fillProfileNext(catalog, 'profileNext.title')} className="grid gap-3">
+      <MeeshySectionHeader title={fillProfileNext(catalog, 'profileNext.title')} level={2} />
+      <MeeshyGlass tone="theme" className="grid gap-4 rounded-card p-4">
+        {steps.map((step) => {
+          const opens = list(step);
+          return (
+            <div key={step.level} data-next-circle={step.level} data-next={step.isNext ? '' : undefined} className="flex items-start gap-3" style={{ opacity: step.isNext ? 1 : 0.72 }}>
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full text-body" style={{ backgroundColor: `color-mix(in srgb, ${relationLevelTint(step.level)} ${step.isNext ? 28 : 14}%, transparent)` }}>
+                {relationLevelIcon(step.level)}
+              </span>
+              <span className="grid min-w-0 gap-1">
+                <span className="text-body font-bold">{fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.title`)}</span>
+                <span className="text-caption" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
+                  {fillProfileNext(catalog, `profileNext.${NEXT_KEY[step.level]}.how`, { name })}
+                </span>
+                {opens === null ? null : <span className="text-caption font-semibold">{opens}</span>}
+              </span>
+            </div>
+          );
+        })}
+      </MeeshyGlass>
     </section>
   );
 }
 
+const NEXT_KEY = { FRIEND: 'FRIEND', CLOSE: 'CLOSE', BLOOD: 'BLOOD', PUBLIC: 'FRIEND', COMMUNITY: 'FRIEND', ACQUAINTANCE: 'FRIEND' } as const;
+
 /** « Notre cercle » : le niveau commun, ce que chacun accorde, et ce qui manque pour monter. */
-export function CircleLadderCard({ language, ladder, name }: { readonly language: InterfaceLanguage; readonly ladder: CircleLadder; readonly name: string }) {
+export function CircleLadderCard({ language, ladder, name, compact = false }: { readonly language: InterfaceLanguage; readonly ladder: CircleLadder; readonly name: string; readonly compact?: boolean }) {
   const headingId = useId();
   const level = (value: Parameters<typeof relationLevelLabel>[1]) => relationLevelLabel(language, value);
   const missing = ladder.missing;
@@ -109,11 +95,15 @@ export function CircleLadderCard({ language, ladder, name }: { readonly language
           ? 'userProfile.relation.circle.byViewer'
           : 'userProfile.relation.circle.byTarget';
   return (
-    <section data-relation-circle={ladder.level} aria-labelledby={headingId} className="grid gap-2 rounded-card p-4" style={{ /* harmony-exempt: repli d'un jeton de charte défini (--color-ios-fill), jamais rendu */ backgroundColor: 'var(--color-ios-fill, rgba(127,127,127,.14))' }}>
-      <h2 id={headingId} className="text-body font-bold">
-        {translate(language, 'userProfile.relation.circle.title')}
-      </h2>
-      <p className="text-caption font-semibold">{translate(language, 'userProfile.relation.circle.common', { level: level(ladder.level) })}</p>
+    <section data-relation-circle={ladder.level} {...(compact ? { 'aria-label': translate(language, 'userProfile.relation.circle.title') } : { 'aria-labelledby': headingId })} className={compact ? 'grid gap-1 px-1' : 'grid gap-2 rounded-card p-4'} style={compact ? undefined : { /* harmony-exempt: repli d'un jeton de charte défini (--color-ios-fill), jamais rendu */ backgroundColor: 'var(--color-ios-fill, rgba(127,127,127,.14))' }}>
+      {compact ? null : (
+        <>
+          <h2 id={headingId} className="text-body font-bold">
+            {translate(language, 'userProfile.relation.circle.title')}
+          </h2>
+          <p className="text-caption font-semibold">{translate(language, 'userProfile.relation.circle.common', { level: level(ladder.level) })}</p>
+        </>
+      )}
       <p data-relation-granted="viewer" className="text-caption">
         {translate(language, 'userProfile.relation.circle.grantedByYou', { level: level(ladder.grantedByViewer) })}
       </p>

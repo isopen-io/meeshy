@@ -65,7 +65,7 @@ struct ComposerDropTargetModifier: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
+            .meeshyMotion(.rise, value: isDropTargeted)
     }
 
     // MARK: - Affordance

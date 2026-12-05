@@ -142,7 +142,7 @@ extension UniversalComposerBar {
                     }
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isFocused)
+        .meeshyMotion(.rise, value: isFocused)
         .frame(minHeight: 44)
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
         .overlay(
@@ -175,26 +175,17 @@ extension UniversalComposerBar {
         let canSend = effectiveDuration >= Self.minimumSendableDuration
 
         return HStack(spacing: MeeshySpacing.smPlus) {
-            // Cancel (X) button — discards the recording without sending.
-            // Hit area expanded to 44x44pt per Apple HIG while keeping the
-            // visible pill at 32pt.
-            Button {
-                HapticFeedback.light()
+            // Annuler — bouton de verre du kit, destructif, dessiné à 32 pt ;
+            // sa cible de toucher déborde le disque.
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "composer.recording.cancel", defaultValue: "Annuler l'enregistrement", bundle: .main),
+                hint: String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main),
+                kind: .destructive,
+                size: .s32
+            ) {
                 cancelRecording()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(MeeshyColors.errorStrong.opacity(0.14))
-                        .frame(width: 32, height: 32)
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(MeeshyColors.errorStrong)
-                }
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
             }
-            .accessibilityLabel(String(localized: "composer.recording.cancel", defaultValue: "Annuler l'enregistrement", bundle: .main))
-            .accessibilityHint(String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main))
 
             // Live waveform — fills available horizontal space.
             // Marked accessibilityHidden: purely decorative, timer conveys state.
@@ -206,34 +197,25 @@ extension UniversalComposerBar {
             ComposerRecordingTimer(duration: effectiveDuration, limit: recordingLimit,
                                    isRecording: effectiveIsRecording, timerColor: timerColor)
 
-            // Stop → attachments button — stops recording and drops the audio
-            // into the composer's attachment tray, editable before sending.
-            // Disabled below the minimum duration like the send button.
-            Button {
+            // Arrêter → pièces jointes : bouton de verre du kit à 32 pt. Jamais
+            // `.disabled` sous la durée minimale : l'haptique d'erreur dit
+            // pourquoi rien ne part.
+            MeeshyGlassButton(
+                systemImage: "stop.fill",
+                label: String(localized: "composer.recording.stopAndAttach", defaultValue: "Arrêter et ajouter aux pièces jointes", bundle: .main),
+                hint: String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main),
+                size: .s32,
+                haptic: .none
+            ) {
                 guard canSend else {
                     HapticFeedback.error()
                     return
                 }
                 HapticFeedback.medium()
                 stopRecordingToAttachment()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(isDark
-                            ? Color.white.opacity(0.14)
-                            : servedAccent.opacity(0.12))
-                        .frame(width: 32, height: 32)
-                    Image(systemName: "stop.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundColor(isDark ? .white : servedAccent)
-                }
-                .opacity(canSend ? 1 : 0.4)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
             }
-            .animation(.easeInOut(duration: 0.2), value: canSend)
-            .accessibilityLabel(String(localized: "composer.recording.stopAndAttach", defaultValue: "Arrêter et ajouter aux pièces jointes", bundle: .main))
-            .accessibilityHint(String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main))
+            .opacity(canSend ? 1 : 0.4)
+            .meeshyMotion(.rise, value: canSend)
 
             // Send button — stops recording and sends the message immediately
             // (raw, no preview). Disabled below the minimum duration to prevent
@@ -268,16 +250,16 @@ extension UniversalComposerBar {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
             }
-            .animation(.easeInOut(duration: 0.2), value: canSend)
+            .meeshyMotion(.rise, value: canSend)
             .accessibilityLabel(String(localized: "composer.recording.send", defaultValue: "Envoyer le message vocal", bundle: .main))
             .accessibilityHint(canSend
-                ? "Termine et envoie l'enregistrement"
-                : "Maintenez encore pour atteindre la duree minimum")
+                ? String()
+                : String(localized: "composer.recording.send.hint.too_short", defaultValue: "Maintenez encore pour atteindre la durée minimum", bundle: .main))
         }
         .padding(.horizontal, MeeshySpacing.xsPlus)
         .padding(.vertical, MeeshySpacing.xs)
         .frame(minHeight: 44)
-        .adaptiveLiquidGlass(in: Self.fieldShape, tint: MeeshyColors.error.opacity(0.12))
+        .meeshyGlass(in: Self.fieldShape, tint: MeeshyColors.error.opacity(0.12))
     }
 
     // MARK: - Waveform strip used inside the recording bar
@@ -380,7 +362,7 @@ extension UniversalComposerBar {
     // MARK: - Déplier puis démarrer
 
     func expandAndStartRecording() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             isMinimized = false
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -420,7 +402,7 @@ struct ComposerRecordingTimer: View {
                     .font(.system(.footnote, design: .monospaced).weight(.semibold))
                     .foregroundColor(timerColor)
                     .contentTransition(.numericText())
-                    .animation(.spring(response: 0.3), value: duration)
+                    .meeshyMotion(.rise, value: duration)
                 if let remaining = countdown.remainingSeconds {
                     Text(Self.remainingLabel(remaining))
                         .font(.system(.caption2, design: .monospaced).weight(.semibold))

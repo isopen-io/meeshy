@@ -28,7 +28,7 @@ struct BubbleReactionsOverlay: View, Equatable {
     /// Hauteur de mise en page du strip (pills et bouton d'ajout).
     nonisolated static let stripHeight: CGFloat = 22
     /// Diamètre visible du bouton d'ajout ; sa cible de toucher fait 40 pt.
-    nonisolated static let chipDiameter: CGFloat = 24
+    nonisolated static let chipDiameter: CGFloat = 28
     nonisolated static let hitDiameter: CGFloat = 40
     /// Marge basse du pied de bulle : la ligne heure + coche finit là.
     nonisolated static let footerBottomInset: CGFloat = 8
@@ -116,33 +116,21 @@ struct BubbleReactionsOverlay: View, Equatable {
     // MARK: - Add reaction button (was: addReactionButton)
 
     private func addButton(accent: Color) -> some View {
-        // Visible chip stays compact (24x24 — pill-friendly) but the
-        // contentShape is bumped to 40x40 so the touch target meets
-        // Apple's 44pt-minimum guidance without bloating the layout.
-        // Background opacity is doubled (0.18 dark / 0.14 light) so the
-        // accent color reads at a glance — the previous 0.1/0.06 made
-        // the pill almost invisible against the bubble's tail strip.
+        // Disque de verre du kit (#21691), teinté et interactif, dimensionné
+        // par `chipDiameter` ; la cible de toucher fait 40 pt (`hitDiameter`).
         Image(systemName: "face.smiling")
             .font(.caption2.weight(.semibold))
             .foregroundColor(isDark ? accent.opacity(MeeshyOpacity.intense) : accent.opacity(MeeshyOpacity.heavy))
-            .frame(width: 24, height: 24)
-            .background(
-                Circle()
-                    .fill(isDark ? accent.opacity(MeeshyOpacity.light) : accent.opacity(0.14))
-                    .overlay(
-                        Circle()
-                            .stroke(accent.opacity(isDark ? 0.4 : 0.28), lineWidth: MeeshyBorder.hairline)
-                    )
-                    .shadow(color: accent.opacity(MeeshyOpacity.light), radius: 3, y: 1)
-            )
+            .frame(width: Self.chipDiameter, height: Self.chipDiameter)
+            .meeshyGlass(in: Circle(), tint: accent.opacity(isDark ? MeeshyOpacity.light : 0.14), isInteractive: true)
             // Extended hit area so the smiley is easy to tap even when
             // it sits flush against the bubble's bottom edge. The Circle
             // here is purely a hit-testing surface — only the chip above
             // is rendered, so visually nothing changes.
-            .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
+            .frame(width: Self.hitDiameter, height: Self.hitDiameter)
             .contentShape(Circle())
             .meeshyTapTarget()
-            .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.large))
+            .padding(-MeeshyTapTarget.inset(forVisualSide: Self.hitDiameter))
             .onTapGesture {
                 HapticFeedback.light()
                 onAddReaction?(messageId)
@@ -261,10 +249,11 @@ struct BubbleReactionsOverlay: View, Equatable {
 
     // MARK: - Accessibility helper (was: reactionPillAccessibilityLabel)
 
-    private static func pillAccessibilityLabel(_ reaction: ReactionSummary) -> String {
-        let countLabel = reaction.count == 1 ? "reaction" : "reactions"
-        let meLabel = reaction.includesMe ? ", vous avez reagi" : ""
-        return "\(reaction.emoji) \(reaction.count) \(countLabel)\(meLabel)"
+    nonisolated static func pillAccessibilityLabel(_ reaction: ReactionSummary) -> String {
+        let count = String.localizedStringWithFormat(String(localized: "bubble.reactions.pill.count", bundle: .main), reaction.count)
+        let base = "\(reaction.emoji) \(count)"
+        guard reaction.includesMe else { return base }
+        return String(format: String(localized: "bubble.reactions.pill.includes_me", defaultValue: "%@, vous avez réagi", bundle: .main), base)
     }
 }
 
@@ -355,7 +344,7 @@ private struct CometPillModifier: ViewModifier {
     private func startCometLanding() {
         // Phase 1+2 — dezoom : ressort rapide et un peu rebondissant qui
         // ramene la comete a sa place finale.
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.55)) {
+        withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)) {
             progress = 1
         }
         HapticFeedback.light()
@@ -369,7 +358,7 @@ private struct CometPillModifier: ViewModifier {
             withAnimation(.linear(duration: 0.42)) {
                 wobblePhase = 1
             }
-            withAnimation(.easeOut(duration: 0.42)) {
+            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
                 shake = 0
             }
         }

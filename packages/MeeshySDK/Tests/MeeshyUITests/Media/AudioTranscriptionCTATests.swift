@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import MeeshyUI
 
-/// #21749 — un seul bouton de transcription, dont le libellé dit ce qu'il
-/// fera : « Transcrire » tant qu'aucune transcription n'est affichée,
-/// « Retranscrire » dès qu'elle l'est.
+/// #21889 (remplace #21749) — « Transcrire » est le SEUL bouton de
+/// transcription, et il n'existe que tant qu'aucune transcription n'est
+/// affichée. Une transcription affichée n'offre plus « Retranscrire ».
 @Suite("AudioTranscriptionCTA.kind")
 struct AudioTranscriptionCTATests {
 
@@ -13,21 +13,23 @@ struct AudioTranscriptionCTATests {
         #expect(AudioTranscriptionCTA.kind(transcriptionDisplayed: false) == .transcribe)
     }
 
-    @Test("transcription affichée -> Retranscrire")
-    func test_kind_transcriptionDisplayed_isRetranscribe() {
-        #expect(AudioTranscriptionCTA.kind(transcriptionDisplayed: true) == .retranscribe)
+    @Test("transcription affichée -> aucun bouton, ni Transcrire ni Retranscrire (#21889)")
+    func test_kind_transcriptionDisplayed_isNone() {
+        #expect(AudioTranscriptionCTA.kind(transcriptionDisplayed: true) == nil)
     }
 
-    @Test("chaque libellé lit sa propre clé du catalogue")
-    func test_localizationKey_matchesCatalogKeys() {
+    @Test("le libellé lit sa clé du catalogue")
+    func test_localizationKey_matchesCatalogKey() {
         #expect(AudioTranscriptionCTA.transcribe.localizationKey == "media.audio.transcribe")
-        #expect(AudioTranscriptionCTA.retranscribe.localizationKey == "media.audio.retranscribe")
+        #expect(AudioTranscriptionCTA.transcribe.defaultLabel == "Transcrire")
     }
 
-    @Test("le libellé par défaut est « Retranscrire », sans trait d'union")
-    func test_defaultLabel_hasNoHyphen() {
-        #expect(AudioTranscriptionCTA.transcribe.defaultLabel == "Transcrire")
-        #expect(AudioTranscriptionCTA.retranscribe.defaultLabel == "Retranscrire")
+    @Test("aucune tenue n'offre plus de retranscription (#21889)", arguments: AudioPlayerChrome.allCases)
+    func test_noChromeOffersRetranscription(chrome: AudioPlayerChrome) throws {
+        let source = try String(contentsOf: AudioTranscriptionCTASourceGuardTests.packageRoot
+            .appendingPathComponent("Sources/MeeshyUI/Media/AudioPlayerChrome.swift"), encoding: .utf8)
+        #expect(!source.contains("showsRetranscribe"))
+        #expect(AudioPlayerChromePlan.plan(for: chrome).showsTranscribeCTA == (chrome != .flatMinimal))
     }
 }
 
@@ -36,7 +38,7 @@ struct AudioTranscriptionCTATests {
 @Suite("AudioPlayerView — bouton de transcription en bas à droite, sans « Voir plus »")
 struct AudioTranscriptionCTASourceGuardTests {
 
-    private static var packageRoot: URL {
+    static var packageRoot: URL {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { url.deleteLastPathComponent() }
         return url
@@ -70,6 +72,17 @@ struct AudioTranscriptionCTASourceGuardTests {
         let drawn = player.components(separatedBy: "\n")
             .filter { $0.trimmingCharacters(in: .whitespaces) == "slotDivider" }
         #expect(drawn.count == 2, "seuls la réponse citée et le pied gardent leur trait")
+    }
+
+    @Test("le lecteur ne porte plus aucun chemin de retranscription (#21889)")
+    func test_noRetranscribePath() throws {
+        let player = try String(contentsOf: Self.packageRoot
+            .appendingPathComponent("Sources/MeeshyUI/Media/AudioPlayerView.swift"), encoding: .utf8)
+        for source in [try transcriptionSource(), player] {
+            #expect(!source.contains("retranscribeButton"))
+            #expect(!source.contains("onRetranscribe"))
+            #expect(!source.contains("isRetranscribing"))
+        }
     }
 
     @Test("le bouton de transcription est aligné à droite et lit la loi du libellé")

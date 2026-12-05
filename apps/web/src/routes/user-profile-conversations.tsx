@@ -2,6 +2,7 @@ import { memo } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { GroupedSection, SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
 import type { Conversation } from '@/lib/api/types';
@@ -11,7 +12,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { avatarOf, initialsOf, peerOf, titleOf } from '@/lib/view/conversation';
 import { usePresence } from '@/lib/view/use-presence';
 import { Link } from '@/routes/route-table';
-import { BRAND, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-style';
+import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **CE QUE VOUS PARTAGEZ DÉJÀ** (#7124) — l'onglet Conversations d'iOS
@@ -67,7 +68,7 @@ function ConversationRow({ conversation, viewerId }: { readonly conversation: Co
       <Link
         to="thread"
         params={{ conversation: conversation.id }}
-        className={`flex items-center gap-3 rounded-card px-3 py-2 ${FOCUS}`}
+        className={`btn-press-fade flex items-center gap-3 rounded-card px-3 py-2 ${FOCUS}`}
         style={{ ...SECTION_CARD_STYLE, minHeight: ROW_MIN_HEIGHT, outlineColor: BRAND }}
       >
         <Avatar
@@ -95,6 +96,7 @@ export const ProfileConversationsSection = memo(function ProfileConversationsSec
   viewerId,
   loading,
   failed,
+  retrying = false,
   onRetry,
 }: {
   readonly language: InterfaceLanguage;
@@ -102,6 +104,7 @@ export const ProfileConversationsSection = memo(function ProfileConversationsSec
   readonly viewerId: string;
   readonly loading: boolean;
   readonly failed: boolean;
+  readonly retrying?: boolean;
   readonly onRetry: () => void;
 }) {
   return (
@@ -123,15 +126,15 @@ export const ProfileConversationsSection = memo(function ProfileConversationsSec
             <p className="text-body font-semibold" style={{ color: INK }}>
               {translate(language, 'userProfile.conversations.error')}
             </p>
-            <button
-              type="button"
-              data-profile-conversations-retry
-              onClick={onRetry}
-              className={`grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
-              style={{ minHeight: 44, outlineColor: BRAND }}
-            >
-              {translate(language, 'profile.retry')}
-            </button>
+            <MeeshyButton
+              kind="text"
+              size={44}
+              title={translate(language, 'profile.retry')}
+              onPress={onRetry}
+              isPending={retrying}
+              pendingLabel={translate(language, 'userProfile.conversations.loading')}
+              data={{ 'data-profile-conversations-retry': '' }}
+            />
           </li>
         ) : loading && conversations.length === 0 ? (
           /* SKELETON SUR CACHE VIDE SEULEMENT (Cache-First) : une liste déjà

@@ -568,8 +568,12 @@ emit({
  * publication, d'un reel et d'une story (directive porteur du 2026-12-02) --
  * il ouvre la vue d'envoi de Meeshy, qui porte ensuite « Partager » hors
  * Meeshy. `share-network` reste pour le COMPTE des partages.
+ *
+ * `chart-bar` et `eye` (#21765) : les impressions et les vues qu'une carte
+ * montre a son AUTEUR seul, sur sa ligne de metadonnees, miroir
+ * `FeedPostCard+Header.swift` (`chart.bar` et `eye`).
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye'];
 
 emit({
   ids: FEED,
@@ -1009,6 +1013,8 @@ const LINKS = [
   'film-reel',
   'storefront',
   'heart',
+  // « Sa fiche » de la fiche d'un autre : « Son QR » (`qrcode`, `ProfileActionsParts.swift`).
+  'qr-code',
 ];
 
 emit({
@@ -1114,6 +1120,18 @@ emit({
   role: "LE JEU DE LA PASTILLE D'AUDIENCE DU STUDIO (#7683) : les deux audiences choisissables que le socle ne porte pas, charge avec /stories/new et /posts/new.",
 });
 
+/**
+ * LE JEU DU LECTEUR DE STORIES (#21764) : « Plein écran » et « Quitter le plein
+ * écran » du menu « … », comme `StoryViewerView+Header.swift`. Un jeu propre
+ * plutôt qu'un import de celui des appels, que le lecteur ne charge pas.
+ */
+emit({
+  ids: ['corners-out', 'corners-in'],
+  output: join(HERE, '../src/components/glyphs-story-reader.ts'),
+  constant: 'STORY_READER_GLYPHS',
+  role: 'LE JEU DU LECTEUR DE STORIES (#21764) : entrer et quitter le plein ecran du menu, charges avec /story/:id.',
+});
+
 emit({
   ids: ['user-minus', 'user-check'],
   output: join(HERE, '../src/components/glyphs-story-audience-people.ts'),
@@ -1132,10 +1150,10 @@ emit({
  * porte deja, l'ecran ne paie pas ce chunk pour un seul tracé.
  */
 emit({
-  ids: ['trash', 'pencil-simple'],
+  ids: ['trash', 'pencil-simple', 'heart', 'chat-circle', 'paper-plane-tilt'],
   output: join(HERE, '../src/components/glyphs-stories-mine.ts'),
   constant: 'STORIES_MINE_GLYPHS',
-  role: 'LE JEU DE « MES STORIES » (#6149) : les boutons Supprimer et Modifier (#9317) du listing, charges avec /stories/mine.',
+  role: 'LE JEU DE « MES STORIES » (#6149) : Supprimer et Modifier (#9317) du menu de la vignette, Réactions et Commentaires de la bande, Envoyer du menu (#21764), charges avec /stories/mine.',
 });
 
 /**

@@ -194,6 +194,9 @@ const frShellLabels = {
   'list.row.archived': 'Archivée',
   'list.row.pinned': 'Épinglée',
   'stories.rail.all': 'Voir toutes les stories',
+  'stories.rail.tile.many': '{name}, {count} stories',
+  'stories.rail.tile.many.unseen': '{name}, {count} stories, non vues',
+  'stories.rail.tile.one.unseen': '{name}, non vue',
 
   'newConversation.title.direct': 'Nouvelle conversation',
   'newConversation.title.group': 'Nouveau groupe',
@@ -242,7 +245,6 @@ const frShellLabels = {
   'story.viewer.error.body': 'Impossible de charger cette story. Réessayez ou fermez.',
   'story.viewer.offline.body': 'Cette story s’affichera à la reconnexion.',
   'story.viewer.position': 'Story {index} sur {total}',
-  'feed.backToFeed': 'Retour au fil',
   'post.detail.title': 'Publication',
   'post.detail.error': 'Impossible de charger la publication',
   'post.detail.error.body': 'Réessayez dans un instant.',
@@ -251,8 +253,6 @@ const frShellLabels = {
   'hashtag.loading': 'Chargement des publications',
   'hashtag.error': 'Impossible de charger ce mot-clé',
   'hashtag.empty.title': 'Rien sous #{tag}',
-  'hashtag.loadMore': 'Charger plus',
-  'hashtag.loadingMore': 'Chargement…',
 } as const;
 
 export type ShellLabelsCatalogSlice = Readonly<Record<keyof typeof frShellLabels, string>>;

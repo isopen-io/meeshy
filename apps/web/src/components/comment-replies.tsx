@@ -1,10 +1,11 @@
-import { useId, useMemo } from 'react';
+import { useId, useMemo, type CSSProperties } from 'react';
 
 import { CommentRow, type CommentGestureHandlers } from '@/components/comment-row';
 import { flattenCommentPages, type CommentInfiniteData, type PostComment } from '@/lib/api/publication-comments';
 import { useCommentReplies } from '@/lib/api/query';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 /**
  * **LES RÉPONSES D'UN COMMENTAIRE, DÉPLIÉES SOUS LUI** (#8583) — miroir de
@@ -48,6 +49,7 @@ export function CommentReplies({
   const replies = useMemo(() => flattenCommentPages(query.data as CommentInfiniteData | undefined), [query.data]);
   const served = typeof parent.replyCount === 'number' && Number.isFinite(parent.replyCount) ? parent.replyCount : 0;
   const count = Math.max(served, replies.length);
+  const presence = useLayerPresence(expanded ? true : null);
   if (parent.pending === true || count === 0) return null;
 
   const name = parent.author.displayName ?? parent.author.username ?? '';
@@ -66,8 +68,8 @@ export function CommentReplies({
           ? translate(language, 'comments.replies.hide')
           : translate(language, 'comments.replies.show', { count: String(count) })}
       </button>
-      {expanded ? (
-        <div id={listId}>
+      {presence.value !== null ? (
+        <div id={listId} {...layerMotion(presence.leaving, { '--layer-shift': '0 -6px', '--layer-scale': '1' } as CSSProperties)}>
           {replies.length === 0 && query.isError ? (
             <p role="alert" data-comment-replies-state="error" className="flex flex-wrap items-center gap-2">
               <span className="text-caption" style={{ color: 'var(--color-error)' }}>

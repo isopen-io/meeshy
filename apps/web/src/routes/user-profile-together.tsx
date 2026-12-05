@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { memo, useRef, useState } from 'react';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -16,7 +18,7 @@ import { useTogetherClient } from '@/lib/together/use-together-client';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
-import { BRAND, BRAND_FILL, FOCUS, INK, INK_2 } from './user-profile-style';
+import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **REGARDER OU ÉCOUTER ENSEMBLE, DEPUIS LA FICHE D'UN PROCHE** (#17055, sous-lot
@@ -88,24 +90,26 @@ export const ProfileTogetherRowView = memo(function ProfileTogetherRowView({
   pieces,
   onInvite,
   inviting = null,
+  loading = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly name: string;
   readonly pieces: readonly TogetherPiece[] | null;
+  readonly loading?: boolean;
   readonly onInvite: (piece: TogetherPiece) => void;
   readonly inviting?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const list = useLayerPresence(open ? true : null);
   return (
-    <div data-together-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_FILL }}>
+    <div data-together-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: BRAND_SOFT }}>
       <button
         type="button"
         data-together-open=""
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
-        style={{ minHeight: 52, color: BRAND, border: `1.5px solid ${BRAND}`, outlineColor: BRAND }}
+        className={`btn-press grid place-items-center rounded-chip px-4 text-body font-bold ${FOCUS} ${BRAND_INK}`}
+        style={{ minHeight: 52, border: `1.5px solid ${BRAND}`, outlineColor: BRAND }}
       >
         <span>
           <span aria-hidden="true">🎬 </span>
@@ -114,7 +118,12 @@ export const ProfileTogetherRowView = memo(function ProfileTogetherRowView({
       </button>
       {list.value === null ? null : (
         <div data-together-list="" className="grid gap-2" {...layerMotion(list.leaving)}>
-          {pieces === null || pieces.length === 0 ? (
+          {loading ? (
+            <div role="status" aria-label={translateCircles(language, 'together.row.title')} className="grid gap-2">
+              <MeeshySkeleton shape={{ kind: 'line', height: 44 }} />
+              <MeeshySkeleton shape={{ kind: 'line', height: 44 }} />
+            </div>
+          ) : pieces === null || pieces.length === 0 ? (
             <p data-together-empty="" className="text-caption" style={{ color: INK_2 }}>
               {translateCircles(language, 'together.row.empty')}
             </p>
@@ -133,11 +142,12 @@ export const ProfileTogetherRowView = memo(function ProfileTogetherRowView({
                       onClick={() => onInvite(piece)}
                       disabled={inviting !== null}
                       aria-busy={inviting === piece.attachment.id}
-                      className={`btn-press flex w-full items-center gap-2 rounded-chip px-3 text-start text-body disabled:opacity-60 ${FOCUS}`}
+                      className={`btn-press flex w-full items-center gap-2 rounded-chip px-3 text-start text-body ${FOCUS}`}
                       style={{ minHeight: 44, color: INK, outlineColor: BRAND }}
                     >
                       <span aria-hidden="true">{piece.media === 'video' ? '🎬' : '🎧'}</span>
-                      <span className="truncate">{piece.attachment.originalName}</span>
+                      <span className="min-w-0 flex-1 truncate">{piece.attachment.originalName}</span>
+                      {inviting === piece.attachment.id ? <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: BRAND }} /> : null}
                     </button>
                   </li>
                 ))}
@@ -168,7 +178,7 @@ async function loadDirectPieces(deps: ConversationsDeps, conversationId: string)
   return togetherPieces([...videos, ...audios]);
 }
 
-function useDirectPieces(deps: ConversationsDeps, conversationId: string | undefined): readonly TogetherPiece[] | null {
+function useDirectPieces(deps: ConversationsDeps, conversationId: string | undefined): { readonly pieces: readonly TogetherPiece[] | null; readonly loading: boolean } {
   const pieces = useQuery(
     {
       queryKey: ['together-pieces', conversationId ?? ''],
@@ -178,7 +188,7 @@ function useDirectPieces(deps: ConversationsDeps, conversationId: string | undef
     },
     appQueryClient,
   );
-  return pieces.data ?? null;
+  return { pieces: pieces.data ?? null, loading: pieces.isLoading };
 }
 
 export function ProfileTogetherRow({
@@ -203,7 +213,7 @@ export function ProfileTogetherRow({
   const level = links.data?.find((candidate) => candidate.userId === person.id)?.effectiveLevel ?? null;
   const allowed = level !== null && LEVELS_WITH_TOGETHER.has(level);
   const conversationId = allowed ? cachedDirectWith(appQueryClient, person.id) : undefined;
-  const pieces = useDirectPieces(deps, conversationId);
+  const { pieces, loading } = useDirectPieces(deps, conversationId);
   const client = useTogetherClient({ watch, store, listen: false });
   const [inviting, setInviting] = useState<string | null>(null);
   const invitingRef = useRef<string | null>(null);
@@ -220,5 +230,5 @@ export function ProfileTogetherRow({
       onNotice(translateCircles(language, OUTCOME_NOTICE[outcome], { name }), outcome !== 'invited');
     });
   };
-  return <ProfileTogetherRowView language={language} name={name} pieces={pieces} onInvite={invite} inviting={inviting} />;
+  return <ProfileTogetherRowView language={language} name={name} pieces={pieces} loading={loading} onInvite={invite} inviting={inviting} />;
 }

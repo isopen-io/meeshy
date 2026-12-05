@@ -3,7 +3,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { resolveProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
+
 import { fixtureSendFriendRequest, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
+import { profileCircleQueryKey } from '@/lib/api/profile-circle';
+import { sessionStore } from '@/lib/api/session';
 import { GAME_V2_QUERY_PREFIX } from '@/lib/api/game-v2-queries';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -197,11 +201,84 @@ describe('la feuille montre la personne, ses gestes, et la porte vers la page', 
     const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
     expect(el.querySelector('dialog')).not.toBeNull();
     expect(text(el.querySelector('[data-user-hero] p'))).toBe('Kwame Mensah');
-    expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['add', 'write']);
-    expect(el.querySelector('[data-profile-more]')).not.toBeNull();
+    expect([...el.querySelectorAll('[data-profile-relation] [data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['add']);
+    expect(el.querySelector('[data-profile-more]')).toBeNull();
     const page = el.querySelector('[data-profile-peek-open-page]');
     expect(page?.getAttribute('href')).toBe('/u/kwame-mensah');
     expect(text(page)).toBe('Ouvrir le profil complet');
+  });
+
+  test('sur un compte bloqué, la feuille montre le même état que la page : « Débloquer », « Signaler », « Ce qui reste » (#21806)', async () => {
+    const el = await mount(<ProfilePeekSheet username="yann.legoff" onClose={() => {}} />);
+    for (let round = 0; round < 10 && el.querySelector('[data-profile-blocked]') === null; round += 1) await settleRound();
+    const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('denied');
+    expect([...(block?.querySelectorAll('[data-profile-action]') ?? [])].map((n) => n.getAttribute('data-profile-action'))).toEqual(['unblock', 'report']);
+    expect(el.querySelector('[data-profile-blocked-remains] [data-profile-card-copy]')).not.toBeNull();
+  });
+
+  test('écrire est le bouton rond « Parler » de la page, à côté de la porte vers elle', async () => {
+    const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+    const talk = el.querySelector('[data-profile-talk]');
+    expect(talk).not.toBeNull();
+    expect(el.querySelector('[data-profile-action="write"]')).toBeNull();
+    expect(talk?.closest('[data-profile-peek-door]')?.querySelector('[data-profile-peek-open-page]')).not.toBeNull();
+  });
+
+  test('le bouton « Parler » suit le verdict du cercle, comme la page : un verdict qui ferme l’écriture ne laisse aucun bouton (#21806)', async () => {
+    const viewer = 'u-lecteur-peek';
+    sessionStore.getState().establish({ user: { id: viewer, username: 'lecteur', displayName: 'Lecteur' }, token: 't', sessionToken: 's', expiresIn: 3600 });
+    const closed = resolveProfileCircleView({ viewerId: viewer, targetId: 'u-kwame', grantedByViewer: 'PUBLIC', grantedByTarget: 'PUBLIC', sharesCommunity: false, viewerMinor: 'adult', targetMinor: 'minor' });
+    appQueryClient.setQueryData(profileCircleQueryKey('kwame-mensah', viewer), closed);
+    try {
+      const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+      expect(el.querySelector('[data-profile-talk]')).toBeNull();
+    } finally {
+      for (let round = 0; round < 10; round += 1) await settleRound();
+      act(() => mounted?.root.unmount());
+      sessionStore.getState().clearSession();
+    }
+  });
+
+  test('un verdict qui ouvre la DEMANDE d’écrire : la feuille dit « Demander à écrire », comme la page', async () => {
+    const viewer = 'u-lecteur-peek';
+    sessionStore.getState().establish({ user: { id: viewer, username: 'lecteur', displayName: 'Lecteur' }, token: 't', sessionToken: 's', expiresIn: 3600 });
+    const open = resolveProfileCircleView({ viewerId: viewer, targetId: 'u-kwame', grantedByViewer: 'PUBLIC', grantedByTarget: 'PUBLIC', sharesCommunity: false, viewerMinor: 'adult', targetMinor: 'adult' });
+    appQueryClient.setQueryData(profileCircleQueryKey('kwame-mensah', viewer), open);
+    try {
+      const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+      expect(el.querySelector('[data-profile-talk]')?.getAttribute('aria-label')).toBe('Demander à écrire');
+    } finally {
+      for (let round = 0; round < 10; round += 1) await settleRound();
+      act(() => mounted?.root.unmount());
+      sessionStore.getState().clearSession();
+    }
+  });
+
+  test('bloquer et signaler se posent en dernier, sous la porte vers la page, sans ⋯', async () => {
+    const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+    const page = el.querySelector('[data-profile-peek-open-page]');
+    const safety = el.querySelector('[data-profile-safety]');
+    expect([...(safety?.querySelectorAll('[data-profile-action]') ?? [])].map((n) => n.getAttribute('data-profile-action'))).toEqual(['block', 'report']);
+    expect(page !== null && safety !== null && Boolean(page.compareDocumentPosition(safety) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  test('le geste touché dit qu’il attend', async () => {
+    const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+    act(() => {
+      el.querySelector('[data-profile-talk]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    });
+    expect(el.querySelector('[data-profile-talk]')?.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('[data-profile-talk] [data-kit-progress-ring], [data-profile-talk] [role="progressbar"]')).not.toBeNull();
+    await settleRound();
+    await settleRound();
+  });
+
+  test('« Ouvrir le profil complet » s’enfonce sous le doigt et suit le rayon des cartes', async () => {
+    const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+    const page = el.querySelector('[data-profile-peek-open-page]');
+    expect(page?.classList.contains('btn-press-fade')).toBe(true);
+    expect(page?.classList.contains('rounded-card')).toBe(true);
   });
 
   test('la porte vers la page quitte l’écran — elle n’ouvre pas une seconde feuille', async () => {

@@ -1,5 +1,7 @@
 import { memo, useMemo, type ReactNode } from 'react';
 
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { MembershipLine } from './profile-membership-line';
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
 import { AvatarRing, ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -59,6 +61,7 @@ export const ProfileHero = memo(function ProfileHero({
   presence,
   mood,
   game,
+  relationPill = null,
 }: {
   readonly profile: PublicProfile;
   readonly name: string;
@@ -68,6 +71,7 @@ export const ProfileHero = memo(function ProfileHero({
    * `useProfileController`. Absente : aucune pastille. */
   readonly mood?: string | undefined;
   readonly game?: ReactNode;
+  readonly relationPill?: ReactNode;
 }) {
   const images = useMemo(() => ({ avatar: profile.avatar, banner: profile.banner }), [profile.avatar, profile.banner]);
   const { open, viewer } = useProfileImageViewer({ ownerId: profile.id, images });
@@ -146,6 +150,12 @@ export const ProfileHero = memo(function ProfileHero({
             </span>
           )}
         </p>
+        {relationPill === null ? null : (
+          <span data-profile-relation-pill="" className="pt-1.5">
+            {relationPill}
+          </span>
+        )}
+        <MembershipLine language={currentInterfaceLanguage()} createdAt={profile.createdAt} now={new Date()} className="text-center" />
         {profile.bio === null ? null : (
           <p className="max-w-prose whitespace-pre-wrap pt-1.5 text-body" style={{ color: INK }}>
             {profile.bio}
@@ -222,7 +232,7 @@ const ACTION_GLYPH: Readonly<Record<ProfileActionKind, ReactNode>> = {
  * la v3.1 garde les libellés déjà traduits de « Découvrir » — même mot, même
  * icône, même couleur de contexte sur les deux surfaces (dimension 6).
  */
-const actionText = (language: InterfaceLanguage, kind: ProfileActionKind, name: string): string => {
+export const actionText = (language: InterfaceLanguage, kind: ProfileActionKind, name: string): string => {
   if (kind === 'accept' || kind === 'reject' || kind === 'cancel') return translate(language, NAMED_LABEL[kind], { name });
   return translate(language, PLAIN_LABEL[kind]);
 };
@@ -249,12 +259,14 @@ export function ActionButton({
   name,
   disabled,
   onAction,
+  isPending = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly kind: ProfileActionKind;
   readonly name: string;
   readonly disabled: boolean;
   readonly onAction: (kind: ProfileActionKind) => void;
+  readonly isPending?: boolean;
 }) {
   const tone = TONE_COLOR[ACTIONS[kind].tone];
   const filled = kind === 'add' || kind === 'accept';
@@ -264,9 +276,11 @@ export function ActionButton({
       type="button"
       data-profile-action={kind}
       disabled={disabled}
+      aria-busy={isPending ? true : undefined}
+      data-pending={isPending ? '' : undefined}
       aria-label={translate(language, ACTIONS[kind].aria, { name })}
       onClick={() => onAction(kind)}
-      className={`flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold disabled:opacity-45 ${FOCUS} ${brandInk ? BRAND_INK : ''}`}
+      className={`btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold ${isPending ? '' : 'disabled:opacity-45'} ${FOCUS} ${brandInk ? BRAND_INK : ''}`}
       style={{
         minHeight: 48,
         outlineColor: tone,
@@ -279,7 +293,7 @@ export function ActionButton({
       }}
     >
       <span aria-hidden="true" className="grid place-items-center">
-        {ACTION_GLYPH[kind]}
+        {isPending ? <MeeshyProgressRing progress={null} label={null} diameter={14} tint={{ solid: 'currentColor' }} /> : ACTION_GLYPH[kind]}
       </span>
       {actionText(language, kind, name)}
     </button>

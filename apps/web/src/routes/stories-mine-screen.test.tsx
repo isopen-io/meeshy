@@ -7,6 +7,7 @@ import { deletePost, type PostActionOutcome } from '@/lib/api/publication-action
 import { appQueryClient } from '@/lib/api/query-client';
 import { STORY_TRAY_QUERY_KEY, type StoryTrayPost } from '@/lib/api/stories';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import * as storySaveStore from '@/lib/stories/save-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { scriptedTransport } from '@/test-support/scripted-transport';
@@ -25,7 +26,7 @@ import { StoriesMineView, type RemoveStory } from './stories-mine';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => {
-  ensureHappyDomRegistered();
+  ensureHappyDomRegistered({ url: 'http://localhost/' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
 });
@@ -89,8 +90,16 @@ const SETTLED_STATE = '[data-my-stories-list], [data-my-stories-empty], [data-my
 const rows = (host: HTMLElement): readonly string[] =>
   [...host.querySelectorAll('[data-my-stories-list] li[data-my-story]')].map((li) => li.getAttribute('data-my-story') ?? '');
 
+const menuOf = async (host: HTMLElement, postId: string): Promise<void> => {
+  await mounter.click(host.querySelector<HTMLButtonElement>(`li[data-my-story="${postId}"] [data-my-story-menu] [data-viewer-menu-button]`));
+};
+
+const deleteEntryOf = (host: HTMLElement, postId: string): HTMLButtonElement | null =>
+  host.querySelector<HTMLButtonElement>(`li[data-my-story="${postId}"] [data-viewer-menu-item="delete"]`);
+
 async function confirmDeleteOf(host: HTMLElement, postId: string): Promise<void> {
-  await mounter.click(host.querySelector<HTMLButtonElement>(`li[data-my-story="${postId}"] [data-my-story-delete]`));
+  await menuOf(host, postId);
+  await mounter.click(deleteEntryOf(host, postId));
   await mounter.click(host.querySelector<HTMLButtonElement>('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]'));
 }
 
@@ -100,7 +109,7 @@ describe('StoriesMineView — les trois états', () => {
     expect(rows(host)).toEqual(['st-mienne']);
   });
 
-  test('VIDE : aucune story de moi ⇒ l’état vide et sa porte vers le studio, jamais un écran blanc', async () => {
+  test('VIDE : aucune story de moi ⇒ l’état vide, et le (+) d’en-tête reste la seule porte vers le studio', async () => {
     const autrui: readonly StoryTrayPost[] = [
       { id: 'st-x', type: 'STORY', createdAt: new Date().toISOString(), author: { id: 'u-ines', username: 'ines' } },
     ];
@@ -108,7 +117,8 @@ describe('StoriesMineView — les trois états', () => {
     const host = await mountScreen();
     expect(rows(host)).toEqual([]);
     expect(host.querySelector('[data-my-stories-empty]')?.textContent).toContain('Aucune story envoyée');
-    expect(host.querySelector('[data-my-stories-empty] a')?.getAttribute('href')).toBe('/stories/new');
+    expect(host.querySelector('[data-my-stories-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a[href="/stories/new"]')]).toEqual([host.querySelector('[data-my-stories-create]')]);
   });
 
   test('l’en-tête porte le (+) « Créer une story » — la barre d’iOS, même quand la liste n’est pas vide', async () => {
@@ -119,12 +129,23 @@ describe('StoriesMineView — les trois états', () => {
   });
 });
 
+describe('StoriesMineView — la carte ouvre ce qu’iOS ouvre', () => {
+  test('le menu « … » offre « Envoyer » à côté de Modifier et Supprimer', async () => {
+    const host = await mountScreen();
+    await menuOf(host, 'st-mienne');
+    const keys = [...host.querySelectorAll('li[data-my-story="st-mienne"] [data-viewer-menu-item]')].map((el) => el.getAttribute('data-viewer-menu-item'));
+    expect(keys.filter((key) => key !== 'save')).toEqual(['share', 'edit', 'delete']);
+  });
+});
+
 describe('StoriesMineView — supprimer, optimiste', () => {
   test('la rangée ET la modale partent AVANT la réponse réseau', async () => {
     const gateway = deferredRemove();
     const host = await mountScreen(gateway.remove);
 
-    await mounter.click(host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-my-story-delete]'));
+    await menuOf(host, 'st-mienne');
+    expect(deleteEntryOf(host, 'st-mienne')?.getAttribute('data-destructive')).toBe('true');
+    await mounter.click(deleteEntryOf(host, 'st-mienne'));
     expect(host.querySelectorAll('[data-confirm-dialog="my-story-delete"]').length).toBe(1);
     expect(gateway.calls).toEqual([]);
 
@@ -200,9 +221,9 @@ describe('StoriesMineView — hors ligne, l’écran le dit AVANT le geste', () 
     const host = await mountScreen(gateway.remove);
 
     expect(host.querySelector('[data-my-stories-offline]')?.textContent).toContain('Hors ligne');
-    const button = host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-my-story-delete]');
-    expect(button?.disabled).toBe(true);
-    await mounter.click(button ?? null);
+    await menuOf(host, 'st-mienne');
+    expect(deleteEntryOf(host, 'st-mienne')).toBeNull();
+    expect(host.querySelector('li[data-my-story="st-mienne"] [data-viewer-menu-item="edit"]')).not.toBeNull();
     expect(host.querySelectorAll('[data-confirm-dialog="my-story-delete"]').length).toBe(0);
     expect(gateway.calls).toEqual([]);
   });
@@ -215,6 +236,71 @@ describe('StoriesMineView — hors ligne, l’écran le dit AVANT le geste', () 
     });
     await mounter.settle();
     expect(host.querySelectorAll('[data-my-stories-offline]').length).toBe(0);
-    expect(host.querySelector<HTMLButtonElement>('[data-my-story-delete]')?.disabled).toBe(false);
+    await menuOf(host, 'st-mienne');
+    expect(deleteEntryOf(host, 'st-mienne')).not.toBeNull();
+  });
+});
+
+describe('StoriesMineView — le « … » de la vignette', () => {
+  test('« Modifier » rouvre la story dans le studio', async () => {
+    window.history.replaceState(null, '', '/stories/mine');
+    const host = await mountScreen();
+    await menuOf(host, 'st-mienne');
+    const edit = host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-viewer-menu-item="edit"]');
+    expect(edit?.textContent).toContain('Modifier');
+    await mounter.click(edit);
+    expect(window.location.pathname).toBe('/posts/st-mienne/edit');
+  });
+});
+
+describe('StoriesMineView — un export lancé depuis le lecteur progresse aussi sur la carte', () => {
+  test('la vignette porte l’anneau tant que le job tourne, et son bouton l’annule', async () => {
+    const host = await mountScreen();
+    const card = () => host.querySelector('li[data-my-story="st-mienne"]');
+    expect(card()?.querySelector('[data-story-save-ring]')).toBeNull();
+    const started: storySaveStore.StorySaveJobHandle[] = [];
+    await act(async () => {
+      const job = storySaveStore.start('st-mienne');
+      if (job !== null) started.push(job);
+    });
+    try {
+      expect(card()?.querySelector('[data-story-save-ring]')).not.toBeNull();
+      const cancel = card()?.querySelector<HTMLButtonElement>('[data-story-save-cancel]');
+      expect(cancel?.getAttribute('aria-label')).toBe('Annuler l’enregistrement');
+      await mounter.click(cancel ?? null);
+      expect(storySaveStore.getState('st-mienne')).toBeNull();
+      expect(card()?.querySelector('[data-story-save-ring]')).toBeNull();
+    } finally {
+      for (const job of started) job.finish();
+    }
+  });
+});
+
+describe('StoriesMineView — « Enregistrer » au menu « … » de la carte, comme iOS', () => {
+  test('placé entre « Envoyer » et « Modifier », il lance le même export que le rail, dont la carte montre l’anneau', async () => {
+    const host = await mountScreen();
+    const saveEntry = () => host.querySelector('li[data-my-story="st-mienne"] [data-viewer-menu-item="save"]');
+    await menuOf(host, 'st-mienne');
+    for (let tour = 0; tour < 50 && saveEntry() === null; tour++) {
+      await menuOf(host, 'st-mienne');
+      await mounter.settle();
+      await menuOf(host, 'st-mienne');
+    }
+    const items = [...host.querySelectorAll('li[data-my-story="st-mienne"] [role="menuitem"]')].map((el) => el.getAttribute('data-viewer-menu-item'));
+    expect(items.indexOf('save')).toBe(items.indexOf('share') + 1);
+    expect(items.indexOf('edit')).toBe(items.indexOf('save') + 1);
+    const seen: boolean[] = [];
+    const unsubscribe = storySaveStore.subscribe(() => {
+      if (storySaveStore.getState('st-mienne') === null) return;
+      seen.push(host.querySelector('li[data-my-story="st-mienne"] [data-story-save-ring]') !== null);
+    });
+    try {
+      host.querySelector<HTMLButtonElement>('li[data-my-story="st-mienne"] [data-viewer-menu-item="save"]')?.click();
+      expect(seen.length).toBeGreaterThan(0);
+      await mounter.settle();
+    } finally {
+      unsubscribe();
+      storySaveStore.cancel('st-mienne');
+    }
   });
 });

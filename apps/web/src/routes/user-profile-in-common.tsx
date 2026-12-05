@@ -1,4 +1,4 @@
-import { memo, useCallback } from 'react';
+import { memo, useCallback, type ReactNode } from 'react';
 
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
@@ -6,6 +6,7 @@ import { Avatar } from '@/components/avatar';
 import { MeeshyAvatarGroup } from '@/components/kit/meeshy-avatar-group';
 import { MeeshyGroupCard } from '@/components/kit/meeshy-group-card';
 import { MeeshyMediaGrid, type MeeshyMediaGridItem } from '@/components/kit/meeshy-media-grid';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { InCommonCommunity, InCommonFriend, InCommonMedia } from '@/lib/api/in-common';
@@ -26,10 +27,13 @@ import { href, Link, navigate } from '@/routes/route-table';
  */
 
 const SUMMARY_KEY = {
-  conversations: 'userProfile.inCommon.summary.conversations',
-  communities: 'userProfile.inCommon.summary.communities',
-  friends: 'userProfile.inCommon.summary.friends',
-} as const satisfies Readonly<Record<InCommonFigure['kind'], string>>;
+  conversations: { one: 'userProfile.inCommon.summary.conversationsOne', many: 'userProfile.inCommon.summary.conversations' },
+  communities: { one: 'userProfile.inCommon.summary.communitiesOne', many: 'userProfile.inCommon.summary.communities' },
+  friends: { one: 'userProfile.inCommon.summary.friendsOne', many: 'userProfile.inCommon.summary.friends' },
+} as const satisfies Readonly<Record<InCommonFigure['kind'], { readonly one: string; readonly many: string }>>;
+
+const summaryOf = (language: InterfaceLanguage, figure: InCommonFigure): string =>
+  translate(language, SUMMARY_KEY[figure.kind][figure.count === 1 ? 'one' : 'many'], { count: String(figure.count) });
 
 const FRIEND_ROWS = 3;
 const COMMUNITY_CARD_WIDTH = 148;
@@ -119,7 +123,7 @@ function Friends({ language, friends, total }: { readonly language: InterfaceLan
             to="userProfile"
             params={{ username: friend.username }}
             data-in-common-friend={friend.id}
-            className="flex min-h-11 items-center gap-3 rounded-chip active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="flex min-h-11 items-center gap-3 rounded-chip btn-press focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: 'var(--color-ios-brand)' }}
           >
             <FriendAvatar friend={friend} size={32} />
@@ -171,30 +175,19 @@ function Loading({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div aria-busy="true" role="status" className="grid gap-3">
       <span className="sr-only">{translate(language, 'userProfile.inCommon.loading')}</span>
-      <span aria-hidden="true" className="h-4 w-2/3 rounded-chip" style={{ background: 'var(--color-ios-fill)' }} />
-      <span aria-hidden="true" className="h-24 w-full rounded-lg" style={{ background: 'var(--color-ios-fill)' }} />
+      <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.66, height: 16 }} />
+      <MeeshySkeleton shape={{ kind: 'card', aspect: 4, radius: 16 }} />
     </div>
   );
 }
 
-function NothingInCommon({ language, onFirstMessage }: { readonly language: InterfaceLanguage; readonly onFirstMessage: (() => void) | undefined }) {
+function NothingInCommon({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <MeeshyGroupCard surface="dashed" layout="content">
       <span data-in-common-empty="" className="grid justify-items-start gap-3">
         <span className="text-sm" style={{ color: 'var(--color-ios-ink-2)' }}>
           {translate(language, 'userProfile.inCommon.empty')}
         </span>
-        {onFirstMessage === undefined ? null : (
-          <button
-            type="button"
-            data-in-common-first-message=""
-            onClick={onFirstMessage}
-            className="min-h-11 rounded-chip px-4 text-sm font-semibold active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-          >
-            {translate(language, 'userProfile.inCommon.firstMessage')}
-          </button>
-        )}
       </span>
     </MeeshyGroupCard>
   );
@@ -204,12 +197,11 @@ export type ProfileInCommonSectionProps = {
   readonly language: InterfaceLanguage;
   /** `null` tant que les conversations partagées ou la réponse ne sont pas connues. */
   readonly digest: InCommonDigest | null;
-  /** Absent quand le lecteur ne peut pas écrire à cette personne : le vide ne propose alors aucun bouton. */
-  readonly onFirstMessage?: (() => void) | undefined;
+  readonly children?: ReactNode;
 };
 
-export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest, onFirstMessage }: ProfileInCommonSectionProps) {
-  const summary = digest === null || digest.figures.length === 0 ? null : digest.figures.map((figure) => translate(language, SUMMARY_KEY[figure.kind], { count: String(figure.count) })).join(' · ');
+export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest, children = null }: ProfileInCommonSectionProps) {
+  const summary = digest === null || digest.figures.length === 0 ? null : digest.figures.map((figure) => summaryOf(language, figure)).join(' · ');
   return (
     <section data-in-common="" className="grid gap-4">
       <div className="grid gap-1">
@@ -221,11 +213,12 @@ export const ProfileInCommonSection = memo(function ProfileInCommonSection({ lan
         )}
       </div>
       {digest === null ? (
-        <Loading language={language} />
+        (children ?? <Loading language={language} />)
       ) : digest.isNothingInCommon ? (
-        <NothingInCommon language={language} onFirstMessage={onFirstMessage} />
+        <NothingInCommon language={language} />
       ) : (
         <>
+          {children}
           {digest.communities.length === 0 ? null : <Communities language={language} communities={digest.communities} total={digest.communitiesTotal} />}
           {digest.friends.length === 0 ? null : <Friends language={language} friends={digest.friends} total={digest.friendsTotal} />}
           {digest.mediaTotal === 0 ? null : <Media language={language} media={digest.media} total={digest.mediaTotal} />}

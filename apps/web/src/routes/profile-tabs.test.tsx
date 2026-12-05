@@ -131,6 +131,7 @@ describe('son profil se lit par onglets', () => {
     expect(appQueryClient.getQueryState(authorPostsQueryKey(VIEWER_ID))?.status).toBe('success');
     /* La fixture ne publie rien au nom du lecteur : l'état vide se DIT. */
     expect(el.querySelector('[data-profile-posts-empty]')).not.toBeNull();
+    expect(el.querySelector('[data-profile-posts-empty] a[data-profile-posts-publish]')?.getAttribute('href')).toBe('/posts/new');
   });
 
   test('une ancienne adresse « ?tab=activity » retombe sur Détails, jamais sur un panneau vide', async () => {

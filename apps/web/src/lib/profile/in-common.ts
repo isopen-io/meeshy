@@ -50,6 +50,17 @@ export function inCommonDigestOf({ conversations, served }: { readonly conversat
   };
 }
 
+type QueryRead<T> = { readonly data: T | undefined; readonly isError: boolean };
+
+const NOTHING_SERVED: InCommon = { communities: null, friends: null, media: null };
+
+/**
+ * Une lecture des conversations en échec reste INCONNUE, jamais zéro : une panne ne se lit pas comme « rien en
+ * commun ». La réponse « en commun » en échec, elle, ne ferme que ses parties.
+ */
+export const inCommonDigestFrom = ({ shared, inCommon }: { readonly shared: QueryRead<readonly unknown[]>; readonly inCommon: QueryRead<InCommon> }): InCommonDigest | null =>
+  inCommonDigestOf({ conversations: shared.data?.length ?? null, served: inCommon.data ?? (inCommon.isError ? NOTHING_SERVED : null) });
+
 const firstName = (friend: InCommonFriend): string =>
   friend.displayName === null ? friend.username : (friend.displayName.split(' ').find((part) => part !== '') ?? friend.username);
 

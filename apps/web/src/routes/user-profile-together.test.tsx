@@ -14,7 +14,7 @@ import { createTogetherStore } from '@/lib/together/together-live';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { ProfileTogetherRow, togetherPieces } from './user-profile-together';
+import { ProfileTogetherRow, ProfileTogetherRowView, togetherPieces } from './user-profile-together';
 
 /**
  * REGARDER OU ÉCOUTER ENSEMBLE DEPUIS LA FICHE D'UN PROCHE (#17055) — dès Proche, la
@@ -187,12 +187,15 @@ describe('ProfileTogetherRow', () => {
     expect(emitted.filter((sent) => sent.event === TOGETHER_CLIENT_EVENTS.TOGETHER_INVITE)).toHaveLength(1);
     expect(film?.disabled).toBe(true);
     expect(film?.getAttribute('aria-busy')).toBe('true');
+    expect(film?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    expect(film?.className).not.toContain('disabled:opacity');
     await act(async () => {
       answer.release({ success: false, error: 'x', code: 'TOGETHER_NOT_ALLOWED' });
     });
     await settle();
     expect(notices).toHaveLength(1);
     expect(node.querySelector<HTMLButtonElement>('[data-together-piece="film"]')?.disabled).toBe(false);
+    expect(node.querySelector('[data-together-piece="film"] [data-kit-progress-ring]')).toBeNull();
   });
 
   test('un refus se dit d’une phrase neutre, sans raison', async () => {
@@ -234,3 +237,21 @@ describe('ProfileTogetherRow', () => {
     expect(node.querySelector('[data-together-empty]')?.textContent).toBe('Envoyez-lui une vidéo ou un audio pour le lire ensemble.');
   });
 });
+
+describe('ProfileTogetherRowView — une lecture en cours n’est pas un vide (#21806)', () => {
+  test('pendant la lecture, la liste ouverte attend sous deux squelettes annoncés, sans dire « rien à regarder »', async () => {
+    const node = await mount(<ProfileTogetherRowView language="fr" name="Ada" pieces={null} loading onInvite={noop} />);
+    await click(node.querySelector<HTMLButtonElement>('[data-together-open]'));
+    const status = node.querySelector('[data-together-list] [role="status"]');
+    expect(status?.querySelectorAll('[data-kit-skeleton]').length).toBe(2);
+    expect(node.querySelector('[data-together-empty]')).toBeNull();
+  });
+
+  test('la lecture réglée sans aucune pièce dit le vide', async () => {
+    const node = await mount(<ProfileTogetherRowView language="fr" name="Ada" pieces={[]} loading={false} onInvite={noop} />);
+    await click(node.querySelector<HTMLButtonElement>('[data-together-open]'));
+    expect(node.querySelector('[data-together-empty]')).not.toBeNull();
+    expect(node.querySelector('[data-together-list] [data-kit-skeleton]')).toBeNull();
+  });
+});
+

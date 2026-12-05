@@ -186,6 +186,9 @@ const itShellLabels = {
   'list.row.archived': 'Archiviata',
   'list.row.pinned': 'Fissata',
   'stories.rail.all': 'Vedi tutte le storie',
+  'stories.rail.tile.many': '{name}, {count} storie',
+  'stories.rail.tile.many.unseen': '{name}, {count} storie, non viste',
+  'stories.rail.tile.one.unseen': '{name}, non vista',
 
   'newConversation.title.direct': 'Nuova conversazione',
   'newConversation.title.group': 'Nuovo gruppo',
@@ -234,7 +237,6 @@ const itShellLabels = {
   'story.viewer.error.body': 'Impossibile caricare questa storia. Riprova o chiudi.',
   'story.viewer.offline.body': 'Questa storia comparirà quando tornerà la connessione.',
   'story.viewer.position': 'Storia {index} di {total}',
-  'feed.backToFeed': 'Torna al feed',
   'post.detail.title': 'Pubblicazione',
   'post.detail.error': 'Impossibile caricare la pubblicazione',
   'post.detail.error.body': 'Riprova tra un momento.',
@@ -243,8 +245,6 @@ const itShellLabels = {
   'hashtag.loading': 'Caricamento delle pubblicazioni',
   'hashtag.error': 'Impossibile caricare questo hashtag',
   'hashtag.empty.title': 'Niente sotto #{tag}',
-  'hashtag.loadMore': 'Carica altro',
-  'hashtag.loadingMore': 'Caricamento…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default itShellLabels;

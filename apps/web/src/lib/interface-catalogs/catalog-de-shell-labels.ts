@@ -186,6 +186,9 @@ const deShellLabels = {
   'list.row.archived': 'Archiviert',
   'list.row.pinned': 'Angeheftet',
   'stories.rail.all': 'Alle Storys ansehen',
+  'stories.rail.tile.many': '{name}, {count} Storys',
+  'stories.rail.tile.many.unseen': '{name}, {count} Storys, ungesehen',
+  'stories.rail.tile.one.unseen': '{name}, ungesehen',
 
   'newConversation.title.direct': 'Neue Unterhaltung',
   'newConversation.title.group': 'Neue Gruppe',
@@ -234,7 +237,6 @@ const deShellLabels = {
   'story.viewer.error.body': 'Diese Story konnte nicht geladen werden. Versuch es erneut oder schließe sie.',
   'story.viewer.offline.body': 'Diese Story erscheint, sobald du wieder online bist.',
   'story.viewer.position': 'Story {index} von {total}',
-  'feed.backToFeed': 'Zurück zum Feed',
   'post.detail.title': 'Beitrag',
   'post.detail.error': 'Der Beitrag konnte nicht geladen werden',
   'post.detail.error.body': 'Versuch es gleich noch einmal.',
@@ -243,8 +245,6 @@ const deShellLabels = {
   'hashtag.loading': 'Beiträge werden geladen',
   'hashtag.error': 'Dieser Hashtag konnte nicht geladen werden',
   'hashtag.empty.title': 'Nichts unter #{tag}',
-  'hashtag.loadMore': 'Mehr laden',
-  'hashtag.loadingMore': 'Wird geladen…',
 } satisfies ShellLabelsCatalogSlice;
 
 export default deShellLabels;

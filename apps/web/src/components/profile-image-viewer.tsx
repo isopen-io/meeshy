@@ -1,10 +1,13 @@
-import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { profileImageAttachment, type ProfileImageKind } from '@/lib/profile/profile-image';
+import { preloadable } from '@/lib/view/preloadable';
 
-const MediaViewer = lazy(() => import('./media-viewer'));
+const MEDIA_VIEWER = preloadable(() => import('./media-viewer'));
+
+const prepareViewer = (): void => void MEDIA_VIEWER.preload().catch(() => undefined);
 
 const LABEL = { avatar: 'profile.avatar.view', banner: 'profile.banner.view' } as const;
 
@@ -33,7 +36,7 @@ export function useProfileImageViewer(params: {
   const viewer =
     opened === null || items.length === 0 ? null : (
       <Suspense fallback={null}>
-        <MediaViewer items={items} startIndex={0} onClose={close} languages={[language]} fallbackLanguage={language} container={opened.container} />
+        <MEDIA_VIEWER.Component items={items} startIndex={0} onClose={close} languages={[language]} fallbackLanguage={language} container={opened.container} />
       </Suspense>
     );
   return { open, viewer };
@@ -59,8 +62,9 @@ export function ProfileImageButton({
       type="button"
       data-profile-open-image={kind}
       aria-label={translate(currentInterfaceLanguage(), LABEL[kind])}
+      onPointerDown={prepareViewer}
       onClick={(event) => onOpen(kind, event.currentTarget)}
-      className={`block focus-visible:outline-2 focus-visible:outline-offset-2 ${className ?? ''}`}
+      className={`btn-press-fade block focus-visible:outline-2 focus-visible:outline-offset-2 ${className ?? ''}`}
       style={{ minWidth: 44, minHeight: 44, cursor: 'zoom-in', outlineColor: 'var(--color-ios-brand)' }}
     >
       {children}

@@ -139,17 +139,37 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         percentTop - discDiameter / 2
     }
 
+    /// La hauteur d'une ligne écrite sous l'anneau (pourcentage, taille) :
+    /// glyphes contourés compris, mesurée au simulateur (#21889) — à 1,25 le
+    /// pourcentage d'une note sans transcription touchait le trait du pied.
+    public static let underRingLineHeight: Double = Double(percentFontSize) * 1.5
+
+    /// Ce que le texte sous l'anneau descend sous le cadre du disque : la
+    /// cible du pourcentage puis ses `lines` lignes.
+    public func percentDepth(lines: Int) -> Double {
+        percentTouchTopInset + Double(max(0, lines)) * Self.underRingLineHeight
+    }
+
+    /// **La rangée reste compacte (#21889)** : le texte sous l'anneau se pose
+    /// dans la marge que l'hôte laisse déjà sous la rangée (`clearance`), et la
+    /// rangée ne s'allonge que de ce qui manque : quelques points au plus.
+    public func rowBottomReserve(lines: Int, clearance: Double) -> Double {
+        max(0, percentDepth(lines: lines) - max(0, clearance))
+    }
+
     public static func voice(isTransferring: Bool, isLoading: Bool) -> AudioProgressRingVoice {
         isTransferring || isLoading ? .transfer : .playback
     }
 
-    /// Le pourcentage écrit sous l'anneau dit ce que dit l'anneau : la lecture, ou le
-    /// transfert quand sa fraction est connue. Un transfert sans fraction
-    /// (balayage) laisse la lecture ; une durée inconnue masque tout.
-    public static func shownPercent(voice: AudioProgressRingVoice, playbackPercent: Int?, transferFraction: Double?) -> Int? {
+    /// Le pourcentage écrit sous l'anneau dit ce qui AVANCE : le transfert quand sa
+    /// fraction est connue, sinon la lecture VIVE (en cours ou en pause). Au repos,
+    /// rien : la part déjà écoutée teinte l'anneau et l'onde, elle ne s'écrit pas
+    /// (« 100 % » sur une note qu'on n'écoute pas ne veut rien dire, #21889). Une
+    /// durée inconnue masque tout.
+    public static func shownPercent(voice: AudioProgressRingVoice, isLive: Bool, playbackPercent: Int?, transferFraction: Double?) -> Int? {
         guard let playbackPercent else { return nil }
-        guard voice == .transfer, let transferFraction else { return playbackPercent }
-        return AudioWaveformChipLaw.percentage(transferFraction)
+        if voice == .transfer, let transferFraction { return AudioWaveformChipLaw.percentage(transferFraction) }
+        return isLive ? playbackPercent : nil
     }
 
     /// Le pourcentage n'est un bouton que si l'hôte ouvre un plein écran ; sinon

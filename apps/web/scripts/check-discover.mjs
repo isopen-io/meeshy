@@ -232,7 +232,9 @@ try {
       });
       check(searchFirst, `${label} : la recherche est en tête, avant les sections`);
       const lists = await ids(page, 'header [data-friends-list]', 'data-friends-list');
-      check(JSON.stringify(lists) === JSON.stringify(['circles', 'blocked']), `${label} : « Cercles » et « Bloqués » restent atteignables depuis l'en-tête (${JSON.stringify(lists)})`);
+      check(JSON.stringify(lists) === JSON.stringify(['blocked']), `${label} : « Bloqués » reste atteignable depuis l'en-tête (${JSON.stringify(lists)})`);
+      const networkTiles = await page.$$eval('[data-friends-network] button', (els) => els.map((el) => (el.textContent ?? '').trim()));
+      check(JSON.stringify(networkTiles) === JSON.stringify(['Amis', 'Cercles']), `${label} : « Mon réseau » ouvre « Mes amis » et les cercles par ses deux tuiles, comme iOS (${JSON.stringify(networkTiles)})`);
       check((await presenceDots(page)) === 0, `${label} : aucun point de présence au premier rendu`);
       await capture(page, `amis-${slug}`);
 
@@ -241,7 +243,7 @@ try {
         label,
         'Amis',
         await reachAtRest(page, {
-          controls: 'header a, [data-discover-search], #contenu [data-request] button, #contenu [data-suggestion] button',
+          controls: 'header a, [data-discover-search], [data-friends-network] button, #contenu [data-request] button, #contenu [data-suggestion] button',
           texts: 'header h1, [data-friends-section] h2, [data-request] [data-person-name]',
         }),
         4,

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { HOLD_THRESHOLD_MS } from '@/lib/stories/gesture';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { useStoryGestures } from './use-story-gestures';
@@ -93,5 +94,26 @@ describe('useStoryGestures — l’appui long et le glissé horizontal', () => {
     await wait(HOLD_THRESHOLD_MS + 60);
     expect(journal).toEqual(['pause', 'chrome-hidden']);
     await act(async () => stage.dispatchEvent(pointer('pointerup', 202, 340)));
+  });
+});
+
+describe('useStoryGestures — le double tap central', () => {
+  test('la bascule pause par double tap rend un retour haptique moyen, comme iOS', async () => {
+    const played: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => { played.push(name); return true; }, pattern: () => true });
+    try {
+      const { stage, journal } = await mount();
+      stage.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 700 });
+      const tap = async () => {
+        await act(async () => stage.dispatchEvent(pointer('pointerdown', 200, 300)));
+        await act(async () => stage.dispatchEvent(pointer('pointerup', 200, 300)));
+      };
+      await tap();
+      await tap();
+      expect(journal).toEqual(['pause']);
+      expect(played).toEqual(['medium']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 });

@@ -105,7 +105,7 @@ struct ReadingModeChip: View {
         }
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.vertical, MeeshySpacing.xs)
-        .adaptiveGlass(in: Capsule(), tint: Color(hex: model.accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), interactive: ConversationHeaderGlassGlyph.isGlassInteractive)
+        .modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: model.accentHex))
         .contentShape(Capsule())
     }
 

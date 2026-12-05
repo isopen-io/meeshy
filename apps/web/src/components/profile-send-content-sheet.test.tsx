@@ -136,6 +136,11 @@ describe('« Lui envoyer un contenu » : la feuille', () => {
     expect(sendButton(host)?.getAttribute('aria-disabled')).toBe('true');
     await click(host.querySelector<HTMLElement>('[data-send-content-pick="p2"]'));
     expect(host.querySelector('[data-send-content-pick="p2"]')?.getAttribute('aria-pressed')).toBe('true');
+    const chosen = host.querySelector('[data-send-content-card="p2"]');
+    expect(chosen?.querySelector('[data-send-content-check]')?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(chosen?.querySelector('[data-send-content-check]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(chosen?.hasAttribute('data-selected')).toBe(true);
+    expect(host.querySelector('[data-send-content-card="p1"] [data-send-content-check]')).toBeNull();
     expect(sendButton(host)?.getAttribute('aria-disabled')).toBeNull();
     await click(sendButton(host));
     expect(jobs).toHaveLength(1);
@@ -159,5 +164,17 @@ describe('« Lui envoyer un contenu » : la feuille', () => {
     seed([]);
     const { host } = await render(fakeQueue({ state: 'sent' }).queue);
     expect(host.querySelector('[data-send-content-empty]')).not.toBeNull();
+  });
+
+  test('la feuille est un dialogue modal du dépôt : Échap la ferme, son titre se dit une fois', async () => {
+    seed([post('p1')]);
+    const { host, closed } = await render(fakeQueue({ state: 'sent' }).queue);
+    const dialog = host.querySelector('dialog');
+    expect(dialog?.getAttribute('data-sheet-presentation')).toBe('bottom');
+    expect(dialog?.querySelector('[data-send-content-sheet]')).not.toBeNull();
+    expect([...host.querySelectorAll('h2')].filter((node) => node.textContent === 'Lui envoyer un contenu').length).toBeLessThanOrEqual(1);
+    expect(host.querySelector('[data-send-content-scrim]')).toBeNull();
+    dialog?.close();
+    expect(closed()).toBe(1);
   });
 });
