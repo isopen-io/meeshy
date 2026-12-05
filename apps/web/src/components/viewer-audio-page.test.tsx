@@ -194,6 +194,41 @@ describe('MediaViewer — la page audio (#8333)', () => {
   });
 });
 
+describe('Le plein écran audio prend la forme du type de son (#21693)', () => {
+  test('un vocal garde ses barres, son temps à contour et sa durée', async () => {
+    await openViewer([voice({ audioKind: 'voice' })]);
+    expect(page()?.querySelector('[data-viewer-audio-wave] [data-viewer-audio-spectrum]')).toBeNull();
+    expect(page()?.querySelector('[data-audio-capsule]')).toBeNull();
+    expect(page()?.querySelectorAll('[data-viewer-audio-position]').length).toBe(1);
+  });
+
+  test('un talkie se lit en spectre dans le curseur, avec le temps et la durée', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    const spectrum = page()?.querySelector('[data-viewer-audio-wave] canvas[data-viewer-audio-spectrum]');
+    expect(spectrum).not.toBeNull();
+    expect(spectrum?.getAttribute('aria-hidden')).toBe('true');
+    expect(page()?.querySelectorAll('[data-viewer-audio-position]').length).toBe(1);
+    expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
+  });
+
+  test('un son envoyé montre son titre, une capsule dans le curseur et un seul temps, qui diminue', async () => {
+    await openViewer([voice({ audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' })]);
+    expect(page()?.querySelector('[data-voice-kind="file"]')?.textContent).toContain('concert-salle-pleyel.mp3');
+    expect(page()?.querySelector('[data-viewer-audio-wave] [data-audio-capsule]')).not.toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-position]')).toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-duration]')).toBeNull();
+    expect(page()?.querySelectorAll('[data-audio-remaining]').length).toBe(1);
+    act(() => {
+      page()?.querySelector('audio')?.dispatchEvent(new Event('play'));
+    });
+    expect(page()?.querySelector('[data-audio-remaining]')?.textContent).toBe('\u22120:12');
+    act(() => {
+      page()?.querySelector('audio')?.dispatchEvent(new Event('pause'));
+    });
+    expect(page()?.querySelector('[data-audio-remaining]')?.textContent).toBe('0:12');
+  });
+});
+
 describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', () => {
   test('une seule piste : l’onde est le curseur, nommé, au clavier ; plus de seconde barre', async () => {
     await openViewer([voice()]);
