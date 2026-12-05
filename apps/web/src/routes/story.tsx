@@ -954,6 +954,7 @@ export default function StoryScreen() {
               rail.shown && rail.frozen !== null ? (
                 <StoryActionRail
                   plan={rail.frozen.plan}
+                  {...(identity.avatarColor === undefined ? {} : { accent: identity.avatarColor })}
                   language={interfaceLanguage}
                   handlers={rail.handlers}
                   counts={{ react: currentStory.reactionCount, comments: currentStory.commentCount, views: currentStory.viewCount }}

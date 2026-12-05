@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
+import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+
 import { STORY_FEED } from '@/lib/api/fixtures-stories';
 import { navigate } from '@/lib/router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -366,5 +368,30 @@ describe('/story/st-amie-1 — la capsule « Répondre… »', () => {
   test('vit dans la scène de la story, là où sa règle d’appui la trouve', async () => {
     const host = await mountAt('/story/st-amie-1');
     expect(host.querySelector('[data-story-scene] [data-viewer-reply]')).not.toBeNull();
+  });
+});
+
+describe('/story/st-amie-2 — l’anneau « déjà fait » et l’avatar disent la couleur de l’auteur', () => {
+  const rgbOf = (hex: string) => {
+    const n = Number.parseInt(hex.replace('#', ''), 16);
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+  };
+
+  test('l’anneau de « Réagir » porte authorAccentColor de l’auteur', async () => {
+    const served = STORY_FEED.find((story) => story.id === 'st-amie-2');
+    const before = served?.currentUserReactions;
+    Reflect.set(served ?? {}, 'currentUserReactions', ['😂']);
+    try {
+      const host = await mountAt('/story/st-amie-2');
+      const accent = authorAccentColor('u-ines', 'Inès Baraka').toLowerCase();
+      const matches = (value: string | undefined) => {
+        const lowered = (value ?? '').toLowerCase();
+        return lowered.includes(accent) || lowered.includes(rgbOf(accent));
+      };
+      const ring = (await waitFor(host, '[data-story-action="react"] [data-viewer-contour]')) as HTMLElement;
+      expect(matches(ring.style.boxShadow)).toBe(true);
+    } finally {
+      Reflect.set(served ?? {}, 'currentUserReactions', before);
+    }
   });
 });

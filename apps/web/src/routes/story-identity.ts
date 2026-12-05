@@ -1,3 +1,5 @@
+import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+
 import type { ViewerIdentityModel } from '@/components/viewer-chrome';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -46,6 +48,7 @@ export function storyViewerIdentity(params: {
   return {
     name,
     initials: initialsOf(name),
+    avatarColor: authorAccentColor(group.authorId, name),
     ...(avatarSrc === undefined ? {} : { avatarSrc }),
     ...(!group.isMine && typeof username === 'string' && username !== '' ? { profileUsername: username } : {}),
     ...(group.isMine ? {} : { presenceKey: group.authorId }),
