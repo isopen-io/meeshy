@@ -9,7 +9,9 @@ import { FRIENDS_QUERY_PREFIX, friendRequestsQueryKey, type FriendRequestsData }
 import { FRIEND_SUGGESTIONS_QUERY_KEY, type FriendSuggestionsResponse } from '@/lib/api/friend-suggestions';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadMyFriendsCatalog } from '@/lib/i18n-my-friends-catalog';
 import { createRouter, navigate } from '@/lib/router';
+import { typeInto } from '@/test-support/act-mount';
 
 /**
  * LA VUE AMIS, MONTÉE (#21317) — `/discover` sur le port de recette (trois
@@ -22,7 +24,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await loadInterfaceCatalog('fr');
+  await Promise.all([loadInterfaceCatalog('fr'), loadMyFriendsCatalog('fr')]);
 });
 
 afterAll(async () => {
@@ -207,5 +209,46 @@ describe('les adresses d’avant restent servies', () => {
     await ouvrir('/discover?onglet=circles');
     expect(container.querySelector('[data-discover-panel]')?.getAttribute('data-discover-panel')).toBe('circles');
     expect(container.querySelector('h1')?.textContent).toBe('Cercles');
+  });
+});
+
+describe('« Mon réseau » en tête de la vue Amis (#21589)', () => {
+  const tile = (door: 'friends' | 'circles') =>
+    [...container.querySelectorAll<HTMLButtonElement>('[data-friends-network] [data-kit-action-hit]')].find((hit) => hit.textContent?.trim() === (door === 'friends' ? 'Amis' : 'Cercles')) ?? null;
+
+  test('deux tuiles titrées, Amis puis Cercles, avant les sections ; pas de Carnet sur le web', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    const network = container.querySelector('[data-friends-network]');
+    expect(network?.querySelector('[role="heading"][aria-level="2"]')?.textContent).toContain('Mon réseau');
+    expect([...(network?.querySelectorAll('[data-kit-action-hit]') ?? [])].map((el) => el.textContent?.trim())).toEqual(['Amis', 'Cercles']);
+    expect(network?.compareDocumentPosition(section('received') as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(network?.textContent).not.toContain('Carnet');
+  });
+
+  test('« Amis » ouvre « Mes amis »', async () => {
+    await ouvrir('/discover');
+    await attendre(() => tile('friends') !== null);
+    act(() => {
+      tile('friends')?.click();
+    });
+    expect(window.location.pathname).toBe('/discover/friends');
+  });
+
+  test('« Cercles » ouvre les cercles de la vue Amis', async () => {
+    await ouvrir('/discover');
+    await attendre(() => tile('circles') !== null);
+    act(() => {
+      tile('circles')?.click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/discover?onglet=circles');
+  });
+
+  test('pendant une recherche, les tuiles s’effacent', async () => {
+    await ouvrir('/discover');
+    await attendre(() => tile('friends') !== null);
+    typeInto(container.querySelector<HTMLInputElement>('[data-discover-search]'), 'selma');
+    await attendre(() => container.querySelector('[data-friends-network]') === null);
+    expect(container.querySelector('[data-friends-network]')).toBeNull();
   });
 });
