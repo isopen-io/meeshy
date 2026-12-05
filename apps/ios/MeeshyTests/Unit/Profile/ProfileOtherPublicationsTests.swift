@@ -133,6 +133,18 @@ final class ProfileOtherPublicationsTests: XCTestCase {
                                                      translatedLanguages: ["fr"]))
     }
 
+    /// La marque dit déjà « Voir l'original » : la puce de la langue d'origine
+    /// ferait la même chose (#21859, feed-08).
+    func test_flagsBesideTheMark_dropTheOriginal_whenTheMarkIsMounted() throws {
+        let plan = try XCTUnwrap(PostTranslationMarkPlan.resolve(originalLanguage: "it", prismLanguage: "fr",
+                                                                  override: nil, translatedLanguages: ["fr", "en"]))
+        XCTAssertEqual(PostTranslationMarkPlan.flags(["it", "en"], besideMark: plan), ["en"])
+    }
+
+    func test_flagsBesideTheMark_keepEverything_withoutAMark() {
+        XCTAssertEqual(PostTranslationMarkPlan.flags(["it", "en"], besideMark: nil), ["it", "en"])
+    }
+
     func test_languagePhrase_isAgreedForTheMark_inFrench() {
         let french = Locale(identifier: "fr_FR")
         XCTAssertEqual(TranslationLanguagePhrase.phrase(code: "it", role: .source, locale: french), "de l'italien")

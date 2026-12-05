@@ -20,6 +20,14 @@ nonisolated struct PostTranslationMarkPlan: Equatable, Sendable {
         return PostTranslationMarkPlan(originalLanguage: original, isShowingOriginal: forced == original)
     }
 
+    /// Les puces de langue d'un écran qui monte la marque : la langue d'origine
+    /// en sort, la marque l'offre déjà (« Voir l'original », #21859). Sans
+    /// marque, rien ne change.
+    static func flags(_ flags: [String], besideMark plan: PostTranslationMarkPlan?) -> [String] {
+        guard let plan else { return flags }
+        return flags.filter { $0.lowercased() != plan.originalLanguage }
+    }
+
     /// La langue à forcer après la bascule : l'original quand la traduction est servie, rien sinon.
     var toggledOverride: String? {
         isShowingOriginal ? nil : originalLanguage

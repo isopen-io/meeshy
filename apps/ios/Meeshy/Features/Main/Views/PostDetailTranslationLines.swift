@@ -14,7 +14,11 @@ struct PostDetailTranslationLines: View {
     @Binding var secondaryCode: String?
     let secondaryContent: String?
 
-    private var plan: PostTranslationMarkPlan? {
+    private var plan: PostTranslationMarkPlan? { Self.plan(for: post, override: override) }
+
+    /// Le plan de la marque d'un post ouvert : le détail le relit pour retirer
+    /// la puce de la langue d'origine quand la marque l'offre déjà (#21859).
+    static func plan(for post: FeedPost, override: String?) -> PostTranslationMarkPlan? {
         PostTranslationMarkPlan.resolve(
             originalLanguage: post.originalLanguage,
             prismLanguage: PostDisplayLanguage.code(originalLanguage: post.originalLanguage,

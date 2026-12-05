@@ -57,7 +57,8 @@ extension PostDetailView {
                 all.append(l); seen.insert(l)
             }
         }
-        return all.filter { $0 != activeLang }
+        let markPlan = PostDetailTranslationLines.plan(for: post, override: activeDisplayLangCode)
+        return PostTranslationMarkPlan.flags(all.filter { $0 != activeLang }, besideMark: markPlan)
     }
 
     /// Le retour haptique appartient à `LanguageFlagChip` — seul appelant de
