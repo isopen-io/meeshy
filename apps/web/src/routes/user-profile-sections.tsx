@@ -148,6 +148,7 @@ export function ProfileBlockedCard({
     <div data-profile-blocked="" className="grid gap-6">
       <MeeshyStateBlock
         kind="denied"
+        art="glyph"
         title={translate(language, 'userProfile.blocked.title')}
         message={translate(language, 'userProfile.blocked.body')}
         primary={{

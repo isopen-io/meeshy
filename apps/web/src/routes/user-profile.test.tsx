@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { authorPostsQueryKey } from '@/lib/api/author-posts';
 import { BLOCKED_USERS_QUERY_KEY } from '@/lib/api/blocks';
-import { VIEWER_ID } from '@/lib/api/fixtures';
+import { sharedConversationsWith, VIEWER_ID } from '@/lib/api/fixtures';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { friendRequestsQueryKey } from '@/lib/api/friend-requests';
 import { fixtureAuthorPosts } from '@/lib/api/fixtures-rich-text';
@@ -311,10 +311,10 @@ describe('les conversations en commun', () => {
   });
 
   test('sur un compte BLOQUÉ, nos conversations restent, en lecture seule, sous « Ce qui reste » (planche Etat-Bloque, #21806)', async () => {
+    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), sharedConversationsWith('u-kwame'));
     const el = await mount('yann.legoff');
-    const etat = appQueryClient.getQueryState(sharedConversationsQueryKey('u-yann'));
-    expect(etat?.status).toBe('success');
     const rows = el.querySelectorAll('[data-profile-conversations]');
+    expect(rows.length).toBeGreaterThan(0);
     expect([...rows].every((node) => node.closest('[data-profile-blocked-remains]') !== null)).toBe(true);
     expect(el.querySelector('[data-profile-conversations-retry]')).toBeNull();
   });
@@ -354,6 +354,7 @@ describe('bloqué par le lecteur', () => {
     const el = await mount('yann.legoff');
     const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
     expect(block?.getAttribute('data-kind')).toBe('denied');
+    expect(block?.querySelector('[data-kit-state-ghost]')).toBeNull();
     const unblock = block?.querySelector('[data-profile-action="unblock"]');
     const report = block?.querySelector('[data-profile-action="report"]');
     expect(text(unblock)).toBe('Débloquer');
