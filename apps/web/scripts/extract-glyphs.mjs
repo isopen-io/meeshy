@@ -848,8 +848,10 @@ emit({
  * (Bloqués), `envelope.fill` (inviter par e-mail), `paperplane` (état vide des
  * envoyées), `person.2.slash` (état vide des reçues, rendu `user-check` barré
  * par le sens plutôt que par un trait). Chargé avec la route /discover.
+ * Les tuiles « Mon réseau » et « Mes amis » (#21589) : `circle.circle.fill`
+ * (Cercles, rendu `circles-three`) et `message` (Écrire, `chat-circle`).
  */
-const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check'];
+const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check', 'circles-three', 'chat-circle'];
 
 emit({
   ids: DISCOVER,

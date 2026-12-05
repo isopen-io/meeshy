@@ -104,6 +104,16 @@ describe('le défilement', () => {
     expect(host.querySelector('[data-fall-glyph="responded"]')).not.toBeNull();
   });
 
+  test('un SOS se dit avec son signal, sa fin avec une coche (#14148)', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said({ key: 'sos:awa', text: 'Awa a lancé un SOS', icon: { kind: 'sos', ended: false } }));
+    const host = await mount(<Probe store={store} suppressed={false} />);
+    expect(host.querySelector('[data-sos-glyph="active"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('[data-battery-glyph]')).toBeNull();
+    await act(async () => store.getState().announce(said({ id: 'a2', key: 'sos:awa', text: 'Awa a terminé son SOS', tone: 'good', icon: { kind: 'sos', ended: true } })));
+    expect(host.querySelector('[data-sos-glyph="ended"]')).not.toBeNull();
+  });
+
   test('un Sang qui ne se sent pas bien se dit avec la main tendue, jamais la batterie (#18749)', async () => {
     const store = createPillAnnouncementStore();
     store.getState().announce(said({ key: 'unwell:awa', text: 'Awa ne se sent pas bien', tone: 'warn', icon: { kind: 'unwell' } }));

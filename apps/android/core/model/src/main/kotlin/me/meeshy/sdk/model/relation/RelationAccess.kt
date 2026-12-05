@@ -160,6 +160,11 @@ public enum class RelationFeature(
         requiresConsent = true,
         emitterConsentDefaultLevel = RelationLevel.FRIEND,
     ),
+    /** Le SOS (#14148) : au Sang (équipe comprise), sans accord stocké — déclencher est l'accord ; jamais coupé par le fantôme. */
+    SAFETY_SOS("safety.sos", RelationLevel.BLOOD),
+
+    /** L'escalade du SOS (#21115) : aux seuls Proches que la personne a désignés, rejugée par le serveur. */
+    SAFETY_SOS_ESCALATION("safety.sos.escalation", RelationLevel.CLOSE),
     ACQUAINTANCE_AUTO("acquaintance.auto", RelationLevel.PUBLIC, isDirected = true, isClosedToTeam = true),
     ;
 

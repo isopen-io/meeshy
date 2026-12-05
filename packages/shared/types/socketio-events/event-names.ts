@@ -38,6 +38,7 @@ import { ACTIVITY_SERVER_EVENTS } from './activity-event-names.js';
 import { MOTION_SERVER_EVENTS } from './motion-event-names.js';
 import { BLOOD_DISTANCE_SERVER_EVENTS } from './blood-distance-event-names.js';
 import { FALL_SERVER_EVENTS } from './fall-event-names.js';
+import { SOS_SERVER_EVENTS } from './sos-event-names.js';
 import { POLL_SERVER_EVENTS } from './poll-event-names.js';
 import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './shared-location-event-names.js';
 import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
@@ -224,6 +225,7 @@ export const SERVER_EVENTS = {
   ...MOTION_SERVER_EVENTS,
   ...BLOOD_DISTANCE_SERVER_EVENTS,
   ...FALL_SERVER_EVENTS,
+  ...SOS_SERVER_EVENTS,
   ...POLL_SERVER_EVENTS,
   ...SHARED_LOCATION_SERVER_EVENTS,
   ...CONTACT_EXCHANGE_SERVER_EVENTS,

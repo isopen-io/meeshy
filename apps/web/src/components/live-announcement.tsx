@@ -68,6 +68,8 @@ const MARKERS = {
   /* Le fil et ses écrans frères (détail, réels, hashtag, enregistrements) —
      l'issue d'un geste posé sur une publication. */
   feed: { 'data-feed-announce': '' },
+  /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
+  myFriends: { 'data-my-friends-announce': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;

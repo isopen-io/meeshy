@@ -116,6 +116,10 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case profileDecor
     case root
     case securityEvents
+    case sos
+    case sosEnd
+    case sosPosition
+    case sosSettings
     case starredMessages
     case starredMessagesByMessageId(messageId: String)
     case stickers
@@ -231,6 +235,10 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .profileDecor: return "/api/v1/me/profile-decor"
         case .root: return "/api/v1/me"
         case .securityEvents: return "/api/v1/me/security-events"
+        case .sos: return "/api/v1/me/sos"
+        case .sosEnd: return "/api/v1/me/sos/end"
+        case .sosPosition: return "/api/v1/me/sos/position"
+        case .sosSettings: return "/api/v1/me/sos/settings"
         case .starredMessages: return "/api/v1/me/starred-messages"
         case .starredMessagesByMessageId(let messageId): return "/api/v1/me/starred-messages/\(messageId)"
         case .stickers: return "/api/v1/me/stickers"
