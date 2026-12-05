@@ -212,8 +212,40 @@ correctif de protection (cycles 121-125), transposées au budget :
   Rien à rendre là où rien n'est débité ; le jour où un budget y est posé, il
   naîtra avec cette question.
 
+## La question généralisée, et ce qu'elle a rendu
+
+Le lot fermé, la question qui le généralise se pose en une commande : **quel
+autre budget du temps réel est débité au-dessus d'une garde qui rend l'écriture
+inutile ?** Posée aux ~40 sites de débit de `src/socketio/`, elle rend une
+famille de **quatre handlers, huit branches** — `ReactionHandler`,
+`PostReactionHandler`, `CommentReactionHandler`, `AttachmentReactionHandler`,
+chacun avec sa branche `unchanged` (ajout) et sa branche « already absent »
+(retrait), toutes **sous** leur `checkLimit`.
+
+Ce qui rend le constat solide plutôt que théorique : **le dépôt NOMME la
+population concernée sur le site même du défaut.** Le commentaire de
+`ReactionHandler:141` énumère les causes du no-op — « optimistic-UI double-fire,
+**a socket retry after a lost ACK**, or a second device echoing the same tap » —
+et le rejeu n'est pas une hypothèse : l'outbox iOS porte une sorte
+`.sendReaction` avec sa politique de réessai, aux côtés de `.sendMessage`. **La
+garde d'idempotence a été écrite EN CONNAISSANCE du rejeu ; c'est le budget, dix
+lignes plus haut, qui l'ignore.**
+
+Et la sévérité est **plus basse**, ce qu'il faut dire plutôt que taire :
+`REACTION_ADD` est à 30/min contre 10/10 s pour le seau de conversation, donc la
+saturation par rejeux est bien plus dure à atteindre. **Piège armé et
+imprécision de budget, pas panne mesurée.** → **#22036**.
+
+> **Un lot ne se termine pas à son correctif : il se termine quand la question
+> qui l'a produit a été posée aux voisins.** Celle-ci ne coûtait qu'un `grep` et
+> une lecture — et elle a rendu quatre sites que trois cycles d'audit du chemin
+> d'envoi n'avaient pas vus, parce qu'ils cherchaient des DOUBLONS, pas des
+> DÉBITS.
+
 ## Suivis ouverts
 
+- **#22036** (neuf) — ci-dessus : quatre handlers de réaction, huit branches
+  idempotentes dont le jeton reste dépensé.
 - **#22029** (neuf) — 81 harnais au double partiel de `socket-rate-limiter`,
   plus le cliquet qui les tient.
 - **#21946** — la fenêtre des deux budgets vit dans une `Map` d'INSTANCE : le
