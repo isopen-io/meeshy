@@ -6,8 +6,10 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
+import { relationActionsOf } from '@/lib/profile/relation-face';
 import { peekSignInHref } from '@/lib/view/visitor-sign-in';
 import { Link, navigate } from '@/routes/route-table';
+import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { isTuckedAction, ProfileBlockedCard, ProfileRelationSection, ProfileSafetySection, ProfileSelfSection, ProfileStatsSection } from '@/routes/user-profile-sections';
@@ -36,12 +38,22 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
   const language = currentInterfaceLanguage();
   const online = useOnline();
   const profile = useProfileController(username, language);
-  const { view, person, seed, name, accent, presence, mood, relation, actions, signedIn, busy, pending, onAction } = profile;
+  const { view, person, seed, subjectId, name, accent, presence, mood, relation, actions, viewerId, signedIn, busy, pending, onAction } = profile;
   const isSelf = view.data?.isSelf === true;
+  const verdict = useRelationCircleVerdict({
+    handle: username,
+    viewerId,
+    personId: person?.id ?? subjectId,
+    relationKind: relation.kind,
+    enabled: !isSelf && relation.kind !== 'blocked',
+    settled: !busy,
+  });
+  const served = verdict.kind === 'served' ? verdict.view : null;
+  const items = useMemo(() => relationActionsOf(served), [served]);
   const onSignIn = useCallback(() => navigate(peekSignInHref(person?.username ?? username)), [person?.username, username]);
   const restingKinds = useMemo(() => actions.filter((kind) => kind !== 'write' && !isTuckedAction(kind)), [actions]);
   const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
-  const write = signedIn && !isSelf && relation.kind !== 'blocked' ? openWriteOf(null, actions) : null;
+  const write = signedIn && !isSelf && relation.kind !== 'blocked' ? openWriteOf(items, actions) : null;
 
   return (
     <Sheet title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} bodyAs="div" onClose={onClose}>

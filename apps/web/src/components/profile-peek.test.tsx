@@ -3,7 +3,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { resolveProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
+
 import { fixtureSendFriendRequest, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
+import { profileCircleQueryKey } from '@/lib/api/profile-circle';
+import { sessionStore } from '@/lib/api/session';
 import { GAME_V2_QUERY_PREFIX } from '@/lib/api/game-v2-queries';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -210,6 +214,36 @@ describe('la feuille montre la personne, ses gestes, et la porte vers la page', 
     expect(talk).not.toBeNull();
     expect(el.querySelector('[data-profile-action="write"]')).toBeNull();
     expect(talk?.closest('[data-profile-peek-door]')?.querySelector('[data-profile-peek-open-page]')).not.toBeNull();
+  });
+
+  test('le bouton « Parler » suit le verdict du cercle, comme la page : un verdict qui ferme l’écriture ne laisse aucun bouton (#21806)', async () => {
+    const viewer = 'u-lecteur-peek';
+    sessionStore.getState().establish({ user: { id: viewer, username: 'lecteur', displayName: 'Lecteur' }, token: 't', sessionToken: 's', expiresIn: 3600 });
+    const closed = resolveProfileCircleView({ viewerId: viewer, targetId: 'u-kwame', grantedByViewer: 'PUBLIC', grantedByTarget: 'PUBLIC', sharesCommunity: false, viewerMinor: 'adult', targetMinor: 'minor' });
+    appQueryClient.setQueryData(profileCircleQueryKey('kwame-mensah', viewer), closed);
+    try {
+      const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+      expect(el.querySelector('[data-profile-talk]')).toBeNull();
+    } finally {
+      for (let round = 0; round < 10; round += 1) await settleRound();
+      act(() => mounted?.root.unmount());
+      sessionStore.getState().clearSession();
+    }
+  });
+
+  test('un verdict qui ouvre la DEMANDE d’écrire : la feuille dit « Demander à écrire », comme la page', async () => {
+    const viewer = 'u-lecteur-peek';
+    sessionStore.getState().establish({ user: { id: viewer, username: 'lecteur', displayName: 'Lecteur' }, token: 't', sessionToken: 's', expiresIn: 3600 });
+    const open = resolveProfileCircleView({ viewerId: viewer, targetId: 'u-kwame', grantedByViewer: 'PUBLIC', grantedByTarget: 'PUBLIC', sharesCommunity: false, viewerMinor: 'adult', targetMinor: 'adult' });
+    appQueryClient.setQueryData(profileCircleQueryKey('kwame-mensah', viewer), open);
+    try {
+      const el = await mountSheet(<ProfilePeekSheet username="kwame-mensah" onClose={() => {}} />);
+      expect(el.querySelector('[data-profile-talk]')?.getAttribute('aria-label')).toBe('Demander à écrire');
+    } finally {
+      for (let round = 0; round < 10; round += 1) await settleRound();
+      act(() => mounted?.root.unmount());
+      sessionStore.getState().clearSession();
+    }
   });
 
   test('bloquer et signaler se posent en dernier, sous la porte vers la page, sans ⋯', async () => {
