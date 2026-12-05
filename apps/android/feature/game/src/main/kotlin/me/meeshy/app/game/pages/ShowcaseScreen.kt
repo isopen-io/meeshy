@@ -61,9 +61,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * est aussi un geste d'ici : la passerelle plafonne et répond avec la valeur effective, que la relecture pose.
  */
 @Composable
-fun ShowcaseScreen(onBack: () -> Unit, arrangement: GameArrangementViewModel = hiltViewModel()) {
+fun ShowcaseScreen(onBack: () -> Unit, onOpenRules: (() -> Unit)? = null, arrangement: GameArrangementViewModel = hiltViewModel()) {
     val state by arrangement.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_showcase_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_showcase_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         ShowcaseContent(game, state, arrangement)
     }
 }

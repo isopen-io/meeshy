@@ -15,6 +15,7 @@ import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketReactionAddSchema, SocketReactionRemoveSchema } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
 import type { RedisDeliveryQueue } from '../../services/RedisDeliveryQueue';
 import { enqueueOfflineReactionEvent, type ReactionEventType } from '../reactionOfflineQueue';
 import { reactionUpdateEventBestEffort } from '../reactionUpdateEventBestEffort';
@@ -99,12 +100,22 @@ export class ReactionHandler {
       const userId = userResult?.realUserId || userIdOrToken;
       const isAnonymous = user?.isAnonymous || false;
 
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userId, SOCKET_RATE_LIMITS.REACTION_ADD);
-      if (!rateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId, SOCKET_RATE_LIMITS.REACTION_ADD);
+      // #22036 — le seau se dépense ici et se REND plus bas si la base ne bouge
+      // pas. `spend` rend en prime la fenêtre qu'il vient de charger, donc le
+      // `getRateLimitInfo` qui composait ce refus a disparu : une SECONDE
+      // lecture ne peut pas dire si elle regarde la même fenêtre, et son
+      // `resetTime` fabriqué (branche « entrée absente ») ressemble trait pour
+      // trait à celui d'une entrée vivante.
+      const budget = await spendReactionBudget({
+        limiter: this.rateLimiter,
+        actorKey: userId,
+        budget: SOCKET_RATE_LIMITS.REACTION_ADD,
+        replayAllowance: SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY,
+      });
+      if (!budget.allowed) {
         if (callback) callback({ success: false, error: RATE_LIMIT_REFUSAL_MESSAGE });
         socket.emit(SERVER_EVENTS.ERROR, {
-          message: `Too many reactions. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`
+          message: `Too many reactions. Please wait ${Math.ceil(budget.resetInMs / 1000)} seconds.`
         });
         return;
       }
@@ -144,6 +155,11 @@ export class ReactionHandler {
         // author notification — re-emitting them spams every participant in the
         // room and re-notifies the author for a reaction that never changed
         // state. Mirrors handleReactionRemove's already-absent guard below.
+        // #22036 — et le jeton se REND : ce geste n'a rien écrit, et le rejeu
+        // qui le produit est PRESCRIT par le contrat des clients (l'outbox iOS
+        // porte une sorte `.sendReaction` avec sa politique de réessai). Borné
+        // par `REACTION_ADD_REPLAY` ; un geste REFUSÉ, lui, ne rend rien.
+        await budget.rendre();
         if (callback) callback({ success: true, data: reaction });
         return;
       }
@@ -266,12 +282,20 @@ export class ReactionHandler {
       const userId = userResult?.realUserId || userIdOrToken;
       const isAnonymous = user?.isAnonymous || false;
 
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userId, SOCKET_RATE_LIMITS.REACTION_REMOVE);
-      if (!rateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId, SOCKET_RATE_LIMITS.REACTION_REMOVE);
+      // #22036 — même forme qu'à l'ajout, et pour la même raison : le RETRAIT
+      // d'une réaction a sa propre garde d'idempotence (« already absent »),
+      // donc son propre jeton à rendre. Un lot qui n'aurait corrigé que l'ajout
+      // aurait laissé l'autre moitié du double-tap payer.
+      const budget = await spendReactionBudget({
+        limiter: this.rateLimiter,
+        actorKey: userId,
+        budget: SOCKET_RATE_LIMITS.REACTION_REMOVE,
+        replayAllowance: SOCKET_RATE_LIMITS.REACTION_REMOVE_REPLAY,
+      });
+      if (!budget.allowed) {
         if (callback) callback({ success: false, error: RATE_LIMIT_REFUSAL_MESSAGE });
         socket.emit(SERVER_EVENTS.ERROR, {
-          message: `Too many reaction changes. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`
+          message: `Too many reaction changes. Please wait ${Math.ceil(budget.resetInMs / 1000)} seconds.`
         });
         return;
       }
@@ -299,6 +323,9 @@ export class ReactionHandler {
         // and roll the optimistic removal back, re-showing a reaction that is
         // gone. Mirrors the idempotent REST DELETE (R-GW2) and the add path's
         // P2002 handling.
+        // #22036 — rien n'a été retiré, donc rien n'a été écrit : le jeton se
+        // rend, borné par `REACTION_REMOVE_REPLAY`.
+        await budget.rendre();
         if (callback) callback({ success: true });
         return;
       }

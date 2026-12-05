@@ -79,6 +79,44 @@ struct ProfileCityTests {
         #expect(kept.declaredCityCircle == .public)
     }
 
+    @Test func aResponseOfMineThatOmitsTheCityKeysKeepsTheOneIHold() throws {
+        let served = try decode(#"{"id":"me","username":"aissa"}"#)
+        let kept = served.carryingDeclaredCity(from: me())
+        #expect(kept.declaredCity == "Dakar")
+        #expect(kept.declaredCityCircle == .friend)
+    }
+
+    @Test func aResponseOfMineThatServesANullCityErasesTheOneIHold() throws {
+        let served = try decode(#"{"id":"me","username":"aissa","city":null,"cityCircle":null}"#)
+        let kept = served.carryingDeclaredCity(from: me())
+        #expect(kept.declaredCity == nil)
+        #expect(kept.declaredCityCircle == nil)
+    }
+
+    @Test func aServedNullCitySurvivesTheVoiceCarryOfTheRevalidation() throws {
+        let served = try decode(#"{"id":"me","username":"aissa","city":null,"cityCircle":null}"#)
+        let kept = served.carryingDeclaredCity(from: me()).withProfileChanges(voicePublic: true)
+        #expect(kept.declaredCity == nil)
+        #expect(kept.voicePublic == true)
+    }
+
+    @Test func aServedNullCityIsWrittenBackAsNullAndAnAbsentOneStaysAbsent() throws {
+        let erased = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(try decode(#"{"id":"me","username":"aissa","city":null,"cityCircle":null}"#))
+        ) as? [String: Any] ?? [:]
+        #expect(erased.keys.contains("city"))
+        #expect(erased["city"] is NSNull)
+        let omitted = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(try decode(#"{"id":"me","username":"aissa"}"#))
+        ) as? [String: Any] ?? [:]
+        #expect(!omitted.keys.contains("city"))
+        #expect(!omitted.keys.contains("cityCircle"))
+    }
+
+    @Test func aWrongTypedCityStillFailsTheDecoding() {
+        #expect(throws: (any Error).self) { try decode(#"{"id":"me","username":"aissa","city":42}"#) }
+    }
+
     @Test func anotherAccountsCityIsNeverCarried() {
         let other = MeeshyUser(id: "other", username: "rui")
         #expect(other.carryingDeclaredCity(from: me()).city == nil)

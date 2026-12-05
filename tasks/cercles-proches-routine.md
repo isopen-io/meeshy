@@ -3041,3 +3041,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   481/481 ; catalogue TS 268/268.
 - Reste : #22061 — iOS reporte encore la ville locale sur un `null` servi (clé absente et `null` confondus au décodage).
 - Prochain lot : #22061 (iOS), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 21 h 13 UTC : un effacement de ma ville fait ailleurs arrive sur iOS (#22061)
+
+- Reprise : aucune PR de la routine ouverte (#22062 fusionnée par Jacques). #19682, #18351 et #19419 attendent toujours
+  une décision du porteur : lot pris, #22061, qu'aucune branche n'écrivait.
+- Lot : `ServedOptionalString` (SDK) se souvient si la réponse DÉCLARAIT sa clé, même à `null` ; `MeeshyUser.city` et
+  `cityCircle` le portent. `carryingDeclaredCity` ne reporte la ville locale que quand les deux clés sont ABSENTES
+  (connexion, ancien serveur, `?fields=` qui les exclut) ; un `null` servi par `/me`, `/auth/me` ou `/auth/refresh`
+  l'efface. Une copie construite en mémoire n'est « servie » que si elle porte une valeur : une copie ne fabrique
+  jamais d'effacement. `AuthManager` reporte la ville AVANT la voix, car la copie de `withProfileChanges` oublie la
+  clé. L'écriture rend la même forme (`null` servi ⇒ `null`, absente ⇒ absente).
+- Android : son modèle de compte ne porte ni `city` ni `cityCircle` ; aucun report à corriger.
+- Témoins (`ProfileCityTests`, Swift Testing) : clés absentes ⇒ report ; `null` ⇒ effacement, y compris après la copie
+  de la voix ; forme réécrite ; type faux toujours refusé. Prouvés par la CI `ios` (pas de Swift en conteneur).
+- Gates locaux sur l'arbre fusionné : `check_house_rules` 42/42, `check_cohesion_budget`, `check_test_registration`,
+  couleurs d'accent conformes.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.

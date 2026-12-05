@@ -19,11 +19,15 @@ import me.meeshy.sdk.model.game.progression.ProgressionNotice
  * tout de suite, la revalidation se fait en silence, le squelette n'apparaît qu'à froid — et distribue le bloc `game`.
  * Devant un serveur qui ne sert pas ce bloc, la page dit que cette partie du jeu n'est pas disponible plutôt que de se
  * peindre à moitié. Hors ligne, l'instantané reste affiché avec son avis.
+ *
+ * [onOpenRules] : « Comment ça marche » après le contenu (#22070, iOS `GameWave2Host(rules:)`) — jamais sous un
+ * squelette ni devant une page indisponible ; nul, la page ne renvoie pas au carnet.
  */
 @Composable
 internal fun GamePageHost(
     title: String,
     onBack: () -> Unit,
+    onOpenRules: (() -> Unit)? = null,
     viewModel: ProgressionViewModel = hiltViewModel(),
     content: @Composable ColumnScope.(GameBlock) -> Unit,
 ) {
@@ -41,7 +45,10 @@ internal fun GamePageHost(
             .forEach { notice -> ProgressionNoticeView(notice, onRetry = viewModel::refresh) }
         if (state.plan.showsSkeleton) ProgressionSkeleton()
         when {
-            game != null -> content(game)
+            game != null -> {
+                content(game)
+                onOpenRules?.let { GameRulesDoor(onOpen = it) }
+            }
             snapshot != null -> GameCard { GameNote(stringResource(R.string.game2_unavailable)) }
         }
     }

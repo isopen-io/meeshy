@@ -51,9 +51,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * gardés : seulement la langue, les deux sens et la date. Changer qui le voit est un geste d'ici ; « Jeu masqué » le tient fermé.
  */
 @Composable
-fun AtlasScreen(onBack: () -> Unit, arrangement: GameArrangementViewModel = hiltViewModel()) {
+fun AtlasScreen(onBack: () -> Unit, onOpenRules: (() -> Unit)? = null, arrangement: GameArrangementViewModel = hiltViewModel()) {
     val state by arrangement.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_atlas_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_atlas_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         AtlasContent(game, state, arrangement)
     }
 }

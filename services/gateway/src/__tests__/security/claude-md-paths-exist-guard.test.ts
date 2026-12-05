@@ -69,7 +69,11 @@ const CHEMIN_CITE = /([A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)+\.(?:tsx|ts|mjs|jso
  */
 const DETTE: ReadonlyArray<{ fichier: string; introuvables: number }> = [
   { fichier: 'CLAUDE.md', introuvables: 7 },
-  { fichier: 'apps/ios/CLAUDE.md', introuvables: 4 },
+  // #22084 — 4 → 1 : les quatre chemins qui restaient sont résolus par les
+  // racines du document (voir `BASES_PAR_DOCUMENT`). Le résidu UNIQUE est
+  // `packages/MeeshySDK/.../Models/MessageEffects.swift`, une ABRÉVIATION à
+  // points de suspension — pas une adresse, donc rien à trouver.
+  { fichier: 'apps/ios/CLAUDE.md', introuvables: 1 },
   { fichier: 'packages/shared/CLAUDE.md', introuvables: 1 },
 ];
 
@@ -182,6 +186,21 @@ const BASES_PAR_DEFAUT = ['', 'src', 'src/routes', 'src/__tests__', 'src/__tests
 const BASES_PAR_DOCUMENT: Readonly<Record<string, readonly string[]>> = {
   // Un paquet Swift cite relativement à ses cibles, pas à un `src/`.
   'packages/MeeshySDK/CLAUDE.md': ['', 'Sources', 'Sources/MeeshySDK', 'Sources/MeeshyUI'],
+  /**
+   * L'APP iOS cite relativement à sa cible `Meeshy/`, et le SDK par ses CIBLES
+   * (#22084). Faute de cette entrée, le document iOS était jugé avec les
+   * racines de la PASSERELLE — `apps/ios/src/routes/Features/Navigation/Router.swift`,
+   * une adresse qui n'a jamais existé — si bien que QUATRE fichiers qui existent
+   * bel et bien comptaient pour introuvables. Sa « dette » de 4 n'était donc pas
+   * une dette de documentation : c'était la mesure d'un instrument qui regardait
+   * au mauvais endroit, et le cinquième fichier correctement cité (le toast d'un
+   * proche, `130a4a4224` / `bea8cefea3`) l'a fait franchir son plafond.
+   *
+   * L'instrument en sort PLUS FORT, pas plus permissif : 31 des 32 citations du
+   * document sont désormais vérifiées au lieu de 27, et un déplacement de l'un
+   * de ces quatre fichiers se voit enfin.
+   */
+  'apps/ios/CLAUDE.md': ['', 'Meeshy', '../../packages/MeeshySDK/Sources', '../../packages/MeeshySDK/Tests'],
 };
 
 /** Les chemins cités par un document, et ceux qui ne résolvent nulle part. */
