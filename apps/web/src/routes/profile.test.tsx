@@ -104,6 +104,19 @@ describe('la bannière et l’avatar', () => {
     expect(html).not.toContain('<img');
   });
 
+  test('pendant l’envoi, chaque voile tourne un anneau sous sa croix d’annulation (#21806)', () => {
+    const html = renderToStaticMarkup(
+      <ProfileHero language="fr" profile={profileOf()} editing pending={{ avatar: 'blob:a', banner: 'blob:b' }} onPick={noop} onCancelUpload={noop} />,
+    );
+    for (const [kind, diameter] of [['avatar', 40], ['banner', 44]] as const) {
+      const veil = html.slice(html.indexOf(`data-profile-upload-veil="${kind}"`));
+      const ring = veil.slice(veil.indexOf('data-kit-progress-ring'), veil.indexOf('data-profile-cancel-upload'));
+      expect(ring).toContain('aria-hidden="true"');
+      expect(ring).toContain(`width:${diameter}px`);
+      expect(veil.indexOf('data-kit-progress-ring')).toBeLessThan(veil.indexOf(`data-profile-cancel-upload="${kind}"`));
+    }
+  });
+
   test('une bannière et une photo servies se peignent', () => {
     const html = renderToStaticMarkup(
       <ProfileHero
@@ -364,11 +377,13 @@ describe('mon activité, mes contenus, mon ancienneté (#18593)', () => {
 
   test('« Mon activité » : messages, conversations, traductions — rien qui ne dise Meeshy', () => {
     const html = renderToStaticMarkup(<ActivitySection language="fr" stats={stats} />);
+    const read = html.replace(/<[^>]+>/gu, ' ').replace(/(\d)\s+(?=\d)/gu, '$1');
     for (const text of ['MON ACTIVITÉ', '1204', 'Messages', '18', 'Conversations', '356', 'Traductions']) {
-      expect(html).toContain(text);
+      expect(read).toContain(text);
     }
     expect([...html.matchAll(/data-stat="(\w+)"/g)].map((match) => match[1])).toEqual(['totalMessages', 'totalConversations', 'totalTranslations']);
-    for (const gone of ['Langues', 'Jours', '>183<', '>4<']) expect(html).not.toContain(gone);
+    for (const gone of ['Langues', 'Jours', '183']) expect(read).not.toContain(gone);
+    expect(read.split(/\s+/u)).not.toContain('4');
   });
 
   test('Ma Légende ferme le bloc et mène à /me/progression', () => {
@@ -376,9 +391,24 @@ describe('mon activité, mes contenus, mon ancienneté (#18593)', () => {
   });
 
   test('sans statistiques en cache, un squelette OCCUPÉ — jamais des zéros inventés', () => {
-    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={null} />);
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={null} loading />);
     expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('>0<');
+  });
+
+  test('« Mon activité » est la bande de chiffres du kit, comme la fiche d’un autre (#21806)', () => {
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={stats} />);
+    expect(html).toContain('data-kit-figure-band');
+    expect(html).toContain('data-size="compact"');
+    expect(renderToStaticMarkup(<ActivitySection language="fr" stats={null} loading />)).toContain('data-state="loading"');
+  });
+
+  test('en échec sans chiffres, plus de squelette éternel : un bloc d’erreur et « Réessayer » (#21806)', () => {
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={null} failed onRetry={noop} />);
+    expect(html).not.toContain('aria-busy="true"');
+    expect(html).toContain('data-kit-state-block');
+    expect(html).toContain('Réessayer');
+    expect(renderToStaticMarkup(<ActivitySection language="fr" stats={null} failed online={false} onRetry={noop} />)).toContain('data-kind="offline"');
   });
 
   test('« Mes contenus » : messages favoris, publications enregistrées, mes sons — les portes venues des Réglages', () => {

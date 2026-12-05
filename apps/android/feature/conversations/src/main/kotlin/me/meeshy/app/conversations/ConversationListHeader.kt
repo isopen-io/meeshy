@@ -3,11 +3,7 @@ package me.meeshy.app.conversations
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLink
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.NoEncryption
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -46,12 +42,8 @@ private val ACTION_GAP = ConversationHeaderMetrics.ACTION_GAP_DP.dp
 
 @Composable
 internal fun ConversationListHeader(
-    state: ConversationListUiState,
     scrollProgress: Float,
     actionsVisible: Boolean,
-    onUnlockAll: () -> Unit,
-    onChangeMasterPin: () -> Unit,
-    onRemoveMasterPin: () -> Unit,
     onOpenShareLinkPicker: () -> Unit,
     onNewConversation: () -> Unit,
     scrollOffsetDp: Float? = null,
@@ -72,29 +64,8 @@ internal fun ConversationListHeader(
             horizontalArrangement = Arrangement.spacedBy(ACTION_GAP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            conversationHeaderActions(state.canUnlockAll, state.hasMasterPin).forEach { action ->
+            conversationHeaderActions().forEach { action ->
                 when (action) {
-                    // A global "unlock all" affordance surfaces only while at least one
-                    // conversation is locked (parity iOS Settings, which offers unlock-all
-                    // contextually); hidden otherwise so the header stays quiet.
-                    ConversationHeaderAction.UNLOCK_ALL -> CollapsibleHeaderActionButton(
-                        icon = Icons.Filled.LockOpen,
-                        contentDescription = stringResource(R.string.conversations_unlock_all),
-                        onClick = onUnlockAll,
-                        enabled = actionsVisible,
-                        diameter = ACTION_DIAMETER,
-                        iconSize = ACTION_ICON,
-                        hapticOnClick = true,
-                    )
-                    // Master-PIN management (parity iOS Settings): surfaces once a master PIN
-                    // exists; "Remove" additionally hides while any conversation is locked.
-                    ConversationHeaderAction.LOCK_SECURITY_MENU -> LockSecurityMenu(
-                        canChange = state.canChangeMasterPin,
-                        canRemove = state.canRemoveMasterPin,
-                        onChange = onChangeMasterPin,
-                        onRemove = onRemoveMasterPin,
-                        enabled = actionsVisible,
-                    )
                     ConversationHeaderAction.FRIENDS_MAP -> CollapsibleHeaderActionButton(
                         icon = MeeshyIcons.Location, // le pin 📍 (iOS `mappin.and.ellipse`), et non plus le plan replié
                         contentDescription = stringResource(R.string.conversations_header_friends_map),
@@ -206,54 +177,6 @@ internal fun NewConversationHeaderButton(
                 onClick = {
                     menuOpen = false
                     onCreateShareLink()
-                },
-            )
-        }
-    }
-}
-
-/**
- * Master-PIN management overflow (parity iOS Settings → change / remove master PIN).
- * A dumb renderer: the enablement decisions live on [ConversationListUiState]
- * ([ConversationListUiState.canChangeMasterPin] / [canRemoveMasterPin]); this only draws
- * the menu and forwards the intent. Menu-open is local UI state, closed after each pick.
- */
-@Composable
-internal fun LockSecurityMenu(
-    canChange: Boolean,
-    canRemove: Boolean,
-    onChange: () -> Unit,
-    onRemove: () -> Unit,
-    enabled: Boolean = true,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    CollapsibleHeaderActionButton(
-        icon = Icons.Filled.MoreVert,
-        contentDescription = stringResource(R.string.conversations_lock_security_menu),
-        onClick = { expanded = true },
-        enabled = enabled,
-        diameter = ACTION_DIAMETER,
-        iconSize = ACTION_ICON,
-        hapticOnClick = true,
-    )
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        if (canChange) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.conversations_change_master_pin)) },
-                leadingIcon = { Icon(Icons.Filled.LockReset, contentDescription = null) },
-                onClick = {
-                    expanded = false
-                    onChange()
-                },
-            )
-        }
-        if (canRemove) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.conversations_remove_master_pin)) },
-                leadingIcon = { Icon(Icons.Filled.NoEncryption, contentDescription = null) },
-                onClick = {
-                    expanded = false
-                    onRemove()
                 },
             )
         }
