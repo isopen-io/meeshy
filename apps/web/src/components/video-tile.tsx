@@ -128,6 +128,7 @@ export function VideoTile({
   const consumption = attachment.currentUserConsumption;
   const { status, muted, buffering, toggle, setMuted, bind } = useMediaPlayback({
     attachmentId: attachment.id,
+    sharesMute: true,
     report: {
       kind: 'watched',
       ...(attachment.duration !== undefined ? { durationMs: attachment.duration } : {}),
@@ -244,25 +245,27 @@ export function VideoTile({
         </span>
       ) : null}
 
-      <button
-        type="button"
-        data-video-control="play-pause"
-        data-play-diameter={diameter}
-        onClick={toggle}
-        aria-label={translate(language, isPlaying ? 'media.video.pause' : 'media.video.play')}
-        className="tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
-        style={{
-          width: diameter,
-          height: diameter,
-          backgroundColor: 'color-mix(in srgb, var(--accent) 85%, transparent)',
-        }}
-      >
-        {isPlaying ? (
-          <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={diameter * 0.32} className="text-on-media" />
-        ) : (
-          <Glyph name="fillPlay" size={diameter * 0.34} className="text-on-media" />
-        )}
-      </button>
+      {isError ? null : (
+        <button
+          type="button"
+          data-video-control="play-pause"
+          data-play-diameter={diameter}
+          onClick={toggle}
+          aria-label={translate(language, isPlaying ? 'media.video.pause' : 'media.video.play')}
+          className="tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
+          style={{
+            width: diameter,
+            height: diameter,
+            backgroundColor: 'color-mix(in srgb, var(--accent) 85%, transparent)',
+          }}
+        >
+          {isPlaying ? (
+            <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={diameter * 0.32} className="text-on-media" />
+          ) : (
+            <Glyph name="fillPlay" size={diameter * 0.34} className="text-on-media" />
+          )}
+        </button>
+      )}
 
       {started ? (
         <>
@@ -312,7 +315,7 @@ export function VideoTile({
             className="text-mini text-on-media underline"
             style={{ minHeight: 44 }}
           >
-            {translate(currentInterfaceLanguage(), 'media.playback.failed')}
+            {translate(language, 'media.playback.failed')}
           </button>
         </div>
       ) : null}
