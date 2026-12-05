@@ -353,7 +353,6 @@ struct UniversalComposerBar: View {
     @State var quickEmojiFieldWidth: CGFloat = 0
 
     @FocusState var isFocused: Bool
-    @State var sendBounce = false
     @State var focusBounce = false
     @State var showAttachOptions = false
     /// Dernière sélection multiple reportée par `RecentMediaStrip`, pour que le
@@ -389,7 +388,10 @@ struct UniversalComposerBar: View {
     var isDark: Bool { colorScheme == .dark }
     var theme: ThemeManager { ThemeManager.shared }
 
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// « Réduire les animations », système OU réglage de l'app (#21691).
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Le repli confié par l'ENVIRONNEMENT (#9122) — `foldableComment` le pose
     /// sur un espace commentaire sans toucher à l'appel de la barre.
     @Environment(\.composerFoldControl) var environmentFoldControl

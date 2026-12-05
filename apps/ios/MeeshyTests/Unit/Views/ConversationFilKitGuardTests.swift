@@ -236,4 +236,59 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(float.contains("meeshyForceReduceMotion"))
         XCTAssertTrue(float.contains("MeeshyMotion.shouldReduce("))
     }
+
+    // MARK: - La barre de saisie (partagée : fil, commentaires, posts, stories)
+
+    private static let composerBarFiles = [
+        "UniversalComposerBar.swift", "UniversalComposerBar+Attachments.swift", "UniversalComposerBar+Layout.swift",
+        "UniversalComposerBar+Protections.swift", "UniversalComposerBar+Send.swift", "UniversalComposerBar+Drop.swift",
+        "UniversalComposerBar+Toolbar.swift",
+    ]
+
+    func test_composerBar_declaresNoLocalSpringOrCurve() throws {
+        for file in Self.composerBarFiles {
+            let text = try source(Self.components + file)
+            for token in Self.localCurves {
+                XCTAssertFalse(text.contains(token), "\(file) redéclare une courbe locale (\(token))")
+            }
+        }
+    }
+
+    func test_composerBar_readsBothReduceMotionSwitches() throws {
+        let bar = try source(Self.components + "UniversalComposerBar.swift")
+        XCTAssertTrue(bar.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+    }
+
+    /// L'envoi part au toucher : l'envoi optimiste n'attend plus 200 ms la fin
+    /// d'un rebond que personne ne voyait (parité avec `composer.tsx`).
+    func test_sendButton_sendsAtTouch_withoutWaitingForABounce() throws {
+        let send = try source(Self.components + "UniversalComposerBar+Send.swift")
+        guard let start = send.range(of: "var sendButton: some View {"),
+              let label = send.range(of: "} label: {", range: start.upperBound..<send.endIndex) else {
+            return XCTFail("sendButton introuvable")
+        }
+        let action = String(send[start.upperBound..<label.lowerBound])
+        XCTAssertTrue(action.contains("handleSend()"))
+        XCTAssertFalse(action.contains("asyncAfter"), "l'envoi ne part plus après un délai d'animation")
+        XCTAssertFalse(send.contains("sendBounce"))
+        XCTAssertTrue(send.contains(".frame(width: 44, height: 44)"), "le disque d'envoi garde ses 44 pt")
+    }
+
+    func test_foldChevron_isKitGlass_answeringThePress() throws {
+        let toolbar = try source(Self.components + "UniversalComposerBar+Toolbar.swift")
+        guard let start = toolbar.range(of: "func foldButton(") else { return XCTFail("foldButton introuvable") }
+        let fold = String(toolbar[start.lowerBound...].prefix(900))
+        XCTAssertTrue(fold.contains(".meeshyGlass(in: Circle(), isInteractive: true)"))
+        XCTAssertTrue(fold.contains(".buttonStyle(MeeshyGlassPressStyle())"))
+        XCTAssertTrue(fold.contains("Image(systemName: fold.symbol)"))
+    }
+
+    func test_minimizedVoiceDisc_isAKitGlassFace_notANestedButton() throws {
+        let minimized = try source(Self.components + "ComposerMinimizedButton.swift")
+        XCTAssertTrue(minimized.contains("MeeshyGlassButtonFace(systemImage: \"mic.fill\", size: .s44"))
+        XCTAssertFalse(minimized.contains("MeeshyGlassButton("), "pas de bouton imbriqué dans le bouton qui porte la légende")
+        XCTAssertFalse(minimized.contains(".ultraThinMaterial"))
+        XCTAssertTrue(minimized.contains("composer.minimized.voice"), "la légende « Vocal » reste")
+        XCTAssertTrue(minimized.contains(".frame(width: 50, height: 50)"), "Écrire reste l'action principale, à 50 pt")
+    }
 }

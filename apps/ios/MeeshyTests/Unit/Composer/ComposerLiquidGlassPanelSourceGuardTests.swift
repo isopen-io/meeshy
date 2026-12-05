@@ -33,7 +33,7 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
         let expectations: [(anchor: String, shape: String)] = [
             ("var textInputField: some View {", "adaptiveLiquidGlass(in: Self.fieldShape"),
             ("var attachButton: some View {", "adaptiveLiquidGlass(in: Circle()"),
-            ("var recordingBar: some View {", "adaptiveLiquidGlass(in: Self.fieldShape"),
+            ("var recordingBar: some View {", "meeshyGlass(in: Self.fieldShape"),
             ("var quickEmojiButtons: some View {", "adaptiveLiquidGlass(in: RoundedRectangle("),
         ]
         for expectation in expectations {
@@ -41,6 +41,19 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
             XCTAssertTrue(block.contains(expectation.shape),
                           "« \(expectation.anchor) » doit porter du verre liquide (#7884)")
         }
+    }
+
+    /// #21691 — la barre d'enregistrement est du verre du KIT, et ses boutons
+    /// secondaires aussi : un `MeeshyGlassButton` posé dans un `meeshyGlass`
+    /// n'empile pas un second verre (`meeshyGlassIsNested`).
+    func test_recordingBar_secondaryButtons_areKitGlassButtons() throws {
+        let block = try Self.block(named: "var recordingBar: some View {", in: try Self.source())
+        XCTAssertEqual(block.components(separatedBy: "MeeshyGlassButton(").count - 1, 2, "Annuler et Arrêter")
+        XCTAssertTrue(block.contains("kind: .destructive"), "Annuler est destructif")
+        XCTAssertFalse(block.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
+        XCTAssertTrue(block.contains("composer.recording.send.hint.ready") && block.contains("composer.recording.send.hint.too_short"),
+                      "les indices VoiceOver d'envoi viennent du catalogue")
+        XCTAssertFalse(block.contains(".easeInOut("))
     }
 
     func test_languageChip_isGlass() throws {
