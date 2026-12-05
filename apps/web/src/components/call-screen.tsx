@@ -47,10 +47,12 @@ import { useCallModeration } from '@/lib/calls/use-call-moderation';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { blurCapable, browserColorSupport, cameraSourceOf, effectsOffered, effectsUsedOf, videoEffectsStore } from '@/lib/calls/video-effects';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 
+import '@/styles/kit-motion.css';
 import '@/styles/call-motion.css';
 
 /**
@@ -411,10 +413,13 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const moderation = useCallModeration(call);
   const liveFrame = useLiveFrameState();
   const phase = call.phase.kind;
+  const declineLayer = useLayerPresence(declineOpen && phase === 'incoming' ? true : null);
   const joined = phase === 'connected' || phase === 'reconnecting';
   const statusKey = callStatusKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
   const live = phase !== 'ended' && phase !== 'incoming';
+  const rang = useRef(phase === 'incoming');
+  if (phase === 'incoming') rang.current = true;
   const endedClock = phase === 'ended' && call.endedDurationSec !== null && call.endedDurationSec > 0 ? formatCallClock(call.endedDurationSec) : null;
   const arrived = layout === 'grid' ? membersInArrival(call.members) : [];
   const [choice, setChoice] = useSpotlightChoice(autoSharer(arrived, call.remoteStreams)?.userId ?? null);
@@ -798,7 +803,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         {live ? (
           <div ref={controlsPlane} className={`relative z-20 flex flex-col gap-3 ${lowAudio ? 'pb-2' : 'pb-6'} ${mode === null ? '' : 'min-h-0 [@media(max-height:480px)]:pb-2'}`} style={reserveEnd} data-call-plane="" {...reserve}>
             {mode !== null && text === 'captionsAlone' ? standaloneCaptions() : null}
-            <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
+            <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" appear={rang.current} className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
               {() => (
                 <CallControlPill
                   call={call}
@@ -820,7 +825,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
             {mode === null ? null : <Suspense fallback={held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />}>{mode}</Suspense>}
           </div>
         ) : (
-          <div className="pb-6">{phase === 'incoming' ? incomingControls : endedView}</div>
+          <div className="pb-6">
+            <HeldSwap key={phase} value={phase} shape="bottom" appear data-call-phase-controls="">
+              {(held) => (held === 'incoming' ? incomingControls : endedView)}
+            </HeldSwap>
+          </div>
         )}
         {live && chrome.mode === null ? (
           <Suspense fallback={null}>
@@ -846,11 +855,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           )}
         </HeldSwap>
         {chrome.panel !== null && !panelInThePill(chrome.panel) ? <Suspense fallback={null}>{panelOf(chrome.panel)}</Suspense> : null}
-        {declineOpen && phase === 'incoming' ? (
+        {declineLayer.value === null ? null : (
           <Suspense fallback={null}>
-            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} />
+            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} leaving={declineLayer.leaving} />
           </Suspense>
-        ) : null}
+        )}
       </div>
     </div>
   );

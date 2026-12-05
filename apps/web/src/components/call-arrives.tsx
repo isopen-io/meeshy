@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
+import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { LEAVING, useGlassTone } from '@/lib/calls/use-pill-motion';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
@@ -18,7 +19,8 @@ export function Arrives({ className, children, leaving = false, prominent = fals
   const [gone, setGone] = useState(false);
   useLayoutEffect(() => {
     const frames = leaving ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }];
-    const played = box.current?.animate?.(frames, { duration: prefersReducedMotion() ? 150 : 260, easing: 'ease-out', fill: leaving ? 'forwards' : 'none' });
+    const recipe = meeshyMotionRecipe('rise', prefersReducedMotion());
+    const played = box.current?.animate?.(frames, { duration: recipe.durationMs, easing: recipe.easing, fill: leaving ? 'forwards' : 'none' });
     if (!leaving) return;
     if (played === undefined) setGone(true);
     else void played.finished.then(() => setGone(true), () => undefined);
