@@ -75,6 +75,8 @@ const en = {
   'settings.privacy.analytics': 'Analytics',
   'settings.privacy.analytics.question': 'What does analytics measure?',
   'settings.privacy.analytics.info': 'Anonymous usage metrics: screens opened, features used, crashes. Never your message content or your contacts. The setting takes effect immediately.',
+  'settings.media.autosave.question': 'Which media are saved?',
+  'settings.media.autosave.note': 'Received images and videos join the gallery, once. Never an ephemeral, blurred or view-once media.',
 } as const satisfies CircleNotifyCatalog;
 
 export default en;

@@ -19,7 +19,7 @@ import {
   setInterfaceLanguage,
   type InterfaceLanguage,
 } from '@/lib/interface-language';
-import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
+import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
 import { requestSettingFocus, useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
@@ -136,6 +136,14 @@ const SettingsVoiceVolet = lazy(() =>
   }),
 );
 
+const SettingsMediaVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsMediaVolet language={language} /> };
+  }),
+);
+
 const PANELS: Readonly<Record<string, ComponentType>> = {
   [SECURITY_PANEL]: SettingsSecurity,
   [E2EE_DEVICES_PANEL]: SettingsE2eeDevices,
@@ -144,6 +152,7 @@ const PANELS: Readonly<Record<string, ComponentType>> = {
   [NOTIFICATIONS_PANEL]: SettingsNotificationsVolet,
   [PRIVACY_PANEL]: SettingsPrivacyVolet,
   [VOICE_PANEL]: SettingsVoiceVolet,
+  [MEDIA_PANEL]: SettingsMediaVolet,
 };
 
 const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto', light: 'light', dark: 'dark' };
@@ -186,7 +195,7 @@ function SettingsHome() {
    */
   const droits = useQuery(adminIdentityQueryOptions(apiDeps));
   const peutAdministrer = canEnterAdmin(droits.data?.permissions ?? null);
-  const { online, sessionUser, enabled, notice, setNotice, view: preferencesView, toggle } = useSettingsPreferences(language);
+  const { online, sessionUser, enabled, notice, setNotice } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
@@ -252,20 +261,7 @@ function SettingsHome() {
                 />
               ),
               voice: sessionUser !== null && apiDeps.source !== 'fixtures' ? <VoiceEntrySection language={language} /> : null,
-              media: (
-                <MediaSection
-                  language={language}
-                  gallery={
-                    enabled
-                      ? {
-                          checked: preferencesView.kind === 'ready' && preferencesView.preferences.saveMediaToGallery,
-                          disabled: !online || preferencesView.kind !== 'ready',
-                          onToggle: (value) => toggle('saveMediaToGallery', value),
-                        }
-                      : null
-                  }
-                />
-              ),
+              media: <MediaSection language={language} />,
               interfaceFeatures: <InterfaceFeaturesSection language={language} deviceTranslation={deviceTranslation} showAdmin={peutAdministrer} />,
               dataStorage: <DataSection language={language} />,
               about: <AboutSection language={language} version={__APP_VERSION__} />,

@@ -78,6 +78,15 @@ describe('les volets des réglages', () => {
     expect(host.querySelector('#settings-notifications')?.textContent).toBe('GÉNÉRAL');
   });
 
+  test('`?volet=medias` ouvre le volet des médias : son titre, ses politiques, la galerie', async () => {
+    at('/settings?volet=medias');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('[data-media-download="image"]') !== null);
+    expect(host.querySelector('[data-settings-volet]')?.getAttribute('data-settings-volet')).toBe('medias');
+    expect(host.querySelector('h1')?.textContent).toBe('Médias');
+    expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
+  });
+
   test('`?volet=confidentialite` porte les huit bascules de confidentialité, Analytique comprise', async () => {
     at('/settings?volet=confidentialite');
     const host = await mounter.mount(screen());

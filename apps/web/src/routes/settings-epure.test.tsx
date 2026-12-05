@@ -7,7 +7,8 @@ import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-cata
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { MediaSection, NotificationsSection, SettingsContent, type PreferencesView } from './settings-sections';
+import { NotificationsSection, SettingsContent, type PreferencesView } from './settings-sections';
+import { MediaDownloadSection } from './settings-media-download';
 
 /**
  * L'ÉPURE DES RÉGLAGES (#17594, épure #17584) — ce qui est USUEL (permission de
@@ -120,7 +121,7 @@ describe('les médias', () => {
   test('le téléchargement auto se nomme court, sa règle est derrière un (i)', async () => {
     const host = await mount(
       <SettingsContent>
-        <MediaSection language="fr" />
+        <MediaDownloadSection language="fr" />
       </SettingsContent>,
     );
     expect(text(host)).toContain('Téléchargement auto');

@@ -18,11 +18,10 @@ import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-b
 import { appInstitutionalHref } from '@/lib/institutional-href';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
-import { NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
+import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
 import { isVoiceRightsCatalogLoaded, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
-import { MediaDownloadRows, type GalleryToggle } from '@/routes/settings-media-download';
 import { loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { Chevron, IconOf, OfflineFade, ROW_LINK, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
@@ -175,12 +174,19 @@ export function DataSection({ language }: { readonly language: InterfaceLanguage
   );
 }
 
-/* « MÉDIAS » (#18593, vie) — le téléchargement automatique (#6333), sorti de
-   « Données » : le fil l'entend à chaque image. */
-export function MediaSection({ language, gallery = null }: { readonly language: InterfaceLanguage; readonly gallery?: GalleryToggle | null }) {
+/* « MÉDIAS » (#18593, vie) — UNE rangée, « Téléchargement auto », comme le
+   bloc `.media` d'iOS (`SettingsLayout`) : les politiques et la galerie vivent
+   dans leur volet (`?volet=medias`, #21807). */
+export function MediaSection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-media" title={upper(language, 'settings.media')} icon={SECTION_ICON({ set: 'socle', name: 'image' })}>
-      <MediaDownloadRows language={language} gallery={gallery} />
+      <Link to="settings" search={{ [PANEL_PARAM]: MEDIA_PANEL }} data-settings-media onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
+        <RowIcon tint="var(--ios-indigo-400)">
+          <IconOf icon={{ set: 'socle', name: 'downloadSimple' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'settings.media_download')} />
+        <Chevron />
+      </Link>
     </GroupedSection>
   );
 }
@@ -572,6 +578,7 @@ const panelTitle = (language: InterfaceLanguage, panel: string | null): string |
   if (panel === NOTIFICATIONS_PANEL) return translate(language, 'settings.section.notifications');
   if (panel === PRIVACY_PANEL) return translate(language, 'settings.privacy.title');
   if (panel === VOICE_PANEL && isVoiceRightsCatalogLoaded(language)) return translateVoiceRights(language, 'voiceRights.title');
+  if (panel === MEDIA_PANEL) return translate(language, 'settings.media');
   return undefined;
 };
 

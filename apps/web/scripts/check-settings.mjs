@@ -200,8 +200,9 @@ try {
       check(footer === '/account/deletion', `${label} : la suppression du compte est la dernière rangée (${footer})`);
       /* LES VOLETS (#21807) — l'accueil ne déroule plus les bascules de la passerelle : Confidentialité et
          Notifications sont des rangées qui ouvrent leur volet, comme les feuilles d'iOS. */
-      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"]):not([data-setting="saveMediaToGallery"])')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
-      check((await page.$$('[data-settings-media-download] [role="switch"][data-setting="saveMediaToGallery"]')).length === 1, `${label} : « Enregistrer dans la galerie » vit avec les médias, comme sur iOS`);
+      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
+      check((await page.$$('[data-settings-media-download], select[data-media-download]')).length === 0, `${label} : l'accueil ne déroule pas le téléchargement auto, une rangée l'ouvre (iso SettingsLayout.media)`);
+      check((await page.getAttribute('[data-settings-media]', 'href')) === '/settings?volet=medias', `${label} : « Téléchargement auto » ouvre le volet des médias`);
       check((await page.getAttribute('[data-settings-privacy]', 'href')) === '/settings?volet=confidentialite', `${label} : « Confidentialité » ouvre son volet`);
       check((await page.getAttribute('[data-settings-notifications]', 'href')) === '/settings?volet=notifications', `${label} : « Notifications » ouvre son volet`);
       check(

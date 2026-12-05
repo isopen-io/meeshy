@@ -12,9 +12,10 @@ import type { ApiResult } from '@/lib/api/http';
 
 import { useEmailNotificationsToggle } from './settings-email-toggle';
 import { MediaSection, NotificationsSection, PrivacySection, SettingsOfflineNotice, type PreferencesView } from './settings-sections';
-import { NOTIFICATIONS_PANEL_SETTINGS, PRIVACY_PANEL_SETTINGS, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
+import { MEDIA_PANEL, NOTIFICATIONS_PANEL_SETTINGS, PRIVACY_PANEL_SETTINGS, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { loadVoiceRightsCatalog } from '@/lib/i18n-voice-rights-catalog';
 import { VoiceEntrySection } from './settings-voice';
+import { MediaDownloadSection } from './settings-media-download';
 import { QueryClient } from '@tanstack/react-query';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -240,17 +241,34 @@ describe('la bascule de l’e-mail est optimiste', () => {
   });
 });
 
-describe('l’enregistrement dans la galerie vit avec les médias, comme sur iOS', () => {
-  test('la bascule est sous les téléchargements automatiques, et dit son état', () => {
-    const host = dom(<MediaSection language="fr" gallery={{ checked: true, disabled: false, onToggle: noop }} />);
-    const toggle = host.querySelector('[data-settings-media-download] [data-setting="saveMediaToGallery"]');
-    expect(toggle?.getAttribute('role')).toBe('switch');
-    expect(toggle?.getAttribute('aria-checked')).toBe('true');
-    expect(toggle?.getAttribute('aria-label')).toBe('Enregistrer dans la galerie');
+describe('les médias tiennent en une rangée sur l’accueil, le téléchargement auto vit dans son volet (iso iOS)', () => {
+  test('l’accueil : « Téléchargement auto », une rangée vers le volet des médias, sans sélecteur ni bascule', () => {
+    const host = dom(<MediaSection language="fr" />);
+    expect([...host.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Téléchargement auto', '/settings?volet=medias']]);
+    expect(host.querySelector('select')).toBeNull();
+    expect(host.querySelector('[role="switch"]')).toBeNull();
   });
 
-  test('l’adresse de ce réglage reste sur l’accueil', () => {
-    expect(settingsPanelIn('?reglage=saveMediaToGallery')).toBeNull();
+  test('le volet : les politiques d’images et de vidéos, puis la galerie, sans redire le titre de l’en-tête', () => {
+    const host = dom(<MediaDownloadSection language="fr" gallery={{ checked: true, disabled: false, onToggle: noop }} />);
+    expect([...host.querySelectorAll('select')].map((select) => select.getAttribute('data-media-download'))).toEqual(['image', 'video']);
+    const toggle = host.querySelector('[data-settings-media-download] [data-setting="saveMediaToGallery"]');
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect(host.querySelector('h2')).toBeNull();
+    expect(host.querySelector('section')?.getAttribute('aria-label')).toBe('Médias');
+  });
+
+  test('la galerie dit, derrière son (i), qu’un média éphémère, flouté ou à vue unique n’y entre jamais', async () => {
+    const host = await mount(<MediaDownloadSection language="fr" gallery={{ checked: false, disabled: false, onToggle: noop }} />);
+    const button = [...host.querySelectorAll('button')].find((candidate) => candidate.getAttribute('aria-label') === 'Quels médias sont enregistrés ?');
+    expect(host.querySelector(`[id="${button?.getAttribute('aria-controls') ?? 'absent'}"]`)?.textContent).toContain('Jamais un média éphémère, flouté ou à vue unique.');
+    const toggle = host.querySelector('[data-setting="saveMediaToGallery"]');
+    expect(toggle?.getAttribute('aria-describedby')).toBe(button?.getAttribute('aria-controls'));
+  });
+
+  test('l’adresse de la galerie ouvre le volet des médias', () => {
+    expect(settingsPanelIn('?reglage=saveMediaToGallery')).toBe(MEDIA_PANEL);
+    expect(settingsPanelIn('?volet=medias')).toBe(MEDIA_PANEL);
   });
 });
 

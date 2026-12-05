@@ -75,6 +75,8 @@ const de = {
   'settings.privacy.analytics': 'Analytics',
   'settings.privacy.analytics.question': 'Was misst die Analytik?',
   'settings.privacy.analytics.info': 'Anonyme Nutzungsdaten: geöffnete Bildschirme, genutzte Funktionen, Abstürze. Niemals Nachrichteninhalte oder Kontakte. Die Einstellung wirkt sofort.',
+  'settings.media.autosave.question': 'Welche Medien werden gesichert?',
+  'settings.media.autosave.note': 'Empfangene Bilder und Videos landen einmalig in der Galerie. Nie ein flüchtiges, verschwommenes oder Einmal-Medium.',
 } as const satisfies CircleNotifyCatalog;
 
 export default de;

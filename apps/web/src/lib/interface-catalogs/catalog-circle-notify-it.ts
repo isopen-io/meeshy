@@ -75,6 +75,8 @@ const it = {
   'settings.privacy.analytics': 'Analisi',
   'settings.privacy.analytics.question': 'Cosa misura l’analisi?',
   'settings.privacy.analytics.info': 'Metriche d’uso anonime: schermate aperte, funzioni usate, arresti anomali. Mai il contenuto dei messaggi né i contatti. L’impostazione ha effetto immediato.',
+  'settings.media.autosave.question': 'Quali contenuti vengono salvati?',
+  'settings.media.autosave.note': 'Le immagini e i video ricevuti finiscono nella galleria, una sola volta. Mai un contenuto effimero, sfocato o visualizzabile una volta.',
 } as const satisfies CircleNotifyCatalog;
 
 export default it;

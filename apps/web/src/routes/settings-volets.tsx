@@ -12,6 +12,7 @@ import { CircleNotifySection } from '@/routes/settings-circle-notify';
 import { useEmailNotificationsToggle } from '@/routes/settings-email-toggle';
 import { useSettingsPreferences } from '@/routes/settings-preferences';
 import { VoiceSection } from '@/routes/settings-voice';
+import { MediaDownloadSection } from '@/routes/settings-media-download';
 import { PublisherPageSection } from '@/routes/settings-publisher-page';
 import { NotificationsSection, PrivacySection, SettingsContent, SettingsHeaderBar, SettingsOfflineNotice } from '@/routes/settings-sections';
 
@@ -89,6 +90,35 @@ export function SettingsVoiceVolet({ language }: { readonly language: InterfaceL
         <SettingsContent>
           <SettingsOfflineNotice language={language} online={preferences.online} />
           <VoiceSection language={language} enabled={preferences.sessionUser !== null && apiDeps.source !== 'fixtures'} online={preferences.online} onNotice={preferences.setNotice} />
+        </SettingsContent>
+      </main>
+      <SettingsAnnounce text={preferences.notice ?? ''} data="data-settings-notice" />
+    </div>
+  );
+}
+
+export function SettingsMediaVolet({ language }: { readonly language: InterfaceLanguage }) {
+  const preferences = useSettingsPreferences(language);
+  const { view } = preferences;
+  useSettingFocusFromAddress();
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-volet="medias">
+      <SettingsHeaderBar language={language} back="settings" title={translate(language, 'settings.media')} />
+      <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
+        <SettingsContent>
+          <SettingsOfflineNotice language={language} online={preferences.online} />
+          <MediaDownloadSection
+            language={language}
+            gallery={
+              preferences.enabled
+                ? {
+                    checked: view.kind === 'ready' && view.preferences.saveMediaToGallery,
+                    disabled: !preferences.online || view.kind !== 'ready',
+                    onToggle: (value) => preferences.toggle('saveMediaToGallery', value),
+                  }
+                : null
+            }
+          />
         </SettingsContent>
       </main>
       <SettingsAnnounce text={preferences.notice ?? ''} data="data-settings-notice" />

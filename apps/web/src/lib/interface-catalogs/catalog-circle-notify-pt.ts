@@ -75,6 +75,8 @@ const pt = {
   'settings.privacy.analytics': 'Análises',
   'settings.privacy.analytics.question': 'O que a análise mede?',
   'settings.privacy.analytics.info': 'Métricas de uso anônimas: telas abertas, recursos usados, falhas. Nunca o conteúdo das suas mensagens nem seus contatos. O ajuste vale imediatamente.',
+  'settings.media.autosave.question': 'Quais mídias são salvas?',
+  'settings.media.autosave.note': 'As imagens e vídeos recebidos vão para a galeria, uma única vez. Nunca uma mídia efêmera, desfocada ou de visualização única.',
 } as const satisfies CircleNotifyCatalog;
 
 export default pt;

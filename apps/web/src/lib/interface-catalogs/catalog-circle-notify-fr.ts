@@ -74,6 +74,8 @@ const fr = {
   'settings.privacy.analytics': 'Analytique',
   'settings.privacy.analytics.question': 'Que mesure l’analytique ?',
   'settings.privacy.analytics.info': 'Mesure d’usage anonyme : écrans ouverts, fonctionnalités utilisées, plantages. Jamais le contenu de vos messages, ni vos contacts. Le réglage prend effet immédiatement.',
+  'settings.media.autosave.question': 'Quels médias sont enregistrés ?',
+  'settings.media.autosave.note': 'Les images et vidéos reçues rejoignent la galerie, une seule fois. Jamais un média éphémère, flouté ou à vue unique.',
 } as const;
 
 export default fr;

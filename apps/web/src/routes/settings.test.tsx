@@ -18,14 +18,15 @@ import {
   DeleteAccountButton,
   InterfaceFeaturesSection,
   LogoutButton,
-  MediaSection,
   NotificationsSection,
   PrivacySection,
   ProfileCard,
   SettingsContent,
   SettingsHeaderBar,
   type PreferencesView,
+  MediaSection,
 } from './settings-sections';
+import { MediaDownloadSection } from './settings-media-download';
 
 /**
  * LES RÉGLAGES DESSINÉS (#5563) — miroir `SettingsView.swift`, section pour
@@ -301,11 +302,11 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
   const gallery = (checked: boolean) => ({ checked, disabled: false, onToggle: noop });
 
   test('« Enregistrer dans la galerie » annonce son état et porte SA clé, synchronisée', () => {
-    const host = dom(<MediaSection language="fr" gallery={gallery(false)} />);
+    const host = dom(<MediaDownloadSection language="fr" gallery={gallery(false)} />);
     const toggle = switchNamed(host, SAVE_MEDIA);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.getAttribute('data-setting')).toBe('saveMediaToGallery');
-    const on = dom(<MediaSection language="fr" gallery={gallery(true)} />);
+    const on = dom(<MediaDownloadSection language="fr" gallery={gallery(true)} />);
     expect(switchNamed(on, SAVE_MEDIA)?.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -313,7 +314,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     const SAID = { en: 'Save to gallery', es: 'Guardar en la galería', de: 'In der Galerie sichern', it: 'Salva nella galleria', pt: 'Salvar na galeria', ar: 'الحفظ في المعرض' } as const;
     for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
       await loadInterfaceCatalog(language);
-      const host = dom(<MediaSection language={language} gallery={gallery(false)} />);
+      const host = dom(<MediaDownloadSection language={language} gallery={gallery(false)} />);
       expect(host.querySelector('[data-setting="saveMediaToGallery"]')?.getAttribute('aria-label')).toBe(SAID[language]);
     }
   });
@@ -392,9 +393,8 @@ describe('la galerie (#8308, #14641)', () => {
 });
 
 describe('le téléchargement automatique des médias (#6333)', () => {
-  test('le bloc « Médias » porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
-    const host = dom(<MediaSection language="fr" />);
-    expect(host.querySelector('h2')?.textContent).toBe('MÉDIAS');
+  test('le volet « Médias » porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
+    const host = dom(<MediaDownloadSection language="fr" />);
     const row = host.querySelector('[data-settings-media-download]');
     expect(row?.textContent).toContain('Téléchargement auto');
     expect(row?.textContent).toContain('Sous 100 Ko');

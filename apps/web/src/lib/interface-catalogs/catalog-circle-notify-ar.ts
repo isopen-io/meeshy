@@ -75,6 +75,8 @@ const ar = {
   'settings.privacy.analytics': 'التحليلات',
   'settings.privacy.analytics.question': 'ماذا تقيس التحليلات؟',
   'settings.privacy.analytics.info': 'قياسات استخدام مجهولة: الشاشات المفتوحة والميزات المستخدمة والأعطال. لا محتوى رسائلك ولا جهات اتصالك أبدًا. يسري الإعداد فورًا.',
+  'settings.media.autosave.question': 'ما الوسائط التي تُحفظ؟',
+  'settings.media.autosave.note': 'تنضم الصور ومقاطع الفيديو المستلمة إلى المعرض مرة واحدة. لا تُحفظ أبدًا الوسائط المؤقتة أو الضبابية أو ذات العرض الواحد.',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;
