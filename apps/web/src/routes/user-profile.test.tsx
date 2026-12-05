@@ -77,8 +77,8 @@ async function mount(username: string, tab?: 'posts' | 'conversations' | 'action
   await settle();
   await settle();
   if (tab === undefined) return container;
-  const target = tab === 'actions' ? `[data-profile-face-tab="${tab}"]` : `[data-profile-tab="${tab}"]`;
-  act(() => (container.querySelector(target) as HTMLButtonElement).click());
+  if (tab !== 'actions') return container;
+  act(() => (container.querySelector('[data-profile-face-tab="actions"]') as HTMLButtonElement).click());
   await settle();
   await settle();
   return container;
@@ -94,7 +94,6 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace
  */
 describe('la fiche se lit en deux faces', () => {
   const tabs = (el: Element) => [...el.querySelectorAll('[role="tab"][data-profile-tab]')].map((node) => node.getAttribute('data-profile-tab'));
-  const selected = (el: Element) => el.querySelector('[role="tab"][data-profile-tab][aria-selected="true"]')?.getAttribute('data-profile-tab');
   const faces = (el: Element) => [...el.querySelectorAll('[data-profile-face-tab]')].map((node) => node.getAttribute('data-profile-face-tab'));
 
   test('deux faces comme iOS (#20177), Vitrine d’abord', async () => {
@@ -103,10 +102,14 @@ describe('la fiche se lit en deux faces', () => {
     expect(el.querySelector('[data-profile-face]')?.getAttribute('data-profile-face')).toBe('vitrine');
   });
 
-  test('la Vitrine porte les publications et les conversations en commun, et les compteurs — sans la relation', async () => {
+  test('la Vitrine porte, sans onglets imbriqués, les conversations en tête d’« En commun » puis les publications — sans la relation', async () => {
     const el = await mount('kwame-mensah');
-    expect(tabs(el)).toEqual(['conversations', 'posts']);
-    expect(selected(el)).toBe('posts');
+    expect(tabs(el)).toEqual([]);
+    expect(el.querySelector('[data-in-common] [data-profile-conversations]')).not.toBeNull();
+    const inCommon = el.querySelector('[data-in-common]');
+    const posts = el.querySelector('[data-profile-face="vitrine"] [data-profile-posts-section]');
+    expect(posts?.textContent).toContain('Publications');
+    expect(inCommon !== null && posts !== null && Boolean(inCommon.compareDocumentPosition(posts) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(el.querySelector('[data-profile-stats]')).not.toBeNull();
     expect(el.querySelector('[data-profile-relation]')).toBeNull();
   });
@@ -122,15 +125,15 @@ describe('la fiche se lit en deux faces', () => {
 
   test('toucher Publications ouvre le listing de CET auteur et son bandeau servi', async () => {
     const el = await mount('kwame-mensah', 'posts');
-    expect(selected(el)).toBe('posts');
     expect(el.querySelector('[data-profile-relation]')).toBeNull();
     expect(text(el.querySelector('[data-profile-tile="postsCount"]'))).toContain('3');
     expect([...el.querySelectorAll('[data-feed-card-id]')].length).toBeGreaterThan(0);
   });
 
-  test('sur SA PROPRE fiche, pas d’onglet Conversations', async () => {
+  test('sur SA PROPRE fiche, pas de conversations en commun', async () => {
     const el = await mount('vous');
-    expect(tabs(el)).toEqual(['posts']);
+    expect(el.querySelector('[data-profile-conversations]')).toBeNull();
+    expect(el.querySelector('[data-profile-posts-section]')).not.toBeNull();
   });
 
   test('sur un compte BLOQUÉ, aucune face : l’identité et « Débloquer »', async () => {

@@ -492,10 +492,10 @@ try {
       await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');
       check((await page.$('[data-profile-faces-bar] [data-profile-talk]')) !== null, `${label} : /u/ Vitrine — « Écrire » est le bouton rond à droite des faces`);
       check(new URL(page.url()).searchParams.get('face') === null, `${label} : /u/ — revenir à la Vitrine nettoie l'adresse`);
-      const publicTabs = await page.$$eval('[role="tab"][data-profile-tab]', (els) => els.map((el) => `${el.getAttribute('data-profile-tab')}:${el.getAttribute('aria-selected')}`));
+      check((await page.$('[role="tab"][data-profile-tab]')) === null, `${label} : /u/ Vitrine — aucun onglet imbriqué sous les faces`);
       check(
-        JSON.stringify(publicTabs) === JSON.stringify(['conversations:false', 'posts:true']),
-        `${label} : /u/ Vitrine — Conversations · Publications, Publications ouvert d'abord (${JSON.stringify(publicTabs)})`,
+        (await page.$('[data-in-common] [data-profile-conversations]')) !== null && (await page.$('[data-profile-posts-section]')) !== null,
+        `${label} : /u/ Vitrine — les conversations ouvrent « En commun », les publications suivent`,
       );
       /* LE DÉFAUT D'iOS QU'ON NE COPIE PAS : `servedUserStats` retire quatre
          compteurs à un tiers ; iOS les décode en 0 et annonce « 0 Messages ». */
@@ -505,16 +505,12 @@ try {
         `${label} : un compteur ABSENT ne peint AUCUNE tuile — « ${statsText.slice(0, 90)} »`,
       );
       const vitrineInks = {
-        ongletActif: await contrastOf(page, '[role="tab"][data-profile-tab][aria-selected="true"] .whitespace-nowrap'),
-        ongletRepos: await contrastOf(page, '[role="tab"][data-profile-tab][aria-selected="false"] .whitespace-nowrap'),
         valeurStat: await contrastOf(page, '[data-profile-stat="languagesUsed"] strong'),
-        membreDepuis: await contrastOf(page, '[data-profile-member-since]'),
+        membreDepuis: await contrastOf(page, '[data-user-hero] [data-profile-membership]'),
       };
       const vitrineFaibles = Object.entries(vitrineInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(vitrineFaibles.length === 0, `${label} : /u/ Vitrine — chaque texte tient AA — ${JSON.stringify(vitrineInks)}`);
       await capture(page, `profil-public-vitrine-${scheme}-${width}x${height}`);
-      await page.click('[data-profile-tab="conversations"]');
-      check(new URL(page.url()).searchParams.get('tab') === 'conversations', `${label} : /u/ — l'onglet ouvert s'inscrit dans l'adresse`);
 
       // ------------------------------------------------ 9 bis. CE QUE VOUS PARTAGEZ DÉJÀ (#7124)
       /* L'onglet Conversations d'iOS (`listSharedWith`), rendu en SECTION.
@@ -552,8 +548,7 @@ try {
         .then(() => page.waitForSelector('main', { timeout: 5000 }))
         .then(() => true, () => false);
       check(filOuvert, `${label} : /u/ — une conversation partagée OUVRE son fil (${premierPartage})`);
-      /* UNE ADRESSE QUI NOMME L'ONGLET L'OUVRE — un lien partagé, un retour
-         arrière, un rechargement retrouvent le même panneau. */
+      /* UN ANCIEN LIEN `?tab=posts` S'OUVRE ENCORE, sur la Vitrine où vivent les publications. */
       await page.goto(`${BASE}/u/kwame-mensah?tab=posts`, { waitUntil: 'load' });
       await page.waitForSelector('[data-profile-posts] [data-feed-card-id]');
       await capture(page, `profil-public-publications-${scheme}-${width}x${height}`);

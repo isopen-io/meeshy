@@ -1,4 +1,4 @@
-import { memo, useCallback } from 'react';
+import { memo, useCallback, type ReactNode } from 'react';
 
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
@@ -193,10 +193,10 @@ export type ProfileInCommonSectionProps = {
   readonly language: InterfaceLanguage;
   /** `null` tant que les conversations partagées ou la réponse ne sont pas connues. */
   readonly digest: InCommonDigest | null;
-  /** Absent quand le lecteur ne peut pas écrire à cette personne : le vide ne propose alors aucun bouton. */
+  readonly children?: ReactNode;
 };
 
-export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest }: ProfileInCommonSectionProps) {
+export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest, children = null }: ProfileInCommonSectionProps) {
   const summary = digest === null || digest.figures.length === 0 ? null : digest.figures.map((figure) => translate(language, SUMMARY_KEY[figure.kind], { count: String(figure.count) })).join(' · ');
   return (
     <section data-in-common="" className="grid gap-4">
@@ -208,6 +208,7 @@ export const ProfileInCommonSection = memo(function ProfileInCommonSection({ lan
           </p>
         )}
       </div>
+      {digest?.isNothingInCommon === true ? null : children}
       {digest === null ? (
         <Loading language={language} />
       ) : digest.isNothingInCommon ? (

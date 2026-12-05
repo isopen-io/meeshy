@@ -7,8 +7,8 @@ import { VisitorVitrine } from '@/components/vitrine-preview';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { GameBannerOwnSlot, GameBannerVisitorSlot } from '@/components/game-profile-slots';
-import { ProfileTabPanel, ProfileTabs, useProfileTab } from '@/components/profile-tabs';
 import { ProfileOwnPositionHero } from '@/components/profile-own-position-hero';
 import { ProfileSeeOnMapRow } from '@/components/profile-see-on-map';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
@@ -26,7 +26,6 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { useOnline } from '@/lib/net/online';
 import { profileFailureOf } from '@/lib/profile/failure';
 import { safeNextPath } from '@/lib/session-guard';
-import { userProfileTabs } from '@/lib/profile/tabs';
 import { inCommonDigestOf } from '@/lib/profile/in-common';
 import { circleLadderOf, relationActionsOf, type RelationActionItem } from '@/lib/profile/relation-face';
 import type { ProfileActionKind } from '@/lib/profile/relation';
@@ -213,16 +212,6 @@ export function UserProfileView({ username }: { readonly username: string }) {
      portait : jamais une question « partagées avec moi-même » au serveur. */
   const isSelf = view.data === undefined ? subjectId !== '' && subjectId === rowViewerId : view.data.isSelf === true;
 
-  /**
-   * **LES ONGLETS DE `UserProfileSheet`** (#6330) — Publications,
-   * Conversations, Détails, Détails ouvert d'abord : l'essentiel (se
-   * connecter, écrire, appeler, les compteurs) tient sur le premier écran,
-   * et chaque liste longue a son onglet au lieu de pousser la suivante sous
-   * la ligne de flottaison. « Conversations » n'existe que s'il y a une
-   * question à poser : jamais sur sa propre fiche, jamais sans session.
-   */
-  const offered = useMemo(() => userProfileTabs({ conversations: signedIn && !isSelf }).filter((entry) => entry !== 'details'), [signedIn, isSelf]);
-  const [tab, selectTab, tabBase] = useProfileTab({ offered, fallback: 'posts' });
   const [chosenFace, selectFace, faceBase] = useProfileFace('vitrine');
   const face = isSelf ? 'vitrine' : chosenFace;
 
@@ -336,30 +325,23 @@ export function UserProfileView({ username }: { readonly username: string }) {
                     {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
                     <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                     {isSelf || !signedIn ? null : (
-                      <ProfileInCommonSection language={language} digest={inCommonDigest} />
+                      <ProfileInCommonSection language={language} digest={inCommonDigest}>
+                        {shared.isPending || shared.isError || (shared.data?.length ?? 0) > 0 ? (
+                          <ProfileConversationsSection
+                            language={language}
+                            conversations={shared.data ?? []}
+                            viewerId={rowViewerId}
+                            loading={shared.isPending}
+                            failed={shared.isError}
+                            onRetry={() => void shared.refetch()}
+                          />
+                        ) : null}
+                      </ProfileInCommonSection>
                     )}
-                    <ProfileTabs language={language} tabs={offered} active={tab} onChange={selectTab} idBase={tabBase} accent={accent} />
-                    <ProfileTabPanel idBase={tabBase} tab={tab}>
-                      {tab === 'conversations' ? (
-                        <ProfileConversationsSection
-                          language={language}
-                          conversations={shared.data ?? []}
-                          viewerId={rowViewerId}
-                          loading={shared.isPending}
-                          failed={shared.isError}
-                          onRetry={() => void shared.refetch()}
-                        />
-                      ) : (
-                        <ProfilePostsPanel
-                          language={language}
-                          authorId={person.id}
-                          stats={stats}
-                          online={online}
-                          gestures={gestures}
-                          announce={onPostsAnnounce}
-                        />
-                      )}
-                    </ProfileTabPanel>
+                    <section data-profile-posts-section="" className="grid min-w-0 gap-3">
+                      <MeeshySectionHeader title={translate(language, 'userProfile.tab.posts')} level={2} />
+                      <ProfilePostsPanel language={language} authorId={person.id} stats={stats} online={online} gestures={gestures} announce={onPostsAnnounce} />
+                    </section>
                   </ProfileFacePanel>
                 ) : (
                   <ProfileFacePanel language={language} face="actions" idBase={faceBase}>
