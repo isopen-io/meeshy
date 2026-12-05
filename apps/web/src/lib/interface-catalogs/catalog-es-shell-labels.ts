@@ -207,8 +207,6 @@ const esShellLabels = {
   'newConversation.group.name': 'Nombre del grupo',
   'newConversation.group.name.placeholder': 'Equipo de despliegue',
   'newConversation.group.offline': 'Sin conexión: el grupo se creará cuando vuelva la red.',
-  'newConversation.group.chosen.one': '{count} persona',
-  'newConversation.group.chosen.other': '{count} personas',
   'newConversation.group.chosen.hint': 'Puedes crearlo tú solo, para una auditoría o para recoger opiniones, e invitar más tarde.',
   'newConversation.group.chosen.question': '¿Se puede crear un grupo a solas?',
   'newConversation.group.remove': 'Quitar a {name}',

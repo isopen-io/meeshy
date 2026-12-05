@@ -207,8 +207,6 @@ const deShellLabels = {
   'newConversation.group.name': 'Gruppenname',
   'newConversation.group.name.placeholder': 'Deployment-Team',
   'newConversation.group.offline': 'Offline – die Gruppe wird erstellt, sobald das Netz zurück ist.',
-  'newConversation.group.chosen.one': '{count} Person',
-  'newConversation.group.chosen.other': '{count} Personen',
   'newConversation.group.chosen.hint': 'Du kannst sie allein erstellen, für ein Audit oder um Meinungen zu sammeln, und später einladen.',
   'newConversation.group.chosen.question': 'Kann man eine Gruppe allein erstellen?',
   'newConversation.group.remove': '{name} entfernen',

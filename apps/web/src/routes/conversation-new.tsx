@@ -343,15 +343,8 @@ export default function ConversationNewScreen() {
         onToggle={() => switchMode(mode === 'group' ? 'direct' : 'group')}
       />
 
-      {creationFailure === null ? null : (
-        <p role="alert" className="shrink-0 px-4 pb-2 text-caption" style={{ color: 'var(--color-error)' }}>
-          {creationFailure}
-        </p>
-      )}
-
-      <div className="flex-1 overflow-y-auto pb-safe">
-        <CreationEncryptionPicker offer={encryptionOffer} selected={encryptionMode} onSelect={setPickedEncryption} />
-        {mode === 'group' ? (
+      {mode === 'group' ? (
+        <div className="shrink-0 pb-2">
           <GroupComposer
             formId={groupFormId}
             draft={draft}
@@ -365,7 +358,17 @@ export default function ConversationNewScreen() {
             onRemove={unpick}
             onSubmit={submitGroup}
           />
-        ) : null}
+        </div>
+      ) : null}
+
+      {creationFailure === null ? null : (
+        <p role="alert" className="shrink-0 px-4 pb-2 text-caption" style={{ color: 'var(--color-error)' }}>
+          {creationFailure}
+        </p>
+      )}
+
+      <div className="flex-1 overflow-y-auto pb-safe">
+        <CreationEncryptionPicker offer={encryptionOffer} selected={encryptionMode} onSelect={setPickedEncryption} />
 
         <FriendsSection
           state={coldStateOf(accepted)}

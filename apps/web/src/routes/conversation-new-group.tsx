@@ -195,17 +195,14 @@ function ChosenPeople({
   if (shown.length === 0) return error === undefined ? null : <RefusalNote error={error} />;
   return (
     <div className="grid gap-1.5">
-      <span className="text-caption font-medium" style={{ color: 'var(--color-ios-ink-3)' }}>
-        {translate(currentInterfaceLanguage(), chosen.length > 1 ? 'newConversation.group.chosen.other' : 'newConversation.group.chosen.one', { count: String(chosen.length) })}
-      </span>
-      <ul data-group-chosen className="flex flex-wrap gap-2">
+      <ul data-group-chosen className="flex gap-2 overflow-x-auto scrollbar-none">
           {shown.map(({ person, isLeaving }) => {
             const name = person.displayName ?? person.username;
             /* LA PHOTO (#6975) — même donnée, même loi que la liste d'où
                cette chip vient d'être choisie. */
             const photo = participantAvatarOf(person);
             return (
-              <li key={person.id} className="new-chosen-chip" {...(isLeaving ? { 'data-leaving': '' } : {})}>
+              <li key={person.id} className="new-chosen-chip shrink-0" {...(isLeaving ? { 'data-leaving': '' } : {})}>
                 <button
                   type="button"
                   data-group-remove={person.id}

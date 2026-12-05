@@ -525,3 +525,17 @@ describe('retirer une pastille retire la personne aussitôt (#21704)', () => {
     expect(firstPerson(el)?.getAttribute('aria-pressed')).toBe('false');
   });
 });
+
+describe('le nom et les personnes choisies restent sous la main (#21704)', () => {
+  test('le composeur ne défile pas avec la liste, et les pastilles tiennent sur une rangée défilante sans compte', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    await click(firstPerson(el));
+
+    expect(composer(el)?.closest('.overflow-y-auto')).toBeNull();
+    const rangée = chosen(el);
+    expect(rangée?.classList.contains('overflow-x-auto')).toBe(true);
+    expect(rangée?.classList.contains('flex-wrap')).toBe(false);
+    expect(text(composer(el))).not.toMatch(/1 personne/u);
+  });
+});

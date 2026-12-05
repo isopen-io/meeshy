@@ -207,8 +207,6 @@ const arShellLabels = {
   'newConversation.group.name': 'اسم المجموعة',
   'newConversation.group.name.placeholder': 'فريق النشر',
   'newConversation.group.offline': 'غير متصل — ستُنشأ المجموعة عند عودة الشبكة.',
-  'newConversation.group.chosen.one': '{count} شخص',
-  'newConversation.group.chosen.other': '{count} أشخاص',
   'newConversation.group.chosen.hint': 'يمكنك إنشاؤها بمفردك، للتدقيق أو لجمع الآراء، ثم دعوة الآخرين لاحقًا.',
   'newConversation.group.chosen.question': 'هل يمكن إنشاء مجموعة بمفردي؟',
   'newConversation.group.remove': 'إزالة {name}',
