@@ -1,4 +1,6 @@
 import { Glyph } from '@/components/glyph';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { GroupedSection, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { CommunityImageKind } from '@/lib/api/community-settings';
 import { communityAccent } from '@/lib/communities/view';
@@ -29,6 +31,7 @@ function UploadVeil({ language, round }: { readonly language: InterfaceLanguage;
       className="absolute inset-0 grid place-items-center"
       style={{ backgroundColor: 'var(--color-scrim)', borderRadius: round ? 18 : 16 }}
     >
+      <MeeshyProgressRing progress={null} label={null} busyText={translateCommunitySettings(language, 'community.settings.image.uploading')} tone="deep" diameter={28} />
       <span className="sr-only">{translateCommunitySettings(language, 'community.settings.image.uploading')}</span>
     </span>
   );
@@ -73,12 +76,12 @@ export function SettingsImages({
           className={`${PRESS_FEEDBACK} absolute bottom-0 end-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4`}
           style={{ minWidth: 44, minHeight: 44, padding: 8, color: ON_MEDIA, outlineColor: ON_MEDIA, opacity: disabled || bannerBusy ? 0.55 : 1 }}
         >
-          <span className="flex items-center gap-1.5 rounded-chip px-2.5 py-1.5 text-chip font-semibold" style={{ backgroundColor: 'var(--color-scrim-strong)' }}>
+          <MeeshyGlass as="span" tone="deep" density="dense" className="flex items-center gap-1.5 rounded-chip px-2.5 py-1.5 text-chip font-semibold">
             <span aria-hidden="true">
               <Glyph name="image" size={12} />
             </span>
             {translateCommunitySettings(language, 'community.settings.banner.edit')}
-          </span>
+          </MeeshyGlass>
         </button>
       </div>
       <div className="relative" style={{ marginTop: -40 }} aria-busy={avatarBusy || undefined}>

@@ -84,4 +84,23 @@ describe('les réglages d’une communauté', () => {
     expect(html).toContain('Envoi de l’image…');
     expect(html.match(/data-community-settings-uploading/g)?.length).toBe(1);
   });
+
+  test('la capsule « Modifier » posée sur la bannière est le verre du kit', () => {
+    const html = renderToStaticMarkup(
+      <SettingsImages language="fr" name="Club" shown={{ avatar: null, banner: null }} uploading={{}} disabled={false} onPick={noop} />,
+    );
+    const pick = html.slice(html.indexOf('data-community-settings-pick="banner"'), html.indexOf('</button>', html.indexOf('data-community-settings-pick="banner"')));
+    expect(pick).toContain('glass-tone');
+    expect(pick).not.toContain('--color-scrim-strong');
+  });
+
+  test('pendant l’envoi d’une image, le voile montre l’anneau indéterminé du kit', () => {
+    const html = renderToStaticMarkup(
+      <SettingsImages language="fr" name="Club" shown={{ avatar: null, banner: null }} uploading={{ banner: true }} disabled={false} onPick={noop} />,
+    );
+    const veil = html.slice(html.indexOf('data-community-settings-uploading'));
+    expect(veil).toContain('data-kit-progress-ring');
+    expect(veil).toContain('data-form="indeterminate"');
+    expect(html).toContain('Envoi de l’image…');
+  });
 });
