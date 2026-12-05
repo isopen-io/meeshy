@@ -1,6 +1,7 @@
 [data-composer-reply],
 [data-composer-edit],
-[data-composer-recording] {
+[data-composer-recording],
+[data-pending-tile] {
   animation: composer-reply-in var(--motion-rise-duration) var(--motion-rise) both;
 }
 
@@ -27,7 +28,8 @@
 @media (prefers-reduced-motion: reduce) {
   [data-composer-reply],
   [data-composer-edit],
-  [data-composer-recording] {
+  [data-composer-recording],
+  [data-pending-tile] {
     animation-name: composer-reply-fade;
   }
 }

@@ -287,3 +287,54 @@ describe('ComposerTray — chaque pièce porte « Éditer » en son centre (#911
     expect(document.querySelector('[data-composer-media-preview]')).toBeNull();
   });
 });
+
+describe('ComposerTray — les pièces en attente entrent, se retirent en se sentant, et montent sans relayout', () => {
+  const fileOf = (name: string, type: string) => new File([new Uint8Array([1])], name, { type });
+  const place = { latitude: 5.3364, longitude: -4.0267 };
+
+  function mountTray(options: { readonly uploading?: ReadonlyMap<string, number> } = {}) {
+    const removed: string[] = [];
+    const pending = [pendingAttachmentOf(fileOf('plage.png', 'image/png'))];
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <ComposerTray
+          variant="above"
+          pending={pending}
+          onRemove={(id) => removed.push(id)}
+          notice={null}
+          place={place}
+          onRemovePlace={() => removed.push('place')}
+          {...(options.uploading === undefined ? {} : { uploading: new Map([[pending[0]?.localId ?? '', 0.5]]) })}
+        />,
+      );
+    });
+    return { el: container, removed };
+  }
+
+  test('retirer une pièce ou le lieu vibre léger', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const { el, removed } = mountTray();
+    act(() => el.querySelector<HTMLButtonElement>('[data-pending-tile] button[aria-label^="Retirer"], [data-pending-tile] button[aria-label^="Supprimer"]')?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[data-composer-place] button')?.click());
+    installHapticsDriver(null);
+    expect(removed).toHaveLength(2);
+    expect(cues).toEqual(['light', 'light']);
+  });
+
+  test('la barre de montée glisse en transform, jamais en largeur', () => {
+    const { el } = mountTray({ uploading: new Map() });
+    const bar = el.querySelector<HTMLElement>('[role="progressbar"] > span');
+    expect(bar?.style.width).toBe('100%');
+    expect(bar?.style.transform).toBe('scaleX(0.5)');
+  });
+
+  test('chaque vignette entre en pop, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    expect(/([^{}]*)\{\s*animation:\s*composer-reply-in/.exec(css)?.[1] ?? '').toContain('[data-pending-tile]');
+    expect(/prefers-reduced-motion: reduce\)\s*\{([^}]*)\{\s*animation-name:\s*composer-reply-fade/.exec(css)?.[1] ?? '').toContain('[data-pending-tile]');
+  });
+});

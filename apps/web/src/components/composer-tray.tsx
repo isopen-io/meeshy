@@ -389,7 +389,10 @@ function PreviewTile({
           className="absolute inset-0 flex items-end"
           style={{ backgroundColor: 'rgb(0 0 0 / 0.35)' }}
         >
-          <span className="block" style={{ height: 4, width: `${Math.round(progress * 100)}%`, backgroundColor: 'var(--accent)' }} />
+          <span
+            className="block origin-left transition-transform duration-200 ease-linear rtl:origin-right"
+            style={{ height: 4, width: '100%', transform: `scaleX(${progress})`, backgroundColor: 'var(--accent)' }}
+          />
         </span>
       ) : null}
       {glyph === 'edit' ? (
@@ -435,7 +438,10 @@ function PreviewTile({
       {mounting ? null : (
         <button
           type="button"
-          onClick={onRemove}
+          onClick={() => {
+            impact('light');
+            onRemove();
+          }}
           className="absolute -top-2 z-10 grid size-8 place-items-center"
           style={{ insetInlineEnd: -8 }}
           aria-label={translate(language, 'composer.attachment.remove', { name: attachment.name })}
@@ -653,7 +659,10 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
       </span>
       <button
         type="button"
-        onClick={onRemove}
+        onClick={() => {
+          impact('light');
+          onRemove();
+        }}
         className="grid size-11 shrink-0 place-items-center"
         aria-label={translate(language, 'composer.location.remove')}
       >
