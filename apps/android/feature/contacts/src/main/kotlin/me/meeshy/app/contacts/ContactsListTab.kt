@@ -42,11 +42,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.PresenceLastSeen
+import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.friend.ContactList
 import me.meeshy.sdk.model.friend.ContactPresenceCaption
@@ -97,10 +99,14 @@ fun ContactsListTab(
     onOpenStatus: ((String) -> Unit)? = null,
     isActive: Boolean = true,
     onCollapseProgressChange: (Float) -> Unit = {},
+    onOpenConversation: ((conversationId: String) -> Unit)? = null,
     viewModel: ContactsListViewModel = hiltViewModel(),
     connectionViewModel: ConnectionActionViewModel = hiltViewModel(),
+    writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val openConversation by rememberUpdatedState(onOpenConversation)
+    LaunchedEffect(writeViewModel) { writeViewModel.opened.collect { openConversation?.invoke(it) } }
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
     val renameToasts = remember(viewModel) {
         viewModel.renameFailures.map { FeedbackToastRequest(R.string.contacts_rename_failed, FeedbackKind.Error) }
@@ -116,6 +122,7 @@ fun ContactsListTab(
             isActive = isActive,
             onCollapseProgressChange = onCollapseProgressChange,
             onRename = { renamingId = it },
+            onWrite = if (onOpenConversation != null) writeViewModel::write else null,
         )
         ConnectionFeedbackHost(feedback = connectionViewModel.feedback)
         FeedbackToastHost(toasts = renameToasts)
@@ -144,6 +151,7 @@ internal fun ContactsListContent(
     isActive: Boolean = true,
     onCollapseProgressChange: (Float) -> Unit = {},
     onRename: ((userId: String) -> Unit)? = null,
+    onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(isActive, listState) {
@@ -176,6 +184,7 @@ internal fun ContactsListContent(
                     onOpenProfile = onOpenProfile,
                     onOpenStatus = onOpenStatus,
                     onRename = onRename,
+                    onWrite = onWrite,
                 )
             }
         }
@@ -250,6 +259,7 @@ private fun FriendList(
     onOpenProfile: (String) -> Unit,
     onOpenStatus: (String) -> Unit,
     onRename: ((userId: String) -> Unit)? = null,
+    onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
 ) {
     LazyColumn(
         state = listState,
@@ -265,6 +275,15 @@ private fun FriendList(
                 nowMillis = nowMillis,
                 modifier = Modifier.animateItem(),
                 onRename = onRename?.let { rename -> { rename(friend.id) } },
+                trailing = onWrite?.let { write ->
+                    @Composable {
+                        FriendRowActions(
+                            name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } },
+                            enabled = friend.id.isNotBlank(),
+                            onWrite = { launch -> write(friend.id, launch) },
+                        )
+                    }
+                },
             )
         }
     }
@@ -287,6 +306,7 @@ internal fun FriendRow(
     onMoodClick: (() -> Unit)? = null,
     nowMillis: Long = System.currentTimeMillis(),
     onRename: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val renameLabel = stringResource(R.string.contacts_rename_action)
@@ -301,61 +321,66 @@ internal fun FriendRow(
         statusText ?: stringResource(R.string.contacts_list_offline_lower),
     )
     Box(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    enabled = friend.id.isNotBlank(),
-                    role = Role.Button,
-                    onLongClickLabel = renameLabel.takeIf { onRename != null },
-                    onLongClick = onRename?.let { { menuOpen = true } },
-                    onClick = onClick,
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .combinedClickable(
+                        enabled = friend.id.isNotBlank(),
+                        role = Role.Button,
+                        onLongClickLabel = renameLabel.takeIf { onRename != null },
+                        onLongClick = onRename?.let { { menuOpen = true } },
+                        onClick = onClick,
+                    )
+                    .semantics(mergeDescendants = true) { contentDescription = a11y }
+                    .padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MeeshyAvatar(
+                    name = name,
+                    context = AvatarContext.UserListItem,
+                    containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name })),
+                    presence = presence,
+                    moodEmoji = moodEmoji,
+                    onMoodTap = onMoodClick,
+                    imageUrl = friend.avatar,
                 )
-                .semantics(mergeDescendants = true) { contentDescription = a11y }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MeeshyAvatar(
-                name = name,
-                context = AvatarContext.UserListItem,
-                containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name })),
-                presence = presence,
-                moodEmoji = moodEmoji,
-                onMoodTap = onMoodClick,
-                imageUrl = friend.avatar,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                friend.username.takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "@$it",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MeeshyTheme.tokens.textSecondary,
+                        text = name,
+                        style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    friend.username.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = "@$it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MeeshyTheme.tokens.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    statusText?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (caption == ContactPresenceCaption.Online) MeeshyTheme.tokens.success
+                            else MeeshyTheme.tokens.textMuted,
+                            maxLines = 1,
+                        )
+                    }
                 }
-                statusText?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (caption == ContactPresenceCaption.Online) MeeshyTheme.tokens.success
-                        else MeeshyTheme.tokens.textMuted,
-                        maxLines = 1,
+                if (trailing == null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MeeshyTheme.tokens.textSecondary,
                     )
                 }
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MeeshyTheme.tokens.textSecondary,
-            )
+            trailing?.invoke()
         }
         if (onRename != null) {
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

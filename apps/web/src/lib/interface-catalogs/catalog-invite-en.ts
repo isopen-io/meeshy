@@ -211,6 +211,15 @@ const en = {
   'world.unavailable': 'Entry without an account isn’t open right now.',
   'world.error.enter': 'Couldn’t get you in right now. Please try again.',
   'world.error.offline': 'No connection. Try again once you’re online.',
+  'linkDetail.entries.title': 'Entries',
+  'linkDetail.entries.spoken': '{count} of {max}',
+  'linkDetail.entries.share': '{percent} of quota',
+  'linkDetail.entries.left': 'Places left: {count}',
+  'linkDetail.entries.full': 'Full',
+  'linkDetail.reset.action': 'Reset the counter',
+  'linkDetail.reset.body': 'People who already joined stay. Only the counter starts again from zero.',
+  'linkDetail.reset.done': 'Counter reset',
+  'linkDetail.countries.title': 'Arrivals by country',
 } satisfies InviteCatalog;
 
 export default en;

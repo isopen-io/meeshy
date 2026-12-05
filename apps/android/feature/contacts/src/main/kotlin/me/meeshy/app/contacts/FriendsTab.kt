@@ -9,7 +9,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.composer.ComposerLaunch
+import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.friend.FriendSuggestionFace
 import me.meeshy.sdk.model.rail.SectionRailState
 import me.meeshy.ui.accessibility.decorative
@@ -64,6 +67,7 @@ import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.component.people.friendSuggestionReasonText
+import me.meeshy.ui.component.kit.MeeshyBadgeCount
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -93,28 +97,31 @@ internal data class FriendsTabActions(
     val onDismissSuggestion: (userId: String) -> Unit = {},
     val onWrite: (userId: String) -> Unit = {},
     val onOpenProfile: (userId: String) -> Unit = {},
-    val onOpenNetwork: (MyNetworkTile) -> Unit = {},
+    /** Écrire à un ami (#22022) ; [ComposerLaunch] = ce que le composeur lance à l'ouverture (caméra, pièces jointes). */
+    val onWriteFriend: (userId: String, launch: ComposerLaunch?) -> Unit = { _, _ -> },
 )
 
 /**
- * La vue Amis (#21317) : les anciens onglets Demandes et Découvrir en UNE liste. Recherche en tête
- * (à partir de deux caractères), le rail de sections dessous (planche des vues complexes, #21605), puis les
- * tuiles « Mon réseau » (#21588) et « À répondre », « Suggestions » et « En attente », chacune masquée quand
- * elle est vide, en lignes de verre teintées de la couleur de la personne ; l'icône à côté de la recherche ouvre
- * les invitations par e-mail et par SMS. Les demandes viennent de [RequestsViewModel], les suggestions et la
- * recherche de [DiscoverViewModel] : aucun état n'est dupliqué ici. [onOpenNetwork] ouvre l'écran d'une tuile.
+ * La vue Amis (#21317, #22022) : les anciens onglets Demandes et Découvrir et mes amis en UNE liste. Recherche en tête
+ * (à partir de deux caractères), le rail de sections dessous (planche des vues complexes, #21605), puis « À répondre »,
+ * « Amis » (mes amis, puis les demandes envoyées sous « En attente ») et « Suggestions », chacune masquée quand elle est
+ * vide ; la vue s'ouvre sur la puce « Amis ». L'icône à côté de la recherche ouvre les invitations par e-mail et par
+ * SMS. Les amis viennent de [ContactsListViewModel] (la source de « Mes amis », cache d'abord), les demandes de
+ * [RequestsViewModel], les suggestions et la recherche de [DiscoverViewModel] : aucun état n'est dupliqué ici.
  */
 @Composable
 fun FriendsTab(
     onOpenProfile: (String) -> Unit = {},
     onOpenConversation: (conversationId: String) -> Unit = {},
-    onOpenNetwork: (MyNetworkTile) -> Unit = {},
     requestsViewModel: RequestsViewModel = hiltViewModel(),
     discoverViewModel: DiscoverViewModel = hiltViewModel(),
+    contactsViewModel: ContactsListViewModel = hiltViewModel(),
     writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
 ) {
     val requests by requestsViewModel.state.collectAsStateWithLifecycle()
     val discover by discoverViewModel.state.collectAsStateWithLifecycle()
+    val contacts by contactsViewModel.state.collectAsStateWithLifecycle()
+    val friends = remember(contacts.friends, contacts.filter, contacts.query) { contacts.visibleFriends }
     val haptics = rememberMeeshyHaptics()
     val context = LocalContext.current
     var inviteOpen by rememberSaveable { mutableStateOf(false) }
@@ -136,6 +143,7 @@ fun FriendsTab(
         FriendsContent(
             requests = requests,
             discover = discover,
+            friends = friends,
             inviteOpen = inviteOpen,
             actions = FriendsTabActions(
                 onQueryChanged = discoverViewModel::onQueryChanged,
@@ -151,6 +159,7 @@ fun FriendsTab(
                 onRefresh = {
                     requestsViewModel.load()
                     discoverViewModel.refresh()
+                    contactsViewModel.refresh()
                 },
                 onRetry = discoverViewModel::retry,
                 onAcceptRequest = { requestsViewModel.accept(it) },
@@ -161,9 +170,9 @@ fun FriendsTab(
                 onDeclineUser = discoverViewModel::decline,
                 onCancelUser = discoverViewModel::cancel,
                 onDismissSuggestion = discoverViewModel::dismissSuggestion,
-                onWrite = writeViewModel::write,
+                onWrite = { writeViewModel.write(it) },
                 onOpenProfile = onOpenProfile,
-                onOpenNetwork = onOpenNetwork,
+                onWriteFriend = writeViewModel::write,
             ),
         )
         ConnectionFeedbackHost(feedback = requestsViewModel.feedback)
@@ -173,8 +182,8 @@ fun FriendsTab(
 
 /**
  * La projection pure de la vue : la recherche et le rail restent en tête (loi 1), la liste défile dessous. Pendant
- * une recherche, les résultats remplacent les sections et le rail se retire (loi 9) ; sous « Tout », les tuiles
- * « Mon réseau » ouvrent la liste, puis les sections ; une puce n'affiche que sa section.
+ * une recherche, les résultats remplacent les sections et le rail se retire (loi 9) ; sous « Tout », les sections se
+ * suivent ; une puce n'affiche que sa section. La vue s'ouvre sur « Amis » dès que sa section paraît (#22022).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,11 +192,12 @@ internal fun FriendsContent(
     discover: DiscoverUiState,
     inviteOpen: Boolean,
     actions: FriendsTabActions,
+    friends: List<FriendRequestUser> = emptyList(),
 ) {
-    val sections = FriendsSections.of(requests, discover)
-    val rail = rememberSectionRail(sections.railSections, isSearching = discover.isSearchActive)
+    val sections = FriendsSections.of(requests, discover, friends)
+    val rail = rememberSectionRail(sections.railSections, isSearching = discover.isSearchActive, openOn = FriendsSections.FRIENDS)
     // Changer de puce rouvre la liste en tête : sans cela, la liste resterait calée sur la ligne gardée (la section
-    // quittée) et « Tout » rendrait les tuiles et les premières sections hors de l'écran.
+    // quittée) et « Tout » rendrait les premières sections hors de l'écran.
     val listState = rememberLazyListState()
     LaunchedEffect(rail.state.active) { listState.scrollToItem(0) }
     Column(modifier = Modifier.fillMaxSize()) {
@@ -218,15 +228,12 @@ internal fun FriendsContent(
                         SmsInviteCard(discover.phoneText, actions.onPhoneChanged, actions.onSendSms)
                     }
                 }
-                if (!discover.isSearchActive && rail.state.showsHeadContent) {
-                    item(key = "friends-network", contentType = "network") { MyNetworkTiles(onOpen = actions.onOpenNetwork) }
-                }
                 when {
                     discover.isSearchActive -> resultsSection(
                         discover, actions.onRetry, actions.onAdd, actions.onAcceptUser, actions.onDeclineUser, actions.onCancelUser,
                         actions.onOpenProfile,
                     )
-                    FriendsSections.showsSkeleton(requests, discover) ->
+                    FriendsSections.showsSkeleton(requests, discover, friends) ->
                         item(key = "friends-skeleton", contentType = "state") { PeopleListSkeleton() }
                     sections.isEmpty -> item(key = "friends-empty", contentType = "state") { FriendsEmpty() }
                     else -> friendsSections(sections, rail.state, actions)
@@ -240,8 +247,8 @@ internal fun FriendsContent(
 @Composable
 private fun friendsSectionTitle(key: String): String = when (key) {
     FriendsSections.TO_ANSWER -> stringResource(R.string.contacts_friends_section_to_answer)
-    FriendsSections.SUGGESTIONS -> stringResource(R.string.contacts_discover_suggestions_title)
-    else -> stringResource(R.string.contacts_discover_pending)
+    FriendsSections.FRIENDS -> stringResource(R.string.contacts_tab_friends)
+    else -> stringResource(R.string.contacts_discover_suggestions_title)
 }
 
 private fun LazyListScope.friendsSections(sections: FriendsSections, rail: SectionRailState<String>, actions: FriendsTabActions) {
@@ -259,6 +266,7 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, rail: Secti
             )
         }
     }
+    if (sections.hasFriendsSection && rail.shows(FriendsSections.FRIENDS)) friendsSection(sections, actions)
     if (sections.suggestions.isNotEmpty() && rail.shows(FriendsSections.SUGGESTIONS)) {
         item(key = "friends-title-suggestions", contentType = "title") {
             SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS))
@@ -267,18 +275,48 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, rail: Secti
             SuggestionRow(row = row, actions = actions, modifier = Modifier.animateItem())
         }
     }
-    if (sections.pending.isNotEmpty() && rail.shows(FriendsSections.PENDING)) {
-        item(key = "friends-title-pending", contentType = "title") {
-            SectionTitle(friendsSectionTitle(FriendsSections.PENDING))
-        }
-        items(sections.pending, key = { "pending-${it.id}" }, contentType = { "sent" }) { request ->
-            SentRequestRow(
-                request = request,
-                onCancel = { actions.onCancelRequest(request.id) },
-                onOpenProfile = { actions.onOpenProfile(request.receiverId) },
-                modifier = Modifier.animateItem(),
-            )
-        }
+}
+
+/**
+ * La section « Amis » (#22022) : mes amis, chacun avec ses boutons « écrire » et « caméra », puis les demandes que
+ * j'ai envoyées sous le sous-titre « En attente · n », avec leurs lignes et leur « annuler » d'avant.
+ */
+private fun LazyListScope.friendsSection(sections: FriendsSections, actions: FriendsTabActions) {
+    item(key = "friends-title-friends", contentType = "title") {
+        SectionTitle(friendsSectionTitle(FriendsSections.FRIENDS))
+    }
+    items(sections.friends, key = { "friend-${it.id}" }, contentType = { "friend" }) { friend ->
+        FriendRow(
+            friend = friend,
+            moodEmoji = null,
+            onClick = { actions.onOpenProfile(friend.id) },
+            modifier = Modifier.animateItem(),
+            trailing = {
+                FriendRowActions(
+                    name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } },
+                    enabled = friend.id.isNotBlank(),
+                    onWrite = { launch -> actions.onWriteFriend(friend.id, launch) },
+                )
+            },
+        )
+    }
+    if (sections.pending.isEmpty()) return
+    item(key = "friends-title-pending", contentType = "subtitle") {
+        SectionTitle(
+            stringResource(
+                R.string.contacts_rail_chip_count,
+                stringResource(R.string.contacts_discover_pending),
+                MeeshyBadgeCount.text(sections.pending.size).orEmpty(),
+            ),
+        )
+    }
+    items(sections.pending, key = { "pending-${it.id}" }, contentType = { "sent" }) { request ->
+        SentRequestRow(
+            request = request,
+            onCancel = { actions.onCancelRequest(request.id) },
+            onOpenProfile = { actions.onOpenProfile(request.receiverId) },
+            modifier = Modifier.animateItem(),
+        )
     }
 }
 

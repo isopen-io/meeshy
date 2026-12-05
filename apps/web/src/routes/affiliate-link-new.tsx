@@ -100,6 +100,7 @@ export default function AffiliateLinkNewScreen() {
           <FormError text={feedback === null ? null : translateLinkFamilies(language, feedback)} />
           <SubmitButton
             label={translateLinkFamilies(language, submitting ? 'linkFamilies.create.inprogress' : 'linkFamilies.affiliate.create.button')}
+            submitting={submitting}
             disabled={submitting || !online || draft.name.trim() === ''}
           />
         </form>

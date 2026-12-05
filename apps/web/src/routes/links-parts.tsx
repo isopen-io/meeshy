@@ -1,3 +1,6 @@
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
+import '@/styles/link-page-motion.css';
+import type { ReactNode } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -9,6 +12,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayNameOf } from '@/lib/links/view';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { impact } from '@/lib/view/haptics';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -58,6 +62,15 @@ export function LinksGlyph({ name, size }: { readonly name: LinksGlyphName; read
   return <GlyphSvg glyph={LINKS_GLYPHS[name]} size={size} {...(name === 'caretRight' ? { className: 'rtl:-scale-x-100' } : {})} />;
 }
 
+export function CopyActionGlyph({ copied, size }: { readonly copied: boolean; readonly size: number }) {
+  if (!copied) return <LinksGlyph name="copy" size={size} />;
+  return (
+    <span className="link-check grid place-items-center" data-copy-check="" style={{ color: 'var(--color-success)' }}>
+      <Glyph name="check" size={size} />
+    </span>
+  );
+}
+
 export const tinted = (tint: string, percent: number) => `color-mix(in srgb, ${tint} ${percent}%, transparent)`;
 
 function StatusDisc({ active, size }: { readonly active: boolean; readonly size: number }) {
@@ -86,6 +99,7 @@ export function LinksHeader({
   title,
   createLabel,
   createTo = 'shareLinkNew',
+  more,
 }: {
   readonly language: InterfaceLanguage;
   /** Un écran de la famille, ou la page d'UN lien (`{ shareLink: linkId }`). */
@@ -94,6 +108,7 @@ export function LinksHeader({
   readonly title: string;
   readonly createLabel?: string;
   readonly createTo?: LinksCreateTarget;
+  readonly more?: ReactNode;
 }) {
   const backProps = {
     'aria-label': backLabel,
@@ -120,7 +135,9 @@ export function LinksHeader({
       <h1 className="min-w-0 flex-1 truncate text-center text-body font-semibold" style={{ color: INK }}>
         {title}
       </h1>
-      {createLabel === undefined ? (
+      {more !== undefined ? (
+        more
+      ) : createLabel === undefined ? (
         <span aria-hidden="true" className="block shrink-0" style={{ width: 44 }} />
       ) : (
         <Link
@@ -136,6 +153,25 @@ export function LinksHeader({
         </Link>
       )}
     </header>
+  );
+}
+
+/** Le « ⋯ » d'une fiche de lien : le rare, derrière un disque de la barre. */
+export function LinksMoreButton({ label, onPress }: { readonly label: string; readonly onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-haspopup="dialog"
+      data-links-more
+      onClick={onPress}
+      className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ color: BRAND, outlineColor: BRAND }}
+    >
+      <ChromeActionDisc>
+        <LinksGlyph name="dotsThree" size={20} />
+      </ChromeActionDisc>
+    </button>
   );
 }
 
@@ -221,11 +257,12 @@ export function ShareLinkRow({
     ...(expiry === null ? [] : [expiry]),
   ]);
   return (
-    <li data-share-link={link.linkId} data-share-link-active={link.isActive} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: SHARE_LINK_ROW_HEIGHT }}>
+    <li data-share-link={link.linkId} data-share-link-active={link.isActive} className="link-row-press relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: SHARE_LINK_ROW_HEIGHT }}>
       <Link
         to="shareLink"
         params={{ link: link.linkId }}
         aria-label={label}
+        onClick={() => impact('light')}
         className={`flex min-w-0 flex-1 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 ${STRETCHED}`}
         style={{ outlineColor: BRAND }}
       >
@@ -279,8 +316,10 @@ export function ShareLinksSkeleton({ language, rows = 3 }: { readonly language: 
     <div data-share-links-skeleton aria-busy="true" aria-label={translate(language, 'links.share.loading')} className="grid gap-2">
       {Array.from({ length: rows }, (_, index) => (
         <span key={index} className="flex items-center gap-3 rounded-card px-3.5" style={{ ...CARD_STYLE, height: SHARE_LINK_ROW_HEIGHT }}>
-          <span className="block size-10 rounded-full" style={{ backgroundColor: SKELETON_TINT }} />
-          <span className="block h-3 w-40 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="flex-1">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+          </span>
         </span>
       ))}
     </div>
@@ -303,7 +342,7 @@ export function ShareLinksEmpty({ language }: { readonly language: InterfaceLang
       <Link
         to="shareLinkNew"
         data-share-links-empty-create
-        className="flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         <LinksGlyph name="plusCircle" size={18} />
@@ -329,7 +368,7 @@ export function LinksLoadError({ language, onRetry }: { readonly language: Inter
         type="button"
         data-links-retry
         onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         {translate(language, 'links.retry')}
@@ -356,31 +395,12 @@ export function LinksOfflineNotice({ language }: { readonly language: InterfaceL
   );
 }
 
-/** L'issue d'un geste, lue ET vue — la région reste montée pour que l'annonce parte. */
-export function LinksAnnouncement({ text }: { readonly text: string }) {
-  return (
-    <p
-      role="status"
-      aria-live="polite"
-      data-links-announcement
-      className={
-        text === ''
-          ? 'sr-only'
-          : 'pointer-events-none fixed inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-chip px-4 py-2.5 text-center text-caption font-semibold'
-      }
-      style={text === '' ? undefined : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)', color: 'var(--color-ios-card)', backgroundColor: 'var(--color-ios-ink)' }}
-    >
-      {text}
-    </p>
-  );
-}
-
 export function ShareLinkDetailSkeleton({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div data-share-link-skeleton aria-busy="true" aria-label={translate(language, 'links.detail.loading')} className="grid gap-4">
-      <span className="block rounded-hero" style={{ ...CARD_STYLE, height: 200 }} />
-      <span className="block h-16 rounded-card" style={{ backgroundColor: SKELETON_TINT }} />
-      <span className="block rounded-card" style={{ ...CARD_STYLE, height: 72 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 200, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 64, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 72, cut: 0 }} />
     </div>
   );
 }
@@ -400,7 +420,7 @@ export function ShareLinkRefused({ language }: { readonly language: InterfaceLan
       </p>
       <Link
         to="shareLinks"
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         {translate(language, 'links.detail.back')}
