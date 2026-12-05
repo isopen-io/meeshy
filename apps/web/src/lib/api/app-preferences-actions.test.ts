@@ -4,6 +4,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { performPreferenceEdit, type PreferenceActionDeps } from './app-preferences-actions';
 import { APP_PREFERENCES_QUERY_KEY, type AppPreferences } from './app-preferences';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { analyticsConsentOf } from '@/lib/telemetry/analytics-consent';
 
 /**
  * UN RÉGLAGE SE BASCULE EN OPTIMISTE (#5563) — CLAUDE.md § Optimistic Updates :
@@ -33,6 +34,25 @@ const cached: AppPreferences = {
   talkieEnabled: true,
   gameEnabled: true,
   gamePhotoEnabled: true,
+  newMessageEnabled: true,
+  missedCallEnabled: true,
+  conversationEnabled: true,
+  replyEnabled: true,
+  mentionEnabled: true,
+  reactionEnabled: true,
+  contactRequestEnabled: true,
+  groupInviteEnabled: true,
+  memberJoinedEnabled: true,
+  memberLeftEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  postLikeEnabled: true,
+  postCommentEnabled: true,
+  postRepostEnabled: true,
+  storyReactionEnabled: true,
+  commentReplyEnabled: true,
+  commentLikeEnabled: true,
+  friendContentEnabled: true,
   saveMediaToGallery: false,
 };
 
@@ -84,6 +104,17 @@ describe('performPreferenceEdit', () => {
     });
     expect(await performPreferenceEdit({ patch: { pushEnabled: false }, deps })).toEqual({ status: 'saved' });
     expect(read()).toEqual({ ...cached, pushEnabled: true });
+  });
+
+  test('« Analytique » coupée depuis la Confidentialité : le consentement déclaré passe à « refusé » avant la réponse (#21807)', async () => {
+    const answer = deferred();
+    const { deps, calls, read } = depsWith({ online: true, answer: answer.promise, seed: { ...cached, allowAnalytics: true } });
+    const pending = performPreferenceEdit({ patch: { allowAnalytics: false }, deps });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(analyticsConsentOf({ allowAnalytics: read()?.allowAnalytics ?? true, serverGranted: true })).toBe('denied');
+    expect(calls.map((call) => call.body)).toEqual([{ privacy: { allowAnalytics: false } }]);
+    answer.resolve({ ok: true, data: { privacy: { showOnlineStatus: true, showLastSeen: true, showReadReceipts: true, showTypingIndicator: true, hideProfileFromSearch: false, acceptCallsFromNonContacts: false, notifyContactsOnReturn: true, allowAnalytics: false } } });
+    expect(await pending).toEqual({ status: 'saved' });
   });
 
   test('refusé : le cache revient EXACTEMENT à l’instantané, et le refus se dit', async () => {

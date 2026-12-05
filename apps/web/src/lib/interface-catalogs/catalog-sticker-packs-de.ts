@@ -57,7 +57,6 @@ const deStickerPacks = {
   'stickerPacks.problem.longestOverflows': 'Ein Text maximaler Länge würde überlaufen: vergrößere den Bereich oder verringere die Länge',
   'stickerPacks.problem.count': 'Ein Paket hat 3 bis 120 Sticker',
   'stickerPacks.problem.packField': 'Gib dem Paket einen Namen, eine Beschreibung und eine Signatur',
-  'packs.title': 'Pakete und Downloads',
   'packs.segments': 'Pakettyp',
   'packs.segment.stickers': 'Sticker',
   'packs.segment.frames': 'Spielrahmen',
