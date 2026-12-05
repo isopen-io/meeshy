@@ -333,6 +333,7 @@ struct StoryViewerView: View {
             isPresented: $isPresented,
             makeStoryCard: { geometry in storyCard(geometry: geometry) }
         )
+        .environment(\.storyPrivateReply, privateReplyLink)
         .background(Color.black)
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
@@ -574,7 +575,7 @@ struct StoryViewerView: View {
             activeLanguageCode: sessionLanguageOverride,
             hasActiveReaderFeature: hasActiveReaderFeature,
             onDismissActiveReaderFeature: { dismissActiveReaderFeature() },
-            onReplyToStory: onReplyToStory,
+            onReplyToStory: privateReplyHandler,
             onSelectLanguageOverride: { lang in
                 withAnimation(.easeInOut(duration: 0.2)) { sessionLanguageOverride = lang }
             },
