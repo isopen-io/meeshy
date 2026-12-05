@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.conversation.ConversationOpeningMemory
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.displayedAvatar
@@ -53,6 +54,8 @@ class ChatHeaderController @Inject constructor(
     private val worldMemory: WorldEntryMemory,
     private val guestSessions: AnonymousSessionStore,
     private val config: MeeshyConfig,
+    /** #21923 — l'en-tête se peint depuis la conversation déjà décodée, avant toute lecture du disque. */
+    private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
 ) : ChatController {
 
     private val _state = MutableStateFlow(ChatHeaderState())
@@ -62,6 +65,9 @@ class ChatHeaderController @Inject constructor(
         val webOrigin = ServerEnvironmentResolver.webOrigin(ServerEnvironmentResolver.serverOrigin(config.apiBaseUrl))
         val guestLinkId = MutableStateFlow<String?>(null)
         val world = MutableStateFlow(worldMemory.entry)
+        _state.value = headerStateOf(
+            openingMemory.conversation(host.conversationId), 0, sessionRepository.currentUser.value?.id, null, world.value, webOrigin,
+        )
         val guestLinkRead = host.scope.launch {
             guestLinkId.value = runCatching { guestSessions.load()?.linkId }.getOrNull()
         }

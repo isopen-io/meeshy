@@ -4,7 +4,6 @@ import me.meeshy.sdk.model.TypingNames
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
-import me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities
 import me.meeshy.sdk.model.composer.look.ComposerLookPerson
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -22,6 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.onEach
+import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.model.ApiConversation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -32,7 +34,6 @@ import me.meeshy.sdk.call.ActiveCallRepository
 import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.chat.LocallyHiddenMessagesStore
 import me.meeshy.sdk.chat.StarredMessagesStore
-import me.meeshy.sdk.composer.SlowModePolicy
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.OpenConversationRegistry
 import me.meeshy.sdk.conversation.LocalMessage
@@ -75,9 +76,6 @@ import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.socket.collectArrived
-import me.meeshy.sdk.theme.accentHex
-import me.meeshy.sdk.theme.displayTitle
-import me.meeshy.sdk.theme.otherParticipantUserId
 import me.meeshy.ui.component.bubble.BubbleContent
 
 /**
@@ -129,6 +127,8 @@ class ChatViewModel @Inject constructor(
     private val pendingPreviews: me.meeshy.sdk.media.PendingMediaPreviewing = me.meeshy.sdk.media.PendingMediaPreviewing.None,
     translationsFetcher: me.meeshy.sdk.conversation.MessageTranslationsFetcher? = null,
     audioTranslationTracker: me.meeshy.sdk.attachment.AudioTranslationRequestTracker? = null,
+    /** #21923 — la conversation et la dernière fenêtre déjà décodées : la première image du fil, sans attendre. */
+    private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
 ) : ViewModel() {
 
     private val conversationId: String = checkNotNull(savedStateHandle[CONVERSATION_ID_ARG]) {
@@ -154,7 +154,7 @@ class ChatViewModel @Inject constructor(
     fun takeLandingMessageId(): String? = landingMessageId.also { landingMessageId = null }
 
     private val _state = MutableStateFlow(
-        ChatUiState(conversationId = conversationId, endToEndAvailable = endToEnd !== EndToEndThreadAccess.None),
+        ChatUiState(conversationId = conversationId, endToEndAvailable = endToEnd !== EndToEndThreadAccess.None, showSkeleton = true),
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
@@ -289,11 +289,14 @@ class ChatViewModel @Inject constructor(
 
     init {
         openConversations.open(conversationId)
+        // #21923 — la première image : la conversation que la liste a décodée, et la dernière fenêtre montrée.
+        openingMemory.conversation(conversationId)?.let(::applyConversation)?.takeIf { it.isPlain }
+            ?.let { openingMemory.window(conversationId) }?.let(::paintRemembered)
         // Capture the unread count from the cached conversation BEFORE marking it
         // read (which zeroes it), then mark read. The first Room emission carries
         // the current cached value, so this never blocks beyond it.
         viewModelScope.launch {
-            val opening = conversationRepository.conversationStream(conversationId).first()
+            val opening = openingMemory.conversation(conversationId) ?: conversationRepository.conversationStream(conversationId).first()
             openingCursor = UnreadCursor.of(opening, sessionRepository.currentUser.value?.id)
             val unread = openingCursor.serverUnreadCount
             initialUnreadCount.value = unread
@@ -345,53 +348,7 @@ class ChatViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            conversationRepository.conversationStream(conversationId).collect { conversation ->
-                if (conversation == null) return@collect
-                val currentUserId = sessionRepository.currentUser.value?.id
-                val roster = MentionRoster.fromParticipants(
-                    participants = conversation.participants,
-                    excludeUserId = currentUserId,
-                )
-                avatarByUserId = conversation.participants
-                    .associate { (it.userId ?: it.id) to it.avatar }
-                recipientCount.value = conversation.participants
-                    .mapNotNull { it.userId }
-                    .filterNot { it == currentUserId }
-                    .distinct()
-                    .size
-                val viewerRole = conversation.participants
-                    .firstOrNull { it.userId == currentUserId }
-                    ?.role
-                _callEntry.value = HeaderCallEntry.resolve(
-                    conversationId = conversation.id,
-                    conversationType = conversation.type,
-                    viewerConversationRole = viewerRole,
-                    viewerPlatformRole = sessionRepository.currentUser.value?.role,
-                    viewerIsGuest = sessionRepository.currentUser.value?.isAnonymous == true,
-                    directPeerUserId = conversation.otherParticipantUserId(currentUserId),
-                )
-                _mayInviteFriends.value = ConversationRowMenuCapabilities.make(
-                    conversation.copy(currentUserRole = conversation.currentUserRole ?: viewerRole),
-                    sessionRepository.currentUser.value,
-                ).invite
-                _state.update {
-                    it.copy(
-                        conversationTitle = conversation.displayTitle(currentUserId = currentUserId),
-                        memberCount = conversation.memberCount,
-                        isGroup = conversation.type.lowercase() != "direct",
-                        accentColorHex = conversation.accentHex(),
-                        mentionDisplayNames = MentionRoster.displayNames(roster),
-                        slowModeSeconds = conversation.slowModeSeconds,
-                        slowModeExempt = SlowModePolicy.isExemptRole(viewerRole),
-                        encryptionMode = conversation.encryptionMode,
-                        directPeerUserId = conversation.otherParticipantUserId(currentUserId),
-                        composerLanguageSeed = sessionRepository.currentUser.value
-                            ?.let { user -> ComposeLanguageDefault.of(user, null) }
-                            ?: it.composerLanguageSeed,
-                    )
-                }
-                if (_state.value.isEndToEnd) composer.forgetEndToEndDraftOnDisk()
-            }
+            conversationRepository.conversationStream(conversationId).filterNotNull().collect { applyConversation(it) }
         }
 
         forward.followConversationsWhileOpen { conversationRepository.conversationsStream() }
@@ -408,7 +365,7 @@ class ChatViewModel @Inject constructor(
                                 it.copy(errorMessage = error.message, showSkeleton = false, isSyncing = false)
                             }
                         },
-                    ),
+                    ).onEach { result -> result.windowOrNull()?.let { openingMemory.rememberWindow(conversationId, it) } },
                 ).coalesced(listGate, enriched = ChatUpdateCoalescer::enrichedIds),
                 sessionRepository.currentUser,
                 reactions.ownReactions,
@@ -1184,6 +1141,31 @@ class ChatViewModel @Inject constructor(
                     it.copy(errorMessage = e.message, isSyncing = false, showSkeleton = false)
                 }
             }
+        }
+    }
+
+    /** The opened conversation's projection, applied to the screen and its neighbouring facts (#21923: also at construction). */
+    private fun applyConversation(conversation: ApiConversation): ChatOpenedConversation {
+        val opened = ChatOpenedConversation(conversation, sessionRepository.currentUser.value)
+        avatarByUserId = opened.avatarByUserId
+        recipientCount.value = opened.recipientCount
+        _callEntry.value = opened.callEntry
+        _mayInviteFriends.value = opened.mayInviteFriends
+        _state.update(opened::applyTo)
+        if (_state.value.isEndToEnd) composer.forgetEndToEndDraftOnDisk()
+        return opened
+    }
+
+    /** #21923 — the window this thread showed last time, painted before the disk answers; the stream then takes over. */
+    private fun paintRemembered(window: List<LocalMessage>) {
+        latestMessages.value = window
+        _state.update {
+            it.applyResult(
+                CacheResult.Stale(window, ageMillis = 0), sessionRepository.currentUser.value, emptyMap(), emptySet(),
+                config.apiBaseUrl, recipientCount.value, locallyHiddenStore.hidden.value, starredStore.starred.value.ids,
+                emptyMap(), privacyPreferencesStore.preferences.value.showReadReceipts,
+                networkConditionMonitor.condition.value == NetworkCondition.OFFLINE, bubbleMemo,
+            )
         }
     }
 

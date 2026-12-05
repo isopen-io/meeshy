@@ -81,6 +81,8 @@ class ConversationRepository @Inject constructor(
     syncDelta: SyncDeltaFetching = SyncDeltaFetching.None,
     /** #18926 — shared with every live writer, read gestures included: what it writes during a sweep survives its page. */
     private val liveJournal: ConversationLiveJournal = ConversationLiveJournal(),
+    /** #21923 — chaque conversation décodée ici, gardée pour l'image d'ouverture de son fil. */
+    private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
 ) {
     /** conversationId → instant this client created it ([RecentlyCreatedMerge]); guarded by itself. */
     private val recentlyCreated = mutableMapOf<String, Long>()
@@ -106,6 +108,7 @@ class ConversationRepository @Inject constructor(
         syncDelta = syncDelta,
         journal = liveJournal,
         pendingGestures = OutboxPendingConversationGestures(database.outboxDao()),
+        decoded = openingMemory::rememberConversations,
     )
 
     /**
@@ -132,7 +135,7 @@ class ConversationRepository @Inject constructor(
      */
     fun conversationStream(id: String): Flow<ApiConversation?> =
         conversationDao.observeById(id).map { row ->
-            row?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }
+            row?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }?.also(openingMemory::rememberConversation)
         }
 
     /**
