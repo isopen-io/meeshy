@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 
 import { fixtureMyProfile } from '@/lib/api/fixtures-profile';
 import { MY_PROFILE_QUERY_KEY, MY_STATS_QUERY_KEY } from '@/lib/api/profile';
@@ -120,6 +121,7 @@ describe('ma fiche', () => {
       act(() => {
         viewer?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       });
+      await viewerLeaves();
       await settle();
       expect(document.querySelector('[data-media-viewer]') === null).toBe(true);
     });

@@ -275,7 +275,7 @@ struct MessagePieceOverlay: View {
     /// La vidéo quittée (page tournée, aperçu fermé) libère son lecteur.
     private func releaseVideo(of pieceId: String) {
         guard let piece = pieces.first(where: { $0.id == pieceId }), piece.type == .video else { return }
-        SharedAVPlayerManager.shared.release(urlString: piece.fileUrl)
+        SharedAVPlayerManager.shared.releaseInline(urlString: piece.fileUrl)
     }
 
     private func spokenPosition(of piece: MessageAttachment) -> String {

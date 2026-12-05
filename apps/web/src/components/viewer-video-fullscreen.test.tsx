@@ -7,6 +7,7 @@ import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { dropCarriedAudio } from '@/lib/view/audio-carry';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { setVideoSoundMuted, videoSoundMuted } from '@/lib/view/video-sound-preference';
 import type { MediaCarrier } from '@/lib/view/media';
 
 import MediaViewer from './media-viewer';
@@ -64,6 +65,7 @@ afterEach(() => {
   installHapticsDriver(null);
   cues.length = 0;
   document.dir = '';
+  setVideoSoundMuted(false);
 });
 
 async function mount(items: readonly Attachment[], onClose: () => void = () => {}): Promise<HTMLElement> {
@@ -134,6 +136,28 @@ describe('La page vidéo — appui long', () => {
   });
 });
 
+describe('La page vidéo — appui long en plein cadre', () => {
+  const hold = async (frame: HTMLElement): Promise<void> => {
+    fire(frame, pointer('pointerdown'));
+    await wait(560);
+    fire(frame, pointer('pointerup'));
+  };
+
+  test('un second appui long relance la lecture sans quitter le plein cadre, un troisième la remet en pause', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const frame = frameOf(dialog);
+    await hold(frame);
+    expect(playing(dialog)).toBe(false);
+    await hold(frame);
+    expect(playing(dialog)).toBe(true);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('hidden');
+    expect(dialog.querySelector('[data-viewer-paused-badge]')).toBeNull();
+    await hold(frame);
+    expect(playing(dialog)).toBe(false);
+    expect(dialog.querySelector('[data-viewer-paused-badge]')).not.toBeNull();
+  });
+});
+
 describe('La page vidéo — tampon', () => {
   test("une lecture qui attend ses données montre l'anneau du kit et garde le bouton central", async () => {
     const dialog = await mount([clip('v')]);
@@ -199,6 +223,18 @@ describe('La page vidéo — double tap latéral', () => {
     expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
   });
 
+  test('un troisième tap dans la foulée saute encore, sans basculer le plateau', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const video = withDuration(dialog, 20);
+    const stage = stageOf(dialog);
+    tapAt(stage, 280);
+    tapAt(stage, 280);
+    tapAt(stage, 280);
+    expect(video.currentTime).toBe(40);
+    await wait(320);
+    expect(topBar(dialog).getAttribute('data-chrome-yields')).toBe('shown');
+  });
+
   test('à la butée, le saut vibre encore', async () => {
     const dialog = await mount([clip('v')]);
     const video = withDuration(dialog, 0);
@@ -249,6 +285,21 @@ describe('La page vidéo — son et vitesse dans la colonne', () => {
     await wait(250);
     expect(controls(dialog).querySelector('[role="menu"]')).toBeNull();
     expect(more(dialog).querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
+  });
+
+  test('hors plateau court, les vitesses restent en colonne', async () => {
+    const dialog = await mount([clip('v')]);
+    click(more(dialog));
+    expect(controls(dialog).querySelector('[role="group"]')!.hasAttribute('data-viewer-menu-row')).toBe(false);
+  });
+
+  test('le disque « ⋯ » rebondit quand la vitesse choisie change, jamais à la première peinture', async () => {
+    const dialog = await mount([clip('v')]);
+    expect(more(dialog).querySelector('.viewer-disc')!.classList.contains('viewer-disc-pop')).toBe(false);
+    click(more(dialog));
+    click(Array.from(controls(dialog).querySelectorAll<HTMLElement>('[role="menuitemradio"]'))[4]!);
+    expect(more(dialog).querySelector('[data-viewer-badge]')!.textContent).toBe('2×');
+    expect(more(dialog).querySelector('.viewer-disc')!.classList.contains('viewer-disc-pop')).toBe(true);
   });
 
   test('un toucher hors du menu le referme et laisse le plateau en place ; Échap aussi, sans fermer la visionneuse', async () => {
@@ -323,8 +374,155 @@ describe('La visionneuse — la page suit le doigt', () => {
     fire(frame, at('pointerup', 200, 360, 400));
     expect(frame.style.transform).toBe('');
     expect(frame.style.transition).toContain('--motion-morph');
+    fire(pages(dialog)[0]!, new Event('transitionend', { bubbles: true }));
+    expect(frame.style.transition).toContain('--motion-morph');
     fire(frame, new Event('transitionend'));
     expect(frame.style.transition).toBe('');
   });
 });
 
+
+describe('La page vidéo — clavier', () => {
+  const key = (name: string) => new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+
+  test("à l'ouverture sur une vidéo, Espace met en pause sans fermer la visionneuse", async () => {
+    let closed = 0;
+    const dialog = await mount([clip('v'), photo('p')], () => void (closed += 1));
+    expect(document.activeElement).toBe(dialog);
+    const focused = document.activeElement as HTMLElement;
+    fire(focused, key(' '));
+    if (focused instanceof HTMLButtonElement) click(focused);
+    expect(closed).toBe(0);
+    expect(playing(dialog)).toBe(false);
+  });
+
+  test('Tab mène à la croix, où Espace garde son activation native', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const close = dialog.querySelector<HTMLElement>('[data-viewer-top-bar] button')!;
+    fire(dialog, key('Tab'));
+    expect(document.activeElement).toBe(close);
+    const space = key(' ');
+    fire(close, space);
+    expect(space.defaultPrevented).toBe(false);
+    expect(playing(dialog)).toBe(true);
+  });
+
+  test('depuis la couche, Maj+Tab mène au dernier contrôle', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const reachable = Array.from(dialog.querySelectorAll<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hasAttribute('disabled') && el.closest('[inert]') === null);
+    fire(dialog, new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(reachable[reachable.length - 1]!);
+  });
+
+  test("à l'ouverture sur une image, le foyer est sur la croix", async () => {
+    const dialog = await mount([photo('p'), clip('v')]);
+    expect((document.activeElement as HTMLElement).closest('[data-viewer-top-bar]')).toBe(topBar(dialog));
+  });
+
+  test('sur une seule vidéo, les flèches sautent de 10 s avec la pulsation du double tap', async () => {
+    const dialog = await mount([clip('v')]);
+    const video = videoOf(dialog);
+    Object.defineProperty(video, 'duration', { configurable: true, value: 42 });
+    fire(video, new Event('loadedmetadata'));
+    cues.length = 0;
+    fire(dialog, key('ArrowRight'));
+    expect(video.currentTime).toBe(10);
+    expect(dialog.querySelector('[data-viewer-seek-pulse="forward"]')).not.toBeNull();
+    expect(cues).toEqual(['light']);
+    document.dir = 'rtl';
+    fire(dialog, key('ArrowRight'));
+    expect(video.currentTime).toBe(20);
+    fire(dialog, key('ArrowLeft'));
+    expect(video.currentTime).toBe(10);
+    expect(dialog.querySelector('[data-viewer-seek-pulse="backward"]')).not.toBeNull();
+  });
+
+  test('à plusieurs pièces, les flèches paginent', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    fire(dialog, key('ArrowRight'));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+  });
+
+  test('à plusieurs pièces, Maj+flèche, J et L parcourent la piste sans paginer', async () => {
+    const dialog = await mount([clip('v'), photo('p')]);
+    const video = videoOf(dialog);
+    Object.defineProperty(video, 'duration', { configurable: true, value: 42 });
+    fire(video, new Event('loadedmetadata'));
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(video.currentTime).toBe(10);
+    expect(dialog.querySelector('[data-viewer-seek-pulse="forward"]')).not.toBeNull();
+    fire(dialog, key('l'));
+    expect(video.currentTime).toBe(20);
+    fire(dialog, key('j'));
+    expect(video.currentTime).toBe(10);
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(video.currentTime).toBe(0);
+    expect(dialog.getAttribute('data-viewer-index')).toBe('0');
+  });
+
+  test('sur une image, Maj+flèche pagine et L ne fait rien', async () => {
+    const dialog = await mount([photo('p'), clip('v')]);
+    fire(dialog, key('l'));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('0');
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+  });
+});
+
+describe('La page vidéo — matière et chiffres', () => {
+  test("le bouton central est le verre du kit teinté par l'accent", async () => {
+    const dialog = await mount([clip('v')]);
+    expect(centerOf(dialog).querySelector('.kit-btn')!.getAttribute('data-glass-tint')).toBe('accent');
+  });
+
+  test('en lecture, la durée est un décompte marqué « − » ; en pause, la durée totale ne le porte pas', async () => {
+    const dialog = await mount([clip('v')]);
+    const video = videoOf(dialog);
+    Object.defineProperty(video, 'duration', { configurable: true, value: 42 });
+    fire(video, new Event('loadedmetadata'));
+    const remaining = dialog.querySelector<HTMLElement>('[data-viewer-duration="remaining"]')!;
+    expect(remaining.querySelector('[aria-hidden="true"]')!.textContent).toBe('−');
+    expect(remaining.textContent).toBe('Temps restant −0:42');
+    click(centerOf(dialog));
+    const total = dialog.querySelector<HTMLElement>('[data-viewer-duration="total"]')!;
+    expect(total.textContent).not.toContain('−');
+  });
+
+  test("le badge de vitesse prend la couleur d'état de la colonne, dans la police d'interface", async () => {
+    const dialog = await mount([clip('v')]);
+    const more = () => dialog.querySelector<HTMLElement>('[data-viewer-video-controls] [data-viewer-action="more"]')!;
+    click(more());
+    click(dialog.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[3]!);
+    const badge = more().querySelector<HTMLElement>('[data-viewer-badge]')!;
+    expect(badge.textContent).toBe('1,75×');
+    expect(badge.getAttribute('style')).toContain('--accent');
+    expect(badge.getAttribute('style')).not.toContain('indigo');
+    expect(badge.className).toContain('tabular-nums');
+    expect(badge.className).not.toContain('font-mono');
+    expect(badge.className).not.toContain('-start-3');
+  });
+});
+
+describe('La page vidéo — le muet suit le lecteur', () => {
+  const muteOf = (dialog: HTMLElement) => dialog.querySelector<HTMLElement>('[data-viewer-video-controls] [data-viewer-action="mute"]')!;
+
+  test('coupé sur une vidéo, le son reste coupé sur la suivante', async () => {
+    const dialog = await mount([clip('a'), clip('b')]);
+    click(muteOf(dialog));
+    expect(videoOf(dialog).muted).toBe(true);
+    fire(dialog, new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    await wait(0);
+    expect(dialog.getAttribute('data-viewer-index')).toBe('1');
+    expect(videoOf(dialog).muted).toBe(true);
+    expect(muteOf(dialog).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('coupé avant l’ouverture (la tuile du fil), la page de visionneuse est muette', async () => {
+    setVideoSoundMuted(true);
+    const dialog = await mount([clip('v')]);
+    expect(videoOf(dialog).muted).toBe(true);
+    expect(muteOf(dialog).getAttribute('aria-pressed')).toBe('true');
+    click(muteOf(dialog));
+    expect(videoSoundMuted()).toBe(false);
+  });
+});
