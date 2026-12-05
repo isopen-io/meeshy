@@ -192,8 +192,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // inscrire sa DESTINATION dans le MÊME commit ». Inscrire la
         // destination ne suffit pas — la source VIDÉE doit sortir, sinon la
         // liste garde un nom sans site et cesse de dire la vérité (règle 4).
-        // #13132 — RELOCALISATION pure : le « + » du placeholder du fil (18 pt dans son cercle de 40) a quitté `FeedView.swift`.
-        "Features/Main/Views/FeedComposerPlaceholder.swift",
         "Features/Main/Views/FeedPostCard+Media.swift",
         "Features/Main/Views/FeedView.swift",
         "Features/Main/Views/ReelAudioBackdrop.swift",
@@ -370,7 +368,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // 81 → 79 (#21859) : le glyphe de lecture d'une vidéo devient la pastille
     // `MeeshyPlayBadge` du SDK, et les flèches du carrousel des boutons de verre
     // du kit (`FeedPostCardCarousel.swift` sort de `bearingFiles`).
-    private static let totalCeiling = 79
+    // 79 → 78 (#21859) : le « + » du placeholder du fil devient le micro, un
+    // bouton de verre du kit (`FeedComposerPlaceholder.swift` sort).
+    private static let totalCeiling = 78
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 

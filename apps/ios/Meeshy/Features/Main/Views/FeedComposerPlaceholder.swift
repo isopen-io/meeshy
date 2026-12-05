@@ -3,8 +3,8 @@ import MeeshySDK
 import MeeshyUI
 
 /// L'entrée du composer en tête du fil iPad : son propre visage, le champ
-/// « Partager quelque chose… » et le menu « + ». Toutes ses entrées ouvrent le
-/// même composer (`onCompose`), sauf l'enregistrement audio (`onRecordAudio`).
+/// « Partager quelque chose… », qui ouvre le composer (`onCompose`), et le
+/// micro, qui ouvre l'enregistrement audio (`onRecordAudio`).
 struct FeedComposerPlaceholder: View {
     let onCompose: () -> Void
     let onRecordAudio: () -> Void
@@ -15,7 +15,7 @@ struct FeedComposerPlaceholder: View {
         HStack(spacing: MeeshySpacing.md) {
             avatar
             promptButton
-            addContentMenu
+            recordAudioButton
         }
         .padding(MeeshySpacing.lg)
         .background(
@@ -64,43 +64,17 @@ struct FeedComposerPlaceholder: View {
         .accessibilityHint(String(localized: "a11y.feed.compose.open.hint", defaultValue: "Ouvre l'éditeur de publication", bundle: .main))
     }
 
-    private var addContentMenu: some View {
-        Menu {
-            entry(String(localized: "feed.attach.photo-or-video", defaultValue: "Photo ou vidéo"), systemImage: "photo.fill", action: onCompose)
-            entry(String(localized: "feed.attach.camera", defaultValue: "Appareil photo"), systemImage: "camera.fill", action: onCompose)
-            entry(String(localized: "feed.attach.audio-recording", defaultValue: "Enregistrement audio"), systemImage: "mic.fill", action: onRecordAudio)
-            entry(String(localized: "feed.attach.file-short", defaultValue: "Fichier"), systemImage: "doc.fill", action: onCompose)
-            entry(String(localized: "feed.attach.location-short", defaultValue: "Position"), systemImage: "location.fill", action: onCompose)
-        } label: {
-            addContentBadge
-        }
-        .accessibilityLabel(String(localized: "feed.compose.add-content", defaultValue: "Ajouter du contenu"))
-    }
-
-    private func entry(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-        }
-    }
-
-    private var addContentBadge: some View {
-        ZStack {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [MeeshyColors.indigo300, MeeshyColors.info],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 40, height: 40)
-                .shadow(color: MeeshyColors.indigo300.opacity(0.4), radius: 8, y: 4)
-
-            Image(systemName: "plus")
-                // Doctrine 86i : glyphe du FAB dans un cercle de dimension fixe 40×40 → figé
-                // (l'icône ne doit pas déborder du bouton flottant). Bouton déjà labellisé.
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color.white)
-        }
+    /// L'enregistrement audio, le seul effet que le champ n'ouvre pas : un
+    /// bouton de verre du kit. Photo, caméra, fichier et position vivent dans
+    /// le composer, que le champ ouvre (#21859) — le menu « + » les annonçait
+    /// sans les ouvrir.
+    private var recordAudioButton: some View {
+        MeeshyGlassButton(
+            systemImage: "mic.fill",
+            label: String(localized: "feed.attach.audio-recording", defaultValue: "Enregistrement audio"),
+            size: .s40,
+            tone: .theme,
+            action: onRecordAudio
+        )
     }
 }
