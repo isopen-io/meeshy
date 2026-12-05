@@ -24,6 +24,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { SettingsAnnounce } from '@/routes/settings-announce';
 import { impact } from '@/lib/view/haptics';
 import { e2eeDeviceFields, e2eeDeviceTitle } from '@/lib/view/e2ee-devices';
 import { Link } from '@/routes/route-table';
@@ -222,15 +223,7 @@ export function SettingsE2eeDevicesScreen({
           onCancel={() => setPending(null)}
         />
       )}
-      <p
-        role="status"
-        aria-live="polite"
-        data-e2ee-devices-announce
-        className="pointer-events-none fixed inset-x-4 bottom-6 mx-auto max-w-sm rounded-chip px-4 py-2.5 text-center text-caption font-semibold empty:hidden"
-        style={{ color: 'var(--color-ios-surface)', backgroundColor: 'var(--color-ios-ink)' }}
-      >
-        {announce}
-      </p>
+      <SettingsAnnounce text={announce} data="data-e2ee-devices-announce" />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import {
   type InterfaceLanguage,
 } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { SettingsAnnounce } from '@/routes/settings-announce';
 import { useDevicePushRow } from '@/lib/push/use-device-push';
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
@@ -352,15 +353,7 @@ function SettingsHome() {
           onCancel={() => setConfirming(false)}
         />
       ) : null}
-      <p
-        role="status"
-        aria-live="polite"
-        data-settings-notice
-        className="pointer-events-none fixed inset-x-4 bottom-6 mx-auto max-w-sm rounded-chip px-4 py-2.5 text-center text-caption font-semibold empty:hidden"
-        style={{ color: 'var(--color-ios-surface)', backgroundColor: 'var(--color-ios-ink)' }}
-      >
-        {notice ?? ''}
-      </p>
+      <SettingsAnnounce text={notice ?? ''} data="data-settings-notice" />
     </div>
   );
 }

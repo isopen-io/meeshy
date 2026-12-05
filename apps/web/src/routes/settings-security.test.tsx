@@ -220,6 +220,7 @@ describe('fermer', () => {
     expect(calls).toEqual(['revoke:autre']);
     expect(host.querySelector('[data-session="autre"]')).toBeNull();
     expect(host.querySelector('[data-sessions-announce]')?.textContent).toBe('Session fermée');
+    expect(host.querySelector('[data-sessions-announce] [data-layer-motion]')).not.toBeNull();
   });
 
   test('un refus remet la ligne et le dit', async () => {
