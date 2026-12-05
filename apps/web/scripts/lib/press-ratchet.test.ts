@@ -75,11 +75,19 @@ const sourcesOfTree = () =>
  * et les états d'erreur du fil répondent par le kit, et le fondu d'une image du fil prend la durée nommée : 788 et 15
  * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15. Au #21807 encore,
  * les comptes, la permission de l'appareil et « Plus » répondent à l'appui : 765 sur l'arbre fusionné avec dev (791c9f5479).
+ * Au #21935, les rails, la pilule et les boutons de l'appel bougent sur les jetons du kit : 765 et 12 ; puis tout bouton
+ * de l'appel s'enfonce sur le ressort de la pilule (`call-button-press`, reconnu comme réponse d'appui) : 760 et 11 ; puis le journal, la fiche et le pavé
+ * répondent à l'appui (`call-press`) : 757.
+ * Au #21983, les gestes de la vue Amis, de la cloche et de la recherche générale s'enfoncent à l'appui et leurs
+ * états d'erreur passent au kit : 751 sur l'arbre fusionné avec dev (033f4551cc), puis les actions rapides d'une
+ * notification passent au bouton du kit : 748 sur l'arbre fusionné avec dev (ca36a5491c).
+ * Les deux réunis (#21983 et #21935) : 734 et 11 sur l'arbre fusionné avec dev (b601713794).
  * Au #21955, les boutons des liens et de l'adhésion s'enfoncent à l'appui (`btn-press`) et les rangées d'actions des
  * fiches passent au kit : 750 sur l'arbre fusionné avec dev (033f4551cc). Puis « Voir les N arrivées » et la ligne
  * « rôle · membres » d'une communauté s'enfoncent à l'appui : 749 sur l'arbre fusionné avec dev (30fd292773).
+ * Les liens (#21955) réunis à dev : 718 et 11 sur l'arbre fusionné avec dev (b81bce3a2c).
  */
-const PLAFOND = { mute: 749, durations: 15 } as const;
+const PLAFOND = { mute: 718, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
@@ -96,6 +104,13 @@ describe('le cliquet des boutons muets et des durées littérales', () => {
       ),
     ]);
     expect(measured).toMatchObject({ elements: 5, mute: 2 });
+  });
+
+  test('l’enfoncement des boutons d’appel est une réponse d’appui reconnue', () => {
+    const measured = measurePress([
+      source('src/a.tsx', `const A = <button className="call-button-press">Ressort</button>; const B = <button className="call-press">Voile</button>;`),
+    ]);
+    expect(measured).toMatchObject({ elements: 2, mute: 0 });
   });
 
   test('un attribut qui contient > ou une flèche ne coupe pas la balise ouvrante', () => {

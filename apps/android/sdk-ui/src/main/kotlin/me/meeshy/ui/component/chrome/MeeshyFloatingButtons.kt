@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +35,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -47,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.chrome.FloatingButtonGeometry
 import me.meeshy.sdk.model.chrome.FloatingButtonsLayout
+import me.meeshy.sdk.model.chrome.FloatingRestingFloor
 import me.meeshy.sdk.model.layout.PointDp
 import me.meeshy.sdk.model.accessibility.MotionSpecs
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -98,6 +104,10 @@ public data class FloatingButtonSemantics(
  *
  * Un calque PUR, comme iOS (#13671) : le contenu dessous ne cede rien, et seule la surface des
  * disques prend le doigt — un geste pose a cote atteint la liste.
+ *
+ * [restingHeadBottom] (dp, repere de la FENETRE ; `NaN` = aucune) est le bas de la tete au repos de l'ecran : un
+ * disque qui tomberait dessus se pose juste sous elle ([FloatingRestingFloor], #21994). Il n'est lu qu'au placement
+ * des disques et dans l'echelle : la tete qui defile ne recompose pas le calque.
  */
 @Composable
 public fun MeeshyFloatingButtons(
@@ -116,11 +126,14 @@ public fun MeeshyFloatingButtons(
     aboveButtons: @Composable (geometry: FloatingButtonGeometry, layout: FloatingButtonsLayout) -> Unit = { _, _ -> },
     leftContent: @Composable () -> Unit,
     rightContent: @Composable () -> Unit,
+    restingHeadBottom: () -> Float = { Float.NaN },
 ) {
     val safeInsets = currentMeeshyWindowInfo().safeInsets
     val swipeCoordinator = LocalSwipeRowCoordinator.current
     val scrolling = LocalScrollMotionActive.current || swipeCoordinator.isRowOpen
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    var windowTop by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current.density
+    BoxWithConstraints(modifier = modifier.fillMaxSize().onGloballyPositioned { windowTop = it.positionInWindow().y / density }) {
         val geometry = remember(maxWidth, maxHeight, safeInsets) {
             FloatingButtonGeometry(screenWidth = maxWidth.value, screenHeight = maxHeight.value, safeInsets = safeInsets)
         }
@@ -133,6 +146,7 @@ public fun MeeshyFloatingButtons(
 
         if (geometry.isMeasured) {
             val layout = geometry.layout(leftPending ?: leftStorage, rightPending ?: rightStorage)
+            val rested: () -> FloatingButtonsLayout = { FloatingRestingFloor.apply(geometry, layout, restingHeadBottom() - windowTop) }
             behindButtons()
             FloatingDisc(
                 center = layout.feed,
@@ -146,6 +160,7 @@ public fun MeeshyFloatingButtons(
                         geometry.layout(written, rightPending ?: rightStorage).feed
                     }
                 },
+                restShift = { rested().feed.y - layout.feed.y },
                 onTap = onLeftTap,
                 onLongPress = onLeftLongPress,
                 a11y = leftSemantics,
@@ -165,6 +180,7 @@ public fun MeeshyFloatingButtons(
                         geometry.layout(leftPending ?: leftStorage, written).menu
                     }
                 },
+                restShift = { rested().menu.y - layout.menu.y },
                 onTap = onRightTap,
                 onLongPress = onRightLongPress,
                 a11y = rightSemantics,
@@ -172,7 +188,7 @@ public fun MeeshyFloatingButtons(
                 testTag = FLOATING_BUTTON_RIGHT_TAG,
                 content = rightContent,
             )
-            aboveButtons(geometry, layout)
+            RestedAbove(geometry, rested, aboveButtons)
         }
     }
 }
@@ -184,11 +200,23 @@ public fun MeeshyFloatingButtons(
  * L'appui repond comme un verre du kit (K02) : l'echelle de [MeeshyGlassRecipe] en ressort rapide et un
  * voile ; sous « Reduire les animations », le voile seul, et aucun ressort.
  */
+/** L'echelle, ancree sur les disques GARES : son propre scope, seul recompose quand la tete bouge sous eux. */
+@Composable
+private fun RestedAbove(
+    geometry: FloatingButtonGeometry,
+    rested: () -> FloatingButtonsLayout,
+    content: @Composable (geometry: FloatingButtonGeometry, layout: FloatingButtonsLayout) -> Unit,
+) {
+    val layout by remember(geometry, rested) { derivedStateOf(rested) }
+    content(geometry, layout)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FloatingDisc(
     center: PointDp,
     onDragEnded: (start: PointDp, dx: Float, dy: Float) -> PointDp,
+    restShift: () -> Float,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     a11y: FloatingButtonSemantics,
@@ -266,14 +294,15 @@ private fun FloatingDisc(
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = {
-                        dragStart = PointDp(x.value, y.value)
+                        dragStart = PointDp(x.value, y.value + restShift())
                         dragging = true
                     },
                     onDragEnd = {
                         val travelled = drag
+                        val start = dragStart
                         scope.launch {
-                            x.snapTo(x.value + travelled.x)
-                            y.snapTo(y.value + travelled.y)
+                            x.snapTo(start.x + travelled.x)
+                            y.snapTo(start.y + travelled.y)
                             drag = Offset.Zero
                             dragging = false
                             val target = currentOnDragEnded(dragStart, travelled.x, travelled.y)
@@ -296,9 +325,10 @@ private fun FloatingDisc(
     Box(
         modifier = Modifier
             .offset {
+                val shownY = if (dragging) dragStart.y + drag.y else y.value + restShift()
                 IntOffset(
                     x = (x.value + drag.x - half).dp.roundToPx(),
-                    y = (y.value + drag.y - half).dp.roundToPx(),
+                    y = (shownY - half).dp.roundToPx(),
                 )
             }
             .size(FloatingButtonSize)

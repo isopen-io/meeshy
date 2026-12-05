@@ -38,6 +38,11 @@ describe('le cliquet du verre hors du kit', () => {
     expect(measured).toEqual({ calls: 4, files: 1, rounds: 1, untouched: 2 });
   });
 
+  test('l’enfoncement des boutons d’appel est une réponse au toucher dessinée', () => {
+    const measured = measureKitGlass([source('src/a.tsx', `const A = "glass-call call-button-press"; const B = "glass call-press";`)]);
+    expect(measured).toEqual({ calls: 2, files: 1, rounds: 0, untouched: 0 });
+  });
+
   test('isOutsideKit', () => {
     expect(isOutsideKit('src/components/kit/x.tsx')).toBe(false);
     expect(isOutsideKit('src/components/avatar.tsx')).toBe(true);

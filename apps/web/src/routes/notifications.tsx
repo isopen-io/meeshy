@@ -1,7 +1,12 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import '@/styles/chip-motion.css';
+import '@/styles/kit-motion.css';
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { CategoryGlyphView } from '@/components/notification-category-glyph';
 import { NotificationRow } from '@/components/notification-row';
@@ -17,7 +22,12 @@ import type { NotificationRecord } from '@/lib/notifications/record';
 import { notificationQuickActions, type NotificationQuickAction } from '@/lib/notifications/row-presentation';
 import { useSearch } from '@/lib/router';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
+import { ExitPresence } from '@/lib/view/exit-presence';
+import { useFocusSuccessor } from '@/lib/view/focus-successor';
+import { impact } from '@/lib/view/haptics';
+import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { useNotificationCounts } from '@/lib/view/use-notification-counts';
@@ -69,6 +79,8 @@ const ROW_HEIGHT_ESTIMATE = 84;
 
 const CATEGORY_PARAM = 'categorie';
 
+const ANNOUNCE_MS = 4000;
+
 const EMPTY: readonly NotificationRecord[] = [];
 
 /** L'encre indigo lisible dans les deux schémas — celle du pied de liste
@@ -111,7 +123,7 @@ export function NotificationsHeader({
         </ChromeActionDisc>
       </Link>
       <div className="flex min-w-0 flex-1 flex-col">
-        <h1 className="truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+        <h1 data-notifications-title tabIndex={-1} className="truncate text-body font-semibold outline-none" style={{ color: 'var(--color-ios-ink)' }}>
           {translate(language, 'root.menu.notifications')}
         </h1>
         {count === null ? null : (
@@ -124,8 +136,11 @@ export function NotificationsHeader({
         <button
           type="button"
           data-mark-all-read
-          onClick={onMarkAllRead}
-          className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
+          onClick={() => {
+            impact('light');
+            onMarkAllRead();
+          }}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`}
           style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
         >
           {translate(language, 'notifications.markAllRead')}
@@ -154,6 +169,8 @@ function CategoryPill({
   ariaLabel,
   expanded,
   withGlyph = true,
+  popped,
+  riseRank,
   onPress,
 }: {
   readonly label: string;
@@ -163,18 +180,22 @@ function CategoryPill({
   readonly ariaLabel?: string;
   readonly expanded?: boolean;
   readonly withGlyph?: boolean;
+  readonly popped?: boolean;
+  readonly riseRank?: number;
   readonly onPress: () => void;
 }) {
   const hue = categoryHue(category);
+  const rises = riseRank !== undefined;
   return (
     <button
       type="button"
       {...dataAttributes}
+      {...(popped === true ? { 'data-popped': '' } : {})}
       {...(expanded === undefined ? { 'aria-pressed': pressed } : { 'aria-expanded': expanded })}
       {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
       onClick={onPress}
-      className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-      style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
+      className={`chip-pop grid shrink-0 place-items-center rounded-chip focus-visible:outline-2${rises ? ' chip-rise' : ''}`}
+      style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(rises ? ({ '--list-chip-rank': String(riseRank) } as CSSProperties) : {}) }}
     >
       <span
         className="flex items-center gap-1.5 rounded-chip px-2.5 text-caption font-semibold"
@@ -206,16 +227,21 @@ export function NotificationCategoryRail({
   readonly onSelect: (category: NotificationCategory) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [popped, setPopped] = useState<NotificationCategory | null>(null);
   const hiddenSelected = RAIL_SECONDARY.includes(selected);
   const moreLabel = translate(language, 'action.more');
-  const pill = (category: NotificationCategory) => (
+  const pill = (category: NotificationCategory, riseRank?: number) => (
     <CategoryPill
       key={category}
       category={category}
       label={categoryLabel(language, category)}
       pressed={category === selected}
+      popped={popped === category}
+      {...(riseRank === undefined ? {} : { riseRank })}
       dataAttributes={{ 'data-category': category }}
       onPress={() => {
+        impact('light');
+        setPopped(category === selected ? null : category);
         onSelect(category);
         setOpen(false);
       }}
@@ -228,7 +254,7 @@ export function NotificationCategoryRail({
       className="scrollbar-none flex shrink-0 items-center gap-1 overflow-x-auto px-3"
       style={{ height: NOTIFICATIONS_RAIL_HEIGHT }}
     >
-      {RAIL_PRIMARY.map(pill)}
+      {RAIL_PRIMARY.map((category) => pill(category))}
       <CategoryPill
         category={hiddenSelected ? selected : 'all'}
         label={hiddenSelected && !open ? categoryLabel(language, selected) : moreLabel}
@@ -239,7 +265,7 @@ export function NotificationCategoryRail({
         {...(hiddenSelected && !open ? { ariaLabel: translate(language, 'notifications.categories.moreActive', { category: categoryLabel(language, selected) }) } : {})}
         onPress={() => setOpen(!open)}
       />
-      {open ? RAIL_SECONDARY.map(pill) : null}
+      {open ? RAIL_SECONDARY.map((category, rank) => pill(category, rank)) : null}
     </div>
   );
 }
@@ -267,31 +293,22 @@ export function NotificationsEmpty({ language, category }: { readonly language: 
 export function NotificationsError({
   language,
   online,
+  retrying = false,
   onRetry,
 }: {
   readonly language: InterfaceLanguage;
   readonly online: boolean;
+  readonly retrying?: boolean;
   readonly onRetry: () => void;
 }) {
   return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 py-10 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'notifications.error.title' : 'notifications.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, online ? 'notifications.error.body' : 'notifications.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'notifications.retry')}
-      </button>
+    <li data-notifications-error className="grid flex-1 content-center px-6 py-10">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'notifications.error.title' : 'notifications.offline.title')}
+        message={translate(language, online ? 'notifications.error.body' : 'notifications.offline.body')}
+        primary={{ title: translate(language, 'notifications.retry'), perform: onRetry, isPending: retrying, data: { 'data-notifications-retry': '' } }}
+      />
     </li>
   );
 }
@@ -304,10 +321,10 @@ export function NotificationsSkeleton() {
     <div aria-hidden="true" className="flex flex-col">
       {SKELETON_ROWS.map((i) => (
         <div key={i} className="flex items-start gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--color-edge)' }}>
-          <div className="shrink-0 rounded-full" style={{ width: 44, height: 44, backgroundColor: 'var(--color-edge)' }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 44 }} className="shrink-0" />
           <div className="flex flex-1 flex-col gap-2 pt-1">
-            <div className="rounded-chip" style={{ width: '70%', height: 12, backgroundColor: 'var(--color-edge)' }} />
-            <div className="rounded-chip" style={{ width: '45%', height: 10, backgroundColor: 'var(--color-edge)' }} />
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.7, height: 12 }} />
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.45, height: 10 }} />
           </div>
         </div>
       ))}
@@ -321,6 +338,14 @@ export default function NotificationsScreen() {
   const category = categoryFromSearch(search.get(CATEGORY_PARAM));
   const frame = useRef<HTMLUListElement | null>(null);
   useScrollportMemory(frame);
+  const keepFocus = useFocusSuccessor(() => document.querySelector<HTMLElement>('[data-notifications-title]'));
+  const attachFrame = useCallback(
+    (node: HTMLUListElement | null) => {
+      frame.current = node;
+      keepFocus(node);
+    },
+    [keepFocus],
+  );
   const online = useOnline();
   /* `minute` est la CLÉ qui refait `now` chaque minute (motif `feed.tsx`) :
      l'heure relative des rangées avance sans que rien d'autre ne bouge. */
@@ -328,12 +353,14 @@ export default function NotificationsScreen() {
   const now = useMemo(() => new Date(), [minute]);
   const list = useNotifications(category);
   const counts = useNotificationCounts();
-  const [announcement, setAnnouncement] = useState('');
+  const announcer = useLiveAnnouncer(ANNOUNCE_MS);
+  const announce = announcer.announce;
 
   const notifications = list.data ?? EMPTY;
   const unread = counts.data?.unread ?? notifications.filter((n) => !n.state.isRead).length;
   const loading = list.data === undefined && !list.isError;
   const paginationState = paginationStateOf(list);
+  useListReorderFlip(frame, notifications);
 
   const onSelect = useCallback(
     (next: NotificationCategory) => {
@@ -345,9 +372,9 @@ export default function NotificationsScreen() {
 
   const announceFailure = useCallback(
     (ok: boolean) => {
-      if (!ok) setAnnouncement(translate(language, 'notifications.failure'));
+      if (!ok) announce(translate(language, 'notifications.failure'), 'error');
     },
-    [language],
+    [announce, language],
   );
   const onOpen = useCallback((id: string) => void markNotificationReadAction(id).then(announceFailure), [announceFailure]);
   const onDelete = useCallback((id: string) => void deleteNotificationAction(id).then(announceFailure), [announceFailure]);
@@ -363,12 +390,13 @@ export default function NotificationsScreen() {
     (id: string, action: NotificationQuickAction) => {
       const notification = byId.get(id);
       if (notification === undefined) return;
+      if (!notification.state.isRead) onOpen(id);
       void performQuickAction(action, notification).then((outcome) => {
-        if (outcome === 'offline') setAnnouncement(translate(language, 'notifications.offline.title'));
-        if (outcome === 'failed') setAnnouncement(action.kind === 'connect' ? translateNotificationRow(language, 'notifications.quick.failed') : translate(language, 'notifications.failure'));
+        if (outcome === 'offline') announce(translate(language, 'notifications.offline.title'), 'error');
+        if (outcome === 'failed') announce(action.kind === 'connect' ? translateNotificationRow(language, 'notifications.quick.failed') : translate(language, 'notifications.failure'), 'error');
       });
     },
-    [byId, language, performQuickAction],
+    [announce, byId, language, onOpen, performQuickAction],
   );
 
   const pull = usePullToRefresh({ root: frame, onRefresh, threshold: PULL_THRESHOLD });
@@ -381,7 +409,7 @@ export default function NotificationsScreen() {
 
   const body =
     list.data === undefined && list.isError ? (
-      <NotificationsError language={language} online={online} onRetry={() => void list.refetch()} />
+      <NotificationsError language={language} online={online} retrying={list.isFetching} onRetry={() => void list.refetch()} />
     ) : loading ? (
       <li>
         <NotificationsSkeleton />
@@ -390,6 +418,7 @@ export default function NotificationsScreen() {
       <NotificationsEmpty language={language} category={category} />
     ) : (
       <>
+        <ExitPresence scope={category}>
         {notifications.map((notification) => (
           <NotificationRow
             key={notification.id}
@@ -402,9 +431,14 @@ export default function NotificationsScreen() {
             onQuickAction={onQuickAction}
             {...(notification.actor === null
               ? {}
-              : { isFriend: quick.isFriend(notification.actor.id), connectRequested: quick.connectRequested(notification.actor.id) })}
+              : {
+                  isFriend: quick.isFriend(notification.actor.id),
+                  connectRequested: quick.connectRequested(notification.actor.id),
+                  writing: quick.writingId === notification.actor.id,
+                })}
           />
         ))}
+        </ExitPresence>
         <LensPaginationFooter
           state={paginationState}
           showsAllLoadedHint={showsAllLoadedHint(notifications.length, NOTIFICATIONS_PAGE_SIZE)}
@@ -419,12 +453,9 @@ export default function NotificationsScreen() {
     <main className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <NotificationsHeader language={language} unread={unread} onMarkAllRead={onMarkAllRead} />
       <NotificationCategoryRail language={language} selected={category} onSelect={onSelect} />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
-        ref={frame}
+        ref={attachFrame}
         id="contenu"
         data-notifications-category={category}
         className="scrollbar-none overscroll-contain flex flex-1 flex-col overflow-y-auto pb-safe"
@@ -434,6 +465,7 @@ export default function NotificationsScreen() {
         <li aria-hidden="true" className="shrink-0" style={{ height: NOTIFICATIONS_TOP_RESERVE }} />
         {body}
       </ul>
+      <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="notifications" />
     </main>
   );
 }

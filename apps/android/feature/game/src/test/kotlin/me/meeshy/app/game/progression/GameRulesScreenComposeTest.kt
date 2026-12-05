@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -57,6 +60,45 @@ class GameRulesScreenComposeTest {
         val tops = listOf(RULES_RULES_TAG, RULES_CONCEPTS_TAG, RULES_BADGES_TAG, RULES_STEPS_TAG)
             .map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot().top.value }
         assertThat(tops).isInStrictOrder()
+    }
+
+    @Test
+    fun `the book names its five sections in page order, with the web and iOS addresses`() {
+        assertThat(GameRulesSection.entries.map { it.wire }).containsExactly("regles", "concepts", "badges", "atlas", "etapes").inOrder()
+        GameRulesSection.entries.forEach { assertThat(GameRulesSection.fromWire(it.wire)).isEqualTo(it) }
+        assertThat(GameRulesSection.fromWire("badges")).isEqualTo(GameRulesSection.Badges)
+        assertThat(GameRulesSection.fromWire("rule-3")).isNull()
+        assertThat(GameRulesSection.fromWire(null)).isNull()
+    }
+
+    @Test
+    fun `the table of contents reads before the first section, one named entry per section`() {
+        show(focused = null)
+        compose.onNodeWithContentDescription(context.getString(R.string.game_rules_toc_label)).assertExists()
+        val titles = GameRulesSection.entries.map { context.getString(it.tocTitle) }
+        assertThat(titles.toSet()).hasSize(GameRulesSection.entries.size)
+        titles.forEach { compose.onNode(hasText(it) and hasAnyAncestor(hasTestTag(RULES_TOC_TAG)), useUnmergedTree = true).assertExists() }
+        val toc = compose.onNodeWithTag(RULES_TOC_TAG).getUnclippedBoundsInRoot().top.value
+        val firstSection = compose.onNodeWithTag(RULES_RULES_TAG).getUnclippedBoundsInRoot().top.value
+        assertThat(toc).isLessThan(firstSection)
+    }
+
+    @Test
+    fun `touching a table of contents entry brings its section on screen`() {
+        show(focused = null)
+        compose.onNode(hasText(context.getString(R.string.game_rules_toc_etapes)) and hasAnyAncestor(hasTestTag(RULES_TOC_TAG)), useUnmergedTree = true)
+            .performClick()
+        val steps = compose.onNodeWithTag(rulesStepTag(GameRulesBook.onboardingSteps.first().key))
+        compose.waitUntil(timeoutMillis = 5_000) { steps.isDisplayed() }
+        compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
+    }
+
+    @Test
+    fun `opened at the atlas address, the book scrolls to its atlas`() {
+        show(focused = GameRulesSection.Atlas)
+        val atlas = compose.onNodeWithTag(RULES_ATLAS_TAG)
+        compose.waitUntil(timeoutMillis = 5_000) { atlas.isDisplayed() }
+        compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
     }
 
     @Test

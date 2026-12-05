@@ -7,6 +7,7 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import type { SelfPreviewDeps } from '@/lib/calls/incoming-self-preview';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { track, type FakeTrack } from '@/test-support/call-engine-harness';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color';
@@ -297,5 +298,45 @@ describe('l’écran de sonnerie avec la vidéo de l’appelant', () => {
     const bare = mount(<CallScreen call={ringing()} />);
     expect(bare.find('[data-call-incoming-portrait]')).not.toBeNull();
     bare.done();
+  });
+});
+
+describe('chaque réponse de l’appel entrant répond au doigt (#21935)', () => {
+  const listen = () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    return { cues, stop: () => installHapticsDriver(null) };
+  };
+
+  test('Refuser, Sans vidéo, Répondre et Message s’enfoncent sur le ressort de la pilule et vibrent franchement', () => {
+    const haptics = listen();
+    const view = answer(ringing());
+    for (const selector of ['[data-call-incoming-decline]', '[data-call-incoming-audio-only]', '[data-call-incoming-accept]', '[data-call-control="decline-message"]']) {
+      expect(view.find(selector)?.className.split(' ')).toContain('call-button-press');
+      expect(view.find(selector)?.className).not.toContain('active:scale');
+    }
+    view.press('[data-call-incoming-decline]');
+    view.press('[data-call-control="decline-message"]');
+    expect(view.counts).toEqual({ declined: 1, messages: 1 });
+    expect(haptics.cues).toEqual(['medium', 'medium']);
+    haptics.stop();
+    view.done();
+  });
+
+  test('une bascule de la barre d’accord vibre légèrement et rebondit quand elle change, jamais à sa première peinture', () => {
+    const haptics = listen();
+    const played: Keyframe[][] = [];
+    const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: (frames: Keyframe[]) => (played.push(frames), { finished: Promise.resolve(), cancel: () => undefined }) });
+    const view = answer(ringing());
+    expect(view.find('[data-call-incoming-mic]')?.className.split(' ')).toContain('call-button-press');
+    expect(played).toHaveLength(0);
+    view.press('[data-call-incoming-mic]');
+    expect(haptics.cues).toEqual(['light']);
+    expect(played.length).toBeGreaterThan(0);
+    if (real === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    else Object.defineProperty(HTMLElement.prototype, 'animate', real);
+    haptics.stop();
+    view.done();
   });
 });
