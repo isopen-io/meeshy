@@ -767,7 +767,7 @@ export default function StoryScreen() {
           besoin de sortir. Le `12px` conserve l'espacement de `top-3` quand il
           n'y a pas d'encoche : rien ne bouge là où rien n'était cassé. */}
       <div className="pointer-events-none absolute end-3" style={{ top: 'calc(var(--safe-top, 0px) + 12px)', zIndex: 2 }}>
-        {loading || notFound ? <ViewerExitButton exit={{ kind: 'close', label: translate(interfaceLanguage, 'common.close'), onExit: closeViewer }} /> : null}
+        {loading || (notFound && refusalView !== 'notice') ? <ViewerExitButton exit={{ kind: 'close', label: translate(interfaceLanguage, 'common.close'), onExit: closeViewer }} /> : null}
       </div>
 
       {/* L'UNIQUE RÉGION VIVANTE DU LECTEUR — l'issue d'un geste s'y dit, et

@@ -2,6 +2,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 import { Glyph } from './glyph';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * **UN CONTENU REFUSÉ SE PRÉSENTE COMME UN RÉEL REFUSÉ** (#10314, #10318 —
@@ -50,14 +51,13 @@ export function RefusedContentNotice({ language, onBack }: { readonly language: 
         <p className="text-body" style={{ color: 'var(--color-on-media-3)' }}>
           {translate(language, 'feed.post.detail.unavailable.body')}
         </p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-11 rounded-full px-5 text-body font-semibold"
-          style={{ border: '1px solid var(--color-media-hairline)' }}
-        >
-          {translate(language, 'feed.post.detail.unavailable.back')}
-        </button>
+        <MeeshyButton
+          title={translate(language, 'feed.post.detail.unavailable.back')}
+          kind="tinted"
+          scheme="dark"
+          size={44}
+          onPress={onBack}
+        />
       </div>
     </>
   );

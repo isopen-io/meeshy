@@ -324,3 +324,24 @@ describe('/story/:id — on sort du plein écran avant de sortir du lecteur', ()
     expect(header(host)).not.toBe('hidden');
   });
 });
+
+describe('/story/:id — un contenu refusé n’a qu’une sortie', () => {
+  test('la notice garde « Retour » seule : la croix du coin ne s’y ajoute pas', async () => {
+    navigate('/story/st-inconnue-refusee', true);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mounted = { container, root };
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={appQueryClient}>
+          <Router wrap={(children) => children} skeleton={null} />
+        </QueryClientProvider>,
+      );
+    });
+    const notice = await waitFor(container, '[data-refused-notice], [role="alert"]');
+    expect(notice.hasAttribute('data-refused-notice')).toBe(true);
+    expect(container.querySelector('[data-viewer-exit]')).toBeNull();
+    expect(notice.querySelector('[data-kit-button]')).not.toBeNull();
+  });
+});
