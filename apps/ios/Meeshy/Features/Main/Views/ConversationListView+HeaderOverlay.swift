@@ -83,6 +83,7 @@ struct ConversationListHeaderOverlay: View {
                 ViewThatFits(in: .horizontal) {
                     headerActions(spacing: MeeshySpacing.md, onFriendsMap: openFriendsMap)
                     headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)
+                    headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap, secondaryChrome: .plain)
                 }
                 // Loi commune `ScrollMotion` : une vue en mouvement ne montre
                 // pas ses boutons d'action. Le titre, la trail compacte et le

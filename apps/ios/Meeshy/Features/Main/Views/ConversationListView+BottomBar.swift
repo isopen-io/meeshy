@@ -240,6 +240,7 @@ struct ConversationSearchEverywhereRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableButtonStyle())
+        .modifier(ListChromeZoomSource(.searchEverywhere))
         .accessibilityHint(String(localized: "accessibility.global_search.hint", defaultValue: "Rechercher dans tous les messages, conversations et utilisateurs"))
         .accessibilityIdentifier("conversation-list-search-everywhere")
     }

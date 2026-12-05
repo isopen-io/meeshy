@@ -770,8 +770,7 @@ struct ConversationListView: View {
             // Hide on scroll down
             .offset(y: isScrollingDown ? 150 : 0)
             .opacity(isScrollingDown ? 0 : 1)
-            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: isScrollingDown)
-            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: showSearchOverlay)
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: [isScrollingDown, showSearchOverlay])
         }
         // Layer 3: Collapsible header overlay — pinned to top, respects safe area.
         // La trail compacte prend la PLACE DU TITRE dans la barre et se révèle à
@@ -818,6 +817,7 @@ struct ConversationListView: View {
                     sheetTargets.inviteSheet = conversation
                 }
             )
+            .modifier(ListChromeZoomDestination(.plus))
         }
         )
     }

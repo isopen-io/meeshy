@@ -53,4 +53,36 @@ final class MeeshyCommandsWiringGuardTests: XCTestCase {
         XCTAssertTrue(presentations.contains("GlobalSearchCoverHost("))
         XCTAssertFalse(presentations.contains(".fullScreenCover(isPresented: $showGlobalSearch)"))
     }
+
+    // MARK: - #21692 — ce que le chrome de la liste ouvre grandit depuis son bouton
+
+    func test_listChromeZoom_sourceIDs_areDistinctAndPrefixed() {
+        let ids = ListChromeZoom.allCases.map(\.sourceID)
+        XCTAssertEqual(Set(ids).count, ids.count)
+        XCTAssertTrue(ids.allSatisfy { $0.hasPrefix("list-chrome:") }, "le namespace est partagé avec le plateau de stories")
+    }
+
+    func test_listChromeOpenings_growFromTheirSource() throws {
+        let hosts = try code("Meeshy/Features/Navigation/SceneCommandHosts.swift")
+        XCTAssertTrue(hosts.contains(".modifier(ListChromeZoomDestination(.plus))"), "la nouvelle conversation grandit depuis le « + »")
+        XCTAssertTrue(hosts.contains(".modifier(ListChromeZoomDestination(.searchEverywhere))"), "la recherche globale grandit depuis « Chercher partout »")
+        let header = try code("Meeshy/Features/Main/Views/ConversationListHeaderActions.swift")
+        XCTAssertTrue(header.contains(".modifier(ListChromeZoomSource(.plus))"))
+        let list = try code("Meeshy/Features/Main/Views/ConversationListView.swift")
+        XCTAssertTrue(list.contains(".modifier(ListChromeZoomDestination(.plus))"), "le lien de partage grandit depuis le « + » qui le porte")
+    }
+
+    func test_listHeader_placesEachActionOnce_inKitGlass() throws {
+        let header = try code("Meeshy/Features/Main/Views/ConversationListHeaderActions.swift")
+        XCTAssertFalse(header.contains(".adaptiveGlass("), "une seule recette de disque : HeaderActionButton")
+        XCTAssertFalse(header.contains("AdaptiveGlassContainer"))
+        XCTAssertTrue(header.contains("MeeshyGlassGroup("))
+        XCTAssertEqual(occurrences(of: "showShareLinkSheet = true", in: header), 1)
+        let plus = try XCTUnwrap(header.range(of: "systemImage: \"plus\""))
+        let menu = try XCTUnwrap(header.range(of: ".contextMenu {"))
+        let share = try XCTUnwrap(header.range(of: "showShareLinkSheet = true"))
+        XCTAssertTrue(plus.lowerBound < menu.lowerBound && menu.lowerBound < share.lowerBound,
+                      "créer un lien de partage vit dans le menu du « + », plus au repos")
+    }
 }
+

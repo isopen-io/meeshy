@@ -150,12 +150,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         "Features/Main/Views/ConversationAnimatedBackground.swift",
         "Features/Main/Views/ConversationBackgroundComponents.swift",
         "Features/Main/Views/ConversationHelperViews.swift",
-        // RELOCALISATION pure (colonne iPad étroite, 5681d91a66) : les actions
-        // de l'en-tête de la liste quittent `ConversationListView+Overlays`
-        // pour leur propre fichier, avec leurs glyphes en CADRE FIXE (icônes
-        // `MeeshyIconSize.lg`, chiffre de la pastille). Ni `totalCeiling` ni
-        // `textCeiling` — seul le NOM change.
-        "Features/Main/Views/ConversationListHeaderActions.swift",
         "Features/Main/Views/ConversationMediaFilmstrip.swift",
         // #4014 — RELOCALISATION pure, même forme qu'au #4102 : la galerie est
         // découpée (1259 lignes ⇒ racine / `+Rules` / `+Pages`), et quatre de
@@ -253,7 +247,8 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // 26 → 21 (#12568) : cinq initiales d'avatar figées (appel ×4, commentaire
     // de story) laissent la place à `CachedAvatarImage`.
     // 21 → 20 (#17907) : le compteur des onglets de la fiche conversation part avec eux.
-    private static let textCeiling = 20
+    // 20 → 19 (#21692) : la pastille de la cloche de l'en-tête de la liste monte `MeeshyBadge`.
+    private static let textCeiling = 19
 
     /// Tous receveurs confondus. **Ne doit que DESCENDRE.** 247 avant le
     /// correctif du 264i, 245 après (le glyphe et le chiffre de la tuile de
@@ -378,7 +373,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // passent par `meeshyScaledFont` (−6) ; il ne fige plus que des textes encadrés.
     // 92 → 91 (#17907) : la pastille de compte des onglets de la fiche conversation part avec
     // l'ancienne barre d'onglets (elle ne rendait plus rien) ; le fichier sort de `bearingFiles`.
-    private static let totalCeiling = 91
+    // 91 → 86 (#21692) : les actions de l'en-tête de la liste montent `HeaderActionButton`
+    // (verre du kit, `MeeshyBadge`) ; leurs cinq sites figés partent, le fichier sort de `bearingFiles`.
+    private static let totalCeiling = 86
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 
