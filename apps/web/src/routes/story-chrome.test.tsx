@@ -583,6 +583,16 @@ describe('la légende tronquée se déplie au tap, comme iOS', () => {
     expect(changes).toEqual([false]);
   });
 
+  test('dépliée, une légende plus haute que l’écran défile dans une zone bornée au lieu de passer sous l’en-tête', () => {
+    overflowing(2400, 96);
+    const el = mount(bar({ expanded: true, onChange: () => undefined }));
+    const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
+    expect(fold?.style.maxHeight).not.toBe('');
+    expect(fold?.style.overflowY).toBe('auto');
+    const folded = mount(bar({ expanded: false, onChange: () => undefined }));
+    expect(folded.querySelector<HTMLElement>('[data-story-caption-fold]')?.style.overflowY).not.toBe('auto');
+  });
+
   test('une légende qui tient n’est pas un bouton', () => {
     overflowing(80, 80);
     const el = mount(bar({ expanded: false, onChange: () => undefined }));

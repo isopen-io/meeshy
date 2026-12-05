@@ -51,6 +51,8 @@ const CLAMPED_CAPTION: CSSProperties = {
 
 const UNFOLDED_CAPTION: CSSProperties = { color: 'var(--color-on-media)' };
 
+const UNFOLDED_SCROLL: CSSProperties = { maxHeight: '50dvh', overflowY: 'auto', overscrollBehavior: 'contain', touchAction: 'pan-y' };
+
 const keepFromScene = (event: SyntheticEvent): void => event.stopPropagation();
 
 function CaptionFold({
@@ -89,6 +91,7 @@ function CaptionFold({
         data-story-caption-fold=""
         data-claims-gesture=""
         className="pointer-events-auto flex min-w-0 cursor-pointer flex-col gap-1"
+        {...(expanded ? { style: UNFOLDED_SCROLL } : {})}
         onPointerDown={keepFromScene}
         onPointerUp={keepFromScene}
         onClick={(event) => {
