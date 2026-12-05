@@ -6,6 +6,7 @@ import { LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatu
 import { Glyph } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
+import { RevalidatingPill } from '@/components/revalidating-pill';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { globalSearchText, useGlobalSearchCatalog, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
@@ -44,7 +45,8 @@ function MessagesTab({ language, query }: { readonly language: InterfaceLanguage
   const search = useEverywhereMessages(query);
   const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language })), [search.hits, language]);
   return (
-    <>
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
       <ul data-discover-rise className="grid gap-0.5">
         {rows.map((model) => (
           <MessageSearchRow key={model.messageId} model={model} language={language} query={search.query ?? ''} />
@@ -52,7 +54,7 @@ function MessagesTab({ language, query }: { readonly language: InterfaceLanguage
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={rows.length === 0} emptyKey="messages.empty" onRetry={search.retry} />
       {search.hasMore ? <LoadMore language={language} busy={search.busy} onMore={search.more} /> : null}
-    </>
+    </div>
   );
 }
 
@@ -62,7 +64,8 @@ function PostsTab({ language, query }: { readonly language: InterfaceLanguage; r
   const minute = useMinute();
   const now = useMemo(() => new Date(), [minute]);
   return (
-    <>
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
       <ul data-discover-rise className="grid gap-0.5">
         {search.posts.map((post) => (
           <PostSearchRow key={post.id} post={post} language={language} preferredLanguages={languages} query={search.query ?? ''} now={now} />
@@ -70,21 +73,22 @@ function PostsTab({ language, query }: { readonly language: InterfaceLanguage; r
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={search.posts.length === 0} emptyKey="posts.empty" onRetry={search.retry} />
       {search.hasMore ? <LoadMore language={language} busy={search.busy} onMore={search.more} /> : null}
-    </>
+    </div>
   );
 }
 
 function PeopleTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
   const search = useEverywherePeople(query);
   return (
-    <>
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
       <ul data-discover-rise className="grid gap-0.5">
         {search.people.map((person) => (
           <PersonSearchRow key={person.id} person={person} />
         ))}
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={search.people.length === 0} emptyKey="people.empty" onRetry={search.retry} />
-    </>
+    </div>
   );
 }
 

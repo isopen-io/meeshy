@@ -188,3 +188,24 @@ describe('les résultats paraissent en montée décalée, comme staggeredAppear 
     expect(host.querySelector('[role="tabpanel"] ul[data-discover-rise]')).not.toBeNull();
   });
 });
+
+describe('affiner une requête garde les résultats et signale la relecture', () => {
+  const pending = () => new Promise<never>(() => undefined);
+  const wait = (ms: number) => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const pill = (host: ParentNode) => host.querySelector<HTMLElement>('[data-revalidating-pill]');
+
+  test('personnes : les rangées restent et une pastille de verre annonce la relecture', async () => {
+    appQueryClient.setQueryData(['global-search', 'people', 'plage'], [{ id: 'u-ada', username: 'ada', displayName: 'Ada', avatar: null }]);
+    void appQueryClient.prefetchQuery({ queryKey: ['global-search', 'people', 'plages'], queryFn: pending });
+    const host = await mounter.mount(screen('plage', 'people'));
+    expect(host.querySelectorAll('[role="tabpanel"] ul li').length).toBe(1);
+    expect(pill(host)?.dataset.revalidatingPill).toBe('hidden');
+    mounter.type(host, 'input[type="search"]', 'plages');
+    await wait(340);
+    expect(host.querySelectorAll('[role="tabpanel"] ul li').length).toBe(1);
+    expect(pill(host)?.dataset.revalidatingPill).toBe('shown');
+    expect(pill(host)?.querySelector('[role="status"]')?.textContent).toBe('Recherche en cours');
+    expect(host.querySelector('[data-search-state="loading"]')).toBeNull();
+    appQueryClient.clear();
+  });
+});
