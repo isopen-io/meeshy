@@ -450,6 +450,33 @@ button.focus-stamp::after {
   transition:
     transform var(--chrome-ease-out-ms, 250ms) ease-out,
     opacity var(--chrome-ease-out-ms, 250ms) ease-out;
+  animation: thread-scroll-to-bottom-in var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+@keyframes thread-scroll-to-bottom-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-scroll-to-bottom-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-scroll-to-bottom {
+    animation: thread-scroll-to-bottom-fade var(--motion-reduced-duration) var(--motion-reduced) backwards;
+  }
 }
 .thread-scroll-to-bottom:active {
   transform: scale(0.96);
@@ -572,4 +599,34 @@ button.focus-stamp::after {
 
 [data-effects-surface][data-highlighted]::after {
   opacity: 1;
+}
+
+.thread-notice-pill {
+  animation: thread-notice-in var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@keyframes thread-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-notice-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-notice-pill {
+    animation-name: thread-notice-fade;
+  }
 }

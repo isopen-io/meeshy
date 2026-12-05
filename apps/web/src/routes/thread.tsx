@@ -865,7 +865,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
       </main>
       <OlderLoadIndicator state={older.state} onRetry={older.retry} />
 
-      <ThreadReturnToBottom chrome={chrome} windowLoading={threadData.windowLoading} newerState={threadData.newerState} />
+      <ThreadReturnToBottom chrome={chrome} windowLoading={threadData.windowLoading} newerState={threadData.newerState} typists={typing.typists} typistAvatarOf={typistAvatarOf} />
 
       <NoticePill text={announcer.text} />
 

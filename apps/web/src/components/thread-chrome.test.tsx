@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -142,5 +143,25 @@ describe('NoticePill (revue #5814, défaut majeur 10 ; extrait de routes/thread.
     expect(html).toContain('pointer-events-none');
     expect(html).toContain('>Message copié<');
     expect(html).toContain('bottom:var(--thread-notice-bottom)');
+  });
+});
+
+describe('NoticePill — verre du kit et entrée discrète', () => {
+  test('la capsule est le verre dense du kit, teinte carte', () => {
+    const html = renderToStaticMarkup(<NoticePill text="Message copié" />);
+    expect(html).toContain('data-glass-tone="theme"');
+    expect(html).toContain('data-glass-density="dense"');
+    expect(html).toContain('thread-notice-pill');
+  });
+
+  test('un hôte hors du fil la pose à son propre bord bas', () => {
+    const html = renderToStaticMarkup(<NoticePill text="Retiré" bottom="calc(env(safe-area-inset-bottom) + 16px)" />);
+    expect(html).toContain('bottom:calc(env(safe-area-inset-bottom) + 16px)');
+  });
+
+  test('elle entre en montant, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.thread-notice-pill\s*\{[^}]*animation:\s*thread-notice-in var\(--motion-rise-duration\) var\(--motion-rise\)/);
+    expect(css).toMatch(/@keyframes thread-notice-in\s*\{[^}]*translateY\(6px\)/);
   });
 });

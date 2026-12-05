@@ -6,6 +6,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { STARRED_GLYPHS } from '@/components/glyphs-starred';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
+import { NoticePill } from '@/components/thread-chrome';
 import { apiDeps } from '@/lib/api/deps';
 import type { StarredPage } from '@/lib/api/starred-messages-cache';
 import { STARRED_LIST_PAGE_SIZE, starredListInfiniteOptions } from '@/lib/api/starred-messages-list';
@@ -295,11 +296,12 @@ export default function StarredMessagesScreen() {
   });
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <StarredMessagesHeader />
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
+      <NoticePill text={announcement} bottom="calc(env(safe-area-inset-bottom) + 16px)" />
       <ul
         ref={frame}
         id="contenu"

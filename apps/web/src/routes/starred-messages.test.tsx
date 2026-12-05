@@ -210,6 +210,9 @@ describe('retirer DEPUIS l’écran', () => {
     expect(rowIds(el)).toEqual(['m1', 'prot-2', 'arch-12']);
     expect(appQueryClient.getQueryData<StarredMembership>(STARRED_MEMBERSHIP_QUERY_KEY)).toEqual({ m1: '2026-09-22T09:00:00.000Z' });
     expect(el.querySelector('[role="status"]')?.textContent).toBe('Retiré des favoris');
+    const pill = el.querySelector('.thread-notice-pill');
+    expect(pill?.textContent).toBe('Retiré des favoris');
+    expect(pill?.closest('[aria-hidden]')).not.toBeNull();
     expect(fixtureStarredRows().map((line) => line.message.id)).toEqual(['m1', 'prot-2', 'arch-12']);
   });
 

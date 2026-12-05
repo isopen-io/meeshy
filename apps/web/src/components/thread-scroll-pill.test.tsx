@@ -1,0 +1,87 @@
+import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+
+import type { TypingEntry } from '@/lib/api/typing-store';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import type { UnreadAttachmentPreview } from '@/lib/view/unread-below';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import { ScrollToBottomButton } from './thread-chrome';
+
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  await loadInterfaceCatalog('fr');
+});
+
+afterAll(async () => {
+  await releaseHappyDomIfRegistered();
+});
+
+const PHOTO: UnreadAttachmentPreview = { kind: 'image', thumbnailUrl: 'https://cdn.meeshy.me/thumb.jpg' };
+const VOICE: UnreadAttachmentPreview = { kind: 'audio', thumbnailUrl: null };
+const ADA: TypingEntry = { userId: 'u-ada', displayName: 'Ada Lovelace', expiresAt: Number.MAX_SAFE_INTEGER };
+
+const pill = (props: Partial<Parameters<typeof ScrollToBottomButton>[0]> = {}) => {
+  const host = document.createElement('div');
+  host.innerHTML = renderToStaticMarkup(<ScrollToBottomButton visible unreadCount={0} onClick={() => {}} {...props} />);
+  const button = host.querySelector<HTMLButtonElement>('button.thread-scroll-to-bottom');
+  if (button === null) throw new Error('aucune pastille');
+  return button;
+};
+
+describe('la pastille de retour en bas compose comme iOS', () => {
+  test('une photo seule non lue donne l’état riche : sa miniature, son libellé de type, le chevron', () => {
+    const button = pill({ unreadCount: 1, attachment: PHOTO });
+    expect(button.querySelector('img')?.getAttribute('src')).toBe('https://cdn.meeshy.me/thumb.jpg');
+    expect(button.textContent).toContain('Photo');
+    expect(button.querySelector('[data-scroll-caret]')).not.toBeNull();
+  });
+
+  test('un vocal montre l’anneau de lecture du kit, en décor, sans miniature ni second bouton', () => {
+    const button = pill({ unreadCount: 1, attachment: VOICE });
+    expect(button.querySelector('[data-kit-play-ring]')).not.toBeNull();
+    expect(button.querySelector('img')).toBeNull();
+    expect(button.querySelectorAll('button')).toHaveLength(0);
+    expect(button.textContent).toContain('Audio');
+  });
+
+  test('sans pièce jointe permise (vue unique, scellé), aucune miniature', () => {
+    const button = pill({ unreadCount: 1, attachment: null });
+    expect(button.querySelector('img')).toBeNull();
+    expect(button.querySelector('[data-kit-play-ring]')).toBeNull();
+  });
+
+  test('un pair qui écrit montre son visage et les points, et le nom accessible le dit d’abord', () => {
+    const button = pill({ unreadCount: 0, typists: [ADA] });
+    expect(button.querySelector('[data-scroll-typists]')?.textContent).toContain('AL');
+    expect(button.querySelector('[data-scroll-typists] [data-scroll-typing-dots]')).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toBe('Ada Lovelace écrit, Défiler vers le bas');
+  });
+
+  test('au plus trois visages', () => {
+    const many = ['a', 'b', 'c', 'd'].map((id) => ({ ...ADA, userId: id, displayName: `Nom ${id}` }));
+    expect(pill({ typists: many }).querySelectorAll('[data-scroll-typist]')).toHaveLength(3);
+  });
+
+  test('le chevron reste à l’extrémité dans chaque état', () => {
+    for (const props of [{}, { unreadCount: 3, previewText: 'Salut' }, { unreadCount: 7, previewText: 'Salut' }, { unreadCount: 1, attachment: PHOTO }, { typists: [ADA] }]) {
+      const button = pill(props);
+      const caret = button.querySelector('[data-scroll-caret]');
+      expect(caret).not.toBeNull();
+      expect(caret?.parentElement?.lastElementChild).toBe(caret);
+    }
+  });
+
+  test('la pastille est le verre accentué du kit', () => {
+    const button = pill();
+    expect(button.getAttribute('data-glass-tone')).toBe('theme');
+    expect(button.className).toContain('glass-accent');
+  });
+
+  test('elle entre en glissant par le bas sur le ressort Meeshy, en fondu sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.thread-scroll-to-bottom\s*\{[^}]*animation:\s*thread-scroll-to-bottom-in var\(--motion-morph-duration\) var\(--motion-morph\)/);
+    expect(css).toMatch(/@keyframes thread-scroll-to-bottom-in\s*\{[^}]*translateY\(12px\)/);
+  });
+});
