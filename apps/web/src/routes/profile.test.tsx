@@ -59,7 +59,7 @@ describe('l’en-tête', () => {
     const html = renderToStaticMarkup(
       <ProfileHeaderBar language="fr" editing={false} saving={false} online={false} ready onEdit={noop} onCancel={noop} onSave={noop} />,
     );
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*Modifier/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-edit/);
   });
 
   /* #6343 — sans profil servi (démarrage à froid, lecture en erreur), aucun
@@ -68,7 +68,20 @@ describe('l’en-tête', () => {
     const html = renderToStaticMarkup(
       <ProfileHeaderBar language="fr" editing={false} saving={false} online ready={false} onEdit={noop} onCancel={noop} onSave={noop} />,
     );
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*Modifier/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-edit/);
+  });
+
+  test('les trois actions sont des boutons du kit, qui s’enfoncent sous le doigt', () => {
+    const reading = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing={false} saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    expect(reading).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-edit/);
+    const editing = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    expect(editing).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-cancel/);
+    expect(editing).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-save/);
+  });
+
+  test('pendant l’enregistrement, « Enregistrer » montre son attente et la dit', () => {
+    const html = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*data-profile-save/);
   });
 
   test('édition : « Annuler » et « Enregistrer »', () => {
@@ -270,9 +283,9 @@ describe('le plancher des noms (#13825)', () => {
 
   test('Enregistrer est inactif tant qu\'un nom est trop court', () => {
     const blocked = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} saveBlocked />);
-    expect(blocked).toMatch(/<button[^>]*data-profile-save[^>]*disabled=""/u);
+    expect(blocked).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-save/u);
     const free = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
-    expect(free).not.toMatch(/<button[^>]*data-profile-save[^>]*disabled=""/u);
+    expect(free).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-save/u);
   });
 });
 

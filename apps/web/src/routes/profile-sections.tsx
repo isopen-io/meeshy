@@ -33,6 +33,7 @@ import { initialsOf } from '@/lib/view/conversation';
 import { NAME_MIN_LENGTH } from '@/lib/identity-bounds';
 import { draftIssues, type ProfileDraft } from '@/lib/view/profile-draft';
 import { Link } from '@/routes/route-table';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 
 /**
  * **LES SECTIONS DU PROFIL** (#6289) — miroir de `ProfileView.swift`, section
@@ -144,14 +145,10 @@ export function ProfileHeaderBar({
   /** Un nom du brouillon est trop court (#13825) : rien à enregistrer tant qu'il n'est pas corrigé. */
   readonly saveBlocked?: boolean;
 }) {
-  const actionClass = `grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${BRAND_INK}`;
-  const actionStyle = (enabled: boolean) => ({ minHeight: 44, outlineColor: 'var(--color-ios-brand)', opacity: enabled ? 1 : 0.5 });
   return (
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: PROFILE_HEADER_HEIGHT }}>
       {editing ? (
-        <button type="button" data-profile-cancel onClick={onCancel} className={actionClass} style={actionStyle(true)}>
-          {translate(language, 'profile.cancel')}
-        </button>
+        <MeeshyButton kind="text" size={44} title={translate(language, 'profile.cancel')} onPress={onCancel} data={{ 'data-profile-cancel': '' }} />
       ) : (
         <Link
           to="list"
@@ -170,27 +167,25 @@ export function ProfileHeaderBar({
         {translate(language, 'profile.title')}
       </h1>
       {editing ? (
-        <button
-          type="button"
-          data-profile-save
-          onClick={onSave}
-          disabled={saving || !online || saveBlocked}
-          className={actionClass}
-          style={actionStyle(!saving && online && !saveBlocked)}
-        >
-          {translate(language, saving ? 'profile.saving' : 'profile.save')}
-        </button>
+        <MeeshyButton
+          kind="text"
+          size={44}
+          title={translate(language, 'profile.save')}
+          onPress={onSave}
+          isPending={saving}
+          pendingLabel={translate(language, 'profile.saving')}
+          disabled={!online || saveBlocked}
+          data={{ 'data-profile-save': '' }}
+        />
       ) : (
-        <button
-          type="button"
-          data-profile-edit
-          onClick={onEdit}
+        <MeeshyButton
+          kind="text"
+          size={44}
+          title={translate(language, 'profile.edit')}
+          onPress={onEdit}
           disabled={!online || !ready}
-          className={actionClass}
-          style={actionStyle(online && ready)}
-        >
-          {translate(language, 'profile.edit')}
-        </button>
+          data={{ 'data-profile-edit': '' }}
+        />
       )}
     </header>
   );
