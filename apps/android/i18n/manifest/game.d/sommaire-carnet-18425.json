@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:game": {
+      "resDir": "feature/game/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game.rules.toc.label",
+          "androidName": "game_rules_toc_label",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.rules.toc.regles",
+          "androidName": "game_rules_toc_regles",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.rules.toc.concepts",
+          "androidName": "game_rules_toc_concepts",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.rules.toc.badges",
+          "androidName": "game_rules_toc_badges",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.rules.toc.atlas",
+          "androidName": "game_rules_toc_atlas",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.rules.toc.etapes",
+          "androidName": "game_rules_toc_etapes",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}
