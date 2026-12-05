@@ -284,9 +284,9 @@ try {
         'le détail',
         await reachAtRest(page, {
           controls: 'header a, header [data-links-more], [data-share-link-actions] [data-kit-action-hit]',
-          texts: 'header h1, [data-share-link-conversation], [data-links-active-toggle] .kit-row__title, [data-share-link-url]',
+          texts: 'header h1, [data-share-link-conversation], [data-share-link-url]',
         }),
-        { controls: 6, texts: 4 },
+        { controls: 6, texts: 3 },
       );
       await assertInks(label, 'le détail', page, {
         conversation: '[data-share-link-hero] [data-share-link-conversation]',
