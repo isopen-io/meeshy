@@ -74,8 +74,25 @@ enum class ShareLinkPickerSection {
             "public", "global" -> Public
             else -> Groups
         }
+
+        /**
+         * Vrai quand le type d'une conversation dit autre chose que l'en-tête de sa section — une diffusion parmi les
+         * canaux, un global parmi le public. Sinon la rangée répéterait le titre de sa section en sous-titre.
+         */
+        fun typeAddsToSection(type: String): Boolean {
+            val section = of(type)
+            return section != Groups && type.lowercase() != section.canonicalType
+        }
     }
 }
+
+private val ShareLinkPickerSection.canonicalType: String
+    get() = when (this) {
+        ShareLinkPickerSection.Groups -> "group"
+        ShareLinkPickerSection.Communities -> "community"
+        ShareLinkPickerSection.Channels -> "channel"
+        ShareLinkPickerSection.Public -> "public"
+    }
 
 data class ShareLinkPickerGroup(
     val section: ShareLinkPickerSection,
