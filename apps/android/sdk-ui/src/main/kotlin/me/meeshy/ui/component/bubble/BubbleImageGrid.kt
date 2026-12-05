@@ -56,6 +56,7 @@ private val GRID_WIDTH = 252.dp
 internal fun BubbleImageGrid(
     images: List<BubbleImage>,
     onImageClick: ((Int) -> Unit)?,
+    accent: Color,
     modifier: Modifier = Modifier,
     onImageLongClick: ((Int) -> Unit)? = null,
 ) {
@@ -69,7 +70,7 @@ internal fun BubbleImageGrid(
                     .width(GRID_WIDTH)
                     .aspectRatio(ratio)
                     .clip(shape)
-                    .background(MeeshyPalette.Indigo500.copy(alpha = 0.08f))
+                    .background(accent.copy(alpha = 0.08f))
                     .let { base ->
                         if (onImageClick == null) base
                         else base.pieceClickable(onClick = { onImageClick(0) }, onLongClick = onImageLongClick?.let { long -> { long(0) } })
@@ -98,6 +99,7 @@ internal fun BubbleImageGrid(
                         shape = shape,
                         onImageClick = onImageClick,
                         onImageLongClick = onImageLongClick,
+                        accent = accent,
                     )
                 }
             }
@@ -136,12 +138,13 @@ private fun BubbleImageCell(
     shape: Shape,
     onImageClick: ((Int) -> Unit)?,
     onImageLongClick: ((Int) -> Unit)?,
+    accent: Color,
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clip(shape)
-            .background(MeeshyPalette.Indigo500.copy(alpha = 0.08f))
+            .background(accent.copy(alpha = 0.08f))
             .let { base ->
                 if (onImageClick == null) base
                 else base.pieceClickable(

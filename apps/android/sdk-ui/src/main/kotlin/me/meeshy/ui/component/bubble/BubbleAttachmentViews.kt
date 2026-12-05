@@ -31,6 +31,7 @@ internal fun BubbleAttachmentSections(
         BubbleImageGrid(
             images = content.images,
             onImageClick = callbacks.onImageClick,
+            accent = accent,
             onImageLongClick = callbacks.onImageLongClick,
             modifier = Modifier.padding(bottom = MeeshySpacing.xs),
         )

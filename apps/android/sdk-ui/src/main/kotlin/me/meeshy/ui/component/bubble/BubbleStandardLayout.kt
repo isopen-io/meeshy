@@ -140,7 +140,7 @@ internal fun BubbleStandardLayout(
                         BubbleStickerBody(content = content, sticker = sticker, onLongPress = callbacks.onLongPress)
                     }
                 } else if (isVisualMediaOnly(content)) {
-                    VisualMediaBody(content = content, callbacks = callbacks)
+                    VisualMediaBody(content = content, callbacks = callbacks, accent = options.accentColor)
                 } else if (isFreeEmoji && content.blurReveal == null) {
                     // La story citée reste au-dessus de l'emoji, hors de tout fond (iOS
                     // `detachedStoryCitation`) ; l'emoji flotte dessous.
@@ -387,7 +387,7 @@ private fun isVisualMediaOnly(content: BubbleContent): Boolean =
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VisualMediaBody(content: BubbleContent, callbacks: BubbleCallbacks) {
+private fun VisualMediaBody(content: BubbleContent, callbacks: BubbleCallbacks, accent: Color) {
     val onLongPress = callbacks.onLongPress
     Box(
         modifier = Modifier
@@ -396,7 +396,7 @@ private fun VisualMediaBody(content: BubbleContent, callbacks: BubbleCallbacks) 
                 if (onLongPress == null) base else base.combinedClickable(onClick = {}, onLongClick = onLongPress)
             },
     ) {
-        BubbleImageGrid(images = content.images, onImageClick = callbacks.onImageClick)
+        BubbleImageGrid(images = content.images, onImageClick = callbacks.onImageClick, accent = accent)
         BubbleMetaTrailing(
             content = content,
             metaColor = MeeshyMediaChromeColors.OnMedia,
