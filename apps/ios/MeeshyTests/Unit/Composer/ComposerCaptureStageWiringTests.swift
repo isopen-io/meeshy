@@ -130,7 +130,9 @@ final class ComposerCaptureStageWiringTests: XCTestCase {
                       "le rail n'existe que si la table l'offre (#9576)")
         XCTAssertFalse(bas.contains(".disabled(!rail"), "un rail éteint n'est plus montré : ni à l'œil, ni à VoiceOver")
         XCTAssertFalse(bas.contains("0.4"), "plus de rail à demi effacé")
-        XCTAssertTrue(bas.contains("if !recording { zoom }"), "le zoom passe au glissé vertical")
+        XCTAssertTrue(bas.contains("ComposerLookTuningPlacement.showsZoom(recording: recording, placement: tuningPlacement)"))
+        XCTAssertFalse(ComposerLookTuningPlacement.showsZoom(recording: true, placement: .hidden),
+                       "le zoom passe au glissé vertical")
         XCTAssertTrue(bas.contains(".environment(\\.layoutDirection, .leftToRight)"),
                       "le cadenas reste à DROITE, là où le glissé verrouille")
     }

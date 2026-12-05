@@ -136,9 +136,10 @@ final class CommunityDetailViewModelTests: XCTestCase {
     }
 
     func test_mayPublish_lecteurRetire_perdLAction() async {
-        let (viewModel, _) = memberSUT()
+        let (viewModel, service) = memberSUT()
         await viewModel.load()
         XCTAssertTrue(viewModel.mayPublish)
+        service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", currentUserRole: nil))
 
         await viewModel.apply(CommunityStubs.memberChange(userId: "u-mod", memberCount: 8, role: nil))
 
