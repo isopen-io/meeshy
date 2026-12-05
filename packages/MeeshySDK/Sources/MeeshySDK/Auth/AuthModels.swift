@@ -381,9 +381,10 @@ public struct MeeshyUser: Codable, Identifiable, Sendable {
 
     /// La ville DÉCLARÉE (#18862) — un mot, jamais une position. Servie à un autre seulement si son cercle l'ouvre ;
     /// `nil` = un ancien serveur, aucune ville, ou un cercle qui ne m'ouvre pas : la fiche s'en passe.
-    public let city: String?
+    /// `$city.wasServed` dit si la réponse portait la clé, même à `null` (#22061).
+    @ServedOptionalString public private(set) var city: String?
     /// Le cercle à partir duquel ma ville se lit, servi à MOI seul (`nil` = moi seul). Lu par `ProfileCity`.
-    public let cityCircle: String?
+    @ServedOptionalString public private(set) var cityCircle: String?
 
     /// La couleur d'accent CHOISIE de la vitrine (#19201, iOS #19391) : une teinte de `ProfileAccent.tones` en
     /// `#RRGGBB`. `nil` = automatique, un ancien serveur, ou une valeur hors liste : l'accent se calcule comme avant.
