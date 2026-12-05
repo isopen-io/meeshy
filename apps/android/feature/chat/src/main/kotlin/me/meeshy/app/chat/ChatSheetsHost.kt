@@ -125,26 +125,23 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     if (actionTarget != null) {
         val nowMillis = System.currentTimeMillis()
         val createdAtMillis = isoToEpochMillisOrNull(actionTarget.createdAtIso)
-        bubbleFrames[actionTarget.messageId]?.let { frame ->
-            val fileTransfers = remember(state.fileDownload, host.downloadedFileIds) {
-                bubbleFileTransfersOf(state.fileDownload, host.downloadedFileIds)
-            }
-            val heroExpansion = remember(actionTarget.messageId) {
-                FlatRowExpansion(isExpanded = actionTarget.messageId in host.expandedLongMessages) {}
-            }
-            CompositionLocalProvider(
-                LocalBubbleFileTransfers provides fileTransfers,
-                LocalFlatRowExpansion provides heroExpansion,
-            ) {
-                MessageOverlayPreviewHero(
-                    frame = frame,
-                    content = actionTarget,
-                    accentColor = accentColor,
-                )
-            }
+        val fileTransfers = remember(state.fileDownload, host.downloadedFileIds) {
+            bubbleFileTransfersOf(state.fileDownload, host.downloadedFileIds)
+        }
+        val heroExpansion = remember(actionTarget.messageId) {
+            FlatRowExpansion(isExpanded = actionTarget.messageId in host.expandedLongMessages) {}
         }
         MessageActionsSheet(
             bubble = actionTarget,
+            sourceFrame = bubbleFrames[actionTarget.messageId],
+            hero = {
+                CompositionLocalProvider(
+                    LocalBubbleFileTransfers provides fileTransfers,
+                    LocalFlatRowExpansion provides heroExpansion,
+                ) {
+                    MessageOverlayHeroBubble(content = actionTarget, accentColor = accentColor)
+                }
+            },
             canEdit = !state.isEndToEnd && MessageEditability.canEdit(
                 isOwn = actionTarget.isOutgoing,
                 createdAtMillis = createdAtMillis,
