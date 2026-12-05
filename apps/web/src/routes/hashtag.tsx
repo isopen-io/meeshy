@@ -19,6 +19,9 @@ import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { loadMoreRootMargin, paginationStateOf } from '@/lib/lens/pagination';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
+import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
+import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -67,12 +70,14 @@ export default function HashtagScreen() {
      qu'aucun témoin ne rougissait. Le rappel vient du seul hôte des gestes
      d'une publication, comme les deux autres de la rangée. */
   const comments = useCommentsSheetHost(null);
+  const sceneGallery = useSceneGallery();
   const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   const page = useInfiniteQuery(hashtagInfiniteOptions({ ...apiDeps, tag: canonical }));
   const listingSessionId = useListingSessionId();
   const frame = useRef<HTMLElement | null>(null);
   useListingScrollTelemetry({ frame, surface: 'hashtag', listingSessionId, loaded: page.data?.pages.length ?? 0 });
+  const { registerScene } = useFeedAutoplayRoot(frame);
 
   const paginationState = paginationStateOf(page);
   const { observe: observeTail } = useLoadMoreSentinel({
@@ -139,6 +144,8 @@ export default function HashtagScreen() {
                   onRepost={onRepost}
                   menu={menu}
                   preferredLanguages={readerLanguages}
+                  onOpenScene={sceneGallery.onOpenScene}
+                  registerScene={registerScene}
                 />
               </li>
             ))}
@@ -152,6 +159,7 @@ export default function HashtagScreen() {
           </ul>
         )}
       </main>
+      <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={readerLanguages} onClose={sceneGallery.close} />
       <CommentsSheetPortal host={comments} />
       {repostConfirm}
     </div>

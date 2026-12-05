@@ -28,6 +28,9 @@ import { useOnline } from '@/lib/net/online';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
+import { useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
+import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
+import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -239,11 +242,13 @@ export default function BookmarksScreen() {
 
   const corpus = useInfiniteQuery(bookmarkedPostsQuery(apiDeps));
   const comments = useCommentsSheetHost(null);
+  const sceneGallery = useSceneGallery();
   const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture({ openComments: comments.open });
 
   const posts = corpus.data ?? [];
   const listingSessionId = useListingSessionId();
   useListingScrollTelemetry({ frame, surface: 'bookmarks', listingSessionId, loaded: posts.length });
+  const { registerScene } = useFeedAutoplayRoot(frame);
   /** CACHE D'ABORD (§ Instant App Principles) : le squelette n'existe que pour
    * un cache VIDE. `corpus.data` servi, même périmé, se peint sur-le-champ et
    * la revalidation reste silencieuse. */
@@ -309,6 +314,8 @@ export default function BookmarksScreen() {
                   onRepost={onRepost}
                   menu={menu}
                   preferredLanguages={readerLanguages}
+                  onOpenScene={sceneGallery.onOpenScene}
+                  registerScene={registerScene}
                 />
               </li>
             ))}
@@ -323,6 +330,7 @@ export default function BookmarksScreen() {
           </>
         )}
       </ul>
+      <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={readerLanguages} onClose={sceneGallery.close} />
       <CommentsSheetPortal host={comments} />
       {repostConfirm}
     </div>
