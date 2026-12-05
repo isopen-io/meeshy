@@ -1,5 +1,5 @@
 import { RingedAvatar } from '@/components/peer-avatar';
-import { GlyphSvg } from '@/components/glyph';
+import { Glyph, GlyphSvg } from '@/components/glyph';
 import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
 import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { CommunityJoinRequest } from '@/lib/api/community-join-requests';
@@ -24,6 +24,10 @@ import { RowFailureNote, type RowFailure } from '@/routes/community-members-part
 
 const INK = SECTION_INK;
 const INK_2 = SECTION_INK_2;
+const REJECT_INK = 'var(--color-ios-ink-2)';
+const ACCEPT_INK = 'var(--color-success)';
+const tintOf = (ink: string) => `color-mix(in srgb, ${ink} 12%, transparent)`;
+const DECISION_CLASS = 'grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2';
 const ROW_SEPARATOR = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 
 const regionName = (language: InterfaceLanguage, code: string): string => {
@@ -137,18 +141,16 @@ function JoinRequestRow({
             </span>
           )}
         </span>
-      </div>
-      <div className="grid grid-cols-2 gap-2 px-3.5 pb-3">
         <button
           type="button"
           data-community-join-request-reject
           aria-label={translateMembership(language, 'community.members.requests.rejectLabel', { name: request.name })}
           disabled={pending}
           onClick={onReject}
-          className={`grid min-h-11 place-items-center rounded-chip px-3 text-body font-semibold ${PRESS_FEEDBACK} focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ color: INK, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)', opacity: pending ? 0.55 : 1 }}
+          className={`${DECISION_CLASS} ${PRESS_FEEDBACK}`}
+          style={{ color: REJECT_INK, backgroundColor: tintOf(REJECT_INK), outlineColor: REJECT_INK, opacity: pending ? 0.55 : 1 }}
         >
-          {translateMembership(language, 'community.members.requests.reject')}
+          <Glyph name="x" size={16} />
         </button>
         <button
           type="button"
@@ -156,10 +158,10 @@ function JoinRequestRow({
           aria-label={translateMembership(language, 'community.members.requests.acceptLabel', { name: request.name })}
           disabled={pending}
           onClick={onAccept}
-          className={`grid min-h-11 place-items-center rounded-chip px-3 text-body font-semibold ${PRESS_FEEDBACK} focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', opacity: pending ? 0.55 : 1 }}
+          className={`${DECISION_CLASS} ${PRESS_FEEDBACK}`}
+          style={{ color: ACCEPT_INK, backgroundColor: tintOf(ACCEPT_INK), outlineColor: ACCEPT_INK, opacity: pending ? 0.55 : 1 }}
         >
-          {translateMembership(language, 'community.members.requests.accept')}
+          <Glyph name="check" size={16} />
         </button>
       </div>
       <RowFailureNote failure={failure} />
